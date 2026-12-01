@@ -14,8 +14,8 @@ the texts read for it, each with who wrote it, ROLE the Role's manifest, FINDING
 JSON files, and OUT a directory that does not exist yet. The job writes OUT/result.json and OUT/result.sha256, and
 for a Result that pushes OUT/bundle.patch, the patch's text taken out of the Result and handed over beside it by the
 digest the Result names (issue 880), and nothing else of the model: the log carries the digest alone, never a field of the Result, since nothing is handed from
-job to job through the log (section 3.10). The CLI is the one at the path the job's environment names, CLAUDE_CLI, with
-ANTHROPIC_API_KEY tried first when set and CLAUDE_CODE_OAUTH_TOKEN as fallback. A Run whose Task cannot be built writes no Result and fails.
+job to job through the log (section 3.10). The CLI is the one at the path the job's environment names, CLAUDE_CLI, and
+the credential the one under CLAUDE_CODE_OAUTH_TOKEN. A Run whose Task cannot be built writes no Result and fails.
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # 0033. The Factory's model credential is, for now, the Maintainer's own subscription; a trial of a vendor's CLI records no repo
 
-Status: replaced by `docs/decisions/9999-the-engine-tries-the-api-key-first-and-falls-back-to-the-subscription.md`.
+Status: replaced by `docs/decisions/1416-the-engine-tries-the-api-key-first-and-falls-back-to-the-subscription.md`.
 
 ## Decision
 

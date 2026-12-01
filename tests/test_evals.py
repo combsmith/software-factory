@@ -979,14 +979,14 @@ class TheSet(unittest.TestCase):
             self.assertTrue(caught(problems, "other.yml: line"), (line, problems))
         self.assertTrue(check_workflows.EVAL_ONLY.search("    environment: Factory-Eval"))
         # The model's credentials, organisation secrets any branch could read, are named by the model's steps alone.
-        for secret in ("claude_code_oauth_token", "anthropic_api_key"):
-            other = GOOD.replace("      - run: make tests\n", "      - run: make tests\n        env:\n"
-                                 "          T: ${{ secrets.%s }}\n" % secret, 1)
+        for line in ("          T: ${{ secrets.claude_code_oauth_token }}\n",
+                     "          T: ${{ secrets.anthropic_api_key }}\n"):
+            other = GOOD.replace("      - run: make tests\n", "      - run: make tests\n        env:\n" + line, 1)
             problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW,
                                                   ".github/workflows/other.yml": other}))
-            self.assertTrue(caught(problems, "names the model's credential, which only"), (secret, problems))
-        key_line = "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"
-        self.assertTrue(caught(check_workflows.eval_problems(EVAL_WORKFLOW.replace(token, token + key_line)),
+            self.assertTrue(caught(problems, "names the model's credential, which only"), (line, problems))
+        added_line = "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"
+        self.assertTrue(caught(check_workflows.eval_problems(EVAL_WORKFLOW.replace(token, token + added_line)),
                                "its fetch step is given under env"))
         problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW.replace(
             "      - run: python3 -m harness.eval.fetch\n", "      - run: python3 -m harness.eval.fetch\n        id: x\n")}))
@@ -2390,58 +2390,43 @@ class EvalJob(unittest.TestCase):
 
             def __call__(self, args, env, timeout, **given):
                 if args[1:] != ["--version"]:
-                    if not self.queue:
-                        raise AssertionError("asked more often than the test gave answers")
                     self.said, self.returncode = self.queue.pop(0)
                 return super().__call__(args, env, timeout, **given)
 
-        api_401 = live.answer(is_error=True, api_error_status=401, terminal_reason="api_error",
-                              structured_output=None, modelUsage={}), 1
-        vendor_529 = live.answer(is_error=True, api_error_status=529, terminal_reason="api_error",
-                                 structured_output=None, modelUsage={}), 1
-        good = live.answer(live.judged(findings=[], effects={})), 0
-        other_model = live.answer(modelUsage={live.MODEL + "-other": {}}), 0
+        def err(code):
+            return live.answer(is_error=True, api_error_status=code, terminal_reason="api_error",
+                               structured_output=None, modelUsage={}), 1
 
-        # Case 1 falls back from API key to OAuth; case 2 goes straight to OAuth without mutating caller's dict.
+        api_401, vendor_529 = err(401), err(529)
+        good = live.answer(live.judged(findings=[], effects={})), 0
         both = dict(live.JOB, ANTHROPIC_API_KEY=live.API_KEY)
         other = dict(case, id=case["id"] + "-b")
         heads = self.temp / "heads"
-        for c in (case, other):
-            (heads / c["id"]).mkdir(parents=True, exist_ok=True)
-        cli = Answers(api_401, good, good)
-        review = step.reviewer(both, "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=lambda s: None)
-        with mock.patch.object(step, "run_id", lambda: live.RUN):
-            r1, r2 = review(case), review(other)
-        self.assertEqual((r1["status"], r2["status"], len(cli.asked()), both[engine.API_KEY_NAME]),
+
+        def run_on(env_, *queue, cases_=(case,)):
+            for c in cases_:
+                (heads / c["id"]).mkdir(parents=True, exist_ok=True)
+            cli = Answers(*queue)
+            rev = step.reviewer(env_, "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=lambda s: None)
+            with mock.patch.object(step, "run_id", lambda: live.RUN):
+                return [rev(c) for c in cases_], rev, cli.asked()
+
+        (r1, r2), _, asked = run_on(both, api_401, good, good, cases_=(case, other))
+        self.assertEqual((r1["status"], r2["status"], len(asked), both[engine.API_KEY_NAME]),
                          ("completed", "completed", 3, live.API_KEY))
-        self.assertEqual([engine.API_KEY_NAME in c["env"] for c in cli.asked()], [True, False, False])
-        self.assertEqual([engine.CREDENTIAL_NAME in c["env"] for c in cli.asked()], [False, True, True])
+        self.assertEqual([(engine.API_KEY_NAME in c["env"], engine.CREDENTIAL_NAME in c["env"]) for c in asked],
+                         [(True, False), (False, True), (False, True)])
 
-        # Transient 529 on the OAuth fallback records 529 (not 401) and retries on OAuth alone.
-        (heads / case["id"]).mkdir(parents=True, exist_ok=True)
-        cli = Answers(api_401, vendor_529, good)
-        review = step.reviewer(dict(both), "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=lambda s: None)
-        with mock.patch.object(step, "run_id", lambda: live.RUN):
-            r = review(case)
-        self.assertEqual((r["status"], review.retried, len(cli.asked())), ("completed", {case["id"]: 1}, 3))
-        self.assertEqual([engine.CREDENTIAL_NAME in c["env"] for c in cli.asked()], [False, True, True])
+        (r,), rev, asked = run_on(dict(both), api_401, vendor_529, good)
+        self.assertEqual((r["status"], rev.retried, [engine.CREDENTIAL_NAME in c["env"] for c in asked]),
+                         ("completed", {case["id"]: 1}, [False, True, True]))
 
-        (heads / case["id"]).mkdir(parents=True, exist_ok=True)
-        cli = Answers(api_401, vendor_529, vendor_529, vendor_529)
-        review = step.reviewer(dict(both), "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=lambda s: None)
-        with mock.patch.object(step, "run_id", lambda: live.RUN):
-            r = review(case)
-        self.assertEqual((r["reason"], review.retried, review.seen["api_error_status"], len(cli.asked())),
-                         ("engine_failed", {case["id"]: 2}, 529, 4))
-        self.assertTrue(job.transient(r, review.seen))
+        (r,), rev, asked = run_on(dict(both), api_401, vendor_529, vendor_529, vendor_529)
+        self.assertEqual((r["reason"], rev.retried, rev.seen["api_error_status"], len(asked), job.transient(r, rev.seen)),
+                         ("engine_failed", {case["id"]: 2}, 529, 4, True))
 
-        # engine_model on the OAuth fallback keeps that call's cause rather than the spent key's 401.
-        (heads / case["id"]).mkdir(parents=True, exist_ok=True)
-        cli = Answers(api_401, other_model)
-        review = step.reviewer(dict(both), "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=lambda s: None)
-        with mock.patch.object(step, "run_id", lambda: live.RUN):
-            r = review(case)
-        self.assertEqual((r["reason"], job.seen_of(review)), ("engine_model", {"subtype": "success", "exit": 0}))
+        (r,), rev, _ = run_on(dict(both), api_401, (live.answer(modelUsage={live.MODEL + "-other": {}}), 0))
+        self.assertEqual((r["reason"], job.seen_of(rev)), ("engine_model", {"subtype": "success", "exit": 0}))
 
     def test_a_transient_fault_is_reported_apart_and_a_retried_case_is_marked(self):  # issue 615
         # A case the vendor or the network still failed after its retries is the Engine's, and closes the run as any of its
@@ -2671,15 +2656,15 @@ class EvalJob(unittest.TestCase):
         class Said(live.CLI):
             """The CLI, with the stderr `harness/run.cli_call` always captures."""
 
-            def __init__(self, *given, secret=live.TOKEN, **named):
+            def __init__(self, *given, planted=live.TOKEN, **named):
                 super().__init__(*given, **named)
-                self.secret = secret
+                self.planted = planted
 
             def __call__(self, args, env, timeout, **given):
                 done = super().__call__(args, env, timeout)
                 # The credential is cut across by where the end of it begins: taken out after the cut, a piece would be left.
                 last = "error: bubblewrap is required"
-                done.stderr = "x" * canary.TAIL + self.secret + "x" * (canary.TAIL - 9 - len(last)) + last
+                done.stderr = "x" * canary.TAIL + self.planted + "x" * (canary.TAIL - 9 - len(last)) + last
                 return done
 
         def checked(cli, env=None):
@@ -2701,21 +2686,15 @@ class EvalJob(unittest.TestCase):
             self.assertEqual(code, 0, said)
             self.assertIn("status %s" % status, said)
         # A CLI that failed is red, and says the end of what it said, which names the cause, and no more of it.
-        code, said = checked(Said(said="", returncode=1))
-        self.assertEqual(code, 1)
-        self.assertIn("error: bubblewrap is required", said)
-        self.assertIn("engine_failed", said)
-        self.assertNotIn("x" * canary.TAIL, said)
-        self.assertNotIn(live.TOKEN[-9:], said)
-        self.assertIn("***", said)
-        # An API key alone is redacted before slicing the same way, and never raises when OAuth is absent.
-        key_only = {k: v for k, v in dict(live.JOB, ANTHROPIC_API_KEY=live.API_KEY).items()
-                    if k != "CLAUDE_CODE_OAUTH_TOKEN"}
-        code, said = checked(Said(said="", returncode=1, secret=live.API_KEY), key_only)
-        self.assertEqual(code, 1)
-        self.assertIn("error: bubblewrap is required", said)
-        self.assertNotIn(live.API_KEY[-9:], said)
-        self.assertIn("***", said)
+        key_only = {k: v for k, v in dict(live.JOB, ANTHROPIC_API_KEY=live.API_KEY).items() if k != "CLAUDE_CODE_OAUTH_TOKEN"}
+        for planted, env in ((live.TOKEN, None), (live.API_KEY, key_only)):
+            code, said = checked(Said(said="", returncode=1, planted=planted), env)
+            self.assertEqual(code, 1)
+            self.assertIn("error: bubblewrap is required", said)
+            self.assertIn("engine_failed", said)
+            self.assertNotIn("x" * canary.TAIL, said)
+            self.assertNotIn(planted[-9:], said)
+            self.assertIn("***", said)
         # An answer the Harness cannot read, a CLI at another version and no credential are each red.
         for cli, env in ((Said(said="not a result"), None), (Said(versions=("9.9.9", "9.9.9")), None),
                          (Said(), {k: v for k, v in live.JOB.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"})):
