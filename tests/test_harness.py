@@ -29,6 +29,7 @@ RECORD = json.loads((ROOT / "examples" / "pass.json").read_text())
 RUN = "r_01JA7Q"
 SESSION = "7f3a9c2e-5b1d-4e8a-9c6f-2d4b8a1e0f37"
 TOKEN = "a-stand-in-for-the-model-credential"
+API_KEY = "a-stand-in-anthropic-api-key"
 HARNESS = json.loads((ROOT / "config" / "harness.json").read_text())
 PIN = HARNESS["engine"]["version"]
 MODEL = HARNESS["engine"]["model"]
@@ -134,8 +135,8 @@ def sha(data: bytes) -> str:
 
 
 class Done:
-    def __init__(self, stdout="", returncode=0):
-        self.stdout, self.returncode = stdout, returncode
+    def __init__(self, stdout="", returncode=0, stderr=""):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, stderr
 
 
 class CLI:
@@ -170,7 +171,7 @@ class Clock:
 
 
 JOB = {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN, "HOME": "/home/runner", "TMPDIR": "/tmp", "PATH": "/usr/local/bin:/usr/bin",
-       "GITHUB_TOKEN": "a-github-token-not-for-the-model", "ANTHROPIC_API_KEY": "a-metered-key-not-for-the-model",
+       "GITHUB_TOKEN": "a-github-token-not-for-the-model", "OPENAI_API_KEY": "another-vendors-key-not-for-the-model",
        "ACTIONS_RUNTIME_TOKEN": "x", "CLAUDE_CLI": "/opt/claude"}
 
 
@@ -477,15 +478,134 @@ class Engine(unittest.TestCase):
                                                           "TMPDIR", engine.CREDENTIAL_NAME]))
             self.assertEqual((call["env"][engine.SCRUB], call["env"][engine.CREDENTIAL_NAME], call["env"]["PATH"]),
                              ("1", TOKEN, "/usr/bin:/bin"))
-            self.assertFalse(any(v in json.dumps(call) for v in ("a-github-token-not", "a-metered-key-not")))
+            self.assertFalse(any(v in json.dumps(call) for v in ("a-github-token-not", "another-vendors-key-not")))
         self.assertNotIn(TOKEN, json.dumps([c["args"] for c in cli.calls]))
+        # With the API key set, with or without the subscription beside it, every call gets the API key alone.
+        both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
+        api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}
+        for job_env in (both, api_only):
+            keyed = CLI()
+            self.assertEqual(engined(keyed, job_env=job_env)["status"], "completed")
+            for call in keyed.calls:
+                self.assertEqual(sorted(call["env"]), sorted(["PATH", "LANG", "DISABLE_UPDATES", "DISABLE_AUTOUPDATER",
+                                                              engine.SCRUB, "HOME", "TMPDIR", engine.API_KEY_NAME]))
+                self.assertEqual(call["env"][engine.API_KEY_NAME], API_KEY)
+                self.assertNotIn(engine.CREDENTIAL_NAME, call["env"])
+                self.assertNotIn(TOKEN, json.dumps(call))
 
     def test_no_credential_asks_nothing(self):  # issue 287
-        for job_env in ({k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}, dict(JOB, **{engine.CREDENTIAL_NAME: ""}),
-                        dict(JOB, **{engine.CREDENTIAL_NAME: None})):
+        base = {k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}
+        bad = (None, "", 7, ["x"])
+        cases = [dict(base)] + [dict(base, **{engine.CREDENTIAL_NAME: v}) for v in bad] + [
+            dict(base, **{engine.API_KEY_NAME: v}) for v in bad] + [
+            dict(base, **{engine.API_KEY_NAME: a, engine.CREDENTIAL_NAME: b}) for a in ("", None, 7) for b in ("", None, 7)]
+        for job_env in cases:
             cli = CLI()
             r = engined(cli, job_env=job_env)
-            self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []))
+            self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []), job_env)
+
+    def test_an_unusable_api_key_falls_back_to_oauth(self):
+        both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
+        api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}
+
+        class Scripted(CLI):
+            def __init__(self, outcomes, versions=(PIN, PIN)):
+                super().__init__(versions=versions)
+                self.outcomes = list(outcomes)
+
+            def __call__(self, args, env, timeout, **given):
+                if args[1:] != ["--version"] and self.outcomes:
+                    out = self.outcomes.pop(0)
+                    if isinstance(out, BaseException):
+                        self.calls.append({"args": list(args), "env": dict(env), "timeout": timeout})
+                        raise out
+                    self.calls.append({"args": list(args), "env": dict(env), "timeout": timeout})
+                    return out
+                return super().__call__(args, env, timeout, **given)
+
+        # When both credentials are set and the API key answers, one call runs under the API key alone.
+        ok = Done(answer(), 0)
+        cli = Scripted([ok])
+        r = engined(cli, job_env=both)
+        self.assertEqual((r["status"], len(cli.asked()), cli.asked()[0]["env"][engine.API_KEY_NAME]),
+                         ("completed", 1, API_KEY))
+        self.assertNotIn(engine.CREDENTIAL_NAME, cli.asked()[0]["env"])
+
+        def envelope(**over):
+            said = json.loads(answer())
+            said.update(over)
+            return json.dumps(said)
+
+        # An unusable API key retries once on the subscription, isolation and --max-budget-usd intact.
+        unusable = [
+            Done(envelope(is_error=True, api_error_status=401, structured_output=None, modelUsage={}), 1),
+            Done(envelope(is_error=True, api_error_status="401", structured_output=None, modelUsage={}), 1),
+        ] + [Done(envelope(is_error=True, result=msg, structured_output=None, modelUsage={}), 1) for msg in (
+            "Credit balance is too low", "Credit balance too low", "Insufficient credit", "Insufficient funds",
+            "Invalid API key", "Invalid x-api-key", "Incorrect API key", "authentication_error"
+        )] + [
+            Done("Credit balance is too low\n", 1),
+            Done("", 1, "Error: Invalid API key"),
+        ]
+        for first in unusable:
+            cli = Scripted([first, ok])
+            r = engined(cli, job_env=both, clock=Clock(10.0, 14.5))
+            self.assertEqual((r["status"], len(cli.asked()), r["usage"]["seconds"]), ("completed", 2, 4.5), first.stdout)
+            first_call, second_call = cli.asked()
+            self.assertEqual(first_call["env"][engine.API_KEY_NAME], API_KEY)
+            self.assertNotIn(engine.CREDENTIAL_NAME, first_call["env"])
+            self.assertEqual(second_call["env"][engine.CREDENTIAL_NAME], TOKEN)
+            self.assertNotIn(engine.API_KEY_NAME, second_call["env"])
+            for call in (first_call, second_call):
+                self.assertEqual(call["args"][call["args"].index("--max-budget-usd") + 1], "1.0")
+            # Post-call version check runs with the active credential's environment.
+            version_calls = [c for c in cli.calls if c["args"][1:] == ["--version"]]
+            self.assertEqual((version_calls[0]["env"][engine.API_KEY_NAME], version_calls[1]["env"][engine.CREDENTIAL_NAME]),
+                             (API_KEY, TOKEN))
+            # With no subscription beside it, the unusable API key fails on the single call.
+            solo = Scripted([first, ok])
+            r_solo = engined(solo, job_env=api_only)
+            self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())), ("failed", "engine_failed", 1))
+
+        # Non-credential failures, MODEL_ENDED (even mentioning credit), and healthy answers do not fall back.
+        no_fallback = [
+            (Done(envelope(is_error=True, subtype="error_max_budget_usd", result="Credit balance is too low",
+                           structured_output=None), 1), "failed", "no_answer"),
+            (Done(envelope(is_error=True, subtype="error_max_turns", structured_output=None), 1), "failed", "no_answer"),
+            (Done(envelope(is_error=True, subtype="error_max_structured_output_retries", structured_output=None), 1),
+             "failed", "no_answer"),
+            (Done(envelope(is_error=True, api_error_status=429, structured_output=None, modelUsage={}), 1),
+             "failed", "engine_failed"),
+            (Done(envelope(is_error=True, api_error_status=529, structured_output=None, modelUsage={}), 1),
+             "failed", "engine_failed"),
+            (Done(envelope(is_error=True, subtype="error_during_execution", structured_output=None, modelUsage={}), 1),
+             "failed", "engine_failed"),
+            (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout"),
+            (OSError("no such file"), "failed", "engine_failed"),
+            (Done(envelope(modelUsage={MODEL + "-other": {}}), 0), "failed", "engine_model"),
+            (Done(answer(judged(status="maybe")), 0), "failed", "result_invalid"),
+            (Done(envelope(result="Credit balance is too low"), 0, "Credit balance is too low"), "completed", None),
+        ]
+        for outcome, status, reason in no_fallback:
+            cli = Scripted([outcome, ok])
+            r = engined(cli, job_env=both)
+            self.assertEqual((r["status"], r["reason"], len(cli.asked())), (status, reason, 1), outcome)
+
+        # Fallback failure reports the subscription call's outcome and clears the first call's metadata.
+        api_401 = Done(answer(is_error=True, api_error_status=401, total_cost_usd=0.01,
+                              modelUsage={MODEL: {}}, structured_output=None), 1)
+        for sub_out, status, reason, model_seen in (
+                (Done(answer(is_error=True, api_error_status=401, structured_output=None, modelUsage={}), 1),
+                 "failed", "engine_failed", None),
+                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None),
+                (Done(answer(is_error=True, subtype="error_max_budget_usd", structured_output=None), 1),
+                 "failed", "no_answer", MODEL)):
+            cli = Scripted([api_401, sub_out])
+            r = engined(cli, job_env=both)
+            self.assertEqual((r["status"], r["reason"], r["usage"]["answering_model"], len(cli.asked())),
+                             (status, reason, model_seen, 2), sub_out)
+            if reason == "engine_timeout":
+                self.assertIsNone(r["usage"]["cost_usd"])
 
     def test_a_review_reads_its_head_with_the_read_tools_alone_held_to_it(self):  # decision 0138, P-59
         # Where the head is asked for, the CLI is given Read, Grep and Glob alone, named as the allowed tools since the

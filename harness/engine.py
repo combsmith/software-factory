@@ -3,8 +3,9 @@
 `run(task, cli, job_env, config, call, clock, session, instructions, read)` asks the CLI as tools/trial_p13_cli.sh asked
 it, and as that trial hardened it:
 - at the pinned version, asked before and after the call, its exit read (L-35);
-- in an environment of exactly the names below, the one key from the job's environment the CLI needs among them, under
-  the one name the CLI's scrub removes from what a tool is handed, and the scrub set (issue 287);
+- in an environment of exactly the names below and at most one credential from the job's environment (`ANTHROPIC_API_KEY`
+  first when set, falling back once to `CLAUDE_CODE_OAUTH_TOKEN` when refused or out of credit), with the scrub set
+  so any tool subprocess loses both (issue 287);
 - with the Task's limits: its turns as `--max-turns`, its seconds as the call's timeout, its `cost_ceiling_usd` as
   `--max-budget-usd`, which the pin accepts and holds its own estimate of spend to (decision 0136), and its `effort` as
   `--effort`, so that the effort a Run is given is the tier's and never the CLI's default of the day (decision 0147);
@@ -49,7 +50,13 @@ ENGINE = "claude-cli"
 # cost ceiling reached, as the pinned binary names it and no trial has yet recorded (decision 0136). A model reads an
 # item's text, so such a run is the item's, not the Factory's. Any other way it errs stays the Factory's (decision 0122).
 MODEL_ENDED = ("error_max_budget_usd", "error_max_structured_output_retries", "error_max_turns")
-CREDENTIAL_NAME = "CLAUDE_CODE_OAUTH_TOKEN"     # the one name the model credential is held under (issue 287)
+API_KEY_NAME = "ANTHROPIC_API_KEY"
+CREDENTIAL_NAME = "CLAUDE_CODE_OAUTH_TOKEN"     # the subscription fallback when no API key is usable (issue 287)
+CREDENTIALS = (API_KEY_NAME, CREDENTIAL_NAME)
+# How the CLI or the vendor says the API key itself was refused or out of credit (linear, no backtracking).
+UNUSABLE_KEY = re.compile(
+    r"credit balance (?:is )?too low|insufficient (?:credit|funds)|invalid (?:x-)?api[ -]?key|"
+    r"incorrect api key|authentication_error", re.I)
 SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 # Every name the CLI is given, and its value where it is fixed. Nothing else of the job's environment reaches it.
 # The CLI neither updates itself nor offers to, with either name it reads (decision 0147).
@@ -193,11 +200,16 @@ def bundled(found: dict):
     return dict(found, effects=dict(found["effects"], **{PUSH: filled}))
 
 
-def environment(job_env: dict) -> dict:
-    """The CLI's whole environment: the fixed names, the passed ones, and the model credential under its one name."""
+def credentials(job_env: dict) -> tuple:
+    """The model credentials `job_env` holds, in the order they are tried: the API key first, then the subscription."""
+    return tuple(n for n in CREDENTIALS if isinstance(job_env.get(n), str) and job_env[n] != "")
+
+
+def environment(job_env: dict, name: str = CREDENTIAL_NAME) -> dict:
+    """The CLI's whole environment: the fixed names, the passed ones, and one model credential under `name`."""
     env = dict(FIXED)
-    env.update({name: job_env[name] for name in PASSED if name in job_env})
-    env[CREDENTIAL_NAME] = job_env[CREDENTIAL_NAME]
+    env.update({n: job_env[n] for n in PASSED if n in job_env})
+    env[name] = job_env[name]
     return env
 
 
@@ -316,13 +328,26 @@ def version(cli: str, env: dict, call) -> str:
     return (done.stdout.splitlines() or [""])[0].split(" ")[0]
 
 
+def _credential_unusable(done, said) -> bool:
+    """Whether a failed API-key call says the key itself was refused or out of credit, never that the model ended."""
+    erred = isinstance(said, dict) and said.get("is_error") is not False
+    if (done.returncode == 0 and not erred) or (
+            isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED):
+        return False
+    if isinstance(said, dict) and said.get("is_error") is True and said.get("api_error_status") in (401, "401"):
+        return True
+    texts = (said.get("result") if isinstance(said, dict) else done.stdout, getattr(done, "stderr", None))
+    return any(isinstance(t, str) and UNUSABLE_KEY.search(t) is not None for t in texts)
+
+
 def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session: str, instructions: str = "",
         read: bool = False) -> dict:
     """The Result of one Task, `result/1`, validated: the Engine's, with what the Harness fills, or a failed one."""
     engine = config["engine"]
-    if not isinstance(job_env.get(CREDENTIAL_NAME), str) or job_env[CREDENTIAL_NAME] == "":
+    names = credentials(job_env)
+    if not names:
         return failed(task, "credential_missing", _usage(task, config, session, 0.0))
-    env = environment(job_env)
+    env = environment(job_env, names[0])
     if version(cli, env, call) != engine["version"]:
         return failed(task, "engine_version", _usage(task, config, session, 0.0))
     args = argv(cli, task, engine["model"], session, instructions, read)
@@ -337,6 +362,10 @@ def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session:
     try:
         done = call(args, env=env, timeout=task["limits"]["seconds"])
         said = _answer(done.stdout)
+        if len(names) > 1 and names[0] == API_KEY_NAME and _credential_unusable(done, said):
+            env, said = environment(job_env, names[1]), None
+            done = call(args, env=env, timeout=task["limits"]["seconds"])
+            said = _answer(done.stdout)
         # A run the CLI itself says erred is no answer, whatever its exit: P-13 held is_error false apart from exit 0.
         erred = isinstance(said, dict) and said.get("is_error") is not False
         reason = None if done.returncode == 0 and not erred else "engine_failed"

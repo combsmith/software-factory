@@ -209,4 +209,12 @@ MUTANTS = [
      '                attempts.append(live.answer(the_task, env, config, lambda a, **k: watched(a if a[1:] == ["--version"] else a + [case["expected"]["criterion"]], **k), clock, head=head))\n', NO_ANSWER),
     ("a retried ask is handed the case's answer beside its call", 'harness/eval/run.py', '                attempts.append(live.answer(the_task, env, config, watched, clock, head=head))\n',
      '                attempts.append(live.answer(the_task, env, config, lambda a, **k: watched(a, **dict(k, answer=json.dumps(case["expected"]))), clock, head=head))\n', NO_ANSWER),
+    ("an unusable API key masks what the subscription call said", "harness/eval/run.py",
+     '        if args[1:] != ["--version"] and on_key[0] and engine.CREDENTIAL_NAME in env:\n',
+     '        if False:\n',
+     ("tests.test_evals.EvalJob.test_an_eval_run_falls_back_from_an_unusable_api_key_and_drops_it_after",)),
+    ("a spent API key is tried again on later cases of the eval run", "harness/eval/run.py",
+     '            job_env.pop(engine.API_KEY_NAME, None)\n',
+     '',
+     ("tests.test_evals.EvalJob.test_an_eval_run_falls_back_from_an_unusable_api_key_and_drops_it_after",)),
 ]
