@@ -277,8 +277,9 @@ def _a_mutant(item) -> bool:
 # `from tools.mutants_of.common import A, B`, and `NAME = value` lines, each name bound once; a value is made of
 # constants, tuples, lists, dicts, names bound above and `+` of two tuples or two lists. common.py imports nothing.
 COMMON = "tools.mutants_of.common"
+AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
 DATA_BYTES = 1000000        # the most a file of mutants may hold: five times the largest
-DATA_ITEMS = 50000          # the most items one file may build, near twenty times the most one builds; `+` can double
+DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
 # The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
 # a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
 NOT_DATA = ("__init__.py", "adapters_edits.py", "adapters_facts.py", "adapters_issues.py",
@@ -294,14 +295,13 @@ class NotData(ValueError):
     """Why a file of mutants is not data."""
 
 
-def data(text: str, common: dict = None) -> dict:
-    """{name: value} that `text`, a file of mutants, binds, read through ast and never run. `common` is what common.py
-    binds; None where the file is common.py, which imports nothing. Raises NotData."""
-    if len(text.encode("utf-8")) > DATA_BYTES:
-        raise NotData("it holds more than %d bytes" % DATA_BYTES)
+def data(raw: bytes, common: dict = None) -> dict:
+    """{name: value} that `raw`, the bytes of a file of mutants `_bytes` bounded, binds, read through ast and never run;
+    from its bytes, so that a coding it declares is read as an import reads it. `common` is what common.py binds; None
+    where the file is common.py, which imports nothing. Raises NotData."""
     try:
-        body = ast.parse(text).body
-        names, built, imported = {}, [0], False
+        body = ast.parse(raw).body
+        names, sizes, built, imported = {}, {}, [0], False
         for at, node in enumerate(body):
             if at == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) \
                     and isinstance(node.value.value, str):
@@ -310,45 +310,59 @@ def data(text: str, common: dict = None) -> dict:
                     and not node.level and all(a.asname is None and a.name in common for a in node.names):
                 imported = True
                 for alias in node.names:
-                    _bind(names, alias.name, common[alias.name], node)
+                    _bind(names, sizes, alias.name, (common[alias.name], _size(common[alias.name])), node)
                 continue
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                _bind(names, node.targets[0].id, _value(node.value, names, built), node)
+                _bind(names, sizes, node.targets[0].id, _value(node.value, names, sizes, built), node)
                 continue
             raise NotData("line %d: %s is not data" % (node.lineno, type(node).__name__))
         return names
+    except NotData:
+        raise
     except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError) as err:
-        raise err if isinstance(err, NotData) else NotData("it cannot be read as data (%s)" % type(err).__name__)
+        raise NotData("it cannot be read as data (%s)" % type(err).__name__)
 
 
-def _bind(names: dict, name: str, value, node) -> None:
+def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:
+    """Bind `name` to `value`, (what it is, how many items it holds at any depth), once alone."""
     if name in names:
         raise NotData("line %d: %s is bound twice" % (node.lineno, name))
-    names[name] = value
+    if name.startswith("__"):       # a module's own name, __path__ or __getattr__, changes how it is imported
+        raise NotData("line %d: %s is a name Python gives a meaning" % (node.lineno, name))
+    names[name], sizes[name] = value
 
 
-def _value(node, names: dict, built: list):
-    """What `node` builds, of constants, tuples, lists, dicts, the names in `names` and `+`; `built` counts the items."""
+def _size(value) -> int:
+    """How many items `value`, which common.py's own read bounded, holds at any depth."""
+    items = list(value.items()) if isinstance(value, dict) else value if isinstance(value, (tuple, list)) else None
+    return 1 if items is None else 1 + sum(_size(item) for item in items)
+
+
+def _value(node, names: dict, sizes: dict, built: list) -> tuple:
+    """(what `node` builds, of constants, tuples, lists, dicts, the names in `names` and `+`, how many items it holds at
+    any depth). `built` counts every item built, a name's whole size each time it is used, so a doubling is bounded."""
     if isinstance(node, ast.Constant) and type(node.value) in (str, int, bool, type(None)):
-        return node.value
+        return node.value, 1
     if isinstance(node, (ast.Tuple, ast.List)):
-        items = [_value(item, names, built) for item in node.elts]
-        out = tuple(items) if isinstance(node, ast.Tuple) else items
+        items = [_value(item, names, sizes, built) for item in node.elts]
+        out = tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else [v for v, _ in items]
+        size = 1 + sum(n for _, n in items)
     elif isinstance(node, ast.Dict) and None not in node.keys:
-        out = {_value(k, names, built): _value(v, names, built) for k, v in zip(node.keys, node.values)}
+        pairs = [(_value(k, names, sizes, built), _value(v, names, sizes, built)) for k, v in zip(node.keys, node.values)]
+        out, size = {k[0]: v[0] for k, v in pairs}, 1 + sum(k[1] + v[1] for k, v in pairs)
     elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
-        return names[node.id]
+        out, size = names[node.id], sizes[node.id]
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left, right = _value(node.left, names, built), _value(node.right, names, built)
+        (left, one), (right, two) = _value(node.left, names, sizes, built), _value(node.right, names, sizes, built)
         if not (type(left) is type(right) and type(left) in (tuple, list)):
             raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
-        out = left + right
+        out, size = left + right, one + two
     else:
         raise NotData("line %d: %s is not data" % (getattr(node, "lineno", 0), type(node).__name__))
-    built[0] += len(out)
+    built[0] += size
     if built[0] > DATA_ITEMS:
         raise NotData("it builds more than %d items" % DATA_ITEMS)
-    return out
+    return out, size
 
 
 def _a_file_of_mutants(names: dict) -> bool:
@@ -359,28 +373,40 @@ def _a_file_of_mutants(names: dict) -> bool:
         and all(isinstance(test, str) for test in m[4]) for m in mutants)
 
 
+def _bytes(path: pathlib.Path) -> bytes:
+    """What the file at `path` holds, read only when it is a file of its own and within its bound. Raises NotData."""
+    try:
+        if path.is_symlink():
+            raise NotData("it is a link, which the checks never follow")
+        if path.stat().st_size > DATA_BYTES:
+            raise NotData("it holds more than %d bytes" % DATA_BYTES)
+        return path.read_bytes()
+    except OSError as err:
+        raise NotData("it cannot be read (%s)" % type(err).__name__)
+
+
 def conforming(root: pathlib.Path = ROOT) -> tuple:
     """({description: (file, tests)} of the mutants in the files of tools/mutants_of/ that are data, why any file is not
-    data and not on NOT_DATA, or is on it and is data, or is gone). A tree with no such folder has no file to hold."""
+    data and not on NOT_DATA, or is on it and is data, or is gone). Only a file the runner loads is read: one at the
+    folder's top, named as AREA reads one. A tree with no such folder has no file to hold."""
     folder, held, problems = root / "tools" / "mutants_of", {}, []
     if not folder.is_dir():
         return held, problems
     try:
-        found = {p.relative_to(folder).as_posix(): p.read_text(encoding="utf-8")
-                 for p in walk.files(root, "tools/mutants_of") if p.suffix == ".py"}
-    except (OSError, UnicodeDecodeError) as err:
+        found = {p.name: p for p in walk.files(root, "tools/mutants_of") if p.parent == folder and AREA.fullmatch(p.name)}
+    except OSError as err:
         return held, ["tools/mutants_of/ cannot be read (%s), so no file of it is data" % type(err).__name__]
     common = {}
     if "common.py" in found:
         try:
-            common = data(found["common.py"])
+            common = data(_bytes(found["common.py"]))
         except NotData as err:
             problems.append("tools/mutants_of/common.py: is not data: %s; it imports nothing (issue 1388)" % err)
-    for name, text in sorted(found.items()):
+    for name, path in sorted(found.items()):
         if name == "common.py":
             continue
         try:
-            names = data(text, common)
+            names = data(_bytes(path), common)
             why = "" if _a_file_of_mutants(names) else "it holds no TARGETS and MUTANTS as tools/mutants.py runs them"
         except NotData as err:
             names, why = {}, str(err)

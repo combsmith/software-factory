@@ -7762,7 +7762,7 @@ class Decisions(unittest.TestCase):
         self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
 
     # A file of mutants as data, and the common.py it imports from (issue 1388).
-    COMMON = '"""Shared."""\n\nT = ("tests.test_x.T.test_y",)\n'
+    COMMON = '"""Shared."""\n\nT = ("tests.test_x.T.test_y",)\nV = ("tests.test_x.T.test_v",)\n'
     IMPORT = "from tools.mutants_of.common import T\n"
     BOUND = 'U = T + ("tests.test_x.T.test_z",)\n'
     DATA = ('"""Data."""\n\n' + IMPORT + "\n" + BOUND + 'TARGETS = ("tools/check_x.py",)\n'
@@ -7776,6 +7776,7 @@ class Decisions(unittest.TestCase):
             held = dict({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/x.py": self.DATA,
                          "tools/mutants_of/late.py": late}, **files)
             return check_decisions.conforming(tree({k: v for k, v in held.items() if v is not None}))[1]
+        # Each case below reads a file the runner loads: at the folder's top, named as the runner reads one.
         root = tree({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/x.py": self.DATA,
                      "tools/mutants_of/late.py": late})
         self.assertEqual(check_decisions.conforming(root), (
@@ -7794,32 +7795,42 @@ class Decisions(unittest.TestCase):
             "a tuple and a list joined": ("U = T + []\n", "line 5: + joins only two tuples or two lists"),
             "a name bound twice": ("U = T\nU = T\n", "line 6: U is bound twice"),
             "an imported name bound again": ('T = ("t",)\nU = T\n', "line 5: T is bound twice"),
+            "a name Python gives a meaning": ('__path__ = ["elsewhere"]\nU = T\n', "line 5: __path__ is a name Python gives"),
             "a function": ("def f():\n    pass\nU = T\n", "line 5: FunctionDef is not data"),
             "a text after the docstring": ('"more"\nU = T\n', "line 5: Expr is not data"),
             "an added assignment": ("U = T\nU += T\n", "line 6: AugAssign is not data"),
             "an annotation": ("U: tuple = T\n", "line 5: AnnAssign is not data"),
             "two names bound at once": ("U = W = T\n", "line 5: Assign is not data"),
+            "names unpacked": ("U, W = T, T\n", "line 5: Assign is not data"),
+            "a dict unpacked": ("U = {**{}}\n", "line 5: Dict is not data"),
+            "a list as a key": ("U = {[1]: 2}\n", "it cannot be read as data (TypeError)"),
             "text that is not Python": ("U = (\n", "it cannot be read as data (SyntaxError)"),
         }
         imports = {     # each in the place of IMPORT, on line 3
             "a renamed name": ("from tools.mutants_of.common import T as T\n", "line 3: ImportFrom is not data"),
             "every name": ("from tools.mutants_of.common import *\n", "line 3: ImportFrom is not data"),
-            "a relative import": ("from .common import T\n", "line 3: ImportFrom is not data"),
+            "a relative import": ("from .tools.mutants_of.common import T\n", "line 3: ImportFrom is not data"),
             "another module": ("from tools.mutants_of.late import T\n", "line 3: ImportFrom is not data"),
-            "a name common.py lacks": ("from tools.mutants_of.common import T, V\n", "line 3: ImportFrom is not data"),
-            "a second import": (self.IMPORT + self.IMPORT, "line 4: ImportFrom is not data"),
+            "a name common.py lacks": ("from tools.mutants_of.common import T, W\n", "line 3: ImportFrom is not data"),
+            "a second import": (self.IMPORT + "from tools.mutants_of.common import V\n", "line 4: ImportFrom is not data"),
             "a module imported": ("import tools.mutants_of.common\n", "line 3: Import is not data"),
         }
         shapes = {
             "no TARGETS": (self.DATA.replace('TARGETS = ("tools/check_x.py",)\n', ""), "it holds no TARGETS and MUTANTS"),
             "a test that is no text": (self.DATA.replace(", U)]", ", (1,))]"), "it holds no TARGETS and MUTANTS"),
+            "a new text that is no text": (self.DATA.replace('"b", U)]', '0, U)]'), "it holds no TARGETS and MUTANTS"),
         }
+        # A coding the file declares is read as an import reads it, so text that is code in UTF-7 is code here too.
+        coded = "# coding: utf-7\n" + self.DATA.replace(self.BOUND, 'X = "+ACIAOwBwAHIAaQBuAHQAKAAiAFIAQQBOACIAKQA7ACI-"\nU = T\n')
+        shapes["a coding that makes a text code"] = (coded, "line 6: Expr is not data")
         cases = dict({k: (self.DATA.replace(self.BOUND, v), w) for k, (v, w) in bound.items()},
                      **{k: (self.DATA.replace(self.IMPORT, v), w) for k, (v, w) in imports.items()}, **shapes)
         for name, (text, words) in cases.items():
             with self.subTest(name):
                 self.assertTrue(caught(said({"tools/mutants_of/x.py": text}), "tools/mutants_of/x.py: is not data: " + words),
                                 said({"tools/mutants_of/x.py": text}))
+        # A dict is read key to value.
+        self.assertEqual(check_decisions.data(b'K = {"a": 1, "b": ("c",)}\n'), {"K": {"a": 1, "b": ("c",)}})
         # A file is bounded in size and in what it builds, since each + can double what it joins.
         with mock.patch.object(check_decisions, "DATA_BYTES", 50):
             self.assertTrue(caught(said({}), "x.py: is not data: it holds more than 50 bytes"))
@@ -7827,9 +7838,26 @@ class Decisions(unittest.TestCase):
         with mock.patch.object(check_decisions, "DATA_ITEMS", 10):
             self.assertTrue(caught(said({"tools/mutants_of/x.py": doubled}), "x.py: is not data: it builds more than 10 items"))
         self.assertEqual(said({"tools/mutants_of/x.py": doubled}), [])
+        # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
+        nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
+        self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),
+                               "x.py: is not data: it builds more than"))
+        # A link is never followed, and a file is not read past its bound.
+        root = tree({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/late.py": late, "elsewhere.py": self.DATA})
+        (root / "tools/mutants_of/x.py").symlink_to(root / "elsewhere.py")
+        self.assertTrue(caught(check_decisions.conforming(root)[1], "x.py: is not data: it is a link"))
+        whole = pathlib.Path.read_bytes
+
+        def bounded(path):
+            self.assertLessEqual(path.stat().st_size, 50, path)
+            return whole(path)
+        with mock.patch.object(check_decisions, "DATA_BYTES", 50), mock.patch.object(pathlib.Path, "read_bytes", bounded):
+            self.assertTrue(caught(said({}), "x.py: is not data: it holds more than 50 bytes"))
+        # A file the runner never loads, below the top or named as no module, is not read.
+        self.assertEqual(said({"tools/mutants_of/deeper/y.py": late, "tools/mutants_of/Y.py": late}), [])
         # common.py is data that imports nothing; a file not on the list must be data, one on it must not be, and be there.
         self.assertTrue(caught(said({"tools/mutants_of/common.py": self.COMMON + self.IMPORT}),
-                               "tools/mutants_of/common.py: is not data: line 4: ImportFrom is not data"))
+                               "tools/mutants_of/common.py: is not data: line 5: ImportFrom is not data"))
         self.assertTrue(caught(said({"tools/mutants_of/late.py": self.DATA.replace("x is", "late is")}),
                                "tools/mutants_of/late.py: is data now, so take it off NOT_DATA"))
         self.assertTrue(caught(said({"tools/mutants_of/late.py": None}), "NOT_DATA in tools/check_decisions.py names late.py, "
@@ -7845,15 +7873,19 @@ class Decisions(unittest.TestCase):
         from tools import mutants
         from tools.mutants_of import common as imported
         folder = ROOT / "tools" / "mutants_of"
-        common = check_decisions.data((folder / "common.py").read_text(encoding="utf-8"))
-        self.assertEqual(common, {k: v for k, v in vars(imported).items() if not k.startswith("__")})
+        common = check_decisions.data((folder / "common.py").read_bytes())
+        self.assertEqual(repr(common), repr({k: v for k, v in vars(imported).items() if not k.startswith("__")}))
         areas = {area.__name__.rpartition(".")[2] + ".py": area for area in mutants.AREAS}
-        files = [p for p in sorted(folder.glob("*.py")) if p.name not in check_decisions.NOT_DATA + ("common.py",)]
+        # The files the reader reads are the files the runner loads.
+        files = [p for p in sorted(folder.iterdir()) if check_decisions.AREA.fullmatch(p.name)
+                 and p.name not in check_decisions.NOT_DATA + ("common.py",)]
+        self.assertEqual({p.name for p in files}, set(areas) - set(check_decisions.NOT_DATA))
         self.assertGreater(len(files), 150)
         for path in files:
             with self.subTest(path.name):
-                names = check_decisions.data(path.read_text(encoding="utf-8"), common)
-                self.assertEqual(names, {k: v for k, v in vars(areas[path.name]).items() if not k.startswith("__")})
+                names = check_decisions.data(path.read_bytes(), common)
+                # Compared as text too, since True equals 1 and would pass for it.
+                self.assertEqual(repr(names), repr({k: v for k, v in vars(areas[path.name]).items() if not k.startswith("__")}))
 
     def test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone(self):  # issue 1242
         # A row of three mutants, held on main in a live record and in one replaced by another, names each: any one taken
