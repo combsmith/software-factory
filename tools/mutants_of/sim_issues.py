@@ -59,4 +59,11 @@ MUTANTS = [
      'facts["spans_broken"] = short == "linked" and 0.11 <= fault < 0.125', 'facts["spans_broken"] = False', F849_BROKEN_WORLD),
     ("the issue world breaks a chain beside a list it read whole", 'sim/issues.py',
      'facts["spans_broken"] = short == "linked" and 0.11 <= fault < 0.125', 'facts["spans_broken"] = short != "linked" and 0.11 <= fault < 0.125', F849_BROKEN_WORLD),
+    # Issue 1457: the issue world carries a deferral's start and count as the pass does.
+    ("the issue world carries no deferral", 'sim/issues.py',
+     '            return {"deferred_since": self.deferring["since"], "deferred_passes": self.deferring["passes"] + 1}\n',
+     '            return {"deferred_since": self.now(), "deferred_passes": 1}\n', ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
+    ("the issue world's short timeline ends before a deferral lasts", 'sim/issues.py',
+     'LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 60\n',
+     'LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 30\n', ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
 ]

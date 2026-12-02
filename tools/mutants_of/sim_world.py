@@ -406,4 +406,15 @@ MUTANTS = [
     ("the world takes a Run in the approval's own second as after it", 'sim/world.py',
      '        return at if any(r.get("began_at") is not None and r["started_at"] <= r["began_at"] <= at for r in self.runs) else ""\n', '        return at if any(r.get("began_at") is not None and r["started_at"] <= r["began_at"] < at for r in self.runs) else ""\n',
      ('tests.test_simulator.Simulation.test_the_worlds_reading_of_an_edit_after_the_approval_is_the_kernels',)),
+    # Issue 1457: the pull request world carries a deferral's start and count as the pass does, and calls a person
+    # exactly where it lasted.
+    ("the pull request world carries no deferral", 'sim/world.py',
+     '            return {"deferred_since": last["since"], "deferred_passes": last["passes"] + 1}\n',
+     '            return {"deferred_since": self.now(), "deferred_passes": 1}\n', ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
+    ("the world's count of a lasting deferral takes a minute more", 'sim/world.py',
+     '            and minutes > lifecycle["deferred_after_minutes"]), minutes\n',
+     '            and minutes > lifecycle["deferred_after_minutes"] + 1), minutes\n', ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
+    ("the pull request world loses ticks while a read stays short", 'sim/world.py',
+     '            if not (self.faults and self.rng.random() < 0.3) or self.lasting():\n',
+     '            if not (self.faults and self.rng.random() < 0.3):\n', ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
 ]

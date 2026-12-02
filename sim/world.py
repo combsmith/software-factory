@@ -227,6 +227,19 @@ def spent_no_model(run: dict, count: int) -> None:
         run["never_ran"] = "startup_failure"
 
 
+def has_lasted(facts: dict, minute: int, chain: int, lifecycle: dict) -> tuple:
+    """`(whether, minutes)`: whether a deferral on facts read short has lasted, in the world's own count, at least
+    `deferred_after_passes` passes in a row and more than `deferred_after_minutes` since it began, the last push or the
+    chain of passes, whichever is latest, at `minute`; and those minutes (issue 1457). A push the read gives as the
+    read's own time is none, and an issue has none."""
+    pushed = facts.get("last_push_at") if facts.get("last_push_at") != facts["read_at"] else None
+    began = max(x for x in (facts["deferred_since"], pushed, World.at(chain)) if x is not None)
+    minutes = (START + datetime.timedelta(minutes=minute) - datetime.datetime.strptime(
+        began, "%Y-%m-%dT%H:%M:%SZ")).total_seconds() / 60
+    return (facts["deferred_passes"] >= lifecycle["deferred_after_passes"]
+            and minutes > lifecycle["deferred_after_minutes"]), minutes
+
+
 class World:
     def __init__(self, seed: int, faults: bool = True, people: bool = True,
                  approval_fails: str = None, queue_merges: bool = True):
@@ -612,21 +625,13 @@ class World:
 
     def recorded(self, facts: dict, d: dict):
         """What this pass's record says of a deferral on facts read short, for the next pass's `deferral`, and the
-        invariant it answers to: it calls a person exactly where it has lasted, in the world's own count, at least
-        `deferred_after_passes` passes in a row and more than `deferred_after_minutes` since it began, the last push or
-        the chain of passes, whichever is latest. A push the read gives as the read's own time is none."""
+        invariant it answers to: it calls a person exactly where it has lasted, as `has_lasted` counts it."""
         deferred = d["outcome"] == t.DEFER and d["reason"] in DEFERRING
         self.deferring = {"head": (facts["content_id"], facts["last_push_at"]), "since": facts["deferred_since"],
                           "passes": facts["deferred_passes"]} if deferred else None
         if not deferred:
             return
-        pushed = facts["last_push_at"] if facts["last_push_at"] != facts["read_at"] else None
-        began = max(x for x in (facts["deferred_since"], pushed, self.at(self.chain)) if x is not None)
-        minutes = (START + datetime.timedelta(minutes=self.minute) - datetime.datetime.strptime(
-            began, "%Y-%m-%dT%H:%M:%SZ")).total_seconds() / 60
-        lifecycle = CONFIG["lifecycle"]
-        lasted = facts["deferred_passes"] >= lifecycle["deferred_after_passes"] \
-            and minutes > lifecycle["deferred_after_minutes"]
+        lasted, minutes = has_lasted(facts, self.minute, self.chain, CONFIG["lifecycle"])
         self.check((d["reason"] == "facts_incomplete_lasting") == lasted,
                    "a deferral on facts read short for %d passes and %d minutes reads %s" % (
                        facts["deferred_passes"], minutes, d["reason"]))

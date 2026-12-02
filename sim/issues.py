@@ -15,8 +15,8 @@ import random
 from controller import configuration
 from kernel import issue
 from kernel import terms as t
-from sim.world import (COLLEAGUE, MAINTAINER, PERMISSIONS, STRANGER, WRITE_ACCESS, Broken, World, ended_person,
-                       held_for_a_person, queue_in_lane, spent_no_model, told)
+from sim.world import (COLLEAGUE, DEFERRING, MAINTAINER, PERMISSIONS, STRANGER, WRITE_ACCESS, Broken, World,
+                       ended_person, has_lasted, held_for_a_person, queue_in_lane, spent_no_model, told)
 from tools import check_lifecycle
 from tools.jsonschema_lite import validate
 
@@ -79,6 +79,11 @@ PLANTED_EVERY, PLANTED = 11, 4
 # 8. On one seed in five a Run killed past its limit may end on a code only a person can mend, as most do there. It is
 # drawn from the seed's own generator, so every other seed stays as it was (issue 1223).
 PERSON_EVERY, PERSON = 5, 4
+# 9. On one seed in thirteen the timeline stays read short from minute LASTING_FROM for LASTING_FOR minutes, longer than
+# the Lifecycle's `deferred_after_minutes`, and no tick is lost in that span: each pass defers on facts read short, and
+# once that has lasted past both bounds it calls a person (issue 1457). It draws nothing, so every other seed stays as it
+# was.
+LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 60
 # The three Runs: who runs each, and how one ends.
 ROLES = {issue.INVESTIGATE: "business-analyst", issue.JUDGE_READINESS: "readiness", issue.OPENING: "dev-lead"}
 MOVE_LABELS = (t.LABEL_HOLD, t.LABEL_HANDS_OFF, t.LABEL_ADMIT, issue.LABEL_TRIAGE, issue.LABEL_READY)
@@ -140,6 +145,10 @@ class IssueWorld:
         self.read = None
         self.made = set()
         self.reached = []              # the faults this seed reached, by number
+        # What the last pass recorded of a deferral on facts read short, since when and for how many passes, or None
+        # where it did not defer so; and the passes that called a person on one that lasted, by minute (fault 9).
+        self.deferring = None
+        self.lasted = []
         self.late = []                 # the pull requests an edit after their merge made name the issue (fault 6)
         self.unheld = []
         self.began = set()             # the States each life began in: the opening's, and a writer's reopenings'
@@ -356,6 +365,11 @@ class IssueWorld:
             runs = runs[self.pick(range(1, len(runs) + 1)):]
             facts["complete"]["runs"] = False
         self.stale = (copy.deepcopy(facts), copy.deepcopy(runs))
+        if self.lasting():
+            # GitHub: a_short_list_says_so
+            facts["complete"]["timeline"] = False
+            self.note("the timeline was read short, as it has been since minute %d" % LASTING_FROM)
+        facts.update(self.deferral())
         wrong = validate(facts, FACTS_SCHEMA)
         self.check(not wrong, "facts are valid: %s" % "; ".join(wrong))
         ctx = self.context()
@@ -365,6 +379,7 @@ class IssueWorld:
         self.note("pass: %s / %s -> %s %s%s" % (d["state"], d["reason"], d["outcome"],
                                                  d.get("action") or d.get("admit", {}).get("intent", ""),
                                                  " [%s]" % d["attention"]))
+        self.recorded(facts, d)
         # A Role whose last Run the pass read ended on a person's code is admitted again only once a person acts, or
         # its record expires. A pass that read the list late may miss that Run; a Run admitted so supersedes itself as
         # it starts (issue 1223).
@@ -385,7 +400,37 @@ class IssueWorld:
 
     @staticmethod
     def unstamped(facts: dict) -> dict:
-        return {k: v for k, v in facts.items() if k != "read_at"}
+        return {k: v for k, v in facts.items() if k not in ("read_at", "deferred_since", "deferred_passes")}
+
+    def lasting(self) -> bool:
+        """Whether this is the span of a seed whose timeline stays read short (fault 9)."""
+        return self.faults and self.seed % LASTING_EVERY == LASTING and \
+            LASTING_FROM <= self.minute < LASTING_FROM + LASTING_FOR
+
+    def deferral(self) -> dict:
+        """The two facts the pass writes of a deferral on facts read short, as `controller/pass_.py`'s `deferral` does:
+        carried from the last pass, one pass more, while it deferred the issue so; else since now, at one. An issue has
+        no head or push to start it again (issue 1457)."""
+        if self.deferring is not None:
+            return {"deferred_since": self.deferring["since"], "deferred_passes": self.deferring["passes"] + 1}
+        return {"deferred_since": self.now(), "deferred_passes": 1}
+
+    def recorded(self, facts: dict, d: dict):
+        """What this pass's record says of a deferral on facts read short, for the next pass's `deferral`, and the
+        invariant it answers to: it calls a person exactly where it has lasted, as `has_lasted` counts it."""
+        deferred = d["outcome"] == t.DEFER and d["reason"] in DEFERRING
+        self.deferring = {"since": facts["deferred_since"], "passes": facts["deferred_passes"]} if deferred else None
+        if not deferred:
+            return
+        lasted, minutes = has_lasted(facts, self.minute, self.chain, LIFECYCLE)
+        self.check((d["reason"] == "facts_incomplete_lasting") == lasted,
+                   "a deferral on facts read short for %d passes and %d minutes reads %s" % (
+                       facts["deferred_passes"], minutes, d["reason"]))
+        self.check(not lasted or d["attention"] == t.NEEDS_YOU, "a deferral that lasted is not shown as needing a person")
+        if lasted:
+            self.lasted.append(self.minute)
+            if 9 not in self.reached:
+                self.reached.append(9)
 
     def paused(self, facts: dict, runs: list, d: dict, ctx: dict):
         """Under a Pause, read or not, nothing is admitted and nothing acts, the Hold for unmerged closes included,
@@ -855,7 +900,7 @@ class IssueWorld:
         roll = self.rng.random()
         if roll < 0.40:
             # GitHub: a_tick_can_be_lost
-            if not (self.faults and self.rng.random() < 0.3):
+            if not (self.faults and self.rng.random() < 0.3) or self.lasting():
                 self.poll()
             else:
                 self.gap = True

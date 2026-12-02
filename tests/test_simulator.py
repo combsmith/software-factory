@@ -761,6 +761,27 @@ class Simulation(unittest.TestCase):
             self.assertTrue(any("never takes its name" in line for line in w.trace), seed)
         self.assertTrue(reached)
 
+    def test_a_short_read_that_lasts_calls_a_person_in_each_world(self):  # issues 1313 and 1457
+        # On one seed in thirteen a list stays read short for longer than the Lifecycle's deferred_after_minutes, and no
+        # tick is lost meanwhile. Each pass defers on facts read short and carries since when, and for how many passes,
+        # as the Controller does; once that has lasted past both of the Lifecycle's bounds the pass calls a person, and
+        # each world's invariant holds on every pass that it does so exactly then. Seeds 9 and 22, the first two it
+        # chooses, reach it in both worlds, never before the span's first minute and the bound; with no faults, never.
+        from sim import issues
+        for module, make in ((world, World), (issues, issues.IssueWorld)):
+            bound = module.LASTING_FROM + module.CONFIG["lifecycle"]["deferred_after_minutes"]
+            for seed in (9, 22):
+                self.assertEqual(seed % module.LASTING_EVERY, module.LASTING)
+                w = make(seed)
+                for _ in range(250):
+                    w.step()
+                self.assertTrue(w.lasted, (module.__name__, seed))
+                self.assertTrue(all(bound < m < module.LASTING_FROM + module.LASTING_FOR for m in w.lasted), w.lasted)
+                calm = make(seed, faults=False)
+                for _ in range(250):
+                    calm.step()
+                self.assertEqual(calm.lasted, [], (module.__name__, seed))
+
     def test_the_seeds_read_a_push_missing_from_the_activity(self):  # I-13, I-26, issue 163
         # On one seed in nine the push that left the head is now and then missing from the branch's activity, and the
         # last pusher reads null: that pass defers for the Maintainer, approves, enqueues and admits nothing, and takes
