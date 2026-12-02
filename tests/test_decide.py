@@ -354,9 +354,11 @@ class Readability(unittest.TestCase):
             life = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_minutes=minutes))
             self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=least), cfg=life), lasting, minutes)
             self.assertEqual(reads(short(deferred_since=old, deferred_passes=least - 1), cfg=life), waiting, minutes)
-        # A count of no passes is no count, whatever the Lifecycle (Astra).
+        # A count of no passes, or a truth value, is no count, whatever the Lifecycle (Astra).
         for life in (CONFIG["lifecycle"], None):
-            self.assertEqual(reads(short(deferred_since=old, deferred_passes=0), cfg=config(lifecycle=life)), waiting, life)
+            for count in (0, True):
+                self.assertEqual(reads(short(deferred_since=old, deferred_passes=count), cfg=config(lifecycle=life)), waiting,
+                                 (life, count))
         # The Lifecycle's schema holds the pass bound at three at least (Astra).
         schema = json.loads((ROOT / "schemas" / "lifecycle.schema.json").read_text())
         self.assertEqual(validate(CONFIG["lifecycle"], schema), [])

@@ -1788,6 +1788,8 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a count of passes that cannot be read calls a person", "kernel/derive.py",
      "    if type(count) is not int or count < 1:\n        return False\n",
      "    if type(count) is not int or count < 1:\n        return True\n", LASTING),
+    ("a bool is a count of passes", "kernel/derive.py", "if type(count) is not int or count < 1:",
+     "if not isinstance(count, int) or count < 1:", LASTING),
     ("a count of no passes is read", "kernel/derive.py", "if type(count) is not int or count < 1:", "if type(count) is not int:",
      LASTING),
     ("the bound is read from another Lifecycle", "kernel/derive.py",

@@ -850,10 +850,29 @@ class Record(unittest.TestCase):
         startless = copy.deepcopy(kept[-1])
         del startless["pull_requests"][0]["facts"]["deferred_since"]
         self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], startless])), (None, 4))
-        # Another pull request's deferral is not this one's.
-        theirs = entry()
-        theirs["facts"]["item"]["number"] = 43
-        self.assertEqual(facts_of(passed(reads(pulls=[theirs]), now=times[3], previous=kept[-2:])), (times[3], 1))
+        # Another pull request's deferral is not this one's: another number, or the same number in another repo (Astra).
+        for item in (dict(support.ITEM, number=43), dict(support.ITEM, repo=OTHER_REPO)):
+            theirs = entry()
+            theirs["facts"]["item"] = item
+            self.assertEqual(facts_of(passed(reads(pulls=[theirs]), now=times[3], previous=kept[-2:])), (times[3], 1), item)
+        # Only the last pass counts: one that did not read this pull request breaks the run (Astra).
+        gone = passed(reads(pulls=[]), now=times[2], previous=kept[:2])["record"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], gone])), (times[3], 1))
+        # A last record that lists it twice says nothing of it (Muse).
+        twice = copy.deepcopy(kept[-1])
+        twice["pull_requests"].append(copy.deepcopy(twice["pull_requests"][0]))
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], twice])), (times[3], 1))
+        # A push after the last pass starts it again, at the same head too: a push away and back (Astra).
+        pushed = entry()
+        pushed["facts"]["last_push_at"] = "2026-10-11T13:40:30Z"
+        self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[3], 1))
+        pushed["facts"]["last_push_at"] = times[2]
+        self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[0], 4))
+        # An issue's entry keeps no head read (Astra).
+        issued = an_issue(7)
+        issued["head"] = head
+        out = passed(reads(pulls=[entry()], issues=[issued]), now=times[3], previous=kept[-2:])
+        self.assertEqual((shared.errors(out["record"], "pass"), "read_head" in out["record"]["issues"][0]), ([], False))
         # Records that cannot be read give no start, which the Kernel reads as the last push, and a count of one; the
         # next pass carries the null start on.
         blind = passed(reads(pulls=[entry()]), now=times[1], previous=None)["record"]
