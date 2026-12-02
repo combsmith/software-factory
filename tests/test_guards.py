@@ -2719,14 +2719,14 @@ class Gated(unittest.TestCase):
         self.assertEqual(at(holding), workflows.STARTED)
         self.assertEqual(at(holding.replace(runs, "    runs-on: self-hosted\n")), workflows.UNREADABLE)
         # A job that holds no secret runs on such a label too, beside a secret's job or alone, in any workflow of the
-        # commit, gated or not, and is refused in each form the secret's job is; one that calls a workflow is read where
+        # commit, beside a gated one or not, and is refused in each form the secret's job is; one that calls a workflow is read where
         # that workflow stands (issue 1380).
         self.assertIsNone(at(TEST))
         for given in ("    runs-on: self-hosted\n", "    runs-on: [ubuntu-24.04, self-hosted]\n",
                       "    runs-on:\n      group: larger\n", "    runs-on: ${{ matrix.os }}\n", "    runs-on: macos-latest\n",
                       "    runs-on: Ubuntu-24.04\n", ""):
             self.assertEqual(at(TEST.replace(runs, given)), workflows.UNREADABLE, given)
-            for beside in ({}, {SCAN_AT: SCAN}, {SCAN_AT: SCAN, ".github/workflows/z.yml": TEST.replace(runs, given)}):
+            for beside in ({}, {SCAN_AT: SCAN}, {POLLER_AT: workflows.SHIM}):
                 files = {TEST_AT: TEST, ".github/workflows/z.yml": TEST.replace(runs, given), **beside}
                 self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, (given, beside))
         self.assertEqual(at(TEST.replace("    runs-on:", "    Runs-on:")), workflows.UNREADABLE)

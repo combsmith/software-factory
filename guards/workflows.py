@@ -4,8 +4,8 @@ Builder's ruling 2a of 2026-11-27 on record 0239).
 Record 0239's first row refuses `push_commits` where a job that holds a secret takes its configuration from a file a
 Factory patch may change. A file on the base's list is not one: a Role's push that touches it is refused, and the list
 is read again at each push (decision 0188). So such a job passes this clause where every file it takes its settings
-from is on that list. This guard holds that clause alone, and fails closed: what it does not read as the table below
-says is refused, never passed.
+from is on that list. This guard holds that clause, and at a commit every job's runner too (issue 1380), and fails
+closed: what it does not read as the table below says is refused, never passed.
 
 - `refusal(path, text, listed)`: None where every job of the workflow at `path`, of text `text`, takes its settings
   only from files `listed` holds, or the one reason, a code, why not:
@@ -23,7 +23,8 @@ says is refused, never passed.
   - `STARTED`: a step that runs a command, where a branch but the default may start the workflow. `refusal` is
     told no default branch, so every command is refused there.
 - `refusal_at(files, listed, default, home)`: the same answer for every workflow a commit holds, `files` mapping each one's path to
-  its text, but of the jobs that hold a secret alone: the first reason, the workflows in their paths' order, or None.
+  its text, but of the jobs that hold a secret alone, once every job, secret or not, runs on a label `HOSTED` names
+  or calls a workflow: the first reason, the workflows in their paths' order, or None.
   A job holds a secret unless all of these are so (record 0239's first row): neither it nor its workflow outside its
   jobs names `secrets`, in any case, as a key or in a value, `secrets: inherit` and `${{ secrets.X }}` among them; it
   calls no other workflow; and its own `permissions:`, or its workflow's where it has none, let its token write
