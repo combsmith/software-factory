@@ -16074,7 +16074,9 @@ class Mutants(unittest.TestCase):
                 ({"other": file("real.py")}, ["other: is named for none of its targets"])):
             with self.subTest(files=files):
                 self.assertEqual(mutants_of.misfiled(files), said)
-        # `named` never gives __init__, the other name the loader passes over, so no target can be named so.
+        # Each reserved name is one the loader passes over. `named` never gives __init__, the other, so no target can be
+        # named so.
+        self.assertEqual(mutants.area_names(tree({"tools/mutants_of/%s.py" % name: "" for name in mutants_of.RESERVED})), [])
         self.assertEqual([mutants_of.named(t) for t in ("__init__.py", "tools/__init__.py")], ["init", "tools_init"])
 
     def test_every_mutant_finds_its_text_once_in_its_target(self):

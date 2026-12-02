@@ -18,7 +18,6 @@ def named(target: str) -> str:
     return "_" + name if name[:1].isdigit() else name
 
 
-
 # The one name the loader passes over that `named` can give a target. It never gives `__init__`, whose underscores it
 # strips, so that is no target's name either.
 RESERVED = ("common",)
