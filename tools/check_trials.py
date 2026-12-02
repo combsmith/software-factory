@@ -102,12 +102,12 @@ ASSUMED = "assumed, no trial can ask it: "
 DESIGN = "docs/architecture/software-factory-design.md"
 WORD = re.compile(r"[A-Za-z]{2,}")
 SECOND = re.compile(r"[.!?]\s+\S")       # a sentence that ends before the reason does
-ROW = re.compile(r"^\| (P-[1-9][0-9]*) \|", re.M)
-# A row's question is its second cell. A rule a row asks quotes the words of that question that ask it (issue 265): at
-# least this many, so that a quote names a question and not a word every row has. The question is its cell alone: a
-# cell whose close lacks its space does not run on into the next, nor past its line, and a pipe escaped is the cell's
-# own (the second-family read of #357).
-QUESTION = re.compile(r"^\| (P-[1-9][0-9]*) \| ((?:[^\\|\n]|\\[^\n])*?) \| ", re.M)
+# A trial's row in section 6, written any way a renderer shows one: indented three blanks at most, in a block quote,
+# with or without its outer pipe, its number padded with blanks or tabs, led by zeros, or set in bold, italics or code
+# (the readers of #1104, part 7).
+ROW = re.compile(r"^(?: {0,3}>[ \t]?)* {0,3}(?:\|[ \t]*)?(?:[*_`]{1,3})?(P-0*[1-9][0-9]*)(?:[*_`]{1,3})?[ \t]*\|", re.M)
+# A rule a page asks quotes the words of its question that ask it (issue 265): at least this many, so that a quote
+# names a question and not a word every page has.
 QUOTED_WORDS = 4
 # A fenced block holds no row, nor does a block fenced with tildes or an HTML comment (the review of #265). They are
 # read in one pass from the top, as a renderer reads them, so that a fence inside a comment, or a comment's close inside
@@ -129,12 +129,9 @@ DEFINED = re.compile(r"^[ \t]{0,3}(?:>[ \t]{0,4}|(?:[-*+]|[0-9]{1,9}[.)])[ \t]{1
 # trial as its heading, its batch of section 6.1, and its question and its pass, each the text its row's cell would
 # hold, on one line, a pipe escaped, so that its row is written from it byte for byte and a quote reads it as a row's.
 PAGES = "docs/architecture/trials"
-# The last trial section 6 holds a row for: every trial after it has a page, and never a row.
-LAST_ROW = 78
 PAGE_NAME = re.compile(r"^(P-[1-9][0-9]*)\.md$")
 CELL = r"(?:\\[^\n]|[^\\|\n])+"
 PAGE = re.compile(r"# (P-[1-9][0-9]*)\n\nBatch: ([1-4]|none)\n\n## Question\n\n(%s)\n\n## Pass\n\n(%s)\n" % (CELL, CELL))
-WHOLE_ROW = re.compile(r"^\| (P-[1-9][0-9]*) \| %s \| %s \|$" % (CELL, CELL), re.M)
 # A batch of section 6.1 and the trials its row names, until each has a page that names its batch.
 BATCH = re.compile(r"^\| \*\*([1-4])\. [^|\n]*\| ([^|\n]*) \|", re.M)
 MARK = re.compile(r"^\s*# GitHub: (\S+)\s*$", re.M)
@@ -989,9 +986,8 @@ def pages(root: pathlib.Path) -> tuple:
 
 
 def section_6(root: pathlib.Path) -> set:
-    """The trials section 6 of the design has a row for, or a page in PAGES, or None when the design cannot be read."""
-    section = _section_6(root)
-    return None if section is None else set(ROW.findall(section)) | set(pages(root)[0])
+    """The trials of section 6, each with a page in PAGES, or None when the design cannot be read."""
+    return None if _section_6(root) is None else set(pages(root)[0])
 
 
 def _quoted(quote: str, question: str) -> bool:
@@ -1000,9 +996,8 @@ def _quoted(quote: str, question: str) -> bool:
 
 
 def questions(root: pathlib.Path) -> dict:
-    """What each trial's row in section 6 asks, its second cell, or None when the design cannot be read."""
-    section = _section_6(root)
-    return None if section is None else dict(QUESTION.findall(section), **{t: p[1] for t, p in pages(root)[0].items()})
+    """What each trial's page asks, its question, or None when the design cannot be read."""
+    return None if _section_6(root) is None else {t: p[1] for t, p in pages(root)[0].items()}
 
 
 def _batch_rows(root: pathlib.Path) -> tuple:
@@ -1022,23 +1017,19 @@ def _batch_rows(root: pathlib.Path) -> tuple:
 
 
 def table(root: pathlib.Path = ROOT) -> str:
-    """Section 6 and the batches of 6.1 as every row and page give them, in the order of the trials' numbers: a row as
-    section 6 holds it, and a page as its row would be written. Committed nowhere: any shared list would be a line two
-    pull requests each add to. Raises ValueError when the design cannot be read."""
-    section = _section_6(root)
-    if section is None:
+    """Every trial's page as a row of one table, in the order of the trials' numbers, and the batches the pages name.
+    Committed nowhere: any shared list would be a line two pull requests each add to. Raises ValueError when the design
+    cannot be read."""
+    if _section_6(root) is None:
         raise ValueError("%s cannot be read" % DESIGN)
     if catalog(root):
         raise ValueError("the trials are refused as they stand; python3 -m tools.check_trials says why")
-    rows = {m.group(1): m.group(0) for m in WHOLE_ROW.finditer(section)}
     paged = pages(root)[0]
-    batch = {t: b for b, t in _batch_rows(root)[0]}
-    for trial, (said, question, passed) in paged.items():
-        rows[trial], batch[trial] = "| %s | %s | %s |" % (trial, question, passed), said
-    order = sorted(rows, key=lambda trial: int(trial[2:]))
-    out = ["| # | Question | Pass |", "|---|---|---|"] + [rows[t] for t in order] + ["", "| Batch | Trials |", "|---|---|"]
+    order = sorted(paged, key=lambda trial: int(trial[2:]))
+    out = ["| # | Question | Pass |", "|---|---|---|"] + ["| %s | %s | %s |" % (t, paged[t][1], paged[t][2]) for t in order]
+    out += ["", "| Batch | Trials |", "|---|---|"]
     for name in ("1", "2", "3", "4", "none"):
-        out.append("| %s | %s |" % (name, ", ".join(t for t in order if batch.get(t, "none") == name)))
+        out.append("| %s | %s |" % (name, ", ".join(t for t in order if paged[t][0] == name)))
     return "\n".join(out) + "\n"
 
 
@@ -1047,23 +1038,11 @@ def catalog(root: pathlib.Path) -> list:
     table is printed only for a catalog the check passes (decision 0249)."""
     problems = []
     if _section_6(root) is not None:
-        # A trial has one row: a second could answer a quote the first no longer does (the security pass on #265).
-        listed_rows = ROW.findall(_section_6(root))
-        for trial in sorted({t for t in listed_rows if listed_rows.count(t) > 1}):
-            problems.append("%s: section 6 has more than one row for %s; a trial has one" % (DESIGN, trial))
-        # Nor a page and a row: which of the two a quote reads could not be told (decision 0249).
         paged, wrong = pages(root)
         problems += wrong
-        for trial in sorted(set(listed_rows) & set(paged)):
-            problems.append("%s: %s has a page in %s and a row in section 6; a trial has one, so take the row out"
-                            % (DESIGN, trial, PAGES))
-        # A row the table cannot write as it stands would leave the table unchanged were it dropped (decision 0249).
-        whole = set(WHOLE_ROW.findall(_section_6(root)))
-        for trial in sorted(set(listed_rows) - whole):
-            problems.append("%s: %s's row in section 6 is not '| %s | question | pass |'; write it so" % (DESIGN, trial, trial))
-        for trial in sorted({t for t in listed_rows if int(t[2:]) > LAST_ROW}, key=lambda t: int(t[2:])):
-            problems.append("%s: %s has a row in section 6; a trial after P-%d has a page in %s instead"
-                            % (DESIGN, trial, LAST_ROW, PAGES))
+        # A trial has a page, never a row: a row would be a second question, which a reader could take for the page's.
+        for trial in sorted(set(ROW.findall(_section_6(root))), key=lambda t: (len(t), t)):
+            problems.append("%s: %s has a row in section 6; a trial has a page in %s, never a row" % (DESIGN, trial, PAGES))
         # 6.1 names each trial in one batch at most, and all four batches can be read: else a trial in none could not
         # be told from one unread, and the table would mislead.
         pairs, batches = _batch_rows(root)
