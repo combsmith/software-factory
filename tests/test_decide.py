@@ -344,10 +344,14 @@ class Readability(unittest.TestCase):
         for life in (None, dict(CONFIG["lifecycle"], work_item="issue"),
                      dict(CONFIG["lifecycle"], deferred_after_minutes=None),
                      dict(CONFIG["lifecycle"], deferred_after_minutes=float("inf")),
+                     dict(CONFIG["lifecycle"], deferred_after_minutes=True),
                      dict(CONFIG["lifecycle"], deferred_after_passes=None),
                      dict(CONFIG["lifecycle"], deferred_after_passes=True)):
             self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=1), cfg=config(lifecycle=life)), lasting,
                              life)
+        # So does a start that cannot be read, from the records, the push or the chain (Kimi).
+        d = go(short(deferred_since=None, deferred_passes=least, last_push_at=None), ctx=context(passes_since=None))
+        self.assertEqual((d["reason"], d["attention"]), ("facts_incomplete_lasting", "needs_you"))
         # So does a `now` that is no moment.
         d = go(short(deferred_since=NOW, deferred_passes=least), ctx=chain, now="2026-10-11 13:00")
         self.assertEqual((d["reason"], d["attention"]), ("facts_incomplete_lasting", "needs_you"))
