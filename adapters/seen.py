@@ -6,8 +6,9 @@ identity matched to a recorded Effect (I-33)", issue 306).
 review threads and the check runs on its head are what the facts port already read in the same pass, kept by the
 snapshot of `adapters/facts.py`, so no read is made twice, but a timeline it cut at its bound, which is read here
 again from its end; a pull request whose snapshot could not be read has nothing kept, and what was seen of it
-is short. The facts port's rollup holds the latest check run of each name alone, the head's outcome; a pull
-request that left has every run on its head read here, one a later run of its name replaced among them (issue 1443).
+is short. The facts port's rollup holds the latest check run of each name in each suite, the head's outcome; a
+pull request that left has every run on its head read here, one a later run of its name replaced among them (issue
+1443).
 An issue's timeline is read here, from its end. Each item's comments since `since`
 are read here, with the Controller's App. `pushes(transport, repo, approver, since)` reads the repo's activity by the machine user.
 
