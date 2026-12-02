@@ -7819,6 +7819,10 @@ class Decisions(unittest.TestCase):
             "no TARGETS": (self.DATA.replace('TARGETS = ("tools/check_x.py",)\n', ""), "it holds no TARGETS and MUTANTS"),
             "a test that is no text": (self.DATA.replace(", U)]", ", (1,))]"), "it holds no TARGETS and MUTANTS"),
             "a new text that is no text": (self.DATA.replace('"b", U)]', '0, U)]'), "it holds no TARGETS and MUTANTS"),
+            "TARGETS as a list": (self.DATA.replace('TARGETS = ("tools/check_x.py",)', 'TARGETS = ["tools/check_x.py"]'),
+                                  "it holds no TARGETS and MUTANTS"),
+            "a mutant of four parts": (self.DATA.replace('"a", "b", U)]', '"a", U)]'), "it holds no TARGETS and MUTANTS"),
+            "a number where the docstring stands": (self.DATA.replace('"""Data."""', "1"), "line 1: Expr is not data"),
         }
         # A coding the file declares is read as an import reads it, so text that is code in UTF-7 is code here too.
         coded = "# coding: utf-7\n" + self.DATA.replace(self.BOUND, 'X = "+ACIAOwBwAHIAaQBuAHQAKAAiAFIAQQBOACIAKQA7ACI-"\nU = T\n')
@@ -7853,6 +7857,8 @@ class Decisions(unittest.TestCase):
             return whole(path)
         with mock.patch.object(check_decisions, "DATA_BYTES", 50), mock.patch.object(pathlib.Path, "read_bytes", bounded):
             self.assertTrue(caught(said({}), "x.py: is not data: it holds more than 50 bytes"))
+        with mock.patch.object(check_decisions, "DATA_BYTES", len(self.DATA.encode())):     # a file at its bound is read
+            self.assertEqual(said({}), [])
         # A file the runner never loads, below the top or named as no module, is not read.
         self.assertEqual(said({"tools/mutants_of/deeper/y.py": late, "tools/mutants_of/Y.py": late}), [])
         # common.py is data that imports nothing; a file not on the list must be data, one on it must not be, and be there.
