@@ -4,7 +4,7 @@ Status: accepted. 2026-12-02, the Factory Builder; issue 1440. Extends record 11
 
 ## Decision
 
-The seen port reads the check runs on the head of a pull request that left a hundred to a page, to ten pages, as record 1151 bounds its other lists. The read is whole only when every run GitHub counted was read, each page gave the same count, and no run came twice. A list past ten pages, a page not answered, or a page short of the count leaves what was seen short.
+The seen port reads the check runs on the head of a pull request that left a hundred to a page, to ten pages, as record 1151 bounds its other lists. The read is whole only when every run GitHub counted was read, each page gave the same count, every page but the last was full, and each run came once, by a readable id. A list past ten pages, a page not answered, or a count that cannot be read leaves what was seen short; the runs read are still seen.
 
 `_check_runs` in `adapters/seen.py` holds the exact form.
 
@@ -13,6 +13,7 @@ Limits:
 - A run that changes between two pages but keeps its id and the count is not seen as changed.
 - It reads GitHub's default list, the latest run of each name, as before: a run a later one of its name replaced is not seen (issue 1443).
 - A list that changes between pages is caught only while GitHub lists runs newest first, as it did on pull request 1436's head.
+- GitHub lists the runs of a head's latest 1,000 check suites only, so an older suite's runs are not seen.
 
 ## Why
 

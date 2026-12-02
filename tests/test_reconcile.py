@@ -948,17 +948,31 @@ class SeenPort(unittest.TestCase):
         for count, outcome in ((99, (True, 1, 99)), (100, (True, 1, 100)), (101, (True, 2, 101)),
                                (1000, (True, 10, 1000)), (1001, (False, 10, 1000)), (0, (True, 1, 0))):
             self.assertEqual(read(count), outcome, count)
-        # A count that moved between pages, a run given twice, a page short of the count, or a page not answered is
-        # short; what was read before it is still seen.
+        # A count that moved between pages, even to what was read, a run given twice, under any fields, a run with no id,
+        # a page short of the count or of a full page, or one not answered, is short. A count that cannot be read is no
+        # count, though Python takes true for 1 and false for 0. What was read before it, or on its page, is still seen.
         second = path + "&page=2"
+        rest = [run(n) for n in range(100, 102)]
         for change, outcome in (({second: {"total_count": 102, "check_runs": [run(100)]}}, (False, 3, 101)),
-                                ({second: {"total_count": 101, "check_runs": [run(0)]}}, (False, 2, 101)),
+                                ({second: {"total_count": 102, "check_runs": rest}}, (False, 2, 102)),
+                                ({second: {"total_count": 101, "check_runs": [dict(run(0), started_at=EARLY)]}},
+                                 (False, 2, 100)),
+                                ({second: {"total_count": 101, "check_runs": [dict(run(100), node_id=None)]}},
+                                 (False, 2, 101)),
+                                ({second: {"total_count": 101, "check_runs": [dict(run(100), node_id=["CR_100"])]}},
+                                 (False, 2, 101)),
                                 ({second: {"total_count": 101, "check_runs": []}}, (False, 2, 100)),
                                 ({second: {"status": 502, "body": {}}}, (False, 2, 100)), ({second: None}, (False, 2, 100)),
-                                ({second: {"total_count": "101", "check_runs": [run(100)]}}, (False, 2, 100))):
+                                ({second: {"total_count": "101", "check_runs": [run(100)]}}, (False, 2, 101))):
             self.assertEqual(read(101, change), outcome, change)
-        # A count that is true is no count, though Python takes true for 1 (the Claude read).
-        self.assertEqual(read(1, {path: {"total_count": True, "check_runs": [run(0)]}}), (False, 1, 0))
+        for total, listed in ((True, [run(0)]), (False, [])):
+            self.assertEqual(read(1, {path: {"total_count": total, "check_runs": listed}})[0], False, total)
+        # Pages that add up to the count are whole only as GitHub pages it, a hundred to each but the last.
+        for first, then in ((99, 2), (101, 0)):
+            made = [run(n) for n in range(101)]
+            pages = {path: {"total_count": 101, "check_runs": made[:first]},
+                     second: {"total_count": 101, "check_runs": made[first:first + then]}}
+            self.assertEqual(read(101, pages)[0], False, first)
 
     def test_a_long_timeline_is_read_from_its_end_back_to_since(self):  # issue 1009, decision 0234, P-43
         # An item that left with a timeline of thirty pages: its close and the writes since `since` are on its last
