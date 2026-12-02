@@ -127,4 +127,7 @@ MUTANTS = [
      ISOLATED_TEST),
     ("trial_as_app.sh runs a redaction that reads site-packages", "tools/trial_as_app.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$1"', 'python3 -I "$root/tools/redact_trial.py" < "$1"',
      ISOLATED_TEST),
+    # Issue 1418: its other python, the mint's read among it, runs under -I and -S as well.
+    ("the App's read of its mint takes site-packages", "tools/trial_as_app.sh", '/access_tokens" |\n    python3 -I -S -c \'',
+     '/access_tokens" |\n    python3 -I -c \'', ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)),
 ]

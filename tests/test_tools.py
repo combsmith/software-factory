@@ -11471,11 +11471,11 @@ esac
         token = "ghs_" + "Q" * 36
         body = json.dumps({"token": token, "repositories": [], "permissions": {"contents": "write"}}, indent=2)
         script = self.SCRIPT.read_text()
-        parse = re.search(r"/access_tokens\" \|\n    python3 -I -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
+        parse = re.search(r"/access_tokens\" \|\n    python3 -I -S -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
         for answer in ("HTTP/2 201 \r\ncontent-type: application/json\r\n\r\n" + body.replace("[]", "[\n\n  ]"),
                        "HTTP/1.1 200 Connection established\r\n\r\nHTTP/2 201 \r\nx: y\r\n\r\n" + body):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
-            ran = subprocess.run([sys.executable, "-I", "-c", parse, str(kept)], input=answer, capture_output=True,
+            ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], input=answer, capture_output=True,
                                  text=True, timeout=60)
             self.assertEqual((ran.returncode, ran.stdout), (0, token), answer[:40])
             self.assertNotIn(token, kept.read_text())
@@ -11486,7 +11486,7 @@ esac
         # never revoked. Now nothing of it is kept; a token found by its field goes to the shell, whose trap revokes it.
         token = "ghs_" + "Q" * 36
         script = self.SCRIPT.read_text()
-        parse = re.search(r"/access_tokens\" \|\n    python3 -I -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
+        parse = re.search(r"/access_tokens\" \|\n    python3 -I -S -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
         head = "HTTP/2 201 \r\ncontent-type: application/json\r\n\r\n"
         for answer, found in ((head + '{"token": "%s", "expires_at": "2026-10' % token, token), (head + '{"expires_at": "2026-10', ""),
                               (head + "<html>gateway</html>", ""), ('{"token": "%s"}' % token, token),
@@ -11495,7 +11495,7 @@ esac
                               (head.replace("\r\n\r\n", "\r\n") + '{"token": "%s"}' % token, token),
                               (head + '[{"token": "%s"}]' % token, token), (head + '{"token": null}', "")):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
-            ran = subprocess.run([sys.executable, "-I", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
+            ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
                                  input=answer)
             self.assertEqual((ran.returncode, ran.stdout), (3, found), answer)
             # With no status line, nothing of what came back is kept, not even as a head.
@@ -17045,14 +17045,16 @@ class SignalTraps(unittest.TestCase):
         # The token trials and the drift scripts run more Python than the redaction: a read of a config, of a minted
         # answer, of a list. A json.py on PYTHONPATH, in the working directory or in site-packages would run there too,
         # with a live token or the Maintainer's login at hand. Every call is under -I and -S, whether its program is given
-        # by -c or on stdin, and a module of the repo's runs as a file, by the root the script found.
-        # The App trial, a bash script, is issue 1418's.
-        scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
-                   if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
+        # by -c or on stdin, and a module of the repo's runs as a file, by the root the script found. Every trial that
+        # mints is held, whatever its shell: the App trial is bash (issue 1418). A check that python3 is there is no call.
+        scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
         drifts = sorted((ROOT / "tools").glob("*_drift.sh"))
-        self.assertEqual((len(scripts), len(drifts)), (11, 3))
+        self.assertEqual((len(scripts), len(drifts)), (12, 3))
+        probe = ['    command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }', "done"]
         for script in scripts + drifts:
-            calls = [line for line in script.read_text().splitlines() if not line.lstrip().startswith("#") and re.search(r"\bpython3\b", line)]
+            lines = script.read_text().splitlines()
+            calls = [line for n, line in enumerate(lines) if not line.lstrip().startswith("#") and re.search(r"\bpython3\b", line)
+                     and not (re.fullmatch(r"for tool in [\w ]+; do", line) and lines[n + 1:n + 3] == probe)]
             self.assertTrue(calls, script.name)
             for line in calls:
                 self.assertEqual(len(re.findall(r"\bpython3\b", line)),
