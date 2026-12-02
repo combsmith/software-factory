@@ -107,7 +107,9 @@ publishes nothing (`release/notes.py` refuses an empty history and says why on s
 unless the tag is already there, and it is what keeps the line from minting a tag: the Maintainer's login may bypass
 the tag ruleset. The notes list each squash subject under its area, any subject not in the plain form as it is, and
 show every subject literally. The index is what the tag's own `tools/records.py` prints from a copy of the tag's
-tree, never from the checkout, which may be ahead of the tag. A rollback publishes nothing.
+tree, never from the checkout, which may be ahead of the tag. With a file to attach, gh makes a draft Release, uploads
+the file, then publishes: if the upload fails, a draft is left, and the Maintainer deletes it before he runs the line
+again. A rollback publishes nothing.
 
 ## When the workflow cannot run
 
