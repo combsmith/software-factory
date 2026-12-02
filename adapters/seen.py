@@ -44,6 +44,7 @@ GONE = "gone"
 PERIODS = (("day", 1), ("week", 7), ("month", 28), ("quarter", 89), ("year", 364))
 MARGIN = 1 / 24     # a day's hour: a period is asked only if it covers the window an hour over, for clocks apart
 PAGE = 100          # the activity is read once: a list as long as a page may be cut short
+SUITES = 1000       # GitHub lists the check runs of a commit's latest 1,000 check suites alone (issue 1464)
 AT = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z")
 KEY = re.compile(r"[A-Za-z0-9_=:-]{1,100}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -336,8 +337,11 @@ def _check_runs(transport, item: dict) -> tuple:
     run, one a later run of its name replaced among them, which GitHub's default list leaves out (issue 1443). They
     are read page by page to `timeline.BOUND` pages: whole only with every run GitHub counted, one count on every page,
     every page but the last a full one, each run once by its id. A list past the bound, a page not answered, or a page
-    whose count cannot be read leaves what was read short, and what it read is kept (issue 1440)."""
-    runs, counts, sizes = [], set(), []
+    whose count cannot be read leaves what was read short, and what it read is kept (issue 1440). Past `SUITES` check
+    suites on the head GitHub lists the runs of the latest alone, under a count that matches them, so the head's suites
+    are counted after its runs: a read is whole only where that count can be read and is at most `SUITES`. A commit
+    gains suites and never loses one, so a count at most `SUITES` then held when the runs were listed (issue 1464)."""
+    runs, counts, sizes, suites = [], set(), [], None
     try:
         pulled = transport.send(request("GET", "/repos/%s/pulls/%d" % (item["repo"], item["number"])))
         head = _object(_object(pulled.get("body")).get("head")).get("sha") if pulled.get("status") == 200 else None
@@ -355,13 +359,16 @@ def _check_runs(transport, item: dict) -> tuple:
             counts, sizes = counts | {total}, sizes + [len(listed)]
             if len(runs) >= total or not listed:
                 break
+        answer = transport.send(request("GET", "/repos/%s/commits/%s/check-suites?per_page=1" % (item["repo"], head)))
+        suites = _object(answer.get("body")).get("total_count") if answer.get("status") == 200 else None
     except Unanswered:
         pass        # what was read is short of every count given, or none was given
     kept = [{"id": _object(r).get("node_id"), "startedAt": _object(r).get("started_at"),
              "checkSuite": {"app": {"databaseId": _object(_object(r).get("app")).get("id")}}} for r in runs]
     ids = [run["id"] for run in kept]
     return kept, counts == {len(runs)} and all(size == PAGE for size in sizes[:-1]) and sizes[-1:] <= [PAGE] \
-        and all(isinstance(i, str) and i for i in ids) and len(set(ids)) == len(ids)
+        and all(isinstance(i, str) and i for i in ids) and len(set(ids)) == len(ids) \
+        and type(suites) is int and suites <= SUITES
 
 
 def _state(transport, issue: str, number: int):

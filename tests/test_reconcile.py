@@ -879,8 +879,11 @@ class Pages(GitHub):
         return {"status": 200, "headers": {"link": ", ".join(link)}, "body": copy.deepcopy(items)}
 
 
+# The head's check suites, counted one to a page (issue 1464).
+SUITES = ("GET", "/repos/%s/commits/%s/check-suites?per_page=1" % (ITEM["repo"], "c0ffee" + "0" * 34))
 # What an item that left answers beyond its timeline: no reviews, threads or check runs.
-LEFT_ANSWERS = {("GET", PULL + "/reviews?per_page=100"): [],
+LEFT_ANSWERS = {SUITES: {"total_count": 0, "check_suites": []},
+                ("GET", PULL + "/reviews?per_page=100"): [],
                 ("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                     "totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}},
                 ("GET", PULL): {"head": {"sha": "c0ffee" + "0" * 34}},
@@ -973,6 +976,25 @@ class SeenPort(unittest.TestCase):
             pages = {path: {"total_count": 101, "check_runs": made[:first]},
                      second: {"total_count": 101, "check_runs": made[first:first + then]}}
             self.assertEqual(read(101, pages)[0], False, first)
+
+    def test_a_left_items_check_runs_are_short_past_a_thousand_suites(self):  # issue 1464
+        # GitHub lists the runs of a head's latest 1,000 check suites alone, under a count that matches them. The head's
+        # suites are counted after its runs: at 1,000 the read is whole, at 1,001 short, and what was listed is seen.
+        # A count not answered, refused, or not a number, though Python takes true for 1, is short too.
+        close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
+        path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        listed = {"total_count": 1, "check_runs": [{"node_id": "CR_1", "started_at": AT, "app": {"id": 5364130}}]}
+        for suites, whole in (({"total_count": 1000, "check_suites": [{"id": 1}]}, True),
+                              ({"total_count": 1001, "check_suites": [{"id": 1}]}, False),
+                              ({"total_count": 0, "check_suites": []}, True), (None, False),
+                              ({"status": 502, "body": {"total_count": 0}}, False),
+                              ({"total_count": "1000", "check_suites": []}, False),
+                              ({"total_count": True, "check_suites": []}, False), ({"check_suites": []}, False)):
+            github = GitHub({**LEFT_ANSWERS, **close, ("GET", path): listed, SUITES: suites})
+            writes, _, read_whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
+            self.assertEqual(([w["key"] for w in writes if w["kind"] == "check_run"], read_whole), (["CR_1"], whole),
+                             suites)
+            self.assertEqual([p for _, p in github.asked if "/check-" in p][-1], SUITES[1], suites)
 
     def test_a_left_items_replaced_check_run_is_seen_inside_the_window_alone(self):  # issue 1443
         # The controller's App made two runs of one name on the head of a pull request that left; GitHub's default list
@@ -1553,7 +1575,8 @@ class SeenPort(unittest.TestCase):
                        "totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}},
                    ("GET", PULL): {"head": {"sha": "c0ffee" + "0" * 34}},
                    ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
-                       "total_count": 0, "check_runs": []}}
+                       "total_count": 0, "check_runs": []},
+                   SUITES: {"total_count": 0, "check_suites": []}}
         writes, _, whole = seen_.read(GitHub(answers), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)
         self.assertEqual(([(w["by"], w["kind"], w["key"]) for w in writes], whole), ([("approver", "approval", "PRR_g")], True))
         self.assertIs(seen_.read(GitHub(answers), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False)
@@ -1643,7 +1666,8 @@ class SeenPort(unittest.TestCase):
                        "nodes": [{"id": "PRRT_l", "isResolved": True, "resolvedBy": None}]}}}}},
                    ("GET", PULL): {"head": {"sha": head}},
                    ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
-                       "total_count": 1, "check_runs": [{"node_id": "CR_l", "started_at": AT, "app": {"id": 5364130}}]}}
+                       "total_count": 1, "check_runs": [{"node_id": "CR_l", "started_at": AT, "app": {"id": 5364130}}]},
+                   SUITES: {"total_count": 1, "check_suites": [{"id": 1}]}}
         github = GitHub(answers)
         writes, merged, whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
         self.assertEqual(([(w["by"], w["kind"], w["key"]) for w in writes], merged, whole),
@@ -1683,7 +1707,9 @@ class SeenPort(unittest.TestCase):
                            "nodes": [{"id": "PRRT_l", "isResolved": False}]}}}}}},
                        {("GET", PULL): {"head": {"sha": "abc"}},
                         ("GET", "/repos/%s/commits/abc/check-runs?filter=all&per_page=100" % ITEM["repo"]): {
-                            "total_count": 0, "check_runs": []}}):
+                            "total_count": 0, "check_runs": []},
+                        ("GET", "/repos/%s/commits/abc/check-suites?per_page=1" % ITEM["repo"]): {
+                            "total_count": 0, "check_suites": []}}):
             self.assertIs(seen_.read(GitHub({**answers, **change}), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False,
                           change)
 
