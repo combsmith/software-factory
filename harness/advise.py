@@ -46,6 +46,7 @@ where TASK holds them, then the whole diff, as data. It is given no tool.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -315,10 +316,15 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             ledger[-1][1] = result["usage"]
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
+            claimed = []
             try:
-                steps.write(made, "advice.%s.json" % lens, data)
-                steps.write(made, "advice.%s.sha256" % lens, (digest + "\n").encode())
-            except Exception:       # NOSONAR a Result that cannot be written is not claimed; the next reader is asked
+                for name, held in (("advice.%s.json" % lens, data), ("advice.%s.sha256" % lens, (digest + "\n").encode())):
+                    steps.write(made, name, held)
+                    claimed.append(name)
+            except Exception:       # NOSONAR a Result not written whole is not claimed, nor left; the next reader is asked
+                for name in claimed:
+                    with contextlib.suppress(OSError):
+                        os.unlink(os.path.join(made, name))
                 continue
             written.append((lens, digest))
     try:
