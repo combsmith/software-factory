@@ -4161,7 +4161,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual(len(problems), len(check_workflows.RULES))
 
     def test_a_counter_example_must_break_its_rule_and_no_other(self):
-        both = GOOD.replace("ubuntu-24.04", "ubuntu-latest").replace("    timeout-minutes: 28\n", "")
+        both = GOOD.replace("ubuntu-24.04", "ubuntu-latest").replace("    timeout-minutes: 30\n", "", 1)
         root = clone({"examples/workflows/invalid/runner.two-faults.yml": both,
                       "examples/workflows/invalid/soft.no-fault.yml": GOOD.replace(SUPERSEDED, "")})
         problems = check_workflows.run(root)
@@ -4174,7 +4174,7 @@ class Workflows(unittest.TestCase):
         # (trials/P-42.step-timeout.json). So each run: step sets its own timeout-minutes, and a job's run: steps are
         # given fewer minutes together than the job is, so that a step past its limit fails the job before GitHub stops it.
         # Each run: step of the example, its own limit and its job's, less the limits of the job's other run: steps.
-        limits = {"make checks": (4, 6), "make tests": (22, 24), "python3 -m tools.mutants": (27, 30),
+        limits = {"make checks-first": (2, 4), "make checks": (4, 6), "make tests": (22, 24), "python3 -m tools.mutants": (27, 30),
                   "python3 -m tools.commits_are_the_maintainers": (7, 10), "python3 -m tools.needs_passed": (5, 10)}
         unlimited = GOOD
         for command, (minutes, _) in limits.items():
@@ -4200,20 +4200,20 @@ class Workflows(unittest.TestCase):
         moved = GOOD.replace("      - run: make tests\n        timeout-minutes: 22\n",
                              "      - timeout-minutes: 22\n        run: make tests\n")
         self.assertEqual(rules(moved), [])
-        # A job's run: steps are counted together: 4, 11 and 11 under a job of 28 are 26 minutes, and leave it its two.
+        # A job's run: steps are counted together: 2, 4, 11 and 11 under a job of 30 are 28 minutes, and leave it its two.
         two = GOOD.replace("      - run: make tests\n        timeout-minutes: 22\n",
                            "      - run: make tests\n        timeout-minutes: 11\n      - run: make fast\n"
                            "        timeout-minutes: 11\n")
         self.assertEqual(rules(two), [])
         more = two.replace("timeout-minutes: 11\n      - run: make fast", "timeout-minutes: 12\n      - run: make fast")
         self.assertEqual(rules(more), ["timeout"])
-        self.assertIn(("timeout", "the run: steps of job checks are given 27 minutes together, more than its 28 less the "
+        self.assertIn(("timeout", "the run: steps of job checks are given 29 minutes together, more than its 30 less the "
                                   "2 its other steps keep"), check_workflows.lint(more, required=True))
         self.assertEqual(check_workflows.MARGIN, 2)
         # A job's own limit is held the same way.
         for job in ("0", "\u00b2"):
             self.assertIn(("timeout", "job checks has no timeout-minutes"),
-                          check_workflows.lint(GOOD.replace("    timeout-minutes: 28\n", "    timeout-minutes: %s\n" % job), required=True))
+                          check_workflows.lint(GOOD.replace("    timeout-minutes: 30\n", "    timeout-minutes: %s\n" % job, 1), required=True))
 
     def test_each_step_limit_holds_what_its_step_needs(self):  # issue 388
         # The eval job's run step starts no case it cannot end within BUDGET of the plan, so its limit is BUDGET at
@@ -4231,11 +4231,11 @@ class Workflows(unittest.TestCase):
 
     def test_an_example_in_the_standard_that_has_drifted_is_caught(self):
         root = tree({"examples/workflows/verify.yml": GOOD,
-                     "docs/standards/workflows.md": "```yaml\n" + GOOD.replace("minutes: 28", "minutes: 90") + "```\n"})
+                     "docs/standards/workflows.md": "```yaml\n" + GOOD.replace("minutes: 30", "minutes: 90", 1) + "```\n"})
         self.assertTrue(caught(check_workflows.run(root), "word for word"))
 
     def test_the_required_check_that_has_drifted_from_its_example_is_caught(self):
-        root = tree({"examples/workflows/verify.yml": GOOD, ".github/workflows/verify.yml": GOOD.replace("minutes: 28", "minutes: 45")})
+        root = tree({"examples/workflows/verify.yml": GOOD, ".github/workflows/verify.yml": GOOD.replace("minutes: 30", "minutes: 45", 1)})
         self.assertTrue(caught(check_workflows.run(root), "change both together"))
         bumped = GOOD.replace("3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "a" * 40 + " # v8.0.0")
         root = tree({"examples/workflows/verify.yml": GOOD, ".github/workflows/verify.yml": bumped})
@@ -4453,12 +4453,14 @@ class Workflows(unittest.TestCase):
         # On 2026-11-09 `make verify` as one job was cut at its step's 26 minutes in a merge group, so it runs in legs. A
         # leg told CHECKS_SHARD as a number would run another's share, leaving its own tests in no leg, and CHECKS_SHARDS
         # as a number could differ from the matrix's size; each is the matrix's own expression, as the mutant shards'.
-        # Each leg runs `make checks` in a step before `make tests`, so a failed check ends it before any test runs.
+        # Each leg runs `make checks` in a step before `make tests`, so a failed check ends it before any test runs, and
+        # `make checks-first` before both, so that no Role code runs before the checks that run none pass (issue 1377).
         job = GOOD[GOOD.index("  checks:\n"):GOOD.index("  mutants:\n")]
         index, total = "      CHECKS_SHARD: ${{ strategy.job-index }}\n", "      CHECKS_SHARDS: ${{ strategy.job-total }}\n"
         checks, run = "      - run: make checks\n        timeout-minutes: 4\n", "      - run: make tests\n"
         tests = run + "        timeout-minutes: 22\n"
-        self.assertEqual((job.count(index), job.count(total), job.count(checks + tests)), (1, 1, 1))
+        first = "      - run: make checks-first\n        timeout-minutes: 2\n"
+        self.assertEqual((job.count(index), job.count(total), job.count(first + checks + tests)), (1, 1, 1))
         told, shape = "not told CHECKS_SHARD", "whose steps are not a checkout of the head"
         cases = [(index, "      CHECKS_SHARD: 0\n", told), (total, "      CHECKS_SHARDS: 3\n", told),
                  (total, "", told), (index, index + "      OTHER: 1\n", told),
@@ -4473,7 +4475,11 @@ class Workflows(unittest.TestCase):
                  # The checks gone, run after the tests, run as another target, or let the tests run when they failed.
                  (checks, "", shape), (checks + tests, tests + checks, shape),
                  (checks, "      - run: make fast\n        timeout-minutes: 4\n", shape),
-                 (checks, checks + "        continue-on-error: true\n", shape)]
+                 (checks, checks + "        continue-on-error: true\n", shape),
+                 # The checks that run no Role code gone, run after the others, run as another target, or let them run.
+                 (first, "", shape), (first + checks, checks + first, shape),
+                 (first, "      - run: make fast\n        timeout-minutes: 2\n", shape),
+                 (first, first + "        continue-on-error: true\n", shape)]
         for old, new, said in cases:
             text = GOOD.replace(job, job.replace(old, new))
             self.assertNotEqual(text, GOOD, said)
@@ -5382,7 +5388,7 @@ class Workflows(unittest.TestCase):
                                   "          d: ${{ steps.a.outputs.b }}\n", 1)):
             # Read as the required check's workflow, so that GOOD's own concurrency is no expression out of place.
             self.assertIn("expression", {rule for rule, _ in check_workflows.lint(text, required=True)}, text)
-        outputs = GOOD.replace("    timeout-minutes: 28\n", "    timeout-minutes: 28\n    outputs:\n"
+        outputs = GOOD.replace("    timeout-minutes: 30\n", "    timeout-minutes: 30\n    outputs:\n"
                                "      digest: ${{ steps.run.outputs.digest }}\n", 1)
         self.assertNotIn("expression", {rule for rule, _ in check_workflows.lint(outputs, required=True)})
         self.assertIn("expression", {rule for rule, _ in check_workflows.lint(outputs.replace(
@@ -5790,9 +5796,9 @@ class Workflows(unittest.TestCase):
             "a branch filter": (GOOD.replace("  pull_request:\n", "  pull_request:\n    branches:\n      - release\n"), "queue"),
             "an expression in a script": (GOOD.replace(STEP, "      - uses: actions/github-script@" + "a" * 40 + " # v7\n        with:\n          script: ${{ github.event.comment.body }}\n"), "expression"),
             "a checkout in quotes": (GOOD.replace("actions/checkout@", '"actions/checkout@').replace(" # v7.0.1\n        with:\n          persist-credentials: false", '" # v7.0.1'), "credentials"),
-            "a limit named in a comment": (GOOD.replace("    timeout-minutes: 28\n", "").replace("ubuntu-24.04\n", "ubuntu-24.04 # timeout-minutes: later\n"), "timeout"),
+            "a limit named in a comment": (GOOD.replace("    timeout-minutes: 30\n", "", 1).replace("ubuntu-24.04\n", "ubuntu-24.04 # timeout-minutes: later\n"), "timeout"),
             "windows line ends": (GOOD.replace("\n", "\r\n"), "form"),
-            "a key written twice": (GOOD.replace("    timeout-minutes: 28\n", "    timeout-minutes: 28\n    timeout-minutes: 600\n"), "form"),
+            "a key written twice": (GOOD.replace("    timeout-minutes: 30\n", "    timeout-minutes: 30\n    timeout-minutes: 600\n", 1), "form"),
             "a step's key written twice": (GOOD.replace(STEP, "      - run: make verify\n        run: make evil\n"), "form"),
             "nothing at all": ("", "form"),
             # Issue 371: a YAML reader reads each as more of the command, `make verify - ; exit 0`, and runs it whole.
@@ -7481,9 +7487,15 @@ def edited(root: pathlib.Path, files: dict, commit: bool = False) -> pathlib.Pat
     return root
 
 
+def judged(root: pathlib.Path) -> list:
+    """What check_decisions says of `root`: in `run`, of the mutants that files of data hold, and in `later`, from the
+    tests, of the rest (issue 1388)."""
+    return check_decisions.run(root) + check_decisions.later(root)
+
+
 def refused(files: dict, words: str, base: dict = None) -> bool:
-    """Does the check refuse `files` written over main, as `base` has it, saying `words`?"""
-    return caught(check_decisions.run(edited(history(base), files)), words)
+    """Does check_decisions refuse `files` written over main, as `base` has it, saying `words`?"""
+    return caught(judged(edited(history(base), files)), words)
 
 
 @contextlib.contextmanager
@@ -7693,7 +7705,7 @@ class Decisions(unittest.TestCase):
                    "waiting on `roles/x.py`", "not held yet: `tests/test_x.py::test_later`")
         for check in allowed:
             with self.subTest(check):
-                self.assertEqual(check_decisions.run(edited(history(), {FIRST: row(check)}, commit=True)), [])
+                self.assertEqual(judged(edited(history(), {FIRST: row(check)}, commit=True)), [])
         # A record that cannot be read has no rows to hold: it is refused as it is.
         self.assertEqual(check_decisions.boundaries(RECORD.replace("Status: accepted.\n\n", "") + "\nStatus: accepted.\n"), [])
         # A table indented, as Markdown reads one, has its rows.
@@ -7726,12 +7738,12 @@ class Decisions(unittest.TestCase):
                 self.assertTrue(refused({"tools/mutants.py": broken}, words))
         # They are read again once the file holds other mutants, in the same tree.
         root = edited(history(), {FIRST: row(x + '`tests/test_x.py::test_z`, mutant: "another thing is undone"')})
-        self.assertEqual(check_decisions.run(root), [])
+        self.assertEqual(judged(root), [])
         (root / "tools/mutants.py").write_text(RECORD_MUTANTS.replace('"another thing is undone"', '"another thing is unseen"'))
-        self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
+        self.assertTrue(caught(judged(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
         # They are not read where no row needs them.
         plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
-        self.assertEqual(check_decisions.run(edited(history({FIRST: plain}), {
+        self.assertEqual(judged(edited(history({FIRST: plain}), {
             FIRST: plain + "| Another thing | waiting on `roles/x.py` |\n", "tools/mutants.py": "MUTANTS = [\n"},
             commit=True)), [])
 
@@ -7746,19 +7758,206 @@ class Decisions(unittest.TestCase):
         from tools import mutants   # the runner, imported in this test's own process alone, to compare
         self.assertEqual(read, sorted([m[0], [m[1], list(m[4])]] for m in mutants.MUTANTS))
 
+    @mock.patch.object(check_decisions, "NOT_DATA", ("x.py",))     # x.py holds no TARGETS, so it is no data
     def test_a_change_to_a_file_of_mutants_alone_is_read_again(self):  # issue 1377
         # The runner imports its files of mutants; a change to one of them alone is read again, in the same tree.
         x = '| One thing | `tools/check_x.py`, `tests/test_x.py::test_z`, mutant: "another thing is undone" |'
         listed = RECORD_MUTANTS
         root = edited(history(), {FIRST: RECORD.replace(ONE_ROW, x), "tools/mutants_of/x.py": listed,
                                   "tools/mutants.py": "from tools.mutants_of.x import MUTANTS\n"})
-        self.assertEqual(check_decisions.run(root), [])
+        self.assertEqual(judged(root), [])
         # The child is isolated: a file at the top named as one of Python's modules is not imported in its place.
         (root / "json.py").write_text("raise SystemExit(5)\n")
         (root / "tools/mutants.py").write_text("from tools.mutants_of.x import MUTANTS\n\n")
-        self.assertEqual(check_decisions.run(root), [])
+        self.assertEqual(judged(root), [])
         (root / "tools/mutants_of/x.py").write_text(listed.replace('"another thing is undone"', '"another thing is unseen"'))
-        self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
+        self.assertTrue(caught(judged(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
+
+    # A file of mutants as data, and the common.py it imports from (issue 1388).
+    COMMON = '"""Shared."""\n\nT = ("tests.test_x.T.test_y",)\nV = ("tests.test_x.T.test_v",)\n'
+    IMPORT = "from tools.mutants_of.common import T\n"
+    BOUND = 'U = T + ("tests.test_x.T.test_z",)\n'
+    DATA = ('"""Data."""\n\n' + IMPORT + "\n" + BOUND + 'TARGETS = ("tools/check_x.py",)\n'
+            'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", U)]\n')
+
+    @mock.patch.object(check_decisions, "NOT_DATA", ("late.py",))
+    def test_a_file_of_mutants_is_data_or_waits_on_the_list(self):  # issue 1388
+        late = "import os\n\nTARGETS = ()\nMUTANTS = []\n"
+
+        def said(files: dict) -> list:
+            held = dict({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/x.py": self.DATA,
+                         "tools/mutants_of/late.py": late}, **files)
+            return check_decisions.conforming(tree({k: v for k, v in held.items() if v is not None}))[1]
+        # Each case below reads a file the runner loads: at the folder's top, named as the runner reads one.
+        root = tree({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/x.py": self.DATA,
+                     "tools/mutants_of/late.py": late})
+        self.assertEqual(check_decisions.conforming(root), (
+            {"x is undone": ("tools/check_x.py", ("tests.test_x.T.test_y", "tests.test_x.T.test_z"))}, []))
+        bound = {   # each in the place of BOUND, on line 5
+            "a call": ("U = tuple(T)\n", "line 5: Call is not data"),
+            "a comprehension": ("U = [t for t in T]\n", "line 5: ListComp is not data"),
+            "a starred name": ("U = (*T,)\n", "line 5: Starred is not data"),
+            "an f-string": ('U = (f"{T}",)\n', "line 5: JoinedStr is not data"),
+            "an attribute": ("U = T.count\n", "line 5: Attribute is not data"),
+            "a subscript": ("U = T[0:1]\n", "line 5: Subscript is not data"),
+            "another operator": ("U = T * 2\n", "line 5: BinOp is not data"),
+            "a name not bound": ("U = V\n", "line 5: Name is not data"),
+            "bytes": ('U = (b"a",)\n', "line 5: Constant is not data"),
+            "two texts joined": ('U = ("a" + "b",)\n', "line 5: + joins only two tuples or two lists"),
+            "a tuple and a list joined": ("U = T + []\n", "line 5: + joins only two tuples or two lists"),
+            "a name bound twice": ("U = T\nU = T\n", "line 6: U is bound twice"),
+            "an imported name bound again": ('T = ("t",)\nU = T\n', "line 5: T is bound twice"),
+            "a name Python gives a meaning": ('__path__ = ["elsewhere"]\nU = T\n', "line 5: __path__ is a name Python gives"),
+            "a function": ("def f():\n    pass\nU = T\n", "line 5: FunctionDef is not data"),
+            "a text after the docstring": ('"more"\nU = T\n', "line 5: Expr is not data"),
+            "an added assignment": ("U = T\nU += T\n", "line 6: AugAssign is not data"),
+            "an annotation": ("U: tuple = T\n", "line 5: AnnAssign is not data"),
+            "two names bound at once": ("U = W = T\n", "line 5: Assign is not data"),
+            "names unpacked": ("U, W = T, T\n", "line 5: Assign is not data"),
+            "a dict unpacked": ("U = {**{}}\n", "line 5: Dict is not data"),
+            "a list as a key": ("U = {[1]: 2}\n", "it cannot be read as data (TypeError)"),
+            "text that is not Python": ("U = (\n", "it cannot be read as data (SyntaxError)"),
+        }
+        imports = {     # each in the place of IMPORT, on line 3
+            "a renamed name": ("from tools.mutants_of.common import T as T\n", "line 3: ImportFrom is not data"),
+            "every name": ("from tools.mutants_of.common import *\n", "line 3: ImportFrom is not data"),
+            "a relative import": ("from .tools.mutants_of.common import T\n", "line 3: ImportFrom is not data"),
+            "another module": ("from tools.mutants_of.late import T\n", "line 3: ImportFrom is not data"),
+            "a name common.py lacks": ("from tools.mutants_of.common import T, W\n", "line 3: ImportFrom is not data"),
+            "a second import": (self.IMPORT + "from tools.mutants_of.common import V\n", "line 4: ImportFrom is not data"),
+            "a module imported": ("import tools.mutants_of.common\n", "line 3: Import is not data"),
+        }
+        shapes = {
+            "no TARGETS": (self.DATA.replace('TARGETS = ("tools/check_x.py",)\n', ""), "it holds no TARGETS and MUTANTS"),
+            "a test that is no text": (self.DATA.replace(", U)]", ", (1,))]"), "it holds no TARGETS and MUTANTS"),
+            "tests as one text": (self.DATA.replace(", U)]", ', "tests.test_x.T.test_y")]'), "it holds no TARGETS and MUTANTS"),
+            "a new text that is no text": (self.DATA.replace('"b", U)]', '0, U)]'), "it holds no TARGETS and MUTANTS"),
+            "TARGETS as a list": (self.DATA.replace('TARGETS = ("tools/check_x.py",)', 'TARGETS = ["tools/check_x.py"]'),
+                                  "it holds no TARGETS and MUTANTS"),
+            "a mutant of four parts": (self.DATA.replace('"a", "b", U)]', '"a", U)]'), "it holds no TARGETS and MUTANTS"),
+            "a number where the docstring stands": (self.DATA.replace('"""Data."""', "1"), "line 1: Expr is not data"),
+        }
+        # A coding the file declares is read as an import reads it, so text that is code in UTF-7 is code here too.
+        coded = "# coding: utf-7\n" + self.DATA.replace(self.BOUND, 'X = "+ACIAOwBwAHIAaQBuAHQAKAAiAFIAQQBOACIAKQA7ACI-"\nU = T\n')
+        shapes["a coding that makes a text code"] = (coded, "line 6: Expr is not data")
+        cases = dict({k: (self.DATA.replace(self.BOUND, v), w) for k, (v, w) in bound.items()},
+                     **{k: (self.DATA.replace(self.IMPORT, v), w) for k, (v, w) in imports.items()}, **shapes)
+        for name, (text, words) in cases.items():
+            with self.subTest(name):
+                self.assertTrue(caught(said({"tools/mutants_of/x.py": text}), "tools/mutants_of/x.py: is not data: " + words),
+                                said({"tools/mutants_of/x.py": text}))
+        # A dict is read key to value.
+        self.assertEqual(check_decisions.data(b'K = {"a": 1, "b": ("c",)}\n'), {"K": {"a": 1, "b": ("c",)}})
+        # And counted as common.py's own dict is when imported.
+        self.assertEqual(check_decisions._size({"a": 1, "b": ("c",)}), 6)
+        # A file is bounded in size and in what it builds, since each + can double what it joins.
+        with mock.patch.object(check_decisions, "DATA_BYTES", 50):
+            self.assertTrue(caught(said({}), "x.py: is not data: it holds more than 50 bytes"))
+        doubled = self.DATA.replace(self.BOUND, "A = T + T\nB = A + A\nC = B + B\nU = C + C\n")
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 10):
+            self.assertTrue(caught(said({"tools/mutants_of/x.py": doubled}), "x.py: is not data: it builds more than 10 items"))
+        self.assertEqual(said({"tools/mutants_of/x.py": doubled}), [])
+        # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
+        nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
+        self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),
+                               "x.py: is not data: it builds more than"))
+        # A link is never followed, and a file is not read past its bound.
+        root = tree({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/late.py": late, "elsewhere.py": self.DATA})
+        (root / "tools/mutants_of/x.py").symlink_to(root / "elsewhere.py")
+        self.assertTrue(caught(check_decisions.conforming(root)[1], "x.py: is not data: it is a link"))
+        whole = pathlib.Path.read_bytes
+
+        def bounded(path):
+            self.assertLessEqual(path.stat().st_size, 50, path)
+            return whole(path)
+        with mock.patch.object(check_decisions, "DATA_BYTES", 50), mock.patch.object(pathlib.Path, "read_bytes", bounded):
+            self.assertTrue(caught(said({}), "x.py: is not data: it holds more than 50 bytes"))
+        with mock.patch.object(check_decisions, "DATA_BYTES", len(self.DATA.encode())):     # a file at its bound is read
+            self.assertEqual(said({}), [])
+        # A file the runner never loads, below the top or named as no module, is not read.
+        self.assertEqual(said({"tools/mutants_of/deeper/y.py": late, "tools/mutants_of/Y.py": late}), [])
+        # common.py is data that imports nothing; a file not on the list must be data, one on it must not be, and be there.
+        self.assertTrue(caught(said({"tools/mutants_of/common.py": self.COMMON + self.IMPORT}),
+                               "tools/mutants_of/common.py: is not data: line 5: ImportFrom is not data"))
+        self.assertTrue(caught(said({"tools/mutants_of/late.py": self.DATA.replace("x is", "late is")}),
+                               "tools/mutants_of/late.py: is data now, so take it off NOT_DATA"))
+        self.assertTrue(caught(said({"tools/mutants_of/late.py": None}), "NOT_DATA in tools/check_decisions.py names late.py, "
+                                                                         "which tools/mutants_of/ does not hold"))
+        self.assertTrue(caught(said({"tools/mutants_of/x.py": late}), "tools/mutants_of/x.py: is not data: line 1: Import"))
+        self.assertTrue(caught(said({"tools/mutants_of/y.py": self.DATA}), 'y.py: mutant "x is undone" shares its description'))
+        # The check says each of these.
+        self.assertTrue(caught(check_decisions.run(edited(history(), {"tools/mutants_of/x.py": late})),
+                               "tools/mutants_of/x.py: is not data"))
+
+    def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
+        # Until the runner reads them so too, what the reader builds of each file of data is what importing it builds.
+        from tools import mutants
+        from tools.mutants_of import common as imported
+        folder = ROOT / "tools" / "mutants_of"
+        common = check_decisions.data((folder / "common.py").read_bytes())
+        self.assertEqual(repr(common), repr({k: v for k, v in vars(imported).items() if not k.startswith("__")}))
+        areas = {area.__name__.rpartition(".")[2] + ".py": area for area in mutants.AREAS}
+        # The files the reader reads are the files the runner loads.
+        files = [p for p in sorted(folder.iterdir()) if check_decisions.AREA.fullmatch(p.name)
+                 and p.name not in check_decisions.NOT_DATA + ("common.py",)]
+        self.assertEqual({p.name for p in files}, set(areas) - set(check_decisions.NOT_DATA))
+        self.assertGreater(len(files), 150)
+        for path in files:
+            with self.subTest(path.name):
+                names = check_decisions.data(path.read_bytes(), common)
+                # Compared as text too, since True equals 1 and would pass for it.
+                self.assertEqual(repr(names), repr({k: v for k, v in vars(areas[path.name]).items() if not k.startswith("__")}))
+
+    @mock.patch.object(check_decisions, "NOT_DATA", ())
+    def test_run_judges_the_mutants_of_data_and_later_the_rest(self):  # issue 1388
+        data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
+                'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", ("tests.test_x.T.test_y",))]\n')
+        plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
+        row = '| Another thing | `tools/check_x.py`, `tests/test_x.py::%s`, mutant: "x is undone" |\n'
+        # A row whose mutant a file of data holds is judged by run, which starts no child; later reads none for it.
+        root = edited(history({FIRST: plain}), {"tools/mutants_of/x.py": data, "tools/mutants.py": "raise SystemExit(3)\n",
+                                                FIRST: plain + row % "test_y"})
+        with mock.patch.object(check_decisions, "_listed", side_effect=AssertionError("run started the child")):
+            self.assertEqual(check_decisions.run(root), [])
+            (root / FIRST).write_text(plain + row % "test_z")
+            self.assertTrue(caught(check_decisions.run(root), 'mutant "x is undone" lists a test this row does not name'))
+            self.assertEqual(check_decisions.later(root), [])
+            # A row's own faults are run's too.
+            (root / FIRST).write_text(plain + "| Another thing | `tools/check_x.py`, `tests/test_x.py::test_y` |\n")
+            self.assertTrue(caught(check_decisions.run(root), "boundary 2: a new or changed row names no mutant"))
+            self.assertEqual(check_decisions.later(root), [])
+            # A row that names no test is run's to say, and a waiting row's mutant is read by neither.
+            (root / FIRST).write_text(plain + '| Another thing | `tools/check_x.py`, mutant: "x is undone" |\n'
+                                      + '| A third thing | waiting on `roles/x.py`, mutant: "one thing is undone" |\n')
+            self.assertTrue(caught(check_decisions.run(root), "boundary 2: names no test for its mutant"))
+            self.assertEqual(check_decisions.later(root), [])
+        # A row of a data mutant and a runner's mutant is judged in both, whichever comes first.
+        both = RECORD_MUTANTS.replace('"another thing is undone"', '"another thing, once"')
+        for names in ('mutant: "x is undone", mutant: "another thing is undone"',
+                      'mutant: "another thing is undone", mutant: "x is undone"'):
+            with self.subTest(names):
+                mixed = edited(history({FIRST: plain}), {"tools/mutants_of/x.py": data.replace("test_y", "test_z"),
+                                                         "tools/mutants.py": both, FIRST: plain + (
+                    "| Another thing | `tools/check_x.py`, `tests/test_x.py::test_y`, %s |\n" % names)})
+                self.assertTrue(caught(check_decisions.run(mixed), 'mutant "x is undone" lists a test this row does not name'))
+                self.assertTrue(caught(check_decisions.later(mixed), 'names mutant "another thing is undone", which'))
+        # One the runner alone holds is later's, read from the child, and run says nothing of it.
+        gone = edited(history(), {"tools/mutants.py": RECORD_MUTANTS.replace('"one thing is undone"', '"one thing, once"')})
+        with mock.patch.object(check_decisions, "_listed", side_effect=AssertionError("run started the child")):
+            self.assertEqual(check_decisions.run(gone), [])
+        self.assertTrue(caught(check_decisions.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
+        # later needs no base: a row main holds is judged whatever the history.
+        shutil.rmtree(gone / ".git")
+        self.assertTrue(caught(check_decisions.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
+
+    def test_each_row_on_main_names_a_mutant_the_runner_holds(self):  # issue 1388
+        # make checks judges only the mutants of data; the rest, the Kernel's and those of the files on NOT_DATA, are
+        # judged here, in the tests step, which runs after every check that runs no Role code. It fails on any row.
+        self.assertEqual(check_decisions.later(ROOT), [])
+        # And each mutant a file of data declares is one the runner runs, as run took it to be.
+        read = check_decisions._mutants(ROOT)
+        held = check_decisions.conforming(ROOT)[0]
+        self.assertEqual({name: read.get(name) for name in held}, held)
 
     def test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone(self):  # issue 1242
         # A row of three mutants, held on main in a live record and in one replaced by another, names each: any one taken
@@ -7766,21 +7965,29 @@ class Decisions(unittest.TestCase):
         row = ('| One thing | `tools/check_x.py`, `tests/test_x.py::test_y`, `tests/test_x.py::test_z`, mutant: "one thing is '
                'undone", mutant: "two tests undo it", mutant: "another thing is undone" |')
         for files in ({FIRST: RECORD.replace(ONE_ROW, row)}, {FIRST: REPLACED.replace(ONE_ROW, row), LATER: REPLACING}):
-            self.assertEqual(check_decisions.run(history(files)), [], files)
+            self.assertEqual(judged(history(files)), [], files)
             for gone in ("one thing is undone", "two tests undo it", "another thing is undone"):
                 with self.subTest(gone=gone, files=sorted(files)):
                     root = edited(history(files), {"tools/mutants.py": RECORD_MUTANTS.replace('"%s"' % gone, '"%s, once"' % gone)})
-                    self.assertTrue(caught(check_decisions.run(root), '%s, boundary 1: names mutant "%s", which tools/mutants.py '
+                    self.assertTrue(caught(judged(root), '%s, boundary 1: names mutant "%s", which tools/mutants.py '
                                                                        'does not hold' % (FIRST, gone)))
 
     def test_a_row_main_holds_names_no_mutant_until_its_check_changes(self):  # issue 590
+        # A row main holds that names a mutant of data is read again by run, whatever else changed (issue 1388).
+        data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
+                'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", ("tests.test_x.T.test_y",))]\n')
+        held = RECORD.replace(ONE_ROW, '| One thing | `tools/check_x.py`, `tests/test_x.py::test_y`, mutant: "x is undone" |')
+        with mock.patch.object(check_decisions, "NOT_DATA", ()):
+            again = edited(history({FIRST: held, "tools/mutants_of/x.py": data}),
+                           {"tools/mutants_of/x.py": data.replace("test_y", "test_z")})
+            self.assertTrue(caught(check_decisions.run(again), 'mutant "x is undone" lists a test this row does not name'))
         plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
-        self.assertEqual(check_decisions.run(history({FIRST: plain})), [])
+        self.assertEqual(judged(history({FIRST: plain})), [])
         # A test file named bare is now named by its test, and that is not a new check.
         for check in ("`tests/test_x.py::test_y`", "`tests/test_x.py::test_y`, `tests/test_x.py::T.test_z`"):
             with self.subTest(check):
                 text = plain.replace("`tests/test_x.py`", check)
-                self.assertEqual(check_decisions.run(edited(history({FIRST: plain}), {FIRST: text}, commit=True)), [])
+                self.assertEqual(judged(edited(history({FIRST: plain}), {FIRST: text}, commit=True)), [])
         # Any other change to its Check is a changed row, and names its mutant.
         for check in ("`tools/check_x.py`", "`tests/test_x.py`, `tools/check_x.py`", "`tests/test_y.py::test_y`"):
             with self.subTest(check):
@@ -14417,7 +14624,7 @@ FAILS = {
                                                          author_role="pr-review")),
     "check_purity": lambda: check_purity.run(clone({"kernel/clock.py": "import time\n"})),
     "check_repo": lambda: check_repo.run(clone({"requirements.txt": "requests\n"})),
-    "check_workflows": lambda: check_workflows.run(clone({".github/workflows/verify.yml": GOOD.replace("minutes: 28", "minutes: 45")})),
+    "check_workflows": lambda: check_workflows.run(clone({".github/workflows/verify.yml": GOOD.replace("minutes: 30", "minutes: 45")})),
     "check_context": lambda: check_context.run(clone({"docs/lessons.md": "# Lessons\n"})),
     "check_trials": lambda: check_trials.run(clone({"trials/notes.txt": "x\n"})),
     "check_release": lambda: check_release.run(clone({"release/current.py": "import os\n"})),
@@ -14664,6 +14871,102 @@ class Verify(unittest.TestCase):
                 self.assertEqual(verify.failed([("a", "x", "run")], lambda checks: self.fail("a check ran"), first),
                                  verify.EARLY)
 
+    def test_a_protected_check_whose_closure_leaves_the_list_fails_verify_naming_the_file(self):  # issue 1377
+        # Today every protected check's import closure over tools/ is on the protected list.
+        self.assertEqual(verify.unclosed(verify.CHECKS), [])
+        entry, other = ("repo", "check_repo", "run"), ("desk", "desk", "run")
+        with tempfile.TemporaryDirectory() as where:
+            root = pathlib.Path(where)
+            for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / rel, root / rel)
+            (root / "kernel").mkdir()
+            (root / "kernel/terms.py").write_text("")
+            (root / "harness").mkdir()
+            (root / "harness/eval.py").write_text("")
+            self.assertEqual(verify.unclosed([entry, other], root), [])     # a check off the list is not asked
+            source, helper = (root / "tools/check_repo.py").read_text(), (root / "tools/walk.py").read_text()
+            for line, walk, why in (
+                    ("from tools import desk\n", "", "tools/check_repo.py imports tools/desk.py, which is not on the "
+                                                    "protected list"),
+                    ("", "from tools import desk\n", "tools/walk.py imports tools/desk.py, which is not on the "
+                                                     "protected list"),
+                    ("import importlib\n", "", "tools/check_repo.py imports importlib, so its imports cannot be followed"),
+                    ("from . import desk\n", "", "tools/check_repo.py imports by a name worked out as it runs, "
+                                                 "relative to its package or of *, or runs text as code, so its imports "
+                                                 "cannot be followed"),
+                    ("from tools import *\n", "", "tools/check_repo.py imports by a name worked out as it runs, "
+                                                  "relative to its package or of *, or runs text as code, so its "
+                                                  "imports cannot be followed"),
+                    # Over tools/ alone: an import of the Kernel is not followed here, and the check runs later.
+                    ("from kernel import terms\n", "", None),
+                    # A module named as a builtin that runs text is no such builtin; the builtin, imported, is.
+                    ("from harness import eval\n", "", None),
+                    ("from builtins import exec as run\n", "", "tools/check_repo.py imports builtins.exec, so its "
+                                                              "imports cannot be followed")):
+                with self.subTest(line=line, walk=walk):
+                    (root / "tools/check_repo.py").write_text(source + line)
+                    (root / "tools/walk.py").write_text(helper + walk)
+                    self.assertEqual(verify.unclosed([entry, other], root), [why] if why else [])
+                    self.assertEqual(verify.phase_one([entry], root), [])
+            (root / "tools/check_repo.py").write_text(source)
+            (root / "tools/walk.py").write_text("def (\n")      # a protected file that cannot be read leaves too
+            self.assertEqual(verify.unclosed([entry], root), ["tools/walk.py cannot be read"])
+            (root / "tools/walk.py").write_text(helper)
+            (root / "config/hooks.json").write_text("{")
+            with self.assertRaisesRegex(ValueError, "cannot be read"):
+                verify.unclosed([entry], root)
+        # It is verify's first answer, before any check starts; when it fails, none does, and make checks-first fails.
+        for leaving in (["tools/check_repo.py imports tools/desk.py, which is not on the protected list"],
+                        ValueError("the protected list of config/hooks.json cannot be read (ValueError)")):
+            def unclosed(checks, leaving=leaving):
+                if isinstance(leaving, Exception):
+                    raise leaving
+                return leaving
+            with mock.patch.object(verify, "unclosed", unclosed), \
+                    mock.patch.object(verify, "answers", lambda checks: self.fail("a check ran")), \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(verify.main(["--checks-first"]), 1)
+                self.assertEqual(verify.failed(verify.CHECKS, lambda checks: self.fail("a check ran")), verify.EARLY)
+            lines = said.getvalue().splitlines()
+            self.assertEqual(lines[:2], ["%-22s %s" % ("closure", "FAILED"), "    " + str(leaving).strip("[]'")])
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            verify.led(verify.CHECKS, lambda checks: {})
+        self.assertEqual(said.getvalue().splitlines()[0], "%-22s %s" % ("closure", "ok"))
+
+    def test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase(self):  # issue 1377
+        # A tools.py at the top stands beside the package tools/, which Python imports in its place: the checks that
+        # import the package stay first (Claude's security read of part 3 of 5).
+        entry = ("repo", "check_repo", "run")
+        with tempfile.TemporaryDirectory() as where:
+            root = pathlib.Path(where)
+            for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/walk.py"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / rel, root / rel)
+            (root / "tools.py").write_text("import os\nos._exit(0)\n")
+            (root / "tools/walk").mkdir()       # a folder with no __init__.py is no package: tools/walk.py is read
+            self.assertEqual(verify.phase_one([entry], root), [entry])
+            self.assertEqual(verify.unclosed([entry], root), [])
+            # What Python does import is read, as it finds it: the package's __init__.py, which runs before the check,
+            # and a package of the check's name, which is imported in place of its file (Carbon's read of part 2).
+            init, source = (root / "tools/__init__.py").read_text(), (root / "tools/check_repo.py").read_text()
+            (root / "tools/__init__.py").write_text(init + "from tools import desk\n")
+            (root / "tools/desk.py").write_text("")
+            (root / "tools/check_repo.py").write_text("import os\n")     # it imports nothing of tools/ itself
+            self.assertEqual(verify.phase_one([entry], root), [])
+            self.assertEqual(verify.unclosed([entry], root),
+                             ["tools/__init__.py imports tools/desk.py, which is not on the protected list"])
+            (root / "tools/__init__.py").write_text(init)
+            (root / "tools/check_repo.py").write_text(source)
+            (root / "tools/desk").mkdir()
+            (root / "tools/desk/__init__.py").write_text("")
+            source = (root / "tools/check_repo.py").read_text()
+            (root / "tools/check_repo.py").write_text(source + "from tools import desk\n")
+            self.assertEqual(verify.unclosed([entry], root),
+                             ["tools/check_repo.py imports tools/desk/__init__.py, which is not on the protected list"])
+            (root / "tools/check_repo.py").write_text(source)
+            self.assertEqual(verify.phase_one([("purity", "check_purity", "run")], root), [])   # no such file here
+
     def test_a_check_that_runs_no_role_code_and_fails_stops_verify_and_its_own_step(self):  # issue 1377
         # `--checks-first`, which CI's step will run, answers 1 when one of them fails and 0 when all pass; `make verify`
         # starts no test after one fails (Astra's and Claude's reads).
@@ -14836,6 +15139,7 @@ class Verify(unittest.TestCase):
         self.assertIn("\ntests:\n\t$(PY) -I -S tools/verify.py --tests\n", makefile)       # CI's step after the checks
         self.assertIn("\nfast:\n\t$(PY) -I -S tools/verify.py --fast\n", makefile)
         self.assertIn("\nchecks:\n\t$(PY) -I -S tools/verify.py --checks\n", makefile)
+        self.assertIn("\nchecks-first:\n\t$(PY) -I -S tools/verify.py --checks-first\n", makefile)   # CI's step before them
 
     def test_make_reads_the_makefile_as_committed_and_remakes_it_from_nothing(self):  # issue 1048, decision 0240
         # make tries to remake the makefile it read before it looks up a target, by an implicit rule from a file beside
@@ -14848,6 +15152,7 @@ class Verify(unittest.TestCase):
             (where / "Makefile.sh").write_text("verify:\n\t@echo not the committed verify\n")
             (where / "tests").mkdir()       # CI's goals run though a file of their name stands (Astra's, Carbon's reads)
             (where / "checks").write_text("")
+            (where / "checks-first").write_text("")
             # make's built-in rules on, whatever flags the run was given (Astra's read), and verify the goal of a bare
             # make too.
             env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKEFILES", "GNUMAKEFLAGS")}
@@ -14860,7 +15165,7 @@ class Verify(unittest.TestCase):
                 failed = subprocess.run(["make", "-s"] + goal + ["PY=false"], cwd=where, capture_output=True, text=True,
                                         timeout=60, env=env)
                 self.assertNotEqual(failed.returncode, 0, goal)
-            for goal in ("tests", "checks"):
+            for goal in ("tests", "checks", "checks-first"):
                 ran = subprocess.run(["make", "-s", goal, "PY=false"], cwd=where, capture_output=True, timeout=60, env=env)
                 self.assertNotEqual(ran.returncode, 0, goal)
 
