@@ -46,9 +46,10 @@ def _mutants(root: pathlib.Path) -> dict:
 
 
 _READ = {}
-# The runner and its files of mutants are imported in a child of their own, never in the tests' process (issue 1377):
-# a patch to one of them can then misstate the list, but cannot end the tests. What the child prints is untrusted. The
-# tree comes last on the child's path, so a file at its top named as one of Python's own modules is not imported.
+# The list `later` judges is read by a child that imports the runner and its files of mutants (issue 1377), never from
+# a copy its caller holds: a patch to one of them can misstate the list, but cannot run code in the caller through this
+# read. What the child prints is untrusted. The tree comes last on the child's path, so a file at its top named as one
+# of Python's own modules is not imported.
 LISTED = ("import json, sys\nsys.path.append(sys.argv[1])\nfrom tools import mutants\n"
           "print(json.dumps([[m[0], m[1], list(m[4])] for m in mutants.MUTANTS]))\n")
 LISTED_SECONDS = 300
