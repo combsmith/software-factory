@@ -1,7 +1,8 @@
 """The mutants of `tools/machine_user_drift.sh`: tools/mutants.py runs them."""
 
+from tools.mutants_of.common import ISOLATED_1373, ISOLATED_TEST
+
 TARGETS = ("tools/machine_user_drift.sh",)
-from tools.mutants_of.common import ISOLATED, ISOLATED_1373, ISOLATED_TEST, UNISOLATED, WITH_SITE  # noqa: E402
 MUTANTS = [
     # Issue 89: the machine user's role, held to the configuration and compared with GitHub by hand.
     ('an answer is kept unredacted', 'tools/machine_user_drift.sh',
@@ -13,9 +14,9 @@ MUTANTS = [
     ('a scratch directory reached through a link may be inside the repo here', 'tools/machine_user_drift.sh',
      'real=$(cd "$dir" && pwd -P)\n', 'real=$dir\n', ('tests.test_tools.Apps.test_the_machine_users_script_refuses_a_scratch_directory_inside_the_repo',)),
     # Issue 1300: its redaction runs as a file under -I.
-    ("machine_user_drift.sh runs a redaction the shell's modules can steer", "tools/machine_user_drift.sh", ISOLATED + ' < "$dir/raw"', UNISOLATED + ' < "$dir/raw"',
+    ("machine_user_drift.sh runs a redaction the shell's modules can steer", "tools/machine_user_drift.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$dir/raw"', 'python3 -m tools.redact_trial < "$dir/raw"',
      ISOLATED_TEST),
-    ("machine_user_drift.sh runs a redaction that reads site-packages", "tools/machine_user_drift.sh", ISOLATED + ' < "$dir/raw"', WITH_SITE + ' < "$dir/raw"',
+    ("machine_user_drift.sh runs a redaction that reads site-packages", "tools/machine_user_drift.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$dir/raw"', 'python3 -I "$root/tools/redact_trial.py" < "$dir/raw"',
      ISOLATED_TEST),
     # Issue 1373: its other Python runs under -I and -S, and a module of the repo's as a file.
     ('machine_user_drift.sh lists its reads by a module the shell can steer', 'tools/machine_user_drift.sh',
