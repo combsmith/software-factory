@@ -481,21 +481,45 @@ class Advise(unittest.TestCase):
             zero, cost = cost_in(base), base / "advice" / "advice-cost.json"
             (base / "elsewhere").write_text(json.dumps(zero))
             stand_in = Azure([])
+            # Nor is a pipe at its name waited on, or taken where it holds a file that says nought, nor a file past
+            # 4096 bytes read as its first 4096.
             for left in ("link", dict(zero, asks=4, cost_usd=None), dict(zero, asks=2), dict(zero, cost_usd=None),
-                         dict(zero, cost_usd=0.5), dict(zero, asks=True), "{", "beside", "none"):
+                         dict(zero, cost_usd=0.5), dict(zero, asks=True), "{", "beside", "none", "pipe", "pipe held",
+                         "long"):
                 shutil.rmtree(base / "advice")
                 (base / "advice").mkdir()
+                held = []
                 if left == "link":
                     os.symlink(base / "elsewhere", cost)
+                elif left in ("pipe", "pipe held"):
+                    os.mkfifo(cost)
+                    if left == "pipe held":
+                        held = [os.open(cost, os.O_RDONLY | os.O_NONBLOCK)]
+                        held.append(os.open(cost, os.O_WRONLY))
+                        os.write(held[-1], json.dumps(zero).encode())
+                elif left == "long":
+                    cost.write_text(json.dumps(zero).ljust(4097))
                 elif left != "none":
                     cost.write_text(left if left == "{" else json.dumps(zero if left == "beside" else left))
                 if left == "beside":
                     (base / "advice" / "advice-cost.json.new").write_text("{}")
-                with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                    advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                try:
+                    with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                        advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                finally:
+                    for made in held:
+                        os.close(made)
+            # Nor one reached through a link above it, whatever it holds.
+            (base / "beyond").mkdir()
+            (base / "beyond" / "advice").mkdir()
+            (base / "beyond" / "advice" / "advice-cost.json").write_text(json.dumps(zero))
+            os.symlink(base / "beyond", base / "through")
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                advise.job("task", "through/advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
             self.assertEqual((stand_in.made, (base / "elsewhere").read_text()), ([], json.dumps(zero)))
-            # One whose file says no ask and no cost is taken, and the file is replaced whole: nothing is left beside it.
-            cost.write_text(json.dumps(zero))
+            # One whose file says no ask and no cost, in 4096 bytes, is taken, and the file is replaced whole: nothing is
+            # left beside it.
+            cost.write_text(json.dumps(zero).ljust(4096))
             stand_in, clock = Azure([response(), completion()]), Clock()
             advise.job("task", "advice/", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
@@ -594,14 +618,30 @@ class Advise(unittest.TestCase):
             with tempfile.TemporaryDirectory() as where:
                 base = pathlib.Path(where)
                 folder(base)
-                planted = base / "advice" / ("advice.astra." + kind)      # put there once the step has taken its folder
-                stand_in, clock = Azure([response(), completion()], lambda: planted.exists() or planted.write_text("{}")), Clock()
+                planted, once = base / "advice" / ("advice.astra." + kind), []  # put there once the step took its folder
+                stand_in, clock = Azure([response(), completion()], lambda: once or once.append(planted.write_text("{}"))), Clock()
                 written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
                 self.assertEqual(([lens for lens, _ in written], len(stand_in.sent)), (["kimi"], 2))
                 self.assertEqual(sorted(name for name in os.listdir(base / "advice") if name.startswith("advice.astra")),
                                  [planted.name])
                 self.assertEqual(cost_in(base)["asks"], 2)
                 self.assertIsNotNone(cost_in(base)["cost_usd"])
+        # Nor is a file the step made and could not write whole, as on a full disk.
+        write = steps.write
+
+        def full(folder_, name, data):
+            if name != "advice.astra.json":
+                return write(folder_, name, data)
+            write(folder_, name, data[:9])
+            raise OSError(28, "No space left on device")
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            stand_in, clock = Azure([response(), completion()]), Clock()
+            with mock.patch.object(steps, "write", full):
+                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            self.assertEqual(([lens for lens, _ in written], cost_in(base)["asks"]), (["kimi"], 2))
+            self.assertEqual([name for name in os.listdir(base / "advice") if name.startswith("advice.astra")], [])
 
     def test_the_step_never_fails_its_job(self):
         with tempfile.TemporaryDirectory() as where:
