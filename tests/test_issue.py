@@ -3166,15 +3166,15 @@ class Apply(unittest.TestCase):
     admits that Run: the same Intent, Role and content, and for the opening Run the same branch head (I-21)."""
 
     def asked(self, admitted, again):
-        """still_admitted's answer, or what it raised: it refuses and never raises, or apply fails where it should
-        refuse (issue 1142)."""
+        """still_admitted's answer. It refuses and never raises, or apply fails where it should refuse (issue 1142): a
+        raise fails the test as an assertion, with its cause and traceback kept."""
         try:
             return issue.still_admitted(admitted, again)
         except Exception as err:
-            return "raised %s" % type(err).__name__
+            raise self.failureException("still_admitted raised on %r and %r" % (admitted, again)) from err
 
     def assertRefused(self, admitted, f, runs=(), want=False):
-        self.assertEqual(self.asked(admitted, decide(f, runs)), want, f["label_events"])
+        self.assertIs(self.asked(admitted, decide(f, runs)), want, f["label_events"])
 
     def test_the_opening_run_is_refused_after_a_label_is_removed_a_hold_added_the_content_changed_or_the_head_moved(self):
         f = facts(label_events=READIED_BY_A_PERSON, branch_head=BRANCH_HEAD)
@@ -3210,6 +3210,8 @@ class Apply(unittest.TestCase):
             for was, now in (({"admit": broken}, again), (admitted, {"admit": broken}), ({"admit": broken}, {"admit": broken}),
                              ({"admit": {}}, {"admit": broken}), ({"admit": broken}, {"admit": {}})):
                 self.assertIs(self.asked(was, now), False, (was, now))
+        for was, now in (({"admit": {}}, admitted), (admitted, {"admit": {}}), ({"admit": {}}, again), (again, {"admit": {}})):
+            self.assertIs(self.asked(was, now), False, (was, now))
         # The Run's own admission names the base it lands on: one that names none, or no commit's whole name, lands
         # on nothing, and nothing is written.
         own = {part: admitted["admit"][part] for part in admitted["admit"] if part != "base_head"}
