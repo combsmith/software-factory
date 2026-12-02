@@ -21,6 +21,6 @@ The checks imported `tools/mutants.py`, which loads every file of `tools/mutants
 
 | Boundary | Check |
 |---|---|
-| The checks import no file of mutants, and read the list the runner runs | `tests/test_tools.py::Decisions.test_the_checks_read_the_mutants_in_a_child_and_never_import_them`, `tools/check_decisions.py`, mutant: "the runner is imported in the checks' process" |
-| A child that fails, or prints no list of mutants, holds no row | `tests/test_tools.py::Decisions.test_a_new_or_changed_row_names_the_mutant_its_test_kills`, `tools/check_decisions.py`, mutant: "a child's exit is not read" |
-| A change to one file of mutants alone is read again | `tests/test_tools.py::Decisions.test_a_change_to_a_file_of_mutants_alone_is_read_again`, `tools/check_decisions.py`, mutant: "a change to a file of mutants but tools/mutants.py is not read again" |
+| The checks import no file of mutants, and read the list the runner runs | `tests/test_tools.py::Decisions.test_the_checks_read_the_mutants_in_a_child_and_never_import_them`, `tools/decisions_later.py`, mutant: "the runner is imported in the checks' process" |
+| A child that fails, or prints no list of mutants, holds no row | `tests/test_tools.py::Decisions.test_a_new_or_changed_row_names_the_mutant_its_test_kills`, `tools/decisions_later.py`, mutant: "a child's exit is not read" |
+| A change to one file of mutants alone is read again | `tests/test_tools.py::Decisions.test_a_change_to_a_file_of_mutants_alone_is_read_again`, `tools/decisions_later.py`, mutant: "a change to a file of mutants but tools/mutants.py is not read again" |
