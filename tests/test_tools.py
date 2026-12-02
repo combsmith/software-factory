@@ -10085,6 +10085,8 @@ exit "$code"
                 folder = self.stand_in(mint_status=status, mint_body=body, mint_exit=code)
                 done = self.run_script(folder, "x/canary", "x/other")
                 self.assertEqual(done.returncode, 1)
+                self.assertEqual([c.split(" ", 1)[0] for c in (folder / "calls").read_text().splitlines()], ["GET", "POST"])
+                self.assertTrue((folder / "out" / "clean-2").read_text().startswith("HTTP/2 "))
                 self.assertIn("no token was read from the mint (status %s)" % told, done.stderr)
                 self.assertNotIn("refused", done.stderr)
                 note = note_in(self, folder / "out", done.stderr)
@@ -10132,8 +10134,9 @@ exit "$code"
                 self.assertEqual(done.returncode, 1, done.stderr)
                 self.assertEqual([c.split(" ", 1)[0] for c in (folder / "calls").read_text().splitlines()],
                                  ["GET", "POST", "DELETE"], done.stderr)
-                self.assertIn("(an answer that still holds a secret-shaped field or value, not kept)",
-                              (folder / "out" / "clean-2").read_text())
+                # The placeholder alone: no field of the answer is kept beside it (Carbon).
+                self.assertEqual((folder / "out" / "clean-2").read_text().split("\n\n", 1)[1],
+                                 "(an answer that still holds a secret-shaped field or value, not kept)\n")
                 self.assertNotIn(self.TOKEN, done.stdout + done.stderr + "".join(p.read_text() for p in (folder / "out").iterdir()))
         # A token that is no string is no token: the rest of the answer is kept, redacted, as any refusal's is.
         folder = self.stand_in(mint_status="422", mint_body='{"token": 7, "message": "invalid"}')
