@@ -29,6 +29,7 @@ RECORD = json.loads((ROOT / "examples" / "pass.json").read_text())
 RUN = "r_01JA7Q"
 SESSION = "7f3a9c2e-5b1d-4e8a-9c6f-2d4b8a1e0f37"
 TOKEN = "a-stand-in-for-the-model-credential"
+API_KEY = "a-stand-in-anthropic-api-key"
 HARNESS = json.loads((ROOT / "config" / "harness.json").read_text())
 PIN = HARNESS["engine"]["version"]
 MODEL = HARNESS["engine"]["model"]
@@ -134,8 +135,8 @@ def sha(data: bytes) -> str:
 
 
 class Done:
-    def __init__(self, stdout="", returncode=0):
-        self.stdout, self.returncode = stdout, returncode
+    def __init__(self, stdout="", returncode=0, stderr=""):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, stderr
 
 
 class CLI:
@@ -170,7 +171,7 @@ class Clock:
 
 
 JOB = {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN, "HOME": "/home/runner", "TMPDIR": "/tmp", "PATH": "/usr/local/bin:/usr/bin",
-       "GITHUB_TOKEN": "a-github-token-not-for-the-model", "ANTHROPIC_API_KEY": "a-metered-key-not-for-the-model",
+       "GITHUB_TOKEN": "a-github-token-not-for-the-model", "OPENAI_API_KEY": "another-vendors-key-not-for-the-model",
        "ACTIONS_RUNTIME_TOKEN": "x", "CLAUDE_CLI": "/opt/claude"}
 
 
@@ -477,15 +478,121 @@ class Engine(unittest.TestCase):
                                                           "TMPDIR", engine.CREDENTIAL_NAME]))
             self.assertEqual((call["env"][engine.SCRUB], call["env"][engine.CREDENTIAL_NAME], call["env"]["PATH"]),
                              ("1", TOKEN, "/usr/bin:/bin"))
-            self.assertFalse(any(v in json.dumps(call) for v in ("a-github-token-not", "a-metered-key-not")))
+            self.assertFalse(any(v in json.dumps(call) for v in ("a-github-token-not", "another-vendors-key-not")))
         self.assertNotIn(TOKEN, json.dumps([c["args"] for c in cli.calls]))
+        both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
+        for job_env in (both, {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}):
+            keyed = CLI()
+            self.assertEqual(engined(keyed, job_env=job_env)["status"], "completed")
+            for call in keyed.calls:
+                self.assertEqual(sorted(call["env"]), sorted(["PATH", "LANG", "DISABLE_UPDATES", "DISABLE_AUTOUPDATER",
+                                                              engine.SCRUB, "HOME", "TMPDIR", engine.API_KEY_NAME]))
+                self.assertEqual((call["env"][engine.API_KEY_NAME], TOKEN in json.dumps(call)), (API_KEY, False))
 
     def test_no_credential_asks_nothing(self):  # issue 287
-        for job_env in ({k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}, dict(JOB, **{engine.CREDENTIAL_NAME: ""}),
-                        dict(JOB, **{engine.CREDENTIAL_NAME: None})):
+        base = {k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}
+        bad = (None, "", 7, ["x"])
+        cases = [dict(base, **{k: v for k, v in ((engine.API_KEY_NAME, a), (engine.CREDENTIAL_NAME, b)) if v != "omit"})
+                 for a in ("omit",) + bad for b in ("omit",) + bad]
+        for job_env in cases:
             cli = CLI()
             r = engined(cli, job_env=job_env)
-            self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []))
+            self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []), job_env)
+
+    def test_api_key_fallback(self):
+        both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
+        api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}
+
+        class Scripted(CLI):
+            def __init__(self, outcomes, versions=(PIN, PIN)):
+                super().__init__(versions=versions)
+                self.outcomes = list(outcomes)
+
+            def __call__(self, args, env, timeout, **given):
+                if args[1:] != ["--version"] and self.outcomes:
+                    out = self.outcomes.pop(0)
+                    self.calls.append({"args": list(args), "env": dict(env), "timeout": timeout})
+                    if isinstance(out, BaseException):
+                        raise out
+                    return out
+                return super().__call__(args, env, timeout, **given)
+
+        envelope = lambda **over: json.dumps(dict(json.loads(answer()), **over))
+        err = lambda **over: Done(envelope(**dict({"is_error": True, "structured_output": None, "modelUsage": {},
+                                                   "num_turns": 0, "total_cost_usd": 0.0, "usage": {}}, **over)), 1)
+
+        ok = Done(answer(), 0)
+        cli = Scripted([ok])
+        r = engined(cli, job_env=both)
+        self.assertEqual((r["status"], len(cli.asked()), cli.asked()[0]["env"].get(engine.API_KEY_NAME),
+                          engine.CREDENTIAL_NAME in cli.asked()[0]["env"]), ("completed", 1, API_KEY, False))
+
+        unusable = [err(api_error_status=401), err(api_error_status="401")] + [err(result=m) for m in (
+            "Credit balance is too low", "Credit balance too low", "Insufficient credit", "Insufficient funds",
+            "Invalid API key", "Invalid x-api-key", "Incorrect API key", "authentication_error",
+        )] + [Done("Credit balance is too low\n", 1), Done("", 1, "Error: Invalid API key")]
+        for first in unusable:
+            cli = Scripted([first, ok])
+            r = engined(cli, job_env=both, clock=Clock(10.0, 11.5, 14.5))
+            self.assertEqual((r["status"], len(cli.asked()), r["usage"]["seconds"]), ("completed", 2, 4.5), first.stdout)
+            c1, c2 = cli.asked()
+            self.assertEqual((c1["env"].get(engine.API_KEY_NAME), engine.CREDENTIAL_NAME in c1["env"],
+                              c2["env"].get(engine.CREDENTIAL_NAME), engine.API_KEY_NAME in c2["env"], c2["timeout"]),
+                             (API_KEY, False, TOKEN, False, 598.5))
+            for c in (c1, c2):
+                self.assertEqual(c["args"][c["args"].index("--max-budget-usd") + 1], "1.0")
+            vc = [c for c in cli.calls if c["args"][1:] == ["--version"]]
+            self.assertEqual((vc[0]["env"][engine.API_KEY_NAME], vc[1]["env"][engine.CREDENTIAL_NAME]), (API_KEY, TOKEN))
+            solo = Scripted([first, ok])
+            r_solo = engined(solo, job_env=api_only)
+            self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())), ("failed", "engine_failed", 1))
+
+        spent = err(result="Credit balance is too low", num_turns=4, total_cost_usd=0.35, modelUsage={MODEL: {}},
+                    usage={"input_tokens": 500, "cache_creation_input_tokens": 100,
+                           "cache_read_input_tokens": 50, "output_tokens": 120})
+        cli = Scripted([spent, ok])
+        r = engined(cli, job_env=both, clock=Clock(10.0, 190.0, 240.0))
+        _, c2 = cli.asked()
+        self.assertEqual((r["status"], c2["timeout"], c2["args"][c2["args"].index("--max-budget-usd") + 1],
+                          c2["args"][c2["args"].index("--max-turns") + 1]), ("completed", 420.0, "0.65", "6"))
+        self.assertEqual(tuple(r["usage"][k] for k in ("seconds", "turns", "cost_usd") + engine.COUNTS),
+                         (230.0, 6, 0.517688, 502, 20575, 50, 314))
+        timed = Scripted([spent, ok])
+        r_timed = engined(timed, job_env=both, clock=Clock(10.0, 610.0, 610.0))
+        self.assertEqual((r_timed["reason"], r_timed["usage"]["cost_usd"], len(timed.asked())), ("engine_timeout", 0.35, 1))
+
+        for outcome, status, reason in (
+                (err(subtype="error_max_budget_usd", result="Credit balance is too low", modelUsage={MODEL: {}}),
+                 "failed", "no_answer"),
+                (err(subtype="error_max_turns", modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(subtype="error_max_structured_output_retries", modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", total_cost_usd=1.0, modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", num_turns=10, modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", modelUsage={MODEL + "-other": {}}), "failed", "engine_model"),
+                (err(api_error_status=429), "failed", "engine_failed"),
+                (err(api_error_status=529), "failed", "engine_failed"),
+                (err(subtype="error_during_execution"), "failed", "engine_failed"),
+                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout"),
+                (OSError("no such file"), "failed", "engine_failed"),
+                (Done(envelope(modelUsage={MODEL + "-other": {}}), 0), "failed", "engine_model"),
+                (Done(answer(judged(status="maybe")), 0), "failed", "result_invalid"),
+                (Done(envelope(result="Credit balance is too low"), 0, "Credit balance is too low"), "completed", None)):
+            cli = Scripted([outcome, ok])
+            r = engined(cli, job_env=both)
+            self.assertEqual((r["status"], r["reason"], len(cli.asked())), (status, reason, 1), outcome)
+
+        api_401 = err(api_error_status=401, total_cost_usd=0.01, num_turns=1,
+                      usage={"input_tokens": 9}, modelUsage={MODEL: {}})
+        for sub_out, status, reason, model_seen, cost_seen, turns_seen in (
+                (err(api_error_status=401), "failed", "engine_failed", None, 0.01, 1),
+                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None, 0.01, 1),
+                (err(subtype="error_max_budget_usd", total_cost_usd=0.99, num_turns=2, modelUsage={MODEL: {}}),
+                 "failed", "no_answer", MODEL, 1.0, 3)):
+            cli = Scripted([api_401, sub_out])
+            r = engined(cli, job_env=both, clock=Clock(10.0, 11.0, 13.0))
+            self.assertEqual((r["status"], r["reason"], r["usage"]["answering_model"], r["usage"]["cost_usd"],
+                              r["usage"]["turns"], r["usage"]["input_tokens"], len(cli.asked())),
+                             (status, reason, model_seen, cost_seen, turns_seen, 9, 2), sub_out)
 
     def test_a_review_reads_its_head_with_the_read_tools_alone_held_to_it(self):  # decision 0138, P-59
         # Where the head is asked for, the CLI is given Read, Grep and Glob alone, named as the allowed tools since the
