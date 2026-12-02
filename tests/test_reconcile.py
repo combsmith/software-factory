@@ -927,7 +927,7 @@ class SeenPort(unittest.TestCase):
             self.assertIs(seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], whole, count)
             self.assertEqual(len([path for _, path in github.asked if "/reviews?" in path]), 10, count)
 
-    def test_a_left_items_check_runs_are_read_to_ten_pages(self):  # issue 1440, decision 9999
+    def test_a_left_items_check_runs_are_read_to_ten_pages(self):  # issue 1440, decision 1444
         # The check runs on the head of a pull request that left are read a hundred to a page, to ten pages: 99, 100,
         # 101 and a thousand are whole, each run seen and no page asked past the count. Past a thousand what was seen
         # is short, and the eleventh page is never asked.
