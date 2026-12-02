@@ -1,4 +1,4 @@
-# 0000. Each file of mutants is data, or waits on a list that only shrinks
+# 1426. Each file of mutants is data, or waits on a list that only shrinks
 
 Status: accepted. 2026-12-02, the Solution Architect and the Factory Builder; issue 1388. Extends record 1394.
 
