@@ -7977,6 +7977,27 @@ class Decisions(unittest.TestCase):
                     self.assertTrue(caught(judged(root), '%s, boundary 1: names mutant "%s", which tools/mutants.py '
                                                                        'does not hold' % (FIRST, gone)))
 
+    def test_a_replaced_records_rows_hold_their_mutants_to_their_own_tests(self):  # issue 1243
+        # A record replaced by another keeps its rows, so each mutant they name still runs against its own tests alone,
+        # as a live record's does: tools/untested.py's run, the one that is not alone, reads the rows to tell.
+        calls = []
+
+        def run(work, **given):
+            calls.append(given)
+            return (0, "OK\n")
+        row = ('| One thing | `tools/check_x.py`, `tests/test_x.py::test_y`, `tests/test_x.py::test_z`, mutant: "one thing is '
+               'undone", mutant: "another thing is undone" |')
+        named = (("one thing is undone", "tools/check_x.py", "rule\n", "x\n", ("tests.test_x.T.test_y",)),
+                 ("another thing is undone", "tools/check_x.py", "rule\n", "x\n", ("tests.test_x.T.test_z",)))
+        later = REPLACING.replace("one thing is undone", "kept")
+        for files in ({FIRST: RECORD.replace(ONE_ROW, row)}, {FIRST: REPLACED.replace(ONE_ROW, row), LATER: later}):
+            with self.subTest(files=sorted(files)):
+                root = tree(dict(files, **{"tools/check_x.py": "rule\n"}))
+                self.assertLessEqual({"one thing is undone", "another thing is undone"}, check_decisions.held_by_rows(root))
+                del calls[:]
+                self.assertEqual([mutants.attempt(mutant, root, run)[0] for mutant in named], ["SURVIVED"] * 2)
+                self.assertEqual(calls, [{"only": ("tests.test_x.T.test_y",)}, {"only": ("tests.test_x.T.test_z",)}])
+
     def test_a_row_main_holds_names_no_mutant_until_its_check_changes(self):  # issue 590
         # A row main holds that names a mutant of data is read again by run, whatever else changed (issue 1388).
         data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
