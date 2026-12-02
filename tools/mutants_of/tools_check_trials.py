@@ -476,18 +476,22 @@ MUTANTS = [
     ("the CLI's counts are credentials", "tools/check_trials.py",
      '                "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",\n'
      '                "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",\n'
-     '                "output_tokens_details",\n',
-     "", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
-    # Issue 1156: the Azure APIs' caps and counts.
-    ("the Azure APIs' caps and counts are credentials", "tools/check_trials.py",
-     '                "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens",\n',
-     "", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+     '                "output_tokens_details"}\n',
+     "                }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
+    # Issue 1156: the Azure APIs' counts, let through only as a whole number or an object.
+    ("the Azure APIs' counts are credentials", "tools/check_trials.py", "    if name in KEY_COUNTS:\n", "    if False:\n",
+     ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
           "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
-    ("the Azure APIs' detailed counts are credentials", "tools/check_trials.py",
-     '                "input_tokens_details", "prompt_tokens_details", "completion_tokens_details", "cached_tokens",\n'
-     '                "reasoning_tokens"}\n',
-     "                }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
-                         "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
+    ("an Azure count may hold anything", "tools/check_trials.py",
+     "        return not (isinstance(value, dict) or (type(value) is int and value >= 0))\n", "        return False\n",
+     ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+          "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
+    ("an Azure count may be true", "tools/check_trials.py", "(type(value) is int and value >= 0)",
+     "(isinstance(value, int) and value >= 0)", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
+    ("an Azure count may be negative", "tools/check_trials.py", "(type(value) is int and value >= 0)", "(type(value) is int)",
+     ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
+    ("the check judges an Azure count with no value", "tools/check_trials.py", "            if refused_key(key, item):\n",
+     "            if refused_key(key):\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
     # Issue 247: what Muse's later rounds asked of P-13's script.
     ("a message about who asked may carry a credential", "tools/check_trials.py",
      "    return [hidden(message) for message in out]\n", "    return out\n",

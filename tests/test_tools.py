@@ -8221,11 +8221,7 @@ PLAIN_KEYS = ["token_type", "input_tokens", "output_tokens", "location", "key", 
               # The vendor CLI's counts (issue 178), as it spells them.
               "inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "maxOutputTokens",
               "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
-              "output_tokens_details",
-              # The Azure APIs' caps and counts (issue 1156), as they spell them.
-              "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens",
-              "input_tokens_details", "prompt_tokens_details", "completion_tokens_details", "cached_tokens",
-              "reasoning_tokens"]
+              "output_tokens_details"]
 # Not caught, by design or as a known hole: a commit hash alone is no credential; a token split across two strings
 # and a one-time code alone have no shape. The field names a header or field must have are the guard there.
 
@@ -8685,6 +8681,12 @@ class Trials(unittest.TestCase):
             self.assertNotIn(value, said)
         for key in PLAIN_KEYS:
             self.assertEqual(check_trials._credentials({key: "x"}, ""), [], key)
+        # The Azure APIs' counts (issue 1156) pass as a whole number or an object, and as nothing else.
+        for key in sorted(check_trials.KEY_COUNTS) + ["Prompt-Tokens"]:
+            for value in (0, 72000, {}):
+                self.assertEqual(check_trials._credentials({key: value}, ""), [], (key, value))
+            for value in ("x", "047291", -1, True, 1.5, None, ["violet-finch"]):
+                self.assertTrue(check_trials._credentials({"a": {key: value}}, ""), (key, value))
         data = json.loads(fixture())
         data["exchanges"][0]["request"]["headers"]["Authorization"] = "x"
         data["exchanges"][0]["response"]["body"]["note"] = SHAPED["ghs"]
@@ -13475,7 +13477,9 @@ class Redaction(unittest.TestCase):
         data = json.loads(fixture())
         data["exchanges"][0]["request"]["body"].update(max_output_tokens=72000, max_completion_tokens=64000)
         usage = {"prompt_tokens": 18000, "completion_tokens": 9000, "total_tokens": 27000,
-                 "prompt_tokens_details": {"cached_tokens": 4000}, "completion_tokens_details": {"reasoning_tokens": 6000}}
+                 "prompt_tokens_details": {"cached_tokens": 4000, "audio_tokens": 0},
+                 "completion_tokens_details": {"reasoning_tokens": 6000, "audio_tokens": 0,
+                                               "accepted_prediction_tokens": 12, "rejected_prediction_tokens": 2}}
         data["exchanges"][0]["response"]["body"]["usage"] = usage
         astra = {"input_tokens": 18000, "input_tokens_details": {"cached_tokens": 4000}, "output_tokens": 9000,
                  "output_tokens_details": {"reasoning_tokens": 6000}}
@@ -13488,6 +13492,12 @@ class Redaction(unittest.TestCase):
         self.assertEqual(kept["exchanges"][1]["response"]["body"]["usage"], astra)
         self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
         self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
+        # Such a name holding anything but a count is a credential's field: a token cache, say.
+        data["exchanges"][1]["response"]["body"]["cache"] = {"cached_tokens": ["violet-finch"], "prompt_tokens": "047291"}
+        kept = json.loads(self.redact(json.dumps(data))[0])
+        self.assertEqual(kept["exchanges"][1]["response"]["body"]["cache"], {})
+        for name in ("cached_tokens", "prompt_tokens"):
+            self.assertIn("exchanges[1].response.body.cache." + name, kept["removed"])
 
     def test_a_header_named_by_a_credential_is_reported_without_it(self):
         raw = "HTTP/2.0 200 OK\n" + SHAPED["ghs"] + ": 1\nContent-Type: text/plain\n\nfine\n"

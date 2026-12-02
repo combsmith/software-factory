@@ -151,12 +151,14 @@ KEY_HARMLESS = {"token_type", "input_tokens", "output_tokens", "total_tokens", "
                 # (issue 178); compared after lower(), so inputTokens is input_tokens here.
                 "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",
                 "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
-                "output_tokens_details",
-                # The Azure Responses and Chat Completions APIs count in snake_case: the cap a request asked for
-                # and its answer's usage, with the details under it, are numbers, never a credential (issue 1156).
-                "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens",
-                "input_tokens_details", "prompt_tokens_details", "completion_tokens_details", "cached_tokens",
-                "reasoning_tokens"}
+                "output_tokens_details"}
+# What the Azure Responses and Chat Completions APIs count, in snake_case: the cap a request asked for, and its
+# answer's usage with the details under it (issue 1156). Harmless only as a whole number, or as an object whose own
+# fields are read in their turn: such a name elsewhere may hold a credential.
+KEY_COUNTS = {"max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens",
+              "input_tokens_details", "prompt_tokens_details", "completion_tokens_details",
+              "cached_tokens", "reasoning_tokens", "audio_tokens", "accepted_prediction_tokens",
+              "rejected_prediction_tokens"}
 # The headers a fixture may keep, compared in lower case. Any other is left out: allow what is named.
 # age and if-none-match: the records port keeps a read's age, and may ask by its etag (decision 0036, ruling 4).
 # x-oauth-scopes is not among them: it names what the token that asked may do, the Maintainer's admin scopes among
@@ -215,8 +217,12 @@ def hidden(text: str) -> str:
     return text if not shaped(plain) else "a message that holds something shaped like a credential, hidden whole"
 
 
-def refused_key(key: str) -> bool:
+def refused_key(key: str, value=None) -> bool:
+    """Whether `key`, holding `value`, names a credential. A count of KEY_COUNTS is let through only by its value,
+    so a name read where no value is known, as in a line of text, is refused."""
     name = key.strip().lower().replace("-", "_")
+    if name in KEY_COUNTS:
+        return not (isinstance(value, dict) or (type(value) is int and value >= 0))
     return name not in KEY_HARMLESS and (name in KEY_WHOLE or any(part in name for part in KEY_PARTS))
 
 
@@ -264,7 +270,7 @@ def _credentials(value, where: str) -> list:
             key_is_shaped = shaped(key)
             shown = KEY_SHAPED if key_is_shaped else key     # a place is never named by a credential
             here = "%s.%s" % (where, shown) if where else shown
-            if refused_key(key):
+            if refused_key(key, item):
                 out.append((here, "is a field for a credential; leave it out, and list where in removed"))
             elif key_is_shaped:
                 out.append((here, "is a key shaped like a credential; leave it out, and list where in removed"))
