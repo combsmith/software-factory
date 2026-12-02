@@ -16,7 +16,9 @@ tags, with no token, and a checkout with none has no Release this step can name.
 The step never fails its job: with a run-name or an attempt it cannot read, no one Release tag on the checkout, tags
 not fetched among the reasons, or a folder already there, it writes nothing and exits 0, and the pass counts the Run as
 it counts any that left no cost. An attempt that cannot be read is never taken for the first, since a re-run would then
-say that no reader was asked for an attempt that may have asked (the Factory Builder, 2026-11-28).
+say that no reader was asked for an attempt that may have asked (the Factory Builder, 2026-11-28). Limits: that holds
+inside the process; a checkout that cannot import the step, or a stdout that cannot be flushed at exit, fails the job,
+so the workflow that runs the step first is to let it fail without failing the job.
 """
 from __future__ import annotations
 
@@ -43,14 +45,15 @@ def attempt_of(environ: dict):
     return None
 
 
-def job(argv: list, environ: dict, base=None, release=steps.release) -> str:
+def job(argv: list, environ: dict, base=None, release=None) -> str:
     name, out = steps.given(argv, environ, ("NAME",), (OUT,))
     parts, attempt = records.named(name), attempt_of(environ)
     if parts is None:
         raise steps.Stop("run_name_unreadable")
     if attempt is None:
         raise steps.Stop("attempt_unreadable")
-    document = {"schema": "advice-cost/1", "run": parts["run"], "attempt": attempt, "release": release(), "asks": 0,
+    document = {"schema": "advice-cost/1", "run": parts["run"], "attempt": attempt,
+                "release": (steps.release if release is None else release)(), "asks": 0,
                 "cost_usd": 0}
     if shared.errors(document, "advice-cost"):
         raise steps.Stop("cost_unwritable")
@@ -60,7 +63,8 @@ def job(argv: list, environ: dict, base=None, release=steps.release) -> str:
 
 def main(argv: list, env: dict) -> int:
     try:
-        print(job(argv, env))
+        # The step reads its run-name and its attempt, and nothing else of the job's environment.
+        print(job(argv, {key: env[key] for key in ("NAME", ATTEMPT) if key in env}))
     except Exception as err:    # NOSONAR the step never fails its job: the Run goes on, and is counted as one that left no cost
         try:
             print("harness.unasked: %s" % type(err).__name__, file=sys.stderr)
@@ -70,5 +74,4 @@ def main(argv: list, env: dict) -> int:
 
 
 if __name__ == "__main__":
-    # The step reads its run-name and its attempt, and nothing else of the job's environment.
-    sys.exit(main(sys.argv[1:], {key: os.environ[key] for key in ("NAME", ATTEMPT) if key in os.environ}))
+    sys.exit(main(sys.argv[1:], dict(os.environ)))
