@@ -1219,8 +1219,10 @@ class Push(unittest.TestCase):
 
         for told in (PUSH, MOVE, READING, dict(PUSH, branch="factory-work/issue-1-10"),
                      dict(READING, parent="0123456789abcdef" * 2 + "01234567"), dict(PUSH, repo="Comb_smith9/.github-x")):
-            self.assertEqual(began(told)[0]["push"], told)
-            self.assertIsNone(began(told)[1])
+            state, why = began(told)
+            self.assertIsNone(why, told)
+            self.assertIsInstance(state, dict, told)
+            self.assertEqual(state["push"], told)
         self.assertEqual(began(PUSH), ({
             "push": PUSH, "tree": None, "before": None, "branch_read": False, "blobs_read": (), "made": {}, "new": None, "checked": False,
             "commit": None, "commit_back": False, "moved": False, "landed": False, "stale": False}, None))

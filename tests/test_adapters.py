@@ -7523,8 +7523,9 @@ class Issues(unittest.TestCase):
         def asked(exchanges):
             # An answer in no shape is none, never a raise out of the port (issue 1478): a raise fails the test as
             # an assertion, with its cause kept.
+            transport = github.Replay(exchanges)
             try:
-                return issues.default_head(github.Replay(exchanges), "o/r")
+                return issues.default_head(transport, "o/r")
             except Exception as err:
                 raise self.failureException("default_head raised on %r" % (exchanges,)) from err
 
