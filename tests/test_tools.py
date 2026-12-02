@@ -10704,7 +10704,9 @@ if url.endswith("/access_tokens"):
     token = "ghs_" + "Q" * 30 + "%06d" % len((here / "mints").read_text())
     body = plan["mint"]["body"].replace("TOKEN", token).encode()
     sys.stdout.buffer.write(body[:-1] if plan["mint"].get("cut") else body)     # cut: inside its last character
-    sys.stdout.buffer.write(("\n%s" % plan["mint"]["status"]).encode())     # "000": curl's word for no answer
+    if plan["mint"]["status"] is not None:     # None: curl killed before it wrote its -w trailer (issue 1303)
+        sys.stdout.buffer.write(("\n%s" % plan["mint"]["status"]).encode())     # "000": curl's word for no answer
+    sys.exit(plan["mint"].get("exit", 0))     # curl's own exit, as 18 says of a transfer cut short
 elif method == "DELETE":
     revoke = plan.get("revoke", 204)
     if isinstance(revoke, list):     # each revocation in turn (issue 1338)
@@ -10958,6 +10960,26 @@ else:
                 self.assertEqual(len(note), 2, note)
                 self.assertIn("returned 500, not 204. The token may be live", note[0])
                 self.assertEqual(note[1], "%s: stopped with a token live; revoking it returned 204, so it is revoked after all." % name[:-3])
+
+    def test_a_mint_curl_says_failed_is_never_read_with_and_a_token_on_its_unfinished_last_line_is_revoked(self):  # issue 1303
+        # A 201 whose transfer curl says failed is not trusted, however whole its answer reads: its token is revoked at
+        # once and nothing is read. A curl killed before its trailer leaves the answer's own last line last: the line is
+        # kept, so a token on it is found and revoked. The family of P-54 holds both already.
+        for name, args in OutputMadeAlone.SCRIPTS.items():
+            if name == "trial_p4_narrow.sh":
+                continue
+            for mint in ({"status": 201, "body": self.MINTED, "exit": 18}, {"status": 201, "body": self.MINTED, "exit": 56},
+                         {"status": None, "body": '{"token": "TOKEN", "expires_at": "2026-10', "exit": 56},
+                         {"status": None, "body": '{\n  "token": "TOKEN", "expires_at": "2026-10', "exit": 56}):
+                with self.subTest(script=name, mint=mint):
+                    self.setUp()
+                    argv = [a.replace("KEY", self.key_file) for a in args]
+                    code, said, told, calls = self.run_script({"mint": mint}, script=ROOT / "tools" / name, args=argv)
+                    self.assertEqual(code, 1, told)
+                    self.assertEqual(len(self.minted(calls)), 1, told)
+                    self.assertEqual(self.revoked(calls), self.minted(calls), told)
+                    self.assertEqual([c["method"] for c in calls], ["POST", "DELETE"], told)
+                    self.assertNotIn("ghs_", said + told)
 
     # A stand-in python3 that holds the first read of an answer with a token in it, for a stop to arrive there.
     PYTHON = """#!%s

@@ -87,6 +87,11 @@ ISOLATED_1373 = ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_
 MINTED_READ_1373 = "printf '%s\\n' \"$1\" | python3 -I -S -c '"
 
 
+# Issue 1303: a mint curl says failed is never read with, and a last line that is no status is kept, in P-39, P-8 and
+# P-52 as in the family of P-54.
+FAILED_1303 = ('{ [ -z "$token" ] || [ "$minted_exit" != 0 ]; }', '[ -z "$token" ]')
+KEPT_1303 = ('[ -z "$minted_status" ] || minted=$(printf', 'minted=$(printf')
+TESTS_1303 = ("tests.test_tools.ReachScript.test_a_mint_curl_says_failed_is_never_read_with_and_a_token_on_its_unfinished_last_line_is_revoked",)
 # common.py holds no mutants. Its MUTANTS is empty so that a loader that read it as a file of them would still import,
 # and the loader's test would tell the mistake as a failure, not an import's AttributeError (#1153's merge group).
 MUTANTS = ()
