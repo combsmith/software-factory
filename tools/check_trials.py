@@ -151,9 +151,10 @@ KEY_HARMLESS = {"token_type", "input_tokens", "output_tokens", "total_tokens", "
                 # (issue 178); compared after lower(), so inputTokens is input_tokens here.
                 "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",
                 "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}
-# What the Azure Responses and Chat Completions APIs count, in snake_case: the cap a request asked for, and its
-# answer's usage (issue 1156). Harmless only as a whole number, or as null for a cap no one set: such a name
-# elsewhere may hold a credential.
+# What the Azure Responses and Chat Completions APIs count, in snake_case, beyond the names above: the cap a request
+# asked for, and its answer's usage (issue 1156). Harmless only as a whole number, or as null for a cap no one set:
+# such a name elsewhere may hold a credential. input_tokens, output_tokens and total_tokens, which those APIs share
+# with the vendor's CLI, stay harmless above as they were (issue 178); judging them by value too is another change.
 KEY_COUNTS = {"max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens", "audio_prompt_tokens",
               "cached_tokens", "reasoning_tokens", "audio_tokens", "accepted_prediction_tokens",
               "rejected_prediction_tokens", "text_tokens", "image_tokens"}
