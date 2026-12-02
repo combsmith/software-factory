@@ -3813,6 +3813,18 @@ class Ceilings(unittest.TestCase):
             del cfg["limits"]["max_implementing_rounds"]
             self.assertEqual(go(facts(), REVIEWED + approvals(1), cfg=cfg).get("action"), "issue_approval", bad)
             self.assertEqual(go(approved, REVIEWED + queue, cfg=cfg).get("action"), "enqueue", bad)
+        # And at max_attempts, with the rounds' key unreadable or missing, both loops are still held (issue 1140).
+        for bad in (None, "3", 0, "missing"):
+            cfg = copy.deepcopy(CONFIG)
+            cfg["limits"].update(max_attempts=2, max_implementing_rounds=bad)
+            if bad == "missing":
+                del cfg["limits"]["max_implementing_rounds"]
+            d = go(facts(), REVIEWED + approvals(2), cfg=cfg)
+            self.assertEqual((d["outcome"], d["reason"]), ("hold", "attempts_exhausted"), bad)
+            queue = [dict(landed, run="r_0EQ%03d" % i, intent="enqueue-merge", started_at=at(13 + i), conclusion="failure",
+                          outcome="item") for i in range(2)]
+            d = go(approved, REVIEWED + queue, cfg=cfg)
+            self.assertEqual((d["outcome"], d["reason"]), ("hold", "attempts_exhausted"), bad)
 
     def test_the_rulings_are_held_at_max_rounds_never_at_the_rounds_key(self):  # decision 0242
         for rounds, other in ((2, 5), (5, 2)):  # the two keys set apart, each way
