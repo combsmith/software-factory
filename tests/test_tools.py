@@ -14891,8 +14891,9 @@ class Verify(unittest.TestCase):
             # check_writes reads those files as the modules they are named for and fails, a check that runs no Role
             # code, so nothing else would run (issue 1377). This copy is about the others: its run passes, after the
             # same imports.
-            # So does check_context, which finds the tests the records name gone.
-            for name in ("check_writes", "check_context"):
+            # So does check_context, which finds the tests the records name gone, and check_decisions, which in GitHub
+            # Actions fails a copy with no .git.
+            for name in ("check_writes", "check_context", "check_decisions"):
                 check = root / "tools" / (name + ".py")
                 check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
