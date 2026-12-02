@@ -6977,14 +6977,21 @@ class PassRecords(unittest.TestCase):
     def test_a_pass_that_succeeded_and_lists_no_record_is_unread(self):  # issue 1368
         # A pass that succeeded uploaded its record before it wrote, so one it does not list, failed to upload or not
         # shown yet, is unread, never passed over for an older one; past its retention it ends the reading. One that did
-        # not succeed and lists none, cancelled while it waited or failed before its upload, is passed over.
+        # not say it succeeded and lists none, cancelled while it waited or failed before its upload, is passed over.
         last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
         for first in (0, 1):
             rows = [a_pass(30), a_pass(20), a_pass(10)]
             stored_ = [pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before))]
             self.assertIsNone(self.read(passes_listed(rows[first:]), *stored_[first:]), first)
         self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)), [])
-        for conclusion in ("cancelled", "failure", "timed_out", "skipped", None):
+        # The last pass listed, as much as one with older ones behind it (Astra).
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, None)))
+        # One that names no conclusion has not said it did not succeed (Muse, Astra).
+        for said in (None, 1, ["failure"]):
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=said), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+            self.assertIsNone(got, said)
+        for conclusion in ("cancelled", "failure", "timed_out", "skipped", "startup_failure"):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
                             pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
             self.assertEqual(got, [before, last], conclusion)

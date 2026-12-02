@@ -103,9 +103,10 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
             if _expired(seen):      # past its retention: every run before it is older still
                 break
             # A pass that succeeded uploaded its record before it wrote: one it does not list is unread, never skipped
-            # (issue 1368). So is a re-run's attempt, whose first may have recorded and written. One that did not succeed
-            # and lists none, cancelled while it waited among them, is passed over.
-            if row.get("conclusion") == "success" or not _id(row.get("run_attempt")) or row["run_attempt"] > 1:
+            # (issue 1368). So is one that names no conclusion, and a re-run's attempt, whose first may have recorded and
+            # written. One that says it did not succeed and lists none, cancelled while it waited among them, is passed over.
+            said = row.get("conclusion")
+            if not isinstance(said, str) or said == "success" or not _id(row.get("run_attempt")) or row["run_attempt"] > 1:
                 return None
             continue
         try:
