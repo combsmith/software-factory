@@ -30,6 +30,9 @@ MUTANTS = [
      'sum(weights.get(test, WEIGHT_FL' 'OOR) for', 'sum(weights.get(test, 0) for', DEAL_TESTS),
     ('a mutant is dealt to the heaviest shard', 'tools/mutants.py',
      '        lightest = m' 'in(range(count), key=lambda at: (loads[at], at))\n', '        lightest = max(range(count), key=lambda at: (loads[at], at))\n', DEAL_TESTS),
+    ('every leg runs the first shard', 'tools/mutants.py',
+     '    return deal(mutants, count)[in' 'dex]\n', '    return deal(mutants, count)[0]\n',
+     ('tests.test_tools.Mutants.test_every_mutant_is_in_exactly_one_shard',)),
     ('a shard loses the mutants\' order', 'tools/mutants.py',
      '    return [[mutants[place] for place in sor' 'ted(places)] for places in held]\n', '    return [[mutants[place] for place in places] for places in held]\n', DEAL_TESTS),
     # The text each of these breaks is written in two pieces, so that it is not also found here, in this file.

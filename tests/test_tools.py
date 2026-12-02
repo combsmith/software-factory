@@ -15732,7 +15732,10 @@ class Mutants(unittest.TestCase):
             # A shard keeps the mutants' own order.
             for held in shards:
                 self.assertEqual(held, sorted(held, key=place.get), count)
-        self.assertEqual(mutants.shard(mutants.MUTANTS, 3, 7), mutants.deal(mutants.MUTANTS, 7)[3])
+        # Each leg CI runs reads its own shard of the deal (Astra).
+        for count in (7, 56):
+            dealt = mutants.deal(mutants.MUTANTS, count)
+            self.assertEqual([mutants.shard(mutants.MUTANTS, index, count) for index in range(count)], dealt, count)
 
     def test_the_shards_are_dealt_by_the_weight_of_what_each_mutant_names(self):
         # A mutant weighs a run's start and each test it names, by the tenths of a second the weights give it, or the
@@ -15747,6 +15750,10 @@ class Mutants(unittest.TestCase):
         self.assertEqual(mutants.weight(slow, weights), start + 30)
         self.assertEqual(mutants.weight(quick, weights), start + 2 * floor)
         self.assertEqual(mutants.weight(slow, {}), start + floor)
+        # Each test it names weighs its own, measured or the floor; with none given, the measured ones are read (Astra).
+        self.assertEqual(mutants.weight(("m", "f", "a", "b", ("t.Slow", "t.Quick")), weights), start + 30 + floor)
+        listed = sorted(mutants.WEIGHTS)[0]
+        self.assertEqual(mutants.weight(("m", "f", "a", "b", (listed,))), start + mutants.WEIGHTS[listed])
         one, two, three, four = (("m%d" % n, "f", "a", "b", ("t.T%d" % n,)) for n in range(4))
         weights = {"t.T0": 10, "t.T1": 40, "t.T2": 20, "t.T3": 20}
         # They weigh 15, 45, 25 and 25: 45 goes to shard 0, both 25s to shard 1, the lighter each time, and 15 to shard 0,
@@ -15754,6 +15761,12 @@ class Mutants(unittest.TestCase):
         self.assertEqual(mutants.deal([one, two, three, four], 2, weights), [[one, two], [three, four]])
         # Of equal weight, the first in the list is dealt first, to the first of the lightest shards.
         self.assertEqual(mutants.deal([three, four], 2, weights), [[three], [four]])
+        self.assertEqual(mutants.deal([four, three], 2, weights), [[four], [three]])
+        # Of shards of equal load, the first takes it, whatever each holds (Astra): 30, 25, 25, 10 and 10 leave both at
+        # 50, and the 7 goes to shard 0, which holds more mutants.
+        a, b, c, d, e, f = (("w%d" % n, "f", "a", "b", ("t.W%d" % n,)) for n in range(6))
+        weights = {"t.W0": 25, "t.W1": 20, "t.W2": 20, "t.W3": 5, "t.W4": 5}
+        self.assertEqual(mutants.deal([a, b, c, d, e, f], 2, weights), [[a, d, e, f], [b, c]])
         self.assertEqual(mutants.deal([one, two, three, four], 1, weights), [[one, two, three, four]])
         self.assertEqual(mutants.deal([one], 3, weights), [[one], [], []])
 
