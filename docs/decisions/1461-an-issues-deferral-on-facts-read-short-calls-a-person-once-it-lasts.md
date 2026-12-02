@@ -1,4 +1,4 @@
-# 9999. An issue's deferral on facts read short calls a person once it lasts
+# 1461. An issue's deferral on facts read short calls a person once it lasts
 
 Status: accepted. 2026-12-02, the Factory Builder (ruling B); issue 1313. Extends decision 1454 to issues, ending its issue limit.
 
