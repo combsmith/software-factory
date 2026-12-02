@@ -2718,8 +2718,26 @@ class Gated(unittest.TestCase):
         holding = tested("    permissions:\n      contents: read\n", "")
         self.assertEqual(at(holding), workflows.STARTED)
         self.assertEqual(at(holding.replace(runs, "    runs-on: self-hosted\n")), workflows.UNREADABLE)
-        # A job that holds no secret may run anywhere (a runner it poisons is issue 1380's).
-        self.assertIsNone(at(TEST.replace(runs, "    runs-on: self-hosted\n")))
+        # A job that holds no secret runs on such a label too, beside a secret's job or alone, in any workflow of the
+        # commit, gated or not, and is refused in each form the secret's job is; one that calls a workflow is read where
+        # that workflow stands (issue 1380).
+        self.assertIsNone(at(TEST))
+        for given in ("    runs-on: self-hosted\n", "    runs-on: [ubuntu-24.04, self-hosted]\n",
+                      "    runs-on:\n      group: larger\n", "    runs-on: ${{ matrix.os }}\n", "    runs-on: macos-latest\n",
+                      "    runs-on: Ubuntu-24.04\n", ""):
+            self.assertEqual(at(TEST.replace(runs, given)), workflows.UNREADABLE, given)
+            for beside in ({}, {SCAN_AT: SCAN}, {SCAN_AT: SCAN, ".github/workflows/z.yml": TEST.replace(runs, given)}):
+                files = {TEST_AT: TEST, ".github/workflows/z.yml": TEST.replace(runs, given), **beside}
+                self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, (given, beside))
+        self.assertEqual(at(TEST.replace("    runs-on:", "    Runs-on:")), workflows.UNREADABLE)
+        self.assertIsNone(released(RELEASE))
+        # A workflow read alone holds every job to the runner by the table, and one with no body is refused.
+        self.assertEqual(workflows.refusal(TEST_AT, TEST.replace(runs, "    runs-on: self-hosted\n"), LISTED), workflows.UNREADABLE)
+        self.assertEqual(workflows.refusal(TEST_AT, TEST + "  empty:\n", LISTED), workflows.UNREADABLE)
+        # A gated workflow passes only where each of its secret jobs does: a call to another repo's workflow beside a
+        # job on GitHub's runner refuses it, though the runner rule passes the call.
+        other = "  other:\n    uses: other/repo/.github/workflows/x.yml@main\n"
+        self.assertEqual(released(RELEASE + other), workflows.UNREADABLE)
         # A job of it that calls another workflow calls one of this folder by its path, or the home repo's at a Release's
         # or a Channel's tag, word for word; any other call is refused.
         for uses in (HOME_CALL, HOME_CALL.replace("v0-next", "v0-stable"), HOME_CALL.replace("v0-next", "v12.0.3"),
@@ -2761,6 +2779,8 @@ class Gated(unittest.TestCase):
             self.assertEqual(judged({CALLED_AT: called, CALLER_AT: handed}), None if passed else workflows.STARTED, on)
             self.assertEqual(judged({CALLED_AT: called.replace("ubuntu-24.04", "self-hosted"), CALLER_AT: handed}),
                              workflows.UNREADABLE, on)
+            # With no caller, its command is refused, however `workflow_call` is given.
+            self.assertEqual(judged({CALLED_AT: called}), workflows.STARTED, on)
         self.assertIsNone(judged({CALLED_AT: quiet.replace("on:\n  workflow_call:\n", "on:\n  workflow_dispatch:\n")}))
         # A call by its path reaches a workflow on the list alone.
         first = ".github/workflows/a.yml"
