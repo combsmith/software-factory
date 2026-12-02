@@ -7481,9 +7481,15 @@ def edited(root: pathlib.Path, files: dict, commit: bool = False) -> pathlib.Pat
     return root
 
 
+def judged(root: pathlib.Path) -> list:
+    """What check_decisions says of `root`: in `run`, of the mutants that files of data hold, and in `later`, from the
+    tests, of the rest (issue 1388)."""
+    return check_decisions.run(root) + check_decisions.later(root)
+
+
 def refused(files: dict, words: str, base: dict = None) -> bool:
-    """Does the check refuse `files` written over main, as `base` has it, saying `words`?"""
-    return caught(check_decisions.run(edited(history(base), files)), words)
+    """Does check_decisions refuse `files` written over main, as `base` has it, saying `words`?"""
+    return caught(judged(edited(history(base), files)), words)
 
 
 @contextlib.contextmanager
@@ -7693,7 +7699,7 @@ class Decisions(unittest.TestCase):
                    "waiting on `roles/x.py`", "not held yet: `tests/test_x.py::test_later`")
         for check in allowed:
             with self.subTest(check):
-                self.assertEqual(check_decisions.run(edited(history(), {FIRST: row(check)}, commit=True)), [])
+                self.assertEqual(judged(edited(history(), {FIRST: row(check)}, commit=True)), [])
         # A record that cannot be read has no rows to hold: it is refused as it is.
         self.assertEqual(check_decisions.boundaries(RECORD.replace("Status: accepted.\n\n", "") + "\nStatus: accepted.\n"), [])
         # A table indented, as Markdown reads one, has its rows.
@@ -7726,12 +7732,12 @@ class Decisions(unittest.TestCase):
                 self.assertTrue(refused({"tools/mutants.py": broken}, words))
         # They are read again once the file holds other mutants, in the same tree.
         root = edited(history(), {FIRST: row(x + '`tests/test_x.py::test_z`, mutant: "another thing is undone"')})
-        self.assertEqual(check_decisions.run(root), [])
+        self.assertEqual(judged(root), [])
         (root / "tools/mutants.py").write_text(RECORD_MUTANTS.replace('"another thing is undone"', '"another thing is unseen"'))
-        self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
+        self.assertTrue(caught(judged(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
         # They are not read where no row needs them.
         plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
-        self.assertEqual(check_decisions.run(edited(history({FIRST: plain}), {
+        self.assertEqual(judged(edited(history({FIRST: plain}), {
             FIRST: plain + "| Another thing | waiting on `roles/x.py` |\n", "tools/mutants.py": "MUTANTS = [\n"},
             commit=True)), [])
 
@@ -7753,13 +7759,13 @@ class Decisions(unittest.TestCase):
         listed = RECORD_MUTANTS
         root = edited(history(), {FIRST: RECORD.replace(ONE_ROW, x), "tools/mutants_of/x.py": listed,
                                   "tools/mutants.py": "from tools.mutants_of.x import MUTANTS\n"})
-        self.assertEqual(check_decisions.run(root), [])
+        self.assertEqual(judged(root), [])
         # The child is isolated: a file at the top named as one of Python's modules is not imported in its place.
         (root / "json.py").write_text("raise SystemExit(5)\n")
         (root / "tools/mutants.py").write_text("from tools.mutants_of.x import MUTANTS\n\n")
-        self.assertEqual(check_decisions.run(root), [])
+        self.assertEqual(judged(root), [])
         (root / "tools/mutants_of/x.py").write_text(listed.replace('"another thing is undone"', '"another thing is unseen"'))
-        self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
+        self.assertTrue(caught(judged(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
 
     # A file of mutants as data, and the common.py it imports from (issue 1388).
     COMMON = '"""Shared."""\n\nT = ("tests.test_x.T.test_y",)\nV = ("tests.test_x.T.test_v",)\n'
@@ -7865,7 +7871,7 @@ class Decisions(unittest.TestCase):
         self.assertTrue(caught(said({"tools/mutants_of/x.py": late}), "tools/mutants_of/x.py: is not data: line 1: Import"))
         self.assertTrue(caught(said({"tools/mutants_of/y.py": self.DATA}), 'y.py: mutant "x is undone" shares its description'))
         # The check says each of these.
-        self.assertTrue(caught(check_decisions.run(edited(history(), {"tools/mutants_of/x.py": late})),
+        self.assertTrue(caught(judged(edited(history(), {"tools/mutants_of/x.py": late})),
                                "tools/mutants_of/x.py: is not data"))
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
@@ -7887,27 +7893,58 @@ class Decisions(unittest.TestCase):
                 # Compared as text too, since True equals 1 and would pass for it.
                 self.assertEqual(repr(names), repr({k: v for k, v in vars(areas[path.name]).items() if not k.startswith("__")}))
 
+    @mock.patch.object(check_decisions, "NOT_DATA", ())
+    def test_run_judges_the_mutants_of_data_and_later_the_rest(self):  # issue 1388
+        data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
+                'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", ("tests.test_x.T.test_y",))]\n')
+        plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
+        row = '| Another thing | `tools/check_x.py`, `tests/test_x.py::%s`, mutant: "x is undone" |\n'
+        # A row whose mutant a file of data holds is judged by run, which starts no child; later reads none for it.
+        root = edited(history({FIRST: plain}), {"tools/mutants_of/x.py": data, "tools/mutants.py": "raise SystemExit(3)\n",
+                                                FIRST: plain + row % "test_y"})
+        with mock.patch.object(check_decisions, "_listed", side_effect=AssertionError("run started the child")):
+            self.assertEqual(check_decisions.run(root), [])
+            (root / FIRST).write_text(plain + row % "test_z")
+            self.assertTrue(caught(check_decisions.run(root), 'mutant "x is undone" lists a test this row does not name'))
+            self.assertEqual(check_decisions.later(root), [])
+            # A row's own faults are run's too.
+            (root / FIRST).write_text(plain + "| Another thing | `tools/check_x.py`, `tests/test_x.py::test_y` |\n")
+            self.assertTrue(caught(check_decisions.run(root), "boundary 2: a new or changed row names no mutant"))
+            self.assertEqual(check_decisions.later(root), [])
+        # One the runner alone holds is later's, read from the child, and run says nothing of it.
+        gone = edited(history(), {"tools/mutants.py": RECORD_MUTANTS.replace('"one thing is undone"', '"one thing, once"')})
+        self.assertEqual(check_decisions.run(gone), [])
+        self.assertTrue(caught(check_decisions.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
+        # later needs no base: a row main holds is judged whatever the history.
+        shutil.rmtree(gone / ".git")
+        self.assertTrue(caught(check_decisions.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
+
+    def test_each_row_on_main_names_a_mutant_the_runner_holds(self):  # issue 1388
+        # make checks judges only the mutants of data; the rest, the Kernel's and those of the files on NOT_DATA, are
+        # judged here, in the tests step, which runs after every check that runs no Role code. It fails on any row.
+        self.assertEqual(check_decisions.later(ROOT), [])
+
     def test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone(self):  # issue 1242
         # A row of three mutants, held on main in a live record and in one replaced by another, names each: any one taken
         # from the mutants, the first, the middle or the last, fails the row as it would alone.
         row = ('| One thing | `tools/check_x.py`, `tests/test_x.py::test_y`, `tests/test_x.py::test_z`, mutant: "one thing is '
                'undone", mutant: "two tests undo it", mutant: "another thing is undone" |')
         for files in ({FIRST: RECORD.replace(ONE_ROW, row)}, {FIRST: REPLACED.replace(ONE_ROW, row), LATER: REPLACING}):
-            self.assertEqual(check_decisions.run(history(files)), [], files)
+            self.assertEqual(judged(history(files)), [], files)
             for gone in ("one thing is undone", "two tests undo it", "another thing is undone"):
                 with self.subTest(gone=gone, files=sorted(files)):
                     root = edited(history(files), {"tools/mutants.py": RECORD_MUTANTS.replace('"%s"' % gone, '"%s, once"' % gone)})
-                    self.assertTrue(caught(check_decisions.run(root), '%s, boundary 1: names mutant "%s", which tools/mutants.py '
+                    self.assertTrue(caught(judged(root), '%s, boundary 1: names mutant "%s", which tools/mutants.py '
                                                                        'does not hold' % (FIRST, gone)))
 
     def test_a_row_main_holds_names_no_mutant_until_its_check_changes(self):  # issue 590
         plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
-        self.assertEqual(check_decisions.run(history({FIRST: plain})), [])
+        self.assertEqual(judged(history({FIRST: plain})), [])
         # A test file named bare is now named by its test, and that is not a new check.
         for check in ("`tests/test_x.py::test_y`", "`tests/test_x.py::test_y`, `tests/test_x.py::T.test_z`"):
             with self.subTest(check):
                 text = plain.replace("`tests/test_x.py`", check)
-                self.assertEqual(check_decisions.run(edited(history({FIRST: plain}), {FIRST: text}, commit=True)), [])
+                self.assertEqual(judged(edited(history({FIRST: plain}), {FIRST: text}, commit=True)), [])
         # Any other change to its Check is a changed row, and names its mutant.
         for check in ("`tools/check_x.py`", "`tests/test_x.py`, `tools/check_x.py`", "`tests/test_y.py::test_y`"):
             with self.subTest(check):
