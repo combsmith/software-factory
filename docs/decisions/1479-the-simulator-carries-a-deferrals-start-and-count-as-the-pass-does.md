@@ -1,4 +1,4 @@
-# 9999. The simulator carries a deferral's start and count as the pass does
+# 1479. The simulator carries a deferral's start and count as the pass does
 
 Status: accepted. 2026-12-02, the Factory Builder; issue 1457. Narrows a limit of records 1454 and 1461.
 
