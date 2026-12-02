@@ -524,7 +524,8 @@ class Engine(unittest.TestCase):
             return json.dumps(said)
 
         def err(**over):
-            base = {"is_error": True, "structured_output": None, "modelUsage": {}}
+            base = {"is_error": True, "structured_output": None, "modelUsage": {},
+                    "num_turns": 0, "total_cost_usd": 0.0, "usage": {}}
             base.update(over)
             return Done(envelope(**base), 1)
 
@@ -540,12 +541,12 @@ class Engine(unittest.TestCase):
         )] + [Done("Credit balance is too low\n", 1), Done("", 1, "Error: Invalid API key")]
         for first in unusable:
             cli = Scripted([first, ok])
-            r = engined(cli, job_env=both, clock=Clock(10.0, 14.5))
+            r = engined(cli, job_env=both, clock=Clock(10.0, 11.5, 14.5))
             self.assertEqual((r["status"], len(cli.asked()), r["usage"]["seconds"]), ("completed", 2, 4.5), first.stdout)
             c1, c2 = cli.asked()
             self.assertEqual((c1["env"].get(engine.API_KEY_NAME), engine.CREDENTIAL_NAME in c1["env"],
-                              c2["env"].get(engine.CREDENTIAL_NAME), engine.API_KEY_NAME in c2["env"]),
-                             (API_KEY, False, TOKEN, False))
+                              c2["env"].get(engine.CREDENTIAL_NAME), engine.API_KEY_NAME in c2["env"], c2["timeout"]),
+                             (API_KEY, False, TOKEN, False, 598.5))
             for c in (c1, c2):
                 self.assertEqual(c["args"][c["args"].index("--max-budget-usd") + 1], "1.0")
             vc = [c for c in cli.calls if c["args"][1:] == ["--version"]]
@@ -554,11 +555,30 @@ class Engine(unittest.TestCase):
             r_solo = engined(solo, job_env=api_only)
             self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())), ("failed", "engine_failed", 1))
 
+        spent = err(result="Credit balance is too low", num_turns=4, total_cost_usd=0.35, modelUsage={MODEL: {}},
+                    usage={"input_tokens": 500, "cache_creation_input_tokens": 100,
+                           "cache_read_input_tokens": 50, "output_tokens": 120})
+        cli = Scripted([spent, ok])
+        r = engined(cli, job_env=both, clock=Clock(10.0, 190.0, 240.0))
+        _, c2 = cli.asked()
+        self.assertEqual((r["status"], c2["timeout"], c2["args"][c2["args"].index("--max-budget-usd") + 1],
+                          c2["args"][c2["args"].index("--max-turns") + 1]), ("completed", 420.0, "0.65", "6"))
+        self.assertEqual((r["usage"]["seconds"], r["usage"]["turns"], r["usage"]["cost_usd"],
+                          r["usage"]["input_tokens"], r["usage"]["cache_creation_input_tokens"],
+                          r["usage"]["cache_read_input_tokens"], r["usage"]["output_tokens"]),
+                         (230.0, 6, 0.517688, 502, 20575, 50, 314))
+        timed = Scripted([spent, ok])
+        r_timed = engined(timed, job_env=both, clock=Clock(10.0, 610.0, 610.0))
+        self.assertEqual((r_timed["reason"], r_timed["usage"]["cost_usd"], len(timed.asked())), ("engine_timeout", 0.35, 1))
+
         for outcome, status, reason in (
                 (err(subtype="error_max_budget_usd", result="Credit balance is too low", modelUsage={MODEL: {}}),
                  "failed", "no_answer"),
                 (err(subtype="error_max_turns", modelUsage={MODEL: {}}), "failed", "no_answer"),
                 (err(subtype="error_max_structured_output_retries", modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", total_cost_usd=1.0, modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", num_turns=10, modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", modelUsage={MODEL + "-other": {}}), "failed", "engine_model"),
                 (err(api_error_status=429), "failed", "engine_failed"),
                 (err(api_error_status=529), "failed", "engine_failed"),
                 (err(subtype="error_during_execution"), "failed", "engine_failed"),
@@ -572,16 +592,15 @@ class Engine(unittest.TestCase):
             self.assertEqual((r["status"], r["reason"], len(cli.asked())), (status, reason, 1), outcome)
 
         api_401 = err(api_error_status=401, total_cost_usd=0.01, modelUsage={MODEL: {}})
-        for sub_out, status, reason, model_seen in (
-                (err(api_error_status=401), "failed", "engine_failed", None),
-                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None),
-                (err(subtype="error_max_budget_usd", modelUsage={MODEL: {}}), "failed", "no_answer", MODEL)):
+        for sub_out, status, reason, model_seen, cost_seen in (
+                (err(api_error_status=401), "failed", "engine_failed", None, 0.01),
+                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None, None),
+                (err(subtype="error_max_budget_usd", total_cost_usd=0.99, modelUsage={MODEL: {}}),
+                 "failed", "no_answer", MODEL, 1.0)):
             cli = Scripted([api_401, sub_out])
-            r = engined(cli, job_env=both)
-            self.assertEqual((r["status"], r["reason"], r["usage"]["answering_model"], len(cli.asked())),
-                             (status, reason, model_seen, 2), sub_out)
-            if reason == "engine_timeout":
-                self.assertIsNone(r["usage"]["cost_usd"])
+            r = engined(cli, job_env=both, clock=Clock(10.0, 11.0, 13.0))
+            self.assertEqual((r["status"], r["reason"], r["usage"]["answering_model"], r["usage"]["cost_usd"],
+                              len(cli.asked())), (status, reason, model_seen, cost_seen, 2), sub_out)
 
     def test_a_review_reads_its_head_with_the_read_tools_alone_held_to_it(self):  # decision 0138, P-59
         # Where the head is asked for, the CLI is given Read, Grep and Glob alone, named as the allowed tools since the

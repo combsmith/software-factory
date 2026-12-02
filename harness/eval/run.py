@@ -68,7 +68,6 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
     deadline = began + BUDGET
     asked = call or live.cli_call
     seen, retried, calls = {}, {}, []
-    on_key = [False]
 
     def watched(args, env, timeout, **given):
         """The CLI's call, as the Engine makes it, in the case's head where it reads one, with what it said of the case
@@ -77,10 +76,10 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         the first that did not succeed is the one kept: one that erred, or that gave no answer to hold to a schema, the
         Engine's `no_answer`. An answer that fails its schema or another model's are the Engine's to tell after the
         call, and the watch cannot: `own` leaves the word out where it may be another call's."""
-        if args[1:] != ["--version"] and on_key[0] and engine.CREDENTIAL_NAME in env:
+        if args[1:] != ["--version"] and calls[-1:] == ["C"] and seen.get("erred") is True \
+                and engine.API_KEY_NAME in job_env and engine.CREDENTIAL_NAME in env:
             job_env.pop(engine.API_KEY_NAME, None)
             seen.clear()
-            on_key[0] = False
             calls.pop()
         calls.append("V" if args[1:] == ["--version"] else "C")
         if args[1:] == ["--version"] or seen.get("erred") is True:
@@ -88,13 +87,11 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         try:
             done = asked(args, env=env, timeout=timeout, **given)
         except subprocess.TimeoutExpired:
-            on_key[0] = False
             # What an earlier call that succeeded said is not this one's: the call that failed is kept alone.
             seen.clear()
             seen.update(timed_out=True, erred=True)
             raise
         except Exception as err:
-            on_key[0] = False
             seen.clear()
             seen.update(raised=type(err).__name__, erred=True)
             raise
@@ -105,7 +102,6 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         seen["api_error_status"] = said.get("api_error_status") if isinstance(said, dict) else None
         seen["erred"] = done.returncode != 0 or not (isinstance(said, dict) and said.get("is_error") is False
                                                      and isinstance(said.get("structured_output"), dict))
-        on_key[0] = seen["erred"] and engine.API_KEY_NAME in env
         return done
 
     def own(result: dict) -> dict:
@@ -115,7 +111,6 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         Failed any other way, or completed, the Result may be of a call the watch saw succeed, or of none, and the word
         kept a later call's: it is left out, never reported as that Result's cause (issue 865). Where one Result alone
         was asked for, ONE_ASK, the word is its own."""
-        on_key[0] = False
         if "".join(calls) not in ONE_ASK and result.get("reason") not in CALL_FAILED:
             seen.clear()
         calls.clear()
@@ -125,7 +120,6 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         seen.clear()
         calls.clear()
         facts = case["facts"]
-        on_key[0] = False
         admit = {"role": case["role"], "intent": case["intent"], "content_id": facts.get("content_id")}
         # The issue a change serves, as a live Run reads it (adapters/texts.py), where the case holds one (decision 0110).
         texts = [{"id": "issue:%d" % case["issue"]["number"], "by": case["issue"]["by"], "body": case["issue"]["body"]}] \
@@ -166,7 +160,6 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
                 if deadline - clock() < takes:
                     break
                 retried[case["id"]] = retried.get(case["id"], 0) + 1
-                on_key[0] = False
                 seen.clear()
                 attempts.append(live.answer(the_task, env, config, watched, clock, head=head))
                 own(attempts[-1])

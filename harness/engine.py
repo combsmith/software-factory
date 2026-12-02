@@ -3,9 +3,8 @@
 `run(task, cli, job_env, config, call, clock, session, instructions, read)` asks the CLI as tools/trial_p13_cli.sh asked
 it, and as that trial hardened it:
 - at the pinned version, asked before and after the call, its exit read (L-35);
-- in an environment of exactly the names below and at most one credential from the job's environment (`ANTHROPIC_API_KEY`
-  first when set, falling back once to `CLAUDE_CODE_OAUTH_TOKEN` when refused or out of credit), with the scrub set
-  so any tool subprocess loses both (issue 287);
+- in an environment of exactly the names below, the one key from the job's environment the CLI needs among them, under
+  the one name the CLI's scrub removes from what a tool is handed, and the scrub set (issue 287);
 - with the Task's limits: its turns as `--max-turns`, its seconds as the call's timeout, its `cost_ceiling_usd` as
   `--max-budget-usd`, which the pin accepts and holds its own estimate of spend to (decision 0136), and its `effort` as
   `--effort`, so that the effort a Run is given is the tier's and never the CLI's default of the day (decision 0147);
@@ -340,6 +339,20 @@ def _credential_unusable(done, said) -> bool:
     return any(isinstance(t, str) and UNUSABLE_KEY.search(t) is not None for t in texts)
 
 
+def _with_limits(args: list, turns: int, budget) -> list:
+    out = list(args)
+    out[out.index("--max-turns", 5) + 1], out[out.index("--max-budget-usd", 5) + 1] = str(turns), str(budget)
+    return out
+
+
+def _add_prior(usage: dict, prior: dict) -> dict:
+    out = dict(usage, **{k: usage[k] + prior[k] for k in COUNTS + ("turns",)
+                         if usage[k] is not None and prior[k] is not None})
+    if out["cost_usd"] is not None and prior["cost_usd"] is not None:
+        out["cost_usd"] = round(out["cost_usd"] + prior["cost_usd"], 6)
+    return out
+
+
 def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session: str, instructions: str = "",
         read: bool = False) -> dict:
     """The Result of one Task, `result/1`, validated: the Engine's, with what the Harness fills, or a failed one."""
@@ -358,25 +371,42 @@ def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session:
     if env.get(SCRUB) == "1" and not (no_tool(args) or (read is True and read_alone(args))):
         return failed(task, "engine_failed", _usage(task, config, session, 0.0))
     began = clock()
-    said, reason = None, None
+    said, first_said, exhausted, reason = None, None, None, None
     try:
         done = call(args, env=env, timeout=task["limits"]["seconds"])
         said = _answer(done.stdout)
         if len(names) > 1 and names[0] == API_KEY_NAME and _credential_unusable(done, said):
-            env, said = environment(job_env, names[1]), None
-            done = call(args, env=env, timeout=task["limits"]["seconds"])
-            said = _answer(done.stdout)
+            if not (isinstance(said, dict) and said.get("modelUsage") and answering(said) != engine["model"]):
+                prior = _usage(task, config, session, 0.0, said)
+                left_seconds = task["limits"]["seconds"] - max(clock() - began, 0.0)
+                left_turns = task["limits"]["turns"] - (prior["turns"] or 0)
+                left_budget = (task["limits"]["cost_ceiling_usd"] if not prior["cost_usd"]
+                               else round(task["limits"]["cost_ceiling_usd"] - prior["cost_usd"], 6))
+                if left_seconds <= 0:
+                    exhausted = "engine_timeout"
+                elif left_turns <= 0 or left_budget <= 0:
+                    exhausted = "no_answer"
+                else:
+                    retry_args = _with_limits(args, left_turns, left_budget)
+                    first_said = prior
+                    env, said = environment(job_env, names[1]), None
+                    done = call(retry_args, env=env, timeout=left_seconds)
+                    said = _answer(done.stdout)
         # A run the CLI itself says erred is no answer, whatever its exit: P-13 held is_error false apart from exit 0.
         erred = isinstance(said, dict) and said.get("is_error") is not False
         reason = None if done.returncode == 0 and not erred else "engine_failed"
         if isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED:
             reason = "no_answer"
+        if exhausted is not None:
+            reason = exhausted
     except subprocess.TimeoutExpired:
         reason = "engine_timeout"
     except (OSError, ValueError):       # a call that cannot be made, as an argument Python refuses, is the Engine's fault
         reason = "engine_failed"
     seconds = clock() - began
     usage = _usage(task, config, session, seconds, said)
+    if first_said is not None:
+        usage = _add_prior(usage, first_said)
     # The version is read again after the call: an engine that changed under the Run is not the one pinned.
     if version(cli, env, call) != engine["version"]:
         return failed(task, "engine_version", usage)
