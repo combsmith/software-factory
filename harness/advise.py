@@ -29,7 +29,7 @@ and its cancel, wait as long as the ask that made it, so one sent near its turn'
 the step yet.
 
 What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
-where the reader's folder holds them, then the whole diff, as data. It is given no tool.
+where TASK holds them, then the whole diff, as data. It is given no tool.
 """
 from __future__ import annotations
 
