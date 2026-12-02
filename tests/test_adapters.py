@@ -7525,7 +7525,12 @@ class Issues(unittest.TestCase):
                                                               if ref is not None else [])
             exchanges[-1]["response"]["status"] = status if ref is not None else 200
             exchanges[0]["response"]["status"] = first
-            return issues.default_head(github.Replay(exchanges), "o/r")
+            # An answer in no shape is none, never a raise out of the port (issue 1478): a raise fails the test as
+            # an assertion, with its cause kept.
+            try:
+                return issues.default_head(github.Replay(exchanges), "o/r")
+            except Exception as err:
+                raise self.failureException("default_head raised on %r and %r" % (repo, ref)) from err
 
         def ref(name="refs/heads/main", kind="commit", sha=self.HEAD):
             return {"ref": name, "object": {"type": kind, "sha": sha}}

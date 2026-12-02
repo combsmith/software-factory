@@ -798,6 +798,13 @@ class Patch(unittest.TestCase):
 
 
     def test_what_a_port_did_not_read_is_refused_under_its_own_code(self):
+        def applied(*told):
+            # A tree or contents in no shape is refused, never raised on (issue 1478): a raise fails the test as an
+            # assertion, with its cause kept.
+            try:
+                return patch.applied(*told)
+            except Exception as err:
+                raise self.failureException("applied raised on %r" % (told[1:],)) from err
         # A tree or contents in no shape a port gives is a person's, whatever the patch is: a path is text.
         for tree, held in ((None, HELD), (TREE, None), ([], HELD), (TREE, []), ({**TREE, b"f": FILE}, HELD),
                            ({**TREE, None: FILE}, HELD), ({1: FILE}, HELD), ({**TREE, "unread": None}, HELD),
@@ -826,8 +833,8 @@ class Patch(unittest.TestCase):
                            ({**TREE, "./x": FILE}, HELD), ({**TREE, "x/..": FILE}, HELD), ({**TREE, ".": FILE}, HELD),
                            (TREE, {**HELD, b"other": b""}), (TREE, {**HELD, "tests/t.py": None}),
                            (TREE, {**HELD, "tests/t.py": "text"})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
-            self.assertEqual(patch.applied(b"no patch\n", tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(b"no patch\n", tree, held), (None, patch.TREE_UNREAD))
         # Each is of its type exactly: a subclass of dict, str or bytes would be read by its own methods.
         class Map(dict):
             pass
@@ -840,10 +847,10 @@ class Patch(unittest.TestCase):
         for tree, held in ((Map(TREE), HELD), (TREE, Map(HELD)), ({**TREE, Text("n"): FILE}, HELD),
                            ({**TREE, "n": Text(FILE)}, HELD), (TREE, {"docs/a.md": OLD, Text("run.sh"): b""}),
                            (TREE, {**HELD, "run.sh": Said(b"")})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
         # A path of more parts than DEEPEST has characters is in no tree a port gives; one of as many parts is.
         # A path whose part holds .git but is not it is a name; a link's bytes may be handed over.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, ".github/x": FILE, "x.git": FILE, "git~1/x": FILE, ".git.": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, ".github/x": FILE, "x.git": FILE, "git~1/x": FILE, ".git.": FILE}, HELD)[1])
         # Refusing reads no key that is not plain text, so no method of one is called: not its hash, nor its equality.
         class Counted(str):
             calls = []
@@ -858,20 +865,20 @@ class Patch(unittest.TestCase):
         for tree, held in (({**TREE, Counted("n"): FILE}, HELD), (TREE, {**HELD, Counted("n"): b""}),
                            ({"d/x": FILE, Counted("d"): FILE}, {})):
             del Counted.calls[:]
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
             self.assertEqual(Counted.calls, [])
         # A character either side of the surrogates is a character of a name.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, "a\ud7ff": FILE, "b\ue000": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, "a\ud7ff": FILE, "b\ue000": FILE}, HELD)[1])
         # A part that begins or ends with dots is a name all the same.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, ".x/...": FILE, "..y": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, ".x/...": FILE, "..y": FILE}, HELD)[1])
         deepest = "/".join(["d"] * len(patch.DEEPEST))
-        self.assertEqual(patch.applied(CHANGE, {**TREE, deepest + "/e": FILE}, HELD), (None, patch.TREE_UNREAD))
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, deepest: FILE}, HELD)[1])
+        self.assertEqual(applied(CHANGE, {**TREE, deepest + "/e": FILE}, HELD), (None, patch.TREE_UNREAD))
+        self.assertIsNone(applied(CHANGE, {**TREE, deepest: FILE}, HELD)[1])
         # A mode git does not write, a file listed before the file above it, an absolute path, and bytes for a name
         # the tree does not hold are in no shape a port gives either.
         for tree, held in (({**TREE, "other": "100600"}, HELD), ({**TREE, "z/child": FILE, "z": FILE}, HELD),
                            ({**TREE, "/x": FILE}, HELD), (TREE, {**HELD, "other": b""})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
         # Missing bytes are a person's before any fault of the Role's, in whatever section either stands: beside
         # an old mode that is not the tree's, and after a section whose index mode is not.
         wrong = CHANGE.replace(b"2222222 100644", b"2222222 100755")
@@ -1201,11 +1208,18 @@ class Said(bytes):
 
 class Push(unittest.TestCase):
     def test_a_push_is_told_whole_or_begins_nothing(self):
+        def began(told):
+            # A push told in no shape is refused, never raised on (issue 1478): a raise fails the test as an
+            # assertion, with its cause kept.
+            try:
+                return push.began(told)
+            except Exception as err:
+                raise self.failureException("began raised on %r" % (told,)) from err
         for told in (PUSH, MOVE, READING, dict(PUSH, branch="factory-work/issue-1-10"),
                      dict(READING, parent="0123456789abcdef" * 2 + "01234567"), dict(PUSH, repo="Comb_smith9/.github-x")):
-            self.assertEqual(push.began(told)[0]["push"], told)
-            self.assertIsNone(push.began(told)[1])
-        self.assertEqual(push.began(PUSH), ({
+            self.assertEqual(began(told)[0]["push"], told)
+            self.assertIsNone(began(told)[1])
+        self.assertEqual(began(PUSH), ({
             "push": PUSH, "tree": None, "before": None, "branch_read": False, "blobs_read": (), "made": {}, "new": None, "checked": False,
             "commit": None, "commit_back": False, "moved": False, "landed": False, "stale": False}, None))
         # A push told wrongly is the Factory's own fault in describing it, never the Role's: a person's (issue 838).
@@ -1259,12 +1273,12 @@ class Push(unittest.TestCase):
                 ("a last key of the push of another kind, never compared",
                  dict({key: value for key, value in PUSH.items() if key != "blobs"}, **{Raising("blobs"): BLOBS})),
                 ("a blob's path of another kind", dict(PUSH, blobs={Text(path): text for path, text in BLOBS.items()}))):
-            self.assertEqual(push.began(told), NOT_PERMITTED, said)
+            self.assertEqual(began(told), NOT_PERMITTED, said)
         # The state holds a copy: what the caller changes after the push was checked is never what it holds.
         told = {key: value for key, value in PUSH.items()}
         told["changes"] = {"written": dict(WROTE["written"]), "removed": list(WROTE["removed"]), "read": []}
         told["blobs"] = dict(BLOBS)
-        state = push.began(told)[0]
+        state = began(told)[0]
         told["changes"]["written"]["guards/x.py"] = (FILE, b"")
         told["changes"]["removed"].append("x")
         told["changes"]["read"].append("x")
