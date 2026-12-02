@@ -42,7 +42,7 @@ MUTANTS = [
     ("the release step's keeping starts a process at import", 'release/exchanges.py',
      'from tools import redact_trial\n', 'from tools import redact_trial\nimport subprocess; subprocess.run(["true"])\n',
      ('tests.test_release_exchanges.Kept.test_importing_the_redaction_starts_nothing_and_reads_nothing_but_modules',)),
-    # Issue 1241: the probe passes /dev/urandom alone, so a module that reads another device or file at import still fails.
+    # Issue 1241: the probe imports random before it listens, and a module that opens a file at import still fails.
     ("the release step's keeping reads a file at import", 'release/exchanges.py',
      'from tools import redact_trial\n', 'from tools import redact_trial\nopen("/dev/null").close()\n',
      ('tests.test_release_exchanges.Kept.test_importing_the_redaction_starts_nothing_and_reads_nothing_but_modules',)),
