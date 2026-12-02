@@ -2,6 +2,8 @@
 
 from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, KEEP_1215, P50_TESTS, P59_TESTS, UNPROXIED, ISOLATED, ISOLATED_TEST, UNISOLATED, WITH_SITE
 
+from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303
+
 P13 = "tools/trial_p13_cli.sh"
 P13_TESTS = "tests.test_tools.TrialScript."
 P50 = "tools/trial_p50_linux_sandbox.sh"
@@ -795,7 +797,7 @@ MUTANTS = [
      'case "$(basename -- "$1")" in .|..) refuse', 'case "$(basename -- "$1")" in ...) refuse', ("tests.test_tools.OutputMadeAlone.test_the_sandbox_trials_refuse_an_output_that_ends_in_a_dot",)),
     # Issue 406: a mint answered 201 whose token cannot be read is written nowhere, and its token revoked or told.
     ("P-39's trial of reach reads a 201 it cannot read as no token minted", "tools/trial_p39_reach.sh",
-     '    if [ "$minted_status" = 201 ] && [ -z "$token" ]; then\n', '    if false; then\n', ("tests.test_tools.ReachScript.test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told",)),
+     '    if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', '    if false; then\n', ("tests.test_tools.ReachScript.test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told",)),
     ("P-39's trial of reach leaves a token found in a mint's answer it cannot read unrevoked", "tools/trial_p39_reach.sh",
      '        token=$(token_in "$minted")\n        minted=""\n        if [ -n "$token" ]; then\n',
      '        token=""\n        minted=""\n        if [ -n "$token" ]; then\n', ("tests.test_tools.ReachScript.test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told",)),
@@ -803,7 +805,7 @@ MUTANTS = [
      '            minted=""\n            echo "trial_p39_reach: $slug: the mint answered', '            token=""\n            minted=""\n            echo "trial_p39_reach: $slug: the mint answered',
      ("tests.test_tools.ReachScript.test_a_refused_mint_is_shown_redacted_and_a_token_it_holds_is_revoked",)),
     ("P-8's trial reads a 201 it cannot read as no token minted", "tools/trial_p8_cost.sh",
-     'if [ "$minted_status" = 201 ] && [ -z "$token" ]; then\n', 'if false; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
+     'if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', 'if false; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
     ("P-8's trial leaves a token found in a mint's answer it cannot read unrevoked", "tools/trial_p8_cost.sh",
      '    token=$(token_in "$minted")\n    minted=""\n    if [ -n "$token" ]; then\n',
      '    token=""\n    minted=""\n    if [ -n "$token" ]; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
@@ -1478,6 +1480,11 @@ MUTANTS = [
                               ("with no failure before it", ' && [ -n "$failed" ]', ()))],
     *[("%s tells a 201 cut before its token to revoke it by hand" % script, "tools/" + script, CUT_1338,
        "token may be live for up to an hour, and the Maintainer must revoke it by hand; to end it sooner", (MINT_REFUSED,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+    # Issue 1303: P-39 and P-8 read with no token from a mint curl says failed, and keep a last line that is no status.
+    *[("%s reads on from a mint curl says failed" % script, "tools/" + script, *FAILED_1303, TESTS_1303)
+      for script in ("trial_p39_reach.sh", "trial_p8_cost.sh")],
+    *[("%s drops a last line that is no status" % script, "tools/" + script, *KEPT_1303, TESTS_1303)
+      for script in ("trial_p39_reach.sh", "trial_p8_cost.sh")],
     ("P-4 tells a 201 cut before its token no advice", "tools/trial_p4_narrow.sh",
      '"revoked, and expires within an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends" \\\n'
      '        "the App\'s installation. GitHub', '"revoked, and expires within an hour. GitHub',

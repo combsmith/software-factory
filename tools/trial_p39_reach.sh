@@ -210,19 +210,24 @@ reach() {
     minting=1
     minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
         -H "$VERSION" -d '{"permissions":{"metadata":"read"}}' \
-        "$API/app/installations/$installation/access_tokens" || true)
+        "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
     jwt=""
-    minted_status=$(printf '%s\n' "$minted" | tail -n 1)
-    # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245).
-    case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+    # curl's own exit comes last: a failed transfer is never trusted, however whole its answer reads.
+    minted_exit=$(printf '%s\n' "$minted" | tail -n 1)
     minted=$(printf '%s\n' "$minted" | sed '$d')
+    minted_status=$(printf '%s\n' "$minted" | tail -n 1)
+    # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245), and is kept, since a
+    # token cut short may stand on it (issue 1303).
+    case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+    [ -z "$minted_status" ] || minted=$(printf '%s\n' "$minted" | sed '$d')
     token=$(printf '%s\n' "$minted" | python3 -I -c '
 import json, sys
 answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
-    if [ "$minted_status" = 201 ] && [ -z "$token" ]; then
-        # GitHub minted a token and its answer could not be read: the token may be live, and the answer is written
-        # nowhere. The token is revoked if it can be found in the answer, and the Maintainer is told either way.
+    if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then
+        # GitHub minted a token and its answer could not be read, or curl said the transfer failed: the token may be
+        # live, and the answer is written nowhere. The token is revoked if it can be found in the answer, and the
+        # Maintainer is told either way.
         token=$(token_in "$minted")
         minted=""
         if [ -n "$token" ]; then
