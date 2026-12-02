@@ -6957,7 +6957,8 @@ class PassRecords(unittest.TestCase):
 
     def test_the_last_two_pass_records_are_read(self):
         last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
-        rows = [a_pass(self.OWN), a_pass(30), a_pass(20, conclusion="failure"), a_pass(10), a_pass(5)]
+        rows = [a_pass(self.OWN), a_pass(30, conclusion="cancelled"), a_pass(20, conclusion="failure"), a_pass(10),
+                a_pass(5)]
         got = self.read(passes_listed(rows), pass_stored(30, None), pass_stored(20, pass_zip(last)),
                         pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before, last])
@@ -6972,6 +6973,33 @@ class PassRecords(unittest.TestCase):
         self.assertEqual(self.read(passes_listed([a_pass(self.OWN)])), [])
         self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)),
                          [])
+
+    def test_a_pass_that_succeeded_and_lists_no_record_is_unread(self):  # issue 1368
+        # A pass that succeeded uploaded its record before it wrote, so one it does not list, failed to upload or not
+        # shown yet, is unread, never passed over for an older one; past its retention it ends the reading. One that did
+        # not say it succeeded and lists none, cancelled while it waited or failed before its upload, is passed over.
+        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+        for first in (0, 1):
+            rows = [a_pass(30), a_pass(20), a_pass(10)]
+            stored_ = [pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before))]
+            self.assertIsNone(self.read(passes_listed(rows[first:]), *stored_[first:]), first)
+        self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)), [])
+        # The last pass listed, as much as one with older ones behind it (Astra).
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, None)))
+        # One that names no conclusion, or one that does not say it did not succeed, is unread too (Muse, Astra, Carbon).
+        for said in (None, 1, ["failure"], {"cancelled": 1}, "", "neutral", "success", "Cancelled", "a_new_one"):
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=said), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+            self.assertIsNone(got, said)
+        for conclusion in ("cancelled", "failure", "timed_out", "skipped", "startup_failure", "stale", "action_required"):
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+            self.assertEqual(got, [before, last], conclusion)
+            # A re-run's attempt, or one whose attempt cannot be read, may hide a first that recorded: it is unread.
+            for attempt in (2, 0, -1, None, True, "1"):
+                got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion, run_attempt=attempt), a_pass(10)]),
+                                pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+                self.assertIsNone(got, (conclusion, attempt))
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))
