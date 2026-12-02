@@ -3,6 +3,7 @@
 from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, KEEP_1215, P50_TESTS, P59_TESTS, UNPROXIED, ISOLATED, ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, UNISOLATED, WITH_SITE
 
 from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303
+CUT_1303 = "test_a_mint_curl_says_failed_or_cut_before_its_trailer_has_its_token_revoked_at_once"
 
 P13 = "tools/trial_p13_cli.sh"
 P13_TESTS = "tests.test_tools.TrialScript."
@@ -1485,6 +1486,39 @@ MUTANTS = [
       for script in ("trial_p39_reach.sh", "trial_p8_cost.sh")],
     *[("%s drops a last line that is no status" % script, "tools/" + script, *KEPT_1303, TESTS_1303)
       for script in ("trial_p39_reach.sh", "trial_p8_cost.sh")],
+    # Issue 1303: P-4's mint as the family's: a mint curl says failed, or cut before its trailer, has its token revoked
+    # at once, tried once more by the trap; and a 4xx is told as no token minted.
+    *[("P-4 %s" % name, "tools/trial_p4_narrow.sh", old, mutated, (NARROWED + test,)) for name, old, mutated, test in (
+        ("reads on from a mint curl says failed", ' || [ "$minted_exit" != 0 ] || [ -z "$token" ]; then', ' || [ -z "$token" ]; then', CUT_1303),
+        ("drops a last line that is no status", *KEPT_1303, CUT_1303),
+        ("keeps a mint status that is not three digits", DIGITS_1245, "", CUT_1303),
+        ("takes a mint status that only begins with three digits", DIGITS_1245, DIGITS_1245.replace("[0-9]) ;;", "[0-9]*) ;;"), CUT_1303),
+        ("finds no token in a mint's answer it cannot read", '    [ -n "$token" ] || token=$(token_in "$minted")\n', "", CUT_1303),
+        ("revokes a token it revoked at once again", '            token=""\n            echo "trial_p4_narrow: the mint', '            echo "trial_p4_narrow: the mint', CUT_1303),
+        ("drops a token whose revocation at once failed", '            unrevoked "$revoked"\n        fi\n        minting=""\n',
+         '            token=""; unrevoked "$revoked"\n        fi\n        minting=""\n', "test_a_token_revoked_at_once_whose_revocation_fails_is_tried_once_more"),
+        ("notes a 4xx refusal as a token that may be live", 'case "$minted_exit $minted_status" in "0 "4??)', 'case "$minted_exit $minted_status" in "0 "4??x)',
+         "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted"),
+        # The readers' points (Astra, Muse, Carbon).
+        ("tells a failed transfer as a refusal", 'case "$minted_exit $minted_status" in "0 "4??)', 'case "$minted_status" in 4??)',
+         "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted"),
+        ("tells only a 401 as a refusal", 'case "$minted_exit $minted_status" in "0 "4??)', 'case "$minted_exit $minted_status" in "0 "401)',
+         "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted"),
+        ("looks for a token in an answer only when curl failed", '    [ -n "$token" ] || token=$(token_in "$minted")\n',
+         '    [ -n "$token" ] || [ "$minted_exit" = 0 ] || token=$(token_in "$minted")\n', CUT_1303),
+        ("keeps an answer that repeats its token", "(token and token in kept or re.search(", "(re.search(",
+         "test_an_answer_that_holds_its_token_elsewhere_too_is_not_kept_even_in_scratch"),
+        ("keeps an answer that holds a token field deeper down", ' or re.search(r"\\"token\\"\\s*:", kept)):', "):",
+         "test_an_answer_that_holds_its_token_elsewhere_too_is_not_kept_even_in_scratch"),
+        ("takes a token that is no string", 'token = token if isinstance(token, str) else ""\n', "",
+         "test_an_answer_that_holds_its_token_elsewhere_too_is_not_kept_even_in_scratch"),
+        ("reads with a whole answer that is no 201", 'if [ "$minted_status" != 201 ] || [ "$minted_exit" != 0 ] || [ -z "$token" ]; then',
+         'if [ "$minted_exit" != 0 ] || [ -z "$token" ]; then', CUT_1303),
+        ("takes any three characters for a mint status", DIGITS_1245, DIGITS_1245.replace("[0-9][0-9][0-9]) ;;", "???) ;;"), CUT_1303),
+        ("revokes with no header read from stdin", "-o /dev/null -w '%{http_code}' -X DELETE -H @- \\\n",
+         "-o /dev/null -w '%{http_code}' -X DELETE \\\n", CUT_1303),
+        ("revokes with the JWT it cleared", "printf 'Authorization: Bearer %s\\n' \"$token\" | curl -q --max-time 30",
+         "printf 'Authorization: Bearer %s\\n' \"$jwt\" | curl -q --max-time 30", CUT_1303))],
     ("P-4 tells a 201 cut before its token no advice", "tools/trial_p4_narrow.sh",
      '"revoked, and expires within an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends" \\\n'
      '        "the App\'s installation. GitHub', '"revoked, and expires within an hour. GitHub',
