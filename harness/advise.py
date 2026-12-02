@@ -5,8 +5,8 @@
 
 TASK is the folder `python3 -m harness.read` wrote; OUT the folder `python3 -m harness.unasked` made, or one this step
 makes. For a review of a change that is no dependency's, the step asks each reader `config/harness.json` configures, in
-the order `advisory` names them, once, and once more only after the wait a rate limit names. It reads the diff
-and the Run's own files and nothing from GitHub, and it holds one secret, the Azure key, under `ADVISORY_AZURE_KEY`. It writes
+the order `advisory` names them, once, and once more only after the wait a rate limit that billed nothing names. It
+reads the diff and the Run's own files and nothing from GitHub, and it holds one secret, the Azure key, under `ADVISORY_AZURE_KEY`. It writes
 `advice.<lens>.json`, an `advice/1`, and its digest beside it, for every reader that can be asked: `completed`,
 `incomplete` or `failed`. A reader whose name or settings build no `advice/1` is not asked, and has none.
 
@@ -24,9 +24,12 @@ is asked on twice (the Factory Builder, 2026-12-02). As with every step's files,
 its files are then reached by its path, so another process in the job that swaps it for a link moves where they land
 (issue 1409).
 
-Attempts. GitHub names the Run's attempt in `GITHUB_RUN_ATTEMPT`, since a re-run keeps the run's id, and the cost file
-names it. An attempt that cannot be read is never taken for the first: the step asks nobody and writes nothing, and
-the pass counts the Run's worst case (the Factory Builder, 2026-11-28). What a re-run asks is the next change's.
+Attempts. The pass's yes is a grant for one attempt, the Run's first, which the day's ceiling was checked for; GitHub
+names the attempt in `GITHUB_RUN_ATTEMPT`, and a re-run keeps the run's id. A later attempt asks no reader, whatever
+its yes: each reader's Result is `rerun`, and the cost is nought, so that the pass does not count it at the worst case
+(the Solution Architect, 2026-11-28). Limits: the first attempt's advice is not used again, and a person who wants it
+again starts a new Run through the Controller, with a new yes against the ceiling. An attempt that cannot be read
+asks nobody and writes nothing, and the pass counts the Run's worst case (the Factory Builder, 2026-11-28).
 
 The step never fails its job. A reader that cannot be asked, or does not answer, has a Result that says why by a code,
 and anything this file did not foresee is the code `transport`, for that reader alone; the review then runs without
@@ -104,10 +107,23 @@ def turn_of(later: list, until: float) -> float:
     return until - sum(share_of(reader) for reader in later)
 
 
+def unbilled(answer: dict) -> bool:
+    """Whether an answer is a rate limit that billed nothing: a 429 whose body is read and counts no tokens, or counts
+    each as nought. Azure bills no request it refuses for its rate, so the one more ask after it keeps a reader within
+    the one billed ask a Run's worst case prices (decision 0243). A 429 that counts tokens, or whose body or counts
+    cannot be read, may have been billed, and is not asked again (the Factory Builder, 2026-11-28). Limits: that a 429
+    with no count billed nothing is Azure's word, which nothing here can check."""
+    body = answer.get("body")
+    if answer.get("status") != 429 or not isinstance(body, dict):
+        return False
+    usage = body.get("usage", {})
+    return isinstance(usage, dict) and all(type(count) is int and count == 0 for count in usage.values())
+
+
 def waited(answer: dict, left: float):
-    """The seconds a rate limit says to wait, where a 429 names a whole number that is short enough and leaves POLL of
-    the reader's time for the ask after it; else None."""
-    said = answer.get("headers", {}).get("retry-after", "") if answer.get("status") == 429 else ""
+    """The seconds a rate limit says to wait, where an unbilled 429 names a whole number that is short enough and
+    leaves POLL of the reader's time for the ask after it; else None."""
+    said = answer.get("headers", {}).get("retry-after", "") if unbilled(answer) else ""
     seconds = int(said) if isinstance(said, str) and said.isascii() and said.isdigit() and len(said) < 4 else None
     return seconds if seconds is not None and seconds <= LONGEST_WAIT and seconds + POLL <= left else None
 
@@ -157,10 +173,11 @@ def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tupl
     return answer, asks
 
 
-def refusal(reader: dict, prompt: str, admitted: bool, key):
-    """The code a reader is refused by before anything is sent, or None."""
-    if not admitted:
-        return "budget"
+def refusal(reader: dict, prompt: str, barred, key):
+    """The code a reader is refused by before anything is sent, or None. `barred` is the code the step bars every
+    reader by, `rerun` or `budget`, or None."""
+    if barred is not None:
+        return barred
     if len(prompt.encode("utf-8")) > reader["prompt_characters"]:
         return "too_large"
     if not isinstance(key, str) or not key:
@@ -168,18 +185,18 @@ def refusal(reader: dict, prompt: str, admitted: bool, key):
     return None
 
 
-def due(reader, prompt, admitted: bool, key) -> bool:
+def due(reader, prompt, barred, key) -> bool:
     try:
-        return refusal(reader, prompt, admitted, key) is None
+        return refusal(reader, prompt, barred, key) is None
     except Exception:       # NOSONAR a reader that cannot be read is not about to be asked
         return False
 
 
-def one(reader: dict, told: dict, prompt: str, admitted: bool, key, until: float, sent: list, transport, clock,
+def one(reader: dict, told: dict, prompt: str, barred, key, until: float, sent: list, transport, clock,
         sleep) -> dict:
     """One reader's Result. `sent` is given each request's act as it is sent, for the caller that must count them."""
     began = clock()
-    why = refusal(reader, prompt, admitted, key)
+    why = refusal(reader, prompt, barred, key)
     if why is not None:
         return advice.unasked(told, why, 0, 0, shared.SCHEMAS)
 
@@ -292,8 +309,11 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
         except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
             prompt = None
-        admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
-        asking = [lens for lens in names if due(readers[lens], prompt, admitted, key)]
+        # A re-run asks no reader, whatever its yes: the yes was a grant for the Run's first attempt alone, which the
+        # day's ceiling was checked for (the Solution Architect, 2026-11-28).
+        barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
+        key = env.get(KEY)
+        asking = [lens for lens in names if due(readers[lens], prompt, barred, key)]
         if asking:
             # Before the first request: a step stopped from here on has said the most asks it set out to send, two a
             # reader, so that one stopped after a rate limit's second ask is not counted short.
@@ -312,7 +332,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                         "usd_per_million": reader["usd_per_million"]}
                 advice.unasked(told, "transport", 0, 0, shared.SCHEMAS)     # no advice/1 can be built: it is not asked
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
-                result = one(reader, told, prompt, admitted, key, turn, sent, transport, clock, sleep)
+                result = one(reader, told, prompt, barred, key, turn, sent, transport, clock, sleep)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS)

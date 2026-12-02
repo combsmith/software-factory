@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 from adapters import azure
+from controller import advisory
 from harness import advise, shared, steps, unasked
 from tests import support
 from tools import jsonschema_lite
@@ -274,6 +275,25 @@ class Advise(unittest.TestCase):
         results, azure_, clock = advised([dict(response(), headers={"retry-after": "20"}), DOWN])
         self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("failed", "transport", 0, 1)})
         self.assertEqual((clock.slept, len(azure_.sent)), ([], 2))
+        # A 429 that counts tokens may have been billed, and is not asked again: a reader is billed one ask at most, as
+        # the Run's worst case prices it (decision 0243). Nor is one whose body or counts cannot be read.
+        billed = dict(LIMITED, body=dict(LIMITED["body"], usage={"prompt_tokens": 1000, "completion_tokens": 0}))
+        results, azure_, clock = advised([response(), billed, completion()])
+        self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("incomplete", "rate_limited", 0, 1)})
+        self.assertEqual((clock.slept, [sent["act"] for sent in azure_.sent]), ([], ["create", "chat"]))
+        results, azure_, clock = advised([response(), dict(LIMITED, body=None), completion()])
+        self.assertEqual((codes(results)["kimi"], clock.slept), (("incomplete", "rate_limited", 0, 1), []))
+        unread = [dict(LIMITED, body=body) for body in (None, "limited", [], {"usage": None}, {"usage": {"prompt_tokens": "0"}},
+                                                         {"usage": {"prompt_tokens": False}}, {"usage": {"prompt_tokens": -1}},
+                                                         {"usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 9}},
+                                                         {"usage": {"output_tokens": 0, "output_tokens_details": {"reasoning_tokens": 5}}})]
+        self.assertEqual([advise.unbilled(answer) for answer in unread], [False] * len(unread))
+        # One that counts its tokens as nought billed nothing, as one that counts none or holds no count; no other status is a
+        # rate limit.
+        nought = dict(LIMITED, body={"usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}})
+        empty = dict(LIMITED, body={"usage": {}})
+        self.assertEqual([advise.unbilled(answer) for answer in (LIMITED, nought, empty, DOWN)], [True, True, True, False])
+        self.assertEqual([advise.waited(answer, 30) for answer in (nought, empty)], [20, 20])
         # And only where the wait leaves the ask after it POLL of the reader's time.
         self.assertEqual([advise.waited(LIMITED, left) for left in (30, 29.9, 5)], [20, None, None])
         self.assertEqual(advise.waited(dict(LIMITED, headers={"retry-after": "90"}), 100), 90)
@@ -516,6 +536,36 @@ class Advise(unittest.TestCase):
             advise.replace(where, "linked", {"asks": 1})
             self.assertEqual(((pathlib.Path(where) / "elsewhere").read_text(), os.path.islink(os.path.join(where, "linked")),
                               json.loads((pathlib.Path(where) / "linked").read_text())), ("{}", False, {"asks": 1}))
+
+    def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
+        # The yes is a grant for the Run's first attempt: that attempt asks.
+        results, azure_, _ = advised([response(), completion()], first=True)
+        self.assertEqual((codes(results), azure_.cost["attempt"], len(azure_.sent)), (BOTH, 1, 2))
+        # A later attempt, with the same yes, asks nobody: each Result says it is a re-run's, and the cost is a readable
+        # nought of that attempt (the Solution Architect, 2026-11-28).
+        rerun = {"astra": ("incomplete", "rerun", 0, 0), "kimi": ("incomplete", "rerun", 0, 0)}
+        worst = config()["advisory_worst_case_usd"]
+        for said, attempt in (("2", 2), ("3", 3), ("100", 100)):
+            results, azure_, _ = advised([response(), completion()], env=dict(KEYED, GITHUB_RUN_ATTEMPT=said), first=True,
+                                         mid=True)
+            self.assertEqual((codes(results), azure_.made, azure_.sent, azure_.seen), (rerun, [], [], []), said)
+            nought = {"schema": "advice-cost/1", "run": RUN, "attempt": attempt, "release": "factory/v0.3.1", "asks": 0,
+                      "cost_usd": 0}
+            self.assertEqual((azure_.before, azure_.cost), (nought, nought), said)
+            # So the day counts each earlier attempt at the worst case and the re-run's own at nought, where one that
+            # asked again would count its own beside them.
+            record = {"status": "completed", "advisory_attempt": azure_.cost["attempt"], "advisory_asks": azure_.cost["asks"],
+                      "advisory_cost_usd": azure_.cost["cost_usd"]}
+            self.assertEqual(advisory.counted(record, worst), (attempt - 1) * worst, said)
+            self.assertEqual(advisory.counted(dict(record, advisory_asks=2, advisory_cost_usd=None), worst), attempt * worst)
+        # A re-run is a re-run's though the pass told it no; and with no first step's file it still writes its nought.
+        results, azure_, _ = advised([], env=dict(KEYED, GITHUB_RUN_ATTEMPT="2"), ask=False)
+        self.assertEqual((codes(results), azure_.cost, azure_.sent), (rerun, dict(nought, attempt=2), []))
+        # Nor does a re-run with no key, or with a prompt too large, say other than that it is a re-run's.
+        for env, readers in (({"GITHUB_RUN_ATTEMPT": "2"}, None),
+                             (dict(KEYED, GITHUB_RUN_ATTEMPT="2"), lambda changed: changed["readers"]["kimi"].update(prompt_characters=1))):
+            results, azure_, _ = advised([], env=env, readers=readers)
+            self.assertEqual((codes(results), azure_.sent), (rerun, []))
 
     def test_an_attempt_that_cannot_be_read_asks_nobody_and_writes_nothing(self):
         # An attempt that cannot be read is never taken for the first: no reader is asked, nothing is written, and the

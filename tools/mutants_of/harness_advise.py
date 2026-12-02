@@ -11,6 +11,7 @@ ADVISE_TURN = ("tests.test_advise.Advise.test_each_readers_turn_ends_where_only_
 ADVISE_LIMIT = ("tests.test_advise.Advise.test_a_rate_limit_is_waited_for_once",)
 ADVISE_CANCEL = ("tests.test_advise.Advise.test_a_response_whose_read_fails_is_cancelled_and_the_cancel_changes_nothing",)
 ADVISE_COST = ("tests.test_advise.Advise.test_the_runs_cost_is_true_wherever_the_step_stops",)
+ADVISE_RERUN = ("tests.test_advise.Advise.test_a_rerun_asks_no_reader_and_its_cost_is_nought",)
 ADVISE_ATTEMPT = ("tests.test_advise.Advise.test_an_attempt_that_cannot_be_read_asks_nobody_and_writes_nothing",)
 ADVISE_SENT = ("tests.test_advise.Advise.test_an_ask_is_counted_as_it_is_sent_and_never_as_configured",)
 ADVISE_NEVER = ("tests.test_advise.Advise.test_the_step_never_fails_its_job",)
@@ -106,8 +107,8 @@ MUTANTS = [
      '            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))\n',
      '            pass\n', ADVISE_UNSAID),
     ('a Run that asks one reader of two still says none was asked', 'harness/advise.py',
-     'asking = [lens for lens in names if due(readers[lens], prompt, admitted, key)]',
-     'asking = names if all(due(readers[lens], prompt, admitted, key) for lens in names) else []', ADVISE_UNSAID),
+     'asking = [lens for lens in names if due(readers[lens], prompt, barred, key)]',
+     'asking = names if all(due(readers[lens], prompt, barred, key) for lens in names) else []', ADVISE_UNSAID),
     ('a Run stopped after a second ask says it sent fewer', 'harness/advise.py',
      'asks=2 * len(asking), cost_usd=None)', 'asks=len(asking), cost_usd=None)', ADVISE_UNSAID),
     ('the cost file names the first attempt whatever GitHub names', 'harness/advise.py',
@@ -174,7 +175,7 @@ MUTANTS = [
      'seconds <= LONGEST_WAIT and seconds + POLL <= left',
      'seconds + POLL <= left', ADVISE_LIMIT),
     ('any answer that names a wait earns a second ask', 'harness/advise.py',
-     ' if answer.get("status") == 429 else ""',
+     ' if unbilled(answer) else ""',
      '', ADVISE_LIMIT),
     ('a rate limit is waited for though the wait leaves the ask after it less than POLL', 'harness/advise.py',
      'and seconds + POLL <= left',
@@ -258,6 +259,23 @@ MUTANTS = [
      '        if len(held) > 4096:\n', '        if False:\n', ADVISE_COST),
     ("the step refuses a first step's file of 4096 bytes", 'harness/advise.py',
      'if len(held) > 4096:', 'if len(held) >= 4096:', ADVISE_COST),
+    # The Solution Architect, 2026-11-28: a re-run asks no reader, and writes a readable nought.
+    ('a re-run asks its readers', 'harness/advise.py',
+     'barred = "rerun" if attempt > 1 else None if', 'barred = None if', ADVISE_RERUN),
+    ('a re-run asks its readers on its yes', 'harness/advise.py',
+     '"rerun" if attempt > 1 else', '"rerun" if attempt > 100 else', ADVISE_RERUN),
+    ('a re-run the pass told no is a budget refusal', 'harness/advise.py',
+     'barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"',
+     'barred = "budget" if entry.get("advisory_ask") is not True else "rerun" if attempt > 1 else None', ADVISE_RERUN),
+    ('a re-run with no first step\'s file writes no cost', 'harness/advise.py',
+     '        replace(made, unasked.COST, cost_of(run, attempt, release, [',
+     '        if attempt == 1: replace(made, unasked.COST, cost_of(run, attempt, release, [', ADVISE_RERUN),
+    ("a re-run's cost is not known", 'harness/advise.py',
+     '        replace(made, unasked.COST, cost_of(run, attempt, release, [\n',
+     '        replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), cost_usd=None) if attempt > 1 else cost_of(run, attempt, release, [\n',
+     ADVISE_RERUN),
+    ('the attempt is not written', 'harness/advise.py',
+     '"run": run, "attempt": attempt, "release": release,', '"run": run, "attempt": 1, "release": release,', ADVISE_RERUN),
     # The Factory Builder, 2026-11-28: an attempt that cannot be read asks nobody and writes no cost.
     ('an attempt that cannot be read is taken for the first', 'harness/advise.py',
      '    if attempt is None:\n        # Never',
@@ -277,4 +295,23 @@ MUTANTS = [
      '                    claimed.append(name)\n', '                    pass\n', ADVISE_FAULT),
     ('a Result planted at its name is taken away by the step', 'harness/advise.py',
      '                        claimed.pop()\n', '                        pass\n', ADVISE_FAULT),
+    # Security's read of the configuration, 2026-11-28: a second ask follows only a 429 that billed nothing.
+    ('a 429 that counts tokens is asked again', 'harness/advise.py',
+     'all(type(count) is int and count == 0 for count in usage.values())', 'True', ADVISE_LIMIT),
+    ('a 429 whose body cannot be read is asked again', 'harness/advise.py',
+     '    if answer.get("status") != 429 or not isinstance(body, dict):\n        return False\n',
+     '    if answer.get("status") != 429:\n        return False\n    if not isinstance(body, dict):\n        return True\n',
+     ADVISE_LIMIT),
+    ('a 429 that counts its tokens as nought is not asked again', 'harness/advise.py',
+     'all(type(count) is int and count == 0 for count in usage.values())', 'not usage', ADVISE_LIMIT),
+    ("Kimi's cap leaves out its reasoning", 'harness/advise.py',
+     '"max_completion_tokens": reader["output_tokens"]', '"max_tokens": reader["output_tokens"]', ADVISE_EACH),
+    ('a 429 that counts its tokens as nought is not waited for', 'harness/advise.py',
+     'if unbilled(answer) else ""', 'if unbilled(answer) and not answer["body"].get("usage") else ""', ADVISE_LIMIT),
+    ('a 429 that counts its tokens below nought is asked again', 'harness/advise.py',
+     'type(count) is int and count == 0 for', 'type(count) is int and count <= 0 for', ADVISE_LIMIT),
+    ("a re-run's refusal yields to a missing key or a prompt too large", 'harness/advise.py',
+     '    if barred is not None:\n        return barred\n    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n',
+     '    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n    if barred is not None:\n        return barred\n',
+     ADVISE_RERUN),
 ]
