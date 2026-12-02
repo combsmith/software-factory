@@ -23,7 +23,8 @@ Each finding has exactly these seven fields:
 - `category`: one of `functional`, `security`, `architecture`, `delivery`, `reliability`, `requirements`,
   `mechanical`, `uncategorised`.
 - `criterion`: the id of the criterion of the review rubric it falls under, such as `PR-3`, or null.
-- `file`: the path of a file the diff changes, exactly as the diff names it, or null for the change as a whole.
+- `file`: the path of a file the diff changes, from the repository's root with no `a/` or `b/` before it, or null for
+  the change as a whole.
 - `line`: a line of that file as the change leaves it, a whole number from 1, or null.
 - `title`: one line, 200 characters at most.
 - `message`: the defect, and the input or state that shows it.

@@ -368,4 +368,6 @@ MUTANTS = [
     ('a model named in another case is the pinned one', ADVICE,
      '    if reason is None and model != told["model"]:\n',
      '    if reason is None and str(model).casefold() != told["model"].casefold():\n', ADVICE_READ),
+    ('a re-run is no reason a read never asked may give', ADVICE,
+     '"rate_limited", "rerun")', '"rate_limited")', ADVICE_COST),
 ]

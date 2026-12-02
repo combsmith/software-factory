@@ -128,13 +128,13 @@ def cost_in(base: pathlib.Path) -> dict:
     return cost
 
 
-def advised(answers, env=None, first: bool = False, readers=None, mid: bool = False, **made) -> tuple:
+def advised(answers, env=None, first: bool = False, readers=None, mid: bool = False, clock=None, **made) -> tuple:
     """`({lens: Result}, the stand-in, the clock)` of one run of the step, each Result held to advice/1 and its digest.
     With `first`, `harness.unasked` runs before it, as in the workflow; with `mid`, the cost file is read at each send."""
     with tempfile.TemporaryDirectory() as where:
         base = pathlib.Path(where)
         folder(base, **made)
-        clock = Clock()
+        clock = Clock() if clock is None else clock
         stand_in = Azure(answers, (lambda: stand_in.seen.append(cost_in(base))) if mid else None)
         stand_in.seen = []
         if first:
@@ -194,6 +194,11 @@ class Advise(unittest.TestCase):
                          (readers["kimi"]["deployment"], readers["kimi"]["output_tokens"]))
         self.assertEqual(chat["body"]["messages"][0]["content"], create["body"]["input"])
         self.assertEqual((chat["body"]["reasoning_effort"], results["kimi"]["usage"]["effort"]), ("max", "max"))
+        # Each cap is the reader's own, as configured.
+        _, azure_, _ = advised([response(), completion()], readers=lambda changed: [
+            changed["readers"][lens].update(output_tokens=cap) for lens, cap in (("astra", 1234), ("kimi", 4321))])
+        self.assertEqual([sent["body"].get("max_output_tokens", sent["body"].get("max_completion_tokens"))
+                          for sent in azure_.sent], [1234, 4321])
         self.assertEqual(results["astra"]["findings"][0]["location"], {"path": "kernel/derive.py", "start_line": 88})
         self.assertEqual(results["astra"]["usage"]["effort"], "max")       # the example's change touches the Kernel
         each = [results[lens]["usage"]["cost_usd"] for lens in ("astra", "kimi")]
@@ -279,7 +284,7 @@ class Advise(unittest.TestCase):
         results, azure_, clock = advised([response(), dict(LIMITED, body=None), completion()])
         self.assertEqual((codes(results)["kimi"], clock.slept), (("incomplete", "rate_limited", 0, 1), []))
         unread = [dict(LIMITED, body=body) for body in (None, "limited", [], {"usage": None}, {"usage": {"prompt_tokens": "0"}},
-                                                         {"usage": {"prompt_tokens": False}})]
+                                                         {"usage": {"prompt_tokens": False}}, {"usage": {"prompt_tokens": -1}})]
         self.assertEqual([advise.unbilled(answer) for answer in unread], [False] * len(unread))
         # One that counts its tokens as nought billed nothing, as one that counts none or holds no count; no other status is a
         # rate limit.
@@ -303,6 +308,12 @@ class Advise(unittest.TestCase):
         answer, asks = advise.asked(lambda request: sends.append(request) or LIMITED, config()["readers"]["kimi"],
                                     {"act": "chat"}, 30.0, late, late.sleep)
         self.assertEqual((answer["status"], asks, len(sends)), (429, 1, 1))
+        # A wait that leaves exactly POLL is followed by the ask, and so is a wait of nought.
+        for header in ("20", "0"):
+            on_time, answers = Clock(), [dict(LIMITED, headers={"retry-after": header}), completion()]
+            answer, asks = advise.asked(lambda request: answers.pop(0), config()["readers"]["kimi"], {"act": "chat"},
+                                        30.0, on_time, on_time.sleep)
+            self.assertEqual((answer["status"], asks, on_time.slept), (200, 2, [int(header)]), header)
 
     def test_a_response_still_running_when_its_readers_share_is_spent_is_cancelled(self):
         # A response not ended when its reader's turn is spent, where only the next reader's share is left of the step,
@@ -322,6 +333,15 @@ class Advise(unittest.TestCase):
         # A reader waits the time left of the step where that is less than its own seconds: kimi has its share and more.
         self.assertEqual(azure_.made[-1][2], advise.WHOLE - turn)
         self.assertGreaterEqual(advise.WHOLE - turn, kimi)
+        # A request sent with less than a second of its turn left waits a second, the least Azure is given.
+        late = Clock()
+
+        def overran(request: dict) -> dict:
+            if request["act"] == "read":
+                late.now = advise.WHOLE - 0.4
+            return response("cancelled", "") if request["act"] == "cancel" else response("in_progress", "")
+        _, azure_, _ = advised(overran, clock=late, readers=lambda changed: changed["readers"]["kimi"].update(prompt_characters=1))
+        self.assertEqual(([sent["act"] for sent in azure_.sent], azure_.made[-1][2]), (["create", "read", "cancel"], 1))
         # What Azure does not answer, or this step did not foresee of it, is a code, and the next reader is still asked.
         results, azure_, _ = advised([azure.Unanswered("down"), completion()])
         self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 1), "kimi": ("completed", None, 0, 1)})
@@ -341,6 +361,7 @@ class Advise(unittest.TestCase):
         self.assertEqual(advise.turn_of([{"share": 540}], 1440.0), 900.0)
         self.assertEqual(advise.turn_of([{"share": 300}, {"share": 200}], 1000.0), 500.0)
         self.assertEqual(advise.turn_of([], 1440.0), 1440.0)       # the last runs to the step's end
+        self.assertEqual(advise.turn_of([{"share": 1}], 1440.0), 1439.0)
         # A share that cannot be read is none, so that no turn ends past the step's end and none breaks it.
         for share in (None, True, -100, 0, 1.5, "540"):
             self.assertEqual(advise.turn_of([{} if share is None else {"share": share}], 1440.0), 1440.0, share)
@@ -431,6 +452,13 @@ class Advise(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 advise.job("task", "advice", KEYED, base=base, transport=Azure([KeyboardInterrupt()]))
             self.assertEqual(spent(cost_in(base)), (1, None))
+            # And one stopped at a rate limit's second ask has counted both.
+            shutil.rmtree(base / "advice")
+            clock = Clock()
+            with self.assertRaises(KeyboardInterrupt):
+                advise.job("task", "advice", KEYED, base=base, transport=Azure([LIMITED, KeyboardInterrupt()]), clock=clock,
+                           sleep=clock.sleep)
+            self.assertEqual(spent(cost_in(base)), (2, None))
         with tempfile.TemporaryDirectory() as where:
             base = pathlib.Path(where)
             # A Run whose id is none is not named: nothing is made for it.
@@ -444,18 +472,32 @@ class Advise(unittest.TestCase):
             with self.assertRaises(steps.Stop):
                 advise.job("task", "advice", FIRST, base=base)
             self.assertEqual((os.listdir(base / "advice"), spent(cost_in(base))), (["advice-cost.json"], (0, 0)))
-            # The file is replaced whole: nothing is left beside it, a link in its place is not followed, and what a
-            # stopped step left beside it is no obstacle.
+            # A folder there is taken only where it holds the first step's file alone, a file that says no ask and no
+            # cost, read without following a link. What an earlier start of the step left may have asked, so it stops
+            # this one before it asks: no yes is asked on twice (the Factory Builder, 2026-12-02).
             (base / "task" / "facts.json").write_text((ROOT / "examples" / "facts.json").read_text())
-            (base / "advice" / "advice-cost.json").unlink()
-            (base / "elsewhere").write_text("kept")
-            os.symlink(base / "elsewhere", base / "advice" / "advice-cost.json")
-            os.symlink(base / "elsewhere", base / "advice" / "advice-cost.json.new")
+            zero, cost = cost_in(base), base / "advice" / "advice-cost.json"
+            (base / "elsewhere").write_text(json.dumps(zero))
+            stand_in = Azure([])
+            for left in ("link", dict(zero, asks=4, cost_usd=None), dict(zero, asks=2), dict(zero, cost_usd=None),
+                         dict(zero, cost_usd=0.5), dict(zero, asks=True), "{", "beside", "none"):
+                shutil.rmtree(base / "advice")
+                (base / "advice").mkdir()
+                if left == "link":
+                    os.symlink(base / "elsewhere", cost)
+                elif left != "none":
+                    cost.write_text(left if left == "{" else json.dumps(zero if left == "beside" else left))
+                if left == "beside":
+                    (base / "advice" / "advice-cost.json.new").write_text("{}")
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                    advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+            self.assertEqual((stand_in.made, (base / "elsewhere").read_text()), ([], json.dumps(zero)))
+            # One whose file says no ask and no cost is taken, and the file is replaced whole: nothing is left beside it.
+            cost.write_text(json.dumps(zero))
             stand_in, clock = Azure([response(), completion()]), Clock()
-            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
-            self.assertEqual(((base / "elsewhere").read_text(), (base / "advice" / "advice-cost.json").is_symlink()),
-                             ("kept", False))
-            self.assertEqual((cost_in(base)["asks"], len(os.listdir(base / "advice"))), (2, 5))
+            advise.job("task", "advice/", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
+            self.assertEqual(len(os.listdir(base / "advice")), 5)
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
@@ -552,6 +594,8 @@ class Advise(unittest.TestCase):
         with tempfile.TemporaryDirectory() as where:
             self.assertEqual(advise.main([where + "/no-task", where + "/out"], {}), 0)
         self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
+        with mock.patch.object(sys, "stderr", Unwritable()):        # nor where its stderr cannot be written
+            self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
         # Nor on a fault that is no refusal of a step's: a folder with no Run in it, read where the step runs. And for
         # a Run whose Release it cannot name it makes nothing: no empty folder is left.
         here = os.getcwd()
@@ -569,12 +613,13 @@ class Advise(unittest.TestCase):
         with tempfile.TemporaryDirectory() as where:
             base = pathlib.Path(where)
             folder(base)
-            (base / "there").mkdir()
+            unasked.job([NAME, "there"], FIRST, base=base, release=lambda: "factory/v0.3.1")     # one the step would take
             for make in (lambda: (base / "advice").write_text(""), lambda: os.symlink(base / "there", base / "advice")):
                 make()
-                with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                    advise.job("task", "advice", FIRST, base=base)
-                self.assertEqual(os.listdir(base / "there"), [])
+                for out in ("advice", "advice/"):       # a link is not taken, whether OUT ends in a slash or not
+                    with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                        advise.job("task", out, FIRST, base=base)
+                self.assertEqual(os.listdir(base / "there"), ["advice-cost.json"])
                 (base / "advice").unlink()
             # Nor a folder that holds anything but the first step's file, a Result or a link planted there among them,
             # nor the task's own folder; and nothing is asked.
@@ -582,7 +627,9 @@ class Advise(unittest.TestCase):
             for plant in (lambda: [(base / "advice" / name).write_text("{}") for name in ("advice.astra.json", "advice.astra.sha256")],
                           lambda: os.symlink(base / "there", base / "advice" / "advice.kimi.json")):
                 (base / "advice").mkdir()
-                (base / "advice" / "advice-cost.json").write_text("{}")
+                unasked.job([NAME, "x"], FIRST, base=base / "advice", release=lambda: "factory/v0.3.1")
+                os.rename(base / "advice" / "x" / "advice-cost.json", base / "advice" / "advice-cost.json")
+                (base / "advice" / "x").rmdir()
                 plant()
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                     advise.job("task", "advice", KEYED, base=base, transport=stand_in)
@@ -677,6 +724,11 @@ class Unasked(unittest.TestCase):
             with mock.patch.object(sys, "stderr", io.StringIO()) as told:
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
             self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
+            # And so is a fault it did not foresee.
+            with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
+                    mock.patch.object(unasked, "job", side_effect=RuntimeError("words of " + NAME)):
+                self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
+            self.assertEqual(told.getvalue(), "harness.unasked: RuntimeError\n")
             # Nor does a stderr that cannot be written fail it.
             with mock.patch.object(sys, "stderr", Unwritable()):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)

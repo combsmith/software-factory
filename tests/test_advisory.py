@@ -1253,7 +1253,8 @@ class Parser(unittest.TestCase):
         self.assertEqual((limited["answering_model"], limited["input_tokens"], limited["cost_usd"]), (None, None, None))
         # No answer in hand: one of the reasons a step has for it, and no other.
         for reason, status in (("budget", "incomplete"), ("too_large", "incomplete"), ("timed_out", "incomplete"),
-                               ("rate_limited", "incomplete"), ("no_key", "failed"), ("transport", "failed")):
+                               ("rate_limited", "incomplete"), ("no_key", "failed"), ("transport", "failed"),
+                               ("rerun", "incomplete")):
             result = advice.unasked(TOLD, reason, 2, 45.5, SCHEMAS)
             self.assertEqual(jsonschema_lite.validate(result, SCHEMAS["advice"], schemas=SCHEMAS), [])
             self.assertEqual((result["status"], result["reason"], result["findings"], result["usage"]["asks"],
