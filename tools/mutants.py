@@ -78,6 +78,7 @@ STANDS_UNREAD = ('tests.test_issue.Stands.test_what_cannot_be_read_gives_none',)
 F849_KERNEL = ("tests.test_issue.Unreadable.test_a_timeline_past_the_ports_bound_defers_on_its_own_code_and_calls_a_person",)
 STALE = "tests.test_decide.Staleness."
 LASTING = ("tests.test_decide.Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
+LASTING_ISSUE = ("tests.test_issue.Unreadable.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
 GITHUB = "tests.test_decide.GitHubsLimit."
 
 # Where the boundary cases of decision 0029 are.
@@ -3613,6 +3614,16 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    if bounded is True:\n', '    if bounded is True and "timeline" in unread_lists(facts):\n', F849_KERNEL),
     ("a timeline past the port's bound calls no one", 'kernel/issue.py',
      '    "human_hold",\n    "timeline_bounded",\n', '    "human_hold",\n', F849_KERNEL),
+    # Issue 1313: an issue's deferral on facts read short calls a person once it lasts, by its own Lifecycle's bounds.
+    ("an issue's lasting deferral calls no one", 'kernel/issue.py',
+     'if reason == "facts_incomplete" and lasting(', 'if False and lasting(', LASTING_ISSUE),
+    ("any deferral of an issue with no State lasts", 'kernel/issue.py',
+     'if reason == "facts_incomplete" and lasting(', 'if lasting(', LASTING_ISSUE),
+    ("an issue's lasting deferral needs no person", 'kernel/issue.py', '    "facts_incomplete_lasting",\n', '', LASTING_ISSUE),
+    ("an issue's deferral is bounded by a pull request's Lifecycle", 'kernel/issue.py',
+     'lasting(config.get("lifecycle"), WORK_ITEM, facts,', 'lasting(config.get("lifecycle"), "pull_request", facts,', LASTING_ISSUE),
+    ("an issue's deferral lasts through an outage", 'kernel/issue.py',
+     'facts, context.get("passes_since"),\n', 'facts, None,\n', LASTING_ISSUE),
     # Issue 327: a review is given the whole diff or is not asked; one bound, the Kernel's.
     ('a diff one past the bound is reviewed', 'kernel/derive.py',
      '            or not 0 <= characters <= config["limits"]["max_diff_characters"]:\n',
