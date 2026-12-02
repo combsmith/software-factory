@@ -219,6 +219,12 @@ MUTANTS = [
      '        if path.is_symlink():\n            raise NotData("it is a link', '        if False:\n            raise NotData("it is a link', AS_DATA),
     ('a file the runner never loads is read', 'tools/check_decisions.py',
      'if p.parent == folder and AREA.fullmatch(p.name)}', 'if True}', AS_DATA),
+    ('a name Python gives a meaning is data', 'tools/check_decisions.py',
+     '    if name.startswith("__"):', '    if False:', AS_DATA),
+    ('a dict is read value to key', 'tools/check_decisions.py',
+     'out, size = {k[0]: v[0] for k, v in pairs}', 'out, size = {v[0]: k[0] for k, v in pairs}', AS_DATA),
+    ("a new text of any kind is a mutant's", 'tools/check_decisions.py',
+     'all(isinstance(x, str) for x in m[:4])', 'all(isinstance(x, str) for x in m[:3])', AS_DATA),
     ('a tuple is read as a list', 'tools/check_decisions.py',
      'tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else ', '', READS_AS),
 ]

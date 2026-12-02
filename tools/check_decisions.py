@@ -322,6 +322,8 @@ def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:
     """Bind `name` to `value`, (what it is, how many items it holds at any depth), once alone."""
     if name in names:
         raise NotData("line %d: %s is bound twice" % (node.lineno, name))
+    if name.startswith("__"):       # a module's own name, __path__ or __getattr__, changes how it is imported
+        raise NotData("line %d: %s is a name Python gives a meaning" % (node.lineno, name))
     names[name], sizes[name] = value
 
 

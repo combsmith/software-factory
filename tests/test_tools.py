@@ -7795,6 +7795,7 @@ class Decisions(unittest.TestCase):
             "a tuple and a list joined": ("U = T + []\n", "line 5: + joins only two tuples or two lists"),
             "a name bound twice": ("U = T\nU = T\n", "line 6: U is bound twice"),
             "an imported name bound again": ('T = ("t",)\nU = T\n', "line 5: T is bound twice"),
+            "a name Python gives a meaning": ('__path__ = ["elsewhere"]\nU = T\n', "line 5: __path__ is a name Python gives"),
             "a function": ("def f():\n    pass\nU = T\n", "line 5: FunctionDef is not data"),
             "a text after the docstring": ('"more"\nU = T\n', "line 5: Expr is not data"),
             "an added assignment": ("U = T\nU += T\n", "line 6: AugAssign is not data"),
@@ -7817,6 +7818,7 @@ class Decisions(unittest.TestCase):
         shapes = {
             "no TARGETS": (self.DATA.replace('TARGETS = ("tools/check_x.py",)\n', ""), "it holds no TARGETS and MUTANTS"),
             "a test that is no text": (self.DATA.replace(", U)]", ", (1,))]"), "it holds no TARGETS and MUTANTS"),
+            "a new text that is no text": (self.DATA.replace('"b", U)]', '0, U)]'), "it holds no TARGETS and MUTANTS"),
         }
         # A coding the file declares is read as an import reads it, so text that is code in UTF-7 is code here too.
         coded = "# coding: utf-7\n" + self.DATA.replace(self.BOUND, 'X = "+ACIAOwBwAHIAaQBuAHQAKAAiAFIAQQBOACIAKQA7ACI-"\nU = T\n')
@@ -7827,6 +7829,8 @@ class Decisions(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(caught(said({"tools/mutants_of/x.py": text}), "tools/mutants_of/x.py: is not data: " + words),
                                 said({"tools/mutants_of/x.py": text}))
+        # A dict is read key to value.
+        self.assertEqual(check_decisions.data(b'K = {"a": 1, "b": ("c",)}\n'), {"K": {"a": 1, "b": ("c",)}})
         # A file is bounded in size and in what it builds, since each + can double what it joins.
         with mock.patch.object(check_decisions, "DATA_BYTES", 50):
             self.assertTrue(caught(said({}), "x.py: is not data: it holds more than 50 bytes"))
@@ -7872,7 +7876,10 @@ class Decisions(unittest.TestCase):
         common = check_decisions.data((folder / "common.py").read_bytes())
         self.assertEqual(repr(common), repr({k: v for k, v in vars(imported).items() if not k.startswith("__")}))
         areas = {area.__name__.rpartition(".")[2] + ".py": area for area in mutants.AREAS}
-        files = [p for p in sorted(folder.glob("*.py")) if p.name not in check_decisions.NOT_DATA + ("common.py",)]
+        # The files the reader reads are the files the runner loads.
+        files = [p for p in sorted(folder.iterdir()) if check_decisions.AREA.fullmatch(p.name)
+                 and p.name not in check_decisions.NOT_DATA + ("common.py",)]
+        self.assertEqual({p.name for p in files}, set(areas) - set(check_decisions.NOT_DATA))
         self.assertGreater(len(files), 150)
         for path in files:
             with self.subTest(path.name):
