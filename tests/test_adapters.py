@@ -5913,6 +5913,18 @@ class Contract(unittest.TestCase):
         """P-42.rollup: the ids of the check runs of `name` its rollup read at exchange `at` held."""
         return {n["databaseId"] for n in rollup("P-42.rollup", at) if n.get("name") == name}
 
+    def test_the_facts_port_keeps_the_latest_run_of_a_name_in_each_suite(self):  # issue 1443
+        # P-42.rollup: the re-run of p42 / timed-out in pull request 92's pull_request suite replaced that suite's run,
+        # and the push suite's stayed. The checks port keeps both that stand, each with its own workflow run, and never
+        # the one replaced: that run is not the head's outcome. The seen port reads it, for a pull request that left.
+        self.assertEqual(self.p42_rollup_ids(7, "p42 / timed-out"), {125717225206, 125709927768})
+        # Each check the port gives is told by the node it read, its id, its workflow run and when it completed.
+        read, nodes = self.p42_port(92)
+        runs = sorted((n["databaseId"], c["run_id"], c["completed_at"]) for n, c in zip(nodes, read["checks"])
+                      if c["name"] == "p42 / timed-out")
+        self.assertEqual((runs, read["complete"]), ([(125709927768, 41572974588, "2026-11-03T03:45:56Z"),
+                                                     (125717225206, 41572979188, "2026-11-03T04:00:14Z")], True))
+
     def posted_under_a_name_read(self) -> bool:
         """P-42: the pr-review App posted under the required check's name, p2-queue-check, beside an Actions job. P-42.port:
         a fortnight on, pull request 65's head still holds the name twice, from its own workflow's run and as a job of
