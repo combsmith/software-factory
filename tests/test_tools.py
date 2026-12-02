@@ -9934,7 +9934,7 @@ class NarrowedToken(unittest.TestCase):
         (folder / "bin" / "openssl").write_text("#!/bin/sh\ncase \"$1\" in base64) exec /usr/bin/openssl \"$@\" ;; dgst) printf 'sig' ;; *) exit 1 ;; esac\n")
         (folder / "bin" / "curl").write_text('''#!/bin/sh
 here=$(dirname "$0")/..
-cat > /dev/null
+heard=$(cat)
 method=GET; url=""; include=0; out=""; w=""; data=""; code=0
 all="$*"
 while [ $# -gt 0 ]; do
@@ -9949,7 +9949,9 @@ case "$method $path" in
   "GET repos/"*"/installation") body='{"id": 7, "app_id": 5363178}'; status=200 ;;
   "POST app/installations/7/access_tokens") cp "${data#@}" "$here/mint.request"; body=$(cat "$here/mint.body"); status=$(cat "$here/mint.status"); code=$(cat "$here/mint.exit") ;;
   "DELETE installation/token") body=""; n=$(grep -c '^DELETE' "$here/calls"); status=$(sed -n "${n}p" "$here/revoke.status")
-    [ -n "$status" ] || status=$(tail -n 1 "$here/revoke.status") ;;
+    [ -n "$status" ] || status=$(tail -n 1 "$here/revoke.status")
+    # Only this token's bearer revokes it (issue 1303, Astra).
+    [ "$heard" = "Authorization: Bearer $(cat "$here/token")" ] || status=401 ;;
   *) pair=$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1])); k=sys.argv[2]; print(a[k][0] + " " + a[k][1] if k in a else "500 {}")' "$here/answers.json" "$method $path"); status=${pair%% *}; body=${pair#* } ;;
 esac
 if [ -n "$out" ]; then printf '%s' "$body" > "$out"
@@ -9962,6 +9964,7 @@ exit "$code"
         (folder / "mint.status").write_text("none" if mint_status is None else mint_status)
         (folder / "mint.exit").write_text(str(mint_exit))
         (folder / "revoke.status").write_text(revoke_status)
+        (folder / "token").write_text(self.TOKEN)
         for name in ("curl", "openssl"):
             (folder / "bin" / name).chmod(0o755)
         (folder / "key.pem").write_text("not a key\n")
@@ -10062,27 +10065,33 @@ exit "$code"
         self.assertIn("cannot read the key file", done.stderr)
 
     def test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted(self):
-        folder = self.stand_in(mint_status="401", mint_body='{"message": "Bad credentials"}')
-        done = self.run_script(folder, "x/canary", "x/other")
-        self.assertEqual(done.returncode, 1)
-        calls = (folder / "calls").read_text().splitlines()
-        self.assertEqual([c.split(" ", 1)[0] for c in calls], ["GET", "POST"], "a read was made with no token")
-        self.assertIn("Bad credentials", (folder / "out" / "clean-2").read_text())
-        # A 4xx refusal minted nothing: it is told so, and noted nowhere as a token that may be live (issue 1303).
-        self.assertIn("the mint was refused (status 401), so no token was minted", done.stderr)
-        self.assertEqual(note_in(self, folder / "out", done.stderr), "")
-        # Any other mint it read no token from may have left one live, and is noted in OUT too (issue 1245), with the
-        # advice that works, as a stop mid-mint is (issue 1338): a 201 cut before its token, and a 5xx.
-        for status, body in (("201", '{"expires_at": "2026-10'), ("502", '{"message": "Bad Gateway"}')):
+        for status, message in (("401", "Bad credentials"), ("422", "Validation Failed")):
             with self.subTest(status=status):
-                folder = self.stand_in(mint_status=status, mint_body=body)
+                folder = self.stand_in(mint_status=status, mint_body='{"message": "%s"}' % message)
                 done = self.run_script(folder, "x/canary", "x/other")
                 self.assertEqual(done.returncode, 1)
-                self.assertIn("no token was read from the mint (status %s)" % status, done.stderr)
+                calls = (folder / "calls").read_text().splitlines()
+                self.assertEqual([c.split(" ", 1)[0] for c in calls], ["GET", "POST"], "a read was made with no token")
+                self.assertIn(message, (folder / "out" / "clean-2").read_text())
+                # A 4xx refusal minted nothing: it is told so, and noted nowhere as a token that may be live (issue 1303).
+                self.assertIn("the mint was refused (status %s), so no token was minted" % status, done.stderr)
+                self.assertEqual(note_in(self, folder / "out", done.stderr), "")
+        # Any other mint it read no token from may have left one live, and is noted in OUT too (issue 1245), with the
+        # advice that works, as a stop mid-mint is (issue 1338): a 201 cut before its token, a 5xx, and a transfer curl
+        # says failed, whose last line may be the answer's own and so is never a refusal (issue 1303, Astra and Muse).
+        for status, body, code, told in (("201", '{"expires_at": "2026-10', 0, "201"), ("502", '{"message": "Bad Gateway"}', 0, "502"),
+                                         (None, '{"expires_at": "2026-10', 56, "none"), (None, '401', 56, "401")):
+            with self.subTest(status=status, code=code):
+                folder = self.stand_in(mint_status=status, mint_body=body, mint_exit=code)
+                done = self.run_script(folder, "x/canary", "x/other")
+                self.assertEqual(done.returncode, 1)
+                self.assertIn("no token was read from the mint (status %s)" % told, done.stderr)
+                self.assertNotIn("refused", done.stderr)
                 note = note_in(self, folder / "out", done.stderr)
                 self.assertEqual(note.count("\n"), 1, note)
+                self.assertIn("no token was read from the mint (status %s)" % told, note)
                 self.assertIn(SUSPEND, note)
-                self.assertNotIn(body, note)
+                self.assertNotIn(body, note.replace("(status %s)" % told, ""))
 
     def test_a_mint_curl_says_failed_or_cut_before_its_trailer_has_its_token_revoked_at_once(self):  # issue 1303
         # A 201 whose transfer curl says failed is not trusted, however whole its answer reads: its token is revoked at
@@ -10090,6 +10099,8 @@ exit "$code"
         # line is kept, so a token on it is found and revoked.
         whole = json.dumps({"token": self.TOKEN, "expires_at": "2026-10-21T00:00:00Z", "permissions": {"contents": "read"}})
         for status, body, code in (("201", whole, 18), ("201", whole, 56),
+                                   # A 201 curl took whole that holds a token it cannot read (issue 1303, Astra).
+                                   ("201", '{"token": "%s", "expires_at":' % self.TOKEN, 0),
                                    (None, '{"token": "%s", "expires_at": "2026-10' % self.TOKEN, 56),
                                    (None, '{\n  "token": "%s", "expires_at": "2026-10' % self.TOKEN, 56),
                                    # A last line that only begins with three digits is no status either.
@@ -10104,6 +10115,18 @@ exit "$code"
                 self.assertEqual(note_in(self, folder / "out", done.stderr), "")
                 self.assertFalse((folder / "out" / "requests.json").exists())
                 self.assertNotIn(self.TOKEN, done.stdout + done.stderr + "".join(p.read_text() for p in (folder / "out").iterdir()))
+
+    def test_an_answer_that_holds_its_token_elsewhere_too_is_not_kept_even_in_scratch(self):  # issue 1303, Astra
+        # The token taken out, the rest of the answer is written to scratch before its redaction. One that holds the
+        # token in another field as well is written there as a placeholder alone.
+        body = json.dumps({"token": self.TOKEN, "echo": self.TOKEN})
+        folder = self.stand_in(mint_status=None, mint_body=body, mint_exit=56)
+        done = self.run_script(folder, "x/canary", "x/other")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual([c.split(" ", 1)[0] for c in (folder / "calls").read_text().splitlines()], ["GET", "POST", "DELETE"],
+                         done.stderr)
+        self.assertIn("(an answer that repeats what was taken out of it, not kept)", (folder / "out" / "clean-2").read_text())
+        self.assertNotIn(self.TOKEN, done.stdout + done.stderr + "".join(p.read_text() for p in (folder / "out").iterdir()))
 
     def test_a_token_revoked_at_once_whose_revocation_fails_is_tried_once_more(self):  # issue 1303
         # Its revocation answered 500: the token stays set, and the exit trap's second try, answered 204, revokes it and
@@ -10123,7 +10146,8 @@ exit "$code"
                 else:
                     self.assertEqual(len(note), 2, note)
                     self.assertIn("returned 500, not 204. The token may be live", note[1])
-                self.assertNotIn(self.TOKEN, done.stdout + done.stderr)
+                self.assertNotIn("revoked at once", " ".join(done.stderr.split()))
+                self.assertNotIn(self.TOKEN, done.stdout + done.stderr + "".join(p.read_text() for p in (folder / "out").iterdir()))
 
     def test_a_revocation_that_is_not_204_is_told_and_fails(self):
         folder = self.stand_in(revoke_status="500")

@@ -264,8 +264,11 @@ try:
 except ValueError:
     data = None
 token = data.pop("token", "") if isinstance(data, dict) else ""
-with open(sys.argv[1], "w") as kept:
-    kept.write("HTTP/2 %s\n\n%s\n" % (sys.argv[2], json.dumps(data) if data is not None else "(an answer that is not JSON, not kept)"))
+kept = json.dumps(data) if data is not None else "(an answer that is not JSON, not kept)"
+if token and token in kept:
+    kept = "(an answer that repeats what was taken out of it, not kept)"
+with open(sys.argv[1], "w") as raw:
+    raw.write("HTTP/2 %s\n\n%s\n" % (sys.argv[2], kept))
 sys.stdout.write(token)' "$scratch/raw-2" "${minted_status:-000}" 2>/dev/null || true)
 (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-2" > "$out/clean-2") 2> "$out/redacted-2"
 drop "$scratch/raw-2"
@@ -286,8 +289,9 @@ if [ "$minted_status" != 201 ] || [ "$minted_exit" != 0 ] || [ -z "$token" ]; th
         fi
         exit 1
     fi
-    # A 4xx refusal minted nothing, so it is told as no token that may be live.
-    case "$minted_status" in 4??)
+    # A 4xx refusal minted nothing, so it is told as no token that may be live. A transfer curl says failed may have
+    # no status of its own, its last line the answer's, so it is never told as a refusal.
+    case "$minted_exit $minted_status" in "0 "4??)
         echo "trial_p4_narrow: the mint was refused (status $minted_status), so no token was minted. GitHub's answer," \
             "redacted, is $out/clean-2." >&2
         exit 1 ;;
