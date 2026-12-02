@@ -393,6 +393,7 @@ jobs:
         id: engine
         env:
           CLAUDE_CLI: /usr/local/bin/claude
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         timeout-minutes: 20
         run: python3 -m harness.run
@@ -774,7 +775,8 @@ EVAL_GIVEN = {
                       "HELDOUT_REPO": "${{ secrets.HELDOUT_REPO }}"}},
     # The CLI's version and checksum are the Engine's pin's, given at the check (eval_problems).
     "install": {"env": {"CLI_VERSION": None, "CLI_CHECKSUM": None}},
-    "run": {"env": {"CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+    "run": {"env": {"ANTHROPIC_API_KEY": "${{ secrets.ANTHROPIC_API_KEY }}",
+                    "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
                     "CLAUDE_CLI": "/usr/local/bin/claude"}},
     # The seal holds no credential: what it seals to is in the checkout.
     "seal": {},
@@ -848,11 +850,11 @@ EVAL_ACTIONS = {"checkout", "upload", "ledger"}
 # The dispatch's inputs, each by what it is given: the Release it judges, and the set, the review Intent's by default.
 EVAL_INPUTS = {"release": [("required", "true"), ("type", "string")],
                "set": [("default", "pr-review"), ("required", "false"), ("type", "string")]}
-# The model's credential, an organisation secret no branch policy narrows (decision 0053): named in eval.yml's run step
+# The model's credentials, organisation secrets no branch policy narrows (decision 0053): named in eval.yml's run step
 # and in the Run's jobs' workflow, run-jobs.yml, and in no other workflow; run.yml, a shim, names no secret. Within
 # run-jobs.yml, that only its run step names it is that workflow's own check, "Harness: run and apply for the review Intent, and the model holds no credential that can
 # write" (issue 194), its PR 3.
-MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN", re.I)
+MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY", re.I)
 MODEL_WORKFLOWS = {EVAL_WORKFLOW, "run-jobs.yml"}
 # The CLI's environment scrub, which the Engine alone sets beside --tools "" (decision 0050): a workflow can pass the CLI
 # no argument, so a step that set the scrub would set it with no word of the tools. And a tool list, by name or flag.
