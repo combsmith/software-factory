@@ -16575,9 +16575,11 @@ class SignalTraps(unittest.TestCase):
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
         drifts = sorted((ROOT / "tools").glob("*_drift.sh"))
         self.assertEqual((len(scripts), len(drifts)), (12, 3))
+        probe = ['    command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }', "done"]
         for script in scripts + drifts:
-            calls = [line for line in script.read_text().splitlines() if not line.lstrip().startswith("#")
-                     and re.search(r"\bpython3\b", line) and not re.match(r"for tool in [\w ]+; do$", line)]
+            lines = script.read_text().splitlines()
+            calls = [line for n, line in enumerate(lines) if not line.lstrip().startswith("#") and re.search(r"\bpython3\b", line)
+                     and not (re.fullmatch(r"for tool in [\w ]+; do", line) and lines[n + 1:n + 3] == probe)]
             self.assertTrue(calls, script.name)
             for line in calls:
                 self.assertEqual(len(re.findall(r"\bpython3\b", line)),
