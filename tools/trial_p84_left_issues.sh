@@ -11,11 +11,11 @@
 # on (config/apps.json). Needs curl, openssl and python3, and no other login.
 #
 # MOVED and CONVERTED are the numbers of two issues REPO held, not the same. Before the run, the Maintainer opens both
-# with one comment each, then transfers MOVED to a second repo of the org where no App of the Factory is installed, and
-# converts CONVERTED to a discussion in REPO (the trial's page says how).
+# with one comment each; transfers MOVED to a second, private repo of the org on which no App of the Factory is
+# installed; turns on Discussions in REPO; and converts CONVERTED to a discussion there.
 #
-# The pass condition, written before the run, is the trial's page, docs/architecture/trials/P-84.md: the transferred
-# issue's read is a 301 naming another repo's id, and the canary's own read in the same pass is 200.
+# The pass condition, written before the run, is the trial's page, docs/architecture/trials/P-84.md: the canary's own
+# read in the same pass is 200, and the transferred issue's read is a 404 or a 301 naming another repo's id.
 #
 # One token for the Controller's installation that P-39 found, on REPO alone, narrowed to issues and metadata reads,
 # minted, used and revoked: it reads REPO itself, as the port does in the same pass, then each issue, its timeline and
