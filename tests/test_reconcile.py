@@ -927,7 +927,7 @@ class SeenPort(unittest.TestCase):
             self.assertIs(seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], whole, count)
             self.assertEqual(len([path for _, path in github.asked if "/reviews?" in path]), 10, count)
 
-    def test_a_left_items_check_runs_are_read_to_ten_pages(self):  # issue 1440, decision 1151
+    def test_a_left_items_check_runs_are_read_to_ten_pages(self):  # issue 1440, decision 9999
         # The check runs on the head of a pull request that left are read a hundred to a page, to ten pages: 99, 100,
         # 101 and a thousand are whole, each run seen and no page asked past the count. Past a thousand what was seen
         # is short, and the eleventh page is never asked.
@@ -957,6 +957,8 @@ class SeenPort(unittest.TestCase):
                                 ({second: {"status": 502, "body": {}}}, (False, 2, 100)), ({second: None}, (False, 2, 100)),
                                 ({second: {"total_count": "101", "check_runs": [run(100)]}}, (False, 2, 100))):
             self.assertEqual(read(101, change), outcome, change)
+        # A count that is true is no count, though Python takes true for 1 (the Claude read).
+        self.assertEqual(read(1, {path: {"total_count": True, "check_runs": [run(0)]}}), (False, 1, 0))
 
     def test_a_long_timeline_is_read_from_its_end_back_to_since(self):  # issue 1009, decision 0234, P-43
         # An item that left with a timeline of thirty pages: its close and the writes since `since` are on its last

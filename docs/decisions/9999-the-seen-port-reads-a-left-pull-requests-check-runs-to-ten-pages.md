@@ -11,6 +11,8 @@ The seen port reads the check runs on the head of a pull request that left a hun
 Limits:
 - A head with more than a thousand check runs always reads short.
 - A run that changes between two pages but keeps its id and the count is not seen as changed.
+- It reads GitHub's default list, the latest run of each name, as before: a run a later one of its name replaced is not seen (issue 1443).
+- A list that changes between pages is caught only while GitHub lists runs newest first, as it did on pull request 1436's head.
 
 ## Why
 
