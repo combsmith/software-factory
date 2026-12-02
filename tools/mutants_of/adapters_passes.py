@@ -11,7 +11,7 @@ T1368 = ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_n
 T_FAILED = ('tests.test_adapters.PassRecords.test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread',)
 MUTANTS = [
     # Issue 1368: a pass that lists no record within its retention makes the records unread, unless it is a first attempt
-    # whose conclusion says it did not succeed.
+    # whose conclusion says it ran no step or was cancelled.
     ("a pass that succeeded and lists no record is passed over", 'adapters/passes.py',
      '            if not isinstance(said, str) or said not in PASSED_OVER:\n                return None\n', '', T1368),
     ("a pass that names no conclusion and lists no record is passed over", 'adapters/passes.py',

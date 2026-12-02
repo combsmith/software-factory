@@ -6976,8 +6976,8 @@ class PassRecords(unittest.TestCase):
 
     def test_a_pass_that_succeeded_and_lists_no_record_is_unread(self):  # issue 1368
         # A pass that succeeded uploaded its record before it wrote, so one it does not list, failed to upload or not
-        # shown yet, is unread, never passed over for an older one; past its retention it ends the reading. One that did
-        # not say it succeeded and lists none, cancelled while it waited or failed before its upload, is passed over.
+        # shown yet, is unread, never passed over for an older one; past its retention it ends the reading. One that ran
+        # no step or was cancelled, and lists none, is passed over.
         last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
         for first in (0, 1):
             rows = [a_pass(30), a_pass(20), a_pass(10)]

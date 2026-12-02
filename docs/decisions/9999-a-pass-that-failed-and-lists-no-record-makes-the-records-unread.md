@@ -1,6 +1,6 @@
 # 9999. A pass that failed and lists no record makes the records unread
 
-Status: accepted. 2026-12-02, the Solution Architect; issue 1368. Narrows record 1446: failure and timed_out leave its passed-over conclusions.
+Status: accepted. 2026-12-02, the Solution Architect; issue 1368. Narrows record 1446: failure and timed_out leave its passed-over conclusions, and its limit on a pass that failed after its upload ends.
 
 ## Decision
 
