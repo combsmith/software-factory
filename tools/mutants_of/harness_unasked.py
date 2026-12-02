@@ -7,6 +7,11 @@ MUTANTS = [
     ("the first step says that a reader was asked", 'harness/unasked.py',
      '"asks": 0,\n                "cost_usd": 0}',
      '"asks": 1,\n                "cost_usd": 0}', SAYS),
+    ("the first step names one Run for every Run", 'harness/unasked.py',
+     '"run": parts["run"],', '"run": "r_01JA7Q",', SAYS),
+    ("the first step fails its job where its stderr cannot be written", 'harness/unasked.py',
+     '        try:\n            print("harness.unasked: %s" % type(err).__name__, file=sys.stderr)\n        except Exception:       # NOSONAR a stderr that cannot be written fails no job either\n            pass\n',
+     '        print("harness.unasked: %s" % type(err).__name__, file=sys.stderr)\n', SAYS),
     ("the first step names a Release its checkout does not", 'harness/unasked.py',
      '"release": release(),',
      '"release": "factory/v0.0.0",', SAYS),
@@ -31,4 +36,6 @@ MUTANTS = [
      'NUMBER = re.compile(r"[1-9][0-9]{0,2}")', 'NUMBER = re.compile(r"[0-9]{1,3}")', SAYS),
     ("an attempt is read from any digits Python reads", 'harness/unasked.py',
      'if isinstance(said, str) and NUMBER.fullmatch(said) and', 'if isinstance(said, str) and said.strip().isdigit() and', SAYS),
+    ("an attempt is read from digits of more than one script", 'harness/unasked.py',
+     'if isinstance(said, str) and NUMBER.fullmatch(said) and', 'if isinstance(said, str) and said[:1] in "123456789" and said.isdigit() and', SAYS),
 ]
