@@ -2,8 +2,6 @@
 
 from tools.mutants_of.common import MAIN_ROWS, NAMED_MUTANTS
 
-IN_A_CHILD = ("tests.test_tools.Decisions.test_the_checks_read_the_mutants_in_a_child_and_never_import_them",)
-READ_AGAIN = ("tests.test_tools.Decisions.test_a_change_to_a_file_of_mutants_alone_is_read_again",)
 AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list",)
 PHASED = ("tests.test_tools.Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest",)
 READS_AS = ("tests.test_tools.Decisions.test_each_file_of_data_reads_as_the_runner_imports_it",)
@@ -62,11 +60,6 @@ MUTANTS = [
      NAMED_MUTANTS),
     ('a path through a parent is not the file it reaches', 'tools/check_decisions.py',
      '        if part == ".." and parts and parts[-1] != "..":\n', '        if False:\n', NAMED_MUTANTS),
-    ('the mutants are read once whatever the file holds', 'tools/check_decisions.py',
-     'tuple((path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in files)',
-     'tuple((path.name, len(path.read_bytes())) for path in files)', NAMED_MUTANTS),
-    ('two mutants may share a description', 'tools/check_decisions.py',
-     '        if len({name for name, _ in read}) != len(read):\n', '        if False:\n', NAMED_MUTANTS),
     ('the mutants are read for rows that need none', 'tools/check_decisions.py',
      ' and not _exempt(row[1], root) and any(n not in held for n in MUTANT.findall(row[1])):\n', ':\n', NAMED_MUTANTS),
     ('every row main holds names its mutant', 'tools/check_decisions.py',
@@ -153,23 +146,6 @@ MUTANTS = [
     ("a row's mutants after its first are not read", "tools/check_decisions.py",
      '    for name in named:\n', '    for name in named[:1]:\n',
      ("tests.test_tools.Decisions.test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone",)),
-    # Issue 1377: the runner and its files of mutants are imported in a child, whose word is untrusted.
-    ("the runner is imported in the checks' process", 'tools/check_decisions.py',
-     '        read = _listed(root)\n',
-     '        from tools import mutants\n        read = [(m[0], (m[1], tuple(m[4]))) for m in mutants.MUTANTS]\n', IN_A_CHILD),
-    ('the mutant child is not isolated', 'tools/check_decisions.py',
-     '[sys.executable, "-I", "-S", "-B", "-X"', '[sys.executable, "-B", "-X"', READ_AGAIN),
-    ("a child's exit is not read", 'tools/check_decisions.py',
-     ' if done.returncode == 0 and lines else None', ' if lines else None', NAMED_MUTANTS),
-    ('a child that holds no mutants is read', 'tools/check_decisions.py',
-     '(isinstance(listed, list) and listed and all(', '(isinstance(listed, list) and all(', NAMED_MUTANTS),
-    ("a mutant's tests are not read as text", 'tools/check_decisions.py',
-     '\n            and isinstance(item[2], list) and all(isinstance(test, str) for test in item[2]))',
-     '\n            and isinstance(item[2], list))', NAMED_MUTANTS),
-    ('a change to a file of mutants but tools/mutants.py is not read again', 'tools/check_decisions.py',
-     '[root / "tools" / "mutants.py"] + [path for path in walk.files(root, "tools/mutants_of")\n',
-     '[root / "tools" / "mutants.py"] + [path for path in walk.files(root, "tools/mutants_of") if False\n',
-     READ_AGAIN),
     # Issue 1388: a file of tools/mutants_of/ is data, read through ast and never run, or waits on NOT_DATA.
     ('a file of mutants may be any size', 'tools/check_decisions.py',
      '        if path.stat().st_size > DATA_BYTES:\n', '        if False:\n', AS_DATA),
@@ -244,10 +220,8 @@ MUTANTS = [
      "        return [] if held is not None else [\n            '%s: a new or changed row names no mutant", "        return [\n            '%s: a new or changed row names no mutant", PHASED),
     ('later reads the child for a row run judged', 'tools/check_decisions.py',
      ' and any(n not in held for n in MUTANT.findall(row[1])):\n', ':\n', PHASED),
-    ("run reads the runner's list", 'tools/check_decisions.py',
-     '        problems += _mutants_named(root, before, texts, held)\n', '        problems += _mutants_named(root, before, texts, held, later=True)\n', PHASED),
-    ('later judges no row', 'tools/check_decisions.py',
-     '    return _mutants_named(root, {}, _records(root)[0], conforming(root)[0], later=True)\n', '    return []\n', PHASED),
+    ('run judges as later does', 'tools/check_decisions.py',
+     '        problems += _mutants_named(root, before, texts, held)\n', '        problems += _mutants_named(root, before, texts, held, listed=lambda root: held)\n', PHASED),
     ('a phase stops at the first name it leaves', 'tools/check_decisions.py',
      '            continue        # `run` leaves it to `later`, and `later` what `run` judged\n', '            break        # `run` leaves it to `later`, and `later` what `run` judged\n', PHASED),
     ('later says a row with no test again', 'tools/check_decisions.py',

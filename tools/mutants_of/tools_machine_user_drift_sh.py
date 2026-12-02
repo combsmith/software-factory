@@ -1,6 +1,6 @@
 """The mutants of `tools/machine_user_drift.sh`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import ISOLATED_TEST
+from tools.mutants_of.common import ISOLATED_1373, ISOLATED_TEST
 
 TARGETS = ("tools/machine_user_drift.sh",)
 MUTANTS = [
@@ -18,4 +18,9 @@ MUTANTS = [
      ISOLATED_TEST),
     ("machine_user_drift.sh runs a redaction that reads site-packages", "tools/machine_user_drift.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$dir/raw"', 'python3 -I "$root/tools/redact_trial.py" < "$dir/raw"',
      ISOLATED_TEST),
+    # Issue 1373: its other Python runs under -I and -S, and a module of the repo's as a file.
+    ('machine_user_drift.sh lists its reads by a module the shell can steer', 'tools/machine_user_drift.sh',
+     'python3 -I -S "$root/tools/machine_user_drift.py" --reads', 'python3 -m tools.machine_user_drift --reads', ISOLATED_1373),
+    ('machine_user_drift.sh compares by a module the shell can steer', 'tools/machine_user_drift.sh',
+     'python3 -I -S "$root/tools/machine_user_drift.py" < "$dir/answers"', 'python3 -m tools.machine_user_drift < "$dir/answers"', ISOLATED_1373),
 ]
