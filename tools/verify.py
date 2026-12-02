@@ -147,8 +147,8 @@ def unclosed(checks: list, root: pathlib.Path = ROOT) -> list:
     """Why a protected check could run a file a push can change: for each entry of `checks` whose own file is on the
     protected list, the file of tools/ its import closure reaches that is not, the import of tools/ it cannot follow,
     or a file of it that starts a process but git (`_started`). Verify fails on any before the first phase starts, so a
-    protected check never moves to the later phase in
-    silence (issue 1377). Raises ValueError when the list cannot be read."""
+    protected check never moves to the later phase in silence (issue 1377). Raises ValueError when the list cannot be
+    read."""
     held, why = _held(root), []
     for _, module, _ in checks:
         leaves = _leaves("tools." + module, held, root, "tools/") if held("tools/%s.py" % module) else None
