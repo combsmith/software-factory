@@ -115,8 +115,9 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     """Build the Task, run the Engine, and write the Result and its digest into OUT. Returns the digest.
 
     The job reads and writes only inside the directory it runs in, `base`, by default the working directory: each path
-    is followed to where it really is, and one outside is refused before anything is opened, naming no path. A ninth
-    path, the workflow's form's, is the head the reader unpacked, which a review reads (decision 0138)."""
+    is followed to where it really is, and one outside is refused before anything is opened, naming no path. OUT is
+    made new, below folders that already stand: the workflow names one folder, `result`, in the directory it runs in.
+    A ninth path, the workflow's form's, is the head the reader unpacked, which a review reads (decision 0138)."""
     inside = os.path.realpath(str(pathlib.Path.cwd() if base is None else base))
     record, run, facts, diff, texts, role, findings, out = paths[:8]
     head = os.path.realpath(os.path.join(inside, paths[8])) if len(paths) > 8 else None
