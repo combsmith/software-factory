@@ -15047,6 +15047,8 @@ class Verify(unittest.TestCase):
             dealt = [i for leg in legs for i in leg]
             self.assertEqual((sorted(dealt), len(dealt)), (sorted(whole), len(whole)), count)
             self.assertLessEqual(max(map(len, legs)) - min(map(len, legs)), 1, count)
+            # Each count-th test from the leg's place, as the timing that chose the count dealt them (Astra).
+            self.assertEqual(legs, [whole[index::count] for index in range(count)], count)
         self.assertIsNone(verify.leg({}))
         self.assertEqual(verify.leg({"CHECKS_SHARD": "2", "CHECKS_SHARDS": "3"}), (2, 3))
         for shard, count, said in (("1", None, "set both"), (None, "3", "set both"), ("", "3", "set both"),
@@ -15465,8 +15467,11 @@ class Mutants(unittest.TestCase):
         names = [mutant[0] for mutant in mutants.MUTANTS]
         self.assertEqual(len(names), len(set(names)))
         for count in list(range(1, 13)) + [16, 40, 56]:
-            placed = [mutant[0] for index in range(count) for mutant in mutants.shard(mutants.MUTANTS, index, count)]
+            shards = [[mutant[0] for mutant in mutants.shard(mutants.MUTANTS, index, count)] for index in range(count)]
+            placed = [name for held in shards for name in held]
             self.assertEqual(sorted(placed), sorted(names), count)
+            # Each shard holds its even share, so a leg added takes work from every other (Astra).
+            self.assertLessEqual(max(map(len, shards)) - min(map(len, shards)), 1, count)
 
     def test_on_a_pull_request_the_mutants_decline_and_on_a_merge_group_every_shard_runs(self):
         # On 2026-11-09 the shards were 77% of the runner minutes, about three quarters on pull requests, and in 94
