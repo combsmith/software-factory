@@ -320,7 +320,7 @@ DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")
 def deferral(entry: dict, before: list, read: bool, now: str) -> dict:
     """The facts that say since when, and for how many passes in a row, a pull request has deferred on facts read short
     (issue 1313), as `kernel.derive.lasting` reads them. They are carried from the last record's entry for it, this pass
-    counted, while that pass deferred it so at the head read now; else they start now, at one. Where the records before
+    counted, while that pass deferred it so, and acted on nothing, at the head read now; else they start now, at one. Where the records before
     could not be read, the start is null, which the Kernel reads as the last push, and the count starts at one. State is
     never stored (decision 0002): the records keep both in the facts they keep, beside the head they were read at."""
     if not read:
@@ -329,11 +329,11 @@ def deferral(entry: dict, before: list, read: bool, now: str) -> dict:
     last = [e for e in (before[-1]["pull_requests"] if before else [])
             if key(e["facts"]["item"]) == key(entry["facts"]["item"])]
     if (COMMIT.fullmatch(str(head)) and len(last) == 1 and last[0].get("read_head") == head
-            and last[0]["decision"]["reason"] in DEFERRING):
+            and last[0]["decision"]["outcome"] == t.DEFER and last[0]["decision"]["reason"] in DEFERRING):
         facts = last[0]["facts"]
         count = facts.get("deferred_passes")
-        if type(count) is int and count >= 1 and "deferred_since" in facts:
-            return {"deferred_since": facts["deferred_since"], "deferred_passes": count + 1}
+        if type(count) is int:
+            return {"deferred_since": facts.get("deferred_since"), "deferred_passes": count + 1}
     return {"deferred_since": now, "deferred_passes": 1}
 
 

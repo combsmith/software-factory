@@ -836,6 +836,20 @@ class Record(unittest.TestCase):
         for now_read in (entry(), unknown):
             self.assertEqual(facts_of(passed(reads(pulls=[now_read]), now=times[3], previous=[kept[1], headless])),
                              (times[3], 1))
+        # A last pass that took a queued pull request out acted, and did not defer it (Kimi).
+        acted = copy.deepcopy(kept[-1])
+        acted["pull_requests"][0]["decision"].update(outcome="act", action="dequeue", attention="none",
+                                                     reason="facts_incomplete", content_id=support.facts()["content_id"])
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], acted])), (times[3], 1))
+        # A last pass that deferred it on another reason did not defer it on facts read short.
+        other_reason = copy.deepcopy(kept[-1])
+        other_reason["pull_requests"][0]["decision"].update(reason="capacity", attention="none")
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], other_reason])),
+                         (times[3], 1))
+        # A count the record gives with no start carries no start: the push then counts (the Claude review).
+        startless = copy.deepcopy(kept[-1])
+        del startless["pull_requests"][0]["facts"]["deferred_since"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], startless])), (None, 4))
         # Another pull request's deferral is not this one's.
         theirs = entry()
         theirs["facts"]["item"]["number"] = 43

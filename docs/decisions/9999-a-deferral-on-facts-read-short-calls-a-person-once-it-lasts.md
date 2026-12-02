@@ -4,7 +4,7 @@ Status: accepted. 2026-12-02, the Solution Architect (ruling 4b), the bounds by 
 
 ## Decision
 
-A pull request whose facts read short defers as `facts_incomplete` and calls no one. Once that deferral has lasted past its bound, it defers as `facts_incomplete_lasting` instead, which is in `NEEDS_YOU_REASONS`.
+A deferral on facts read short, `facts_incomplete`, calls no one. Once it has lasted past its bound, it defers as `facts_incomplete_lasting`, in `NEEDS_YOU_REASONS`.
 
 It has lasted when both hold:
 - at least `deferred_after_passes` passes in a row deferred it, by the fact `deferred_passes`;
@@ -12,7 +12,7 @@ It has lasted when both hold:
 
 Both bounds are keys of `lifecycle/pull_request.json`, 30 minutes and 3 passes, and the Builder's to tune. `lifecycle/issue.json` holds them too, for a later part.
 
-State is never stored, so each pass writes both facts and its record keeps them. It carries them from the last record, this pass counted, while that pass deferred the item so at the same head; the record keeps the head read as `read_head`. Otherwise they start at this pass's time and one. The wait counts from `deferred_since`, and no earlier than `last_push_at`. Where the record before could not be read, `deferred_since` is null, and the older push calls sooner. The wait counts no earlier than `passes_since`, as a stale wait does. The Kernel reads no clock.
+State is never stored, so each pass writes both facts and its record keeps them. It carries them from the last record, this pass counted, while that pass deferred the item so at the same head; the record keeps the head read as `read_head`. Otherwise they start at this pass's time and one. The wait counts from `deferred_since`, and no earlier than `last_push_at` or `passes_since`. Where the record before could not be read, `deferred_since` is null, and the older push calls sooner. The Kernel reads no clock.
 
 `lasting` in `kernel/derive.py`, `_decide` in `kernel/decide.py` and `deferral` in `controller/pass_.py` hold the exact form.
 
@@ -20,6 +20,7 @@ Limits:
 - A new push restarts the count: a branch pushed more often than the bound never calls.
 - A count that cannot be read calls no one, as at `apply`, whose facts carry none, and in the simulator.
 - An issue's deferral is not bounded yet.
+- A Release cut before this one refuses the new records, so a rollback reads no record before, as with records 0223 and 0241.
 
 ## Why
 
