@@ -96,7 +96,8 @@ FR-49's 15 minutes.
 
 Once a cut's read-back is done, the session hands the Maintainer one more line, for the repo's main checkout after
 `git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release, with the index of the decision
-records as they stood at the cut attached as the file decision-records.md:
+records as they stood at the cut attached as the file decision-records.md, as issue 1173 asks
+("release: a Release carries no index of the decision records"):
 
 ```
 SCRATCH="$(mktemp -d)" && test "$(git rev-parse --is-shallow-repository)" = false && git log --reverse --format=%s factory/vPREVIOUS..factory/vNEW > "$SCRATCH/subjects" && python3 -m release.notes factory/vNEW factory/vPREVIOUS < "$SCRATCH/subjects" > "$SCRATCH/notes.md" && mkdir "$SCRATCH/tree" && git archive -o "$SCRATCH/tree.tar" factory/vNEW && tar -x -f "$SCRATCH/tree.tar" -C "$SCRATCH/tree" && (cd "$SCRATCH/tree" && python3 -m tools.records) > "$SCRATCH/decision-records.md" && gh release create factory/vNEW --repo combsmith/software-factory --verify-tag --title factory/vNEW --notes-file "$SCRATCH/notes.md" "$SCRATCH/decision-records.md"
