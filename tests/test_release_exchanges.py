@@ -162,18 +162,21 @@ class Kept(unittest.TestCase):
             self.assertNotIn(value, written(recording), name)
 
     def test_importing_the_redaction_starts_nothing_and_reads_nothing_but_modules(self):
-        # The ruling's first condition: what release/ imports of tools/ is pure at import.
-        # Two kinds of open are the interpreter's, not the module's (issue 1241). -B: importing writes no bytecode,
-        # whose temporary files are named X.pyc.N. random first: it seeds itself when imported, and the desk's Mac
-        # (Command Line Tools Python 3.9) reads /dev/urandom to do so, where Linux asks getrandom(), unaudited.
+        # The ruling's first condition: what release/ imports of tools/ is pure at import. A module is read as a path
+        # ending .py or .pyc opened to read; any other open, a write or a path in bytes among them, is the module's.
+        # Two kinds of open are the interpreter's, not the module's (issue 1241). -B, on an empty bytecode cache each
+        # time: importing writes no bytecode, whose temporary files are named X.pyc.N. random first: it seeds itself
+        # when imported, and the desk's Mac (Command Line Tools Python 3.9) reads /dev/urandom to do so, where Linux
+        # asks getrandom(), unaudited.
         probe = ("import random, sys\nseen = []\n"
-                 "sys.addaudithook(lambda event, args: seen.append((event, args[0] if args else None)))\n"
+                 "sys.addaudithook(lambda event, args: seen.append((event,) + tuple(args[:2])))\n"
                  "import release.exchanges\n"
                  "bad = [e for e in seen if e[0] in ('subprocess.Popen', 'os.system', 'os.exec', 'socket.connect',"
-                 " 'os.spawn', 'os.posix_spawn') or (e[0] == 'open' and isinstance(e[1], str)"
-                 " and not e[1].endswith(('.py', '.pyc')))]\nprint(bad)\n")
-        done = subprocess.run([sys.executable, "-B", "-c", probe], cwd=str(ROOT), capture_output=True, text=True,
-                              timeout=60)
+                 " 'os.spawn', 'os.posix_spawn') or (e[0] == 'open' and not (isinstance(e[1], str)"
+                 " and e[1].endswith(('.py', '.pyc')) and e[2] in ('r', 'rb')))]\nprint(bad)\n")
+        with tempfile.TemporaryDirectory() as cache:
+            done = subprocess.run([sys.executable, "-B", "-c", probe], cwd=str(ROOT), capture_output=True, text=True,
+                                  timeout=60, env=dict(os.environ, PYTHONPYCACHEPREFIX=cache))
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "[]"), done.stderr)
 
     def test_a_fault_in_keeping_never_changes_what_the_step_is_answered(self):
