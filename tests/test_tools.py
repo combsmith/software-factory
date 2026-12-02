@@ -15042,7 +15042,7 @@ class Verify(unittest.TestCase):
         # simulation's included, and none twice. A leg it cannot read stops the run before any check or test.
         whole = [test.id() for test in verify._tests(verify.suite(False))]
         self.assertTrue({"tests.test_simulator", "tests.test_issue_simulator"} <= {i.rsplit(".", 2)[0] for i in whole})
-        for count in (1, 2, 3, 5):
+        for count in (1, 2, 3, 5, 6):
             legs = [[test.id() for test in verify._tests(verify.suite(False, (index, count)))] for index in range(count)]
             dealt = [i for leg in legs for i in leg]
             self.assertEqual((sorted(dealt), len(dealt)), (sorted(whole), len(whole)), count)
