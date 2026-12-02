@@ -77,8 +77,7 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         Engine's `no_answer`. An answer that fails its schema or another model's are the Engine's to tell after the
         call, and the watch cannot: `own` leaves the word out where it may be another call's."""
         if args[1:] != ["--version"] and calls[-1:] == ["C"] and seen.get("erred") is True \
-                and engine.API_KEY_NAME in job_env and engine.CREDENTIAL_NAME in env:
-            job_env.pop(engine.API_KEY_NAME, None)
+                and engine.CREDENTIAL_NAME in env:
             seen.clear()
             calls.pop()
         calls.append("V" if args[1:] == ["--version"] else "C")
@@ -102,6 +101,11 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         seen["api_error_status"] = said.get("api_error_status") if isinstance(said, dict) else None
         seen["erred"] = done.returncode != 0 or not (isinstance(said, dict) and said.get("is_error") is False
                                                      and isinstance(said.get("structured_output"), dict))
+        if len(engine.credentials(job_env)) > 1 and engine.API_KEY_NAME in env \
+                and engine._credential_unusable(done, said) and not (
+                    isinstance(said, dict) and said.get("modelUsage")
+                    and engine.answering(said) != config["engine"]["model"]):
+            job_env.pop(engine.API_KEY_NAME, None)
         return done
 
     def own(result: dict) -> dict:

@@ -2378,7 +2378,7 @@ class EvalJob(unittest.TestCase):
         self.assertFalse(job.transient(result, {"terminal_reason": "api_error", "api_error_status": "529"}))
         self.assertFalse(job.transient(result, None))
 
-    def test_an_eval_run_falls_back_from_an_unusable_api_key_and_drops_it_after(self):
+    def test_eval_api_key_fallback(self):
         from harness import engine, eval as job
         from harness.eval import run as step
         case, live = self.reviewed()
@@ -2416,6 +2416,14 @@ class EvalJob(unittest.TestCase):
                          ("completed", "completed", 3, live.API_KEY))
         self.assertEqual([(engine.API_KEY_NAME in c["env"], engine.CREDENTIAL_NAME in c["env"]) for c in asked],
                          [(True, False), (False, True), (False, True)])
+        spent_401 = (live.answer(is_error=True, api_error_status=401, total_cost_usd=1.0,
+                                 structured_output=None, modelUsage={}), 1)
+        (r1, r2), _, asked = run_on(dict(both), spent_401, good, cases_=(case, other))
+        self.assertEqual((r1["reason"], r2["status"], [engine.CREDENTIAL_NAME in c["env"] for c in asked]),
+                         ("no_answer", "completed", [False, True]))
+        api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}
+        (r1, r2), _, asked = run_on(api_only, api_401, api_401, cases_=(case, other))
+        self.assertEqual((r1["reason"], r2["reason"], len(asked)), ("engine_failed", "engine_failed", 2))
 
         (r,), rev, asked = run_on(dict(both), api_401, vendor_529, good)
         self.assertEqual((r["status"], rev.retried, [engine.CREDENTIAL_NAME in c["env"] for c in asked]),

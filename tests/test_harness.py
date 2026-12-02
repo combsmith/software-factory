@@ -492,15 +492,14 @@ class Engine(unittest.TestCase):
     def test_no_credential_asks_nothing(self):  # issue 287
         base = {k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}
         bad = (None, "", 7, ["x"])
-        cases = [dict(base)] + [dict(base, **{engine.CREDENTIAL_NAME: v}) for v in bad] + [
-            dict(base, **{engine.API_KEY_NAME: v}) for v in bad] + [
-            dict(base, **{engine.API_KEY_NAME: a, engine.CREDENTIAL_NAME: b}) for a in ("", None, 7) for b in ("", None, 7)]
+        cases = [dict(base, **{k: v for k, v in ((engine.API_KEY_NAME, a), (engine.CREDENTIAL_NAME, b)) if v != "omit"})
+                 for a in ("omit",) + bad for b in ("omit",) + bad]
         for job_env in cases:
             cli = CLI()
             r = engined(cli, job_env=job_env)
             self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []), job_env)
 
-    def test_an_unusable_api_key_falls_back_to_oauth(self):
+    def test_api_key_fallback(self):
         both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
         api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}
 
@@ -518,16 +517,9 @@ class Engine(unittest.TestCase):
                     return out
                 return super().__call__(args, env, timeout, **given)
 
-        def envelope(**over):
-            said = json.loads(answer())
-            said.update(over)
-            return json.dumps(said)
-
-        def err(**over):
-            base = {"is_error": True, "structured_output": None, "modelUsage": {},
-                    "num_turns": 0, "total_cost_usd": 0.0, "usage": {}}
-            base.update(over)
-            return Done(envelope(**base), 1)
+        envelope = lambda **over: json.dumps(dict(json.loads(answer()), **over))
+        err = lambda **over: Done(envelope(**dict({"is_error": True, "structured_output": None, "modelUsage": {},
+                                                   "num_turns": 0, "total_cost_usd": 0.0, "usage": {}}, **over)), 1)
 
         ok = Done(answer(), 0)
         cli = Scripted([ok])
@@ -563,9 +555,7 @@ class Engine(unittest.TestCase):
         _, c2 = cli.asked()
         self.assertEqual((r["status"], c2["timeout"], c2["args"][c2["args"].index("--max-budget-usd") + 1],
                           c2["args"][c2["args"].index("--max-turns") + 1]), ("completed", 420.0, "0.65", "6"))
-        self.assertEqual((r["usage"]["seconds"], r["usage"]["turns"], r["usage"]["cost_usd"],
-                          r["usage"]["input_tokens"], r["usage"]["cache_creation_input_tokens"],
-                          r["usage"]["cache_read_input_tokens"], r["usage"]["output_tokens"]),
+        self.assertEqual(tuple(r["usage"][k] for k in ("seconds", "turns", "cost_usd") + engine.COUNTS),
                          (230.0, 6, 0.517688, 502, 20575, 50, 314))
         timed = Scripted([spent, ok])
         r_timed = engined(timed, job_env=both, clock=Clock(10.0, 610.0, 610.0))

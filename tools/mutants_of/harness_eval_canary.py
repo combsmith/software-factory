@@ -32,7 +32,7 @@ MUTANTS = [
      """said = _redacted(done.stderr, env)\n            print("the CLI exited %d: %s" % (done.returncode, said[-TAIL:]))""",
      """said = _redacted(done.stderr[-TAIL:], env)\n            print("the CLI exited %d: %s" % (done.returncode, said))""",
      ("tests.test_evals.EvalJob.test_the_canary_is_red_unless_the_cli_answered",)),
-    ('the canary redacts only the subscription token', 'harness/eval/canary.py',
+    ('canary redacts only subscription', 'harness/eval/canary.py',
      'for name in engine.CREDENTIALS:', 'for name in (engine.CREDENTIAL_NAME,):',
      ("tests.test_evals.EvalJob.test_the_canary_is_red_unless_the_cli_answered",)),
 ]
