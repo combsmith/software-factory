@@ -140,7 +140,8 @@ failed=""  # a revocation noted as failed, for a later one that succeeds to undo
 unrevoked() {
     failed=1
     live "trial_p12_status: $1: its revocation returned $2, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand."
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
@@ -292,8 +293,8 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         minted=""
         if [ -n "$token" ]; then
             revoked=$(revoke || true)
-            token=""
-            [ "$revoked" = 204 ] || unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"
+            # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+            if [ "$revoked" = 204 ]; then token=""; else unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"; fi
         else
             live "trial_p12_status: $slug: GitHub minted a token, narrowed to $1, and its answer was cut short; the" \
                 "token may be live for up to an hour; no one holds it to revoke, so to end it sooner the" \
