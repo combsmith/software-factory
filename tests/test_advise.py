@@ -107,6 +107,11 @@ class Unasked(unittest.TestCase):
             with mock.patch.object(sys, "stderr", io.StringIO()) as told:
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
             self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
+            # And so is a fault it did not foresee.
+            with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
+                    mock.patch.object(unasked, "job", side_effect=RuntimeError("words of " + NAME)):
+                self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
+            self.assertEqual(told.getvalue(), "harness.unasked: RuntimeError\n")
             # Nor does a stderr that cannot be written fail it.
             with mock.patch.object(sys, "stderr", Unwritable()):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
