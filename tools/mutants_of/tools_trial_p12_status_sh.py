@@ -1186,6 +1186,8 @@ MUTANTS = [
      '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', (P84_EACH,)),
     ('P-84 follows a redirect', P84, '--max-redirs 0 "$API/$2"', '-L "$API/$2"', (P84_EACH,)),
+    ('P-84 sends its token across a redirect', P84, '--max-redirs 0 "$API/$2"', '--location-trusted "$API/$2"', (P84_EACH,)),
+    ('P-84 sets no bound on redirects', P84, '--max-redirs 0 "$API/$2"', '"$API/$2"', (P84_EACH,)),
     ("P-84 reads no canary in the same pass", P84, '    read_one "$1" "repos/$repo" canary\n', '', (P84_EACH,)),
     ("P-84 reads the transferred issue for the converted one", P84, 'issue_reads "$1" converted "$converted"',
      'issue_reads "$1" converted "$moved"', (P84_EACH,)),

@@ -18543,7 +18543,9 @@ class LeftIssuesTrial(IssueLookupTrial):
     if os.path.exists(os.path.join(here, "read.cut")):
         sys.stdout.write("HTTP/2 200\\r\\ncontent-type: application/json\\r\\n\\r\\n{\\"cut")
         sys.exit(0)
-    followed = "-L" in args or "--location" in args
+    # Any follow flag, a short group holding L among them, or a read with no bound of nought, is taken to follow.
+    bound = args[args.index("--max-redirs") + 1] if "--max-redirs" in args else None
+    followed = bound != "0" or any(a.startswith("--location") or (a[:1] == "-" and a[1:2] != "-" and "L" in a) for a in args)
     if "/issues/8401" in url and not followed:
         if os.path.exists(os.path.join(here, "proxied")):
             sys.stdout.write("HTTP/1.1 200 Connection established\\r\\n\\r\\n")
