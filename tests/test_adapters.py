@@ -5913,6 +5913,18 @@ class Contract(unittest.TestCase):
         """P-42.rollup: the ids of the check runs of `name` its rollup read at exchange `at` held."""
         return {n["databaseId"] for n in rollup("P-42.rollup", at) if n.get("name") == name}
 
+    def test_the_facts_port_keeps_the_latest_run_of_a_name_in_each_suite(self):  # issue 1443
+        # P-42.rollup: the re-run of p42 / timed-out in pull request 92's pull_request suite replaced that suite's run,
+        # and the push suite's stayed. The checks port keeps both that stand, each with its own workflow run, and never
+        # the one replaced: that run is not the head's outcome. The seen port reads it, for a pull request that left.
+        self.assertEqual(self.p42_rollup_ids(7, "p42 / timed-out"), {125717225206, 125709927768})
+        # Each check the port gives is told by the node it read, its id, its workflow run and when it completed.
+        read, nodes = self.p42_port(92)
+        runs = sorted((n["databaseId"], c["run_id"], c["completed_at"]) for n, c in zip(nodes, read["checks"])
+                      if c["name"] == "p42 / timed-out")
+        self.assertEqual((runs, read["complete"]), ([(125709927768, 41572974588, "2026-11-03T03:45:56Z"),
+                                                     (125717225206, 41572979188, "2026-11-03T04:00:14Z")], True))
+
     def posted_under_a_name_read(self) -> bool:
         """P-42: the pr-review App posted under the required check's name, p2-queue-check, beside an Actions job. P-42.port:
         a fortnight on, pull request 65's head still holds the name twice, from its own workflow's run and as a job of
@@ -7574,6 +7586,28 @@ class Issues(unittest.TestCase):
         self.assertEqual(machine["label_events"][0]["by"]["kind"], "machine_user")
         # A timeline whose next page cannot be read is not whole, so `stands` reads the labels as unread.
         self.assertFalse(stood(more=True)["complete"]["timeline"])
+        # Anyone can comment, so the timeline is read to ten pages, as `read` reads it (issue 1132). Ten that end there
+        # are whole; a tenth that names an eleventh is not, and the eleventh is never asked: every request is kept, and
+        # none names it (Astra).
+        asked = []
+
+        class Kept(github.Replay):
+            def send(self, req):
+                asked.append(req["path"])
+                return super().send(req)
+
+        def paged(last_more):
+            read = issue_read([issue_event("commented", 1)], more=True)
+            later = [rest_answer("/repos/o/r/issues/41/timeline?per_page=100&page=%d" % n,
+                                 [issue_event("labeled", n, label={"name": "factory:hold"})] if n == 10 else [],
+                                 '<https://x>; rel="next"' if n < 10 or last_more else "") for n in range(2, 11)]
+            router = Router(Kept(read[:2] + later + [read[-1]]), {"don-petry": "admin"})
+            return issues.stood(router, "o/r", 41, timeline.Accounts(router, "o/r", MACHINE, {}))
+        whole, cut = paged(False), paged(True)
+        self.assertEqual([p for p in asked if "/timeline" in p][-1], "/repos/o/r/issues/41/timeline?per_page=100&page=10")
+        self.assertFalse([p for p in asked if p.endswith("page=11")])
+        self.assertEqual((whole["complete"]["timeline"], [e["at"] for e in whole["label_events"]]), (True, [minute(10)]))
+        self.assertEqual((cut["complete"]["timeline"], [e["at"] for e in cut["label_events"]]), (False, [minute(10)]))
         # A state GitHub does not give is refused; so is an issue that moved while it was read.
         with self.assertRaises(github.Unanswered):
             stood(state="Closed")
