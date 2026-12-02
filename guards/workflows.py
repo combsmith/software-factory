@@ -303,8 +303,12 @@ def _hosted(node: dict) -> bool:
 def _runner(job: dict) -> bool:
     """Whether a job, secret or not, runs where no other's code was left behind (the Solution Architect's ruling of
     2026-12-02, issue 1380): on a label `HOSTED` names, word for word, or by calling a workflow, whose own jobs are read
-    where they stand. One with a key with a capital is taken to hold a secret, and `_holds` reads it so."""
-    return _hosted(job) or any(kid["key"] == "uses" for kid in job["kids"])
+    where they stand. A call that names a runner or steps of its own is no call GitHub runs, and is refused. One with a
+    key with a capital is taken to hold a secret, and `_holds` reads it so."""
+    keys = [kid["key"] for kid in job["kids"]]
+    if "uses" in keys:
+        return "runs-on" not in keys and "steps" not in keys
+    return _hosted(job)
 
 
 def _job(node: dict, started: bool):

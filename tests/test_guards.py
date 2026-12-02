@@ -2722,7 +2722,8 @@ class Gated(unittest.TestCase):
         # commit, beside a gated one or not, and is refused in each form the secret's job is; one that calls a workflow is read where
         # that workflow stands (issue 1380).
         self.assertIsNone(at(TEST))
-        for given in ("    runs-on: self-hosted\n", "    runs-on: [ubuntu-24.04, self-hosted]\n",
+        for given in ("    runs-on: self-hosted\n", "    runs-on: [ubuntu-24.04, self-hosted]\n", "    runs-on: [ubuntu-24.04]\n",
+                      "    runs-on:\n      - ubuntu-24.04\n",
                       "    runs-on:\n      group: larger\n", "    runs-on: ${{ matrix.os }}\n", "    runs-on: macos-latest\n",
                       "    runs-on: Ubuntu-24.04\n", ""):
             self.assertEqual(at(TEST.replace(runs, given)), workflows.UNREADABLE, given)
@@ -2730,6 +2731,14 @@ class Gated(unittest.TestCase):
                 files = {TEST_AT: TEST, ".github/workflows/z.yml": TEST.replace(runs, given), **beside}
                 self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, (given, beside))
         self.assertEqual(at(TEST.replace("    runs-on:", "    Runs-on:")), workflows.UNREADABLE)
+        # A job on GitHub's runner beside one that is not, in the same workflow, refuses it (Astra).
+        both = TEST + TEST[TEST.index("  test:\n"):].replace("  test:\n", "  second:\n").replace(runs, "    runs-on: self-hosted\n")
+        self.assertEqual(at(both), workflows.UNREADABLE)
+        self.assertIsNone(at(TEST + TEST[TEST.index("  test:\n"):].replace("  test:\n", "  second:\n")))
+        # A call that names a runner or steps of its own is no call GitHub runs, and is refused, gated or not (Astra).
+        self.assertIsNone(judged({CALLER_AT: caller(HOME_CALL)}))
+        for extra in ("    runs-on: self-hosted\n", "    runs-on: ubuntu-24.04\n", "    steps:\n      - run: make\n"):
+            self.assertEqual(judged({CALLER_AT: caller(HOME_CALL) + extra}), workflows.UNREADABLE, extra)
         self.assertIsNone(released(RELEASE))
         # A workflow read alone holds every job to the runner by the table, and one with no body is refused.
         self.assertEqual(workflows.refusal(TEST_AT, TEST.replace(runs, "    runs-on: self-hosted\n"), LISTED), workflows.UNREADABLE)
