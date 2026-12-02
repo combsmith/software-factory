@@ -660,18 +660,24 @@ class Transport(unittest.TestCase):
         moved = "https://api.github.com/repositories/77/issues/12"
         self.assertTrue(issubclass(github.RedirectRefused, github.Unanswered))
         self.assertTrue(github.transfer(moved))
+        # Each number is a whole one of one to nineteen digits, GitHub's ids.
+        self.assertTrue(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("9" * 19, "9" * 19)))
+        self.assertTrue(github.transfer("https://api.github.com/repositories/1/issues/1"))
         for url in (None, 7, "https://api.github.com/repos/o/r/issues/12", "http://api.github.com/repositories/77/issues/12",
                     "https://evil.example/repositories/77/issues/12", "https://api.github.com:8443/repositories/77/issues/12",
                     "https://api.github.com.evil.example/repositories/77/issues/12", moved + "?x=1", moved + "#c",
                     moved + "\n", moved + "/comments", "https://api.github.com/repositories/077/issues/12",
                     "https://api.github.com/repositories/77/issues/0", "https://api.github.com/repositories/77/pulls/12",
-                    "https://API.github.com/repositories/77/issues/12", "https://api.github.com/repositories/x/issues/12"):
+                    "https://API.github.com/repositories/77/issues/12", "https://api.github.com/repositories/x/issues/12",
+                    "https://api-github-com/repositories/77/issues/12", "https://api.github.com/repositories/77/issues/",
+                    "https://api.github.com/repositories/%s/issues/12" % ("1" * 20),
+                    "https://api.github.com/repositories/77/issues/%s" % ("1" * 20)):
             self.assertFalse(github.transfer(url), url)
         path = "/repos/o/r/issues/12"
         # The fixture transport, a relative address joined to the address asked, as the live one joins it.
         for status, location, transferred in ((301, moved, True), (301, "/repositories/77/issues/12", True),
                                               (302, moved, True), (301, "https://api.github.com/repos/o/s/issues/12", False),
-                                              (307, None, False)):
+                                              (307, None, False), (301, "repositories/77/issues/12", False)):
             exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
                         "response": {"status": status, "headers": {} if location is None else {"Location": location},
                                      "body": None}}
@@ -679,11 +685,23 @@ class Transport(unittest.TestCase):
                 github.Replay([exchange]).send(github.request("GET", path))
             self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
             self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
+        # Headers a fixture holds as no object name no address, and are refused alike.
+        exchange["response"]["headers"] = [["Location", moved]]
+        with self.assertRaises(github.RedirectRefused) as refused:
+            github.Replay([exchange]).send(github.request("GET", path))
+        self.assertFalse(refused.exception.transferred)
         # The live transport, at each way a redirect reaches it: the handler's, and a 308 handed on as an error.
         asked = github.urllib.request.Request("https://api.github.com" + path)
         with self.assertRaises(github.Redirected) as caught:
             github._NoRedirect().http_error_302(asked, None, 301, "Moved", {"Location": "/repositories/77/issues/12"})
         self.assertEqual((caught.exception.code, caught.exception.location), (301, moved))
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().http_error_302(asked, None, 307, "Temporary", {"Location": "repositories/77/issues/12"})
+        self.assertEqual((caught.exception.code, caught.exception.location),
+                         (307, "https://api.github.com/repos/o/r/issues/repositories/77/issues/12"))
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().redirect_request(asked, None, 302, "Found", {}, moved)
+        self.assertEqual(caught.exception.code, 302)
         live = github.Live("t")
 
         class Opener:
@@ -697,7 +715,10 @@ class Transport(unittest.TestCase):
                 (lambda req: github.Redirected(301, "https://api.github.com/repos/o/s/issues/12"), 301, False),
                 (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
                                                            {"Location": "/repositories/77/issues/12"}, io.BytesIO()),
-                 308, True)):
+                 308, True),
+                (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
+                                                           {"Location": "repositories/77/issues/12"}, io.BytesIO()),
+                 308, False)):
             live.opener = Opener(raised)
             with self.assertRaises(github.RedirectRefused) as refused:
                 live.send(github.request("GET", path))

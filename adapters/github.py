@@ -18,8 +18,9 @@ whole body, a GraphQL query's variables among it, and refuses anything else: it 
 (L-51). It refuses a redirect as `Live` does, and follows an artifact's download or a tarball as `Live` does, to the
 exchange recorded next: the storage's, or codeload's, which a trial records as its command line (P-60). A body a trial
 kept as `{"base64": ...}`, since a fixture is JSON and an archive is not text, is answered as `Live` answers those bytes.
-A redirect refused raises `RedirectRefused`, alike from both: its status, and whether its address has the shape of an
-issue's transfer, and never the address itself (issue 1095).
+A redirect GitHub answers to a request that follows none raises `RedirectRefused`, alike from both: its status, and
+whether its address has the shape of an issue's transfer, and never the address itself (issue 1095). A redirect off the
+storage or codeload, a second hop, is refused as plain `Unanswered`.
 """
 from __future__ import annotations
 
@@ -377,7 +378,9 @@ class Replay:
         if self._left and self._left[0][0] == want:
             asked, answer = self._left.pop(0)
             if answer["status"] in REDIRECTS:
-                location = {str(k).lower(): v for k, v in (answer.get("headers") or {}).items()}.get("location")
+                given = answer.get("headers") or {}
+                location = ({str(k).lower(): v for k, v in given.items()}.get("location")
+                            if isinstance(given, dict) else None)
                 if not req.get("follow"):
                     raise RedirectRefused(answer["status"],
                                           transfer(_moved("https://%s%s" % (HOST, req["path"]), location)))
