@@ -334,8 +334,9 @@ def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:
 
 def _size(value) -> int:
     """How many items `value`, which common.py's own read bounded, holds at any depth."""
-    items = list(value.items()) if isinstance(value, dict) else value if isinstance(value, (tuple, list)) else None
-    return 1 if items is None else 1 + sum(_size(item) for item in items)
+    if isinstance(value, dict):         # as `_value` counts a dict: each key and value, no pair of its own
+        return 1 + sum(_size(k) + _size(v) for k, v in value.items())
+    return 1 + sum(_size(item) for item in value) if isinstance(value, (tuple, list)) else 1
 
 
 def _value(node, names: dict, sizes: dict, built: list) -> tuple:

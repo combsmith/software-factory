@@ -7842,6 +7842,8 @@ class Decisions(unittest.TestCase):
                                 said({"tools/mutants_of/x.py": text}))
         # A dict is read key to value.
         self.assertEqual(check_decisions.data(b'K = {"a": 1, "b": ("c",)}\n'), {"K": {"a": 1, "b": ("c",)}})
+        # And counted as common.py's own dict is when imported.
+        self.assertEqual(check_decisions._size({"a": 1, "b": ("c",)}), 6)
         # A file is bounded in size and in what it builds, since each + can double what it joins.
         with mock.patch.object(check_decisions, "DATA_BYTES", 50):
             self.assertTrue(caught(said({}), "x.py: is not data: it holds more than 50 bytes"))

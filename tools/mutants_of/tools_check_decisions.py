@@ -231,6 +231,8 @@ MUTANTS = [
      ' and isinstance(m[4], tuple)\n', '\n', AS_DATA),
     ('the docstring may be any constant', 'tools/check_decisions.py',
      ' \\\n                    and isinstance(node.value.value, str):\n', ':\n', AS_DATA),
+    ('an imported dict is counted another way', 'tools/check_decisions.py',
+     '        return 1 + sum(_size(k) + _size(v) for k, v in value.items())\n', '        return 2 + sum(_size(k) + _size(v) for k, v in value.items())\n', AS_DATA),
     ('a tuple is read as a list', 'tools/check_decisions.py',
      'tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else ', '', READS_AS),
     # Issue 1388: run judges the mutants of data, and later, from the tests, the rest.
