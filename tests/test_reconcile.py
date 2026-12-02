@@ -980,7 +980,7 @@ class SeenPort(unittest.TestCase):
     def test_a_left_items_check_runs_are_short_past_a_thousand_suites(self):  # issue 1464
         # GitHub lists the runs of a head's latest 1,000 check suites alone, under a count that matches them. The head's
         # suites are counted after its runs: at 1,000 the read is whole, at 1,001 short, and what was listed is seen.
-        # A count not answered, refused, or not a number, though Python takes true for 1, is short too.
+        # A count not answered, refused, below none, or not a number, though Python takes true for 1, is short too.
         close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
         path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
         listed = {"total_count": 1, "check_runs": [{"node_id": "CR_1", "started_at": AT, "app": {"id": 5364130}}]}
@@ -989,7 +989,8 @@ class SeenPort(unittest.TestCase):
                               ({"total_count": 0, "check_suites": []}, True), (None, False),
                               ({"status": 502, "body": {"total_count": 0}}, False),
                               ({"total_count": "1000", "check_suites": []}, False),
-                              ({"total_count": True, "check_suites": []}, False), ({"check_suites": []}, False)):
+                              ({"total_count": True, "check_suites": []}, False), ({"check_suites": []}, False),
+                              ({"total_count": -1, "check_suites": []}, False)):
             github = GitHub({**LEFT_ANSWERS, **close, ("GET", path): listed, SUITES: suites})
             writes, _, read_whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
             self.assertEqual(([w["key"] for w in writes if w["kind"] == "check_run"], read_whole), (["CR_1"], whole),

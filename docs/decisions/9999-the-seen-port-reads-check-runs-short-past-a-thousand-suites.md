@@ -4,14 +4,16 @@ Status: accepted. 2026-12-02, the Factory Builder; issue 1464. Extends record 14
 
 ## Decision
 
-After it lists the check runs on a left pull request's head, the seen port counts the head's check suites. The read is whole only where that count can be read and is at most 1,000. A count above it, refused, or not a number leaves the read short. What was listed is still seen.
+After it lists the check runs on a left pull request's head, the seen port counts the head's check suites. The read is whole only where that count can be read and is from 0 to 1,000. A count above it, below 0, refused, or not a number leaves the read short. What was listed is still seen.
 
-The count is read after the runs. A commit gains suites and never loses one, so a count of 1,000 or fewer then held when the runs were listed.
+The count is read after the runs. A commit gains suites, and loses one only where a run is deleted, so a count of 1,000 or fewer then held when the runs were listed.
 
 `_check_runs` and `SUITES` in `adapters/seen.py` hold the exact form.
 
 Limits:
 - A head past 1,000 suites always reads short, so its reconciliation calls a person; no older suite's runs are read.
+- A suite deleted between the two reads can hide an older suite's runs; that takes write access to the repo's Actions.
+- No trial yet shows that GitHub's count of a commit's suites is not itself capped at 1,000.
 
 ## Why
 
@@ -22,4 +24,5 @@ GitHub lists the runs of a commit's latest 1,000 suites alone, and its count the
 | Boundary | Check |
 |---|---|
 | A head of 1,000 check suites reads whole; one of 1,001 reads short, and its listed runs are seen | `tests/test_reconcile.py::SeenPort.test_a_left_items_check_runs_are_short_past_a_thousand_suites`, `adapters/seen.py`, mutant: "a left item's check runs are whole past a thousand suites" |
-| A suite count not answered, refused or not a number leaves the read short | `tests/test_reconcile.py::SeenPort.test_a_left_items_check_runs_are_short_past_a_thousand_suites`, `adapters/seen.py`, mutant: "a left item's suites refused are counted" |
+| A suite count not answered or refused leaves the read short | `tests/test_reconcile.py::SeenPort.test_a_left_items_check_runs_are_short_past_a_thousand_suites`, `adapters/seen.py`, mutant: "a left item's suites refused are counted" |
+| A suite count below 0, or not a number, leaves the read short | `tests/test_reconcile.py::SeenPort.test_a_left_items_check_runs_are_short_past_a_thousand_suites`, `adapters/seen.py`, mutant: "a left item's negative suite count counts" |

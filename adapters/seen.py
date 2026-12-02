@@ -339,8 +339,9 @@ def _check_runs(transport, item: dict) -> tuple:
     every page but the last a full one, each run once by its id. A list past the bound, a page not answered, or a page
     whose count cannot be read leaves what was read short, and what it read is kept (issue 1440). Past `SUITES` check
     suites on the head GitHub lists the runs of the latest alone, under a count that matches them, so the head's suites
-    are counted after its runs: a read is whole only where that count can be read and is at most `SUITES`. A commit
-    gains suites and never loses one, so a count at most `SUITES` then held when the runs were listed (issue 1464)."""
+    are counted after its runs: a read is whole only where that count can be read, from 0 to `SUITES`. A commit
+    gains suites, and loses one only where a run is deleted, so a count at most `SUITES` then held when the runs were
+    listed (issue 1464)."""
     runs, counts, sizes, suites = [], set(), [], None
     try:
         pulled = transport.send(request("GET", "/repos/%s/pulls/%d" % (item["repo"], item["number"])))
@@ -368,7 +369,7 @@ def _check_runs(transport, item: dict) -> tuple:
     ids = [run["id"] for run in kept]
     return kept, counts == {len(runs)} and all(size == PAGE for size in sizes[:-1]) and sizes[-1:] <= [PAGE] \
         and all(isinstance(i, str) and i for i in ids) and len(set(ids)) == len(ids) \
-        and type(suites) is int and suites <= SUITES
+        and type(suites) is int and 0 <= suites <= SUITES
 
 
 def _state(transport, issue: str, number: int):
