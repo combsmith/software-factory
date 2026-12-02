@@ -34,12 +34,15 @@ def inside(base, path: str) -> str:
 class Folder(str):
     """A step's folder: its path, and `fd`, the folder itself, held from when the step checked it (issue 1409). Every
     file the step makes in it is made through `fd`, so a folder swapped for a link, or moved, after the check moves
-    nothing the step writes. The descriptor is held for the step's life; its process's exit closes it."""
+    nothing the step writes. The descriptor is closed when the folder is no longer held."""
 
     def __new__(cls, path: str, fd: int):
         folder = super().__new__(cls, path)
         folder.fd = fd
         return folder
+
+    def __del__(self):
+        os.close(self.fd)
 
 
 def held(path: str) -> Folder:
@@ -53,12 +56,31 @@ def held(path: str) -> Folder:
 
 
 def new_folder(base, path: str) -> Folder:
-    """A folder made for this step alone, inside `base`; Stop `out_exists` if anything is there, a link among them."""
+    """A folder made for this step alone, inside `base`; Stop `out_exists` if anything is there, a link among them.
+    It is made and held through each folder above it from `base` down, each opened by its one name and none through
+    a link, so a folder above it swapped for a link meanwhile is refused; one found not empty once held is refused."""
     real = inside(base, path)
-    if os.path.lexists(os.path.join(os.path.realpath(str(base)), path)):
+    root = os.path.realpath(str(base))
+    if os.path.lexists(os.path.join(root, path)):
         raise Stop("out_exists")
-    os.mkdir(real, 0o700)
-    return held(real)
+    *above, name = os.path.relpath(real, root).split(os.sep)
+    at, made = os.open(root, os.O_RDONLY | os.O_DIRECTORY), None
+    try:
+        for part in above:
+            down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            os.close(at)
+            at = down
+        os.mkdir(name, 0o700, dir_fd=at)
+        made = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+        if os.listdir(made):
+            raise Stop("out_exists")
+    except (OSError, Stop):
+        if made is not None:
+            os.close(made)
+        raise Stop("out_exists") from None
+    finally:
+        os.close(at)
+    return Folder(real, made)
 
 
 def write(folder: Folder, name: str, data) -> None:

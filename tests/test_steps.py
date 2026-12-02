@@ -97,7 +97,7 @@ class Shared(unittest.TestCase):
             self.assertEqual(os.listdir(sibling), [])
             self.assertEqual(sorted(os.listdir(os.path.join(d, "moved"))), ["first.json", "second.json"])
             # A name with a folder in it, or none, is refused before anything is made.
-            for name in ("../sibling/x", "inner/x", "", os.curdir, os.pardir):
+            for name in ("../sibling/x", "inner/x", "", os.curdir, os.pardir, os.path.join(sibling, "absolute.json")):
                 with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=name):
                     steps.write(folder, name, {})
             self.assertEqual(os.listdir(sibling), [])
@@ -105,6 +105,46 @@ class Shared(unittest.TestCase):
             for there in (folder, os.path.join(d, "moved", "first.json")):
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
                     steps.held(there)
+            # A folder no longer held closes its descriptor, so a run of many steps in one process leaks none.
+            fd = folder.fd
+            del folder
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+
+    def test_a_steps_folder_is_made_through_the_folders_above_it_as_checked(self):
+        """Issue 1409: a folder above OUT swapped for a link after the check, or OUT swapped for a folder that holds
+        something before it is held, is refused, and nothing is made where the link points."""
+        with tempfile.TemporaryDirectory() as d:
+            sibling, stage = os.path.join(d, "sibling"), os.path.join(d, "stage")
+            os.mkdir(sibling)
+            os.mkdir(stage)
+            checked = steps.inside
+
+            def swapped(base, path):
+                real = checked(base, path)
+                os.rename(stage, os.path.join(d, "stage-moved"))
+                os.symlink(sibling, stage)
+                return real
+            with unittest.mock.patch.object(steps, "inside", swapped), \
+                    self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.new_folder(d, "stage/out")
+            self.assertEqual(os.listdir(sibling), [])
+            made = os.mkdir
+
+            def planted(name, mode=0o777, *, dir_fd=None):
+                made(name, mode, dir_fd=dir_fd)
+                os.rename(os.path.join(d, "out"), os.path.join(d, "out-moved"))
+                made(os.path.join(d, "out"))
+                open(os.path.join(d, "out", "marker"), "w").close()
+            with unittest.mock.patch.object(steps.os, "mkdir", planted), \
+                    self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.new_folder(d, "out")
+            self.assertEqual(os.listdir(os.path.join(d, "out")), ["marker"])
+            # A folder made below folders that stand is made, and held.
+            os.mkdir(os.path.join(d, "a"))
+            deep = steps.new_folder(d, "a/out")
+            steps.write(deep, "x.json", {})
+            self.assertEqual(os.listdir(os.path.join(d, "a", "out")), ["x.json"])
 
 
 class ReleaseName(unittest.TestCase):
