@@ -8217,10 +8217,7 @@ REFUSED_KEYS = ["Authorization", "AUTHORIZATION", "Authorization ", "Proxy-Autho
                 "api_key", "apiKey", "x-api-key", "private_key", "privateKey", "passphrase", "ssh_passphrase",
                 "authentication", "passwd", "passcode", "bearer", "access_key", "accessKey", "encryption_key", "signing_key", "master_key",
                 "auth_key", "x-auth-key", "authKey", "pwd", "encryptionKey", "signingKey", "masterKey"]
-PLAIN_KEYS = ["token_type", "location", "key", "value", "author", "external_id",
-              # The vendor CLI's counts (issue 178), as it spells them.
-              "inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "maxOutputTokens",
-              "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"]
+PLAIN_KEYS = ["token_type", "location", "key", "value", "author", "external_id"]
 # Not caught, by design or as a known hole: a commit hash alone is no credential; a token split across two strings
 # and a one-time code alone have no shape. The field names a header or field must have are the guard there.
 
@@ -8687,8 +8684,12 @@ class Trials(unittest.TestCase):
         counts = caps | {"prompt_tokens", "completion_tokens", "audio_prompt_tokens", "cached_tokens", "reasoning_tokens",
                          "audio_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens", "text_tokens",
                          "image_tokens",
-                         # And the totals the vendor's CLI shares with them (issue 1450).
-                         "input_tokens", "output_tokens", "total_tokens"}
+                         # And the totals the vendor's CLI shares with them, and its own counts as it spells them
+                         # (issues 178 and 1450).
+                         "input_tokens", "output_tokens", "total_tokens", "cache_creation_input_tokens",
+                         "cache_read_input_tokens", "inputTokens", "outputTokens", "cacheReadInputTokens",
+                         "cacheCreationInputTokens", "maxOutputTokens", "thinkingTokens", "thinking_tokens",
+                         "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}
         for key in sorted(counts) + ["Prompt-Tokens", "Total-Tokens"]:
             for value in (0, 72000) + ((None,) if key in caps else ()):
                 self.assertEqual(check_trials._credentials({key: value}, ""), [], (key, value))
@@ -13570,7 +13571,8 @@ class Redaction(unittest.TestCase):
     def test_a_usages_totals_are_kept_only_as_whole_numbers(self):
         # Issue 1450: the totals the vendor's CLI and the Azure APIs share are counts too, kept only as such.
         data = json.loads(fixture())
-        usage = {"input_tokens": 18000, "output_tokens": 0, "total_tokens": 27000}
+        usage = {"input_tokens": 18000, "output_tokens": 0, "total_tokens": 27000, "cache_read_input_tokens": 9000,
+                 "cache_creation_input_tokens": 0, "modelUsage": {"inputTokens": 18000, "outputTokens": 0}}
         data["exchanges"][0]["response"]["body"]["usage"] = dict(usage)
         out, _ = self.redact(json.dumps(data))
         kept = json.loads(out)
@@ -13578,7 +13580,8 @@ class Redaction(unittest.TestCase):
         self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
         self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
         held = {"input_tokens": "violet-finch", "output_tokens": -1, "total_tokens": True, "Input-Tokens": None,
-                "Output-Tokens": {"api.example.com": "violet-finch"}, "TOTAL_TOKENS": [27000], "Total-Tokens": 1.5}
+                "Output-Tokens": {"api.example.com": "violet-finch"}, "TOTAL_TOKENS": [27000], "Total-Tokens": 1.5,
+                "inputTokens": "violet-finch", "cache_read_input_tokens": "violet-finch"}
         data["exchanges"][0]["response"]["body"]["usage"] = held
         out, _ = self.redact(json.dumps(data))
         kept = json.loads(out)
@@ -13588,7 +13591,10 @@ class Redaction(unittest.TestCase):
         self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
         # And a total named in a string is refused there, as every count is: its value is not read in text.
         data["exchanges"][0]["response"]["body"]["usage"] = {"note": '{"total_tokens": 27000}'}
-        kept = json.loads(self.redact(json.dumps(data))[0])
+        out = self.redact(json.dumps(data))[0]
+        kept = json.loads(out)
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], {})
+        self.assertNotIn("27000", out)
         self.assertIn("exchanges[0].response.body.usage.note", kept["removed"])
 
     def test_a_header_named_by_a_credential_is_reported_without_it(self):
