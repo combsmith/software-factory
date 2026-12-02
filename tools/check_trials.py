@@ -102,7 +102,10 @@ ASSUMED = "assumed, no trial can ask it: "
 DESIGN = "docs/architecture/software-factory-design.md"
 WORD = re.compile(r"[A-Za-z]{2,}")
 SECOND = re.compile(r"[.!?]\s+\S")       # a sentence that ends before the reason does
-ROW = re.compile(r"^\| (P-[1-9][0-9]*) \|", re.M)
+# A trial's row in section 6, written any way a renderer shows one: indented three blanks at most, in a block quote,
+# with or without its outer pipe, its number padded with blanks or tabs, led by zeros, or set in bold, italics or code
+# (the readers of #1104, part 7).
+ROW = re.compile(r"^(?: {0,3}>[ \t]?)* {0,3}(?:\|[ \t]*)?(?:[*_`]{1,3})?(P-0*[1-9][0-9]*)(?:[*_`]{1,3})?[ \t]*\|", re.M)
 # A rule a page asks quotes the words of its question that ask it (issue 265): at least this many, so that a quote
 # names a question and not a word every page has.
 QUOTED_WORDS = 4
@@ -1038,7 +1041,7 @@ def catalog(root: pathlib.Path) -> list:
         paged, wrong = pages(root)
         problems += wrong
         # A trial has a page, never a row: a row would be a second question, which a reader could take for the page's.
-        for trial in sorted(set(ROW.findall(_section_6(root))), key=lambda t: int(t[2:])):
+        for trial in sorted(set(ROW.findall(_section_6(root))), key=lambda t: (len(t), t)):
             problems.append("%s: %s has a row in section 6; a trial has a page in %s, never a row" % (DESIGN, trial, PAGES))
         # 6.1 names each trial in one batch at most, and all four batches can be read: else a trial in none could not
         # be told from one unread, and the table would mislead.
