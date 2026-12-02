@@ -15009,6 +15009,7 @@ class Verify(unittest.TestCase):
                 "shell": "subprocess.run(['git', 'status'], shell=True)\n",
                 "words given whole": "subprocess.run(['git', 'status'], **{})\n",
                 "which, of another program": "exe = shutil.which('python3')\nsubprocess.run([exe])\n",
+                "which, on a path it is given": "exe = shutil.which('git', path='.')\nsubprocess.run([exe])\n",
                 "which, bound twice": "exe = shutil.which('git')\nexe = 'python3'\nsubprocess.run([exe])\n",
                 "which, bound again in a loop": "exe = shutil.which('git')\nfor exe in ['python3']:\n    subprocess.run([exe])\n",
                 "which, an argument in its function": "exe = shutil.which('git')\n\n\ndef f(exe):\n    subprocess.run([exe])\n",

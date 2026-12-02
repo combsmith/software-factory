@@ -329,11 +329,9 @@ def _outside(node) -> list:
 def _own(scope) -> list:
     """The nodes `scope` reads in its own names: under it, but not inside a function, lambda or class it holds, whose
     own name and outside are its holder's."""
-    nodes, todo = [], _inside(scope)
-    while todo:
-        node = todo.pop()
-        nodes.append(node)
-        todo += _outside(node) if isinstance(node, SCOPES) else list(ast.iter_child_nodes(node))
+    nodes = _inside(scope)
+    for node in nodes:      # read as it grows, so the nodes come in the order of the source, outer first
+        nodes += _outside(node) if isinstance(node, SCOPES) else list(ast.iter_child_nodes(node))
     return nodes
 
 
