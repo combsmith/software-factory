@@ -145,7 +145,8 @@ failed=""  # a revocation noted as failed, for a later one that succeeds to undo
 unrevoked() {
     failed=1
     live "trial_p8_cost: the token's revocation returned $1, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand."
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 finish() {
@@ -390,8 +391,8 @@ if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }
     minted=""
     if [ -n "$token" ]; then
         revoked=$(revoke || true)
-        token=""
-        [ "$revoked" = 204 ] || unrevoked "$revoked"
+        # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+        if [ "$revoked" = 204 ]; then token=""; else unrevoked "$revoked"; fi
     else
         live "trial_p8_cost: $slug: GitHub minted a token for installation $installation and its answer was cut" \
             "short; the token may be live for up to an hour; no one holds it to revoke, so to end it sooner" \

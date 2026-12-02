@@ -3,6 +3,7 @@
 from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, KEEP_1215, P50_TESTS, P59_TESTS, UNPROXIED, ISOLATED, ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, UNISOLATED, WITH_SITE
 
 from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303
+from tools.mutants_of.common import SECOND_1399, TESTS_1399, WORD_1399
 CUT_1303 = "test_a_mint_curl_says_failed_or_cut_before_its_trailer_has_its_token_revoked_at_once"
 
 P13 = "tools/trial_p13_cli.sh"
@@ -1481,6 +1482,12 @@ MUTANTS = [
                               ("with no failure before it", ' && [ -n "$failed" ]', ()))],
     *[("%s tells a 201 cut before its token to revoke it by hand" % script, "tools/" + script, CUT_1338,
        "token may be live for up to an hour, and the Maintainer must revoke it by hand; to end it sooner", (MINT_REFUSED,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+    # Issue 1399: a failed revocation is told the advice that works, and a cut answer's token keeps the second try.
+    *[("%s asks for a revocation by hand" % script, "tools/" + script, *WORD_1399,
+       (NARROWED + "test_a_revocation_that_is_not_204_is_told_and_fails",) if script == "trial_p4_narrow.sh" else TESTS_1399)
+      for script in SCRIPTS_1215],
+    *[("%s gives a cut answer's token no second try" % script, "tools/" + script, *SECOND_1399, TESTS_1399)
+      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
     # Issue 1303: P-39 and P-8 read with no token from a mint curl says failed, and keep a last line that is no status.
     *[("%s reads on from a mint curl says failed" % script, "tools/" + script, *FAILED_1303, TESTS_1303)
       for script in ("trial_p39_reach.sh", "trial_p8_cost.sh")],

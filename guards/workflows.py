@@ -4,8 +4,8 @@ Builder's ruling 2a of 2026-11-27 on record 0239).
 Record 0239's first row refuses `push_commits` where a job that holds a secret takes its configuration from a file a
 Factory patch may change. A file on the base's list is not one: a Role's push that touches it is refused, and the list
 is read again at each push (decision 0188). So such a job passes this clause where every file it takes its settings
-from is on that list. This guard holds that clause alone, and fails closed: what it does not read as the table below
-says is refused, never passed.
+from is on that list. This guard holds that clause, and at a commit every job's runner too (issue 1380), and fails
+closed: what it does not read as the table below says is refused, never passed.
 
 - `refusal(path, text, listed)`: None where every job of the workflow at `path`, of text `text`, takes its settings
   only from files `listed` holds, or the one reason, a code, why not:
@@ -23,7 +23,8 @@ says is refused, never passed.
   - `STARTED`: a step that runs a command, where a branch but the default may start the workflow. `refusal` is
     told no default branch, so every command is refused there.
 - `refusal_at(files, listed, default, home)`: the same answer for every workflow a commit holds, `files` mapping each one's path to
-  its text, but of the jobs that hold a secret alone: the first reason, the workflows in their paths' order, or None.
+  its text, but of the jobs that hold a secret alone, once every job, secret or not, runs on a label `HOSTED` names
+  or calls a workflow: the first reason, the workflows in their paths' order, or None.
   A job holds a secret unless all of these are so (record 0239's first row): neither it nor its workflow outside its
   jobs names `secrets`, in any case, as a key or in a value, `secrets: inherit` and `${{ secrets.X }}` among them; it
   calls no other workflow; and its own `permissions:`, or its workflow's where it has none, let its token write
@@ -84,7 +85,9 @@ Its stated limits:
   of their folders, and this reads no file's text.
 - A runner named by a label `HOSTED` holds is taken to be GitHub's own, on Linux, which keeps nothing of an earlier
   job, sets no variable of its own, and reads a file's name in its case: a self-hosted runner given such a label is
-  the org's setting. A job that holds no secret may run anywhere, and a self-hosted runner it poisons is issue 1380's.
+  the org's setting. At a commit, a job that holds no secret runs on such a label too, or calls a workflow, so that no
+  self-hosted runner a secret's job shares runs a work branch's code first. A call to another repo's workflow is not
+  followed, and a larger runner of GitHub's under a label of its own needs a protected edit of `HOSTED`.
 - That a listed file is a plain file, not a link to an unlisted one, is the caller's to read in the tree. A file
   `.gitattributes` may change how a listed file's bytes land, never what a person wrote in it.
 - What an analyser reads as source to analyse is not settings, as decision 0239 says: a `tsconfig.json` among them.
@@ -297,6 +300,17 @@ def _hosted(node: dict) -> bool:
     return bool(runs) and not runs[0]["kids"] and runs[0]["value"] in HOSTED
 
 
+def _runner(job: dict) -> bool:
+    """Whether a job, secret or not, runs where no other's code was left behind (the Solution Architect's ruling of
+    2026-12-02, issue 1380): on a label `HOSTED` names, word for word, or by calling a workflow, whose own jobs are read
+    where they stand. A call that names a runner or steps of its own is no call GitHub runs, and is refused. One with a
+    key with a capital is taken to hold a secret, and `_holds` reads it so."""
+    keys = [kid["key"] for kid in job["kids"]]
+    if "uses" in keys:
+        return "runs-on" not in keys and "steps" not in keys
+    return _hosted(job)
+
+
 def _job(node: dict, started: bool):
     """The files of the repo a job takes its settings from, `STARTED` where a step runs a command and `started` says a
     branch but the default may start the workflow, or None where it is not read as the table says."""
@@ -406,10 +420,10 @@ def _gated(path: str, roots: dict, listed: list, default, home, seen: tuple) -> 
 
 def _call(job: dict, roots: dict, home, listed: list) -> bool:
     """Whether a job of a gated workflow is read as the table says: no key of it has a capital, and it calls a workflow
-    on `listed` of this folder by its path, or the home repo's at a Release tag, or it runs on GitHub's own runner."""
+    on `listed` of this folder by its path, or the home repo's at a Release tag, or it calls none."""
     uses = [kid for kid in job["kids"] if kid["key"] == "uses"]
     if _capital(job["kids"]) or not uses:
-        return not _capital(job["kids"]) and _hosted(job)
+        return not _capital(job["kids"])        # its runner is held by `_runner`, before any workflow is read
     value = uses[0]["value"] if not uses[0]["kids"] else ""
     local = FOLDER + value[len(LOCAL):] if value.startswith(LOCAL) else ""
     return bool(_home(value, home)) or local in roots and _listed(local, listed)
@@ -510,14 +524,18 @@ def refusal(path, text, listed):
 
 
 def refusal_at(files, listed, default, home):
-    """None where, in every workflow a commit holds, each job that holds a secret takes its settings only from files on
-    `listed`, the base's protected list; or the first reason why not, the workflows taken in their paths' order.
+    """None where, in every workflow a commit holds, every job runs on a label `HOSTED` names or calls a workflow, and
+    each job that holds a secret takes its settings only from files on `listed`, the base's protected list; or the
+    first reason why not, the workflows taken in their paths' order.
     `files` maps each workflow's path to its text, every one the folder holds, as a port read them whole; `default`
     names the default branch and `home` the home repo, `owner/name`."""
     kinds = type(files) is dict and type(listed) is list and all(type(entry) is str for entry in listed)
     if not kinds or not all(type(path) is str for path in files):
         return UNREADABLE
     roots = {path: _root(files[path]) for path in files}
+    # Every workflow's runners are held before any is read, so that a gated read may lean on them, whatever the order.
+    if not all(_runner(job) for root in roots.values() if root is not None for job in _jobs(root)):
+        return UNREADABLE
     for path in sorted(files):
         why = _read(path, files[path], listed, True, default, roots, home)
         if why is not None:

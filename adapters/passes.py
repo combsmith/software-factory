@@ -10,7 +10,8 @@ listed and as downloaded, the one download the transport bounds wider than 64 Ki
 
 The runs are read newest first, one page of them, completed ones alone, the pass's own run passed over, until two
 records are found. A pass that lists none makes the records None, unless it is a first attempt whose conclusion says it
-did not succeed: cancelled while it waited, or failed before its upload, it is no record and is passed over.
+ran no step or was cancelled: it is no record and is passed over. One that failed or timed out ran steps, and is unread
+until two later passes record.
 One whose artifact is past its retention ends the reading, since every run before it is older still. What cannot be
 read makes the records None, never fewer, and so does a page read through with fewer than two found while GitHub
 counts more: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each record is handed
@@ -40,10 +41,10 @@ WINDOW_PAGE, WINDOW_PAGES = 100, 10  # the runs read for reconciliation's window
 READS = 50                    # the records one pass reads of them, inside its step's limit; the next reads on
 WAIT = 5                      # seconds before the one second look at passes that did not succeed and list none (decision 0190)
 EVENTS = {"schedule", "workflow_dispatch", "workflow_run"}
-# The conclusions that say a pass did not run to its upload, or failed: one that lists no record is passed over
-# (issue 1368). Any other, "neutral", "" or one GitHub adds later, does not say so, and its missing record is unread.
-DID_NOT_SUCCEED = frozenset({"cancelled", "failure", "timed_out", "startup_failure", "skipped", "stale",
-                             "action_required"})
+# The conclusions that say a pass ran no step or was cancelled: one that lists no record is passed over (issue 1368).
+# Any other, "failure", "timed_out", "neutral", "" or one GitHub adds later, may hide a pass that told a yes before it
+# stopped, and its missing record is unread (the Solution Architect, 2026-12-02).
+PASSED_OVER = frozenset({"cancelled", "startup_failure", "skipped", "stale", "action_required"})
 RUN_ID = re.compile(r"[1-9][0-9]{0,18}")
 
 
@@ -77,8 +78,9 @@ def _expired(seen: list) -> bool:
 
 def records(transport, repo: str, branch: str, poller: str, own: int):
     """The last two passes' records before the pass whose run GitHub numbers `own`, oldest first, as their JSON; None
-    if they cannot be read, or a pass that lists none within its retention does not say it did not succeed. A re-run of
-    this pass reads the passes before it, never its own first attempt's record: a limit its record states."""
+    if they cannot be read, or a pass that lists none within its retention does not say it ran no step or was
+    cancelled. A re-run of this pass reads the passes before it, never its own first attempt's record: a limit its
+    record states."""
     try:
         answer = transport.send(request(
             "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&per_page=%d"
@@ -107,11 +109,11 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
             if _expired(seen):      # past its retention: every run before it is older still
                 break
             # A pass that succeeded uploaded its record before it wrote: one it does not list is unread, never skipped
-            # (issue 1368). So is one whose conclusion does not say it did not succeed, and a re-run's attempt, whose
-            # first may have recorded and written. One that says so and lists none, cancelled while it waited, is passed
-            # over.
+            # (issue 1368). So is one whose conclusion is not in PASSED_OVER, failed or timed out among them, and a
+            # re-run's attempt, whose first may have recorded and written. One cancelled, or that ran no step, and lists
+            # none is passed over.
             said = row.get("conclusion")
-            if not isinstance(said, str) or said not in DID_NOT_SUCCEED:
+            if not isinstance(said, str) or said not in PASSED_OVER:
                 return None
             if not _id(row.get("run_attempt")) or row["run_attempt"] > 1:
                 return None
