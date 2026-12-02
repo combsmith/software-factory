@@ -4133,6 +4133,15 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    if config["author_role"] is None or draft["class"] != "agent":\n', ROUNDS_OWN),
     ("only the latest failed attempt counts", "kernel/brakes.py",
      '    attempts = _attempts(recent, intent)\n', '    attempts = _attempts(recent, intent)[-1:]\n', ROUNDS_OWN),
+    ("another loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
+     '    attempts = _attempts(recent, intent)\n',
+     '    attempts = _attempts(recent, intent) if "max_implementing_rounds" in limits else []\n', ROUNDS_OWN),
+    ("the implementing rounds limit is read before a draft not the Factory's", ISSUE_PY,
+     '    if config["author_role"] is None or draft["class"] != "agent":\n',
+     '    if config["author_role"] is None:\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n'
+     '    if brakes.implementing_rounds(_decision, facts, [], config["limits"], True) is True:\n'
+     '        return _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n'
+     '    if draft["class"] != "agent":\n', ROUNDS_OWN),
 ]
 
 

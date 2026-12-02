@@ -2043,9 +2043,15 @@ class Outcomes(unittest.TestCase):
                              ("held", ("hold", "limits_unreadable", None), "needs_you", []), bad)
             # Another Intent's loop never reads the rounds' key, readable or not.
             self.assertEqual(what(decide(TRIAGED, cfg=cfg)), ("admit", "triage", INVESTIGATE), bad)
-            # Nor is it read where no implementing Run would be: with no author Role named, the failing draft stays at
-            # linked_draft with nothing to do (issue 1140).
-            self.assertEqual(what(decide(failing, cfg=dict(cfg, author_role=None))), ("nothing", "linked_draft", None), bad)
+            # Nor is it read where no implementing Run would be: with no author Role named, or a failing draft that is not
+            # the Factory's, the issue stays at linked_draft with nothing to do (issue 1140).
+            others = facts(linked=[pr(draft=True, checks="failing")])
+            for ineligible, at_cfg in ((failing, dict(cfg, author_role=None)), (others, cfg)):
+                self.assertEqual(what(decide(ineligible, cfg=at_cfg)), ("nothing", "linked_draft", None), bad)
+            # And another Intent's attempts still hold at max_attempts (Astra).
+            twice = [failed(INVESTIGATE, 1, "f0"), failed(INVESTIGATE, 2, "f1")]
+            d = decide(TRIAGED, twice, cfg=dict(cfg, limits=dict(cfg["limits"], max_attempts=2)))
+            self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["f0", "f1"]), bad)
         # Runs that failed by the item are held at max_attempts, the implementing Run's as every Intent's, never at the
         # lower of the two keys.
         cfg = named(max_implementing_rounds=3, max_attempts=1)

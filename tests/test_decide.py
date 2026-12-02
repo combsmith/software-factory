@@ -3814,10 +3814,11 @@ class Ceilings(unittest.TestCase):
             self.assertEqual(go(facts(), REVIEWED + approvals(1), cfg=cfg).get("action"), "issue_approval", bad)
             self.assertEqual(go(approved, REVIEWED + queue, cfg=cfg).get("action"), "enqueue", bad)
         # And at max_attempts, with the rounds' key unreadable or missing, both loops are still held (issue 1140).
-        for bad in (None, "3", 0, "missing"):
+        missing = object()
+        for bad in (None, "3", 0, missing):
             cfg = copy.deepcopy(CONFIG)
             cfg["limits"].update(max_attempts=2, max_implementing_rounds=bad)
-            if bad == "missing":
+            if bad is missing:
                 del cfg["limits"]["max_implementing_rounds"]
             d = go(facts(), REVIEWED + approvals(2), cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"]), ("hold", "attempts_exhausted"), bad)
