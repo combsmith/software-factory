@@ -92,11 +92,16 @@ class Unasked(unittest.TestCase):
             # with the Release that the checkout's one tag names, and says what it wrote.
             tag = support.releasing({"RELEASE": "factory/v1.2.3"})
             with tag, mock.patch.object(sys, "stdout", io.StringIO()) as said:
-                self.assertEqual(unasked.main([], {"NAME": NAME.replace(RUN, "r_02KB8R"), ATTEMPT: "2"}), 0)
+                environ = {"NAME": NAME.replace(RUN, "r_02KB8R"), ATTEMPT: "2"}
+                self.assertEqual(unasked.main([], environ), 0)
             self.assertEqual((said.getvalue(), os.listdir(where)), ("advice-cost.json asks 0\n", ["advice"]))
             written = json.loads((pathlib.Path(where) / "advice" / "advice-cost.json").read_text())
             self.assertEqual(written, dict(nothing, run="r_02KB8R", attempt=2))
             shutil.rmtree(pathlib.Path(where) / "advice")
+            # A stop is said on stderr by its kind alone, never by its words.
+            with mock.patch.object(sys, "stderr", io.StringIO()) as told:
+                self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
+            self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
             # Nor does a stderr that cannot be written fail it.
             with mock.patch.object(sys, "stderr", Unwritable()):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
