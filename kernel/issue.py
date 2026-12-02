@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from kernel import brakes
 from kernel import terms as t
-from kernel.derive import (acted_since_writer, in_progress, is_time, needs_person, run_deferral, runs_on, seconds, since_writer,
-                           stale, standing_labels)
+from kernel.derive import (acted_since_writer, in_progress, is_time, lasting, needs_person, run_deferral, runs_on, seconds,
+                           since_writer, stale, standing_labels)
 from kernel.gate import is_person
 
 # The States of lifecycle/issue.json that a pull request's do not share. `held` and `not_served` are terms.py's.
@@ -119,6 +119,7 @@ NEEDS_YOU_REASONS = frozenset({
     "intents_unreadable",
     "intents_share_a_role",
     "intents_share_an_app",
+    "facts_incomplete_lasting",
 })
 # The States and reasons that call nobody: an end, not served, the pull request's own Lifecycle, an issue nobody
 # accepted (I-32), and a person's own decline of the investigation.
@@ -1192,8 +1193,12 @@ def decide(facts: dict, runs: list, context: dict, config: dict, now: str) -> di
 def _decide(facts: dict, runs: list, context: dict, config: dict, now: str) -> dict:
     d = derive(facts, runs, config)
     state, reason, evidence = d["state"], d["reason"], d["evidence"]
-    # Fail to a deferral, never to an action.
+    # Fail to a deferral, never to an action. One on a list read short that has lasted past the issue's Lifecycle's bound,
+    # by the passes the records count, is a person's, as a pull request's is (issue 1313).
     if state is None:
+        if reason == "facts_incomplete" and lasting(config.get("lifecycle"), WORK_ITEM, facts, context.get("passes_since"),
+                                                    now):
+            return _decision(facts, None, "facts_incomplete_lasting", evidence, t.DEFER)
         return _decision(facts, None, reason, evidence, t.DEFER)
     if state in ADMITS_NOTHING:
         return _decision(facts, state, reason, evidence, t.NOTHING)
