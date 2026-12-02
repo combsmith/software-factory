@@ -1,4 +1,4 @@
-# 9999. A deferral on facts read short calls a person once it lasts
+# 1454. A deferral on facts read short calls a person once it lasts
 
 Status: accepted. 2026-12-02, the Solution Architect (ruling 4b), the bounds by the Factory Builder; issue 1313.
 
