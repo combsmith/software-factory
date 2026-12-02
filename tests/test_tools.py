@@ -15024,6 +15024,8 @@ class Verify(unittest.TestCase):
                                                         "        exe = shutil.which('git')\n    subprocess.run([exe])\n",
                 "which, read by a default": "exe = 'python3'\n\n\ndef f(r=subprocess.run([exe])):\n"
                                             "    exe = shutil.which('git')\n",
+                "which, read by an annotation": "exe = 'python3'\n\n\ndef f(r: subprocess.run([exe])):\n"
+                                                "    exe = shutil.which('git')\n",
                 "which, in a class, read by its method": "exe = 'python3'\n\n\nclass C:\n    exe = shutil.which('git')\n\n"
                                                          "    def m(self):\n        subprocess.run([exe])\n",
                 "a list that starts with a starred name": "progs = ['python3']\nsubprocess.run([*progs, '--version'])\n",
@@ -15043,6 +15045,7 @@ class Verify(unittest.TestCase):
                 "os.environ joined": "os.environ |= {'PATH': '.'}\n",
                 "an item of os.environb set": "os.environb[b'PATH'] = b'.'\n",
                 "from os import environb": "from os import environb\n",
+                "from posix import environ": "from posix import environ\n",
                 "os.unsetenv": "os.unsetenv('PATH')\n",
                 "os.startfile": "os.startfile('git')\n",
                 "import webbrowser": "import webbrowser\n",

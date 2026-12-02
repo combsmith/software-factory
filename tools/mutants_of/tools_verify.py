@@ -247,8 +247,11 @@ MUTANTS = [
      '        nodes += _outside(node) if isinstance(node, SCOPES) else list(ast.iter_child_nodes(node))\n',
      '        nodes += list(ast.iter_child_nodes(node))\n', STARTS_GIT),
     ("a default is read in its function's names", "tools/verify.py",
-     '    return any(inner is call for part in _inside(scope) for inner in ast.walk(part))\n',
+     '    return any(inner is call for part in _inside(scope) if not isinstance(part, ast.arg) for inner in ast.walk(part))\n',
      '    return any(inner is call for inner in ast.walk(scope))\n', STARTS_GIT),
+    ("an annotation is read in its function's names", "tools/verify.py",
+     ' for part in _inside(scope) if not isinstance(part, ast.arg) for inner', ' for part in _inside(scope) for inner',
+     STARTS_GIT),
     ("a class's names reach its methods", "tools/verify.py",
      "        return False        # a class's names reach", "        pass        # a class's names reach", STARTS_GIT),
 ]

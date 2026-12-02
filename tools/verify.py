@@ -65,8 +65,8 @@ RUNS_TEXT = frozenset(("exec", "eval", "compile"))
 # os, and every name of subprocess but these, which start nothing. The modules include the standard library's that
 # start one inside a function they offer (Carbon on #1434); one missed is for review.
 STARTS = ("multiprocessing", "runpy", "concurrent.futures", "pty", "asyncio", "_posixsubprocess", "ctypes", "webbrowser",
-          "pydoc", "pipes", "mailcap", "platform", "imaplib", "uuid", "socketserver", "turtle", "_osx_support",
-          "_aix_support", "_bootsubprocess")
+          "pydoc", "pipes", "mailcap", "platform", "imaplib", "uuid", "socketserver", "http.server", "venv",
+          "_osx_support", "_aix_support", "_bootsubprocess")
 OS_STARTS = ("system", "popen", "putenv", "unsetenv", "startfile", "exec", "spawn", "posix_spawn", "fork")
 # What changes a mapping it is called on, as os.environ is changed.
 CHANGES = ("update", "setdefault", "pop", "popitem", "clear", "__setitem__", "__delitem__", "__ior__")
@@ -245,7 +245,7 @@ def _started(tree):
                 if any(n == m or n.startswith(m + ".") for m in STARTS for n in (node.module, whole)) \
                         or whole == "sys.executable" or node.module in ("os", "posix") and _os_start(alias.name) \
                         or node.module in ("os", "posix", "sys") and alias.name == "*" \
-                        or node.module == "os" and alias.name in ("environ", "environb") \
+                        or node.module in ("os", "posix") and alias.name in ("environ", "environb") \
                         or node.module == "subprocess" and alias.name not in STARTS_NOTHING:
                     return "from %s import %s" % (node.module, alias.name)
     return None
@@ -303,8 +303,8 @@ MATCHED = tuple(getattr(ast, kind) for kind in ("MatchAs", "MatchStar", "MatchMa
 
 
 def _holds(scope, call) -> bool:
-    """Whether `call` is read inside `scope`: in its body, never its defaults, decorators or bases."""
-    return any(inner is call for part in _inside(scope) for inner in ast.walk(part))
+    """Whether `call` is read inside `scope`: in its body, never its defaults, decorators, bases or annotations."""
+    return any(inner is call for part in _inside(scope) if not isinstance(part, ast.arg) for inner in ast.walk(part))
 
 
 def _inside(scope) -> list:
@@ -335,7 +335,8 @@ def _own(scope) -> list:
     own name and outside are its holder's."""
     nodes = _inside(scope)
     for node in nodes:      # read as it grows, so the nodes come in the order of the source, outer first
-        nodes += _outside(node) if isinstance(node, SCOPES) else list(ast.iter_child_nodes(node))
+        if not isinstance(node, ast.arg):       # an argument's annotation is its holder's (`_outside`)
+            nodes += _outside(node) if isinstance(node, SCOPES) else list(ast.iter_child_nodes(node))
     return nodes
 
 

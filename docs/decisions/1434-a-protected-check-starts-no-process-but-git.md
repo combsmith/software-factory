@@ -13,7 +13,7 @@ Git alone may run: `subprocess.run` given only a list whose first item is `"git"
 So `later`, `_listed` and the child that reads the runner leave `tools/check_decisions.py` for `tools/decisions_later.py`, which only the tests import.
 
 Limits:
-- It reads syntax in good faith, as record 0215 does. A start by another name, an alias, a computed call or a module `STARTS` misses is for review.
+- It reads syntax in good faith, as record 0215 does. A start by another name, an alias, a computed call or a module not in `STARTS` is review's.
 - Git's own arguments and environment are not judged: hooks, aliases, `-c` and `env` are review's.
 - It covers imports and starts, not data a check executes; `check_repo` and review hold that.
 - As record 1429 says, imports outside `tools/` are not followed here. A protected edit can still move a check to phase 2; the test that names phase 1, `Verify.test_the_checks_that_run_no_role_code_answer_first`, fails when it does.
