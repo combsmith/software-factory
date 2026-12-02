@@ -8518,11 +8518,11 @@ class Trials(unittest.TestCase):
             self.assertTrue(caught(problems, "%s/%s: is not a trial's page" % (check_trials.PAGES, name)), name)
         # A row in section 6 is refused, beside a page or with none, of any number: a reader could take it for the
         # page's question. The table refuses it too.
-        # So is one written any way: indented three blanks, in a block quote, with no outer pipe, padded with tabs or
-        # none, or its number led by a zero or set in bold or code (the readers of #1104, part 7).
+        # So is one written any way: indented three blanks, with no outer pipe, padded with tabs or none, or its number
+        # led by a zero or set in bold or code (the readers of #1104, part 7).
         for row, trial in (("| P-41 | Is it asked? | Yes |", "P-41"), ("| P-97 | Is it asked? | Yes |", "P-97"),
                            ("| P-41 | Is it asked? | Yes | ", "P-41"), ("|P-41|Is it asked?|Yes|", "P-41"),
-                           ("   | P-41 | Is it asked? | Yes |", "P-41"), ("> | P-41 | Is it asked? | Yes |", "P-41"),
+                           ("   | P-41 | Is it asked? | Yes |", "P-41"),
                            ("P-41 | Is it asked? | Yes", "P-41"), ("|\tP-41\t| Is it asked? | Yes |", "P-41"),
                            ("| **P-41** | Is it asked? | Yes |", "P-41"), ("| `P-41` | Is it asked? | Yes |", "P-41"),
                            ("| P-041 | Is it asked? | Yes |", "P-041")):
@@ -8534,10 +8534,11 @@ class Trials(unittest.TestCase):
             # A row is no trial and asks nothing: the trials and their questions are the pages' alone.
             self.assertNotIn("P-97", check_trials.section_6(rowed), row)
             self.assertNotIn("P-97", check_trials.questions(rowed), row)
-        # A line indented four blanks is code, which a renderer shows as text, not a row.
-        coded = design.replace("\n### 6.1 ", "\n\n    | P-41 | Is it asked? | Yes |\n\n### 6.1 ", 1)
-        coded = clone({check_trials.DESIGN: coded})
-        self.assertEqual(check_trials.run(coded), [])
+        # A line indented four blanks is code, which a renderer shows as text, not a row; and a block quote is not read,
+        # so a fenced example in one is no row (the second-family read of #1466).
+        for code in ("    | P-41 | Is it asked? | Yes |", "> ```\n> | P-41 | Is it asked? | Yes |\n> ```"):
+            coded = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n%s\n\n### 6.1 " % code, 1)})
+            self.assertEqual(check_trials.run(coded), [], code)
         # A page's batch is the one 6.1 names it in, while 6.1 does, and the table refuses a page 6.1 contradicts.
         other = clone({check_trials.PAGES + "/P-41.md": page.replace("Batch: 2", "Batch: 4")})
         self.assertTrue(caught(check_trials.run(other), "P-41's page says Batch: 4, and 6.1 names it in batch 2"))
