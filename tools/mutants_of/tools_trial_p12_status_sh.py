@@ -1492,6 +1492,7 @@ MUTANTS = [
         ("reads on from a mint curl says failed", ' || [ "$minted_exit" != 0 ] || [ -z "$token" ]; then', ' || [ -z "$token" ]; then', CUT_1303),
         ("drops a last line that is no status", *KEPT_1303, CUT_1303),
         ("keeps a mint status that is not three digits", DIGITS_1245, "", CUT_1303),
+        ("takes a mint status that only begins with three digits", DIGITS_1245, DIGITS_1245.replace("[0-9]) ;;", "[0-9]*) ;;"), CUT_1303),
         ("finds no token in a mint's answer it cannot read", '    [ -n "$token" ] || token=$(token_in "$minted")\n', "", CUT_1303),
         ("revokes a token it revoked at once again", '            token=""\n            echo "trial_p4_narrow: the mint', '            echo "trial_p4_narrow: the mint', CUT_1303),
         ("drops a token whose revocation at once failed", '            unrevoked "$revoked"\n        fi\n        exit 1',

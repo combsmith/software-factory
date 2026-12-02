@@ -10091,7 +10091,9 @@ exit "$code"
         whole = json.dumps({"token": self.TOKEN, "expires_at": "2026-10-21T00:00:00Z", "permissions": {"contents": "read"}})
         for status, body, code in (("201", whole, 18), ("201", whole, 56),
                                    (None, '{"token": "%s", "expires_at": "2026-10' % self.TOKEN, 56),
-                                   (None, '{\n  "token": "%s", "expires_at": "2026-10' % self.TOKEN, 56)):
+                                   (None, '{\n  "token": "%s", "expires_at": "2026-10' % self.TOKEN, 56),
+                                   # A last line that only begins with three digits is no status either.
+                                   (None, '{"n":\n100, "token": "%s", "expires_at": "2026-10' % self.TOKEN, 56)):
             with self.subTest(status=status, body=body[:3], code=code):
                 folder = self.stand_in(mint_status=status, mint_body=body, mint_exit=code)
                 done = self.run_script(folder, "x/canary", "x/other")
