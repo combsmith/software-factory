@@ -10704,7 +10704,9 @@ if url.endswith("/access_tokens"):
     token = "ghs_" + "Q" * 30 + "%06d" % len((here / "mints").read_text())
     body = plan["mint"]["body"].replace("TOKEN", token).encode()
     sys.stdout.buffer.write(body[:-1] if plan["mint"].get("cut") else body)     # cut: inside its last character
-    sys.stdout.buffer.write(("\n%s" % plan["mint"]["status"]).encode())     # "000": curl's word for no answer
+    if plan["mint"]["status"] is not None:     # None: curl killed before it wrote its -w trailer (issue 1303)
+        sys.stdout.buffer.write(("\n%s" % plan["mint"]["status"]).encode())     # "000": curl's word for no answer
+    sys.exit(plan["mint"].get("exit", 0))     # curl's own exit, as 18 says of a transfer cut short
 elif method == "DELETE":
     revoke = plan.get("revoke", 204)
     if isinstance(revoke, list):     # each revocation in turn (issue 1338)
@@ -10958,6 +10960,26 @@ else:
                 self.assertEqual(len(note), 2, note)
                 self.assertIn("returned 500, not 204. The token may be live", note[0])
                 self.assertEqual(note[1], "%s: stopped with a token live; revoking it returned 204, so it is revoked after all." % name[:-3])
+
+    def test_a_mint_curl_says_failed_is_never_read_with_and_a_token_on_its_unfinished_last_line_is_revoked(self):  # issue 1303
+        # A 201 whose transfer curl says failed is not trusted, however whole its answer reads: its token is revoked at
+        # once and nothing is read. A curl killed before its trailer leaves the answer's own last line last: the line is
+        # kept, so a token on it is found and revoked. The family of P-54 holds both already.
+        for name, args in OutputMadeAlone.SCRIPTS.items():
+            if name == "trial_p4_narrow.sh":
+                continue
+            for mint in ({"status": 201, "body": self.MINTED, "exit": 18}, {"status": 201, "body": self.MINTED, "exit": 56},
+                         {"status": None, "body": '{"token": "TOKEN", "expires_at": "2026-10', "exit": 56},
+                         {"status": None, "body": '{\n  "token": "TOKEN", "expires_at": "2026-10', "exit": 56}):
+                with self.subTest(script=name, mint=mint):
+                    self.setUp()
+                    argv = [a.replace("KEY", self.key_file) for a in args]
+                    code, said, told, calls = self.run_script({"mint": mint}, script=ROOT / "tools" / name, args=argv)
+                    self.assertEqual(code, 1, told)
+                    self.assertEqual(len(self.minted(calls)), 1, told)
+                    self.assertEqual(self.revoked(calls), self.minted(calls), told)
+                    self.assertEqual([c["method"] for c in calls], ["POST", "DELETE"], told)
+                    self.assertNotIn("ghs_", said + told)
 
     # A stand-in python3 that holds the first read of an answer with a token in it, for a stop to arrive there.
     PYTHON = """#!%s
@@ -11471,11 +11493,11 @@ esac
         token = "ghs_" + "Q" * 36
         body = json.dumps({"token": token, "repositories": [], "permissions": {"contents": "write"}}, indent=2)
         script = self.SCRIPT.read_text()
-        parse = re.search(r"/access_tokens\" \|\n    python3 -I -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
+        parse = re.search(r"/access_tokens\" \|\n    python3 -I -S -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
         for answer in ("HTTP/2 201 \r\ncontent-type: application/json\r\n\r\n" + body.replace("[]", "[\n\n  ]"),
                        "HTTP/1.1 200 Connection established\r\n\r\nHTTP/2 201 \r\nx: y\r\n\r\n" + body):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
-            ran = subprocess.run([sys.executable, "-I", "-c", parse, str(kept)], input=answer, capture_output=True,
+            ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], input=answer, capture_output=True,
                                  text=True, timeout=60)
             self.assertEqual((ran.returncode, ran.stdout), (0, token), answer[:40])
             self.assertNotIn(token, kept.read_text())
@@ -11486,7 +11508,7 @@ esac
         # never revoked. Now nothing of it is kept; a token found by its field goes to the shell, whose trap revokes it.
         token = "ghs_" + "Q" * 36
         script = self.SCRIPT.read_text()
-        parse = re.search(r"/access_tokens\" \|\n    python3 -I -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
+        parse = re.search(r"/access_tokens\" \|\n    python3 -I -S -c '\n(.*?)' \"\$raw\"\)", script, re.S).group(1)
         head = "HTTP/2 201 \r\ncontent-type: application/json\r\n\r\n"
         for answer, found in ((head + '{"token": "%s", "expires_at": "2026-10' % token, token), (head + '{"expires_at": "2026-10', ""),
                               (head + "<html>gateway</html>", ""), ('{"token": "%s"}' % token, token),
@@ -11495,7 +11517,7 @@ esac
                               (head.replace("\r\n\r\n", "\r\n") + '{"token": "%s"}' % token, token),
                               (head + '[{"token": "%s"}]' % token, token), (head + '{"token": null}', "")):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
-            ran = subprocess.run([sys.executable, "-I", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
+            ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
                                  input=answer)
             self.assertEqual((ran.returncode, ran.stdout), (3, found), answer)
             # With no status line, nothing of what came back is kept, not even as a head.
@@ -14967,6 +14989,148 @@ class Verify(unittest.TestCase):
             (root / "tools/check_repo.py").write_text(source)
             self.assertEqual(verify.phase_one([("purity", "check_purity", "run")], root), [])   # no such file here
 
+    def test_a_protected_check_that_starts_a_process_but_git_fails_verify(self):  # issue 1377
+        # A protected check, and each file of tools/ it imports, starts a process only to run git, as
+        # subprocess.run(["git", ...]) or a name bound once to shutil.which("git"); anything else fails, naming the file.
+        entry, other = ("repo", "check_repo", "run"), ("desk", "desk", "run")
+        tail = '; a protected check starts only git, as subprocess.run(["git", ...])'
+        with tempfile.TemporaryDirectory() as where:
+            root = pathlib.Path(where)
+            for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / rel, root / rel)
+            source, helper = (root / "tools/check_repo.py").read_text(), (root / "tools/walk.py").read_text()
+            head = "\nimport os\nimport shutil\nimport subprocess\nimport sys\n"
+            started = {
+                "sys.executable": "x = sys.executable\n",
+                "from sys import executable": "from sys import executable\n",
+                "import multiprocessing": "import multiprocessing\n",
+                "import multiprocessing.pool": "import multiprocessing.pool\n",
+                "import concurrent.futures": "import concurrent.futures\n",
+                "from concurrent import futures": "from concurrent import futures\n",
+                "from concurrent.futures import ProcessPoolExecutor": "from concurrent.futures import ProcessPoolExecutor\n",
+                "import pty": "import pty\n",
+                "import runpy": "import runpy\n",
+                "os.system": "os.system('git status')\n",
+                "os.popen": "os.popen('git status')\n",
+                "os.execv": "os.execv('/usr/bin/git', ['git'])\n",
+                "os.spawnlp": "os.spawnlp(os.P_WAIT, 'git', 'git')\n",
+                "os.posix_spawnp": "os.posix_spawnp('git', ['git'], {})\n",
+                "os.fork": "os.fork()\n",
+                "os.forkpty": "os.forkpty()\n",
+                "from os import system": "from os import system\n",
+                "subprocess.Popen": "subprocess.Popen(['git', 'status'])\n",
+                "subprocess.check_output": "subprocess.check_output(['git', 'status'])\n",
+                "from subprocess import run": "from subprocess import run\n",
+                # subprocess.run itself, given anything but git first, or a word that changes the program.
+                "subprocess.run": "run = subprocess.run\n",
+                "a program not git": "subprocess.run(['python3', '-c', 'pass'])\n",
+                "a text": "subprocess.run('git status')\n",
+                "an empty list": "subprocess.run([])\n",
+                "a list by keyword": "subprocess.run(args=['git', 'status'])\n",
+                "executable": "subprocess.run(['git', 'status'], executable='/bin/sh')\n",
+                "shell": "subprocess.run(['git', 'status'], shell=True)\n",
+                "words given whole": "subprocess.run(['git', 'status'], **{})\n",
+                "which, of another program": "exe = shutil.which('python3')\nsubprocess.run([exe])\n",
+                "which, on a path it is given": "exe = shutil.which('git', path='.')\nsubprocess.run([exe])\n",
+                "which, bound twice": "exe = shutil.which('git')\nexe = 'python3'\nsubprocess.run([exe])\n",
+                "which, bound again in a loop": "exe = shutil.which('git')\nfor exe in ['python3']:\n    subprocess.run([exe])\n",
+                "which, an argument in its function": "exe = shutil.which('git')\n\n\ndef f(exe):\n    subprocess.run([exe])\n",
+                "which, a global": "def f():\n    global exe\n    exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "which, rebound by a global elsewhere": "exe = shutil.which('git')\n\n\ndef h():\n    global exe\n"
+                                                        "    exe = 'python3'\n\n\nsubprocess.run([exe])\n",
+                # A name a nested function, class or default reads is bound in the scope Python reads it in
+                # (Astra, Kimi and Muse on #1434).
+                "which, in a helper the call is not in": "exe = 'python3'\n\n\ndef f():\n    def helper():\n"
+                                                         "        exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "which, in a class the call is not in": "exe = 'python3'\n\n\ndef f():\n    class C:\n"
+                                                        "        exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "which, read by a default": "exe = 'python3'\n\n\ndef f(r=subprocess.run([exe])):\n"
+                                            "    exe = shutil.which('git')\n",
+                "which, read by an annotation": "exe = 'python3'\n\n\ndef f(r: subprocess.run([exe])):\n"
+                                                "    exe = shutil.which('git')\n",
+                "which, in a class, read by its method": "exe = 'python3'\n\n\nclass C:\n    exe = shutil.which('git')\n\n"
+                                                         "    def m(self):\n        subprocess.run([exe])\n",
+                "a list that starts with a starred name": "progs = ['python3']\nsubprocess.run([*progs, '--version'])\n",
+                "which, a def of its name": "exe = shutil.which('git')\n\n\ndef exe():\n    pass\n\n\nsubprocess.run([exe])\n",
+                "which, an error's name": "exe = shutil.which('git')\ntry:\n    pass\nexcept OSError as exe:\n    pass\n"
+                                          "subprocess.run([exe])\n",
+                # A second argument by position is bufsize, then executable, and later shell (the Claude review).
+                "an executable by position": "subprocess.run(['git', 'status'], -1, '/usr/bin/python3')\n",
+                "a starred argument": "subprocess.run(['git'], *[])\n",
+                "a word not git's": "subprocess.run(['git'], preexec_fn=print)\n",
+                # A literal git is looked up on the PATH: one set by env, or in os.environ, names another program.
+                "env beside a literal git": "subprocess.run(['git', 'status'], env={'PATH': '.'})\n",
+                "os.putenv": "os.putenv('PATH', '.')\n",
+                "an item of os.environ set": "os.environ['PATH'] = '.'\n",
+                "os.environ updated": "os.environ.update(PATH='.')\n",
+                "os.environ rebound": "os.environ = {'PATH': '.'}\n",
+                "os.environ joined": "os.environ |= {'PATH': '.'}\n",
+                "an item of os.environb set": "os.environb[b'PATH'] = b'.'\n",
+                "from os import environb": "from os import environb\n",
+                "from posix import environ": "from posix import environ\n",
+                "os.unsetenv": "os.unsetenv('PATH')\n",
+                "os.startfile": "os.startfile('git')\n",
+                "import webbrowser": "import webbrowser\n",
+                "import pydoc": "import pydoc\n",
+                "from os import *": "from os import *\n",
+                "from os import environ": "from os import environ\n",
+                "posix.system": "import posix\nposix.system('true')\n",
+                "import asyncio": "import asyncio\n",
+                "import _posixsubprocess": "import _posixsubprocess\n",
+                "import ctypes": "import ctypes\n",
+            }
+            if sys.version_info >= (3, 10):     # a match capture binds a name by a plain string
+                started["which, a match capture"] = ("exe = shutil.which('git')\nmatch 'python3':\n    case exe:\n"
+                                                     "        pass\nsubprocess.run([exe])\n")
+            for case, line in started.items():
+                with self.subTest(case=case):
+                    (root / "tools/check_repo.py").write_text(source + head + line)
+                    said = verify.unclosed([entry, other], root)
+                    self.assertEqual(len(said), 1, said)
+                    self.assertTrue(said[0].startswith("tools/check_repo.py starts a process by ") and said[0].endswith(tail),
+                                    said)
+                    self.assertEqual(verify.phase_one([entry], root), [])
+            (root / "tools/check_repo.py").write_text(source + head + started["a program not git"])
+            self.assertEqual(verify.unclosed([entry], root), ["tools/check_repo.py starts a process by subprocess.run" + tail])
+            git = (
+                "subprocess.run(['git', 'status'], capture_output=True, timeout=5)\n",
+                "\n\ndef f():\n    exe = shutil.which('git')\n    return subprocess.run([exe, 'log'], env={})\n",
+                # Each function binds its own name once, and a name the file binds once serves every function.
+                "\n\ndef f():\n    exe = shutil.which('git')\n    subprocess.run([exe])\n\n\n"
+                "def g():\n    exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "GIT = shutil.which('git')\n\n\ndef f():\n    return subprocess.run([GIT, 'log'])\n",
+                # A name a function binds as its own argument, or a closure's, is that function's alone.
+                "exe = shutil.which('git')\n\n\ndef f(exe):\n    return exe\n\n\nsubprocess.run([exe])\n",
+                "\n\ndef f():\n    exe = shutil.which('git')\n\n    def g():\n        subprocess.run([exe])\n    return g\n",
+                # What starts nothing is no start: subprocess's errors and streams, and the rest of os and sys.
+                "try:\n    pass\nexcept (subprocess.TimeoutExpired, subprocess.SubprocessError):\n    x = subprocess.DEVNULL\n",
+                "from subprocess import TimeoutExpired\nx = os.environ, os.path.join('a', 'b'), sys.path\n",
+                "x: subprocess.CompletedProcess = None\ny = dict(os.environ)\nz = os.environ.get('HOME')\n",
+                # A module only named like a start is not one.
+                "from tools import walk\nx = walk.files\n",
+            )
+            for line in git:
+                with self.subTest(line=line):
+                    (root / "tools/check_repo.py").write_text(source + head + line)
+                    self.assertEqual(verify.unclosed([entry, other], root), [])
+                    self.assertEqual(verify.phase_one([entry], root), [entry])
+            # A file of tools/ the check imports is held to it too, and a check off the protected list is not asked.
+            (root / "tools/check_repo.py").write_text(source)
+            (root / "tools/walk.py").write_text(helper + "\nimport os\nos.system('true')\n")
+            self.assertEqual(verify.unclosed([entry], root), ["tools/walk.py starts a process by os.system" + tail])
+            (root / "tools/walk.py").write_text(helper)
+            (root / "tools/desk.py").write_text((ROOT / "tools/desk.py").read_text() + "\nimport os\nos.system('true')\n")
+            self.assertEqual(verify.unclosed([entry, other], root), [])
+
+    def test_every_check_starts_no_process_but_git_whatever_the_list_holds(self):  # issue 1377
+        # Each check's closure over tools/ starts no process but git, protected or not yet: the child that imports the
+        # runner is started from tools/decisions_later.py, which only the tests import, and so never from a check.
+        for _, module, _ in verify.CHECKS:
+            with self.subTest(module=module):
+                self.assertIsNone(verify._leaves("tools." + module, lambda rel: True, ROOT, "tools/"))
+        self.assertEqual(verify._started(ast.parse((ROOT / "tools/decisions_later.py").read_text())), "subprocess.run")
+
     def test_a_check_that_runs_no_role_code_and_fails_stops_verify_and_its_own_step(self):  # issue 1377
         # `--checks-first`, which CI's step will run, answers 1 when one of them fails and 0 when all pass; `make verify`
         # starts no test after one fails (Astra's and Claude's reads).
@@ -17050,14 +17214,16 @@ class SignalTraps(unittest.TestCase):
         # The token trials and the drift scripts run more Python than the redaction: a read of a config, of a minted
         # answer, of a list. A json.py on PYTHONPATH, in the working directory or in site-packages would run there too,
         # with a live token or the Maintainer's login at hand. Every call is under -I and -S, whether its program is given
-        # by -c or on stdin, and a module of the repo's runs as a file, by the root the script found.
-        # The App trial, a bash script, is issue 1418's.
-        scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
-                   if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
+        # by -c or on stdin, and a module of the repo's runs as a file, by the root the script found. Every trial that
+        # mints is held, whatever its shell: the App trial is bash (issue 1418). A check that python3 is there is no call.
+        scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
         drifts = sorted((ROOT / "tools").glob("*_drift.sh"))
-        self.assertEqual((len(scripts), len(drifts)), (11, 3))
+        self.assertEqual((len(scripts), len(drifts)), (12, 3))
+        probe = ['    command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }', "done"]
         for script in scripts + drifts:
-            calls = [line for line in script.read_text().splitlines() if not line.lstrip().startswith("#") and re.search(r"\bpython3\b", line)]
+            lines = script.read_text().splitlines()
+            calls = [line for n, line in enumerate(lines) if not line.lstrip().startswith("#") and re.search(r"\bpython3\b", line)
+                     and not (re.fullmatch(r"for tool in [\w ]+; do", line) and lines[n + 1:n + 3] == probe)]
             self.assertTrue(calls, script.name)
             for line in calls:
                 self.assertEqual(len(re.findall(r"\bpython3\b", line)),
