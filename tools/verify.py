@@ -63,9 +63,14 @@ DYNAMIC = frozenset(("__import__", "import_module", "importlib", "imp", "pkgutil
 RUNS_TEXT = frozenset(("exec", "eval", "compile"))
 # What starts a process, which a protected check may do only to run git (`_started`): a module imported, a function of
 # os, and every name of subprocess but these, which start nothing.
-STARTS = ("multiprocessing", "runpy", "concurrent.futures", "pty")
-OS_STARTS = ("system", "popen", "exec", "spawn", "posix_spawn", "fork")
-STARTS_NOTHING = frozenset(("CalledProcessError", "DEVNULL", "PIPE", "STDOUT", "SubprocessError", "TimeoutExpired"))
+STARTS = ("multiprocessing", "runpy", "concurrent.futures", "pty", "asyncio", "_posixsubprocess", "ctypes", "webbrowser")
+OS_STARTS = ("system", "popen", "putenv", "exec", "spawn", "posix_spawn", "fork")
+STARTS_NOTHING = frozenset(("CalledProcessError", "CompletedProcess", "DEVNULL", "PIPE", "STDOUT", "SubprocessError",
+                            "TimeoutExpired"))
+# The words subprocess.run may be given beside git's list; `env` only with a path shutil.which found, since a literal
+# "git" is looked up on the PATH that `env` sets.
+GIT_WORDS = frozenset(("capture_output", "check", "cwd", "encoding", "errors", "input", "stderr", "stdin", "stdout",
+                       "text", "timeout", "universal_newlines"))
 # Where a check's process finds the standard library, ahead of the tree it appends: a module found here is never a
 # file of the tree, whatever file of that name the tree holds (Claude's security read).
 STANDARD = [os.path.dirname(os.__file__), os.path.join(os.path.dirname(os.__file__), "lib-dynload")]
@@ -141,7 +146,8 @@ def phase_one(checks: list, root: pathlib.Path = ROOT) -> list:
 def unclosed(checks: list, root: pathlib.Path = ROOT) -> list:
     """Why a protected check could run a file a push can change: for each entry of `checks` whose own file is on the
     protected list, the file of tools/ its import closure reaches that is not, the import of tools/ it cannot follow,
-    or a file of it that starts a process but git (`_started`). Verify fails on any before the first phase starts, so a protected check never moves to the later phase in
+    or a file of it that starts a process but git (`_started`). Verify fails on any before the first phase starts, so a
+    protected check never moves to the later phase in
     silence (issue 1377). Raises ValueError when the list cannot be read."""
     held, why = _held(root), []
     for _, module, _ in checks:
@@ -207,16 +213,19 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
 def _started(tree):
     """What in `tree` starts a process, as its source names it, or None. A process is started only to run git, by
     subprocess.run given a list whose first item is "git", or a name bound once in its function, or in the file, to
-    shutil.which("git"), with no `executable`, `shell` or `**`. sys.executable, an import of a module of STARTS, a
-    function of os that starts one, and any other name of subprocess, called or not, are each a start. Read in good
-    faith: a call by another name, made where it runs, is not seen (record 0215)."""
+    shutil.which("git"), given nothing else by position and no word but GIT_WORDS. sys.executable, an import of a
+    module of STARTS, a function of os or posix that starts one or sets the environment, a write to os.environ, and
+    any other name of subprocess, called or not, are each a start. Read in good faith: a call by another name, made
+    where it runs, is not seen (record 0215)."""
     allowed = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call) and _runs_git(node, tree)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
             name = "%s.%s" % (node.value.id, node.attr)
-            if name == "sys.executable" or node.value.id == "os" and _os_start(node.attr) \
+            if name == "sys.executable" or node.value.id in ("os", "posix") and _os_start(node.attr) \
                     or node.value.id == "subprocess" and node.attr not in STARTS_NOTHING and id(node) not in allowed:
                 return name
+            if name == "os.environ" and _written(node, tree):
+                return "a write to os.environ"
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if any(alias.name == m or alias.name.startswith(m + ".") for m in STARTS):
@@ -225,7 +234,8 @@ def _started(tree):
             for alias in node.names:
                 whole = node.module + "." + alias.name
                 if any(n == m or n.startswith(m + ".") for m in STARTS for n in (node.module, whole)) \
-                        or whole == "sys.executable" or node.module == "os" and _os_start(alias.name) \
+                        or whole == "sys.executable" or node.module in ("os", "posix") and _os_start(alias.name) \
+                        or node.module == "os" and alias.name == "environ" \
                         or node.module == "subprocess" and alias.name not in STARTS_NOTHING:
                     return "from %s import %s" % (node.module, alias.name)
     return None
@@ -233,19 +243,31 @@ def _started(tree):
 
 def _os_start(name: str) -> bool:
     """Whether os.`name` starts a process."""
-    return name in ("system", "popen") or name.startswith(OS_STARTS[2:])
+    return name in OS_STARTS[:3] or name.startswith(OS_STARTS[3:])
+
+
+def _written(environ, tree) -> bool:
+    """Whether the os.environ node `environ` is written: an item set or deleted, or a method called that changes it."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and node.value is environ and not isinstance(node.ctx, ast.Load) \
+                or isinstance(node, ast.Attribute) and node.value is environ \
+                and node.attr in ("update", "setdefault", "pop", "popitem", "clear", "__setitem__", "__delitem__"):
+            return True
+    return False
 
 
 def _runs_git(call, tree) -> bool:
     """Whether `call` is subprocess.run given, first, a list that starts with "git" or with a name bound once, in the
-    function that holds the call or else in the file, to shutil.which("git"), and nothing that changes the program."""
+    function that holds the call or else in the file, to shutil.which("git"), and nothing that changes the program:
+    nothing more by position, and no word but GIT_WORDS, or `env` beside a path shutil.which found."""
     func = call.func
     if not (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "subprocess"
-            and func.attr == "run" and call.args and isinstance(call.args[0], ast.List) and call.args[0].elts):
-        return False
-    if any(word.arg in (None, "executable", "shell") for word in call.keywords):
-        return False
+            and func.attr == "run" and len(call.args) == 1 and isinstance(call.args[0], ast.List) and call.args[0].elts):
+        return False        # a second argument by position is bufsize, then executable, and later shell
     first = call.args[0].elts[0]
+    if any(word.arg not in GIT_WORDS and not (word.arg == "env" and isinstance(first, ast.Name))
+           for word in call.keywords):
+        return False
     if isinstance(first, ast.Constant):
         return first.value == "git"
     if not isinstance(first, ast.Name):
@@ -260,6 +282,10 @@ def _runs_git(call, tree) -> bool:
         and ast.dump(bound[0].value) == ast.dump(ast.parse('shutil.which("git")', mode="eval").body)
 
 
+# A match statement's captures, which bind a name by a plain string (Python 3.10 and later).
+MATCHED = tuple(getattr(ast, kind) for kind in ("MatchAs", "MatchStar", "MatchMapping") if hasattr(ast, kind))
+
+
 def _binds(scope, name: str) -> list:
     """Each node under `scope` that binds `name`: an assignment, a target of any kind, an argument, an import, or a
     global or nonlocal statement, which binds it elsewhere."""
@@ -270,7 +296,10 @@ def _binds(scope, name: str) -> list:
         elif isinstance(node, ast.Name) and node.id == name and not isinstance(node.ctx, ast.Load) \
                 or isinstance(node, ast.arg) and node.arg == name \
                 or isinstance(node, (ast.Global, ast.Nonlocal)) and name in node.names \
-                or isinstance(node, ast.alias) and (node.asname or node.name.split(".")[0]) == name:
+                or isinstance(node, ast.alias) and (node.asname or node.name.split(".")[0]) == name \
+                or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name \
+                or isinstance(node, ast.ExceptHandler) and node.name == name \
+                or isinstance(node, MATCHED) and name in (getattr(node, "name", None), getattr(node, "rest", None)):
             out.append(node)
     return [node for node in out if not (isinstance(node, ast.Name) and _assigned(node, out))]
 
@@ -334,7 +363,8 @@ def failed(checks: list, ran=answers, first=phase_one) -> int:
 def led(checks: list, ran=answers, first=phase_one):
     """Run the entries of `checks` that run no Role code, alone, and print what each found: those entries if all
     passed, else None. That none of them can be told, or that none runs no Role code, fails too; and before any runs,
-    that a protected check's import closure over tools/ leaves the protected list (`unclosed`), its first answer."""
+    that a protected check's import closure over tools/ leaves the protected list or starts a process but git
+    (`unclosed`), its first answer."""
     try:
         leaving = unclosed(checks)
     except ValueError as err:

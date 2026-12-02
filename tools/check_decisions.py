@@ -22,7 +22,7 @@ A row's mutant is judged here only where a file of data in `tools/mutants_of/` h
 The rest, the Kernel's in tools/mutants.py and those of the files on NOT_DATA, are read by a child that runs code a push
 can change, so `later` in tools/decisions_later.py, which only the tests import, judges them in the tests step: `make
 checks` no longer judges those rows, and `make tests` and CI do. That set shrinks to nothing as the files are written as
-data and the Kernel's mutants leave. This file starts no process but git, as `unclosed` in tools/verify.py holds.
+data and the Kernel's mutants leave.
 """
 from __future__ import annotations
 

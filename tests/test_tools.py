@@ -15013,7 +15013,27 @@ class Verify(unittest.TestCase):
                 "which, bound again in a loop": "exe = shutil.which('git')\nfor exe in ['python3']:\n    subprocess.run([exe])\n",
                 "which, an argument in its function": "exe = shutil.which('git')\n\n\ndef f(exe):\n    subprocess.run([exe])\n",
                 "which, a global": "def f():\n    global exe\n    exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "which, a def of its name": "exe = shutil.which('git')\n\n\ndef exe():\n    pass\n\n\nsubprocess.run([exe])\n",
+                "which, an error's name": "exe = shutil.which('git')\ntry:\n    pass\nexcept OSError as exe:\n    pass\n"
+                                          "subprocess.run([exe])\n",
+                # A second argument by position is bufsize, then executable, and later shell (the Claude review).
+                "an executable by position": "subprocess.run(['git', 'status'], -1, '/usr/bin/python3')\n",
+                "a starred argument": "subprocess.run(['git'], *[])\n",
+                "a word not git's": "subprocess.run(['git'], preexec_fn=print)\n",
+                # A literal git is looked up on the PATH: one set by env, or in os.environ, names another program.
+                "env beside a literal git": "subprocess.run(['git', 'status'], env={'PATH': '.'})\n",
+                "os.putenv": "os.putenv('PATH', '.')\n",
+                "an item of os.environ set": "os.environ['PATH'] = '.'\n",
+                "os.environ updated": "os.environ.update(PATH='.')\n",
+                "from os import environ": "from os import environ\n",
+                "posix.system": "import posix\nposix.system('true')\n",
+                "import asyncio": "import asyncio\n",
+                "import _posixsubprocess": "import _posixsubprocess\n",
+                "import ctypes": "import ctypes\n",
             }
+            if sys.version_info >= (3, 10):     # a match capture binds a name by a plain string
+                started["which, a match capture"] = ("exe = shutil.which('git')\nmatch 'python3':\n    case exe:\n"
+                                                     "        pass\nsubprocess.run([exe])\n")
             for case, line in started.items():
                 with self.subTest(case=case):
                     (root / "tools/check_repo.py").write_text(source + head + line)
@@ -15022,6 +15042,7 @@ class Verify(unittest.TestCase):
                     self.assertTrue(said[0].startswith("tools/check_repo.py starts a process by ") and said[0].endswith(tail),
                                     said)
                     self.assertEqual(verify.phase_one([entry], root), [])
+            (root / "tools/check_repo.py").write_text(source + head + started["a program not git"])
             self.assertEqual(verify.unclosed([entry], root), ["tools/check_repo.py starts a process by subprocess.run" + tail])
             git = (
                 "subprocess.run(['git', 'status'], capture_output=True, timeout=5)\n",
@@ -15033,6 +15054,7 @@ class Verify(unittest.TestCase):
                 # What starts nothing is no start: subprocess's errors and streams, and the rest of os and sys.
                 "try:\n    pass\nexcept (subprocess.TimeoutExpired, subprocess.SubprocessError):\n    x = subprocess.DEVNULL\n",
                 "from subprocess import TimeoutExpired\nx = os.environ, os.path.join('a', 'b'), sys.path\n",
+                "x: subprocess.CompletedProcess = None\ny = dict(os.environ)\nz = os.environ.get('HOME')\n",
                 # A module only named like a start is not one.
                 "from tools import walk\nx = walk.files\n",
             )
@@ -15048,6 +15070,14 @@ class Verify(unittest.TestCase):
             (root / "tools/walk.py").write_text(helper)
             (root / "tools/desk.py").write_text((ROOT / "tools/desk.py").read_text() + "\nimport os\nos.system('true')\n")
             self.assertEqual(verify.unclosed([entry, other], root), [])
+
+    def test_every_check_starts_no_process_but_git_whatever_the_list_holds(self):  # issue 1377
+        # Each check's closure over tools/ starts no process but git, protected or not yet: the child that imports the
+        # runner is started from tools/decisions_later.py, which only the tests import, and so never from a check.
+        for _, module, _ in verify.CHECKS:
+            with self.subTest(module=module):
+                self.assertIsNone(verify._leaves("tools." + module, lambda rel: True, ROOT, "tools/"))
+        self.assertEqual(verify._started(ast.parse((ROOT / "tools/decisions_later.py").read_text())), "subprocess.run")
 
     def test_a_check_that_runs_no_role_code_and_fails_stops_verify_and_its_own_step(self):  # issue 1377
         # `--checks-first`, which CI's step will run, answers 1 when one of them fails and 0 when all pass; `make verify`

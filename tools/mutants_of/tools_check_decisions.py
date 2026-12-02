@@ -146,6 +146,10 @@ MUTANTS = [
     ("a row's mutants after its first are not read", "tools/check_decisions.py",
      '    for name in named:\n', '    for name in named[:1]:\n',
      ("tests.test_tools.Decisions.test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone",)),
+    # Issue 1377: the checks start no process but git, which they find by its path.
+    ("check_decisions runs whatever git its PATH names", 'tools/check_decisions.py',
+     '    exe = shutil.which("git")\n', '    exe = shutil.which("git") or "git"\n',
+     ("tests.test_tools.Verify.test_every_check_starts_no_process_but_git_whatever_the_list_holds",)),
     # Issue 1388: a file of tools/mutants_of/ is data, read through ast and never run, or waits on NOT_DATA.
     ('a file of mutants may be any size', 'tools/check_decisions.py',
      '        if path.stat().st_size > DATA_BYTES:\n', '        if False:\n', AS_DATA),
