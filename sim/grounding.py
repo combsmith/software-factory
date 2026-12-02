@@ -6,7 +6,7 @@ listed here once: its code, the rule in words, the trials of the design's sectio
 when more than one trial's fixture shows it holds), and, where no trial asks it, one sentence saying
 why none can, "assumed, no trial can ask it: ..." (None where a trial does).
 A rule with no fixture is unverified, and `make verify` prints it with what it waits on (design,
-section 4.5). A rule no trial asks can be grounded only once a trial for it is added to section 6,
+section 4.5). A rule no trial asks can be grounded only once a trial for it has a page in docs/architecture/trials,
 so each either names the trial that will, or says why none can (issue 190).
 A trial a rule names asks it on its page: ASKS quotes, for each, the words of that page's question
 that do (issue 265), so a rule that names the wrong trial is refused.

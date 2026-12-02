@@ -104,9 +104,12 @@ DESIGN = "docs/architecture/software-factory-design.md"
 WORD = re.compile(r"[A-Za-z]{2,}")
 SECOND = re.compile(r"[.!?]\s+\S")       # a sentence that ends before the reason does
 # A trial's row in section 6, written any way a renderer shows one: indented three blanks at most, with or without its
-# outer pipe, its number padded with blanks or tabs, led by zeros, or set in bold, italics or code (the readers of
-# #1104, part 7). A row in a block quote is not read: a fence there is not taken out, and its code is no row.
-ROW = re.compile(r"^ {0,3}(?:\|[ \t]*)?(?:[*_`]{1,3})?(P-0*[1-9][0-9]*)(?:[*_`]{1,3})?[ \t]*\|", re.M)
+# outer pipe, its number padded with blanks or tabs, led by zeros, set in bold, italics or code (the readers of #1104,
+# part 7), or a link's text (the readers of part 8). A row in a block quote is read once its quote's markers go.
+ROW = re.compile(r"^ {0,3}(?:\|[ \t]*)?(?:[*_`]{1,3})?\[?(P-0*[1-9][0-9]*)(?:\]\([^)\n]*\))?(?:[*_`]{1,3})?[ \t]*\|", re.M)
+# A block quote's markers, each line's run of them, taken off before section 6 is read, so that a fence in a quote is
+# taken out and a row in one is refused as any row is. Nothing follows the run, so it is read once, never backtracked.
+QUOTED = re.compile(r"^(?: {0,3}>[ \t]?)+", re.M)
 # A rule a page asks quotes the words of its question that ask it (issue 265): at least this many, so that a quote
 # names a question and not a word every page has.
 QUOTED_WORDS = 4
@@ -950,7 +953,7 @@ def _section_6(root: pathlib.Path):
     start = text.find("\n## 6. ")
     end = text.find("\n## ", start + 1) if start >= 0 else -1
     section = text[start:end if end >= 0 else len(text)] if start >= 0 else ""
-    section = HIDDEN.sub("", section)
+    section = HIDDEN.sub("", QUOTED.sub("", section))
     opened = OPENED.search(section)
     return section[:opened.start()] if opened else section
 
@@ -1067,7 +1070,7 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
         return
     paged, asked = section_6(root), questions(root)
     if paged is None:
-        problems.append("%s cannot be read, so no trial a rule names can be found in section 6" % DESIGN)
+        problems.append("%s cannot be read, so no trial a rule names can be found" % DESIGN)
     else:
         problems += catalog(root)
     try:
@@ -1087,7 +1090,7 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
         if not isinstance(rule, str) or not rule:
             problems.append("sim/grounding.py: %s states no rule" % code)
         if not isinstance(trials, tuple) or not all(isinstance(t, str) and TRIAL.match(t) for t in trials):
-            problems.append("sim/grounding.py: %s: %r is not a tuple of trials of section 6" % (code, trials))
+            problems.append("sim/grounding.py: %s: %r is not a tuple of trials" % (code, trials))
             continue
         named[code] = trials
         for trial in trials if paged is not None else ():
@@ -1108,7 +1111,7 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
         if not trials and fixture is None:
             if not (isinstance(note, str) and note.startswith(ASSUMED) and WORD.search(note[len(ASSUMED):])
                     and not SECOND.search(note[len(ASSUMED):])):
-                problems.append("sim/grounding.py: %s: no trial asks this; name the trial of section 6 that will, "
+                problems.append("sim/grounding.py: %s: no trial asks this; name the trial whose page will, "
                                 "or say in one sentence why none can, '%s...'" % (code, ASSUMED))
         elif note is not None:
             problems.append("sim/grounding.py: %s: a trial asks this, or a fixture grounds it, so it says nothing of "
@@ -1127,7 +1130,7 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
             elif one not in valid:
                 problems.append("sim/grounding.py: %s: %s is not a valid fixture" % (code, one))
             elif not trials:
-                problems.append("sim/grounding.py: %s: no trial asks this; add one to section 6 first" % code)
+                problems.append("sim/grounding.py: %s: no trial asks this; add its page to %s first" % (code, PAGES))
             elif valid[one]["trial"] not in trials:
                 problems.append("sim/grounding.py: %s: %s records %s, and %s asks this"
                                 % (code, one, valid[one]["trial"], " or ".join(trials)))
