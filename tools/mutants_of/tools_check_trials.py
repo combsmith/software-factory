@@ -480,7 +480,12 @@ MUTANTS = [
      "", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
     # Issue 1156: the Azure APIs' caps and counts.
     ("the Azure APIs' caps and counts are credentials", "tools/check_trials.py",
-     '                "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens"}\n',
+     '                "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens",\n',
+     "", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+          "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
+    ("the Azure APIs' detailed counts are credentials", "tools/check_trials.py",
+     '                "input_tokens_details", "prompt_tokens_details", "completion_tokens_details", "cached_tokens",\n'
+     '                "reasoning_tokens"}\n',
      "                }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
                          "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
     # Issue 247: what Muse's later rounds asked of P-13's script.

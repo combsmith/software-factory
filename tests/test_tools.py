@@ -8223,7 +8223,9 @@ PLAIN_KEYS = ["token_type", "input_tokens", "output_tokens", "location", "key", 
               "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
               "output_tokens_details",
               # The Azure APIs' caps and counts (issue 1156), as they spell them.
-              "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens"]
+              "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens",
+              "input_tokens_details", "prompt_tokens_details", "completion_tokens_details", "cached_tokens",
+              "reasoning_tokens"]
 # Not caught, by design or as a known hole: a commit hash alone is no credential; a token split across two strings
 # and a one-time code alone have no shape. The field names a header or field must have are the guard there.
 
@@ -13472,13 +13474,18 @@ class Redaction(unittest.TestCase):
         # Issue 1156: P-79's fixture lost the caps Astra and Kimi were sent, and Kimi's counts, as credentials.
         data = json.loads(fixture())
         data["exchanges"][0]["request"]["body"].update(max_output_tokens=72000, max_completion_tokens=64000)
-        usage = {"prompt_tokens": 18000, "completion_tokens": 9000, "total_tokens": 27000}
+        usage = {"prompt_tokens": 18000, "completion_tokens": 9000, "total_tokens": 27000,
+                 "prompt_tokens_details": {"cached_tokens": 4000}, "completion_tokens_details": {"reasoning_tokens": 6000}}
         data["exchanges"][0]["response"]["body"]["usage"] = usage
+        astra = {"input_tokens": 18000, "input_tokens_details": {"cached_tokens": 4000}, "output_tokens": 9000,
+                 "output_tokens_details": {"reasoning_tokens": 6000}}
+        data["exchanges"][1]["response"]["body"]["usage"] = astra
         out, _ = self.redact(json.dumps(data))
         kept = json.loads(out)
         asked = kept["exchanges"][0]["request"]["body"]
         self.assertEqual((asked["max_output_tokens"], asked["max_completion_tokens"]), (72000, 64000))
         self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], usage)
+        self.assertEqual(kept["exchanges"][1]["response"]["body"]["usage"], astra)
         self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
         self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
 
