@@ -886,26 +886,28 @@ class Record(unittest.TestCase):
 
     def test_the_records_carry_how_long_an_issues_deferral_on_facts_read_short_has_lasted(self):  # issue 1313
         # An issue's entry carries them as a pull request's does. It has no head and no push, so only a last pass that
-        # did not defer it so, or did not read it, starts the count again.
-        def short(number=7, whole=False):
-            return an_issue(number, complete=dict(test_issue.facts()["complete"], timeline=whole))
+        # did not defer it so, or did not read it, starts the count again: not a close or a reopening (Astra).
+        def short(number=7, whole=False, **over):
+            return an_issue(number, complete=dict(test_issue.facts()["complete"], timeline=whole), **over)
+        pull = dict(pr(complete=dict(support.facts()["complete"], checks=False)), head="a" * 40)
 
         def facts_of(out, kind="issues"):
             f = out["record"][kind][0]["facts"]
             return f["deferred_since"], f["deferred_passes"]
         times = ["2026-10-11T13:%02d:00Z" % m for m in (0, 20, 40, 41)]
         chain, kept = [], []
-        for at in times[:3]:
-            out = passed(reads(pulls=[], issues=[short()]), now=at, previous=kept[-2:])
+        # Each record holds a pull request beside the issue, read short too, and the issue is closed in the first (Astra).
+        for at, state in zip(times[:3], ("closed", "open", "open")):
+            out = passed(reads(pulls=[pull], issues=[short(state=state)]), now=at, previous=kept[-2:])
             self.assertEqual(shared.errors(out["record"], "pass"), [], at)
             kept.append(out["record"])
-            chain.append((facts_of(out), decisions(out)[0]["reason"], decisions(out)[0]["attention"]))
+            mine = out["record"]["issues"][0]["decision"]
+            chain.append((facts_of(out), mine["reason"], mine["attention"]))
         self.assertEqual(chain, [((times[0], 1), "facts_incomplete", "none"), ((times[0], 2), "facts_incomplete", "none"),
                                  ((times[0], 3), "facts_incomplete_lasting", "needs_you")])
         # A lasting deferral is carried on as one, beside a pull request's of its own.
-        out = passed(reads(pulls=[pr(complete=dict(support.facts()["complete"], checks=False))], issues=[short()]),
-                     now=times[3], previous=kept[-2:])
-        self.assertEqual((facts_of(out), facts_of(out, "pull_requests")), ((times[0], 4), (times[3], 1)))
+        out = passed(reads(pulls=[pull], issues=[short()]), now=times[3], previous=kept[-2:])
+        self.assertEqual((facts_of(out), facts_of(out, "pull_requests")), ((times[0], 4), (times[0], 4)))
         # A last pass that read it whole, or did not read it, starts it again.
         whole = passed(reads(pulls=[], issues=[short(whole=True)]), now=times[2], previous=kept[:2])["record"]
         self.assertEqual(facts_of(passed(reads(pulls=[], issues=[short()]), now=times[3], previous=[kept[1], whole])),

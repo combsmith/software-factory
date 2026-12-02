@@ -12,12 +12,12 @@ The bounds are `lifecycle/issue.json`'s, 30 minutes and 3 passes. The pass write
 
 Limits:
 - An issue has no head and no push, so an edit or a reopening does not start the count again.
-- A pass whose budget leaves the issue unread starts its count again.
+- A pass that leaves the issue unread, by its budget or otherwise, starts its count again. Where the budget never reaches it three passes in a row, only the budget's alert tells a person (issue 1459).
 - The issue simulator writes neither fact (issue 1457).
 
 ## Why
 
-A list read short on an issue, such as a linked pull request's timeline GitHub keeps cutting, left the issue waiting in silence. Decision 1454 bounded a pull request's wait, and ruling B gave issues the same bounds and reason in a later part. An edit to the issue does not mend a short read, so nothing but the passes restarts the count.
+A list read short on an issue, such as a linked pull request's list GitHub keeps answering short, left the issue waiting in silence. Decision 1454 bounded a pull request's wait, and ruling B gave issues the same bounds and reason in a later part. An edit to the issue does not mend a short read, so nothing but the passes restarts the count.
 
 ## Boundaries
 

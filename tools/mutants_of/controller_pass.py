@@ -572,4 +572,10 @@ MUTANTS = [
      'for e in before[-1]["pull_requests"]:', LASTED_ISSUE),
     ("an issue moves as a pull request does", 'controller/pass_.py',
      '    if entry["facts"]["item"]["type"] == "issue":\n        return True\n', '', LASTED_ISSUE),
+    ("an issue moves when it is closed or reopened", 'controller/pass_.py',
+     '    if entry["facts"]["item"]["type"] == "issue":\n        return True\n',
+     '    if entry["facts"]["item"]["type"] == "issue":\n        return entry["facts"]["state"] == before["facts"]["state"]\n',
+     LASTED_ISSUE),
+    ("an issue's last entry is read only beside no pull request", 'controller/pass_.py',
+     'before[-1]["pull_requests"] + before[-1]["issues"]:', 'before[-1]["pull_requests"] or before[-1]["issues"]:', LASTED_ISSUE),
 ]

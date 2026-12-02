@@ -397,6 +397,7 @@ class Unreadable(unittest.TestCase):
         self.assertEqual(validate(facts(deferred_since=old, deferred_passes=least), SCHEMA), [])
         self.assertEqual(validate(facts(deferred_since=None, deferred_passes=None), SCHEMA), [])
         self.assertNotEqual(validate(facts(deferred_passes=0), SCHEMA), [])
+        self.assertNotEqual(validate(facts(deferred_since="yesterday"), SCHEMA), [])
 
     def test_a_chain_of_spans_the_records_broke_defers_on_its_own_code_and_calls_a_person(self):  # issue 849, decision 0253
         # The pass records break the chain of keyword spans while something names the issue: no later pass mends it, so
