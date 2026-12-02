@@ -16,7 +16,9 @@ tags, with no token, and a checkout with none has no Release this step can name.
 The step never fails its job: with a run-name or an attempt it cannot read, no one Release tag on the checkout, tags
 not fetched among the reasons, or a folder already there, it writes nothing and exits 0, and the pass counts the Run as
 it counts any that left no cost. An attempt that cannot be read is never taken for the first, since a re-run would then
-say that no reader was asked for an attempt that may have asked (the Factory Builder, 2026-11-28).
+say that no reader was asked for an attempt that may have asked (the Factory Builder, 2026-11-28). Limits: that holds
+inside the process; a checkout that cannot import the step, or a stdout that cannot be flushed at exit, fails the job,
+so the workflow that runs the step first is to let it fail without failing the job.
 """
 from __future__ import annotations
 

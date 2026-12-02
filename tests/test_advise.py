@@ -69,6 +69,7 @@ class Unasked(unittest.TestCase):
         # A run-name that is none, a checkout no one Release tag names, or a name that is no Release's: nothing is made.
         with tempfile.TemporaryDirectory() as where:
             for name, release, code in ((NAME + " x", tagged, "run_name_unreadable"), (None, tagged, "run_name_unreadable"),
+                                        ("not-a-factory-name " + RUN, tagged, "run_name_unreadable"),
                                         (NAME, untagged, "release_untagged"), (NAME, lambda: "main", "cost_unwritable")):
                 with self.assertRaisesRegex(steps.Stop, "^%s$" % code):
                     unasked.job([name, "advice"], {ATTEMPT: "1"}, base=where, release=release)
@@ -98,6 +99,10 @@ class Unasked(unittest.TestCase):
             written = json.loads((pathlib.Path(where) / "advice" / "advice-cost.json").read_text())
             self.assertEqual(written, dict(nothing, run="r_02KB8R", attempt=2))
             shutil.rmtree(pathlib.Path(where) / "advice")
+            # A checkout no one Release tag names writes nothing there either.
+            with support.releasing({"RELEASE": "main"}):
+                self.assertEqual(unasked.main([], environ), 0)
+            self.assertEqual(os.listdir(where), [])
             # A stop is said on stderr by its kind alone, never by its words.
             with mock.patch.object(sys, "stderr", io.StringIO()) as told:
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
