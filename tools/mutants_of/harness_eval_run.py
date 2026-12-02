@@ -218,4 +218,7 @@ MUTANTS = [
      '            job_env.pop(engine.API_KEY_NAME, None)\n',
      '            pass\n',
      ("tests.test_evals.EvalJob.test_eval_api_key_fallback",)),
+    ("wrong model on API key drops it", "harness/eval/run.py",
+     'and engine.answering(said) != config["harness"]["engine"]["model"]):', 'and False):',
+     ("tests.test_evals.EvalJob.test_eval_api_key_fallback",)),
 ]

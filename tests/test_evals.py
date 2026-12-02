@@ -2382,58 +2382,47 @@ class EvalJob(unittest.TestCase):
         from harness import engine, eval as job
         from harness.eval import run as step
         case, live = self.reviewed()
+        key, sub = engine.API_KEY_NAME, engine.CREDENTIAL_NAME
 
         class Answers(live.CLI):
             def __init__(self, *said):
                 super().__init__()
-                self.queue = list(said)
+                self.q = list(said)
 
             def __call__(self, args, env, timeout, **given):
                 if args[1:] != ["--version"]:
-                    self.said, self.returncode = self.queue.pop(0)
+                    self.said, self.returncode = self.q.pop(0)
                 return super().__call__(args, env, timeout, **given)
 
-        def err(code):
-            return live.answer(is_error=True, api_error_status=code, terminal_reason="api_error",
-                               structured_output=None, modelUsage={}), 1
+        err = lambda code, **over: (live.answer(**dict(
+            {"is_error": True, "api_error_status": code, "terminal_reason": "api_error",
+             "structured_output": None, "modelUsage": {}}, **over)), 1)
+        e401, e529, good = err(401), err(529), (live.answer(live.judged(findings=[], effects={})), 0)
+        both, other, heads = dict(live.JOB, ANTHROPIC_API_KEY=live.API_KEY), dict(case, id=case["id"] + "-b"), self.temp / "heads"
 
-        api_401, vendor_529 = err(401), err(529)
-        good = live.answer(live.judged(findings=[], effects={})), 0
-        both = dict(live.JOB, ANTHROPIC_API_KEY=live.API_KEY)
-        other = dict(case, id=case["id"] + "-b")
-        heads = self.temp / "heads"
-
-        def run_on(env_, *queue, cases_=(case,)):
+        def run_on(env_, *q, cases_=(case,)):
             for c in cases_:
                 (heads / c["id"]).mkdir(parents=True, exist_ok=True)
-            cli = Answers(*queue)
+            cli = Answers(*q)
             rev = step.reviewer(env_, "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=lambda s: None)
             with mock.patch.object(step, "run_id", lambda: live.RUN):
                 return [rev(c) for c in cases_], rev, cli.asked()
 
-        (r1, r2), _, asked = run_on(both, api_401, good, good, cases_=(case, other))
-        self.assertEqual((r1["status"], r2["status"], len(asked), both[engine.API_KEY_NAME]),
-                         ("completed", "completed", 3, live.API_KEY))
-        self.assertEqual([(engine.API_KEY_NAME in c["env"], engine.CREDENTIAL_NAME in c["env"]) for c in asked],
-                         [(True, False), (False, True), (False, True)])
-        spent_401 = (live.answer(is_error=True, api_error_status=401, total_cost_usd=1.0,
-                                 structured_output=None, modelUsage={}), 1)
-        (r1, r2), _, asked = run_on(dict(both), spent_401, good, cases_=(case, other))
-        self.assertEqual((r1["reason"], r2["status"], [engine.CREDENTIAL_NAME in c["env"] for c in asked]),
-                         ("no_answer", "completed", [False, True]))
-        api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}
-        (r1, r2), _, asked = run_on(api_only, api_401, api_401, cases_=(case, other))
+        (r1, r2), _, asked = run_on(both, e401, good, good, cases_=(case, other))
+        self.assertEqual((r1["status"], r2["status"], both[key], [(key in c["env"], sub in c["env"]) for c in asked]),
+                         ("completed", "completed", live.API_KEY, [(True, False), (False, True), (False, True)]))
+        for first, why, creds in ((err(401, total_cost_usd=1.0, modelUsage={live.MODEL: {}}), "no_answer", [False, True]),
+                                  (err(401, modelUsage={live.MODEL + "-other": {}}), "engine_model", [False, False])):
+            (r1, r2), _, asked = run_on(dict(both), first, good, cases_=(case, other))
+            self.assertEqual((r1["reason"], r2["status"], [sub in c["env"] for c in asked]), (why, "completed", creds))
+        (r1, r2), _, asked = run_on({k: v for k, v in both.items() if k != sub}, e401, e401, cases_=(case, other))
         self.assertEqual((r1["reason"], r2["reason"], len(asked)), ("engine_failed", "engine_failed", 2))
-
-        (r,), rev, asked = run_on(dict(both), api_401, vendor_529, good)
-        self.assertEqual((r["status"], rev.retried, [engine.CREDENTIAL_NAME in c["env"] for c in asked]),
-                         ("completed", {case["id"]: 1}, [False, True, True]))
-
-        (r,), rev, asked = run_on(dict(both), api_401, vendor_529, vendor_529, vendor_529)
+        (r,), rev, asked = run_on(dict(both), e401, e529, good)
+        self.assertEqual((r["status"], rev.retried, [sub in c["env"] for c in asked]), ("completed", {case["id"]: 1}, [False, True, True]))
+        (r,), rev, asked = run_on(dict(both), e401, e529, e529, e529)
         self.assertEqual((r["reason"], rev.retried, rev.seen["api_error_status"], len(asked), job.transient(r, rev.seen)),
                          ("engine_failed", {case["id"]: 2}, 529, 4, True))
-
-        (r,), rev, _ = run_on(dict(both), api_401, (live.answer(modelUsage={live.MODEL + "-other": {}}), 0))
+        (r,), rev, _ = run_on(dict(both), e401, (live.answer(modelUsage={live.MODEL + "-other": {}}), 0))
         self.assertEqual((r["reason"], job.seen_of(rev)), ("engine_model", {"subtype": "success", "exit": 0}))
 
     def test_a_transient_fault_is_reported_apart_and_a_retried_case_is_marked(self):  # issue 615

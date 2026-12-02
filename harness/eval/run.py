@@ -104,7 +104,7 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         if len(engine.credentials(job_env)) > 1 and engine.API_KEY_NAME in env \
                 and engine._credential_unusable(done, said) and not (
                     isinstance(said, dict) and said.get("modelUsage")
-                    and engine.answering(said) != config["engine"]["model"]):
+                    and engine.answering(said) != config["harness"]["engine"]["model"]):
             job_env.pop(engine.API_KEY_NAME, None)
         return done
 
