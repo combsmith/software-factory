@@ -419,6 +419,9 @@ class Advise(unittest.TestCase):
         self.assertEqual(azure_.cost, {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": results["astra"]["release"], "asks": 2,
                                        "cost_usd": round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)})
         self.assertGreater(azure_.cost["cost_usd"], 0)
+        # A reader asked again after a rate limit that billed nothing is priced by its answer: the Run's cost is known.
+        results, azure_, _ = advised([LIMITED, response(), completion()])
+        self.assertEqual(spent(azure_), (3, round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)))
         for made in ({"ask": False}, {"drop": ("diff",)}, {"run": "r_01JA7X"}):
             self.assertEqual(spent(advised([], **made)[1]), (0, 0), made)
         # A reader that was asked and gives no count makes the Run's cost unknown, never the others' sum or nought:
