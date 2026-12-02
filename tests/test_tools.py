@@ -15013,6 +15013,19 @@ class Verify(unittest.TestCase):
                 "which, bound again in a loop": "exe = shutil.which('git')\nfor exe in ['python3']:\n    subprocess.run([exe])\n",
                 "which, an argument in its function": "exe = shutil.which('git')\n\n\ndef f(exe):\n    subprocess.run([exe])\n",
                 "which, a global": "def f():\n    global exe\n    exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "which, rebound by a global elsewhere": "exe = shutil.which('git')\n\n\ndef h():\n    global exe\n"
+                                                        "    exe = 'python3'\n\n\nsubprocess.run([exe])\n",
+                # A name a nested function, class or default reads is bound in the scope Python reads it in
+                # (Astra, Kimi and Muse on #1434).
+                "which, in a helper the call is not in": "exe = 'python3'\n\n\ndef f():\n    def helper():\n"
+                                                         "        exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "which, in a class the call is not in": "exe = 'python3'\n\n\ndef f():\n    class C:\n"
+                                                        "        exe = shutil.which('git')\n    subprocess.run([exe])\n",
+                "which, read by a default": "exe = 'python3'\n\n\ndef f(r=subprocess.run([exe])):\n"
+                                            "    exe = shutil.which('git')\n",
+                "which, in a class, read by its method": "exe = 'python3'\n\n\nclass C:\n    exe = shutil.which('git')\n\n"
+                                                         "    def m(self):\n        subprocess.run([exe])\n",
+                "a list that starts with a starred name": "progs = ['python3']\nsubprocess.run([*progs, '--version'])\n",
                 "which, a def of its name": "exe = shutil.which('git')\n\n\ndef exe():\n    pass\n\n\nsubprocess.run([exe])\n",
                 "which, an error's name": "exe = shutil.which('git')\ntry:\n    pass\nexcept OSError as exe:\n    pass\n"
                                           "subprocess.run([exe])\n",
@@ -15025,6 +15038,13 @@ class Verify(unittest.TestCase):
                 "os.putenv": "os.putenv('PATH', '.')\n",
                 "an item of os.environ set": "os.environ['PATH'] = '.'\n",
                 "os.environ updated": "os.environ.update(PATH='.')\n",
+                "os.environ rebound": "os.environ = {'PATH': '.'}\n",
+                "os.environ joined": "os.environ |= {'PATH': '.'}\n",
+                "an item of os.environb set": "os.environb[b'PATH'] = b'.'\n",
+                "from os import environb": "from os import environb\n",
+                "os.unsetenv": "os.unsetenv('PATH')\n",
+                "os.startfile": "os.startfile('git')\n",
+                "import webbrowser": "import webbrowser\n",
                 "from os import environ": "from os import environ\n",
                 "posix.system": "import posix\nposix.system('true')\n",
                 "import asyncio": "import asyncio\n",
@@ -15051,6 +15071,9 @@ class Verify(unittest.TestCase):
                 "\n\ndef f():\n    exe = shutil.which('git')\n    subprocess.run([exe])\n\n\n"
                 "def g():\n    exe = shutil.which('git')\n    subprocess.run([exe])\n",
                 "GIT = shutil.which('git')\n\n\ndef f():\n    return subprocess.run([GIT, 'log'])\n",
+                # A name a function binds as its own argument, or a closure's, is that function's alone.
+                "exe = shutil.which('git')\n\n\ndef f(exe):\n    return exe\n\n\nsubprocess.run([exe])\n",
+                "\n\ndef f():\n    exe = shutil.which('git')\n\n    def g():\n        subprocess.run([exe])\n    return g\n",
                 # What starts nothing is no start: subprocess's errors and streams, and the rest of os and sys.
                 "try:\n    pass\nexcept (subprocess.TimeoutExpired, subprocess.SubprocessError):\n    x = subprocess.DEVNULL\n",
                 "from subprocess import TimeoutExpired\nx = os.environ, os.path.join('a', 'b'), sys.path\n",
