@@ -370,7 +370,7 @@ MUTANTS = [
      '    if reason is None and model != told["model"]:\n',
      '    if reason is None and str(model).casefold() != told["model"].casefold():\n', ADVICE_READ),
     # Issue 1066: what Azure answered in trial P-76, replayed, one mutant to each reading.
-    ("Azure's 401 for a key it does not know is no refused key", ADVICE,
+    ("Azure's 401 for a key it does not know is a fault of the transport", ADVICE,
      '"no_key" if status in (401, 403) else ',
      '"no_key" if status == 403 else ', ADVICE_TRIAL),
     ("Azure's 429 naming its rate limit is a fault of the transport", ADVICE,
@@ -379,6 +379,9 @@ MUTANTS = [
     ("a response Azure's filter left incomplete is cut short", ADVICE,
      'filtered = isinstance(details, dict) and details.get("reason") == "content_filter"',
      'filtered = isinstance(details, dict) and details.get("type") == "content_filter"', ADVICE_TRIAL),
+    ("a cancelled response read again has ended", ADVICE,
+     '(body.get("status") in ("completed", "incomplete") if told["api"]',
+     '(body.get("status") in ("completed", "incomplete", "cancelled") if told["api"]', ADVICE_TRIAL),
     ("a cancelled response read again is still running", ADVICE,
      '    if state in ("queued", "in_progress"):\n',
      '    if state in ("queued", "in_progress", "cancelled"):\n', ADVICE_TRIAL),
