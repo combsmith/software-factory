@@ -8217,7 +8217,7 @@ REFUSED_KEYS = ["Authorization", "AUTHORIZATION", "Authorization ", "Proxy-Autho
                 "api_key", "apiKey", "x-api-key", "private_key", "privateKey", "passphrase", "ssh_passphrase",
                 "authentication", "passwd", "passcode", "bearer", "access_key", "accessKey", "encryption_key", "signing_key", "master_key",
                 "auth_key", "x-auth-key", "authKey", "pwd", "encryptionKey", "signingKey", "masterKey"]
-PLAIN_KEYS = ["token_type", "input_tokens", "output_tokens", "location", "key", "value", "author", "external_id",
+PLAIN_KEYS = ["token_type", "location", "key", "value", "author", "external_id",
               # The vendor CLI's counts (issue 178), as it spells them.
               "inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "maxOutputTokens",
               "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"]
@@ -8686,8 +8686,10 @@ class Trials(unittest.TestCase):
         caps = {"max_output_tokens", "max_completion_tokens"}       # named here, so a wider KEY_CAPS fails
         counts = caps | {"prompt_tokens", "completion_tokens", "audio_prompt_tokens", "cached_tokens", "reasoning_tokens",
                          "audio_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens", "text_tokens",
-                         "image_tokens"}
-        for key in sorted(counts) + ["Prompt-Tokens"]:
+                         "image_tokens",
+                         # And the totals the vendor's CLI shares with them (issue 1450).
+                         "input_tokens", "output_tokens", "total_tokens"}
+        for key in sorted(counts) + ["Prompt-Tokens", "Total-Tokens"]:
             for value in (0, 72000) + ((None,) if key in caps else ()):
                 self.assertEqual(check_trials._credentials({key: value}, ""), [], (key, value))
             for value in anything[:5] + anything[6:] + (() if key in caps else (None,)):
@@ -13564,6 +13566,30 @@ class Redaction(unittest.TestCase):
         # A count named in a string is refused, since its value is not read there: a stated limit, on the safe side.
         for name in ("cached_tokens", "prompt_tokens", "output_tokens_details", "note"):
             self.assertIn("exchanges[1].response.body.cache." + name, kept["removed"])
+
+    def test_a_usages_totals_are_kept_only_as_whole_numbers(self):
+        # Issue 1450: the totals the vendor's CLI and the Azure APIs share are counts too, kept only as such.
+        data = json.loads(fixture())
+        usage = {"input_tokens": 18000, "output_tokens": 0, "total_tokens": 27000}
+        data["exchanges"][0]["response"]["body"]["usage"] = dict(usage)
+        out, _ = self.redact(json.dumps(data))
+        kept = json.loads(out)
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], usage)
+        self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
+        self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
+        held = {"input_tokens": "violet-finch", "output_tokens": -1, "total_tokens": True, "Input-Tokens": None,
+                "Output-Tokens": {"api.example.com": "violet-finch"}, "TOTAL_TOKENS": [27000], "Total-Tokens": 1.5}
+        data["exchanges"][0]["response"]["body"]["usage"] = held
+        out, _ = self.redact(json.dumps(data))
+        kept = json.loads(out)
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], {})
+        for name in held:
+            self.assertIn("exchanges[0].response.body.usage." + name, kept["removed"])
+        self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
+        # And a total named in a string is refused there, as every count is: its value is not read in text.
+        data["exchanges"][0]["response"]["body"]["usage"] = {"note": '{"total_tokens": 27000}'}
+        kept = json.loads(self.redact(json.dumps(data))[0])
+        self.assertIn("exchanges[0].response.body.usage.note", kept["removed"])
 
     def test_a_header_named_by_a_credential_is_reported_without_it(self):
         raw = "HTTP/2.0 200 OK\n" + SHAPED["ghs"] + ": 1\nContent-Type: text/plain\n\nfine\n"
