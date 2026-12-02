@@ -2735,6 +2735,11 @@ class Gated(unittest.TestCase):
                 files = {TEST_AT: TEST, ".github/workflows/z.yml": TEST.replace(runs, given), **beside}
                 self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, (given, beside))
         self.assertEqual(at(TEST.replace("    runs-on:", "    Runs-on:")), workflows.UNREADABLE)
+        # Every workflow's runners are held before any is read: a refusal of an earlier one does not hide it (Carbon).
+        holding = tested("    permissions:\n      contents: read\n", "")
+        for name in ("a.yml", "z.yml"):
+            files = {".github/workflows/m.yml": holding, ".github/workflows/" + name: TEST.replace(runs, "    runs-on: self-hosted\n")}
+            self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, name)
         # A job on GitHub's runner beside one that is not, in the same workflow, refuses it (Astra).
         both = TEST + TEST[TEST.index("  test:\n"):].replace("  test:\n", "  second:\n").replace(runs, "    runs-on: self-hosted\n")
         self.assertEqual(at(both), workflows.UNREADABLE)

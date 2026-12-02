@@ -18,13 +18,13 @@ TARGETS = ("guards/workflows.py",)
 MUTANTS = [
     # Issue 1380: at a commit, a job that holds no secret runs on GitHub's own runner too, or calls a workflow.
     ("a job that holds no secret runs anywhere at a commit", 'guards/workflows.py',
-     '        if roots[path] is not None and not all(_runner(job) for job in _jobs(roots[path])):\n            return UNREADABLE\n',
+     '    if not all(_runner(job) for root in roots.values() if root is not None for job in _jobs(root)):\n        return UNREADABLE\n',
      '', ('tests.test_guards.Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole',)),
     ("a job that calls a workflow is held to a runner", 'guards/workflows.py',
      '    if "uses" in keys:\n        return "runs-on" not in keys and "steps" not in keys\n',
      '', ('tests.test_guards.Gated.test_this_repos_own_workflows_pass_against_its_own_list',)),
     ("one job on GitHub's runner holds its workflow", 'guards/workflows.py',
-     'not all(_runner(job) for job in _jobs(roots[path]))', 'not any(_runner(job) for job in _jobs(roots[path]))',
+     'if not all(_runner(job) for root in roots.values()', 'if not any(_runner(job) for root in roots.values()',
      ('tests.test_guards.Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole',)),
     ("a call that names a runner of its own passes", 'guards/workflows.py',
      'return "runs-on" not in keys and "steps" not in keys', 'return "steps" not in keys',

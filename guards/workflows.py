@@ -533,9 +533,10 @@ def refusal_at(files, listed, default, home):
     if not kinds or not all(type(path) is str for path in files):
         return UNREADABLE
     roots = {path: _root(files[path]) for path in files}
+    # Every workflow's runners are held before any is read, so that a gated read may lean on them, whatever the order.
+    if not all(_runner(job) for root in roots.values() if root is not None for job in _jobs(root)):
+        return UNREADABLE
     for path in sorted(files):
-        if roots[path] is not None and not all(_runner(job) for job in _jobs(roots[path])):
-            return UNREADABLE
         why = _read(path, files[path], listed, True, default, roots, home)
         if why is not None:
             return why
