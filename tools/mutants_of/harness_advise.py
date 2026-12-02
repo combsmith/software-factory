@@ -215,7 +215,7 @@ MUTANTS = [
      '{"asks": asks_of(sent), "cost_usd": None}',
      '{"asks": 0, "cost_usd": None}', ADVISE_COST),
     ('a Result that cannot be written stops the step', 'harness/advise.py',
-     '            except Exception:       # NOSONAR a Result that cannot be written is not claimed; the next reader is asked\n',
+     '            except Exception:       # NOSONAR a Result not written whole is not claimed, nor left; the next reader is asked\n',
      '            except KeyError:\n', ADVISE_FAULT),
     ('with no prompt to send the step stops', 'harness/advise.py',
      '        except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`\n',
@@ -277,6 +277,8 @@ MUTANTS = [
     ('a step stopped after a rate limit counts one ask', 'harness/advise.py',
      'usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger',
      'usage or {"asks": min(1, asks_of(sent)), "cost_usd": None} for sent, usage in ledger', ADVISE_COST),
+    ('a Result whose digest cannot be written is left in the folder', 'harness/advise.py',
+     '                    claimed.append(name)\n', '                    pass\n', ADVISE_FAULT),
     # Security's read of the configuration, 2026-11-28: a second ask follows only a 429 that billed nothing.
     ('a 429 that counts tokens is asked again', 'harness/advise.py',
      'all(type(count) is int and count == 0 for count in usage.values())', 'True', ADVISE_LIMIT),

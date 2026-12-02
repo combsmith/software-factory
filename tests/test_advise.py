@@ -588,14 +588,20 @@ class Advise(unittest.TestCase):
         results, azure_, _ = advised([], drop=("diff",))
         self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 0), "kimi": ("failed", "transport", 0, 0)})
         self.assertEqual(azure_.sent, [])
-        # A Result that cannot be written is not claimed, and the reader after it is still asked.
-        with tempfile.TemporaryDirectory() as where:
-            base = pathlib.Path(where)
-            folder(base)
-            planted = base / "advice" / "advice.astra.json"       # put there once the step has taken its folder
-            stand_in, clock = Azure([response(), completion()], lambda: planted.exists() or planted.write_text("{}")), Clock()
-            written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
-            self.assertEqual(([lens for lens, _ in written], len(stand_in.sent)), (["kimi"], 2))
+        # A Result that cannot be written whole is not claimed, nor is half of it left; the reader after it is still
+        # asked, and both asks are counted at their cost.
+        for kind in ("json", "sha256"):
+            with tempfile.TemporaryDirectory() as where:
+                base = pathlib.Path(where)
+                folder(base)
+                planted = base / "advice" / ("advice.astra." + kind)      # put there once the step has taken its folder
+                stand_in, clock = Azure([response(), completion()], lambda: planted.exists() or planted.write_text("{}")), Clock()
+                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                self.assertEqual(([lens for lens, _ in written], len(stand_in.sent)), (["kimi"], 2))
+                self.assertEqual(sorted(name for name in os.listdir(base / "advice") if name.startswith("advice.astra")),
+                                 [planted.name])
+                self.assertEqual(cost_in(base)["asks"], 2)
+                self.assertIsNotNone(cost_in(base)["cost_usd"])
 
     def test_the_step_never_fails_its_job(self):
         with tempfile.TemporaryDirectory() as where:
