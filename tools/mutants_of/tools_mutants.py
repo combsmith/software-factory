@@ -28,6 +28,8 @@ MUTANTS = [
      '    return RUN_WEIGHT + sum(weights.get(test, WEIGHT_FL' 'OOR) for test in mutant[4])\n', '    return RUN_WEIGHT\n', DEAL_TESTS),
     ('a test the weights do not list weighs nothing', 'tools/mutants.py',
      'sum(weights.get(test, WEIGHT_FL' 'OOR) for', 'sum(weights.get(test, 0) for', DEAL_TESTS),
+    ('a mutant that names no test cannot be weighed', 'tools/mutants.py',
+     'for test in (mutant[4] if len(mutant) > 4 else ()))', 'for test in mutant[4])', DEAL_TESTS),
     ('a mutant is dealt to the heaviest shard', 'tools/mutants.py',
      '        lightest = m' 'in(range(count), key=lambda at: (loads[at], at))\n', '        lightest = max(range(count), key=lambda at: (loads[at], at))\n', DEAL_TESTS),
     ('the measured weights are not read', 'tools/mutants.py',

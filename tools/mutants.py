@@ -4439,7 +4439,7 @@ WEIGHT_FLOOR = 2
 def weight(mutant: tuple, weights: dict = None) -> int:
     """What `mutant` costs a shard, in tenths of a second: RUN_WEIGHT and the weight of each test it names."""
     weights = WEIGHTS if weights is None else weights
-    return RUN_WEIGHT + sum(weights.get(test, WEIGHT_FLOOR) for test in mutant[4])
+    return RUN_WEIGHT + sum(weights.get(test, WEIGHT_FLOOR) for test in (mutant[4] if len(mutant) > 4 else ()))
 
 
 def deal(mutants: list, count: int, weights: dict = None) -> list:

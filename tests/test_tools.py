@@ -15754,6 +15754,8 @@ class Mutants(unittest.TestCase):
         self.assertEqual(mutants.weight(slow, weights), start + 30)
         self.assertEqual(mutants.weight(quick, weights), start + 2 * floor)
         self.assertEqual(mutants.weight(slow, {}), start + floor)
+        # One that names no test weighs its run's start alone, as `unnamed` reads it (gemini, cubic).
+        self.assertEqual(mutants.weight(("m", "f", "a", "b"), weights), start)
         # Each test it names weighs its own, measured or the floor; with none given, the measured ones are read (Astra).
         self.assertEqual(mutants.weight(("m", "f", "a", "b", ("t.Slow", "t.Quick")), weights), start + 30 + floor)
         listed = sorted(mutants.WEIGHTS)[0]
