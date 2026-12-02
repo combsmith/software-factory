@@ -1,7 +1,7 @@
 """The mutants of `tools/trial_p52_pause.sh`: tools/mutants.py runs them."""
 
 TARGETS = ("tools/trial_p52_pause.sh",)
-from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, ISOLATED, ISOLATED_TEST, KEEP_1215, UNISOLATED, UNPROXIED, WITH_SITE  # noqa: E402
+from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, ISOLATED, ISOLATED_1373, ISOLATED_TEST, KEEP_1215, MINTED_READ_1373, UNISOLATED, UNPROXIED, WITH_SITE  # noqa: E402
 from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303  # noqa: E402
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
 KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
@@ -173,4 +173,7 @@ MUTANTS = [
     # Issue 1338: a 201 cut before its token is told the advice that works.
     ("P-52 tells a 201 cut before its token to revoke it by hand", "tools/trial_p52_pause.sh",
      "token may be live for up to an hour; no one holds it to revoke, so to end it sooner", "token may be live for up to an hour, and the Maintainer must revoke it by hand; to end it sooner", (MINT_REFUSED,)),
+    # Issue 1373: its read of what a mint answered runs under -S too.
+    ("P-52 reads its mint's answer with site-packages", "tools/trial_p52_pause.sh", MINTED_READ_1373, MINTED_READ_1373.replace(" -S", ""),
+     ISOLATED_1373),
 ]

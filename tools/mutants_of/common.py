@@ -82,6 +82,9 @@ ISOLATED = 'python3 -I -S "$root/tools/redact_trial.py"'
 UNISOLATED = "python3 -m tools.redact_trial"
 WITH_SITE = 'python3 -I "$root/tools/redact_trial.py"'
 ISOLATED_TEST = ("tests.test_tools.SignalTraps.test_every_redaction_reads_no_module_the_shell_names",)
+# Issue 1373, widened to the eleven token trials: every other Python call of those and the drift scripts runs under -I -S.
+ISOLATED_1373 = ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)
+MINTED_READ_1373 = "printf '%s\\n' \"$1\" | python3 -I -S -c '"
 
 
 # Issue 1303: a mint curl says failed is never read with, and a last line that is no status is kept, in P-39, P-8 and
