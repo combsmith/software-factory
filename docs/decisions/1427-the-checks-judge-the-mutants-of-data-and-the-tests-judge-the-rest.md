@@ -1,4 +1,4 @@
-# 0000. The checks judge the mutants of data, and the tests judge the rest
+# 1427. The checks judge the mutants of data, and the tests judge the rest
 
 Status: accepted. 2026-12-02, the Solution Architect and the Factory Builder; issue 1388. Extends records 1394 and 1426.
 
