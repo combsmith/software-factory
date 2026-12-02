@@ -10,9 +10,11 @@ TARGETS = ("adapters/passes.py",)
 MUTANTS = [
     # Issue 1368: a pass that succeeded and lists no record within its retention makes the records unread.
     ("a pass that succeeded and lists no record is passed over", 'adapters/passes.py',
-     '            if row.get("conclusion") == "success":\n                return None\n', '', ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)),
+     '            if row.get("conclusion") == "success" or not _id(row.get("run_attempt")) or row["run_attempt"] > 1:\n                return None\n', '', ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)),
+    ("a re-run's attempt that lists no record is passed over", 'adapters/passes.py',
+     ' or not _id(row.get("run_attempt")) or row["run_attempt"] > 1:\n', ':\n', ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)),
     ("a pass that did not succeed and lists no record is unread", 'adapters/passes.py',
-     '            if row.get("conclusion") == "success":\n', '            if True:\n', ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)),
+     '            if row.get("conclusion") == "success" or not _id(row.get("run_attempt")) or row["run_attempt"] > 1:\n', '            if True:\n', ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)),
     # The entry's sleep is the one each port waits by, so no test and no pass waits on the clock unasked (issue 709).
     ('a pass read before is read again', 'adapters/passes.py', '        if (row["id"], attempt) in known:\n            continue\n', '', WIRE_PASSES),
     ('a re-run is known by its id', 'adapters/passes.py', 'if (row["id"], attempt) in known:', 'if row["id"] in {k[0] for k in known}:', WIRE_PASSES),

@@ -6988,6 +6988,11 @@ class PassRecords(unittest.TestCase):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
                             pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
             self.assertEqual(got, [before, last], conclusion)
+            # A re-run's attempt, or one whose attempt cannot be read, may hide a first that recorded: it is unread.
+            for attempt in (2, None, True):
+                got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion, run_attempt=attempt), a_pass(10)]),
+                                pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+                self.assertIsNone(got, (conclusion, attempt))
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))

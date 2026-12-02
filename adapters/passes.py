@@ -9,7 +9,8 @@ listed and as downloaded, the one download the transport bounds wider than 64 Ki
 `passes_since`, the not-run alert and the successor read.
 
 The runs are read newest first, one page of them, completed ones alone, the pass's own run passed over, until two
-records are found. A pass that uploaded none, as one that failed before its upload, is no record and is passed over.
+records are found. A pass that succeeded, or a re-run's attempt, that lists none makes the records None; one that did
+not succeed and lists none, cancelled while it waited or failed before its upload, is no record and is passed over.
 One whose artifact is past its retention ends the reading, since every run before it is older still. What cannot be
 read makes the records None, never fewer, and so does a page read through with fewer than two found while GitHub
 counts more: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each record is handed
@@ -102,8 +103,9 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
             if _expired(seen):      # past its retention: every run before it is older still
                 break
             # A pass that succeeded uploaded its record before it wrote: one it does not list is unread, never skipped
-            # (issue 1368). One that did not succeed and lists none, cancelled while it waited among them, is passed over.
-            if row.get("conclusion") == "success":
+            # (issue 1368). So is a re-run's attempt, whose first may have recorded and written. One that did not succeed
+            # and lists none, cancelled while it waited among them, is passed over.
+            if row.get("conclusion") == "success" or not _id(row.get("run_attempt")) or row["run_attempt"] > 1:
                 return None
             continue
         try:

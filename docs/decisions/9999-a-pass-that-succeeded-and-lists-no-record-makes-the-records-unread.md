@@ -6,7 +6,9 @@ Status: accepted. 2026-12-02, the Solution Architect; issue 1368. Extends record
 
 A pass uploads its record before it writes anything. So when a pass that succeeded lists no `pass` artifact within its retention, the records before this pass are unread (None), never fewer. The entry already turns unread records into a full read gap and an hour of advisory doubt.
 
-A pass that did not succeed and lists none is passed over, as before. It was cancelled while it waited, or failed before its upload, so it wrote nothing.
+So is one whose attempt is not its first, or cannot be read, whatever its conclusion: its first attempt may have recorded and written, and a re-run can be cancelled.
+
+A first attempt that did not succeed and lists none is passed over, as before. It was cancelled while it waited, or failed before its upload, so it wrote nothing.
 
 `records` in `adapters/passes.py` holds the exact form.
 
@@ -23,4 +25,4 @@ The port passed over every pass that listed no record. A record that failed to u
 | Boundary | Check |
 |---|---|
 | A pass that succeeded and lists no record within its retention makes the records unread | `tests/test_adapters.py::PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread`, `adapters/passes.py`, mutant: "a pass that succeeded and lists no record is passed over" |
-| A pass that did not succeed and lists none is passed over | `tests/test_adapters.py::PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread`, `adapters/passes.py`, mutant: "a pass that did not succeed and lists no record is unread" |
+| A first attempt that did not succeed and lists none is passed over; a later attempt that lists none is unread | `tests/test_adapters.py::PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread`, `adapters/passes.py`, mutant: "a pass that did not succeed and lists no record is unread" |
