@@ -16047,6 +16047,36 @@ class Mutants(unittest.TestCase):
                              ("controller/__main__.py", "controller_main"), ("Makefile", "makefile"), ("3d/x.py", "_3d_x")):
             self.assertEqual(mutants_of.named(target), name)
 
+    def test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name(self):
+        # Issue 1113 (Astra on #1111): each file's TARGETS are exactly the paths its mutants break, so none names a path
+        # it holds no mutant of; and no target is named as a file the loader passes over, nor as another target is.
+        from tools import mutants_of
+        self.assertEqual(mutants_of.misfiled({area.__name__.rpartition(".")[2]: (area.TARGETS, area.MUTANTS)
+                                              for area in mutants.AREAS}), [])
+
+        def file(*targets, broken=None) -> tuple:
+            return targets, [("m%d" % at, rel, "a", "b", ("tests.test_x.T.test_y",))
+                             for at, rel in enumerate(targets if broken is None else broken)]
+        self.assertEqual(mutants_of.misfiled({"real": file("real.py"), "tools_a": file("tools/a.py", "tools/b.py")}), [])
+        for files, said in (
+                ({"real": file("unrelated.py", "real.py", broken=["real.py"])},
+                 ["real: names unrelated.py, which none of its mutants breaks"]),
+                ({"real": file("real.py", broken=["real.py", "other.py"])},
+                 ["real: breaks other.py, which its TARGETS do not name"]),
+                ({"real": file("real.py", "common.py")}, ["real: common.py is named common, a file the loader passes over"]),
+                ({"common": file("Common.py")}, ["common: Common.py is named common, a file the loader passes over"]),
+                ({"tools_a_b": file("tools/a-b.py", "tools/a_b.py")}, ["tools_a_b: tools/a_b.py is named tools_a_b, as "
+                                                                       "tools/a-b.py is"]),
+                ({"tools_a_b": file("tools/a-b.py"), "tools_x": file("tools/x.py", "tools/a_b.py")},
+                 ["tools_x: tools/a_b.py is named tools_a_b, as tools/a-b.py is"]),
+                ({"tools_a": file("tools/a.py"), "tools_b": file("tools/b.py", "tools/a.py")},
+                 ["tools_b: tools/a.py is named tools_a, as tools/a.py is"]),
+                ({"other": file("real.py")}, ["other: is named for none of its targets"])):
+            with self.subTest(files=files):
+                self.assertEqual(mutants_of.misfiled(files), said)
+        # `named` never gives __init__, the other name the loader passes over, so no target can be named so.
+        self.assertEqual([mutants_of.named(t) for t in ("__init__.py", "tools/__init__.py")], ["init", "tools_init"])
+
     def test_every_mutant_finds_its_text_once_in_its_target(self):
         # Issue 1101: a mutant whose text is not in its target exactly once is STALE, which only a run of the mutants
         # told, and they decline on a pull request, so code moved by a change merged first was found in the merge
