@@ -679,7 +679,9 @@ def lasting(lifecycle, work_item: str, facts: dict, passes_since, now: str) -> b
         return False
     if type(cap) not in (int, float) or not abs(cap) < float("inf") or not is_time(now):
         return True
-    starts = [x for x in (facts.get("deferred_since"), facts.get("last_push_at"), passes_since) if is_time(x) and x <= now]
+    # A push time the port could not read is given as the read's own time (adapters/facts.py), so it starts no wait.
+    pushed = facts.get("last_push_at") if facts.get("last_push_at") != facts.get("read_at") else None
+    starts = [x for x in (facts.get("deferred_since"), pushed, passes_since) if is_time(x) and x <= now]
     if not starts:
         return True
     return seconds(now) - seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE

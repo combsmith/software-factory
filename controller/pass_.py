@@ -349,13 +349,13 @@ def deferral(entry: dict, last: tuple, read: bool, now: str) -> dict:
 
 def unmoved(entry: dict, before: dict, when: str) -> bool:
     """Whether an item is where the last pass, at `when`, read it as `before`: a pull request at the head read then, with
-    no push after that pass. An issue has no head and no push, so only a pass that did not defer it so, or did not read
+    no push after that pass (a push time the port could not read is the read's own time, and none). An issue has no head and no push, so only a pass that did not defer it so, or did not read
     it, starts its count again (issue 1313)."""
     if entry["facts"]["item"]["type"] == "issue":
         return True
     head, pushed = entry.get("head"), entry["facts"].get("last_push_at")
     return (COMMIT.fullmatch(str(head)) is not None and before.get("read_head") == head
-            and not (type(pushed) is str and pushed > when))
+            and not (moment(pushed) is not None and pushed != entry["facts"].get("read_at") and pushed > when))
 
 
 def read_head(entry: dict) -> dict:

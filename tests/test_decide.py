@@ -326,7 +326,11 @@ class Readability(unittest.TestCase):
         del absent["deferred_since"]
         self.assertEqual(reads(absent), lasting)
         # A push after the start the records give restarts the wait (Astra); one second past the bound is past it.
-        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least, last_push_at=later(NOW, -1))), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least, last_push_at=later(NOW, -2))), waiting)
+        # A push time the port could not read is given as the read's own time: it restarts nothing (codex, cubic).
+        unread_push = later(NOW, -1)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least, last_push_at=unread_push, read_at=unread_push)),
+                         lasting)
         self.assertEqual(reads(short(deferred_since="2026-10-11T12:29:59Z", deferred_passes=least)), lasting)
         # A start the records give is read before an older push, one at `now` too (the Claude review).
         self.assertEqual(reads(short(deferred_since=began, deferred_passes=least, last_push_at=old)), waiting)
