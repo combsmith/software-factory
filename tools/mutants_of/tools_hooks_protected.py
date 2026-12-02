@@ -1,10 +1,10 @@
 """The mutants of `tools/hooks/protected.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import HOOK_TESTS, PERSON_KERNEL, PROTECTED_NEST, PROTECTED_NESTED_IN_ONE, SESSION_TESTS
+from tools.mutants_of.common import PERSON_KERNEL, PROTECTED_NEST, PROTECTED_NESTED_IN_ONE, SESSION_TESTS
 
 PERSON_READ = ("tests.test_hooks.RulesChanged.test_a_path_only_a_person_decides_is_read_with_the_lists_and_given_after_a_model_lenss_inputs",)
-BYPASS_TESTS = (HOOK_TESTS + "test_under_bypass_permissions_every_reason_is_told_as_it_would_be_asked",)
-DATA_TESTS = (HOOK_TESTS + "test_a_word_given_to_any_other_program_is_data",)
+BYPASS_TESTS = ("tests.test_hooks.ProtectedPaths.test_under_bypass_permissions_every_reason_is_told_as_it_would_be_asked",)
+DATA_TESTS = ("tests.test_hooks.ProtectedPaths.test_a_word_given_to_any_other_program_is_data",)
 
 TARGETS = ("tools/hooks/protected.py",)
 MUTANTS = [
