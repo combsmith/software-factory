@@ -1,7 +1,7 @@
 """What every step of a Run's jobs shares: its files and its exit. A step reads and writes only inside the directory it
-runs in, each path followed to where it really is; it writes into a folder of its own that did not exist, each file
-made new, its own user's alone to read; and it prints one code and exits 1 when it cannot go on, and nothing else, since
-an error's message could quote what GitHub or the model answered (section 3.10)."""
+runs in, each path followed to where it really is; it writes into a folder of its own that did not exist, held by its
+descriptor from then on, each file made new, its own user's alone to read; and it prints one code and exits 1 when it
+cannot go on, and nothing else, since an error's message could quote what GitHub or the model answered (section 3.10)."""
 from __future__ import annotations
 
 import json
@@ -31,22 +31,46 @@ def inside(base, path: str) -> str:
     return real
 
 
-def new_folder(base, path: str) -> str:
+class Folder(str):
+    """A step's folder: its path, and `fd`, the folder itself, held from when the step checked it (issue 1409). Every
+    file the step makes in it is made through `fd`, so a folder swapped for a link, or moved, after the check moves
+    nothing the step writes. The descriptor is held for the step's life; its process's exit closes it."""
+
+    def __new__(cls, path: str, fd: int):
+        folder = super().__new__(cls, path)
+        folder.fd = fd
+        return folder
+
+
+def held(path: str) -> Folder:
+    """The folder at `path`, which the step has just checked or made, held by its descriptor; Stop `out_exists` if what
+    is there is a link or no folder."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise Stop("out_exists") from None
+    return Folder(path, fd)
+
+
+def new_folder(base, path: str) -> Folder:
     """A folder made for this step alone, inside `base`; Stop `out_exists` if anything is there, a link among them."""
     real = inside(base, path)
     if os.path.lexists(os.path.join(os.path.realpath(str(base)), path)):
         raise Stop("out_exists")
     os.mkdir(real, 0o700)
-    return real
+    return held(real)
 
 
-def write(folder: str, name: str, data) -> None:
-    """One new file in the step's folder: JSON for a document, the bytes as they are for bytes."""
+def write(folder: Folder, name: str, data) -> None:
+    """One new file in the step's folder, made through the folder's descriptor, by a name with no folder in it: JSON for
+    a document, the bytes as they are for bytes."""
+    if not name or os.sep in name or name in (os.curdir, os.pardir):
+        raise Stop("path_outside")
     if isinstance(data, (bytes, bytearray)):
         body = bytes(data)
     else:
         body = (json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
-    made = os.open(os.path.join(folder, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    made = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder.fd)
     with open(made, "wb") as f:
         f.write(body)
 

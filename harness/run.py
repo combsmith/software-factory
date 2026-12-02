@@ -145,6 +145,7 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     # The Result is its own user's alone to read, as every step's files are (`harness/steps.py`).
     os.makedirs(out, 0o700)
+    out = steps.held(out)       # each file is written through the folder as made, wherever its path points later
     steps.write(out, "result.json", data)
     steps.write(out, "result.sha256", (digest + "\n").encode())
     if patch is not None:

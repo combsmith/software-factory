@@ -179,4 +179,8 @@ MUTANTS = [
     ('an Intent that reviews nothing is switched too', 'harness/run.py',
      'review = passes.settings(config["harness"]) if reviewing else dict(passes.DEFAULTS)', 'review = passes.settings(config["harness"])',
      ("tests.test_harness.Passes.test_each_switch_asks_as_its_approach_says",)),
+    # Issue 1409: the Result's folder is held by its descriptor once made.
+    ("the Result's folder is written by its path", 'harness/run.py',
+     '    out = steps.held(out)       # each file is written through the folder as made, wherever its path points later\n',
+     '', ('tests.test_harness.Job.test_the_job_writes_the_result_and_its_digest_and_nothing_else',)),
 ]

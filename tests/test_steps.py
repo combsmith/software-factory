@@ -84,6 +84,28 @@ class Shared(unittest.TestCase):
         self.assertEqual(ran(lambda: (_ for _ in ()).throw(steps.Stop("a_code"))), (1, "a_code\n"))
         self.assertEqual(ran(lambda: (_ for _ in ()).throw(ValueError("GitHub said something"))), (1, "step_failed\n"))
 
+    def test_a_steps_folder_swapped_for_a_link_moves_nothing_it_writes(self):
+        """Issue 1409: the folder is held by its descriptor from the check on, so a swap after it moves no write."""
+        with tempfile.TemporaryDirectory() as d:
+            folder = steps.new_folder(d, "out")
+            steps.write(folder, "first.json", {"a": 1})
+            sibling = os.path.join(d, "sibling")
+            os.mkdir(sibling)
+            os.rename(folder, os.path.join(d, "moved"))
+            os.symlink(sibling, folder)
+            steps.write(folder, "second.json", {"b": 2})
+            self.assertEqual(os.listdir(sibling), [])
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "moved"))), ["first.json", "second.json"])
+            # A name with a folder in it, or none, is refused before anything is made.
+            for name in ("../sibling/x", "inner/x", "", os.curdir, os.pardir):
+                with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=name):
+                    steps.write(folder, name, {})
+            self.assertEqual(os.listdir(sibling), [])
+            # A folder that is a link, or no folder, is never held.
+            for there in (folder, os.path.join(d, "moved", "first.json")):
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
+                    steps.held(there)
+
 
 class ReleaseName(unittest.TestCase):
     """The Release a step runs as, read from its own checkout's tags (the ruling on issue 196's Release name)."""
