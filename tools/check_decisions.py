@@ -20,6 +20,7 @@ skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI canno
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -267,6 +268,162 @@ def _a_mutant(item) -> bool:
             and isinstance(item[2], list) and all(isinstance(test, str) for test in item[2]))
 
 
+# A file of tools/mutants_of/ is data, read here through ast and never run (issue 1388). It holds a docstring, at most one
+# `from tools.mutants_of.common import A, B`, and `NAME = value` lines, each name bound once; a value is made of
+# constants, tuples, lists, dicts, names bound above and `+` of two tuples or two lists. common.py imports nothing.
+COMMON = "tools.mutants_of.common"
+AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
+DATA_BYTES = 1000000        # the most a file of mutants may hold: five times the largest
+DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
+# The files of tools/mutants_of/ not yet written as data, each to be written so, a file at a time. The list only shrinks:
+# a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
+NOT_DATA = ("__init__.py", "adapters_edits.py", "adapters_facts.py", "adapters_issues.py",
+            "adapters_keyword_spans.py", "adapters_linked.py", "schemas_eval_case_schema_json.py", "tests_support.py",
+            "tools_check_workflows.py", "tools_environments_drift_sh.py", "tools_eval_result.py",
+            "tools_hooks_identity.py", "tools_hooks_protected.py", "tools_hooks_shell.py", "tools_jsonschema_lite.py",
+            "tools_machine_user_drift_sh.py", "tools_mutants.py", "tools_rulesets_drift_sh.py",
+            "tools_trial_as_app_sh.py", "tools_trial_p12_status_sh.py", "tools_trial_p50_stub.py",
+            "tools_trial_p52_pause_sh.py", "tools_untested.py")
+
+
+class NotData(ValueError):
+    """Why a file of mutants is not data."""
+
+
+def data(raw: bytes, common: dict = None) -> dict:
+    """{name: value} that `raw`, the bytes of a file of mutants `_bytes` bounded, binds, read through ast and never run;
+    from its bytes, so that a coding it declares is read as an import reads it. `common` is what common.py binds; None
+    where the file is common.py, which imports nothing. Raises NotData."""
+    try:
+        body = ast.parse(raw).body
+        names, sizes, built, imported = {}, {}, [0], False
+        for at, node in enumerate(body):
+            if at == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) \
+                    and isinstance(node.value.value, str):
+                continue
+            if isinstance(node, ast.ImportFrom) and common is not None and not imported and node.module == COMMON \
+                    and not node.level and all(a.asname is None and a.name in common for a in node.names):
+                imported = True
+                for alias in node.names:
+                    _bind(names, sizes, alias.name, (common[alias.name], _size(common[alias.name])), node)
+                continue
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                _bind(names, sizes, node.targets[0].id, _value(node.value, names, sizes, built), node)
+                continue
+            raise NotData("line %d: %s is not data" % (node.lineno, type(node).__name__))
+        return names
+    except NotData:
+        raise
+    except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError) as err:
+        raise NotData("it cannot be read as data (%s)" % type(err).__name__)
+
+
+def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:
+    """Bind `name` to `value`, (what it is, how many items it holds at any depth), once alone."""
+    if name in names:
+        raise NotData("line %d: %s is bound twice" % (node.lineno, name))
+    if name.startswith("__"):       # a module's own name, __path__ or __getattr__, changes how it is imported
+        raise NotData("line %d: %s is a name Python gives a meaning" % (node.lineno, name))
+    names[name], sizes[name] = value
+
+
+def _size(value) -> int:
+    """How many items `value`, which common.py's own read bounded, holds at any depth."""
+    if isinstance(value, dict):         # as `_value` counts a dict: each key and value, no pair of its own
+        return 1 + sum(_size(k) + _size(v) for k, v in value.items())
+    return 1 + sum(_size(item) for item in value) if isinstance(value, (tuple, list)) else 1
+
+
+def _value(node, names: dict, sizes: dict, built: list) -> tuple:
+    """(what `node` builds, of constants, tuples, lists, dicts, the names in `names` and `+`, how many items it holds at
+    any depth). `built` counts every item built, a name's whole size each time it is used, so a doubling is bounded."""
+    if isinstance(node, ast.Constant) and type(node.value) in (str, int, bool, type(None)):
+        return node.value, 1
+    if isinstance(node, (ast.Tuple, ast.List)):
+        items = [_value(item, names, sizes, built) for item in node.elts]
+        out = tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else [v for v, _ in items]
+        size = 1 + sum(n for _, n in items)
+    elif isinstance(node, ast.Dict) and None not in node.keys:
+        pairs = [(_value(k, names, sizes, built), _value(v, names, sizes, built)) for k, v in zip(node.keys, node.values)]
+        out, size = {k[0]: v[0] for k, v in pairs}, 1 + sum(k[1] + v[1] for k, v in pairs)
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
+        out, size = names[node.id], sizes[node.id]
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        (left, one), (right, two) = _value(node.left, names, sizes, built), _value(node.right, names, sizes, built)
+        if not (type(left) is type(right) and type(left) in (tuple, list)):
+            raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
+        out, size = left + right, one + two
+    else:
+        raise NotData("line %d: %s is not data" % (getattr(node, "lineno", 0), type(node).__name__))
+    built[0] += size
+    if built[0] > DATA_ITEMS:
+        raise NotData("it builds more than %d items" % DATA_ITEMS)
+    return out, size
+
+
+def _a_file_of_mutants(names: dict) -> bool:
+    """Whether `names` holds TARGETS, a tuple of paths, and MUTANTS, a list of (description, file, old, new, tests)."""
+    mutants, targets = names.get("MUTANTS"), names.get("TARGETS")
+    return isinstance(targets, tuple) and all(isinstance(t, str) for t in targets) and isinstance(mutants, list) and all(
+        isinstance(m, tuple) and len(m) == 5 and all(isinstance(x, str) for x in m[:4]) and isinstance(m[4], tuple)
+        and all(isinstance(test, str) for test in m[4]) for m in mutants)
+
+
+def _bytes(path: pathlib.Path) -> bytes:
+    """What the file at `path` holds, read only when it is a file of its own and within its bound. Raises NotData."""
+    try:
+        if path.is_symlink():
+            raise NotData("it is a link, which the checks never follow")
+        if path.stat().st_size > DATA_BYTES:
+            raise NotData("it holds more than %d bytes" % DATA_BYTES)
+        return path.read_bytes()
+    except OSError as err:
+        raise NotData("it cannot be read (%s)" % type(err).__name__)
+
+
+def conforming(root: pathlib.Path = ROOT) -> tuple:
+    """({description: (file, tests)} of the mutants in the files of tools/mutants_of/ that are data, why any file is not
+    data and not on NOT_DATA, or is on it and is data, or is gone). Only a file the runner loads is read: one at the
+    folder's top, named as AREA reads one. A tree with no such folder has no file to hold."""
+    folder, held, problems = root / "tools" / "mutants_of", {}, []
+    if not folder.is_dir():
+        return held, problems
+    try:
+        found = {p.name: p for p in walk.files(root, "tools/mutants_of") if p.parent == folder and AREA.fullmatch(p.name)}
+    except OSError as err:
+        return held, ["tools/mutants_of/ cannot be read (%s), so no file of it is data" % type(err).__name__]
+    common = {}
+    if "common.py" in found:
+        try:
+            common = data(_bytes(found["common.py"]))
+        except NotData as err:
+            problems.append("tools/mutants_of/common.py: is not data: %s; it imports nothing (issue 1388)" % err)
+    for name, path in sorted(found.items()):
+        if name == "common.py":
+            continue
+        try:
+            names = data(_bytes(path), common)
+            why = "" if _a_file_of_mutants(names) else "it holds no TARGETS and MUTANTS as tools/mutants.py runs them"
+        except NotData as err:
+            names, why = {}, str(err)
+        if name in NOT_DATA:
+            if not why:
+                problems.append("tools/mutants_of/%s: is data now, so take it off NOT_DATA in tools/check_decisions.py"
+                                % name)
+            continue
+        if why:
+            problems.append("tools/mutants_of/%s: is not data: %s; write it as data, or keep it as it was (issue 1388)"
+                            % (name, why))
+            continue
+        for mutant in names["MUTANTS"]:
+            if mutant[0] in held:
+                problems.append('tools/mutants_of/%s: mutant "%s" shares its description with another' % (name, mutant[0]))
+            held[mutant[0]] = (mutant[1], mutant[4])
+    problems += ["NOT_DATA in tools/check_decisions.py names %s, which tools/mutants_of/ does not hold; take it off"
+                 % name for name in NOT_DATA if name not in found]
+    return held, problems
+
+
 def _is_test(killer: str, module: str, name: str) -> bool:
     """Whether a mutant's killer is the test `name` of `module`: a test of one class, by its module, its class and its
     own name, which the row gives as `Class.name`, or as `name` alone. A module or a class is not a test, whatever it
@@ -435,7 +592,7 @@ def _mutants_named(root: pathlib.Path, before: dict, texts: dict) -> list:
 
 
 def run(root: pathlib.Path = ROOT) -> list:
-    problems = _linked(root)
+    problems = _linked(root) + conforming(root)[1]
     folder = root / FOLDER
     current, texts = {}, {}
     for path in sorted(folder.glob("*.md")) if folder.is_dir() and not folder.is_symlink() else []:
