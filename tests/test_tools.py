@@ -8444,16 +8444,13 @@ class Trials(unittest.TestCase):
                       "The first approval does not need W-2, since a Run's end starts its passes (decision 0043).", section)
 
     def test_a_trial_may_have_a_page_of_its_own_read_as_its_row_is(self):  # decision 0249
-        # A trial's page, in place of its row in section 6, is read as the row was: a quote of its question holds, the
-        # check finds nothing new, and the table the check prints is the same, byte for byte.
+        # A trial has a page, never a row in section 6: a quote reads its question, and the table writes its row from
+        # it, byte for byte.
         design = (ROOT / check_trials.DESIGN).read_text()
-        row = next(line for line in design.split("\n") if line.startswith("| P-41 | "))
-        cells = re.fullmatch(r"\| P-41 \| (%s) \| (%s) \|" % (check_trials.CELL, check_trials.CELL), row)
-        page = "# P-41\n\nBatch: 2\n\n## Question\n\n%s\n\n## Pass\n\n%s\n" % cells.group(1, 2)
-        moved = clone({check_trials.DESIGN: design.replace(row + "\n", "", 1), check_trials.PAGES + "/P-41.md": page})
-        self.assertEqual(check_trials.run(moved), [])
-        self.assertEqual(check_trials.table(moved), check_trials.table(ROOT))
-        self.assertEqual(check_trials.questions(moved)["P-41"], check_trials.questions(ROOT)["P-41"])
+        page = (ROOT / check_trials.PAGES / "P-41.md").read_text()
+        question, passed = page.split("\n\n## Question\n\n")[1][:-1].split("\n\n## Pass\n\n")
+        self.assertEqual(check_trials.questions(ROOT)["P-41"], question)
+        self.assertIn("| P-41 | %s | %s |" % (question, passed), check_trials.table(ROOT).split("\n"))
         # A new trial is a page alone: it is one of section 6's, its row is written from it in the order of the
         # numbers, and it stands in the batch it names.
         made = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
@@ -8470,13 +8467,13 @@ class Trials(unittest.TestCase):
         piped = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs A \\| B asked?\n\n## Pass\n\nYes\n"})
         self.assertIn("| P-97 | Is A \\| B asked? | Yes |", check_trials.table(piped).split("\n"))
         # Anything else there is refused: a file not named for a trial, or nested, a page headed with another trial, a
-        # batch 6.1 has not, a question run over two lines, text past the pass, and a trial with a page and a row.
+        # batch 6.1 has not, a question run over two lines, and text past the pass.
         good = "# P-%s\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"
         files = {"README.md": "# Trials\n", "P-095.md": good % "095", "deep/P-96.md": good % "96",
                  "P-90.md": good % "91", "P-92.md": (good % "92").replace("Batch: 4", "Batch: 5"),
                  "P-93.md": (good % "93").replace("Is it asked?", "Is it\nasked?"), "P-94.md": good % "94" + "more\n",
                  "P-98.md": (good % "98").replace("Is it asked?", "Is it <!-- hidden --> asked?"),
-                 "P-99.md": (good % "99").replace("Is it asked?", "```hidden"), "P-41.md": page,
+                 "P-99.md": (good % "99").replace("Is it asked?", "```hidden"),
                  "P-88.md": (good % "88").replace("Is it asked?", "Is A | B asked?"), "P-87.md": (good % "87").replace("Yes", " "),
                  "P-85.md": (good % "85").replace("Is it asked?", " "),
                  "P-84.md": (good % "84").replace("Is it asked?", '[it]: https://example.com "Is it asked?"'),
@@ -8519,26 +8516,24 @@ class Trials(unittest.TestCase):
             check_trials.table(planted)
         for name in ("P-92.md", "P-93.md", "P-94.md", "P-88.md"):
             self.assertTrue(caught(problems, "%s/%s: is not a trial's page" % (check_trials.PAGES, name)), name)
-        self.assertTrue(caught(problems, "P-41 has a page in %s and a row in section 6" % check_trials.PAGES), problems)
-        # A page's batch is the one 6.1 names it in, while 6.1 does; and a row the table could not write is refused,
-        # since dropping it would leave the table unchanged.
-        other = clone({check_trials.DESIGN: design.replace(row + "\n", "", 1),
-                       check_trials.PAGES + "/P-41.md": page.replace("Batch: 2", "Batch: 4")})
-        self.assertTrue(caught(check_trials.run(other), "P-41's page says Batch: 4, and 6.1 names it in batch 2"))
-        # The table refuses each of these alone, as the check does: a page beside its row, a page 6.1 contradicts.
-        for refused in (clone({check_trials.PAGES + "/P-41.md": page}), other):
+        # A row in section 6 is refused, beside a page or with none, past P-78 or written any way: a reader could take
+        # it for the page's question. The table refuses it too.
+        for row, trial in (("| P-41 | Is it asked? | Yes |", "P-41"), ("| P-97 | Is it asked? | Yes |", "P-97"),
+                           ("| P-41 | Is it asked? | Yes | ", "P-41")):
+            rowed = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)})
+            self.assertTrue(caught(check_trials.run(rowed), "%s has a row in section 6; a trial has a page in %s, never a "
+                                                            "row" % (trial, check_trials.PAGES)), row)
             with self.assertRaises(ValueError):
-                check_trials.table(refused)
+                check_trials.table(rowed)
+        # A page's batch is the one 6.1 names it in, while 6.1 does, and the table refuses a page 6.1 contradicts.
+        other = clone({check_trials.PAGES + "/P-41.md": page.replace("Batch: 2", "Batch: 4")})
+        self.assertTrue(caught(check_trials.run(other), "P-41's page says Batch: 4, and 6.1 names it in batch 2"))
+        with self.assertRaises(ValueError):
+            check_trials.table(other)
         twice = design.replace("| **4. As they come up** | P-6,", "| **4. As they come up** | P-13, P-6,", 1)
         self.assertNotEqual(twice, design)
         self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: twice})), "6.1 names P-13 in more than one batch"))
-        odd = clone({check_trials.DESIGN: design.replace(row, row + " ", 1)})
-        self.assertTrue(caught(check_trials.run(odd), "P-41's row in section 6 is not '| P-41 | question | pass |'"))
-        with self.assertRaises(ValueError):
-            check_trials.table(odd)
-        # A trial after the last row has a page, never a row; and 6.1 is read as it is seen, all four batches of it.
-        late = clone({check_trials.DESIGN: design.replace(row, row + "\n| P-79 | Is it asked? | Yes |", 1)})
-        self.assertTrue(caught(check_trials.run(late), "P-79 has a row in section 6; a trial after P-78 has a page"))
+        # 6.1 is read as it is seen, all four batches of it.
         hidden = design.replace("\n### 6.1 The order to run them in\n",
                                 "\n### 6.1 The order to run them in\n\n<!--\n| **4. An example** | P-13 | x |\n-->\n", 1)
         self.assertNotEqual(hidden, design)
@@ -8559,7 +8554,7 @@ class Trials(unittest.TestCase):
         self.assertEqual(check_trials.table(clone({check_trials.DESIGN: unclosed})), check_trials.table(ROOT))
 
     def test_the_table_is_printed_from_rows_and_pages_in_the_order_of_their_numbers(self):  # decision 0249
-        # No index is committed: `python3 -m tools.check_trials --table` prints section 6 and the batches of 6.1.
+        # No index is committed: `python3 -m tools.check_trials --table` prints every page and the batches they name.
         lines = check_trials.table(ROOT).split("\n")
         numbers = [int(line.split(" ")[1][2:]) for line in lines if line.startswith("| P-")]
         self.assertEqual(numbers, sorted(numbers))
@@ -8948,11 +8943,12 @@ class Trials(unittest.TestCase):
         self.assertTrue(caught(check_trials.unverified(), "a_run_past_its_limit_fails"))
 
     def test_a_rule_names_only_a_trial_whose_row_asks_it(self):  # issue 265
-        # Each trial a rule names asks it in its row of section 6: the rule quotes, in ASKS, the words of the row's
-        # question that do, four at least. A rule with no quote of its trial, a quote that is not in that row's
-        # question, its answer among the rest, or one too short to name a question, is refused.
+        # Each trial a rule names asks it on its page: the rule quotes, in ASKS, the words of the page's question that
+        # do, four at least. A rule with no quote of its trial, a quote that is not in that question, its answer
+        # among the rest, or one too short to name a question, is refused.
         quote = '"a_request_for_changes_survives_a_push": {"P-41": "does a request for changes survive the push"}'
         self.assertEqual(GROUNDING.count(quote), 1)
+        asks_not = "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"
         for broken, why in ((quote.replace("does a request for changes survive the push", ""), "no quote"),
                             (quote.replace("survive the push", "survive the merge"), "not the question"),
                             (quote.replace("does a request for changes survive the push", "the push"), "too short"),
@@ -8963,70 +8959,48 @@ class Trials(unittest.TestCase):
                             (quote.replace("does a request for changes survive the push",
                                           "If a request for changes does not survive a push"), "the answer")):
             problems = check_trials.run(clone({"sim/grounding.py": GROUNDING.replace(quote, broken)}))
-            self.assertTrue(caught(problems, "a_request_for_changes_survives_a_push: P-41's row in section 6 does not "
-                                             "ask it"), why)
+            self.assertTrue(caught(problems, asks_not), why)
         missing = GROUNDING.replace(quote + ",\n", "")
         self.assertNotEqual(missing, GROUNDING)
-        self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": missing})),
-                               "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"))
-        # A row whose question stops asking it refuses the rule too, though the quote is unchanged.
+        self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": missing})), asks_not))
+        # A page whose question stops asking it refuses the rule too, though the quote is unchanged.
         design = (ROOT / check_trials.DESIGN).read_text()
-        reworded = design.replace("does a request for changes survive the push", "is a request for changes kept", 1)
-        self.assertNotEqual(reworded, design)
-        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: reworded})),
-                               "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"))
-        # Four words are enough, as the question gives them.
+        page = (ROOT / check_trials.PAGES / "P-41.md").read_text()
+        reworded = {check_trials.PAGES + "/P-41.md": page.replace("does a request for changes survive the push",
+                                                                  "is a request for changes kept", 1)}
+        self.assertNotEqual(reworded[check_trials.PAGES + "/P-41.md"], page)
+        self.assertTrue(caught(check_trials.run(clone(reworded)), asks_not))
+        # Four words are enough, as the question gives them; and a pipe escaped is the cell's own, the question going on.
         self.assertEqual(check_trials.run(clone({"sim/grounding.py": GROUNDING.replace(
             quote, quote.replace("does a request for changes survive the push", "request for changes survive"))})), [])
-        # A second row for the trial, later in section 6, is refused, and answers no quote the first does not.
-        second = reworded.replace("\n## 7. ", "\n| P-41 | does a request for changes survive the push | x |\n\n## 7. ", 1)
-        self.assertNotEqual(second, reworded)
-        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: second})),
-                               "section 6 has more than one row for P-41; a trial has one"))
-        # A row fenced with tildes, or in an HTML comment, holds no row either; nor does a fence indented up to three
-        # spaces, or a longer one, which a shorter line does not close (the second-family read of #384).
-        for hidden in ("~~~\n%s\n~~~", "<!--\n%s\n-->", "   ```\n%s\n   ```", "````\n```\n%s\n````",
-                       "~~~~\n~~~\n%s\n~~~~"):
-            veiled = reworded.replace("\n## 7. ", "\n" + hidden % "| P-41 | does a request for changes survive the push | x |"
-                                      + "\n\n## 7. ", 1)
-            problems = check_trials.run(clone({check_trials.DESIGN: veiled}))
-            self.assertTrue(caught(problems, "a_request_for_changes_survives_a_push: P-41's row in section 6 does not "
-                                             "ask it"), hidden)
-            self.assertFalse(caught(problems, "more than one row"), hidden)
-        # The blocks are read in one pass from the top, as a renderer reads them: a fence inside a comment, or a
-        # comment's close inside a block, ends nothing, and the row the tildes hold is hidden still (the second-family
-        # read of #357).
-        nested = "<!--\n```\n-->\n~~~\n```\n-->\n%s\n<!--\n~~~\n-->" % "| P-41 | does a request for changes survive the push | x |"
-        problems = check_trials.run(clone({check_trials.DESIGN: reworded.replace("\n## 7. ", "\n" + nested + "\n\n## 7. ", 1)}))
-        self.assertTrue(caught(problems, "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"))
-        self.assertFalse(caught(problems, "more than one row"))
-        # A question is its cell alone: a cell whose close lacks its space does not run on into the next.
-        start = reworded.index("| P-41 | ")
-        for row in ("| P-41 | is a request for changes kept |does a request for changes survive the push | x |",
-                    "| P-41 | is a request for changes kept \ndoes a request for changes survive the push | x |"):
-            run_on = reworded[:start] + row + reworded[reworded.index("\n", start):]
-            self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: run_on})),
-                                   "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"), row)
-        # A pipe escaped is the cell's own, and the question goes on past it.
-        piped = design.replace("does a request for changes survive the push", "does a request for changes survive the push, a\\|b", 1)
-        self.assertNotEqual(piped, design)
-        self.assertEqual(check_trials.run(clone({check_trials.DESIGN: piped})), [])
-        # An opener left unclosed hides every row after it, as a renderer reads it: those trials have no row.
+        piped = page.replace("does a request for changes survive the push", "does a request for changes survive the push, a\\|b", 1)
+        self.assertNotEqual(piped, page)
+        self.assertEqual(check_trials.run(clone({check_trials.PAGES + "/P-41.md": piped})), [])
+        # A row in section 6 answers no quote the page does not, and is refused.
+        row = "| P-41 | does a request for changes survive the push | x |"
+        second = dict(reworded, **{check_trials.DESIGN: design.replace("\n## 7. ", "\n%s\n\n## 7. " % row, 1)})
+        problems = check_trials.run(clone(second))
+        self.assertTrue(caught(problems, asks_not), problems)
+        self.assertTrue(caught(problems, "P-41 has a row in section 6"), problems)
+        # A row fenced with backticks or tildes, or in an HTML comment, is not read, so not refused; nor is one in a
+        # fence indented up to three spaces, or a longer one, which a shorter line does not close (the second-family
+        # read of #384). The blocks are read in one pass from the top, as a renderer reads them: a fence inside a
+        # comment, or a comment's close inside a block, ends nothing (the second-family read of #357).
+        for hidden in ("```\n%s\n```", "~~~\n%s\n~~~", "<!--\n%s\n-->", "   ```\n%s\n   ```", "````\n```\n%s\n````",
+                       "~~~~\n~~~\n%s\n~~~~", "<!--\n```\n-->\n~~~\n```\n-->\n%s\n<!--\n~~~\n-->"):
+            veiled = design.replace("\n## 7. ", "\n" + hidden % row + "\n\n## 7. ", 1)
+            self.assertEqual(check_trials.run(clone({check_trials.DESIGN: veiled})), [], hidden)
+        # An opener left unclosed hides every row after it, as a renderer reads it; a block that is closed hides only
+        # itself, and a row after it is refused.
         for opener in ("<!--", "~~~", "```", "   ```"):
-            unclosed = design.replace("| P-41 |", opener + "\n| P-41 |", 1)
-            self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: unclosed})),
-                                   "a_request_for_changes_survives_a_push: P-41 has no row in section 6"), opener)
-        # A block that is closed hides only itself: the rows after it are read as before.
+            unclosed = design.replace("\n### 6.1 ", "\n%s\n%s\n\n### 6.1 " % (opener, row), 1)
+            self.assertEqual(check_trials.run(clone({check_trials.DESIGN: unclosed})), [], opener)
         for block in ("```\nx\n```", "~~~\nx\n~~~", "<!-- x -->", "   ```\nx\n   ```", "````\n```\n````"):
-            closed = design.replace("| P-41 |", block + "\n| P-41 |", 1)
-            self.assertEqual(check_trials.run(clone({check_trials.DESIGN: closed})), [], block)
-        # A row in a fenced block asks nothing, though it quotes the old question.
-        row = reworded.index("\n", reworded.index("| P-41 |"))
-        fenced = reworded[:row] + "\n```\n| P-41 | does a request for changes survive the push | Yes |\n```" + reworded[row:]
-        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: fenced})),
-                               "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"))
-        # What #265 found: a rule that names a trial whose row asks something else, as the_timeline_shows_each_act named
-        # P-8, whose row asks the cost of a pass and the cadence of ticks, is refused until a row asks it.
+            closed = design.replace("\n### 6.1 ", "\n%s\n%s\n\n### 6.1 " % (block, row), 1)
+            self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: closed})), "P-41 has a row in section 6"),
+                            block)
+        # What #265 found: a rule that names a trial whose question asks something else, as the_timeline_shows_each_act
+        # named P-8, whose page asks the cost of a pass and the cadence of ticks, is refused until a page asks it.
         p8 = GROUNDING.replace('("P-2", "P-41"), None, None)', '("P-8",), None, None)', 1)
         self.assertNotEqual(p8, GROUNDING)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": p8})),
@@ -10074,20 +10048,22 @@ class Trials(unittest.TestCase):
         self.assertNotEqual(grounded_too, GROUNDING)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": grounded_too})),
                                "a_push_is_new_content: a trial asks this, or a fixture grounds it, so it says nothing"))
-        # A trial a rule names has a row in section 6: a P-number of the right shape is not enough.
+        # A trial a rule names has a page: a P-number of the right shape is not enough.
         nowhere = GROUNDING.replace("RULES = (", 'RULES = (\n    ("a_rule_nobody_asks", "It is so", ("P-99",), None, None),', 1)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": nowhere, "sim/world.py": world})),
                                "a_rule_nobody_asks: P-99 has no row in section 6; add the trial there first"))
+        root = clone({})
+        (root / check_trials.PAGES / "P-41.md").unlink()
+        self.assertTrue(caught(check_trials.run(root), "a_request_for_changes_survives_a_push: P-41 has no row in section 6"))
+        # Nor is a row a trial: one before section 6, or in a fenced block within it, is not read, so neither refused
+        # nor taken for a page.
         design = (ROOT / check_trials.DESIGN).read_text()
-        rowless = design.replace("| P-41 |", "| P-41a |", 1)
-        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: rowless})),
-                               "a_request_for_changes_survives_a_push: P-41 has no row in section 6"))
-        # Only section 6's own table counts: a row before it, or in a fenced block within it, is no trial.
         p99 = GROUNDING.replace('("P-38",), None, None)', '("P-99",), None, None)', 1)
         for elsewhere in ("| P-99 | x | y |\n" + design, design.replace("\n## 6. ", "\n```\n| P-99 | x | y |\n```\n## 6. ", 1),
-                          design.replace("| P-41 |", "```\n| P-99 | x | y |\n```\n| P-41 |", 1)):
-            self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: elsewhere, "sim/grounding.py": p99})),
-                                   "P-99 has no row in section 6"))
+                          design.replace("\n### 6.1 ", "\n```\n| P-99 | x | y |\n```\n\n### 6.1 ", 1)):
+            problems = check_trials.run(clone({check_trials.DESIGN: elsewhere, "sim/grounding.py": p99}))
+            self.assertTrue(caught(problems, "P-99 has no row in section 6"), problems)
+            self.assertFalse(caught(problems, "has a row in section 6"), problems)
         root = clone({})
         (root / check_trials.DESIGN).write_bytes(b"\xff\xfe| P-41 |\n")
         self.assertTrue(caught(check_trials.run(root), "%s cannot be read" % check_trials.DESIGN))
