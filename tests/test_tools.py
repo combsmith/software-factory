@@ -7878,7 +7878,7 @@ class Decisions(unittest.TestCase):
         self.assertTrue(caught(said({"tools/mutants_of/x.py": late}), "tools/mutants_of/x.py: is not data: line 1: Import"))
         self.assertTrue(caught(said({"tools/mutants_of/y.py": self.DATA}), 'y.py: mutant "x is undone" shares its description'))
         # The check says each of these.
-        self.assertTrue(caught(judged(edited(history(), {"tools/mutants_of/x.py": late})),
+        self.assertTrue(caught(check_decisions.run(edited(history(), {"tools/mutants_of/x.py": late})),
                                "tools/mutants_of/x.py: is not data"))
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
