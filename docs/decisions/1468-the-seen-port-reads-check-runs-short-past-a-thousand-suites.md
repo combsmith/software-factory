@@ -1,4 +1,4 @@
-# 9999. The seen port reads check runs short past a thousand suites
+# 1468. The seen port reads check runs short past a thousand suites
 
 Status: accepted. 2026-12-02, the Factory Builder; issue 1464. Extends record 1465 and narrows a limit of record 1444.
 
