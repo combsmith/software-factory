@@ -132,7 +132,8 @@ failed=""  # a revocation noted as failed, for a later one that succeeds to undo
 unrevoked() {
     failed=1
     live "trial_p4_narrow: the token's revocation returned $1, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand."
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).

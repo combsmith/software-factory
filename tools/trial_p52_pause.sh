@@ -119,6 +119,14 @@ revoke() {
     printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -o /dev/null -w '%{http_code}' -X DELETE -H @- \
         -H "$ACCEPT" -H "$VERSION" "$API/installation/token"
 }
+
+failed=""  # a revocation noted as failed, for a later one that succeeds to undo (issue 1399, as 1338 in the others)
+unrevoked() {
+    failed=1
+    live "trial_p52_pause: $1 returned $2, not 204. The token may be live for up to an hour;" \
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
+}
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).
 token_in() {
@@ -139,9 +147,12 @@ finish() {
     fi
     if [ -n "$token" ]; then
         last=$(revoke || true)
-        echo "trial_p52_pause: stopped with a token live; revoking it returned $last" >&2
-        if [ "$last" != 204 ]; then
-            live "trial_p52_pause: the token may be live for up to an hour; the Maintainer must revoke it by hand."
+        if [ "$last" = 204 ] && [ -n "$failed" ]; then
+            # A failure noted before is undone in the note too, so OUT asks for no revocation made since.
+            live "trial_p52_pause: stopped with a token live; revoking it returned 204, so it is revoked after all."
+        else
+            echo "trial_p52_pause: stopped with a token live; revoking it returned $last" >&2
+            [ "$last" = 204 ] || unrevoked "revoking the token live when the script stopped" "$last"
         fi
         token=""
     elif [ -n "${minting:-}" ]; then
@@ -213,9 +224,8 @@ if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }
     minted=""
     if [ -n "$token" ]; then
         revoked=$(revoke || true)
-        token=""
-        [ "$revoked" = 204 ] || live "trial_p52_pause: revoking it returned $revoked, not 204; the token may be" \
-            "live for up to an hour, and the Maintainer must revoke it by hand."
+        # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+        if [ "$revoked" = 204 ]; then token=""; else unrevoked "revoking the token found in the cut answer" "$revoked"; fi
     else
         live "trial_p52_pause: $slug: GitHub minted a token for installation $installation and its answer was cut" \
             "short; the token may be live for up to an hour; no one holds it to revoke, so to end it sooner" \
