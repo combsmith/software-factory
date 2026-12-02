@@ -655,10 +655,10 @@ class Transport(unittest.TestCase):
             github.LARGEST = largest
 
     def test_a_refused_redirect_keeps_its_status_and_whether_it_names_a_transfer_never_its_address(self):
-        # Issue 1095: a transfer's 301 names the issue's new address by its repo's id. Both transports raise `Moved`,
-        # an Unanswered, with the status and that shape alone, and never the address.
+        # Issue 1095: a transfer's 301 names the issue's new address by its repo's id. Both transports raise
+        # `RedirectRefused`, an Unanswered, with the status and that shape alone, and never the address.
         moved = "https://api.github.com/repositories/77/issues/12"
-        self.assertTrue(issubclass(github.Moved, github.Unanswered))
+        self.assertTrue(issubclass(github.RedirectRefused, github.Unanswered))
         self.assertTrue(github.transfer(moved))
         for url in (None, 7, "https://api.github.com/repos/o/r/issues/12", "http://api.github.com/repositories/77/issues/12",
                     "https://evil.example/repositories/77/issues/12", "https://api.github.com:8443/repositories/77/issues/12",
@@ -675,7 +675,7 @@ class Transport(unittest.TestCase):
             exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
                         "response": {"status": status, "headers": {} if location is None else {"Location": location},
                                      "body": None}}
-            with self.assertRaises(github.Moved) as refused:
+            with self.assertRaises(github.RedirectRefused) as refused:
                 github.Replay([exchange]).send(github.request("GET", path))
             self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
             self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
@@ -699,7 +699,7 @@ class Transport(unittest.TestCase):
                                                            {"Location": "/repositories/77/issues/12"}, io.BytesIO()),
                  308, True)):
             live.opener = Opener(raised)
-            with self.assertRaises(github.Moved) as refused:
+            with self.assertRaises(github.RedirectRefused) as refused:
                 live.send(github.request("GET", path))
             self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
             self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))

@@ -18,8 +18,8 @@ whole body, a GraphQL query's variables among it, and refuses anything else: it 
 (L-51). It refuses a redirect as `Live` does, and follows an artifact's download or a tarball as `Live` does, to the
 exchange recorded next: the storage's, or codeload's, which a trial records as its command line (P-60). A body a trial
 kept as `{"base64": ...}`, since a fixture is JSON and an archive is not text, is answered as `Live` answers those bytes.
-A redirect refused raises `Moved`, alike from both: its status, and whether its address has the shape of an issue's
-transfer, and never the address itself (issue 1095).
+A redirect refused raises `RedirectRefused`, alike from both: its status, and whether its address has the shape of an
+issue's transfer, and never the address itself (issue 1095).
 """
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ class Redirected(Unanswered):
         self.location = location
 
 
-class Moved(Unanswered):
+class RedirectRefused(Unanswered):
     """A redirect GitHub answered to a request that follows none, raised alike by `Live` and `Replay`: its status, and
     whether its address has the shape of an issue's transfer (`transfer`). It never holds the address (issue 1095)."""
 
@@ -292,7 +292,7 @@ class Live:
         if answer is not None:
             return answer
         if not req.get("follow"):
-            raise Moved(code, transfer(moved))
+            raise RedirectRefused(code, transfer(moved))
         # The artifact at the storage address, or the tarball at codeload's: no token, no header of the API's, no
         # second redirect, its bound at most.
         fetched = urllib.request.Request(onward(req["path"], moved), headers={"User-Agent": "software-factory"}, method="GET")
@@ -302,10 +302,10 @@ class Live:
         return answer
 
     def _open(self, sent, largest: int) -> tuple:
-        """`(answer, None, None)`, or `(None, the address redirected to, its status)`; a connection that fails, or an answer cut short
-        while it is read, a body or an error's, is refused. A 308, which Python before 3.11 hands on as an error, is a
-        redirect too, and its address is never kept in an answer. A refusal is raised only once every handler has
-        ended, so that it is chained to no error of urllib's, whose `filename` is the address asked."""
+        """`(answer, None, None)`, or `(None, the address redirected to, its status)`; a connection that fails, or an
+        answer cut short while it is read, a body or an error's, is refused. A 308, which Python before 3.11 hands on
+        as an error, is a redirect too, and its address is never kept in an answer. A refusal is raised only once
+        every handler has ended, so that it is chained to no error of urllib's, whose `filename` is the address asked."""
         try:
             try:
                 with self.opener.open(sent, timeout=self._timeout) as got:
@@ -379,7 +379,8 @@ class Replay:
             if answer["status"] in REDIRECTS:
                 location = {str(k).lower(): v for k, v in (answer.get("headers") or {}).items()}.get("location")
                 if not req.get("follow"):
-                    raise Moved(answer["status"], transfer(_moved("https://%s%s" % (HOST, req["path"]), location)))
+                    raise RedirectRefused(answer["status"],
+                                          transfer(_moved("https://%s%s" % (HOST, req["path"]), location)))
                 stored = ("GET", onward(req["path"], _moved("https://%s%s" % (HOST, req["path"]), location)), None,
                           _body(None))
                 if not self._left or self._left[0][0] != stored:
