@@ -163,13 +163,17 @@ class Kept(unittest.TestCase):
 
     def test_importing_the_redaction_starts_nothing_and_reads_nothing_but_modules(self):
         # The ruling's first condition: what release/ imports of tools/ is pure at import.
+        # Two opens are the interpreter's, not the module's (issue 1241). -B: importing writes no bytecode, whose
+        # temporary file is named X.pyc.N. /dev/urandom: the standard library's random seeds itself at import,
+        # and on macOS Python 3.9 reads that file, where Linux asks getrandom(), which raises no audit event.
         probe = ("import sys\nseen = []\n"
                  "sys.addaudithook(lambda event, args: seen.append((event, args[0] if args else None)))\n"
                  "import release.exchanges\n"
                  "bad = [e for e in seen if e[0] in ('subprocess.Popen', 'os.system', 'os.exec', 'socket.connect',"
                  " 'os.spawn', 'os.posix_spawn') or (e[0] == 'open' and isinstance(e[1], str)"
-                 " and not e[1].endswith(('.py', '.pyc')))]\nprint(bad)\n")
-        done = subprocess.run([sys.executable, "-c", probe], cwd=str(ROOT), capture_output=True, text=True, timeout=60)
+                 " and not e[1].endswith(('.py', '.pyc')) and e[1] != '/dev/urandom')]\nprint(bad)\n")
+        done = subprocess.run([sys.executable, "-B", "-c", probe], cwd=str(ROOT), capture_output=True, text=True,
+                              timeout=60)
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "[]"), done.stderr)
 
     def test_a_fault_in_keeping_never_changes_what_the_step_is_answered(self):
