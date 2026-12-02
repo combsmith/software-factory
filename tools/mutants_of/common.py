@@ -82,6 +82,9 @@ ISOLATED = 'python3 -I -S "$root/tools/redact_trial.py"'
 UNISOLATED = "python3 -m tools.redact_trial"
 WITH_SITE = 'python3 -I "$root/tools/redact_trial.py"'
 ISOLATED_TEST = ("tests.test_tools.SignalTraps.test_every_redaction_reads_no_module_the_shell_names",)
+# Issue 1373: every other Python call of the token trials and the drift scripts runs under -I and -S too.
+ISOLATED_1373 = ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)
+MINTED_READ_1373 = "printf '%s\\n' \"$1\" | python3 -I -S -c '"
 
 
 # common.py holds no mutants. Its MUTANTS is empty so that a loader that read it as a file of them would still import,

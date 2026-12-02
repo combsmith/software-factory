@@ -16565,6 +16565,21 @@ class SignalTraps(unittest.TestCase):
                                  (script.name, line))
         self.assertEqual(len(scripts), 18)
 
+    def test_every_token_trial_and_drift_script_runs_its_python_isolated(self):  # issue 1373
+        # The token trials and the drift scripts run more Python than the redaction: a read of a config, of a minted
+        # answer, of a list. A json.py on PYTHONPATH, in the working directory or in site-packages would run there too,
+        # with a live token or the Maintainer's login at hand. Every call is under -I and -S, whether its program is given
+        # by -c or on stdin, and a module of the repo's runs as a file, by the root the script found.
+        scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
+                   if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
+        self.assertEqual(len(scripts), 11)
+        for script in scripts + [ROOT / "tools" / (name + "_drift.sh") for name in ("environments", "machine_user", "rulesets")]:
+            calls = [line for line in script.read_text().splitlines() if not line.lstrip().startswith("#") and re.search(r"\bpython3\b", line)]
+            self.assertTrue(calls, script.name)
+            for line in calls:
+                self.assertEqual(len(re.findall(r"\bpython3\b", line)),
+                                 len(re.findall(r"\bpython3 -I -S (?:-c '|- |\"\$root/tools/\w+\.py\")", line)), (script.name, line))
+
     def test_every_trial_finds_its_root_as_the_file_system_does(self):  # issue 1215
         # A plain cd looks a relative path up along CDPATH, and says where it went, and takes .. past a link logically.
         # Each script's root is found with CDPATH empty, physically.
@@ -18718,6 +18733,26 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertIn("is inside the repo", done.stderr)
+
+    def test_both_drift_modules_run_as_files_under_isolation_and_take_no_module_the_shell_names(self):  # issue 1373
+        # The scripts run each drift module as a file under -I and -S, which read neither PYTHONPATH, the working
+        # directory nor site-packages: each finds the repo's own modules by its place, and a planted json.py never runs.
+        planted = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        (planted / "json.py").write_text("import pathlib\npathlib.Path(%r).write_text('ran')\nraise SystemExit(7)\n" % str(planted / "ran"))
+        steered = dict({k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}, PYTHONPATH=str(planted))
+        listed = 'HTTP/2.0 200 OK\n\n{"total_count": 1, "environments": [{"name": "factory-x"}]}\0'
+        for module, argv, stdin, first in (("environments_drift", "--names", listed, "factory-x"),
+                                           ("machine_user_drift", "--reads", "", "users/")):
+            done = subprocess.run([sys.executable, "-I", "-S", str(ROOT / "tools" / (module + ".py")), argv], cwd=str(planted),
+                                  env=steered, capture_output=True, text=True, input=stdin, timeout=60)
+            self.assertEqual(done.returncode, 0, (module, done.stderr))
+            self.assertTrue(done.stdout.startswith(first), (module, done.stdout))
+            self.assertFalse((planted / "ran").exists(), module)
+        # The way the scripts ran them before, the planted module runs: the test can tell the difference.
+        loose = subprocess.run([sys.executable, "-m", "tools.machine_user_drift", "--reads"], cwd=str(ROOT), env=steered,
+                               capture_output=True, text=True, timeout=60)
+        self.assertEqual(loose.returncode, 7)
+        self.assertTrue((planted / "ran").exists())
 
 
 class CpuReadings(unittest.TestCase):

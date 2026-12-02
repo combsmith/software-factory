@@ -1,7 +1,7 @@
 """The mutants of `tools/machine_user_drift.sh`: tools/mutants.py runs them."""
 
 TARGETS = ("tools/machine_user_drift.sh",)
-from tools.mutants_of.common import ISOLATED, ISOLATED_TEST, UNISOLATED, WITH_SITE  # noqa: E402
+from tools.mutants_of.common import ISOLATED, ISOLATED_1373, ISOLATED_TEST, UNISOLATED, WITH_SITE  # noqa: E402
 MUTANTS = [
     # Issue 89: the machine user's role, held to the configuration and compared with GitHub by hand.
     ('an answer is kept unredacted', 'tools/machine_user_drift.sh',
@@ -17,4 +17,9 @@ MUTANTS = [
      ISOLATED_TEST),
     ("machine_user_drift.sh runs a redaction that reads site-packages", "tools/machine_user_drift.sh", ISOLATED + ' < "$dir/raw"', WITH_SITE + ' < "$dir/raw"',
      ISOLATED_TEST),
+    # Issue 1373: its other Python runs under -I and -S, and a module of the repo's as a file.
+    ('machine_user_drift.sh lists its reads by a module the shell can steer', 'tools/machine_user_drift.sh',
+     'python3 -I -S "$root/tools/machine_user_drift.py" --reads', 'python3 -m tools.machine_user_drift --reads', ISOLATED_1373),
+    ('machine_user_drift.sh compares by a module the shell can steer', 'tools/machine_user_drift.sh',
+     'python3 -I -S "$root/tools/machine_user_drift.py" < "$dir/answers"', 'python3 -m tools.machine_user_drift < "$dir/answers"', ISOLATED_1373),
 ]
