@@ -242,4 +242,10 @@ MUTANTS = [
      '        problems += _mutants_named(root, before, texts, held)\n', '        problems += _mutants_named(root, before, texts, held, later=True)\n', PHASED),
     ('later judges no row', 'tools/check_decisions.py',
      '    return _mutants_named(root, {}, _records(root)[0], conforming(root)[0], later=True)\n', '    return []\n', PHASED),
+    ('a phase stops at the first name it leaves', 'tools/check_decisions.py',
+     '            continue        # `run` leaves it to `later`, and `later` what `run` judged\n', '            break        # `run` leaves it to `later`, and `later` what `run` judged\n', PHASED),
+    ('later says a row with no test again', 'tools/check_decisions.py',
+     '        return [] if held is not None else ["%s: names no test', '        return [] if held is None else ["%s: names no test', PHASED),
+    ('later reads the child for a waiting row', 'tools/check_decisions.py',
+     '            if mutants is None and not _exempt(row[1], root) and any(', '            if mutants is None and any(', PHASED),
 ]

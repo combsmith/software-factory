@@ -296,4 +296,6 @@ MUTANTS = [
     ("a row's Kernel mutant may be gone from main", "tools/mutants.py",
      "    ('link events that are no list are read', ISSUE_PY,", "    ('link events that are no list are read, once', ISSUE_PY,",
      ("tests.test_tools.Decisions.test_each_row_on_main_names_a_mutant_the_runner_holds",)),
+    ("the runner leaves out the mutants of data", "tools/mutants.py", 'MUTANTS = ISSUE + OUTSIDE + [', 'MUTANTS = ISSUE + [',
+     ("tests.test_tools.Decisions.test_each_row_on_main_names_a_mutant_the_runner_holds",)),
 ]
