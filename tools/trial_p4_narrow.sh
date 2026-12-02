@@ -245,11 +245,18 @@ printf '{"repositories":["%s"],"permissions":{"contents":"read"}}' "${repo#*/}" 
 minting=1
 minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- \
     -H "$ACCEPT" -H "$VERSION" -H "$JSON" --data-binary "@$scratch/mint.json" \
-    "$API/app/installations/$installation/access_tokens" || true)
+    "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""
 rm -f "$scratch/mint.json"
+# curl's own exit comes last: a failed transfer is never trusted, however whole its answer reads (issue 1303).
+minted_exit=$(printf '%s\n' "$minted" | tail -n 1)
+minted=$(printf '%s\n' "$minted" | sed '$d')
 minted_status=$(printf '%s\n' "$minted" | tail -n 1)
-token=$(printf '%s\n' "$minted" | sed '$d' | tr -d '\r' | python3 -I -S -c '
+# Three whole digits, or none: a last line curl did not write is the answer's, and is kept, since a token cut short
+# may stand on it (issue 1303).
+case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+[ -z "$minted_status" ] || minted=$(printf '%s\n' "$minted" | sed '$d')
+token=$(printf '%s\n' "$minted" | tr -d '\r' | python3 -I -S -c '
 import json, sys
 text = sys.stdin.read()
 try:
@@ -260,17 +267,37 @@ token = data.pop("token", "") if isinstance(data, dict) else ""
 with open(sys.argv[1], "w") as kept:
     kept.write("HTTP/2 %s\n\n%s\n" % (sys.argv[2], json.dumps(data) if data is not None else "(an answer that is not JSON, not kept)"))
 sys.stdout.write(token)' "$scratch/raw-2" "${minted_status:-000}" 2>/dev/null || true)
-minted="" minting=""
 (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-2" > "$out/clean-2") 2> "$out/redacted-2"
 drop "$scratch/raw-2"
 asked="$asked{\"n\": 2, \"call\": \"POST /app/installations/$installation/access_tokens\", \"body\": {\"repositories\": [\"${repo#*/}\"], \"permissions\": {\"contents\": \"read\"}}, \"status\": \"${minted_status:-none}\"},"
-if [ "$minted_status" != 201 ] || [ -z "$token" ]; then
-    token=""
+if [ "$minted_status" != 201 ] || [ "$minted_exit" != 0 ] || [ -z "$token" ]; then
+    # Not a whole 201: the token read, or else one found in what came back, is revoked at once and nothing is read
+    # with it. A revocation that fails leaves it set, for the exit trap to try once more (issue 1303).
+    [ -n "$token" ] || token=$(token_in "$minted")
+    minted="" minting=""
+    if [ -n "$token" ]; then
+        revoked=$(revoke || true)
+        if [ "$revoked" = 204 ]; then
+            token=""
+            echo "trial_p4_narrow: the mint's answer was not a whole 201 (status ${minted_status:-none}); its token was" \
+                "revoked at once, and nothing was read." >&2
+        else
+            unrevoked "$revoked"
+        fi
+        exit 1
+    fi
+    # A 4xx refusal minted nothing, so it is told as no token that may be live.
+    case "$minted_status" in 4??)
+        echo "trial_p4_narrow: the mint was refused (status $minted_status), so no token was minted. GitHub's answer," \
+            "redacted, is $out/clean-2." >&2
+        exit 1 ;;
+    esac
     live "trial_p4_narrow: no token was read from the mint (status ${minted_status:-none}); if one was minted it was not" \
         "revoked, and expires within an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends" \
         "the App's installation. GitHub's answer, redacted, is $out/clean-2."
     exit 1
 fi
+minted="" minting=""
 echo "minted, narrowed, status 201"
 
 # The three reads.
