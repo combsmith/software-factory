@@ -5,6 +5,7 @@ from tools.mutants_of.common import MAIN_ROWS, NAMED_MUTANTS
 IN_A_CHILD = ("tests.test_tools.Decisions.test_the_checks_read_the_mutants_in_a_child_and_never_import_them",)
 READ_AGAIN = ("tests.test_tools.Decisions.test_a_change_to_a_file_of_mutants_alone_is_read_again",)
 AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list",)
+PHASED = ("tests.test_tools.Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest",)
 READS_AS = ("tests.test_tools.Decisions.test_each_file_of_data_reads_as_the_runner_imports_it",)
 
 TARGETS = ("tools/check_decisions.py",)
@@ -18,7 +19,8 @@ MUTANTS = [
      '''            problems.append('%s: names mutant "%s", which tools/mutants.py does not hold' % (where, name))\n''',
      '', NAMED_MUTANTS),
     ('a row may name no test for its mutant', 'tools/check_decisions.py',
-     '    if not tests:\n        return ["%s: names no test', '    if False:\n        return ["%s: names no test',
+     '    if not tests:\n        return [] if held is not None else ["%s: names no test',
+     '    if False:\n        return [] if held is not None else ["%s: names no test',
      NAMED_MUTANTS),
     ('a mutant may list a test the row does not name', 'tools/check_decisions.py',
      'not all(any(_is_test(k, module, test) for module, test in tests) for k in killers)',
@@ -66,7 +68,7 @@ MUTANTS = [
     ('two mutants may share a description', 'tools/check_decisions.py',
      '        if len({name for name, _ in read}) != len(read):\n', '        if False:\n', NAMED_MUTANTS),
     ('the mutants are read for rows that need none', 'tools/check_decisions.py',
-     '            if mutants is None and not _exempt(row[1], root):\n', '            if mutants is None:\n', NAMED_MUTANTS),
+     ' and not _exempt(row[1], root) and any(n not in held for n in MUTANT.findall(row[1])):\n', ':\n', NAMED_MUTANTS),
     ('every row main holds names its mutant', 'tools/check_decisions.py',
      '            if at not in fresh and not MUTANT.search(row[1]):\n', '            if False:\n', MAIN_ROWS),
     ('a row main holds that names a mutant is not read again', 'tools/check_decisions.py',
@@ -210,7 +212,7 @@ MUTANTS = [
     ('a file not on the list need not be data', 'tools/check_decisions.py',
      '        if why:\n            problems.append("tools/mutants_of/%s: is not data', '        if False:\n            problems.append("tools/mutants_of/%s: is not data', AS_DATA),
     ('the check says nothing of the files of mutants', 'tools/check_decisions.py',
-     '    problems = _linked(root) + conforming(root)[1]\n', '    problems = _linked(root)\n', AS_DATA),
+     '    problems = _linked(root) + problems\n', '    problems = _linked(root)\n', AS_DATA),
     ('a coding the file declares is not read', 'tools/check_decisions.py',
      'body = ast.parse(raw).body', 'body = ast.parse(raw.decode("utf-8", "replace")).body', AS_DATA),
     ('a name is counted once however often it is used', 'tools/check_decisions.py',
@@ -233,4 +235,23 @@ MUTANTS = [
      '        return 1 + sum(_size(k) + _size(v) for k, v in value.items())\n', '        return 2 + sum(_size(k) + _size(v) for k, v in value.items())\n', AS_DATA),
     ('a tuple is read as a list', 'tools/check_decisions.py',
      'tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else ', '', READS_AS),
+    # Issue 1388: run judges the mutants of data, and later, from the tests, the rest.
+    ('run judges a mutant no file of data holds', 'tools/check_decisions.py',
+     '        if (name not in mutants) if held is None else (name in held):\n', '        if held is not None and name in held:\n', PHASED),
+    ('later judges again what run judged', 'tools/check_decisions.py',
+     '        if (name not in mutants) if held is None else (name in held):\n', '        if (name not in mutants) if held is None else False:\n', PHASED),
+    ("later says a row's own faults again", 'tools/check_decisions.py',
+     "        return [] if held is not None else [\n            '%s: a new or changed row names no mutant", "        return [\n            '%s: a new or changed row names no mutant", PHASED),
+    ('later reads the child for a row run judged', 'tools/check_decisions.py',
+     ' and any(n not in held for n in MUTANT.findall(row[1])):\n', ':\n', PHASED),
+    ("run reads the runner's list", 'tools/check_decisions.py',
+     '        problems += _mutants_named(root, before, texts, held)\n', '        problems += _mutants_named(root, before, texts, held, later=True)\n', PHASED),
+    ('later judges no row', 'tools/check_decisions.py',
+     '    return _mutants_named(root, {}, _records(root)[0], conforming(root)[0], later=True)\n', '    return []\n', PHASED),
+    ('a phase stops at the first name it leaves', 'tools/check_decisions.py',
+     '            continue        # `run` leaves it to `later`, and `later` what `run` judged\n', '            break        # `run` leaves it to `later`, and `later` what `run` judged\n', PHASED),
+    ('later says a row with no test again', 'tools/check_decisions.py',
+     '        return [] if held is not None else ["%s: names no test', '        return [] if held is None else ["%s: names no test', PHASED),
+    ('later reads the child for a waiting row', 'tools/check_decisions.py',
+     '            if mutants is None and not _exempt(row[1], root) and any(', '            if mutants is None and any(', PHASED),
 ]

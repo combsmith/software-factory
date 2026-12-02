@@ -17,6 +17,11 @@ CI checks out the whole history for it. With a `.git` here, a directory or a wor
 base to read, a shallow clone, no origin, no git, the check fails: it never passes what it could not
 compare. With no `.git` at all the tree is an export, which has no history, and the comparison is
 skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI cannot skip it.
+
+A row's mutant is judged here only where a file of data in `tools/mutants_of/` holds it, read through ast (issue 1388).
+The rest, the Kernel's in tools/mutants.py and those of the files on NOT_DATA, are read by a child that runs code a push
+can change, so `later` judges them from a test, in the tests step: `make checks` no longer judges those rows, and `make
+tests` and CI do. That set shrinks to nothing as the files are written as data and the Kernel's mutants leave.
 """
 from __future__ import annotations
 
@@ -275,7 +280,7 @@ COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
 DATA_BYTES = 1000000        # the most a file of mutants may hold: five times the largest
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
-# The files of tools/mutants_of/ not yet written as data, each to be written so, a file at a time. The list only shrinks:
+# The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
 # a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
 NOT_DATA = ("__init__.py", "adapters_edits.py", "adapters_facts.py", "adapters_issues.py",
             "adapters_keyword_spans.py", "adapters_linked.py", "schemas_eval_case_schema_json.py", "tests_support.py",
@@ -448,21 +453,26 @@ def _path(name: str) -> str:
     return "/".join(parts)
 
 
-def _named_mutant(rel: str, at: int, row: tuple, root: pathlib.Path, mutants: dict) -> list:
-    """Why the row at boundary `at` does not name the mutant its test kills, or [] (issue 590)."""
+def _named_mutant(rel: str, at: int, row: tuple, root: pathlib.Path, mutants: dict, held: dict = None) -> list:
+    """Why the row at boundary `at` does not name the mutant its test kills, or [] (issue 590). With `held` None, as
+    `run` judges: `mutants` are those of the files of data, and one none of them holds is left to `later`. Otherwise
+    `mutants` are all the runner runs, and only one `held` lacks is judged, the row as a whole being `run`'s."""
     where, cell = "%s, boundary %d" % (rel, at), row[1]
     if _exempt(cell, root):
         return []
     named = MUTANT.findall(cell)
     if not named:
-        return ['%s: a new or changed row names no mutant; name one as mutant: "<its description in tools/mutants.py>"'
-                % where]
+        return [] if held is not None else [
+            '%s: a new or changed row names no mutant; name one as mutant: "<its description in tools/mutants.py>"' % where]
     tests = _tests(cell)
     if not tests:
-        return ["%s: names no test for its mutant to be killed by; name it as path::name" % where]
+        return [] if held is not None else ["%s: names no test for its mutant to be killed by; name it as path::name"
+                                            % where]
     names = {_path(t.partition("::")[0]) for t in _tokens(" ".join(row[0]) + " " + cell)}
     problems = []
     for name in named:
+        if (name not in mutants) if held is None else (name in held):
+            continue        # `run` leaves it to `later`, and `later` what `run` judged
         if name not in mutants:
             problems.append('%s: names mutant "%s", which tools/mutants.py does not hold' % (where, name))
             continue
@@ -572,27 +582,28 @@ def _linked(root: pathlib.Path) -> list:
             for p in entries if p.is_symlink()]
 
 
-def _mutants_named(root: pathlib.Path, before: dict, texts: dict) -> list:
+def _mutants_named(root: pathlib.Path, before: dict, texts: dict, held: dict, later: bool = False) -> list:
     """Why each Boundary row new in this change, or whose Check changed, or that names a mutant, does not name the
-    mutant its test kills. Rows main holds that name none are left as they are (issue 590)."""
-    problems, mutants = [], None
+    mutant its test kills. Rows main holds that name none are left as they are (issue 590). `held` are the mutants of
+    the files of data; `later` judges the rest, against the list the child reads (issue 1388)."""
+    problems, mutants = [], None if later else held
     for rel, text in sorted(texts.items()):
         rows = boundaries(text)
         fresh = dict(_changed(boundaries(before[rel]), rows) if rel in before else enumerate(rows, 1))
         for at, row in enumerate(rows, 1):
             if at not in fresh and not MUTANT.search(row[1]):
                 continue
-            if mutants is None and not _exempt(row[1], root):
+            if mutants is None and not _exempt(row[1], root) and any(n not in held for n in MUTANT.findall(row[1])):
                 try:
                     mutants = _mutants(root)
                 except Unreadable as err:
                     return problems + ["%s, boundary %d: %s, so no mutant it names can be read" % (rel, at, err)]
-            problems += _named_mutant(rel, at, row, root, mutants or {})
+            problems += _named_mutant(rel, at, row, root, mutants or {}, held if later else None)
     return problems
 
 
-def run(root: pathlib.Path = ROOT) -> list:
-    problems = _linked(root) + conforming(root)[1]
+def _records(root: pathlib.Path) -> tuple:
+    """({path: text}, {path: the record parsed, or why it cannot be}) of each record of this tree that is a file."""
     folder = root / FOLDER
     current, texts = {}, {}
     for path in sorted(folder.glob("*.md")) if folder.is_dir() and not folder.is_symlink() else []:
@@ -604,8 +615,21 @@ def run(root: pathlib.Path = ROOT) -> list:
             current[rel] = parse(texts[rel])
         except UnicodeDecodeError:
             current[rel] = "it is not UTF-8"
-        if isinstance(current[rel], str):
-            problems.append("%s: %s" % (rel, current[rel]))
+    return texts, current
+
+
+def later(root: pathlib.Path = ROOT) -> list:
+    """Why a row names a mutant that no file of data holds, and the runner's list, read by the child, lacks, or lists
+    with a test the row does not name: the tests call it, since the child runs code a push can change (issue 1388).
+    Every row that names such a mutant is judged, so no base is needed; what `run` says is not said again."""
+    return _mutants_named(root, {}, _records(root)[0], conforming(root)[0], later=True)
+
+
+def run(root: pathlib.Path = ROOT) -> list:
+    held, problems = conforming(root)
+    problems = _linked(root) + problems
+    texts, current = _records(root)
+    problems += ["%s: %s" % (rel, why) for rel, why in sorted(current.items()) if isinstance(why, str)]
     try:
         at = base(root)
         before = _recorded(root, at) if at else {}
@@ -617,7 +641,7 @@ def run(root: pathlib.Path = ROOT) -> list:
         if at and rel not in before and isinstance(new, tuple):     # with no base, nothing is known to be new
             problems += ["%s: %s" % (rel, why) for why in _replacing(rel, new[0], before, current)]
     if at:
-        problems += _mutants_named(root, before, texts)
+        problems += _mutants_named(root, before, texts, held)
     for rel, text in sorted(before.items()):
         old, new = parse(text), current.get(rel)
         if new is None:
