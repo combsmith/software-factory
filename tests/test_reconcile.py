@@ -884,7 +884,7 @@ LEFT_ANSWERS = {("GET", PULL + "/reviews?per_page=100"): [],
                 ("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                     "totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}},
                 ("GET", PULL): {"head": {"sha": "c0ffee" + "0" * 34}},
-                ("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
+                ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
                     "total_count": 0, "check_runs": []}}
 
 
@@ -932,7 +932,7 @@ class SeenPort(unittest.TestCase):
         # 101 and a thousand are whole, each run seen and no page asked past the count. Past a thousand what was seen
         # is short, and the eleventh page is never asked.
         close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
-        path = "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
         run = lambda n: {"node_id": "CR_%d" % n, "started_at": AT, "app": {"id": 5364130}}
 
         def read(count, change=None):
@@ -973,6 +973,22 @@ class SeenPort(unittest.TestCase):
             pages = {path: {"total_count": 101, "check_runs": made[:first]},
                      second: {"total_count": 101, "check_runs": made[first:first + then]}}
             self.assertEqual(read(101, pages)[0], False, first)
+
+    def test_a_left_items_replaced_check_run_is_seen_inside_the_window_alone(self):  # issue 1443
+        # The controller's App made two runs of one name on the head of a pull request that left; GitHub's default list
+        # gives the later alone, and `filter=all` both. The earlier is a write since `since` where it started inside the
+        # window, and is left out, still whole, where it started before it; the later is seen either way.
+        close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
+        head = "/repos/%s/commits/%s/check-runs?" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        run = lambda key, at: {"node_id": key, "name": "factory", "started_at": at, "app": {"id": 5364130}}
+        for earlier, seen in ((AT, ["CR_earlier", "CR_later"]), (SINCE, ["CR_earlier", "CR_later"]),
+                              (EARLY, ["CR_later"]), ("2026-10-10T23:59:59Z", ["CR_later"])):
+            runs = [run("CR_later", AT), run("CR_earlier", earlier)]
+            github = GitHub({**LEFT_ANSWERS, **close,
+                             ("GET", head + "per_page=100"): {"total_count": 1, "check_runs": runs[:1]},
+                             ("GET", head + "filter=all&per_page=100"): {"total_count": 2, "check_runs": runs}})
+            writes, _, whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
+            self.assertEqual((sorted(w["key"] for w in writes if w["kind"] == "check_run"), whole), (seen, True), earlier)
 
     def test_a_long_timeline_is_read_from_its_end_back_to_since(self):  # issue 1009, decision 0234, P-43
         # An item that left with a timeline of thirty pages: its close and the writes since `since` are on its last
@@ -1536,7 +1552,7 @@ class SeenPort(unittest.TestCase):
                    ("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                        "totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}},
                    ("GET", PULL): {"head": {"sha": "c0ffee" + "0" * 34}},
-                   ("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
+                   ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
                        "total_count": 0, "check_runs": []}}
         writes, _, whole = seen_.read(GitHub(answers), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)
         self.assertEqual(([(w["by"], w["kind"], w["key"]) for w in writes], whole), ([("approver", "approval", "PRR_g")], True))
@@ -1626,7 +1642,7 @@ class SeenPort(unittest.TestCase):
                        "totalCount": 1, "pageInfo": {"hasNextPage": False},
                        "nodes": [{"id": "PRRT_l", "isResolved": True, "resolvedBy": None}]}}}}},
                    ("GET", PULL): {"head": {"sha": head}},
-                   ("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                   ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                        "total_count": 1, "check_runs": [{"node_id": "CR_l", "started_at": AT, "app": {"id": 5364130}}]}}
         github = GitHub(answers)
         writes, merged, whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
@@ -1653,20 +1669,20 @@ class SeenPort(unittest.TestCase):
         for change in ({("POST", "/graphql"): threads_more},
                        {("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                            "totalCount": 2, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}}},
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 2, "check_runs": []}},
                        # A check run whose App GitHub gives no id for, null or absent (decision 0181).
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT, "app": None}]}},
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT}]}},
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT, "app": {"id": False}}]}},
                        {("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                            "totalCount": 1, "pageInfo": {"hasNextPage": True},
                            "nodes": [{"id": "PRRT_l", "isResolved": False}]}}}}}},
                        {("GET", PULL): {"head": {"sha": "abc"}},
-                        ("GET", "/repos/%s/commits/abc/check-runs?per_page=100" % ITEM["repo"]): {
+                        ("GET", "/repos/%s/commits/abc/check-runs?filter=all&per_page=100" % ITEM["repo"]): {
                             "total_count": 0, "check_runs": []}}):
             self.assertIs(seen_.read(GitHub({**answers, **change}), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False,
                           change)

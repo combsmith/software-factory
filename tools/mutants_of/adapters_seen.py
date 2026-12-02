@@ -57,6 +57,15 @@ MUTANTS = [
     ("a left item's check runs not all read are whole", 'adapters/seen.py',
      'return kept, counts == {len(runs)} and',
      'return kept, True and', ("tests.test_reconcile",)),
+    # Issue 1443: a left item's check runs are every run on its head, a replaced one among them, each a write only
+    # where it started inside the window.
+    ("a left item's check runs are the latest of each name", 'adapters/seen.py',
+     'check-runs?filter=all&per_page=%d', 'check-runs?per_page=%d',
+     ('tests.test_reconcile.SeenPort.test_a_left_items_replaced_check_run_is_seen_inside_the_window_alone',)),
+    ("a check run started before the window is a write", 'adapters/seen.py',
+     'at = _at(r.get("startedAt"), since) if by is not None else None',
+     'at = _at(r.get("startedAt"), "") if by is not None else None',
+     ('tests.test_reconcile.SeenPort.test_a_left_items_replaced_check_run_is_seen_inside_the_window_alone',)),
     # Issue 1440: a left item's check runs are read to ten pages, and past them what was seen is short.
     ("a left item's check runs are read to one page", 'adapters/seen.py',
      'for page in range(1, timeline.BOUND + 1):',

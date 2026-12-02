@@ -6,7 +6,9 @@ identity matched to a recorded Effect (I-33)", issue 306).
 review threads and the check runs on its head are what the facts port already read in the same pass, kept by the
 snapshot of `adapters/facts.py`, so no read is made twice, but a timeline it cut at its bound, which is read here
 again from its end; a pull request whose snapshot could not be read has nothing kept, and what was seen of it
-is short. An issue's timeline is read here, from its end. Each item's comments since `since`
+is short. The facts port's rollup holds the latest check run of each name alone, the head's outcome; a pull
+request that left has every run on its head read here, one a later run of its name replaced among them (issue 1443).
+An issue's timeline is read here, from its end. Each item's comments since `since`
 are read here, with the Controller's App. `pushes(transport, repo, approver, since)` reads the repo's activity by the machine user.
 
 Each write is told by the account that made it, by id and type, never a login's spelling (`identities`,
@@ -329,7 +331,8 @@ def _threads(transport, item: dict) -> tuple:
 
 
 def _check_runs(transport, item: dict) -> tuple:
-    """The check runs on a pull request's head as the checks read keeps each, and whether they were read whole. They
+    """The check runs on a pull request's head as the checks read keeps each, and whether they were read whole: every
+    run, one a later run of its name replaced among them, which GitHub's default list leaves out (issue 1443). They
     are read page by page to `timeline.BOUND` pages: whole only with every run GitHub counted, one count on every page,
     every page but the last a full one, each run once by its id. A list past the bound, a page not answered, or a page
     whose count cannot be read leaves what was read short, and what it read is kept (issue 1440)."""
@@ -339,7 +342,7 @@ def _check_runs(transport, item: dict) -> tuple:
         head = _object(_object(pulled.get("body")).get("head")).get("sha") if pulled.get("status") == 200 else None
         if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
             return [], False
-        path = "/repos/%s/commits/%s/check-runs?per_page=%d" % (item["repo"], head, PAGE)
+        path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=%d" % (item["repo"], head, PAGE)
         for page in range(1, timeline.BOUND + 1):
             answer = transport.send(request("GET", path if page == 1 else "%s&page=%d" % (path, page)))
             body = _object(answer.get("body")) if answer.get("status") == 200 else {}
