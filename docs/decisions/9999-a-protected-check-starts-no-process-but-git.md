@@ -16,7 +16,7 @@ Limits:
 - It reads syntax in good faith, as record 0215 does. A start by another name, an alias or a computed call is for review.
 - Git's own arguments are not judged: hooks, aliases and `-c` are review's.
 - It covers imports and starts, not data a check executes; `check_repo` and review hold that.
-- As record 1429 says, imports outside `tools/` are not followed here. A protected file there that starts a process moves its check to phase 2 without failing.
+- As record 1429 says, imports outside `tools/` are not followed here. A protected edit can still move a check to phase 2; the test that names phase 1, `Verify.test_the_checks_that_run_no_role_code_answer_first`, fails when it does.
 
 ## Why
 
