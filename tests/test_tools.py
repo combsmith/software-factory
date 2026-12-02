@@ -16063,20 +16063,37 @@ class Mutants(unittest.TestCase):
                  ["real: names unrelated.py, which none of its mutants breaks"]),
                 ({"real": file("real.py", broken=["real.py", "other.py"])},
                  ["real: breaks other.py, which its TARGETS do not name"]),
-                ({"real": file("real.py", "common.py")}, ["real: common.py is named common, a file the loader passes over"]),
-                ({"common": file("Common.py")}, ["common: Common.py is named common, a file the loader passes over"]),
+                ({"real": file("real.py", "claimed.py", broken=["real.py", "actual.py"])},       # as many, not the same
+                 ["real: names claimed.py, which none of its mutants breaks", "real: breaks actual.py, which its TARGETS "
+                                                                               "do not name"]),
+                ({"real": file("real.py", "common.py")}, ["real: common.py is named 'common', which no file of mutants may be"]),
+                ({"common": file("Common.py")}, ["common: Common.py is named 'common', which no file of mutants may be"]),
+                ({"re": file("re.py")}, ["re: re.py is named 're', which no file of mutants may be"]),
+                ({"real": file("real.py", "_common_.py")}, ["real: _common_.py is named 'common', which no file of mutants "
+                                                            "may be"]),
+                ({"real": file("real.py", ".py")}, ["real: .py is named '', which no file of mutants may be"]),
                 ({"tools_a_b": file("tools/a-b.py", "tools/a_b.py")}, ["tools_a_b: tools/a_b.py is named tools_a_b, as "
-                                                                       "tools/a-b.py is"]),
+                                                                       "tools/a-b.py of tools_a_b is"]),
                 ({"tools_a_b": file("tools/a-b.py"), "tools_x": file("tools/x.py", "tools/a_b.py")},
-                 ["tools_x: tools/a_b.py is named tools_a_b, as tools/a-b.py is"]),
+                 ["tools_x: tools/a_b.py is named tools_a_b, as tools/a-b.py of tools_a_b is"]),
+                ({"left": file("left.py", "a-b.py"), "right": file("right.py", "a_b.py")},    # neither the file's own name
+                 ["right: a_b.py is named a_b, as a-b.py of left is"]),
                 ({"tools_a": file("tools/a.py"), "tools_b": file("tools/b.py", "tools/a.py")},
-                 ["tools_b: tools/a.py is named tools_a, as tools/a.py is"]),
+                 ["tools_b: tools/a.py is named tools_a, as tools/a.py of tools_a is"]),
                 ({"other": file("real.py")}, ["other: is named for none of its targets"])):
             with self.subTest(files=files):
                 self.assertEqual(mutants_of.misfiled(files), said)
-        # Each reserved name is one the loader passes over. `named` never gives __init__, the other, so no target can be
-        # named so.
-        self.assertEqual(mutants.area_names(tree({"tools/mutants_of/%s.py" % name: "" for name in mutants_of.RESERVED})), [])
+        # Reserved: each name the package binds that `named` could give, since loading a file of that name replaces it
+        # (Claude), and common, whose mutants would never be loaded, so it holds none. `named` never gives __init__.
+        source = ast.parse((ROOT / "tools" / "mutants_of" / "__init__.py").read_text(encoding="utf-8"))
+        bound = {getattr(node, "name", None) for node in source.body} | {
+            alias.asname or alias.name for node in source.body if isinstance(node, ast.Import) for alias in node.names} | {
+            t.id for node in source.body if isinstance(node, ast.Assign) for t in node.targets}
+        self.assertLessEqual({name for name in bound if name and name == mutants_of.named(name + ".py")},
+                             set(mutants_of.RESERVED))
+        self.assertIn("common", mutants_of.RESERVED)
+        common = importlib.import_module("tools.mutants_of.common")
+        self.assertEqual((hasattr(common, "TARGETS"), getattr(common, "MUTANTS", ())), (False, ()))
         self.assertEqual([mutants_of.named(t) for t in ("__init__.py", "tools/__init__.py")], ["init", "tools_init"])
 
     def test_every_mutant_finds_its_text_once_in_its_target(self):

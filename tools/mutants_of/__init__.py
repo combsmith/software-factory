@@ -18,15 +18,15 @@ def named(target: str) -> str:
     return "_" + name if name[:1].isdigit() else name
 
 
-# The one name the loader passes over that `named` can give a target. It never gives `__init__`, whose underscores it
-# strips, so that is no target's name either.
-RESERVED = ("common",)
+# The names no target may be given: common, which the loader passes over; each name this package binds, which loading a
+# file of that name would replace; and none. `named` never gives `__init__`, whose underscores it strips.
+RESERVED = ("common", "re", "named", "misfiled", "")
 
 
 def misfiled(files: dict) -> list:
     """Why the files of mutants `files`, each name to its (TARGETS, MUTANTS), cannot each be found from its targets, or
     [] where all can (issue 1113): a file is named for one of its targets, and they are exactly the paths its mutants
-    break; no target is named as a file the loader passes over; and no two targets, in one file or two, share a name."""
+    break; no target is given a name RESERVED holds; and no two targets, in one file or two, share a name."""
     problems, names = [], {}
     for name, (targets, mutants) in sorted(files.items()):
         if name not in [named(target) for target in targets]:
@@ -39,8 +39,8 @@ def misfiled(files: dict) -> list:
         for target in targets:
             called = named(target)
             if called in RESERVED:
-                problems.append("%s: %s is named %s, a file the loader passes over" % (name, target, called))
+                problems.append("%s: %s is named %r, which no file of mutants may be" % (name, target, called))
             if called in names:
-                problems.append("%s: %s is named %s, as %s is" % (name, target, called, names[called]))
-            names[called] = target
+                problems.append("%s: %s is named %s, as %s of %s is" % ((name, target, called) + names[called]))
+            names[called] = (target, name)
     return problems
