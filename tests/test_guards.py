@@ -2430,6 +2430,9 @@ class Secrets(unittest.TestCase):
             "a secret named in its workflow's env": tested("permissions: write-all\n", "permissions: write-all\nenv:\n  X: ${{ secrets.X }}\n"),
             "a secret its workflow is called with": tested("  pull_request:\n", "  workflow_call:\n    secrets:\n      X:\n"),
             "another workflow called": tested("    runs-on: ubuntu-24.04\n", "    uses: o/r/.github/workflows/x.yml@main\n"),
+            # A call with no steps of its own passes the runner rule, so here it is its call that holds it (issue 1380).
+            "another workflow called alone": tested("    runs-on: ubuntu-24.04\n", "    uses: o/r/.github/workflows/x.yml@main\n")
+            .replace("    steps:\n      - name: Test\n        run: make test\n", ""),
             # Actions may read a key in any case: one with a capital is never passed over.
             "its own permissions with a capital": tested("    permissions:\n      contents: read\n", "    Permissions:\n      contents: write\n")
             .replace("permissions: write-all\n", "permissions: read-all\n"),
@@ -2440,6 +2443,7 @@ class Secrets(unittest.TestCase):
         # does not read, a quoted `{}`, a name outside `ENV`, a key outside the table or a call among it.
         unread = {"permissions of the text {} quoted", "permissions of the text {} double-quoted", "a secret named in its env",
                   "a secret named by a key", "a secret named in its workflow's env", "another workflow called",
+                  "another workflow called alone",
                   "its own permissions with a capital", "another workflow called with a capital", "a key with a capital at the top"}
         self.assertLess(unread, set(holds))
         for why, text in holds.items():
