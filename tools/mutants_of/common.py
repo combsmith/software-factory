@@ -38,7 +38,6 @@ P59_TESTS = "tests.test_tools.ReadConfinementTrial."
 HOOK_TESTS = "tests.test_hooks.ProtectedPaths."
 SESSION_TESTS = ("tests.test_hooks.ProtectedPaths.test_a_command_that_runs_claude_code_with_no_one_asked_asks",
                  "tests.test_hooks.ProtectedPaths.test_claude_code_given_what_the_hook_cannot_read_asks")
-IDENTITY_TESTS = "tests.test_hooks.Identity."
 PROTECTED_NEST = "tests.test_hooks.MergesAndSettings.test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level"
 PROTECTED_NESTED_IN_ONE = ("tests.test_hooks.MergesAndSettings."
                            "test_a_double_quoted_substitution_in_a_double_quoted_one_hides_no_command_after_it")
