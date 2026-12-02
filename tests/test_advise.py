@@ -9,8 +9,10 @@ import json
 import os
 import pathlib
 import shutil
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from adapters import azure
 from harness import advise, shared, steps, unasked
@@ -415,6 +417,14 @@ class Advise(unittest.TestCase):
             self.assertEqual(stand_in.made, [])
 
 
+class Unwritable:
+    def write(self, text):
+        raise OSError("stderr is closed")
+
+    def flush(self):
+        raise OSError("stderr is closed")
+
+
 class Unasked(unittest.TestCase):
     def test_the_first_step_says_no_reader_was_asked_and_never_fails_its_job(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v1.2.3", "asks": 0,
@@ -429,8 +439,9 @@ class Unasked(unittest.TestCase):
                 base = pathlib.Path(where)
                 self.assertEqual(unasked.job(argv, environ, base=base, release=tagged), "advice-cost.json asks 0")
                 self.assertEqual((os.listdir(base), os.listdir(base / out)), ([out], ["advice-cost.json"]))
-                self.assertEqual(json.loads((base / out / "advice-cost.json").read_text()), nothing)
-                self.assertEqual(jsonschema_lite.validate(nothing, shared.SCHEMAS["advice-cost"], schemas=shared.SCHEMAS), [])
+                written = json.loads((base / out / "advice-cost.json").read_text())
+                self.assertEqual(written, nothing)
+                self.assertEqual(jsonschema_lite.validate(written, shared.SCHEMAS["advice-cost"], schemas=shared.SCHEMAS), [])
                 # It writes into a folder of its own, made new, and never over what is there.
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                     unasked.job(argv, environ, base=base, release=lambda: "factory/v9.9.9")
@@ -442,6 +453,11 @@ class Unasked(unittest.TestCase):
                 unasked.job([NAME, "advice"], {ATTEMPT: said}, base=where, release=tagged)
                 written = json.loads((pathlib.Path(where) / "advice" / "advice-cost.json").read_text())
                 self.assertEqual(written, dict(nothing, attempt=attempt))
+        # Each Run names its own id.
+        with tempfile.TemporaryDirectory() as where:
+            unasked.job([NAME.replace(RUN, "r_02KB8R"), "advice"], {ATTEMPT: "1"}, base=where, release=tagged)
+            written = json.loads((pathlib.Path(where) / "advice" / "advice-cost.json").read_text())
+            self.assertEqual(written, dict(nothing, run="r_02KB8R"))
 
         def untagged() -> str:
             raise steps.Stop("release_untagged")
@@ -455,7 +471,7 @@ class Unasked(unittest.TestCase):
             # An attempt that cannot be read is never taken for the first: no cost is written, and the pass counts the
             # Run's worst case (the Factory Builder, 2026-11-28).
             for environ in ({}, {ATTEMPT: ""}, {ATTEMPT: "0"}, {ATTEMPT: "101"}, {ATTEMPT: "01"}, {ATTEMPT: "1.0"},
-                            {ATTEMPT: " 1"}, {ATTEMPT: "1\n"}, {ATTEMPT: "+1"}, {ATTEMPT: "-1"}, {ATTEMPT: "\u0661"},
+                            {ATTEMPT: " 1"}, {ATTEMPT: "1\n"}, {ATTEMPT: "+1"}, {ATTEMPT: "-1"}, {ATTEMPT: "\u0661"}, {ATTEMPT: "1\u0662"},
                             {ATTEMPT: "1000"}, {ATTEMPT: 1}, {ATTEMPT: None}, {"github_run_attempt": "1"}):
                 with self.assertRaisesRegex(steps.Stop, "^attempt_unreadable$"):
                     unasked.job([NAME, "advice"], environ, base=where, release=tagged)
@@ -467,6 +483,9 @@ class Unasked(unittest.TestCase):
             os.chdir(where)
             for argv in (["not a name", "advice"], ["a", "b", "c"], []):
                 self.assertEqual(unasked.main(argv, {}), 0, argv)
+            # Nor does a stderr that cannot be written fail it.
+            with mock.patch.object(sys, "stderr", Unwritable()):
+                self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
             os.chdir(here)
             self.assertEqual(os.listdir(where), [])
 

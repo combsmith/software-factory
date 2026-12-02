@@ -62,9 +62,13 @@ def main(argv: list, env: dict) -> int:
     try:
         print(job(argv, env))
     except Exception as err:    # NOSONAR the step never fails its job: the Run goes on, and is counted as one that left no cost
-        print("harness.unasked: %s" % type(err).__name__, file=sys.stderr)
+        try:
+            print("harness.unasked: %s" % type(err).__name__, file=sys.stderr)
+        except Exception:       # NOSONAR a stderr that cannot be written fails no job either
+            pass
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], dict(os.environ)))
+    # The step reads its run-name and its attempt, and nothing else of the job's environment.
+    sys.exit(main(sys.argv[1:], {key: os.environ[key] for key in ("NAME", ATTEMPT) if key in os.environ}))
