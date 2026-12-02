@@ -8983,12 +8983,21 @@ class Trials(unittest.TestCase):
                                                                   "is a request for changes kept", 1)}
         self.assertNotEqual(reworded[check_trials.PAGES + "/P-41.md"], page)
         self.assertTrue(caught(check_trials.run(clone(reworded)), asks_not))
-        # Four words are enough, as the question gives them; and a pipe escaped is the cell's own, the question going on.
+        # Four words are enough, as the question gives them; and a pipe escaped is the cell's own, the question going on
+        # past it to the words quoted.
         self.assertEqual(check_trials.run(clone({"sim/grounding.py": GROUNDING.replace(
             quote, quote.replace("does a request for changes survive the push", "request for changes survive"))})), [])
-        piped = page.replace("does a request for changes survive the push", "does a request for changes survive the push, a\\|b", 1)
+        piped = page.replace("does a request for changes survive the push",
+                             "a\\|b, does a request for changes survive the push", 1)
         self.assertNotEqual(piped, page)
         self.assertEqual(check_trials.run(clone({check_trials.PAGES + "/P-41.md": piped})), [])
+        # A pipe not escaped, or a second line, ends the question's cell, and the page is refused (the second-family
+        # read of #1104, part 7).
+        for cut in ("does a request | for changes survive the push", "does a request\nfor changes survive the push"):
+            torn = page.replace("does a request for changes survive the push", cut, 1)
+            self.assertNotEqual(torn, page)
+            self.assertTrue(caught(check_trials.run(clone({check_trials.PAGES + "/P-41.md": torn})),
+                                   "%s/P-41.md: is not a trial's page" % check_trials.PAGES), cut)
         # A row in section 6 answers no quote the page does not, and is refused.
         row = "| P-41 | does a request for changes survive the push | x |"
         second = dict(reworded, **{check_trials.DESIGN: design.replace("\n## 7. ", "\n%s\n\n## 7. " % row, 1)})
@@ -10074,6 +10083,7 @@ class Trials(unittest.TestCase):
         p99 = GROUNDING.replace('("P-38",), None, None)', '("P-99",), None, None)', 1)
         for elsewhere in ("| P-99 | x | y |\n" + design, design.replace("\n## 6. ", "\n```\n| P-99 | x | y |\n```\n## 6. ", 1),
                           design.replace("\n### 6.1 ", "\n```\n| P-99 | x | y |\n```\n\n### 6.1 ", 1)):
+            self.assertNotEqual(elsewhere, design)
             problems = check_trials.run(clone({check_trials.DESIGN: elsewhere, "sim/grounding.py": p99}))
             self.assertTrue(caught(problems, "P-99 has no page in"), problems)
             self.assertFalse(caught(problems, "has a row in section 6"), problems)
