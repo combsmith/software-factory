@@ -77,6 +77,7 @@ CEILING_LABEL = ('tests.test_issue.RemoveLabel.test_an_uncounted_label_waits_at_
 STANDS_UNREAD = ('tests.test_issue.Stands.test_what_cannot_be_read_gives_none',)
 F849_KERNEL = ("tests.test_issue.Unreadable.test_a_timeline_past_the_ports_bound_defers_on_its_own_code_and_calls_a_person",)
 STALE = "tests.test_decide.Staleness."
+LASTING = ("tests.test_decide.Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
 GITHUB = "tests.test_decide.GitHubsLimit."
 
 # Where the boundary cases of decision 0029 are.
@@ -1778,6 +1779,41 @@ MUTANTS = ISSUE + OUTSIDE + [
      ("tests.test_decide.Convergence",)),
     ("an empty diff converges", "kernel/derive.py",
      'if facts["diff"]["files"] == 0:', "if False:", ("tests.test_decide.HumanControl",)),
+    # Issue 1313: a deferral on facts read short that has lasted past its Lifecycle's bound calls a person.
+    ("a lasting deferral on facts read short calls no one", "kernel/decide.py",
+     'if reason == "facts_incomplete" and lasting(', 'if False and lasting(', LASTING),
+    ("a lasting deferral needs no person", "kernel/decide.py", '    "facts_incomplete_lasting",\n', "", LASTING),
+    ("any deferral with no State lasts", "kernel/decide.py",
+     'if reason == "facts_incomplete" and lasting(', "if lasting(", LASTING),
+    ("a deferral lasts by its time alone", "kernel/derive.py",
+     "    if count < least:\n        return False\n", "", LASTING),
+    ("a deferral lasts by its passes alone", "kernel/derive.py",
+     "    return seconds(now) - seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE\n", "    return True\n", LASTING),
+    ("a deferral at its bound lasts", "kernel/derive.py",
+     "seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE", "seconds(max(starts)) >= cap * t.SECONDS_PER_MINUTE", LASTING),
+    ("a count of passes that cannot be read calls a person", "kernel/derive.py",
+     '    if type(count) is not int:\n        return False\n', '    if type(count) is not int:\n        return True\n', LASTING),
+    ("a deferral the records cannot date never lasts", "kernel/derive.py",
+     'else facts.get("last_push_at")', "else now", LASTING),
+    ("the push is read before the records' start", "kernel/derive.py",
+     'begun = since if is_time(since) and since <= now else facts.get("last_push_at")',
+     'begun = min(x for x in (since, facts.get("last_push_at")) if is_time(x))', LASTING),
+    ("a future start is read as it is", "kernel/derive.py", "begun = since if is_time(since) and since <= now",
+     "begun = since if is_time(since)", LASTING),
+    ("a deferral lasts through an outage", "kernel/derive.py",
+     "starts = [x for x in (begun, passes_since) if", "starts = [x for x in (begun,) if", LASTING),
+    ("the bound is read from another Lifecycle", "kernel/derive.py",
+     '    if not (isinstance(lifecycle, dict) and lifecycle.get("work_item") == work_item):\n        return True\n    cap, least',
+     '    if not isinstance(lifecycle, dict):\n        return True\n    cap, least', LASTING),
+    ("a bound that cannot be read calls no one", "kernel/derive.py",
+     '    if not (type(cap) in (int, float) and abs(cap) < float("inf") and type(least) is int):\n        return True\n',
+     '    if not (type(cap) in (int, float) and abs(cap) < float("inf") and type(least) is int):\n        return False\n',
+     LASTING),
+    ("a bool is a count of passes in the bound", "kernel/derive.py",
+     'abs(cap) < float("inf") and type(least) is int):', 'abs(cap) < float("inf") and isinstance(least, int)):', LASTING),
+    ("a lasting deferral of a now that is no moment calls no one", "kernel/derive.py",
+     "    if count < least:\n        return False\n    if not is_time(now):\n        return True\n",
+     "    if count < least:\n        return False\n    if not is_time(now):\n        return False\n", LASTING),
     ("admission survives a push", "kernel/derive.py",
      'return placed["at"] > facts["last_push_at"]', "return True", ("tests.test_decide.OnlyAPersonEnds",)),
     ("an admission anyone placed admits", "kernel/derive.py",

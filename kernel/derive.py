@@ -659,6 +659,33 @@ def overdue(lifecycle, work_item: str, state: str, moved, passes_since, now: str
     return stale(lifecycle, state, moved, passes_since, now)
 
 
+def lasting(lifecycle, work_item: str, facts: dict, passes_since, now: str) -> bool:
+    """Whether a deferral on facts read short has lasted past its Lifecycle's bound (issue 1313): over at least
+    `deferred_after_passes` passes in a row, and more than `deferred_after_minutes` since it began. It began at
+    `deferred_since`, as the pass records carry it; where that is no moment no later than `now`, the record before could
+    not be read, and it counts from the last push, older, so it calls sooner. It counts no earlier than `passes_since`,
+    as a stale wait does. A count of passes that cannot be read calls no one: only the records say it lasted. A
+    Lifecycle, a bound, a `now` or a start that cannot be read shows it as lasting: that shows more, never less."""
+    count = facts.get("deferred_passes")
+    if type(count) is not int:
+        return False
+    if not (isinstance(lifecycle, dict) and lifecycle.get("work_item") == work_item):
+        return True
+    cap, least = lifecycle.get("deferred_after_minutes"), lifecycle.get("deferred_after_passes")
+    if not (type(cap) in (int, float) and abs(cap) < float("inf") and type(least) is int):
+        return True
+    if count < least:
+        return False
+    if not is_time(now):
+        return True
+    since = facts.get("deferred_since")
+    begun = since if is_time(since) and since <= now else facts.get("last_push_at")
+    starts = [x for x in (begun, passes_since) if is_time(x) and x <= now]
+    if not starts:
+        return True
+    return seconds(now) - seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE
+
+
 def run_deferral(_decision, facts: dict, state, evidence: list, context: dict, now: str, limits: dict, role,
                  pushers):
     """The deferral that keeps a Run of either kind of Work item from starting now, or None. Capacity and the org's
