@@ -882,7 +882,7 @@ class Pages(GitHub):
 # The head's check suites, counted one to a page (issue 1464).
 SUITES = ("GET", "/repos/%s/commits/%s/check-suites?per_page=1" % (ITEM["repo"], "c0ffee" + "0" * 34))
 # What an item that left answers beyond its timeline: no reviews, threads or check runs.
-LEFT_ANSWERS = {SUITES: {"total_count": 0, "check_suites": []},
+LEFT_ANSWERS = {SUITES: {"total_count": 1, "check_suites": [{"id": 1}]},
                 ("GET", PULL + "/reviews?per_page=100"): [],
                 ("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                     "totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}},
@@ -979,23 +979,27 @@ class SeenPort(unittest.TestCase):
 
     def test_a_left_items_check_runs_are_short_past_a_thousand_suites(self):  # issue 1464
         # GitHub lists the runs of a head's latest 1,000 check suites alone, under a count that matches them. The head's
-        # suites are counted after its runs: at 1,000 the read is whole, at 1,001 short, and what was listed is seen.
-        # A count not answered, refused, below none, or not a number, though Python takes true for 1, is short too.
+        # suites are counted after its runs, on one page or two: at 1,000 the read is whole, at 1,001 short, with runs
+        # listed or none, and what was listed is seen. A count of no suite beside a listed run, below none, not answered,
+        # refused, or not a number, though Python takes true for 1, is short too.
         close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
         path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
-        listed = {"total_count": 1, "check_runs": [{"node_id": "CR_1", "started_at": AT, "app": {"id": 5364130}}]}
-        for suites, whole in (({"total_count": 1000, "check_suites": [{"id": 1}]}, True),
-                              ({"total_count": 1001, "check_suites": [{"id": 1}]}, False),
-                              ({"total_count": 0, "check_suites": []}, True), (None, False),
-                              ({"status": 502, "body": {"total_count": 0}}, False),
-                              ({"total_count": "1000", "check_suites": []}, False),
-                              ({"total_count": True, "check_suites": []}, False), ({"check_suites": []}, False),
-                              ({"total_count": -1, "check_suites": []}, False)):
-            github = GitHub({**LEFT_ANSWERS, **close, ("GET", path): listed, SUITES: suites})
+        run = lambda n: {"node_id": "CR_%d" % n, "started_at": AT, "app": {"id": 5364130}}
+        count = lambda n: {"total_count": n, "check_suites": [{"id": 1}] if n else []}
+        for runs, suites, whole in ((1, count(1000), True), (1, count(1001), False), (0, count(0), True),
+                                    (0, count(1001), False), (101, count(1000), True), (101, count(1001), False),
+                                    (1, count(1), True), (1, count(0), False), (0, count(-1), False), (1, None, False),
+                                    (1, {"status": 502, "body": {"total_count": 1}}, False), (1, count("1000"), False),
+                                    (1, count(True), False), (1, {"check_suites": []}, False)):
+            made = [run(n) for n in range(runs)]
+            pages = {("GET", path): {"total_count": runs, "check_runs": made[:100]},
+                     ("GET", path + "&page=2"): {"total_count": runs, "check_runs": made[100:]}}
+            github = GitHub({**LEFT_ANSWERS, **close, **pages, SUITES: suites})
             writes, _, read_whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
-            self.assertEqual(([w["key"] for w in writes if w["kind"] == "check_run"], read_whole), (["CR_1"], whole),
-                             suites)
-            self.assertEqual([p for _, p in github.asked if "/check-" in p][-1], SUITES[1], suites)
+            self.assertEqual((len([w for w in writes if w["kind"] == "check_run"]), read_whole), (runs, whole),
+                             (runs, suites))
+            asked = [p for _, p in github.asked if "/check-" in p]
+            self.assertEqual((asked[-1], len(asked)), (SUITES[1], 2 + (runs > 100)), (runs, suites))
 
     def test_a_left_items_replaced_check_run_is_seen_inside_the_window_alone(self):  # issue 1443
         # The controller's App made two runs of one name on the head of a pull request that left; GitHub's default list
