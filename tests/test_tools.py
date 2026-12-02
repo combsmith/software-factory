@@ -10823,7 +10823,7 @@ else:
         self.assertNotIn("by hand", told)
         # Each failed revocation is noted in OUT too, and nothing of a reach is kept (issue 1245).
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["finish.log", "ran_at"])
-        self.assertEqual(note_in(self, self.out, told).count("returned 500, not 204. The token may be live"), 2)
+        self.assertEqual(note_in(self, self.out, told).count("returned 500, not 204. " + LAPSE), 2)
 
     def test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked(self):  # issue 1338
         # The run's revocation answered 500 and the exit trap's second try 204: OUT's note ends by saying the token is
@@ -10881,7 +10881,9 @@ else:
                     self.assertEqual([c["method"] for c in calls], ["POST", "DELETE", "DELETE"], told)
                     self.assertEqual(self.revoked(calls), self.minted(calls) * 2, told)     # the same token, twice
                     self.assertNotIn("by hand", told)
-                    self.assertNotIn("ghs_", said + told)
+                    self.assertNotIn("revoked at once", " ".join(told.split()))
+                    self.assertIn("returned %d, not 204. %s" % (answers[0], LAPSE), " ".join(told.split()))
+                    self.assertNotIn("ghs_", said + told + "".join(p.read_text() for p in self.out.iterdir()))
                     note = note_in(self, self.out, told).splitlines()
                     self.assertEqual(len(note), 2, note)
                     self.assertTrue(note[0].endswith("returned %d, not 204. %s" % (answers[0], LAPSE)), note)
@@ -13128,6 +13130,7 @@ esac
         self.assertEqual(ran.returncode, 1)
         self.assertIn("revoking the token returned 500", ran.stderr)
         self.assertNotIn("by hand", ran.stderr)     # no one holds the token to revoke it by hand (issue 1399)
+        self.assertIn(LAPSE, " ".join(ran.stderr.split()))
         self.assertFalse((out / "requests.json").exists())
         self.assertEqual(note_in(self, out, ran.stderr),     # in OUT too, for a terminal that is gone (issue 1245)
                          "trial_p52_pause: revoking the token live when the script stopped returned 500, not 204. %s\n" % LAPSE)
