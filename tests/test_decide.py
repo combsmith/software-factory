@@ -325,18 +325,21 @@ class Readability(unittest.TestCase):
         absent = short(deferred_passes=least, last_push_at=later(began, -1))
         del absent["deferred_since"]
         self.assertEqual(reads(absent), lasting)
-        # A start the records give is read before the push, never beside it.
+        # A start the records give is read before the push, never beside it, one at `now` too (the Claude review).
         self.assertEqual(reads(short(deferred_since=began, deferred_passes=least, last_push_at=old)), waiting)
+        self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=least, last_push_at=old)), waiting)
         # It counts only while passes ran, as a stale wait does: an outage of the poller is one health alert.
         self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), ctx=context(passes_since=began)),
                          waiting)
         self.assertEqual(reads(short(deferred_since=old, deferred_passes=least),
                                ctx=context(passes_since=later(began, -1))), lasting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), ctx=context(passes_since=NOW)), waiting)
         # The bounds are the Lifecycle's, the Builder's to tune.
         longer = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_minutes=minutes + 1))
         self.assertEqual(reads(short(deferred_since=later(began, -1), deferred_passes=least), cfg=longer), waiting)
         more = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_passes=least + 1))
         self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), cfg=more), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least + 1), cfg=more), lasting)
         # A bound that cannot be read shows the deferral as lasting: that shows more, never less.
         for life in (None, dict(CONFIG["lifecycle"], work_item="issue"),
                      dict(CONFIG["lifecycle"], deferred_after_minutes=None),

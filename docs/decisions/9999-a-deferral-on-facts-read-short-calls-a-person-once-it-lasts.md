@@ -12,18 +12,18 @@ It has lasted when both hold:
 
 Both bounds are keys of `lifecycle/pull_request.json`, 30 minutes and 3 passes, and the Builder's to tune. `lifecycle/issue.json` holds them too, for a later part.
 
-State is never stored, so each pass writes both facts and its record keeps them. It carries them from the last record, this pass counted, while that pass deferred the item so at the same head; the record keeps the head read as `read_head`. Otherwise they start at this pass's time and one. Where the record before could not be read, `deferred_since` is null, and the deferral counts from `last_push_at`, which is older, so it calls sooner. The wait counts no earlier than `passes_since`, as a stale wait does. The Kernel reads no clock.
+State is never stored, so each pass writes both facts and its record keeps them. It carries them from the last record, this pass counted, while that pass deferred the item so at the same head; the record keeps the head read as `read_head`. Otherwise they start at this pass's time and one. Where the record before could not be read, `deferred_since` is null. Then, or when it is no moment no later than now, the deferral counts from `last_push_at`: older, so it calls sooner. The wait counts no earlier than `passes_since`, as a stale wait does. The Kernel reads no clock.
 
 `lasting` in `kernel/derive.py`, `_decide` in `kernel/decide.py` and `deferral` in `controller/pass_.py` hold the exact form.
 
 Limits:
 - A new push restarts the count: a branch pushed more often than the bound never calls.
-- A count that cannot be read calls no one, as at `apply`, whose facts carry none.
+- A count that cannot be read calls no one, as at `apply`, whose facts carry none, and in the simulator.
 - An issue's deferral is not bounded yet.
 
 ## Why
 
-A read that stays short, such as a list GitHub keeps cutting, left the item waiting in silence. The only bound on a lasting wait, `stale_after_minutes`, covers attention in review or ready, never a deferral. A clock read was rejected: the Kernel is pure. The passes are counted as well as the time, so one pass after a gap cannot call alone.
+A read that stays short, such as a list GitHub keeps cutting, left the item waiting in silence. The only bound on a lasting wait, `stale_after_minutes`, covers attention in review or ready, never a deferral. The passes are counted as well as the time, so one pass after a gap cannot call alone.
 
 ## Boundaries
 
