@@ -18,8 +18,11 @@ and their cost summed, null where a reader that was asked has no count. An ask i
 then. A Run that asks nobody leaves no asks and no cost. Nothing is made for a Run the step cannot name. Limits: a job
 GitHub cancels is stopped by a signal, which is no `Exception`: the step then fails its job, and the last file is
 written only where the signal lets its `finally` run; where it is not, the file before the first request stands, and
-the pass counts the worst case. As with every step's files, OUT is checked once, at the start, and its files are then
-reached by its path, so another process in the job that swaps it for a link moves where they land (issue 1409).
+the pass counts the worst case. An OUT that is there is taken only where it holds the first step's file alone, saying
+no ask and no cost: what an earlier start of the step in the job left may have asked, so it stops this one, and no yes
+is asked on twice (the Factory Builder, 2026-12-02). As with every step's files, OUT is checked once, at the start, and
+its files are then reached by its path, so another process in the job that swaps it for a link moves where they land
+(issue 1409).
 
 Attempts. GitHub names the Run's attempt in `GITHUB_RUN_ATTEMPT`, since a re-run keeps the run's id, and the cost file
 names it. An attempt that cannot be read is never taken for the first: the step asks nobody and writes nothing, and
@@ -35,10 +38,11 @@ Time. The readers share WHOLE seconds from the step's start, asked one after ano
 the `share` of each reader after it that is to be asked is left, and the last runs to the step's end (trial P-78). A
 share that cannot be read is none. A request waits the reader's `seconds`, or what is left of its turn where that is
 less; each request after the first, a read, a cancel or an ask after a rate limit's wait, is built again, and waits
-only what is left of its turn then. No workflow runs the step yet.
+only what is left of its turn then. Limits: a wait is a second at least, the least `adapters/azure.py` takes, so a
+request sent in its turn's last second may end a second past it. No workflow runs the step yet.
 
 What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
-where the reader's folder holds them, then the whole diff, as data. It is given no tool.
+where TASK holds them, then the whole diff, as data. It is given no tool.
 """
 from __future__ import annotations
 
@@ -215,16 +219,27 @@ def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
             "asks": sum(usage["asks"] for usage in spent), "cost_usd": cost}
 
 
-HELD = (unasked.COST, unasked.COST + ".new")     # what OUT may hold when the step takes it: the cost, whole or half-written
+def unasked_in(folder: str) -> bool:
+    """Whether the folder's cost file is the first step's, a regular file that says no ask and no cost, read without
+    following a link."""
+    try:
+        with os.fdopen(os.open(os.path.join(folder, unasked.COST), os.O_RDONLY | os.O_NOFOLLOW), "rb") as f:
+            said = json.loads(f.read(4096))
+    except (OSError, RecursionError, ValueError):
+        return False
+    return isinstance(said, dict) and type(said.get("asks")) is int and said["asks"] == 0 \
+        and type(said.get("cost_usd")) is int and said["cost_usd"] == 0
 
 
 def folder_of(base, out: str) -> str:
-    """OUT: the folder `harness.unasked` made, or one made new; Stop `out_exists` for a link, a file, or a folder that
-    holds anything but what that step left, a Result planted there or the task's own files among them."""
-    real, path = steps.inside(base, out), os.path.join(os.path.realpath(str(base)), out)
+    """OUT: the folder `harness.unasked` made, or one made new; Stop `out_exists` for a link anywhere in its path, a
+    file, or a folder that holds anything but the first step's file saying no ask and no cost. A Result planted
+    there, the task's own files, or what an earlier start of this step left, which may have asked, stop it, so that
+    no yes is asked on twice (the Factory Builder, 2026-12-02)."""
+    real, path = steps.inside(base, out), os.path.join(os.path.realpath(str(base)), os.path.normpath(out))
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
-    if os.path.islink(path) or not os.path.isdir(path) or set(os.listdir(real)) - set(HELD):
+    if real != path or not os.path.isdir(path) or os.listdir(real) != [unasked.COST] or not unasked_in(real):
         raise steps.Stop("out_exists")
     return real
 
@@ -232,12 +247,8 @@ def folder_of(base, out: str) -> str:
 def replace(folder: str, name: str, document: dict) -> None:
     """`name` in the step's folder, whole or as it was: written new beside it and moved over it, which follows no link
     at either name. `steps.write` makes a file new and never writes over one, so the one file this step rewrites is
-    replaced here."""
+    replaced here; where the name beside it is taken, the write fails and the file stands as it was."""
     beside = name + ".new"
-    try:
-        os.unlink(os.path.join(folder, beside))     # what a step stopped half-way left
-    except FileNotFoundError:
-        pass
     steps.write(folder, beside, document)
     os.replace(os.path.join(folder, beside), os.path.join(folder, name))
 
@@ -273,7 +284,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         try:
             with open(os.path.join(folder, "diff"), "rb") as f:
                 prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
-        except Exception:       # NOSONAR with no prompt each reader has a Result, `transport`, and none is asked
+        except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
             prompt = None
         admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
         asking = [lens for lens in names if due(readers[lens], prompt, admitted, key)]
@@ -327,7 +338,10 @@ def main(argv: list, env: dict) -> int:
         for lens, digest in job(argv[0], argv[1], env):
             print("advice.%s.json %s" % (lens, digest))
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
-        print("harness.advise: %s" % type(err).__name__, file=sys.stderr)
+        try:
+            print("harness.advise: %s" % type(err).__name__, file=sys.stderr)
+        except Exception:       # NOSONAR a stderr that cannot be written fails no job either
+            pass
     return 0
 
 
