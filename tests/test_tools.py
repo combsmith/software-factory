@@ -15743,6 +15743,10 @@ class Mutants(unittest.TestCase):
         # (the Solution Architect's item d of 2026-12-02, issue 1314). The weights are data: no clock is read to deal.
         self.assertTrue(mutants.WEIGHTS)
         self.assertTrue(all(type(key) is str and type(tenths) is int and tenths > 0 for key, tenths in mutants.WEIGHTS.items()))
+        # Every test the weights list is named by some mutant, so a row left by a test no mutant names any more fails
+        # here (the Solution Architect, 2026-12-02).
+        named = {test for mutant in mutants.MUTANTS for test in mutant[4]}
+        self.assertEqual(sorted(set(mutants.WEIGHTS) - named), [])
         start, floor = mutants.RUN_WEIGHT, mutants.WEIGHT_FLOOR
         self.assertEqual((start, floor), (5, 2))
         slow, quick = ("m", "f", "a", "b", ("t.Slow",)), ("m", "f", "a", "b", ("t.Quick", "t.Other"))
