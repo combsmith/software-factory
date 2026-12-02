@@ -224,7 +224,7 @@ MUTANTS = [
      "        return [] if held is not None else [\n            '%s: a new or changed row names no mutant", "        return [\n            '%s: a new or changed row names no mutant", PHASED),
     ('later reads the child for a row run judged', 'tools/check_decisions.py',
      ' and any(n not in held for n in MUTANT.findall(row[1])):\n', ':\n', PHASED),
-    ("run reads the runner's list", 'tools/check_decisions.py',
+    ('run judges as later does', 'tools/check_decisions.py',
      '        problems += _mutants_named(root, before, texts, held)\n', '        problems += _mutants_named(root, before, texts, held, listed=lambda root: held)\n', PHASED),
     ('a phase stops at the first name it leaves', 'tools/check_decisions.py',
      '            continue        # `run` leaves it to `later`, and `later` what `run` judged\n', '            break        # `run` leaves it to `later`, and `later` what `run` judged\n', PHASED),
