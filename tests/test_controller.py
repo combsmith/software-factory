@@ -821,6 +821,10 @@ class Record(unittest.TestCase):
         self.assertEqual(chain, [((times[0], 1), "facts_incomplete", "none"), ((times[0], 2), "facts_incomplete", "none"),
                                  ((times[0], 3), "facts_incomplete_lasting", "needs_you")])
         self.assertEqual(kept[-1]["pull_requests"][0]["read_head"], head)
+        # The pass's schema refuses a head read that is no commit, and nothing else of the record (cubic).
+        named = copy.deepcopy(kept[-1])
+        named["pull_requests"][0]["read_head"] = "main"
+        self.assertEqual(shared.errors(named, "pass"), ["$.pull_requests[0].read_head: does not match ^[0-9a-f]{40}$"])
         # A lasting deferral is carried on as one.
         self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=kept[-2:])), (times[0], 4))
         # A new head, a last pass that did not defer it so, or a head not read, starts it again.
