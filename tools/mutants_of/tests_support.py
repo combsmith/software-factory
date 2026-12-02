@@ -1,9 +1,7 @@
 """The mutants of `tests/support.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import RUNNER
-
 STEPS_TESTS = ("tests.test_hooks.Budgets.test_a_reading_whose_steps_grow_faster_than_its_size_fails",)
-CLOCK_TESTS = (RUNNER + "test_every_test_timed_by_the_wall_clock_is_marked_and_skipped_when_mutating",)
+CLOCK_TESTS = ("tests.test_tools.Mutants.test_every_test_timed_by_the_wall_clock_is_marked_and_skipped_when_mutating",)
 
 TARGETS = ("tests/support.py",)
 MUTANTS = [
