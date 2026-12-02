@@ -257,16 +257,18 @@ minted_status=$(printf '%s\n' "$minted" | tail -n 1)
 case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
 [ -z "$minted_status" ] || minted=$(printf '%s\n' "$minted" | sed '$d')
 token=$(printf '%s\n' "$minted" | tr -d '\r' | python3 -I -S -c '
-import json, sys
+import json, re, sys
 text = sys.stdin.read()
 try:
     data = json.loads(text)
 except ValueError:
     data = None
 token = data.pop("token", "") if isinstance(data, dict) else ""
+token = token if isinstance(token, str) else ""
 kept = json.dumps(data) if data is not None else "(an answer that is not JSON, not kept)"
-if token and token in kept:
-    kept = "(an answer that repeats what was taken out of it, not kept)"
+# Nor is an answer kept that holds its token again, or another token field at any depth (issue 1303, Astra).
+if data is not None and (token and token in kept or re.search(r"\"token\"\s*:", kept)):
+    kept = "(an answer that still holds a secret-shaped field or value, not kept)"
 with open(sys.argv[1], "w") as raw:
     raw.write("HTTP/2 %s\n\n%s\n" % (sys.argv[2], kept))
 sys.stdout.write(token)' "$scratch/raw-2" "${minted_status:-000}" 2>/dev/null || true)
@@ -276,8 +278,9 @@ asked="$asked{\"n\": 2, \"call\": \"POST /app/installations/$installation/access
 if [ "$minted_status" != 201 ] || [ "$minted_exit" != 0 ] || [ -z "$token" ]; then
     # Not a whole 201: the token read, or else one found in what came back, is revoked at once and nothing is read
     # with it. A revocation that fails leaves it set, for the exit trap to try once more (issue 1303).
+    # The mint mark stays until what came back is told, so a stop before then is told as a stop mid-mint.
     [ -n "$token" ] || token=$(token_in "$minted")
-    minted="" minting=""
+    minted=""
     if [ -n "$token" ]; then
         revoked=$(revoke || true)
         if [ "$revoked" = 204 ]; then
@@ -287,6 +290,7 @@ if [ "$minted_status" != 201 ] || [ "$minted_exit" != 0 ] || [ -z "$token" ]; th
         else
             unrevoked "$revoked"
         fi
+        minting=""
         exit 1
     fi
     # A 4xx refusal minted nothing, so it is told as no token that may be live. A transfer curl says failed may have
@@ -294,11 +298,13 @@ if [ "$minted_status" != 201 ] || [ "$minted_exit" != 0 ] || [ -z "$token" ]; th
     case "$minted_exit $minted_status" in "0 "4??)
         echo "trial_p4_narrow: the mint was refused (status $minted_status), so no token was minted. GitHub's answer," \
             "redacted, is $out/clean-2." >&2
+        minting=""
         exit 1 ;;
     esac
     live "trial_p4_narrow: no token was read from the mint (status ${minted_status:-none}); if one was minted it was not" \
         "revoked, and expires within an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends" \
         "the App's installation. GitHub's answer, redacted, is $out/clean-2."
+    minting=""
     exit 1
 fi
 minted="" minting=""
