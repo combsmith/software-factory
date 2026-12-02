@@ -412,4 +412,7 @@ MUTANTS = [
     ("timed-out fallback keeps API-key answer", "harness/engine.py",
      "env, said = environment(job_env, names[1]), None", "env = environment(job_env, names[1])",
      ("tests.test_harness.Engine.test_api_key_fallback",)),
+    ("timed-out fallback drops API-key spend", "harness/engine.py",
+     "prior[k] if out[k] is None else", "None if out[k] is None else",
+     ("tests.test_harness.Engine.test_api_key_fallback",)),
 ]

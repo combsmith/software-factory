@@ -346,10 +346,11 @@ def _with_limits(args: list, turns: int, budget) -> list:
 
 
 def _add_prior(usage: dict, prior: dict) -> dict:
-    out = dict(usage, **{k: usage[k] + prior[k] for k in COUNTS + ("turns",)
-                         if usage[k] is not None and prior[k] is not None})
-    if out["cost_usd"] is not None and prior["cost_usd"] is not None:
-        out["cost_usd"] = round(out["cost_usd"] + prior["cost_usd"], 6)
+    out = dict(usage)
+    for k in COUNTS + ("turns", "cost_usd"):
+        if prior[k] is not None:
+            out[k] = prior[k] if out[k] is None else (
+                round(out[k] + prior[k], 6) if k == "cost_usd" else out[k] + prior[k])
     return out
 
 

@@ -581,16 +581,18 @@ class Engine(unittest.TestCase):
             r = engined(cli, job_env=both)
             self.assertEqual((r["status"], r["reason"], len(cli.asked())), (status, reason, 1), outcome)
 
-        api_401 = err(api_error_status=401, total_cost_usd=0.01, modelUsage={MODEL: {}})
-        for sub_out, status, reason, model_seen, cost_seen in (
-                (err(api_error_status=401), "failed", "engine_failed", None, 0.01),
-                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None, None),
-                (err(subtype="error_max_budget_usd", total_cost_usd=0.99, modelUsage={MODEL: {}}),
-                 "failed", "no_answer", MODEL, 1.0)):
+        api_401 = err(api_error_status=401, total_cost_usd=0.01, num_turns=1,
+                      usage={"input_tokens": 9}, modelUsage={MODEL: {}})
+        for sub_out, status, reason, model_seen, cost_seen, turns_seen in (
+                (err(api_error_status=401), "failed", "engine_failed", None, 0.01, 1),
+                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None, 0.01, 1),
+                (err(subtype="error_max_budget_usd", total_cost_usd=0.99, num_turns=2, modelUsage={MODEL: {}}),
+                 "failed", "no_answer", MODEL, 1.0, 3)):
             cli = Scripted([api_401, sub_out])
             r = engined(cli, job_env=both, clock=Clock(10.0, 11.0, 13.0))
             self.assertEqual((r["status"], r["reason"], r["usage"]["answering_model"], r["usage"]["cost_usd"],
-                              len(cli.asked())), (status, reason, model_seen, cost_seen, 2), sub_out)
+                              r["usage"]["turns"], r["usage"]["input_tokens"], len(cli.asked())),
+                             (status, reason, model_seen, cost_seen, turns_seen, 9, 2), sub_out)
 
     def test_a_review_reads_its_head_with_the_read_tools_alone_held_to_it(self):  # decision 0138, P-59
         # Where the head is asked for, the CLI is given Read, Grep and Glob alone, named as the allowed tools since the
