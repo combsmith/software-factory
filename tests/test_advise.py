@@ -336,15 +336,16 @@ class Advise(unittest.TestCase):
         # A reader waits the time left of the step where that is less than its own seconds: kimi has its share and more.
         self.assertEqual(azure_.made[-1][2], advise.WHOLE - turn)
         self.assertGreaterEqual(advise.WHOLE - turn, kimi)
-        # A request sent with less than a second of its turn left waits a second, the least Azure is given.
-        late = Clock()
+        # A request sent with less than a second of its turn left, or past it, waits a second, the least Azure is given.
+        for past in (-0.4, 1.5):
+            late = Clock()
 
-        def overran(request: dict) -> dict:
-            if request["act"] == "read":
-                late.now = advise.WHOLE - 0.4
-            return response("cancelled", "") if request["act"] == "cancel" else response("in_progress", "")
-        _, azure_, _ = advised(overran, clock=late, readers=lambda changed: changed["readers"]["kimi"].update(prompt_characters=1))
-        self.assertEqual(([sent["act"] for sent in azure_.sent], azure_.made[-1][2]), (["create", "read", "cancel"], 1))
+            def overran(request: dict, past=past, late=late) -> dict:
+                if request["act"] == "read":
+                    late.now = advise.WHOLE + past
+                return response("cancelled", "") if request["act"] == "cancel" else response("in_progress", "")
+            _, azure_, _ = advised(overran, clock=late, readers=lambda changed: changed["readers"]["kimi"].update(prompt_characters=1))
+            self.assertEqual(([sent["act"] for sent in azure_.sent], azure_.made[-1][2]), (["create", "read", "cancel"], 1), past)
         # What Azure does not answer, or this step did not foresee of it, is a code, and the next reader is still asked.
         results, azure_, _ = advised([azure.Unanswered("down"), completion()])
         self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 1), "kimi": ("completed", None, 0, 1)})

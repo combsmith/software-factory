@@ -206,6 +206,8 @@ MUTANTS = [
      '        if clock() + POLL >= until:\n            break       # the wait outlasted', ADVISE_LIMIT),
     ('a rate limit that names a wait of nought is not asked again', 'harness/advise.py',
      '        if wait is None:\n', '        if not wait:\n', ADVISE_LIMIT),
+    ("a request sent past its reader's turn is given no time", 'harness/advise.py',
+     'max(1, int(until - clock()))', '(max(1, int(until - clock())) if until > clock() else 0)', ADVISE_RUNNING),
     ("a request sent in its turn's last second is given no time", 'harness/advise.py',
      'max(1, int(until - clock()))', 'max(0, int(until - clock()))', ADVISE_RUNNING),
     ('the wait a rate limit names is taken as twenty seconds', 'harness/advise.py',
