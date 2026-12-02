@@ -17,8 +17,21 @@ KILL_TESTS = ("tests.test_tools.Mutants.test_a_failure_the_mutant_causes_kills_i
 TRACE_TESTS = ("tests.test_tools.Mutants.test_a_mutant_leaves_no_trace_in_the_copy_the_next_one_is_lent",)
 NAMED_TESTS = ("tests.test_tools.Mutants.test_the_tests_a_mutant_names_run_first_and_the_whole_suite_after_them",)
 
+DEAL_TESTS = ("tests.test_tools.Mutants.test_the_shards_are_dealt_by_the_weight_of_what_each_mutant_names",)
+
 TARGETS = ("tools/mutants.py",)
 MUTANTS = [
+    # Issue 1314: the shards are dealt by what each mutant's named tests weigh, heaviest first, to the lightest shard.
+    ('the shards are dealt in the mutants\' order, not by weight', 'tools/mutants.py',
+     'key=lambda at: (-weighed[at], at)):', 'key=lambda at: at):', DEAL_TESTS),
+    ('a mutant weighs only its run\'s start', 'tools/mutants.py',
+     '    return RUN_WEIGHT + sum(weights.get(test, WEIGHT_FL' 'OOR) for test in mutant[4])\n', '    return RUN_WEIGHT\n', DEAL_TESTS),
+    ('a test the weights do not list weighs nothing', 'tools/mutants.py',
+     'sum(weights.get(test, WEIGHT_FL' 'OOR) for', 'sum(weights.get(test, 0) for', DEAL_TESTS),
+    ('a mutant is dealt to the heaviest shard', 'tools/mutants.py',
+     '        lightest = m' 'in(range(count), key=lambda at: (loads[at], at))\n', '        lightest = max(range(count), key=lambda at: (loads[at], at))\n', DEAL_TESTS),
+    ('a shard loses the mutants\' order', 'tools/mutants.py',
+     '    return [[mutants[place] for place in sor' 'ted(places)] for places in held]\n', '    return [[mutants[place] for place in places] for places in held]\n', DEAL_TESTS),
     # The text each of these breaks is written in two pieces, so that it is not also found here, in this file.
     # A mutant names no class too slow to name whole, nor the module that holds one.
     ('a mutant may name a slow class whole', 'tools/mutants.py',
@@ -137,10 +150,11 @@ MUTANTS = [
      '_unittest(cwd, timeout, ["-q", "-f", *pa' 'rt])', '_unittest(cwd, TIMEOUT, ["-q", "-f", *part])',
      ("tests.test_tools.Mutants.test_the_whole_suite_runs_in_dealt_parts_each_held_to_the_limit",)),
     ("a shard drops a mutant", "tools/mutants.py",
-     "if place % count" " == index]", "if place % count == index and place]", ("tests.test_tools.Mutants",)),
+     "for place in sor" "ted(places)]", "for place in sorted(places) if place]",
+     ("tests.test_tools.Mutants.test_every_mutant_is_in_exactly_one_shard",)),
     ("a mutant is in two shards", "tools/mutants.py",
-     "if place % count" " == index]", "if place % count in (index, (index + 1) % count)]",
-     ("tests.test_tools.Mutants",)),
+     "        held[lightest].app" "end(place)\n", "        held[lightest].append(place)\n        held[(lightest + 1) % count].append(place)\n",
+     ("tests.test_tools.Mutants.test_every_mutant_is_in_exactly_one_shard",)),
     ("a shard without its count runs every mutant", "tools/mutants.py",
      "    if index is None and" " count is None:\n", "    if index is None or count is None:\n",
      ("tests.test_tools.Mutants",)),

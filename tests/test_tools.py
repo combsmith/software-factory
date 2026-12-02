@@ -15717,12 +15717,45 @@ class Mutants(unittest.TestCase):
         # sixteen, forty and fifty-six (issue 1314).
         names = [mutant[0] for mutant in mutants.MUTANTS]
         self.assertEqual(len(names), len(set(names)))
+        heaviest = max(map(mutants.weight, mutants.MUTANTS))
+        place = {mutant[0]: at for at, mutant in enumerate(mutants.MUTANTS)}
         for count in list(range(1, 13)) + [16, 40, 56]:
-            shards = [[mutant[0] for mutant in mutants.shard(mutants.MUTANTS, index, count)] for index in range(count)]
+            dealt = mutants.deal(mutants.MUTANTS, count)
+            self.assertEqual(len(dealt), count)
+            shards = [[mutant[0] for mutant in held] for held in dealt]
             placed = [name for held in shards for name in held]
             self.assertEqual(sorted(placed), sorted(names), count)
-            # Each shard holds its even share, so a leg added takes work from every other (Astra).
-            self.assertLessEqual(max(map(len, shards)) - min(map(len, shards)), 1, count)
+            # Each shard holds its share of the time, so a leg added takes work from every other (Astra), and the
+            # heaviest outweighs the lightest by no more than the heaviest mutant (issue 1314).
+            loads = [sum(map(mutants.weight, held)) for held in dealt]
+            self.assertLessEqual(max(loads) - min(loads), heaviest, count)
+            # A shard keeps the mutants' own order.
+            for held in shards:
+                self.assertEqual(held, sorted(held, key=place.get), count)
+        self.assertEqual(mutants.shard(mutants.MUTANTS, 3, 7), mutants.deal(mutants.MUTANTS, 7)[3])
+
+    def test_the_shards_are_dealt_by_the_weight_of_what_each_mutant_names(self):
+        # A mutant weighs a run's start and each test it names, by the tenths of a second the weights give it, or the
+        # floor for a test they do not list; the heaviest is dealt first, to the lightest shard, the first of equals
+        # (the Solution Architect's item d of 2026-12-02, issue 1314). The weights are data: no clock is read to deal.
+        self.assertTrue(mutants.WEIGHTS)
+        self.assertTrue(all(type(key) is str and type(tenths) is int and tenths > 0 for key, tenths in mutants.WEIGHTS.items()))
+        start, floor = mutants.RUN_WEIGHT, mutants.WEIGHT_FLOOR
+        self.assertEqual((start, floor), (5, 2))
+        slow, quick = ("m", "f", "a", "b", ("t.Slow",)), ("m", "f", "a", "b", ("t.Quick", "t.Other"))
+        weights = {"t.Slow": 30}
+        self.assertEqual(mutants.weight(slow, weights), start + 30)
+        self.assertEqual(mutants.weight(quick, weights), start + 2 * floor)
+        self.assertEqual(mutants.weight(slow, {}), start + floor)
+        one, two, three, four = (("m%d" % n, "f", "a", "b", ("t.T%d" % n,)) for n in range(4))
+        weights = {"t.T0": 10, "t.T1": 40, "t.T2": 20, "t.T3": 20}
+        # They weigh 15, 45, 25 and 25: 45 goes to shard 0, both 25s to shard 1, the lighter each time, and 15 to shard 0,
+        # at 45 against 50. Each shard keeps the list's order.
+        self.assertEqual(mutants.deal([one, two, three, four], 2, weights), [[one, two], [three, four]])
+        # Of equal weight, the first in the list is dealt first, to the first of the lightest shards.
+        self.assertEqual(mutants.deal([three, four], 2, weights), [[three], [four]])
+        self.assertEqual(mutants.deal([one, two, three, four], 1, weights), [[one, two, three, four]])
+        self.assertEqual(mutants.deal([one], 3, weights), [[one], [], []])
 
     def test_on_a_pull_request_the_mutants_decline_and_on_a_merge_group_every_shard_runs(self):
         # On 2026-11-09 the shards were 77% of the runner minutes, about three quarters on pull requests, and in 94
