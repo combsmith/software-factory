@@ -8220,8 +8220,7 @@ REFUSED_KEYS = ["Authorization", "AUTHORIZATION", "Authorization ", "Proxy-Autho
 PLAIN_KEYS = ["token_type", "input_tokens", "output_tokens", "location", "key", "value", "author", "external_id",
               # The vendor CLI's counts (issue 178), as it spells them.
               "inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "maxOutputTokens",
-              "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
-              "output_tokens_details"]
+              "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"]
 # Not caught, by design or as a known hole: a commit hash alone is no credential; a token split across two strings
 # and a one-time code alone have no shape. The field names a header or field must have are the guard there.
 
@@ -8681,6 +8680,28 @@ class Trials(unittest.TestCase):
             self.assertNotIn(value, said)
         for key in PLAIN_KEYS:
             self.assertEqual(check_trials._credentials({key: "x"}, ""), [], key)
+        # The Azure APIs' counts (issue 1156) pass as a whole number, a cap no one set as null, and the details under
+        # them as an object; each as nothing else.
+        anything = ("x", "047291", -1, True, 1.5, None, ["violet-finch"], {}, {"api.example.com": "violet-finch"})
+        caps = {"max_output_tokens", "max_completion_tokens"}       # named here, so a wider KEY_CAPS fails
+        counts = caps | {"prompt_tokens", "completion_tokens", "audio_prompt_tokens", "cached_tokens", "reasoning_tokens",
+                         "audio_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens", "text_tokens",
+                         "image_tokens"}
+        for key in sorted(counts) + ["Prompt-Tokens"]:
+            for value in (0, 72000) + ((None,) if key in caps else ()):
+                self.assertEqual(check_trials._credentials({key: value}, ""), [], (key, value))
+            for value in anything[:5] + anything[6:] + (() if key in caps else (None,)):
+                self.assertTrue(check_trials._credentials({"a": {key: value}}, ""), (key, value))
+        details = ["input_tokens_details", "output_tokens_details", "prompt_tokens_details", "completion_tokens_details"]
+        for key in details + ["Output-Tokens-Details"]:
+            for value in ({}, {"cached_tokens": 4000}):
+                self.assertEqual(check_trials._credentials({key: value}, ""), [], (key, value))
+            for value in (0, 72000) + anything[:7]:
+                self.assertTrue(check_trials._credentials({"a": {key: value}}, ""), (key, value))
+            # Each field inside the object is read in its turn.
+            self.assertEqual(check_trials._credentials({key: {"cached_tokens": 4000, "Authorization": "x"}}, ""),
+                             [(key + ".Authorization",
+                               "is a field for a credential; leave it out, and list where in removed")], key)
         data = json.loads(fixture())
         data["exchanges"][0]["request"]["headers"]["Authorization"] = "x"
         data["exchanges"][0]["response"]["body"]["note"] = SHAPED["ghs"]
@@ -10365,12 +10386,12 @@ exit "$code"
                 self.assertEqual([c.split(" ", 1)[0] for c in (folder / "calls").read_text().splitlines()],
                                  ["GET", "POST", "DELETE", "DELETE"], done.stderr)
                 note = note_in(self, folder / "out", done.stderr).splitlines()
-                self.assertIn("returned 500, not 204. The token may be live", note[0])
+                self.assertTrue(note[0].endswith("returned 500, not 204. " + LAPSE), note)     # issue 1399
                 if last:
                     self.assertEqual(note, [note[0], last])
                 else:
                     self.assertEqual(len(note), 2, note)
-                    self.assertIn("returned 500, not 204. The token may be live", note[1])
+                    self.assertTrue(note[1].endswith("returned 500, not 204. " + LAPSE), note)
                 self.assertNotIn("revoked at once", " ".join(done.stderr.split()))
                 self.assertNotIn(self.TOKEN, done.stdout + done.stderr + "".join(p.read_text() for p in (folder / "out").iterdir()))
 
@@ -10379,9 +10400,11 @@ exit "$code"
         done = self.run_script(folder, "x/canary", "x/other")
         self.assertEqual(done.returncode, 1)
         self.assertIn("returned 500, not 204", done.stderr)
-        self.assertIn("revoke it by hand", done.stderr)
+        # No one holds the token to revoke it by hand: the advice is the one that works (issue 1399).
+        self.assertIn(LAPSE, done.stderr)
+        self.assertNotIn("by hand", done.stderr)
         self.assertNotIn(self.TOKEN, done.stdout + done.stderr)
-        self.assertEqual(note_in(self, folder / "out", done.stderr).count("returned 500, not 204. The token may be live"), 2)
+        self.assertEqual(note_in(self, folder / "out", done.stderr).count("returned 500, not 204. " + LAPSE), 2)
 
     def test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked(self):  # issue 1338
         # The run's revocation answered 500 and the exit trap's second try 204: OUT's note ends by saying the token is
@@ -11025,10 +11048,11 @@ else:
         code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}, "revoke": 500})
         self.assertEqual(code, 1, told)
         self.assertEqual(self.revoked(calls), self.minted(calls) * 2)
-        self.assertIn("the Maintainer must revoke it by hand", told)
+        self.assertIn(LAPSE, told)     # the advice that works: no one holds the token to revoke it by hand (issue 1399)
+        self.assertNotIn("by hand", told)
         # Each failed revocation is noted in OUT too, and nothing of a reach is kept (issue 1245).
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["finish.log", "ran_at"])
-        self.assertEqual(note_in(self, self.out, told).count("returned 500, not 204. The token may be live"), 2)
+        self.assertEqual(note_in(self, self.out, told).count("returned 500, not 204. " + LAPSE), 2)
 
     def test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked(self):  # issue 1338
         # The run's revocation answered 500 and the exit trap's second try 204: OUT's note ends by saying the token is
@@ -11067,6 +11091,43 @@ else:
                     self.assertEqual(self.revoked(calls), self.minted(calls), told)
                     self.assertEqual([c["method"] for c in calls], ["POST", "DELETE"], told)
                     self.assertNotIn("ghs_", said + told)
+
+    def test_a_token_found_in_a_cut_answer_whose_revocation_fails_is_tried_once_more_and_told_what_works(self):  # issue 1399
+        # The token found in a 201 cut short keeps the exit trap's second try, as the run's own revocation has: answered
+        # 204, it is revoked after all, in OUT's note too. Answered 500 twice, it is told the advice that works, since no
+        # one holds the token to revoke it by hand. P-4 is in NarrowedToken.
+        for name, args in OutputMadeAlone.SCRIPTS.items():
+            if name == "trial_p4_narrow.sh":
+                continue
+            for answers in ([500, 204], [403, 502]):     # two failures told apart, each by its own status (Astra)
+                with self.subTest(script=name, answers=answers):
+                    self.setUp()
+                    argv = [a.replace("KEY", self.key_file) for a in args]
+                    code, said, told, calls = self.run_script(
+                        {"mint": {"status": 201, "body": '{"token": "TOKEN", "expires_at": "2026-10'}, "revoke": answers},
+                        script=ROOT / "tools" / name, args=argv)
+                    self.assertEqual(code, 1, told)
+                    self.assertEqual([c["method"] for c in calls], ["POST", "DELETE", "DELETE"], told)
+                    self.assertEqual(self.revoked(calls), self.minted(calls) * 2, told)     # the same token, twice
+                    self.assertNotIn("by hand", told)
+                    self.assertNotIn("revoked at once", " ".join(told.split()))
+                    self.assertIn("returned %d, not 204. %s" % (answers[0], LAPSE), " ".join(told.split()))
+                    self.assertNotIn("ghs_", said + told + "".join(p.read_text() for p in self.out.iterdir()))
+                    note = note_in(self, self.out, told).splitlines()
+                    self.assertEqual(len(note), 2, note)
+                    self.assertTrue(note[0].endswith("returned %d, not 204. %s" % (answers[0], LAPSE)), note)
+                    if answers[1] == 204:
+                        self.assertEqual(note[1], "%s: stopped with a token live; revoking it returned 204, so it is revoked after all."
+                                         % name[:-3])
+                    else:
+                        self.assertTrue(note[1].endswith("returned 502, not 204. " + LAPSE), note)
+
+    def test_no_token_trial_asks_for_a_revocation_by_hand(self):  # issue 1399
+        # A token trial clears its token and never prints it, so no one holds it to revoke by hand.
+        scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
+        self.assertEqual(len(scripts), 12)
+        for script in scripts:
+            self.assertNotIn("by hand", re.sub(r'"\s*\\\n\s*"', " ", script.read_text()), script.name)
 
     # A stand-in python3 that holds the first read of an answer with a token in it, for a stop to arrive there.
     PYTHON = """#!%s
@@ -13297,10 +13358,11 @@ esac
         out, ran = self.run_script(folder)
         self.assertEqual(ran.returncode, 1)
         self.assertIn("revoking the token returned 500", ran.stderr)
-        self.assertIn("revoke it by hand", ran.stderr)
+        self.assertNotIn("by hand", ran.stderr)     # no one holds the token to revoke it by hand (issue 1399)
+        self.assertIn(LAPSE, " ".join(ran.stderr.split()))
         self.assertFalse((out / "requests.json").exists())
         self.assertEqual(note_in(self, out, ran.stderr),     # in OUT too, for a terminal that is gone (issue 1245)
-                         "trial_p52_pause: the token may be live for up to an hour; the Maintainer must revoke it by hand.\n")
+                         "trial_p52_pause: revoking the token live when the script stopped returned 500, not 204. %s\n" % LAPSE)
 
     def test_each_refusal_stops_before_anything_is_asked(self):
         folder = self.stand_in()
@@ -13465,6 +13527,43 @@ class Redaction(unittest.TestCase):
         self.assertNotIn("Zx9Qw8", out + said)
         for value in SHAPED.values():
             self.assertNotIn(value, out + said)
+
+    def test_an_advisory_readers_cap_and_counts_are_kept(self):
+        # Issue 1156: P-79's fixture lost the caps Astra and Kimi were sent, and Kimi's counts, as credentials.
+        data = json.loads(fixture())
+        data["exchanges"][0]["request"]["body"].update(max_output_tokens=72000, max_completion_tokens=64000)
+        data["exchanges"][1]["request"]["body"] = {"max_output_tokens": None}
+        usage = {"prompt_tokens": 18000, "completion_tokens": 9000, "total_tokens": 27000, "audio_prompt_tokens": 0,
+                 "prompt_tokens_details": {"cached_tokens": 4000, "audio_tokens": 0},
+                 "completion_tokens_details": {"reasoning_tokens": 6000, "audio_tokens": 0,
+                                               "accepted_prediction_tokens": 12, "rejected_prediction_tokens": 2}}
+        data["exchanges"][0]["response"]["body"]["usage"] = usage
+        astra = {"input_tokens": 18000, "input_tokens_details": {"cached_tokens": 4000}, "output_tokens": 9000,
+                 "output_tokens_details": {"reasoning_tokens": 6000, "text_tokens": 50, "image_tokens": 1000}}
+        data["exchanges"][1]["response"]["body"]["usage"] = astra
+        out, _ = self.redact(json.dumps(data))
+        kept = json.loads(out)
+        asked = kept["exchanges"][0]["request"]["body"]
+        self.assertEqual((asked["max_output_tokens"], asked["max_completion_tokens"]), (72000, 64000))
+        self.assertEqual(kept["exchanges"][1]["request"]["body"], {"max_output_tokens": None})
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], usage)
+        self.assertEqual(kept["exchanges"][1]["response"]["body"]["usage"], astra)
+        self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
+        self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
+        # Such a name holding anything but a count is a credential's field: a token cache, say.
+        data["exchanges"][1]["response"]["body"]["cache"] = {"cached_tokens": {"api.example.com": "violet-finch"},
+                                                              "prompt_tokens": "047291", "max_completion_tokens": None,
+                                                              "output_tokens_details": "violet-finch",
+                                                              "note": '{"max_output_tokens": null}',
+                                                              "input_tokens_details": {"cached_tokens": 1,
+                                                                                       "Authorization": "x"}}
+        kept = json.loads(self.redact(json.dumps(data))[0])
+        self.assertEqual(kept["exchanges"][1]["response"]["body"]["cache"],
+                         {"max_completion_tokens": None, "input_tokens_details": {"cached_tokens": 1}})
+        self.assertIn("exchanges[1].response.body.cache.input_tokens_details.Authorization", kept["removed"])
+        # A count named in a string is refused, since its value is not read there: a stated limit, on the safe side.
+        for name in ("cached_tokens", "prompt_tokens", "output_tokens_details", "note"):
+            self.assertIn("exchanges[1].response.body.cache." + name, kept["removed"])
 
     def test_a_header_named_by_a_credential_is_reported_without_it(self):
         raw = "HTTP/2.0 200 OK\n" + SHAPED["ghs"] + ": 1\nContent-Type: text/plain\n\nfine\n"
@@ -17227,9 +17326,9 @@ class SignalTraps(unittest.TestCase):
                 self.assertIsNone(re.search(r"may be live|may have minted|by hand|expires within an hour", statement),
                                   (script.name, statement))
             self.assertEqual(len(re.findall(r'(?:^\s*|\|\| )live "', joined, re.M)), 4, script.name)
-            # A revocation in the clean-up is noted as made only when it returned 204 after one noted as failed (issue
-            # 1338). P-52 notes no first failure.
-            self.assertEqual(text.count(RETRIED), 0 if script.name == "trial_p52_pause.sh" else 1, script.name)
+            # A revocation in the clean-up is noted as made only when it returned 204 after one noted as failed (issues
+            # 1338 and 1399).
+            self.assertEqual(text.count(RETRIED), 1, script.name)
             refused = [n for n, line in enumerate(lines) if "note " in line and "$refused" in line]
             self.assertEqual([lines[n].strip() for n in refused], [] if script.name == "trial_p4_narrow.sh"
                              else ['[ -z "$minting" ] || note "%s: $slug: $refused"' % script.name[:-3]], script.name)
@@ -17342,6 +17441,7 @@ class SignalTraps(unittest.TestCase):
 
 # What a token trial tells of a token no one holds: a stop mid-mint, and a 201 cut before its token (issue 1338).
 SUSPEND = "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation"
+LAPSE = "The token may be live for up to an hour; %s, or it lapses on its own within the hour." % SUSPEND    # issue 1399
 RETRIED = '        if [ "$last" = 204 ] && [ -n "$failed" ]; then\n'
 
 # The helpers each token trial tells a token that may be live with, on the terminal and in OUT's finish.log (issue 1245).

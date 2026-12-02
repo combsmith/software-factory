@@ -86,7 +86,7 @@ def _clean(value, where: str, removed: list):
             if key in DETAILS and isinstance(item, str) and _no_vendor_query(item) != item:
                 item = _no_vendor_query(item)
                 removed.append(here + "?query")
-            if refused_key(key) or _held(key) or (isinstance(item, str) and _held(item)):
+            if refused_key(key, item) or _held(key) or (isinstance(item, str) and _held(item)):
                 removed.append(here)
             else:
                 out[key] = _clean(item, here, removed)
