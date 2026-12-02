@@ -53,6 +53,10 @@ MUTANTS = [
     ('a timeline read short is handed on as whole for how an issue stands', 'adapters/issues.py',
      '"complete": {"timeline": whole}}',
      '"complete": {"timeline": True}}', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+    # Issue 1132: the issue read for how it stands reads its timeline to `timeline.BOUND` pages, as `read` does.
+    ("an issue's timeline is read past its bound for how it stands", 'adapters/issues.py',
+     '    events, whole, _cut = timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})\n    labels',
+     '    events, whole = timeline.events(transport, {"number": number, "base": {"repo": {"full_name": repo}}})\n    labels', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
     ("an issue's labels are not told by the account reader it is handed", 'adapters/issues.py',
      '    labels = timeline.label_events(events, accounts)\n    again = own(',
      '    labels = timeline.label_events(events, timeline.Accounts(transport, repo, (0, "User"), {}))\n    again = own(', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
