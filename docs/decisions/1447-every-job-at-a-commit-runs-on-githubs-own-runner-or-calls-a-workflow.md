@@ -22,6 +22,6 @@ Record 1390 holds a job that holds a secret to GitHub's own runner. A job with n
 
 | Boundary | Check |
 |---|---|
-| A job with no secret on a runner `HOSTED` does not name, in any workflow of the commit, refuses the push | `tests/test_guards.py::Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole`, `guards/workflows.py`, mutant: "a job that holds no secret runs anywhere at a commit" |
+| A job with no secret on a runner that no label of `HOSTED` names, in any workflow of the commit, refuses the push | `tests/test_guards.py::Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole`, `guards/workflows.py`, mutant: "a job that holds no secret runs anywhere at a commit" |
 | A call that names a runner or steps of its own is refused | `tests/test_guards.py::Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole`, `guards/workflows.py`, mutant: "a call that names a runner of its own passes" |
 | A job that calls a workflow passes the runner rule, and this repo's own workflows pass | `tests/test_guards.py::Gated.test_this_repos_own_workflows_pass_against_its_own_list`, `guards/workflows.py`, mutant: "a job that calls a workflow is held to a runner" |
