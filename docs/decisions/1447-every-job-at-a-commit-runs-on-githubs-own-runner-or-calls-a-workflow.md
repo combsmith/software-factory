@@ -1,4 +1,4 @@
-# 9999. Every job at a commit runs on GitHub's own runner or calls a workflow
+# 1447. Every job at a commit runs on GitHub's own runner or calls a workflow
 
 Status: accepted. 2026-12-02, the Solution Architect; issue 1380. Narrows decision 1390's Limits, where a job with no secret ran anywhere.
 
