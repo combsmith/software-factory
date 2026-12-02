@@ -1,4 +1,4 @@
-# 9999. The seen port reads every check run on a left pull request's head
+# 1465. The seen port reads every check run on a left pull request's head
 
 Status: accepted. 2026-12-02, the Factory Builder; issue 1443. Extends record 1444.
 
