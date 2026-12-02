@@ -20,4 +20,6 @@ MUTANTS = [
      '            if called in names:\n', '            if False:\n', ('tests.test_tools.Mutants.test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name',)),
     ("a file may be named for none of its targets", 'tools/mutants_of/__init__.py',
      '        if name not in [named(target) for target in targets]:\n', '        if False:\n', ('tests.test_tools.Mutants.test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name',)),
+    ("the files of mutants are judged in the order given", 'tools/mutants_of/__init__.py',
+     '    for name, (targets, mutants) in sorted(files.items()):\n', '    for name, (targets, mutants) in files.items():\n', ('tests.test_tools.Mutants.test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name',)),
 ]
