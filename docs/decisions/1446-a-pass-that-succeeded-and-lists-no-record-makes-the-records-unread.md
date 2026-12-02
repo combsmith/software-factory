@@ -1,4 +1,4 @@
-# 9999. A pass that succeeded and lists no record makes the records unread
+# 1446. A pass that succeeded and lists no record makes the records unread
 
 Status: accepted. 2026-12-02, the Solution Architect; issue 1368. Extends record 0060, whose pass that uploaded none is now one that said it did not succeed.
 
