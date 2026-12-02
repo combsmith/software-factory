@@ -13,6 +13,7 @@ NO_ANSWER = ("tests.test_tools.Verify.test_a_check_whose_process_gives_no_answer
 ALONE = ("tests.test_tools.Verify.test_a_check_that_ends_its_process_fails_alone",)
 FIRST = ("tests.test_tools.Verify.test_the_checks_that_run_no_role_code_answer_first",)
 BYTECODE = ("tests.test_tools.Verify.test_each_checks_process_keeps_its_bytecode_outside_the_tree_and_is_stopped_when_it_hangs",)
+STARTS_GIT = ("tests.test_tools.Verify.test_a_protected_check_that_starts_a_process_but_git_fails_verify",)
 STOPS = ("tests.test_tools.Verify.test_a_check_that_runs_no_role_code_and_fails_stops_verify_and_its_own_step",)
 CLOSED = ("tests.test_tools.Verify.test_a_protected_check_whose_closure_leaves_the_list_fails_verify_naming_the_file",)
 BESIDE = ("tests.test_tools.Verify.test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase",)
@@ -188,4 +189,31 @@ MUTANTS = [
     ("make tests prints no rule the fake GitHub has unverified", "tools/verify.py",
      "        unverified(check_trials.unverified())\n", "        pass\n",
      ("tests.test_tools.Trials.test_verify_prints_every_rule_no_fixture_grounds",)),
+    # Issue 1377: a protected check starts a process only to run git.
+    ("a protected check may start any process", "tools/verify.py",
+     "        started = _started(tree)\n", "        started = None\n", STARTS_GIT),
+    ("sys.executable starts nothing", "tools/verify.py",
+     'if name == "sys.executable" or node.value.id == "os"', 'if False or node.value.id == "os"', STARTS_GIT),
+    ("a function of os starts nothing", "tools/verify.py",
+     ' or node.value.id == "os" and _os_start(node.attr) \\\n', ' \\\n', STARTS_GIT),
+    ("os starts nothing by a name's start", "tools/verify.py",
+     ' or name.startswith(OS_STARTS[2:])\n', '\n', STARTS_GIT),
+    ("each name of subprocess starts a process", "tools/verify.py",
+     ' and node.attr not in STARTS_NOTHING and id(node) not in allowed:', ' and id(node) not in allowed:', STARTS_GIT),
+    ("an import of a module that starts a process is read as none", "tools/verify.py",
+     '                    return "import %s" % alias.name\n', '                    pass\n', STARTS_GIT),
+    ("an import from a module that starts a process is read as none", "tools/verify.py",
+     '                    return "from %s import %s" % (node.module, alias.name)\n', '                    pass\n', STARTS_GIT),
+    ("subprocess.run runs whatever its list names", "tools/verify.py",
+     '        return first.value == "git"\n', '        return True\n', STARTS_GIT),
+    ("a word that changes the program is read as git", "tools/verify.py",
+     '    if any(word.arg in (None, "executable", "shell") for word in call.keywords):\n', '    if False:\n', STARTS_GIT),
+    ("a name bound twice runs git", "tools/verify.py",
+     '    return len(bound) == 1 and isinstance(', '    return len(bound) >= 1 and isinstance(', STARTS_GIT),
+    ("a name bound to any program runs git", "tools/verify.py",
+     ' \\\n        and ast.dump(bound[0].value) == ast.dump(', ' \\\n        and True or ast.dump(bound[0].value) == ast.dump(', STARTS_GIT),
+    ("a name is bound in the file alone", "tools/verify.py",
+     '            scope = node        # the innermost', '            pass        # the innermost', STARTS_GIT),
+    ("a global binds no name", "tools/verify.py",
+     '                or isinstance(node, (ast.Global, ast.Nonlocal)) and name in node.names \\\n', '', STARTS_GIT),
 ]
