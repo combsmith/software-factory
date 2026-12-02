@@ -62,8 +62,11 @@ DYNAMIC = frozenset(("__import__", "import_module", "importlib", "imp", "pkgutil
 # What runs text as code: called by its own name, or imported under another, it is never read as closed.
 RUNS_TEXT = frozenset(("exec", "eval", "compile"))
 # What starts a process, which a protected check may do only to run git (`_started`): a module imported, a function of
-# os, and every name of subprocess but these, which start nothing.
-STARTS = ("multiprocessing", "runpy", "concurrent.futures", "pty", "asyncio", "_posixsubprocess", "ctypes", "webbrowser")
+# os, and every name of subprocess but these, which start nothing. The modules include the standard library's that
+# start one inside a function they offer (Carbon on #1434); one missed is for review.
+STARTS = ("multiprocessing", "runpy", "concurrent.futures", "pty", "asyncio", "_posixsubprocess", "ctypes", "webbrowser",
+          "pydoc", "pipes", "mailcap", "platform", "imaplib", "uuid", "socketserver", "turtle", "_osx_support",
+          "_aix_support", "_bootsubprocess")
 OS_STARTS = ("system", "popen", "putenv", "unsetenv", "startfile", "exec", "spawn", "posix_spawn", "fork")
 # What changes a mapping it is called on, as os.environ is changed.
 CHANGES = ("update", "setdefault", "pop", "popitem", "clear", "__setitem__", "__delitem__", "__ior__")
@@ -241,6 +244,7 @@ def _started(tree):
                 whole = node.module + "." + alias.name
                 if any(n == m or n.startswith(m + ".") for m in STARTS for n in (node.module, whole)) \
                         or whole == "sys.executable" or node.module in ("os", "posix") and _os_start(alias.name) \
+                        or node.module in ("os", "posix", "sys") and alias.name == "*" \
                         or node.module == "os" and alias.name in ("environ", "environb") \
                         or node.module == "subprocess" and alias.name not in STARTS_NOTHING:
                     return "from %s import %s" % (node.module, alias.name)

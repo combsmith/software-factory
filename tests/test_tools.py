@@ -15046,6 +15046,8 @@ class Verify(unittest.TestCase):
                 "os.unsetenv": "os.unsetenv('PATH')\n",
                 "os.startfile": "os.startfile('git')\n",
                 "import webbrowser": "import webbrowser\n",
+                "import pydoc": "import pydoc\n",
+                "from os import *": "from os import *\n",
                 "from os import environ": "from os import environ\n",
                 "posix.system": "import posix\nposix.system('true')\n",
                 "import asyncio": "import asyncio\n",
