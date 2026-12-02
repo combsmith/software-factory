@@ -59,7 +59,7 @@ MUTANTS = [
      'return kept, True and', ("tests.test_reconcile",)),
     # Issue 1443: a left item's check runs are every run on its head, a replaced one among them, each a write only
     # where it started inside the window.
-    ("a left item's check runs are the latest of each name", 'adapters/seen.py',
+    ("a left item's check runs are the latest of each name in each suite", 'adapters/seen.py',
      'check-runs?filter=all&per_page=%d', 'check-runs?per_page=%d',
      ('tests.test_reconcile.SeenPort.test_a_left_items_replaced_check_run_is_seen_inside_the_window_alone',)),
     ("a check run started before the window is a write", 'adapters/seen.py',
