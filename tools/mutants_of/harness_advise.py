@@ -290,4 +290,8 @@ MUTANTS = [
      '"max_completion_tokens": reader["output_tokens"]', '"max_tokens": reader["output_tokens"]', ADVISE_EACH),
     ('a 429 that counts its tokens below nought is asked again', 'harness/advise.py',
      'type(count) is int and count == 0 for', 'type(count) is int and count <= 0 for', ADVISE_LIMIT),
+    ("a re-run's refusal yields to a missing key or a prompt too large", 'harness/advise.py',
+     '    if barred is not None:\n        return barred\n    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n',
+     '    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n    if barred is not None:\n        return barred\n',
+     ADVISE_RERUN),
 ]

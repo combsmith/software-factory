@@ -284,7 +284,9 @@ class Advise(unittest.TestCase):
         results, azure_, clock = advised([response(), dict(LIMITED, body=None), completion()])
         self.assertEqual((codes(results)["kimi"], clock.slept), (("incomplete", "rate_limited", 0, 1), []))
         unread = [dict(LIMITED, body=body) for body in (None, "limited", [], {"usage": None}, {"usage": {"prompt_tokens": "0"}},
-                                                         {"usage": {"prompt_tokens": False}}, {"usage": {"prompt_tokens": -1}})]
+                                                         {"usage": {"prompt_tokens": False}}, {"usage": {"prompt_tokens": -1}},
+                                                         {"usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 9}},
+                                                         {"usage": {"output_tokens": 0, "output_tokens_details": {"reasoning_tokens": 5}}})]
         self.assertEqual([advise.unbilled(answer) for answer in unread], [False] * len(unread))
         # One that counts its tokens as nought billed nothing, as one that counts none or holds no count; no other status is a
         # rate limit.
@@ -523,6 +525,11 @@ class Advise(unittest.TestCase):
         # A re-run is a re-run's though the pass told it no; and with no first step's file it still writes its nought.
         results, azure_, _ = advised([], env=dict(KEYED, GITHUB_RUN_ATTEMPT="2"), ask=False)
         self.assertEqual((codes(results), azure_.cost, azure_.sent), (rerun, dict(nought, attempt=2), []))
+        # Nor does a re-run with no key, or with a prompt too large, say other than that it is a re-run's.
+        for env, readers in (({"GITHUB_RUN_ATTEMPT": "2"}, None),
+                             (dict(KEYED, GITHUB_RUN_ATTEMPT="2"), lambda changed: changed["readers"]["kimi"].update(prompt_characters=1))):
+            results, azure_, _ = advised([], env=env, readers=readers)
+            self.assertEqual((codes(results), azure_.sent), (rerun, []))
 
     def test_an_attempt_that_cannot_be_read_asks_nobody_and_writes_nothing(self):
         # An attempt that cannot be read is never taken for the first: no reader is asked, nothing is written, and the
