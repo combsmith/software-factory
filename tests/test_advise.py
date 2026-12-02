@@ -3,15 +3,18 @@
 Nothing here reaches the network."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
 from harness import shared, steps, unasked
+from tests import support
 from tools import jsonschema_lite
 
 RUN = "r_01JA7Q"
@@ -73,8 +76,8 @@ class Unasked(unittest.TestCase):
             # An attempt that cannot be read is never taken for the first: no cost is written, and the pass counts the
             # Run's worst case (the Factory Builder, 2026-11-28).
             for environ in ({}, {ATTEMPT: ""}, {ATTEMPT: "0"}, {ATTEMPT: "101"}, {ATTEMPT: "01"}, {ATTEMPT: "1.0"},
-                            {ATTEMPT: " 1"}, {ATTEMPT: "1\n"}, {ATTEMPT: "+1"}, {ATTEMPT: "-1"}, {ATTEMPT: "\u0661"}, {ATTEMPT: "1\u0662"},
-                            {ATTEMPT: "1000"}, {ATTEMPT: 1}, {ATTEMPT: None}, {"github_run_attempt": "1"}):
+                            {ATTEMPT: " 1"}, {ATTEMPT: "1\n"}, {ATTEMPT: "+1"}, {ATTEMPT: "-1"}, {ATTEMPT: "\u0661"},
+                            {ATTEMPT: "1\u0662"}, {ATTEMPT: "1000"}, {ATTEMPT: 1}, {ATTEMPT: None}, {"github_run_attempt": "1"}):
                 with self.assertRaisesRegex(steps.Stop, "^attempt_unreadable$"):
                     unasked.job([NAME, "advice"], environ, base=where, release=tagged)
                 self.assertEqual(unasked.attempt_of(environ), None, environ)
@@ -85,6 +88,15 @@ class Unasked(unittest.TestCase):
             os.chdir(where)
             for argv in (["not a name", "advice"], ["a", "b", "c"], []):
                 self.assertEqual(unasked.main(argv, {}), 0, argv)
+            # From its command line it writes into the folder it is run in, as the job's environment names the Run,
+            # with the Release that the checkout's one tag names, and says what it wrote.
+            tag = support.releasing({"RELEASE": "factory/v1.2.3"})
+            with tag, mock.patch.object(sys, "stdout", io.StringIO()) as said:
+                self.assertEqual(unasked.main([], {"NAME": NAME.replace(RUN, "r_02KB8R"), ATTEMPT: "2"}), 0)
+            self.assertEqual((said.getvalue(), os.listdir(where)), ("advice-cost.json asks 0\n", ["advice"]))
+            written = json.loads((pathlib.Path(where) / "advice" / "advice-cost.json").read_text())
+            self.assertEqual(written, dict(nothing, run="r_02KB8R", attempt=2))
+            shutil.rmtree(pathlib.Path(where) / "advice")
             # Nor does a stderr that cannot be written fail it.
             with mock.patch.object(sys, "stderr", Unwritable()):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)

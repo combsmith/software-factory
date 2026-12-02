@@ -43,14 +43,15 @@ def attempt_of(environ: dict):
     return None
 
 
-def job(argv: list, environ: dict, base=None, release=steps.release) -> str:
+def job(argv: list, environ: dict, base=None, release=None) -> str:
     name, out = steps.given(argv, environ, ("NAME",), (OUT,))
     parts, attempt = records.named(name), attempt_of(environ)
     if parts is None:
         raise steps.Stop("run_name_unreadable")
     if attempt is None:
         raise steps.Stop("attempt_unreadable")
-    document = {"schema": "advice-cost/1", "run": parts["run"], "attempt": attempt, "release": release(), "asks": 0,
+    document = {"schema": "advice-cost/1", "run": parts["run"], "attempt": attempt,
+                "release": (steps.release if release is None else release)(), "asks": 0,
                 "cost_usd": 0}
     if shared.errors(document, "advice-cost"):
         raise steps.Stop("cost_unwritable")
