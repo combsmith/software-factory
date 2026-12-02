@@ -10518,10 +10518,11 @@ data = sys.stdin.buffer.read()
 sys.stdout.write(base64.b64encode(data).decode() if sys.argv[1] == "base64" else "signature")
 '''
     MINTED = '{"token": "TOKEN", "expires_at": "2026-10-29T23:00:00Z", "permissions": {"metadata": "read"}}'
-    # A stand-in python3 that runs a script's python3 -I -S -c with stdin read as UTF-8 strictly, as python reads it under a
-    # locale such as en_US.UTF-8. Under C and C.UTF-8 it reads with surrogateescape (PEP 538, PEP 540), so a cut character
-    # raises nothing (the Claude review), and a runner need have no other locale (Codex). Any other call runs as it is.
-    STRICT = """#!%s -I
+    # A stand-in python3, itself under -I and -S, that runs a script's python3 -I -S -c with stdin read as UTF-8
+    # strictly, as python reads it under a locale such as en_US.UTF-8. Under C and C.UTF-8 it reads with surrogateescape
+    # (PEP 538, PEP 540), so a cut character raises nothing (the Claude review), and a runner need have no other locale
+    # (Codex). Any other call runs as it is.
+    STRICT = """#!%s -IS
 import os, sys
 args = sys.argv[1:]
 if args[:3] == ["-I", "-S", "-c"]:
@@ -16570,10 +16571,12 @@ class SignalTraps(unittest.TestCase):
         # answer, of a list. A json.py on PYTHONPATH, in the working directory or in site-packages would run there too,
         # with a live token or the Maintainer's login at hand. Every call is under -I and -S, whether its program is given
         # by -c or on stdin, and a module of the repo's runs as a file, by the root the script found.
+        # The App trial, a bash script, is issue 1418's.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 11)
-        for script in scripts + [ROOT / "tools" / (name + "_drift.sh") for name in ("environments", "machine_user", "rulesets")]:
+        drifts = sorted((ROOT / "tools").glob("*_drift.sh"))
+        self.assertEqual((len(scripts), len(drifts)), (11, 3))
+        for script in scripts + drifts:
             calls = [line for line in script.read_text().splitlines() if not line.lstrip().startswith("#") and re.search(r"\bpython3\b", line)]
             self.assertTrue(calls, script.name)
             for line in calls:
@@ -18749,7 +18752,7 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
             self.assertTrue(done.stdout.startswith(first), (module, done.stdout))
             self.assertFalse((planted / "ran").exists(), module)
         # The way the scripts ran them before, the planted module runs: the test can tell the difference.
-        loose = subprocess.run([sys.executable, "-m", "tools.machine_user_drift", "--reads"], cwd=str(ROOT), env=steered,
+        loose = subprocess.run([sys.executable, "-S", "-m", "tools.machine_user_drift", "--reads"], cwd=str(ROOT), env=steered,
                                capture_output=True, text=True, timeout=60)
         self.assertEqual(loose.returncode, 7)
         self.assertTrue((planted / "ran").exists())
