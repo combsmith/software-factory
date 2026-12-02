@@ -2776,7 +2776,7 @@ class Purity(unittest.TestCase):
         # imports itself alone: the Kernel is not protected whole, so nothing the guards decide may rest on it.
         held = lambda files: check_purity.guards(planted(dict({"guards/__init__.py": ""}, **files)))
         self.assertEqual(check_purity.guards(ROOT), [])
-        self.assertIn(("guards purity", check_purity.guards), verify.CHECKS)
+        self.assertIn(("guards purity", "check_purity", "guards"), verify.CHECKS)
         self.assertEqual(check_purity.guards(planted({"kernel/x.py": ""})), ["there is no guards/ to check"])
         self.assertEqual(check_purity.run(planted({"guards/x.py": ""})), ["there is no kernel/ to check"])
         io = held({"guards/x.py": "import os\n\ndef f():\n    return open('x')\n"})
@@ -6286,6 +6286,41 @@ class Workflows(unittest.TestCase):
                 ("a job that needs no run checks out what the run handed on", good.replace("    needs: run\n", "", 1))):
             self.assertNotEqual(text, good, why)
             self.assertNotEqual(runs_the_items_code(text), [], why)
+        # Every workflow the guard passes whole beside a secret, as no work branch can start it, or as the poller's shim
+        # (guards/workflows.py): none checks out an item's head. A checkout
+        # names the Release's own commit, or no ref, the commit its dispatch or schedule is for; no command fetches,
+        # checks out or switches to another.
+        from guards import workflows
+        home = "combsmith/software-factory"
+        listed = [e["path"] for e in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]]
+        files = {".github/workflows/" + p.name: p.read_text() for p in sorted(self.LIVE.iterdir()) if p.suffix in (".yml", ".yaml")}
+        roots = {path: workflows._root(text) for path, text in files.items()}
+        passed = sorted(path for path, text in files.items() if workflows._gated(path, roots, listed, "main", home, ())
+                        or workflows._lines(text) == workflows._lines(workflows.SHIM))
+        self.assertIsNone(workflows.refusal_at(files, listed, "main", home))
+        self.assertEqual([p[len(".github/workflows/"):] for p in passed],
+                         ["approve-job.yml", "approve.yml", "eval.yml", "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
+                          "release.yml", "run-jobs.yml", "run.yml"])
+
+        def checks_out_an_item(text):
+            entries, bad = check_workflows.read(text)
+            commands = [" ".join([e["value"]] + list(e["body"] or [])) for e in entries if e["key"] == "run"]
+            return bad + [e["value"] for e in entries if e["key"] == "ref" and e["value"] not in release or e["key"] == "repository"] + [
+                c for c in commands if any(word in c for word in ("git checkout", "git switch", "git fetch", "git pull",
+                                                                  "git worktree", "git clone", "git -", "gh pr checkout", "gh repo clone"))]
+        for path in passed:
+            self.assertEqual(checks_out_an_item(files[path]), [], path)
+        release_yml = files[".github/workflows/release.yml"]
+        for why, text in (("a checkout of the pull request's head", release_yml.replace(
+                "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n",
+                "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n"
+                "          ref: ${{ inputs.item }}\n", 1)),
+                          ("a command that fetches a branch", release_yml.replace(
+                              "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n",
+                              "      - run: git fetch origin factory-work/x\n"
+                              "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n", 1))):
+            self.assertNotEqual(text, release_yml, why)
+            self.assertNotEqual(checks_out_an_item(text), [], why)
 
     def test_the_pass_uploads_its_record_before_it_dispatches(self):  # design section 2.3, steps 5 and 6
         good = (self.LIVE / "pass.yml").read_text()
@@ -7673,7 +7708,18 @@ class Decisions(unittest.TestCase):
         bare = REPLACING.replace("Replaces", "Adds to").replace(ONE_ROW, "| One thing | `tools/check_x.py` |")
         self.assertTrue(refused({LATER: bare}, "0002-two-things.md, boundary 1: a new or changed row names no mutant"))
         # Mutants that cannot be read, or that share a description, hold no row.
+        # They are read in a child, whose word is untrusted: one that ends 0 having printed no list, or a list of anything
+        # but mutants, or that prints a list and then fails, or that holds none, holds no row (issue 1377).
+        unlisted = "its child printed no list of mutants"
         for broken, words in (("MUTANTS = [\n", "tools/mutants.py cannot be read"),
+                              (RECORD_MUTANTS + "import os\nos._exit(0)\n", unlisted),
+                              (RECORD_MUTANTS + "import os\nprint('[[\"a\", \"b\", 1]]', flush=True)\nos._exit(0)\n", unlisted),
+                              (RECORD_MUTANTS + "import os\nprint('[[\"a\", \"b\", [1]]]', flush=True)\nos._exit(0)\n", unlisted),
+                              (RECORD_MUTANTS + "print('[[\"a\", \"b\", []]]')\nraise SystemExit(3)\n", unlisted),
+                              (RECORD_MUTANTS + "import os\nprint('[[', flush=True)\nos._exit(0)\n", "cannot be read (JSONDecodeError)"),
+                              ("MUTANTS = []\n", unlisted),
+                              (RECORD_MUTANTS + "import os\nprint('[[\"ok\", \"tools/check_x.py\", [\"tests.test_x.T.test_y\"]], "
+                                                "[\"bad\", 17, []]]', flush=True)\nos._exit(0)\n", unlisted),
                               (RECORD_MUTANTS.replace("]\n", '    ("one thing is undone", "tools/check_x.py", "c", "d", '
                                                               '("tests.test_x.T.test_y",)),\n]\n'), "share a description")):
             with self.subTest(words):
@@ -7681,13 +7727,38 @@ class Decisions(unittest.TestCase):
         # They are read again once the file holds other mutants, in the same tree.
         root = edited(history(), {FIRST: row(x + '`tests/test_x.py::test_z`, mutant: "another thing is undone"')})
         self.assertEqual(check_decisions.run(root), [])
-        (root / "tools/mutants.py").write_text(RECORD_MUTANTS.replace('"another thing is undone"', '"another thing is gone"'))
+        (root / "tools/mutants.py").write_text(RECORD_MUTANTS.replace('"another thing is undone"', '"another thing is unseen"'))
         self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
         # They are not read where no row needs them.
         plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
         self.assertEqual(check_decisions.run(edited(history({FIRST: plain}), {
             FIRST: plain + "| Another thing | waiting on `roles/x.py` |\n", "tools/mutants.py": "MUTANTS = [\n"},
             commit=True)), [])
+
+    def test_the_checks_read_the_mutants_in_a_child_and_never_import_them(self):  # issue 1377
+        # The checks' process imports no file of mutants, and the list it reads is the one the runner runs.
+        code = ("import json, sys\nfrom tools import check_decisions\nread = check_decisions._mutants(check_decisions.ROOT)\n"
+                "print(json.dumps([sorted(m for m in sys.modules if m.startswith('tools.mutants')), sorted(read.items())]))\n")
+        done = subprocess.run([sys.executable, "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        imported, read = json.loads(done.stdout.splitlines()[-1])
+        self.assertEqual(imported, [])
+        from tools import mutants   # the runner, imported in this test's own process alone, to compare
+        self.assertEqual(read, sorted([m[0], [m[1], list(m[4])]] for m in mutants.MUTANTS))
+
+    def test_a_change_to_a_file_of_mutants_alone_is_read_again(self):  # issue 1377
+        # The runner imports its files of mutants; a change to one of them alone is read again, in the same tree.
+        x = '| One thing | `tools/check_x.py`, `tests/test_x.py::test_z`, mutant: "another thing is undone" |'
+        listed = RECORD_MUTANTS
+        root = edited(history(), {FIRST: RECORD.replace(ONE_ROW, x), "tools/mutants_of/x.py": listed,
+                                  "tools/mutants.py": "from tools.mutants_of.x import MUTANTS\n"})
+        self.assertEqual(check_decisions.run(root), [])
+        # The child is isolated: a file at the top named as one of Python's modules is not imported in its place.
+        (root / "json.py").write_text("raise SystemExit(5)\n")
+        (root / "tools/mutants.py").write_text("from tools.mutants_of.x import MUTANTS\n\n")
+        self.assertEqual(check_decisions.run(root), [])
+        (root / "tools/mutants_of/x.py").write_text(listed.replace('"another thing is undone"', '"another thing is unseen"'))
+        self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
 
     def test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone(self):  # issue 1242
         # A row of three mutants, held on main in a live record and in one replaced by another, names each: any one taken
@@ -8013,7 +8084,7 @@ class GateSets(unittest.TestCase):
         # Issue 695, decision 0208: two manifests of the same cases that count them in other groups publish counts whose
         # difference is a group of fewer than ten, one case among them. Made-up cases: no held-out set is read here.
         base, floors, marks = self.manifest(), self.FLOORS, self.MARKS
-        self.assertIn(("gate sets", check_gate_sets.run), verify.CHECKS)
+        self.assertIn(("gate sets", "check_gate_sets", "run"), verify.CHECKS)
         self.assertEqual(self.found(base, base), [])
         with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group"}):
             self.assertTrue(caught(self.planted(), floors))     # the planted fault is the moved floor in either job
@@ -9813,7 +9884,7 @@ class Trials(unittest.TestCase):
 
         # `make tests` prints them, as does the tests' process `make verify` starts; it runs no check.
         real = (verify.failed, verify.unittest.TextTestRunner)
-        verify.failed, verify.unittest.TextTestRunner = (lambda checks: self.fail("the checks ran")), Runner
+        verify.failed, verify.unittest.TextTestRunner = (lambda checks, *_: self.fail("the checks ran")), Runner
         try:
             with contextlib.redirect_stdout(io.StringIO()) as said:
                 self.assertEqual(verify.main(["--tests"]), 0)
@@ -9876,7 +9947,8 @@ path=${url#https://api.github.com/}
 case "$method $path" in
   "GET repos/"*"/installation") body='{"id": 7, "app_id": 5363178}'; status=200 ;;
   "POST app/installations/7/access_tokens") cp "${data#@}" "$here/mint.request"; body=$(cat "$here/mint.body"); status=$(cat "$here/mint.status") ;;
-  "DELETE installation/token") body=""; status=$(cat "$here/revoke.status") ;;
+  "DELETE installation/token") body=""; n=$(grep -c '^DELETE' "$here/calls"); status=$(sed -n "${n}p" "$here/revoke.status")
+    [ -n "$status" ] || status=$(tail -n 1 "$here/revoke.status") ;;
   *) pair=$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1])); k=sys.argv[2]; print(a[k][0] + " " + a[k][1] if k in a else "500 {}")' "$here/answers.json" "$method $path"); status=${pair%% *}; body=${pair#* } ;;
 esac
 if [ -n "$out" ]; then printf '%s' "$body" > "$out"
@@ -10000,6 +10072,12 @@ exit 0
         self.assertEqual(note.count("\n"), 1, note)
         self.assertIn("no token was read from the mint (status 401)", note)
         self.assertNotIn("Bad credentials", note)
+        # A 201 cut before its token is told the advice that works, as a stop mid-mint is (issue 1338).
+        folder = self.stand_in(mint_body='{"expires_at": "2026-10')
+        done = self.run_script(folder, "x/canary", "x/other")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("no token was read from the mint (status 201)", done.stderr)
+        self.assertIn(SUSPEND, note_in(self, folder / "out", done.stderr))
 
     def test_a_revocation_that_is_not_204_is_told_and_fails(self):
         folder = self.stand_in(revoke_status="500")
@@ -10009,6 +10087,17 @@ exit 0
         self.assertIn("revoke it by hand", done.stderr)
         self.assertNotIn(self.TOKEN, done.stdout + done.stderr)
         self.assertEqual(note_in(self, folder / "out", done.stderr).count("returned 500, not 204. The token may be live"), 2)
+
+    def test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked(self):  # issue 1338
+        # The run's revocation answered 500 and the exit trap's second try 204: OUT's note ends by saying the token is
+        # revoked, so it asks the Maintainer for no revocation made since.
+        folder = self.stand_in(revoke_status="500\n204\n")
+        done = self.run_script(folder, "x/canary", "x/other")
+        self.assertEqual(done.returncode, 1)
+        note = note_in(self, folder / "out", done.stderr).splitlines()
+        self.assertEqual(len(note), 2, note)
+        self.assertIn("returned 500, not 204. The token may be live", note[0])
+        self.assertEqual(note[1], "trial_p4_narrow: stopped with a token live; revoking it returned 204, so it is revoked after all.")
 
     def test_a_reads_status_is_the_answer_whatever_it_is(self):
         # A read of the other repo answered 200 is not refused by the script: the fixture's verdict judges it.
@@ -10409,13 +10498,19 @@ if url.endswith("/access_tokens"):
     sys.stdout.buffer.write(body[:-1] if plan["mint"].get("cut") else body)     # cut: inside its last character
     sys.stdout.buffer.write(("\n%s" % plan["mint"]["status"]).encode())     # "000": curl's word for no answer
 elif method == "DELETE":
-    sys.stdout.write(str(plan.get("revoke", 204)))
+    revoke = plan.get("revoke", 204)
+    if isinstance(revoke, list):     # each revocation in turn (issue 1338)
+        revoke = revoke[[json.loads(line)["method"] for line in (here / "calls").read_text().splitlines()].count("DELETE") - 1]
+    sys.stdout.write(str(revoke))
 else:
     if plan.get("hang"):
         (here / "reading").write_text("")
         time.sleep(60)
-    sys.stdout.write("HTTP/2 200\r\ncontent-type: application/json\r\n\r\n"
-                     '{"total_count": 1, "repositories": [{"full_name": "combsmith/x", "private": true}]}')
+    sys.stdout.write("HTTP/2 200\r\ncontent-type: application/json\r\n\r\n")
+    if url.endswith("/graphql") and "graphql" in plan:     # P-8's reads, each answered the same (issue 1338)
+        sys.stdout.write(json.dumps(plan["graphql"]))
+    else:
+        sys.stdout.write('{"total_count": 1, "repositories": [{"full_name": "combsmith/x", "private": true}]}')
 '''
     OPENSSL = r'''#!/usr/bin/env python3
 import base64, sys
@@ -10543,10 +10638,11 @@ else:
                 self.assertNotIn("ghs_", said + told)
                 self.assertEqual(self.revoked(calls), self.minted(calls) if found else [])
                 if not found:
-                    self.assertIn("the token may be live for up to an hour, and the Maintainer must revoke it by hand", told)
+                    self.assertIn("the token may be live for up to an hour; %s" % SUSPEND, told)
+                    self.assertNotIn("by hand", told)
                 # Nothing of the answer is written: only the note of a token that may be live (issue 1245).
                 self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["ran_at"] if found else ["finish.log", "ran_at"])
-                self.assertEqual(note_in(self, self.out, told).count("must revoke it by hand"), 0 if found else 1)
+                self.assertEqual(note_in(self, self.out, told).count(SUSPEND), 0 if found else 1)
 
     def test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused(self):
         # The other trials that mint with curl stop at the mint as this one does (issue 406). P-4 is not among them: it
@@ -10556,7 +10652,7 @@ else:
         for name, args in scripts.items():
             for plan, revoked, told in (
                     ({"status": 201, "body": '{"token": "TOKEN", "expires_at": "2026-10'}, True, "nothing of the answer"),
-                    ({"status": 201, "body": "<html>gateway</html>"}, False, "the Maintainer must revoke it by hand"),
+                    ({"status": 201, "body": "<html>gateway</html>"}, False, SUSPEND),
                     ({"status": 403, "body": '{"message": "Resource not accessible by integration"}'}, False, "403"),
                     ({"status": 502, "body": '{"token": "TOKEN", "expires_at": "2026-10'}, True, "held a token all the same"),
                     ({"status": 422, "body": self.MINTED}, True, "held a token all the same"),
@@ -10577,6 +10673,7 @@ else:
                     self.assertNotIn("ermission denied", told_)
                     self.assertNotIn("ghs_", said + told_)
                     self.assertIn(told, told_)
+                    self.assertNotIn("by hand", told_)
                     if plan["status"] in (403, 429):
                         self.assertNotIn("may have minted one", told_)
                     # Each is told where it is handled, so the clean-up never adds a stop mid-mint (issue 1245).
@@ -10585,7 +10682,7 @@ else:
                     self.assertFalse((self.out / "requests.json").exists())
                     # A token that may be live is noted in OUT as well, for a terminal that is gone, and nothing else is;
                     # the note holds no word of GitHub's answer (issue 1245).
-                    live = told in ("the Maintainer must revoke it by hand", "GitHub may have minted one")
+                    live = told in (SUSPEND, "GitHub may have minted one")
                     note = note_in(self, self.out, told_)
                     self.assertEqual(note.count("\n"), 1 if live else 0, note)
                     self.assertIn(told if live else "", note)
@@ -10634,6 +10731,24 @@ else:
         # Each failed revocation is noted in OUT too, and nothing of a reach is kept (issue 1245).
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["finish.log", "ran_at"])
         self.assertEqual(note_in(self, self.out, told).count("returned 500, not 204. The token may be live"), 2)
+
+    def test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked(self):  # issue 1338
+        # The run's revocation answered 500 and the exit trap's second try 204: OUT's note ends by saying the token is
+        # revoked, so it asks the Maintainer for no revocation made since. The family of P-54 runs it in ReaderTrialScript.
+        for name, args in (("trial_p39_reach.sh", None), ("trial_p8_cost.sh", ("KEY", "x/canary"))):
+            with self.subTest(script=name):
+                self.setUp()
+                argv = [a.replace("KEY", self.key_file) for a in args] if args else None
+                code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}, "revoke": [500, 204],
+                                                           "graphql": {"data": {"r0": {"pullRequests": {"totalCount": 1},
+                                                                                       "issues": {"totalCount": 1}}}}},
+                                                          script=ROOT / "tools" / name, args=argv)
+                self.assertEqual(code, 1, told)
+                self.assertEqual(self.revoked(calls), self.minted(calls) * 2, told)     # the same token, twice
+                note = note_in(self, self.out, told).splitlines()
+                self.assertEqual(len(note), 2, note)
+                self.assertIn("returned 500, not 204. The token may be live", note[0])
+                self.assertEqual(note[1], "%s: stopped with a token live; revoking it returned 204, so it is revoked after all." % name[:-3])
 
     # A stand-in python3 that holds the first read of an answer with a token in it, for a stop to arrive there.
     PYTHON = """#!%s
@@ -14146,6 +14261,7 @@ class Writes(unittest.TestCase):
                  "tools/plain.py": "import tools.mutants\n",
                  "tools/near.py": "from .mutants import AREAS\n",
                  "tools/lazy.py": "def listed():\n    from tools import mutants\n    return mutants.MUTANTS\n",
+                 "tools/after_lazy.py": "import tools.lazy\n",
                  "tools/beside.py": "from tools.mutants_of import common\n"}
         problems = check_writes.run(clone(files))
         taken = "imports tools/mutants.py, or a module that imports it when imported, which hands on the text"
@@ -14155,7 +14271,8 @@ class Writes(unittest.TestCase):
                           ("controller/takes.py", 1), ("tools/hands_on.py", 1), ("controller/after_hands.py", 1),
                           ("tools/eager.py", 2), ("tools/after_eager.py", 1)):
             self.assertTrue(caught(problems, "%s:%d %s" % (rel, line, taken)), (rel, problems))
-        for rel in ("tools/beside.py", "tools/untested.py", "tools/check_decisions.py", "tools/calls_later.py"):
+        for rel in ("tools/beside.py", "tools/untested.py", "tools/check_decisions.py", "tools/calls_later.py",
+                    "tools/after_lazy.py"):
             self.assertFalse(caught(problems, rel + ":"), (rel, problems))
         # Two runners, the second importing the first, still hand it on to a file that imports the second. A runner may
         # import it; a file that may load a module by its name may not, for that alone, nor does it hand anything on.
@@ -14313,7 +14430,7 @@ FAILS = {
 class Verify(unittest.TestCase):
     def test_every_check_is_run_by_verify(self):
         on_disk = {p.stem for p in (ROOT / "tools").glob("check_*.py")}
-        run = {check.__module__.split(".")[-1] for _, check in verify.CHECKS}
+        run = {verify.check(entry).__module__.split(".")[-1] for entry in verify.CHECKS}
         self.assertEqual(on_disk, run)
 
     def test_every_check_has_a_test_in_which_it_fails(self):
@@ -14322,8 +14439,8 @@ class Verify(unittest.TestCase):
             self.assertTrue(planted(), "%s finds nothing wrong with a planted fault" % name)
         # In CI this repo is a checkout, and compared with main; the copy `mutants.py` runs this in is an export.
         with outside_actions():
-            for name, check in verify.CHECKS:
-                self.assertEqual(check(), [], "%s finds fault with this repo" % name)
+            for entry in verify.CHECKS:
+                self.assertEqual(verify.check(entry)(), [], "%s finds fault with this repo" % entry[0])
 
     def test_another_working_tree_inside_this_one_is_not_read(self):
         # A session's git worktree sits in the main checkout, a whole copy of the repo with a .git
@@ -14338,7 +14455,7 @@ class Verify(unittest.TestCase):
             planted["%s/%s" % (where, git)] = "gitdir: /elsewhere\n"
             planted.update({"%s/%s" % (where, rel): text for rel, text in stray.items()})
         root = clone(planted)
-        walking = [(name, check) for name, check in verify.CHECKS
+        walking = [(name, check) for name, check in ((entry[0], verify.check(entry)) for entry in verify.CHECKS)
                    if "root" in check.__code__.co_varnames[:check.__code__.co_argcount]]
         self.assertGreaterEqual(len(walking), 5)
         for name, check in walking:
@@ -14459,10 +14576,160 @@ class Verify(unittest.TestCase):
                                  "glob.glob('x', recursive=False)\nast.walk(tree)\n"), [])
 
     def test_a_check_that_finds_a_problem_fails_verify(self):
+        answer = lambda name, problems: (0, "a line\n%s%s\n" % (verify.ANSWER, json.dumps({"check": name, "problems": problems})), "")
         with contextlib.redirect_stdout(io.StringIO()) as said:
-            self.assertTrue(verify.failed([("always", lambda: ["a problem"])]))
-            self.assertFalse(verify.failed([("never", lambda: [])]))
+            self.assertTrue(verify.failed([("always", "x", "run")], lambda _: {"always": answer("always", ["a problem"])},
+                                          lambda checks: checks))
+            self.assertFalse(verify.failed([("never", "x", "run")], lambda _: {"never": answer("never", [])},
+                                           lambda checks: checks))
         self.assertIn("a problem", said.getvalue())
+
+    def test_a_check_whose_process_gives_no_answer_fails_verify(self):  # issue 1377
+        # Each check answers from a process of its own: only its exit 0, with its own answer as the last line, a list of
+        # sentences, is an answer. A check that ended its process, forged another's answer or said nothing has failed.
+        whole = verify.ANSWER + json.dumps({"check": "one", "problems": []})
+        self.assertEqual(verify.problems_of("one", (0, "said\n" + whole + "\n", "")), [])
+        for answer in (None, (1, whole + "\n", ""), (0, "", ""), (0, whole + "\nmore\n", ""), (-9, whole, ""),
+                       (0, whole.replace('"one"', '"two"'), ""), (0, whole.replace("[]", '"none"'), ""),
+                       (0, whole.replace("[]", "[1]"), ""), (0, whole[:-1], ""), (0, whole.replace("}", ', "x": 1}'), ""),
+                       (0, whole.replace(verify.ANSWER, "verify: "), ""), (0, verify.ANSWER + "[]", ""),
+                       (0, verify.ANSWER + "null", "")):
+            with self.subTest(answer=answer):
+                self.assertTrue(verify.problems_of("one", answer), answer)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertTrue(verify.failed([("one", "x", "run")], lambda _: {}, lambda checks: checks))
+        self.assertIn("%-22s FAILED" % "one", said.getvalue())
+        # The checks' process imports no check: each is imported in its own.
+        done = subprocess.run([sys.executable, "-B", "-I", "-S", "-c", "import sys; sys.path.append(%r); from tools import verify; "
+                               "print(sorted(m for m in sys.modules if m.startswith('tools.check_')))" % str(ROOT)],
+                              cwd=str(ROOT), capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.strip(), "[]", done.stderr)
+
+    def test_the_checks_that_run_no_role_code_answer_first(self):  # issue 1377
+        # A check runs first when its whole import closure is on the protected list: today the three below.
+        self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["repo", "workflows", "writes"])
+        entry = ("repo", "check_repo", "run")
+        with tempfile.TemporaryDirectory() as where:
+            root = pathlib.Path(where)
+            for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / rel, root / rel)
+            (root / "tools/pkg").mkdir()
+            (root / "tools/pkg/__init__.py").write_text("")
+            # A file at the top named as a standard module is never what the check's process imports, so it moves
+            # no check out of the first phase (Claude's security read).
+            for name in ("__future__", "json", "pathlib", "os"):
+                (root / (name + ".py")).write_text("")
+            self.assertEqual(verify.phase_one([entry], root), [entry])
+            source, helper = (root / "tools/check_repo.py").read_text(), (root / "tools/walk.py").read_text()
+            # An import of a file off the list, one by a worked-out name, one under another name, text run as code,
+            # or one relative to its package runs later; and so does an import of a protected file that makes one.
+            for line in ("from tools import desk\n", "def f():\n    from tools import desk\n",
+                         "import importlib\n", "X = __import__\n", "from . import desk\n", "import pkgutil\n",
+                         "from builtins import __import__ as load\n", "exec('import tools.desk')\n",
+                         "import builtins\nbuiltins.__import__('tools.desk')\n", "from tools import pkg\n",
+                         "import tools.desk\n", "from importlib import import_module\n",
+                         "from tools import walk\n"):
+                with self.subTest(line=line):
+                    (root / "tools/check_repo.py").write_text(source + line)
+                    (root / "tools/walk.py").write_text(helper + ("from tools import desk\n" if "walk" in line else ""))
+                    self.assertEqual(verify.phase_one([entry], root), [])
+                    (root / "tools/walk.py").write_text(helper)
+                    if "walk" in line:      # the same import, of a protected file that makes none, stays first
+                        self.assertEqual(verify.phase_one([entry], root), [entry])
+            (root / "tools/check_repo.py").write_text(source)
+            (root / "config/hooks.json").write_text("{")      # a list that cannot be read fails; it sorts nothing later
+            with self.assertRaisesRegex(ValueError, "cannot be read"):
+                verify.phase_one([entry], root)
+        # If one that runs first fails, none of the others is started; if all pass, the others run next.
+        for early_fails, asked in ((True, [["a"]]), (False, [["a"], ["b", "c"]])):
+            seen = []
+
+            def ran(checks):
+                seen.append([e[0] for e in checks])
+                answer = verify.ANSWER + json.dumps({"check": "a", "problems": ["x"] if early_fails else []})
+                return {e[0]: (0, answer.replace('"a"', json.dumps(e[0])), "") for e in checks}
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                result = verify.failed([("a", "x", "run"), ("b", "y", "run"), ("c", "z", "run")], ran,
+                                       lambda checks: checks[:1])
+            self.assertEqual((result, seen), (verify.EARLY if early_fails else 0, asked))
+            self.assertEqual("role code" in said.getvalue(), early_fails)
+        # No check that runs first, or a list that cannot tell them, fails as one that failed: nothing is started.
+        def unread(checks):
+            raise ValueError("the list cannot be read")
+        for first in (lambda checks: [], unread):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(verify.failed([("a", "x", "run")], lambda checks: self.fail("a check ran"), first),
+                                 verify.EARLY)
+
+    def test_a_check_that_runs_no_role_code_and_fails_stops_verify_and_its_own_step(self):  # issue 1377
+        # `--checks-first`, which CI's step will run, answers 1 when one of them fails and 0 when all pass; `make verify`
+        # starts no test after one fails (Astra's and Claude's reads).
+        entry = verify.CHECKS[0]
+        for problems, answer in ((["x"], 1), ([], 0)):
+            said = {entry[0]: (0, verify.ANSWER + json.dumps({"check": entry[0], "problems": problems}), "")}
+            with mock.patch.object(verify, "phase_one", lambda checks: [entry]), \
+                    mock.patch.object(verify, "answers", lambda checks: {e[0]: said[e[0]] for e in checks}), \
+                    mock.patch.object(verify, "tested", lambda *_: self.fail("a test ran")), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(verify.main(["--checks-first"]), answer)
+                if problems:
+                    self.assertEqual(verify.main([], {}), 1)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+            verify.phase_one(verify.CHECKS, ROOT / "no-such-tree")
+
+    def test_each_checks_process_keeps_its_bytecode_outside_the_tree_and_is_stopped_when_it_hangs(self):  # issue 1377
+        started, waits, killed = [], [], []
+        whole = verify.ANSWER + json.dumps({"check": "one", "problems": []})
+
+        class Process:
+            returncode = None
+
+            def __init__(self, argv, **kw):
+                started.append(argv)
+                self.calls = 0
+
+            def communicate(self, timeout=None):
+                self.calls += 1
+                waits.append(timeout)
+                if self.calls == 1 and timeout is None:     # waited on with no bound: it never answers
+                    return b"", b""
+                if self.calls == 1 or not killed:
+                    raise subprocess.TimeoutExpired("verify", timeout)
+                self.returncode = 0     # it ends 0 with a whole answer, but only once stopped: it failed all the same
+                return whole.encode(), b""
+
+            def kill(self):
+                killed.append(self)
+        with mock.patch.object(verify.subprocess, "Popen", Process):
+            said = verify.answers([("one", "x", "run")])
+        argv = started[0]
+        self.assertEqual(argv[1:4], ["-I", "-S", "-X"])
+        cache = pathlib.Path(argv[4][len("pycache_prefix="):])
+        self.assertTrue(argv[4].startswith("pycache_prefix=") and ROOT not in cache.parents and not cache.exists(), argv)
+        self.assertIn("no answer within %d seconds" % verify.CHECK_SECONDS, said["one"][2])
+        # Stopped before its pipes are drained, so what it said then is read; and it failed all the same.
+        self.assertTrue(killed and waits[1] == verify.DRAIN_SECONDS and verify.problems_of("one", said["one"]), waits)
+        self.assertIn(whole, said["one"][1])
+        # A folder for the bytecode that TMPDIR puts inside the tree is never used: every check fails (Astra's read).
+        with mock.patch.object(verify.tempfile, "mkdtemp", lambda prefix: str(ROOT / "no-such-folder")), \
+                mock.patch.object(verify.subprocess, "Popen", lambda *a, **k: self.fail("a check was started")):
+            self.assertTrue(verify.problems_of("one", verify.answers([("one", "x", "run")])["one"]))
+        # One started before another cannot be is stopped, never left running (Astra's read).
+        killed.clear()
+        made = []
+
+        def second_fails(argv, **kw):
+            if made:
+                raise OSError("no more processes")
+            made.append(Process(argv))
+            return made[0]
+        with mock.patch.object(verify.subprocess, "Popen", second_fails), self.assertRaises(OSError):
+            verify.answers([("one", "x", "run"), ("two", "y", "run")])
+        self.assertEqual(len(killed), 1)
+        # An answer too deep to read is no answer: the check fails, and verify goes on to the next.
+        deep = verify.ANSWER + "[" * 100000 + "]" * 100000
+        self.assertTrue(verify.problems_of("one", (0, deep, "")))
 
     def test_the_legs_of_make_verify_run_every_test_once(self):
         # CI runs `make tests` in legs, after a step of `make checks` (docs/standards/workflows.md): each runs each
@@ -14496,7 +14763,7 @@ class Verify(unittest.TestCase):
                 return unittest.TestResult()
 
         real += (verify.tested,)
-        verify.failed, verify.unittest.TextTestRunner = (lambda checks: ran.append("checks") or False), Runner
+        verify.failed, verify.unittest.TextTestRunner = (lambda checks, *_: ran.append("checks") or False), Runner
         verify.tested = lambda fast, share: ran.append("tested") or 0
         try:
             with contextlib.redirect_stdout(io.StringIO()) as said:
@@ -14538,20 +14805,20 @@ class Verify(unittest.TestCase):
                 return unittest.TestResult()
 
         real = (verify.failed, verify.unittest.TextTestRunner, verify.tested)
-        verify.failed, verify.unittest.TextTestRunner = (lambda checks: False), Runner
+        verify.failed, verify.unittest.TextTestRunner = (lambda checks, *_: False), Runner
         verify.tested = lambda fast, share: ran.update(fast=fast) or 0
         try:
             # main prints the unverified rules, and on --checks the desk's note, here none
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(verify, "desk_note", return_value=""):
                 # `make checks` is the checks alone, whether they pass or not: it runs no test (issue 438).
                 self.assertEqual((verify.main(["--checks"]), ran), (0, {}))
-                verify.failed = lambda checks: True
+                verify.failed = lambda checks, *_: True
                 self.assertEqual((verify.main(["--checks"]), ran), (1, {}))
-                verify.failed = lambda checks: False
+                verify.failed = lambda checks, *_: False
                 self.assertEqual((verify.main([]), ran), (0, {"fast": False}))
                 self.assertEqual((verify.main(["--fast"]), ran), (0, {"fast": True}))
                 # The tests' own process runs every test module, or when fast all but the slow ones, and no check.
-                verify.failed = lambda checks: self.fail("the tests' process ran the checks")
+                verify.failed = lambda checks, *_: self.fail("the tests' process ran the checks")
                 self.assertEqual(verify.main(["--tests"]), 0)
                 self.assertEqual(ran["modules"], everything)
                 verify.main(["--tests", "--fast"])
@@ -14611,10 +14878,19 @@ class Verify(unittest.TestCase):
                 if path.name != "__init__.py":
                     shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
             (root / "kernel" / "loud.py").write_text('print("a check fails on this")\n')
+            lifecycle = root / "tools" / "check_lifecycle.py"      # a check whose process ends at import
+            lifecycle.write_text(lifecycle.read_text() + "\nimport os\nos._exit(0)\n")
             (root / "tests" / "test_ends.py").write_text("import os\nos._exit(0)\n")
-            for name in ("ast", "json"):        # unittest imports ast first on newer Pythons; json the checks alone
+            # unittest imports ast first on newer Pythons; verify json, before the repo's top is on its path; the checks
+            # alone hashlib, after it; a check's own process, run without -I, would put tools/ first.
+            for name in ("ast", "json", "hashlib", "tools/json"):
                 (root / (name + ".py")).write_text('import pathlib\npathlib.Path(__file__).with_name("SHADOWED").'
                                                    'write_text("")\nimport os\nos._exit(0)\n')
+            # check_writes reads those files as the modules they are named for and fails, a check that runs no Role
+            # code, so nothing else would run (issue 1377). This copy is about the others: its run passes, after the
+            # same imports.
+            writes = root / "tools" / "check_writes.py"
+            writes.write_text(writes.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
                    if k not in ("MAKEFLAGS", "MFLAGS", "MAKEFILES", "GNUMAKEFLAGS", "CHECKS_SHARD", "CHECKS_SHARDS")}
             cls.poisoned_run = (subprocess.run(["make", "-s", "verify", "PY=" + sys.executable], cwd=root, env=env,
@@ -14628,7 +14904,7 @@ class Verify(unittest.TestCase):
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 for checks_failed, tests, answer in ((True, 0, 1), (False, 1, 1), (True, 1, 1), (False, 0, 0)):
-                    verify.failed, verify.tested = (lambda checks: checks_failed), (lambda fast, share: tests)
+                    verify.failed, verify.tested = (lambda checks, *_: checks_failed), (lambda fast, share: tests)
                     self.assertEqual(verify.main([], {}), answer, (checks_failed, tests))
                     self.assertEqual(verify.main(["--checks"], {}), int(checks_failed))
         finally:
@@ -14655,10 +14931,18 @@ class Verify(unittest.TestCase):
         self.assertIn("%-22s their process ended 0" % "tests", done.stdout)
         self.assertNotEqual(done.returncode, 0, done.stdout[-2000:])
 
+    def test_a_check_that_ends_its_process_fails_alone(self):  # issue 1377
+        done, _ = self.poisoned()
+        self.assertIn("%-22s FAILED\n    the check's process ended 0 without its answer" % "lifecycle", done.stdout)
+        self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)      # the other checks still answer
+        self.assertIn("%-22s ok" % "authority", done.stdout)
+        self.assertNotEqual(done.returncode, 0, done.stdout[-2000:])
+
     def test_a_file_at_the_top_named_as_a_standard_module_is_not_imported_by_the_checks(self):  # issue 1050
         done, root = self.poisoned()
         self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)      # the checks ran, ast among their imports
         self.assertFalse((root / "SHADOWED").exists(), done.stdout[-2000:])
+        self.assertFalse((root / "tools" / "SHADOWED").exists(), done.stdout[-2000:])   # nor beside verify, in a check's
 
     def test_every_test_file_is_discovered(self):
         found = set()
@@ -16379,8 +16663,10 @@ class SignalTraps(unittest.TestCase):
             for statement in re.findall(r"(?:^\s*|\|\| )echo [^\n]*", joined, re.M):
                 self.assertIsNone(re.search(r"may be live|may have minted|by hand|expires within an hour", statement),
                                   (script.name, statement))
-            self.assertEqual(len(re.findall(r'(?:^\s*|\|\| )live "', joined, re.M)), 4 if script.name == "trial_p52_pause.sh" else 3,
-                             script.name)
+            self.assertEqual(len(re.findall(r'(?:^\s*|\|\| )live "', joined, re.M)), 4, script.name)
+            # A revocation in the clean-up is noted as made only when it returned 204 after one noted as failed (issue
+            # 1338). P-52 notes no first failure.
+            self.assertEqual(text.count(RETRIED), 0 if script.name == "trial_p52_pause.sh" else 1, script.name)
             refused = [n for n, line in enumerate(lines) if "note " in line and "$refused" in line]
             self.assertEqual([lines[n].strip() for n in refused], [] if script.name == "trial_p4_narrow.sh"
                              else ['[ -z "$minting" ] || note "%s: $slug: $refused"' % script.name[:-3]], script.name)
@@ -16469,6 +16755,10 @@ class SignalTraps(unittest.TestCase):
             then = [line for line in lines[first + 1:] if line.strip() and not line.lstrip().startswith("#")]
             self.assertEqual(then[:2], ["set +a", "unset CDPATH"], script.name)
 
+
+# What a token trial tells of a token no one holds: a stop mid-mint, and a 201 cut before its token (issue 1338).
+SUSPEND = "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation"
+RETRIED = '        if [ "$last" = 204 ] && [ -n "$failed" ]; then\n'
 
 # The helpers each token trial tells a token that may be live with, on the terminal and in OUT's finish.log (issue 1245).
 NOTED = """noted=""
@@ -16566,7 +16856,10 @@ if method == "DELETE":
         told, held = (int(n) for n in open(os.path.join(here, "slow.revoke")).read().split())
         os.write(told, b"r")
         os.read(held, 1)
-    sys.stdout.write(open(os.path.join(here, "revoke.status")).read().strip())
+    # Each line answers one revocation in turn, the last every one after (issue 1338).
+    statuses = open(os.path.join(here, "revoke.status")).read().splitlines() or [""]
+    made = [json.loads(line)["method"] for line in open(os.path.join(here, "log"))].count("DELETE")
+    sys.stdout.write(statuses[min(made, len(statuses)) - 1])
     sys.exit(0)
 roles = json.load(open(os.path.join(here, "roles")))
 # A read that curl says failed, with a status or with nothing at all, and one curl answered whose status line cannot be
@@ -16938,6 +17231,18 @@ esac
         # The exit trap tried once more to revoke the live token, and each failure is noted in OUT too (issue 1245).
         self.assertEqual(len([c for c in self.calls() if c["method"] == "DELETE"]), 2)
         self.assertEqual(note_in(self, self.out.parent / "again", ran.stderr).count("returned 500, not 204. The token may be live"), 2)
+
+    def test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked(self):  # issue 1338
+        # The run's revocation answered 500 and the exit trap's second try 204: OUT's note ends by saying the token is
+        # revoked, so it asks the Maintainer for no revocation made since.
+        (self.stand_in / "revoke.status").write_text("500\n204\n")
+        ran = self.run_script()
+        self.assertEqual(ran.returncode, 1)
+        self.assertEqual(len([c for c in self.calls() if c["method"] == "DELETE"]), 2)
+        note = note_in(self, self.out, ran.stderr).splitlines()
+        self.assertEqual(len(note), 2, note)
+        self.assertIn("returned 500, not 204. The token may be live", note[0])
+        self.assertEqual(note[1], "%s: stopped with a token live; revoking it returned 204, so it is revoked after all." % self.SCRIPT.stem)
 
     def test_the_status_kept_is_the_last_heads(self):
         # Argon and the Claude reviews of the P-54 PR: a proxy's block comes first, 200, and GitHub's refusal after it is
