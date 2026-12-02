@@ -10154,12 +10154,12 @@ exit "$code"
                 self.assertEqual([c.split(" ", 1)[0] for c in (folder / "calls").read_text().splitlines()],
                                  ["GET", "POST", "DELETE", "DELETE"], done.stderr)
                 note = note_in(self, folder / "out", done.stderr).splitlines()
-                self.assertIn("returned 500, not 204. The token may be live", note[0])
+                self.assertTrue(note[0].endswith("returned 500, not 204. " + LAPSE), note)     # issue 1399
                 if last:
                     self.assertEqual(note, [note[0], last])
                 else:
                     self.assertEqual(len(note), 2, note)
-                    self.assertIn("returned 500, not 204. The token may be live", note[1])
+                    self.assertTrue(note[1].endswith("returned 500, not 204. " + LAPSE), note)
                 self.assertNotIn("revoked at once", " ".join(done.stderr.split()))
                 self.assertNotIn(self.TOKEN, done.stdout + done.stderr + "".join(p.read_text() for p in (folder / "out").iterdir()))
 
@@ -10867,7 +10867,7 @@ else:
         for name, args in OutputMadeAlone.SCRIPTS.items():
             if name == "trial_p4_narrow.sh":
                 continue
-            for answers in ([500, 204], [500, 500]):
+            for answers in ([500, 204], [403, 502]):     # two failures told apart, each by its own status (Astra)
                 with self.subTest(script=name, answers=answers):
                     self.setUp()
                     argv = [a.replace("KEY", self.key_file) for a in args]
@@ -10881,12 +10881,12 @@ else:
                     self.assertNotIn("ghs_", said + told)
                     note = note_in(self, self.out, told).splitlines()
                     self.assertEqual(len(note), 2, note)
-                    self.assertTrue(note[0].endswith("returned 500, not 204. " + LAPSE), note)
+                    self.assertTrue(note[0].endswith("returned %d, not 204. %s" % (answers[0], LAPSE)), note)
                     if answers[1] == 204:
                         self.assertEqual(note[1], "%s: stopped with a token live; revoking it returned 204, so it is revoked after all."
                                          % name[:-3])
                     else:
-                        self.assertTrue(note[1].endswith("returned 500, not 204. " + LAPSE), note)
+                        self.assertTrue(note[1].endswith("returned 502, not 204. " + LAPSE), note)
 
     def test_no_token_trial_asks_for_a_revocation_by_hand(self):  # issue 1399
         # A token trial clears its token and never prints it, so no one holds it to revoke by hand.
