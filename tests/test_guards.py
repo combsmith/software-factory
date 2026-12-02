@@ -806,6 +806,9 @@ class Patch(unittest.TestCase):
             except Exception as err:
                 raise self.failureException("applied raised on %r" % (told[1:],)) from err
 
+        def landed(data, tree=None, held=None):     # the module's, through the helper above
+            return applied(data, TREE if tree is None else tree, HELD if held is None else held)
+
         # A tree or contents in no shape a port gives is a person's, whatever the patch is: a path is text.
         for tree, held in ((None, HELD), (TREE, None), ([], HELD), (TREE, []), ({**TREE, b"f": FILE}, HELD),
                            ({**TREE, None: FILE}, HELD), ({1: FILE}, HELD), ({**TREE, "unread": None}, HELD),

@@ -7557,9 +7557,14 @@ class Issues(unittest.TestCase):
         self.assertIsNone(asked([]))
         self.assertIsNone(asked([rest_answer("/repos/o/r", main)]))
         # The issue's facts carry what the pass read, and leave it out where it read none.
-        self.assertEqual(self.read(issue_read())["base_head"], self.HEAD)
+        def facts():
+            try:
+                return self.read(issue_read())
+            except Exception as err:
+                raise self.failureException("the issue's read raised with the base %r" % (self.HEAD,)) from err
+        self.assertEqual(facts().get("base_head"), self.HEAD)
         self.HEAD = None
-        self.assertNotIn("base_head", self.read(issue_read()))
+        self.assertNotIn("base_head", facts())
 
     def read(self, exchanges, clock=None, transport=None, earlier=()):
         router = transport or Router(github.Replay(exchanges), {"don-petry": "admin", "stranger": "read"})
