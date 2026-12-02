@@ -1,4 +1,4 @@
-# 9999. A protected check starts no process but git
+# 1434. A protected check starts no process but git
 
 Status: accepted. 2026-12-02, the Solution Architect; issue 1377. Extends records 1427 and 1429.
 
