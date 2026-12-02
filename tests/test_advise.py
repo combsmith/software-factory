@@ -172,6 +172,8 @@ class Advise(unittest.TestCase):
                          (readers["astra"]["deployment"], readers["astra"]["output_tokens"], {"effort": "max"}))
         self.assertEqual((create["body"]["background"], create["body"]["store"]), (True, True))
         self.assertEqual(sorted(chat["body"]), ["max_completion_tokens", "messages", "model", "reasoning_effort"])
+        self.assertEqual((chat["body"]["model"], chat["body"]["max_completion_tokens"]),
+                         (readers["kimi"]["deployment"], readers["kimi"]["output_tokens"]))
         self.assertEqual(chat["body"]["messages"][0]["content"], create["body"]["input"])
         self.assertEqual((chat["body"]["reasoning_effort"], results["kimi"]["usage"]["effort"]), ("max", "max"))
         self.assertEqual(results["astra"]["findings"][0]["location"], {"path": "kernel/derive.py", "start_line": 88})
@@ -184,6 +186,14 @@ class Advise(unittest.TestCase):
         moved, _, _ = advised([response(), completion()],
                               change={"changed_paths": [{"path": "docs/derive.md", "previous": "kernel/derive.py"}]})
         self.assertEqual(moved["astra"]["usage"]["effort"], "max")
+        # A critical path is a folder's or one file's, by its whole name.
+        for path, effort in ((".github/workflows/ci.yml", "max"), ("config/authority.json", "max"),
+                             ("config/authority.json.bak", "xhigh"), ("config/authority", "xhigh")):
+            self.assertEqual(advise.effort_of(readers["astra"], [path]), effort, path)
+        # The readers are asked in the order `advisory` names them.
+        results, azure_, _ = advised([completion(), response()],
+                                     readers=lambda changed: changed.update(advisory=["coderabbit", "kimi", "astra"]))
+        self.assertEqual((codes(results), [sent["act"] for sent in azure_.sent]), (BOTH, ["chat", "create"]))
 
     def test_the_rules_and_the_diff_follow_the_instruction_as_data(self):
         _, azure_, _ = advised([response(), completion()], rules={"AGENTS.md": "The rules.", "x": 7})
@@ -283,6 +293,7 @@ class Advise(unittest.TestCase):
                     changed["readers"]["kimi"]["share"] = share
             results, azure_, _ = advised(running, readers=odd)
             self.assertEqual(results["astra"]["usage"]["seconds"], last, share)
+            self.assertEqual(azure_.sent[-1]["act"], "chat", share)        # and kimi is still asked, in the time left
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}
@@ -308,6 +319,9 @@ class Advise(unittest.TestCase):
             del changed["readers"]["astra"]["model"]
         results, azure_, _ = advised([completion()], readers=unpinned)
         self.assertEqual(codes(results), {"kimi": ("completed", None, 0, 1)})
+        # Nor has the second, which never takes the first's for its own.
+        results, azure_, _ = advised([response()], readers=lambda changed: changed["readers"]["kimi"].pop("model"))
+        self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1)})
         # Nor has one whose name `advice/1` refuses, and it is not asked: nothing is paid for an answer no Result holds.
 
         def renamed(changed: dict) -> None:
