@@ -17515,7 +17515,7 @@ class SignalTraps(unittest.TestCase):
                 self.assertEqual(len(roots), 1, script.name)
                 self.assertRegex(roots[0], r'^root=\$\(CDPATH= cd -P -- "\$\(dirname -- "\$(0|\{BASH_SOURCE\[0\]\})"\)/\.\." && pwd -P\)$',
                                  script.name)
-        self.assertEqual(found, 16)
+        self.assertEqual(found, 17)
 
     def test_every_trial_is_steered_by_nothing_of_the_shells_environment(self):  # issue 1215
         # SHELLOPTS=allexport would export each credential as it is set, and CDPATH steer every other cd: each trial turns
