@@ -47,8 +47,9 @@ The whole design, on one page, is section 0 of `docs/architecture/software-facto
   The `next` Channel serves this repo (`release/rings.json`). The skill
   `.claude/skills/cut-a-release/SKILL.md` says how to cut one.
 - Built ahead of the Roles that will use them: a Run's hand-over of code as a patch, by its digest
-  (decision 0219), and the first guard, `guards/patch.py`. The push itself (`harness/push.py`) is
-  not built, and no guard is called yet.
+  (decision 0219), the push port that lands it (`adapters/push.py`), and the guards in `guards/`
+  that bound what a Role's own write may land. No running Role writes code yet, so none of these
+  is used.
 - Not built yet: every Role but `pr-review`, and a page that shows the Controller's view to people.
   Each directory's `AGENTS.md` names its parts still to come.
 
@@ -94,8 +95,9 @@ frozen shim that does no more than call its jobs at the Channel.
 | `docs/` | The standards, the decision records, the lessons, the glossary, and the design as it was written |
 | `.github/` | The workflows, the code owners and the pull request template |
 | `.claude/` | The session hooks' settings and the skills a task loads |
+| `.gemini/` | The settings of Gemini Code Assist, one of the outside reviewers |
 
-Every top-level directory but `.github/` and `.claude/` has its own `AGENTS.md`, with the rules of
+Every top-level directory but `.github/`, `.claude/` and `.gemini/` has its own `AGENTS.md`, with the rules of
 that place. At the top level,
 `Makefile` runs the checks, and `sonar-project.properties`, `.coderabbit.yaml` and the
 `.gitleaks` files configure outside reviewers and the secret scan.
