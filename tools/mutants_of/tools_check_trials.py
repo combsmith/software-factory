@@ -128,7 +128,7 @@ MUTANTS = [
      'ADDRESS = re.compile(r"[/\\\\@%]|\\w\\.\\w|:[0-9:]")', 'ADDRESS = re.compile(r"[/\\\\@%]|:[0-9:]")', ("tests.test_tools.Trials.test_a_workflows_call_is_a_rest_call_or_a_report_that_names_no_address",)),
     ("a workflow's report may name a port", "tools/check_trials.py",
      'ADDRESS = re.compile(r"[/\\\\@%]|\\w\\.\\w|:[0-9:]")', 'ADDRESS = re.compile(r"[/\\\\@%]|\\w\\.\\w")', ("tests.test_tools.Trials.test_a_workflows_call_is_a_rest_call_or_a_report_that_names_no_address",)),
-    # Issue 265: a trial a rule names asks it in its row, the rule quoting the row's question.
+    # Issue 265: a trial a rule names asks it on its page, the rule quoting the page's question.
     ("a quote need not be in its row's question", 'tools/check_trials.py',
      ' and _quoted(quote, asked.get(trial, ""))):',
      '):', ('tests.test_tools.Trials.test_a_rule_names_only_a_trial_whose_row_asks_it',)),
@@ -184,8 +184,8 @@ MUTANTS = [
      '    return section[:opened.start()] if opened else section\n',
      '    return section\n', ('tests.test_tools.Trials.test_a_rule_names_only_a_trial_whose_row_asks_it',)),
     # Issue 424 (Argon): the reader's 201 path, as P-39's, P-8's and P-52's are held.
-    ("a trial with no row in section 6 may be named", "tools/check_trials.py",
-     "            if trial not in rows:\n", "            if False:\n",
+    ("a trial with no page may be named", "tools/check_trials.py",
+     "            if trial not in paged:\n", "            if False:\n",
      ("tests.test_tools.Trials.test_a_rule_no_trial_asks_names_one_or_says_why_none_can",)),
     ("a fixture may name who asked by an address", "tools/check_trials.py",
      '        if "@" in str(asker.get("name", "")):\n', "        if False:\n", ("tests.test_tools.Trials.test_an_asker_named_by_an_address_is_caught",)),

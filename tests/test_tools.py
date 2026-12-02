@@ -8123,7 +8123,7 @@ GROUNDING = (ROOT / "sim" / "grounding.py").read_text()
 
 def grounded(fixture_path: str, trials: str = '("P-18",)') -> str:
     """sim/grounding.py with the rule P-18 asks of a Run past its limit grounded by `fixture_path`, a path or a tuple of them
-    written as a literal, and asked by `trials`; a P-7 among them quotes its row, as each trial a rule names must."""
+    written as a literal, and asked by `trials`; a P-7 among them quotes its page, as each trial a rule names must."""
     rule = ('("a_run_past_its_limit_fails", "A Run\'s job stopped by a step\'s own timeout-minutes concludes failure, a '
             'later "\n     "if: always() step still running; one GitHub stops at the job\'s own timeout concludes cancelled", '
             '("P-18",), None,\n     None)')
@@ -8948,7 +8948,7 @@ class Trials(unittest.TestCase):
         # among the rest, or one too short to name a question, is refused.
         quote = '"a_request_for_changes_survives_a_push": {"P-41": "does a request for changes survive the push"}'
         self.assertEqual(GROUNDING.count(quote), 1)
-        asks_not = "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"
+        asks_not = "a_request_for_changes_survives_a_push: P-41's page does not ask it"
         for broken, why in ((quote.replace("does a request for changes survive the push", ""), "no quote"),
                             (quote.replace("survive the push", "survive the merge"), "not the question"),
                             (quote.replace("does a request for changes survive the push", "the push"), "too short"),
@@ -9004,7 +9004,7 @@ class Trials(unittest.TestCase):
         p8 = GROUNDING.replace('("P-2", "P-41"), None, None)', '("P-8",), None, None)', 1)
         self.assertNotEqual(p8, GROUNDING)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": p8})),
-                               "the_timeline_shows_each_act: P-8's row in section 6 does not ask it"))
+                               "the_timeline_shows_each_act: P-8's page does not ask it"))
         # A quote is of a trial its rule names, of a rule that is listed, and ASKS is a literal of that shape.
         extra = GROUNDING.replace(quote, quote[:-1] + ', "P-9": "Can a pass start the next one"}')
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": extra})),
@@ -10051,10 +10051,10 @@ class Trials(unittest.TestCase):
         # A trial a rule names has a page: a P-number of the right shape is not enough.
         nowhere = GROUNDING.replace("RULES = (", 'RULES = (\n    ("a_rule_nobody_asks", "It is so", ("P-99",), None, None),', 1)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": nowhere, "sim/world.py": world})),
-                               "a_rule_nobody_asks: P-99 has no row in section 6; add the trial there first"))
+                               "a_rule_nobody_asks: P-99 has no page in %s; add its page there first" % check_trials.PAGES))
         root = clone({})
         (root / check_trials.PAGES / "P-41.md").unlink()
-        self.assertTrue(caught(check_trials.run(root), "a_request_for_changes_survives_a_push: P-41 has no row in section 6"))
+        self.assertTrue(caught(check_trials.run(root), "a_request_for_changes_survives_a_push: P-41 has no page in"))
         # Nor is a row a trial: one before section 6, or in a fenced block within it, is not read, so neither refused
         # nor taken for a page.
         design = (ROOT / check_trials.DESIGN).read_text()
@@ -10062,7 +10062,7 @@ class Trials(unittest.TestCase):
         for elsewhere in ("| P-99 | x | y |\n" + design, design.replace("\n## 6. ", "\n```\n| P-99 | x | y |\n```\n## 6. ", 1),
                           design.replace("\n### 6.1 ", "\n```\n| P-99 | x | y |\n```\n\n### 6.1 ", 1)):
             problems = check_trials.run(clone({check_trials.DESIGN: elsewhere, "sim/grounding.py": p99}))
-            self.assertTrue(caught(problems, "P-99 has no row in section 6"), problems)
+            self.assertTrue(caught(problems, "P-99 has no page in"), problems)
             self.assertFalse(caught(problems, "has a row in section 6"), problems)
         root = clone({})
         (root / check_trials.DESIGN).write_bytes(b"\xff\xfe| P-41 |\n")

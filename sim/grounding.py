@@ -8,9 +8,9 @@ why none can, "assumed, no trial can ask it: ..." (None where a trial does).
 A rule with no fixture is unverified, and `make verify` prints it with what it waits on (design,
 section 4.5). A rule no trial asks can be grounded only once a trial for it is added to section 6,
 so each either names the trial that will, or says why none can (issue 190).
-A trial a rule names asks it in its row: ASKS quotes, for each, the words of that row's question
-that do (issue 265), so a rule that names the wrong row is refused.
-`tools/check_trials.py` holds this list and the marks to each other, each quote to its row, and
+A trial a rule names asks it on its page: ASKS quotes, for each, the words of that page's question
+that do (issue 265), so a rule that names the wrong trial is refused.
+`tools/check_trials.py` holds this list and the marks to each other, each quote to its page, and
 each fixture named here to its schema. It reads RULES and ASKS as literals, so that it can judge a
 copy of the repo: keep them so.
 """
@@ -231,8 +231,8 @@ RULES = (
     # the list read whole, all 1,873 runs.
     ("a_run_list_stops_short", "The list of run records can stop short, with the oldest Runs missing",
      ("P-43",), "trials/P-43.json", None),
-    # trials/P-42.json and P-42.step-timeout.json show both, but P-42's row asks of a required check, not of a Run's
-    # job: P-18's row asks this, and it stays unverified until P-18 has a fixture.
+    # trials/P-42.json and P-42.step-timeout.json show both, but P-42's page asks of a required check, not of a Run's
+    # job: P-18's page asks this, and it stays unverified until P-18 has a fixture.
     ("a_run_past_its_limit_fails", "A Run's job stopped by a step's own timeout-minutes concludes failure, a later "
      "if: always() step still running; one GitHub stops at the job's own timeout concludes cancelled", ("P-18",), None,
      None),
@@ -334,7 +334,7 @@ RULES = (
      "and each unlinking, as an event of its own with its time to the second; a link by a closing keyword raises none",
      ("P-61",), "trials/P-61.json", None),
     # Seen in trials/P-48.json, whose pull request was closed, reopened, closed and reopened, and merged, each a timed
-    # event, the merge's close among them; but P-48's row in section 6 does not ask it, so it waits on P-61's run (issue 672).
+    # event, the merge's close among them; but P-48's page does not ask it, so it waits on P-61's run (issue 672).
     # trials/P-61.json: pull request 120 closed, reopened and merged, each its own timed event, a ClosedEvent beside the
     # MergedEvent in the same second, and closedAt null again once reopened.
     ("a_pull_requests_close_and_reopening_are_timed", "A pull request's own timeline gives each close and each reopening "
@@ -382,9 +382,9 @@ RULES = (
      "Pause unreadable", ("P-52",), "trials/P-52.json", None),
 )
 
-# What each trial a rule names asks of it: the words of the trial's question in section 6 that ask the rule, at least
-# four, held there by tools/check_trials.py (issue 265). A row that does not ask a rule, or stops asking it, refuses the
-# rule; so does a quote of a trial the rule does not name.
+# What each trial a rule names asks of it: the words of the question on the trial's page that ask the rule, at least
+# four, held there by tools/check_trials.py (issue 265). A page that does not ask a rule, or stops asking it, refuses
+# the rule; so does a quote of a trial the rule does not name.
 ASKS = {
     "a_push_is_new_content": {"P-29": "Is the hash of a pull request's own diff stable"},
     "a_push_can_leave_the_diff_as_it_was": {"P-29": "Is the hash of a pull request's own diff stable"},

@@ -9,9 +9,10 @@ the schema, which cannot express it: `tools/redact_trial.py` applies the same ru
 before anyone reads it.
 
 Each rule the fake GitHub applies is listed in `sim/grounding.py` and marked where a world under
-`sim/` applies it. A trial a rule names has a row in section 6 of the design whose question asks it,
-in the words the rule quotes (issue 265). A fixture named there must exist and be valid. A rule with
-no fixture is unverified, and `verify` prints it.
+`sim/` applies it. A trial a rule names has a page in `docs/architecture/trials/` whose question asks
+it, in the words the rule quotes (issue 265); section 6 of the design holds no row for a trial. A
+fixture named there must exist and be valid. A rule with no fixture is unverified, and `verify`
+prints it.
 
 Nothing in this repo reads the canary at run time: a fixture arrives by pull request. So nothing
 names the canary but a document, a fixture and the fixture's schema, and the declaration of where
@@ -98,7 +99,7 @@ TRIAL = re.compile(r"^P-[1-9][0-9]*$")
 CODE = re.compile(r"^[a-z_]+$")
 # What a rule no trial can ask says, before its reason (issue 190).
 ASSUMED = "assumed, no trial can ask it: "
-# Where section 6's trials are, one row each: a trial a rule names must be one of them.
+# Section 6 of the design, which holds the batches of 6.1 and no trial's row: each trial has a page (decision 0249).
 DESIGN = "docs/architecture/software-factory-design.md"
 WORD = re.compile(r"[A-Za-z]{2,}")
 SECOND = re.compile(r"[.!?]\s+\S")       # a sentence that ends before the reason does
@@ -112,7 +113,7 @@ QUOTED_WORDS = 4
 # most, and only a line of the same mark, at least as long, closes it.
 HIDDEN = re.compile(r"(?:^ {0,3}(`{3,})[^\n]*\n.*?^ {0,3}\1`*[ \t]*$)|(?:^ {0,3}(~{3,})[^\n]*\n.*?^ {0,3}\2~*[ \t]*$)"
                     r"|(?:<!--.*?-->)", re.M | re.S)
-# An opener with no close hides the rest, as a renderer reads it: no row after it is a trial.
+# An opener with no close hides the rest, as a renderer reads it: no row after it is read.
 OPENED = re.compile(r"(?:^ {0,3}(?:```|~~~))|(?:<!--)", re.M)
 # A line that opens with a link's label and a colon is a link reference definition, which a renderer shows as nothing,
 # in a block quote or a list item too (issue 1179). The line is indented three blanks at most, and each marker takes
@@ -121,10 +122,10 @@ OPENED = re.compile(r"(?:^ {0,3}(?:```|~~~))|(?:<!--)", re.M)
 # with no link after its colon is shown, and is refused too: a page has no use for either.
 DEFINED = re.compile(r"^[ \t]{0,3}(?:>[ \t]{0,4}|(?:[-*+]|[0-9]{1,9}[.)])[ \t]{1,4})*\[[ \t]*(?:\\.|[^\\\[\] \t\n])"
                      r"(?:\\.|[^\\\[\]\n])*\]:", re.M)
-# A trial's page, in place of its row in section 6, so that two pull requests that each add a trial touch no line in
-# common (decision 0249). PAGES holds nothing else: no index, and no file not named for its trial. A page holds the
-# trial as its heading, its batch of section 6.1, and its question and its pass, each the text its row's cell would
-# hold, on one line, a pipe escaped, so that its row is written from it byte for byte and a quote reads it as a row's.
+# A trial's page, never a row in section 6, so that two pull requests that each add a trial touch no line in common
+# (decision 0249). PAGES holds nothing else: no index, and no file not named for its trial. A page holds the trial as
+# its heading, its batch of section 6.1, and its question and its pass, each a table's cell, on one line, a pipe
+# escaped, so that the table writes its row from it byte for byte.
 PAGES = "docs/architecture/trials"
 PAGE_NAME = re.compile(r"^(P-[1-9][0-9]*)\.md$")
 CELL = r"(?:\\[^\n]|[^\\|\n])+"
@@ -937,8 +938,8 @@ def _examples(root: pathlib.Path) -> list:
 
 
 def _section_6(root: pathlib.Path):
-    """Section 6 of the design with its fenced blocks taken out, or None when the design cannot be read. A row
-    anywhere else in the design, or in a fenced block, is no trial."""
+    """Section 6 of the design with its fenced blocks taken out, or None when the design cannot be read. A row there
+    is refused; one anywhere else in the design, or in a fenced block, is not read."""
     try:
         text = (root / DESIGN).read_text(encoding="utf-8")
     except (OSError, ValueError):
@@ -1031,8 +1032,8 @@ def table(root: pathlib.Path = ROOT) -> str:
 
 
 def catalog(root: pathlib.Path) -> list:
-    """What is wrong with section 6's rows, the pages and 6.1's batches, as the check and the table both read them: a
-    table is printed only for a catalog the check passes (decision 0249)."""
+    """What is wrong with section 6, the pages and 6.1's batches, as the check and the table both read them: a table is
+    printed only for a catalog the check passes (decision 0249)."""
     problems = []
     if _section_6(root) is not None:
         paged, wrong = pages(root)
@@ -1061,8 +1062,8 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
     except ValueError as err:
         problems.append("sim/grounding.py: %s" % err)
         return
-    rows, asked = section_6(root), questions(root)
-    if rows is None:
+    paged, asked = section_6(root), questions(root)
+    if paged is None:
         problems.append("%s cannot be read, so no trial a rule names can be found in section 6" % DESIGN)
     else:
         problems += catalog(root)
@@ -1086,18 +1087,18 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
             problems.append("sim/grounding.py: %s: %r is not a tuple of trials of section 6" % (code, trials))
             continue
         named[code] = trials
-        for trial in trials if rows is not None else ():
-            if trial not in rows:
-                problems.append("sim/grounding.py: %s: %s has no row in section 6; add the trial there first"
-                                % (code, trial))
+        for trial in trials if paged is not None else ():
+            if trial not in paged:
+                problems.append("sim/grounding.py: %s: %s has no page in %s; add its page there first"
+                                % (code, trial, PAGES))
                 continue
-            # A trial a rule names asks it in its row: the rule quotes the words of the row's question that do, so a
-            # row that never asked it, or stops asking it, refuses the rule (issue 265).
+            # A trial a rule names asks it on its page: the rule quotes the words of the page's question that do, so a
+            # page that never asked it, or stops asking it, refuses the rule (issue 265).
             quote = (quoted.get(code) or {}).get(trial) if quoted is not None else None
             if quoted is not None and asked is not None and not (
                     isinstance(quote, str) and len(WORD.findall(quote)) >= QUOTED_WORDS and _quoted(quote, asked.get(trial, ""))):
-                problems.append("sim/grounding.py: %s: %s's row in section 6 does not ask it; quote in ASKS the words "
-                                "of its question that do, at least %d, or name the trial whose row does"
+                problems.append("sim/grounding.py: %s: %s's page does not ask it; quote in ASKS the words "
+                                "of its question that do, at least %d, or name the trial whose page does"
                                 % (code, trial, QUOTED_WORDS))
         # A rule no trial asks names the trial that will, or says in one sentence why none can (issue 190); a rule a
         # trial asks, or a fixture grounds, says nothing more.
@@ -1199,7 +1200,7 @@ def main(root: pathlib.Path = ROOT) -> int:
 
 
 def front(argv: list, root: pathlib.Path = ROOT) -> int:
-    """`python3 -m tools.check_trials`: the check alone; with --table, section 6 and 6.1 as `table` gives them."""
+    """`python3 -m tools.check_trials`: the check alone; with --table, the pages and their batches as `table` gives them."""
     if argv == ["--table"]:
         try:
             sys.stdout.write(table(root))
