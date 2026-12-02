@@ -1,4 +1,4 @@
-# 9999. The mutant shards are dealt by what each mutant's tests weigh
+# 1451. The mutant shards are dealt by what each mutant's tests weigh
 
 Status: accepted. 2026-12-02, the Solution Architect; issue 1314. Extends record 0182: how its shards are dealt.
 
