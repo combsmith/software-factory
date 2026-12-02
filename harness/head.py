@@ -123,19 +123,30 @@ def _parts(name: str, top: str) -> list:
     return parts[1:]
 
 
-def _place(into: str, parts: list) -> str:
-    """Where a member is written: inside `into`, as its real path says, never through a link."""
-    target = os.path.join(into, *parts)
-    real = os.path.realpath(target)
-    if real != os.path.realpath(into) and not real.startswith(os.path.realpath(into) + os.sep):
-        raise Refused("a member would be written outside the head's folder")
-    return target
+def _folder(root: int, parts: list) -> int:
+    """The folder `parts` names below the folder `root` holds, each folder made if it is not there and opened by its one
+    name through no link, so a member is never written through one (issue 1473); its descriptor, the caller's to close."""
+    at = os.dup(root)
+    try:
+        for part in parts:
+            try:
+                os.mkdir(part, 0o700, dir_fd=at)
+            except FileExistsError:
+                pass
+            down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            os.close(at)
+            at = down
+    except OSError:
+        os.close(at)
+        raise
+    return at
 
 
-def unpack(data: bytes, sha: str, into: str) -> dict:
-    """Write the gzipped tarball `data` of commit `sha` into the new folder `into`, and say how many files, folders and
-    bytes it wrote and how many links it left out; Refused at the first check that fails, `into` then holding what was
-    written before it, for the caller to remove."""
+def unpack(data: bytes, sha: str, into: str, dir_fd=None) -> dict:
+    """Write the gzipped tarball `data` of commit `sha` into the new folder `into`, a name in the folder `dir_fd` holds
+    or else a path, and say how many files, folders and bytes it wrote and how many links it left out; Refused at the
+    first check that fails, `into` then holding what was written before it, for the caller to remove. Every member is
+    written through the descriptor of `into` as made, so `into` swapped for a link meanwhile moves nothing (issue 1473)."""
     unzip = zlib.decompressobj(16 + zlib.MAX_WBITS)
     try:
         tar = unzip.decompress(data, UNPACKED + 1)
@@ -145,7 +156,17 @@ def unpack(data: bytes, sha: str, into: str) -> dict:
         raise Refused("the tarball unpacks to more than %d bytes" % UNPACKED)
     if not unzip.eof or unzip.unused_data:
         raise Refused("the tarball is cut short, or has bytes after its end")
-    os.mkdir(into, 0o700)
+    os.mkdir(into, 0o700, dir_fd=dir_fd)
+    root = os.open(into, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    try:
+        return _written(tar, sha, root)
+    finally:
+        os.close(root)
+
+
+def _written(tar: bytes, sha: str, root: int) -> dict:
+    """The members of the archive `tar` of commit `sha`, checked and written into the folder `root` holds, as `unpack`
+    says them."""
     top, named, written, members = None, None, {"files": 0, "folders": 0, "bytes": 0, "links_left_out": 0}, 0
     extended = None     # the records of a pax header that waits for its member
     seen = set()
@@ -196,14 +217,16 @@ def unpack(data: bytes, sha: str, into: str) -> dict:
             continue
         if kind not in REGULAR + (DIRECTORY,):
             raise Refused("a member is a device, a FIFO or a kind this unpacker does not write")
-        target = _place(into, parts)
         try:
+            parent = _folder(root, parts if kind == DIRECTORY else parts[:-1])
             if kind == DIRECTORY:
-                os.makedirs(target, 0o700, exist_ok=True)
+                os.close(parent)
                 written["folders"] += 1
                 continue
-            os.makedirs(os.path.dirname(target), 0o700, exist_ok=True)
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            try:
+                fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+            finally:
+                os.close(parent)
         except OSError:
             # A folder where a file stands, or a file under a file: no place its name can be written.
             raise Refused("a member cannot be written where its name says") from None
@@ -262,34 +285,87 @@ def tree(transport, repo: str, sha: str) -> dict:
     return {"files": files, "links": links}
 
 
-def held(into: str, tree_: dict) -> None:
+def held(into: str, tree_: dict, dir_fd=None) -> None:
     """Hold the head unpacked into `into` to its commit's tree: every regular file of the tree is a file there, whose git
     blob hash, sha1 of `blob <size>\\0` and its bytes, is the tree's, and no file is there that the tree lacks. A file the
     commit's .gitattributes marked export-ignore, or one export-subst, ident, eol or working-tree-encoding rewrote, is so
     caught (decisions 0138 and 0142). A link, to a file or a folder, is refused, and so is a head that is not a folder
-    or holds one that cannot be listed. Refused at the first file that differs."""
-    def unreadable(err):
-        raise Refused("a folder of the head cannot be listed") from None
-    # The head is named by its real path, as the read step names it: absolute, through no link and none itself, with no
-    # empty, `.` or `..` segment and no trailing slash, so the folder checked is the folder walked.
-    if os.path.realpath(into) != into or not os.path.isdir(into):
+    or holds one that cannot be listed. Refused at the first file that differs. `into` is a name in the folder `dir_fd`
+    holds, or else a path; the head is opened through no link and walked through the descriptor of each of its folders,
+    so a folder swapped for a link meanwhile is not followed (issue 1473)."""
+    # A head named by a path is named by its real path, as the read step names it: absolute, through no link and none
+    # itself, with no empty, `.` or `..` segment and no trailing slash, so the folder checked is the folder walked.
+    if dir_fd is None and os.path.realpath(into) != into:
         raise Refused("the head is not a folder")
+    try:
+        top = os.open(into, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    except OSError:
+        raise Refused("the head is not a folder") from None
     found = {}
-    for folder, folders, names in os.walk(into, onerror=unreadable):
-        if any(os.path.islink(os.path.join(folder, name)) for name in folders):
-            raise Refused("the head holds a link to a folder, which os.walk would not go into")
-        for name in names:
-            full = os.path.join(folder, name)
-            if os.path.islink(full) or not os.path.isfile(full):
-                raise Refused("the head holds what is not a regular file")
-            found[os.path.relpath(full, into).replace(os.sep, "/")] = full
+    try:
+        _files(top, "", found)
+    finally:
+        os.close(top)
     wanted = tree_["files"]
     if set(found) != set(wanted):
         raise Refused("the head's files are not its commit's: a committed file is missing, or another is there")
-    for path, full in sorted(found.items()):
+    for path, data in sorted(found.items()):
         blob, size = wanted.get(path, ("", -1))
-        with open(full, "rb") as f:
-            data = f.read()
         # Git names a blob by sha1, and the tree gives no other name: the hash is git's, compared with git's own.
         if len(data) != size or hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest() != blob:
             raise Refused("a file of the head is not its commit's, byte for byte")
+
+
+def _files(at: int, prefix: str, found: dict) -> None:
+    """Each file below the folder `at` holds, read into `found` by its path in the head, each folder opened by its one
+    name through no link; Refused at a folder that cannot be listed, a link, or anything not a file or a folder."""
+    try:
+        with os.scandir(at) as listed:
+            entries = list(listed)
+    except OSError:
+        raise Refused("a folder of the head cannot be listed") from None
+    for entry in sorted(entries, key=lambda entry: entry.name):
+        if entry.is_dir(follow_symlinks=False):
+            try:
+                down = os.open(entry.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            except OSError:
+                raise Refused("a folder of the head cannot be listed") from None
+            try:
+                _files(down, prefix + entry.name + "/", found)
+            finally:
+                os.close(down)
+        elif entry.is_symlink() and entry.is_dir():
+            raise Refused("the head holds a link to a folder")
+        elif not entry.is_file(follow_symlinks=False):
+            # A link to a file, a FIFO or a device: refused as what it is, and never opened.
+            raise Refused("the head holds what is not a regular file")
+        else:
+            with open(os.open(entry.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=at), "rb") as f:
+                found[prefix + entry.name] = f.read()
+
+
+def remove(into: str, dir_fd: int) -> None:
+    """Remove the folder `into`, a name in the folder `dir_fd` holds, and everything in it, each folder walked through
+    its descriptor and nothing followed through a link (issue 1473: Python 3.9's shutil.rmtree takes no descriptor).
+    What cannot be removed is left, as rmtree leaves it when told to ignore errors."""
+    try:
+        top = os.open(into, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    except OSError:
+        return
+    try:
+        # Bottom up, each folder emptied before it is removed. A link to a folder is listed among the folders, and
+        # not gone into: rmdir refuses a link, and it is unlinked; unlink never removes a folder.
+        for _, folders, names, at in os.fwalk(".", topdown=False, dir_fd=top):
+            for name in names + folders:
+                for gone in (os.rmdir, os.unlink) if name in folders else (os.unlink,):
+                    try:
+                        gone(name, dir_fd=at)
+                        break
+                    except OSError:
+                        pass
+    finally:
+        os.close(top)
+    try:
+        os.rmdir(into, dir_fd=dir_fd)
+    except OSError:
+        pass

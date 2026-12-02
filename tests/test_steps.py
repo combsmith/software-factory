@@ -495,6 +495,41 @@ class Reader(unittest.TestCase):
                 code, printed, files, _, calls = self.go(tree=tree)
                 self.assertEqual((code, printed, files, calls["revoked"]), (1, "head_unreadable\n", [], 1))
 
+    def test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head(self):
+        """Issue 1473: the head is made, held to its tree and, when refused, removed through the reader's folder as made,
+        so the folder swapped for a link to a sibling during the GitHub reads writes and removes nothing there."""
+        made, held = read.steps.new_folder, []
+
+        def new_folder(base, path):
+            held.append(made(base, path))
+            return held[-1]
+        good = lambda sha: support.tarball(sha)
+        partial = lambda sha: support.tarball(sha, [("README.md", b"0", b"# a\n"), ("dev", b"3", b"")])
+        for name, archive, standing, code in (("an empty sibling", good, False, 0), ("a sibling's head", good, True, 0),
+                                              ("a head refused", partial, True, 1)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as outside:
+                sibling, moved = os.path.join(outside, "sibling"), os.path.join(outside, "moved")
+                os.mkdir(sibling)
+                if standing:
+                    os.mkdir(os.path.join(sibling, "head"))
+                    pathlib.Path(sibling, "head", "kept.md").write_bytes(b"kept")
+
+                def swapped(sha):
+                    os.rename(held[-1], moved)
+                    os.symlink(sibling, held[-1])
+                    return archive(sha)
+                with unittest.mock.patch.object(read.steps, "new_folder", new_folder):
+                    got, printed, _, _, _ = self.go(tarred=swapped)
+                self.assertEqual(got, code, printed)
+                if code:
+                    self.assertEqual(printed, "head_unreadable\n")
+                self.assertEqual(sorted(os.listdir(sibling)), ["head"] if standing else [])
+                if standing:
+                    self.assertEqual(os.listdir(os.path.join(sibling, "head")), ["kept.md"])
+                self.assertEqual("head" in os.listdir(moved), not code)
+                if not code:
+                    self.assertEqual(os.listdir(os.path.join(moved, "head")), ["README.md"])
+
     def test_a_run_on_another_release_than_its_pass_builds_no_task(self):
         # `next` moved between the pass and the Run: the commit the job checked out is another Release's. The Run
         # builds no Task, and leaves its outcome under its own Release (#197's ruling 8).

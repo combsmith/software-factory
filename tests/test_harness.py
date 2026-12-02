@@ -1962,15 +1962,38 @@ class Head(unittest.TestCase):
         d = tempfile.mkdtemp()
         with self.assertRaises(FileExistsError):
             head.unpack(support.tarball(sha), sha, d)
-        # Where a member would land is held inside the folder, as its real path says: a link planted there is not
-        # followed out, though the unpacker itself never writes one.
-        into = os.path.join(tempfile.mkdtemp(), "head")
+        # A member lands through the folders above it, each opened by its one name: a link planted there is not
+        # followed out, though the unpacker itself never writes one (issue 1473).
+        into, elsewhere = os.path.join(self.folder(), "head"), self.folder()
         os.mkdir(into)
-        os.symlink(tempfile.mkdtemp(), os.path.join(into, "out"))
-        self.assertEqual(head._place(into, ["in", "x"]), os.path.join(into, "in", "x"))
-        with self.assertRaises(head.Refused) as refused:
-            head._place(into, ["out", "x"])
-        self.assertIn("outside the head's folder", str(refused.exception))
+        os.symlink(elsewhere, os.path.join(into, "out"))
+        root = os.open(into, os.O_RDONLY)
+        self.addCleanup(os.close, root)
+        os.close(head._folder(root, ["in", "x"]))
+        self.assertTrue(os.path.isdir(os.path.join(into, "in", "x")))
+        with self.assertRaises(OSError):
+            head._folder(root, ["out", "x"])
+        self.assertEqual(os.listdir(elsewhere), [])
+
+    def test_a_head_is_removed_through_its_folder_and_no_link_in_it(self):
+        """Issue 1473: the reader removes a head refused by name in its folder's descriptor, walking each folder of it
+        by its own; a link in it is removed as a link, and what it points to is left whole."""
+        d, elsewhere = self.folder(), self.folder()
+        pathlib.Path(elsewhere, "kept.md").write_bytes(b"kept")
+        into = os.path.join(d, "head")
+        os.makedirs(os.path.join(into, "a", "b"))
+        pathlib.Path(into, "a", "b", "x.md").write_bytes(b"x")
+        os.symlink(elsewhere, os.path.join(into, "a", "out"))
+        os.symlink(os.path.join(elsewhere, "kept.md"), os.path.join(into, "file-link"))
+        fd = os.open(d, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        head.remove("head", fd)
+        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), ([], ["kept.md"]))
+        # A head that is not there, or is a link itself, is left as it is.
+        head.remove("head", fd)
+        os.symlink(elsewhere, into)
+        head.remove("head", fd)
+        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), (["head"], ["kept.md"]))
 
     def test_the_head_of_p60_is_held_to_its_commits_tree(self):
         # The tree the API gave for the canary's commit (trials/P-60.tree.json), and the archive codeload served for it
