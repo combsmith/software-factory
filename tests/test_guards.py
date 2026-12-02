@@ -805,6 +805,7 @@ class Patch(unittest.TestCase):
                 return patch.applied(*told)
             except Exception as err:
                 raise self.failureException("applied raised on %r" % (told[1:],)) from err
+
         # A tree or contents in no shape a port gives is a person's, whatever the patch is: a path is text.
         for tree, held in ((None, HELD), (TREE, None), ([], HELD), (TREE, []), ({**TREE, b"f": FILE}, HELD),
                            ({**TREE, None: FILE}, HELD), ({1: FILE}, HELD), ({**TREE, "unread": None}, HELD),
@@ -1215,6 +1216,7 @@ class Push(unittest.TestCase):
                 return push.began(told)
             except Exception as err:
                 raise self.failureException("began raised on %r" % (told,)) from err
+
         for told in (PUSH, MOVE, READING, dict(PUSH, branch="factory-work/issue-1-10"),
                      dict(READING, parent="0123456789abcdef" * 2 + "01234567"), dict(PUSH, repo="Comb_smith9/.github-x")):
             self.assertEqual(began(told)[0]["push"], told)
