@@ -868,6 +868,11 @@ class Record(unittest.TestCase):
         self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[3], 1))
         pushed["facts"]["last_push_at"] = times[2]
         self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[0], 4))
+        # A push time the port could not read is the read's own time, a fork's at every pass: it restarts nothing
+        # (codex, cubic). Nor does one that is no moment.
+        for at in ("2026-10-11T13:40:30Z", "2026-11-31T00:00:00Z"):
+            pushed["facts"].update(last_push_at=at, read_at="2026-10-11T13:40:30Z")
+            self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[0], 4), at)
         # An issue's entry keeps no head read (Astra).
         issued = an_issue(7)
         issued["head"] = head
