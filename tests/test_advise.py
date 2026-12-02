@@ -508,6 +508,13 @@ class Advise(unittest.TestCase):
             advise.job("task", "advice/", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
             self.assertEqual(len(os.listdir(base / "advice")), 5)
+        # The file is replaced whole and follows no link at its name: a link put there is replaced, not written through.
+        with tempfile.TemporaryDirectory() as where:
+            (pathlib.Path(where) / "elsewhere").write_text("{}")
+            os.symlink(pathlib.Path(where) / "elsewhere", pathlib.Path(where) / "linked")
+            advise.replace(where, "linked", {"asks": 1})
+            self.assertEqual(((pathlib.Path(where) / "elsewhere").read_text(), os.path.islink(os.path.join(where, "linked")),
+                              json.loads((pathlib.Path(where) / "linked").read_text())), ("{}", False, {"asks": 1}))
 
     def test_an_attempt_that_cannot_be_read_asks_nobody_and_writes_nothing(self):
         # An attempt that cannot be read is never taken for the first: no reader is asked, nothing is written, and the

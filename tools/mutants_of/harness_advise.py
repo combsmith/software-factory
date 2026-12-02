@@ -239,7 +239,8 @@ MUTANTS = [
      '    if False:\n        raise steps.Stop("run_unnamed")', ADVISE_COST),
     ('the cost file is written through a link in its place', 'harness/advise.py',
      'os.replace(os.path.join(folder, beside), os.path.join(folder, name))',
-     '__import__("shutil").copyfile(os.path.join(folder, beside), os.path.join(folder, name))', ADVISE_COST),
+     '__import__("shutil").copyfile(os.path.join(folder, beside), os.path.join(folder, name)); os.unlink(os.path.join(folder, beside))',
+     ADVISE_COST),
     # The Factory Builder, 2026-12-02: a second start of the step in one job never asks again on the same yes.
     ('the step takes a folder whose cost file says an ask', 'harness/advise.py',
      'said["asks"] == 0', 'said["asks"] >= 0', ADVISE_COST),
