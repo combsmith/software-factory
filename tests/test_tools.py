@@ -10759,8 +10759,9 @@ else:
         for name, args in OutputMadeAlone.SCRIPTS.items():
             if name == "trial_p4_narrow.sh":
                 continue
-            for mint in ({"status": 201, "body": self.MINTED, "exit": 18},
-                         {"status": None, "body": '{"token": "TOKEN", "expires_at": "2026-10', "exit": 56}):
+            for mint in ({"status": 201, "body": self.MINTED, "exit": 18}, {"status": 201, "body": self.MINTED, "exit": 56},
+                         {"status": None, "body": '{"token": "TOKEN", "expires_at": "2026-10', "exit": 56},
+                         {"status": None, "body": '{\n  "token": "TOKEN", "expires_at": "2026-10', "exit": 56}):
                 with self.subTest(script=name, mint=mint):
                     self.setUp()
                     argv = [a.replace("KEY", self.key_file) for a in args]

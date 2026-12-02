@@ -75,7 +75,7 @@ MUTANTS = [
     ("P-52's trial reads a 201 it cannot read as no token minted", "tools/trial_p52_pause.sh",
      'if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', 'if false; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
     ("P-52's trial leaves a token found in a mint's answer it cannot read unrevoked", "tools/trial_p52_pause.sh",
-     '    token=$(token_in "$minted")\n    minted=""\n    if [ -n "$token" ]; then\n',
+     '    [ -n "$token" ] || token=$(token_in "$minted")\n    minted=""\n    if [ -n "$token" ]; then\n',
      '    token=""\n    minted=""\n    if [ -n "$token" ]; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
     ("P-52's trial drops a token a refused mint held", "tools/trial_p52_pause.sh",
      '    minted=""\n    echo "trial_p52_pause: $slug: the mint answered', '    token=""\n    minted=""\n    echo "trial_p52_pause: $slug: the mint answered',

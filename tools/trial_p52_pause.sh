@@ -207,9 +207,9 @@ answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
 if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then
     # GitHub minted a token and its answer could not be read, or curl said the transfer failed: the token may be
-    # live, and the answer is written nowhere. The token is revoked if it can be found in the answer, and the
+    # live, and the answer is written nowhere. The token read, or else one found in the answer, is revoked, and the
     # Maintainer is told either way.
-    token=$(token_in "$minted")
+    [ -n "$token" ] || token=$(token_in "$minted")
     minted=""
     if [ -n "$token" ]; then
         revoked=$(revoke || true)
@@ -217,8 +217,8 @@ if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }
         [ "$revoked" = 204 ] || live "trial_p52_pause: revoking it returned $revoked, not 204; the token may be" \
             "live for up to an hour, and the Maintainer must revoke it by hand."
     else
-        live "trial_p52_pause: $slug: GitHub minted a token for installation $installation and its answer could not" \
-            "be read; the token may be live for up to an hour; no one holds it to revoke, so to end it sooner" \
+        live "trial_p52_pause: $slug: GitHub minted a token for installation $installation and its answer was cut" \
+            "short; the token may be live for up to an hour; no one holds it to revoke, so to end it sooner" \
             "the Maintainer suspends the App's installation."
     fi
     minting=""
