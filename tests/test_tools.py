@@ -16567,6 +16567,8 @@ class SignalTraps(unittest.TestCase):
         self.assertEqual(len(scripts), 18)
 
     def test_every_token_trial_and_drift_script_runs_its_python_isolated(self):  # issue 1373
+        # Issue 1373 asked for the three drift scripts. The Factory Builder widened it on 2026-11-28 to the eleven token
+        # trials too (its Widened section), since one of their -I-only calls read the mint's answer with a token at hand.
         # The token trials and the drift scripts run more Python than the redaction: a read of a config, of a minted
         # answer, of a list. A json.py on PYTHONPATH, in the working directory or in site-packages would run there too,
         # with a live token or the Maintainer's login at hand. Every call is under -I and -S, whether its program is given
