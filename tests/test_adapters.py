@@ -8717,6 +8717,15 @@ class Linked(unittest.TestCase):
             with self.assertRaises(facts.Moved, msg=updated):
                 self.listed([answer(updated=updated)])
 
+    def test_a_pull_request_is_read_though_another_ones_read_is_short(self):  # issue 1243, decision 1239
+        # 5's timeline is read short on its first page, a page that is no list, far from its bound: 7 is still read and
+        # listed, and the list is not whole but not cut, as a read short is never a bound (Astra on #1239).
+        failed = rest_answer("/repos/o/r/issues/5/timeline?per_page=100", {"message": "not a list"})
+        router = Router(github.Replay([linked_read(ref(5, 7)), pull_read(5), failed, pull_read(7), pull_timeline(7)]),
+                        {"don-petry": "admin"})
+        got = linked.listing(router, "o/r", 41, UPDATED, CREATED, IDENTITIES, self.accounts(router), {})
+        self.assertEqual(([e["number"] for e in got[0]], got[1], got[3]), ([5, 7], False, False))
+
 
 def seen_by(at: int, pulls=(), linked_whole=True, repo="o/r", number=41, **more) -> dict:
     """A pass record as far as the spans' reader reads one: the facts of issue `number`, read at minute `at`, each of its
