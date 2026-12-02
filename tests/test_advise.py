@@ -293,6 +293,7 @@ class Advise(unittest.TestCase):
         nought = dict(LIMITED, body={"usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}})
         empty = dict(LIMITED, body={"usage": {}})
         self.assertEqual([advise.unbilled(answer) for answer in (LIMITED, nought, empty, DOWN)], [True, True, True, False])
+        self.assertEqual([advise.waited(answer, 30) for answer in (nought, empty)], [20, 20])
         # And only where the wait leaves the ask after it POLL of the reader's time.
         self.assertEqual([advise.waited(LIMITED, left) for left in (30, 29.9, 5)], [20, None, None])
         self.assertEqual(advise.waited(dict(LIMITED, headers={"retry-after": "90"}), 100), 90)

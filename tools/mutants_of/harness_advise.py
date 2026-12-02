@@ -300,6 +300,8 @@ MUTANTS = [
      'all(type(count) is int and count == 0 for count in usage.values())', 'not usage', ADVISE_LIMIT),
     ("Kimi's cap leaves out its reasoning", 'harness/advise.py',
      '"max_completion_tokens": reader["output_tokens"]', '"max_tokens": reader["output_tokens"]', ADVISE_EACH),
+    ('a 429 that counts its tokens as nought is not waited for', 'harness/advise.py',
+     'if unbilled(answer) else ""', 'if unbilled(answer) and not answer["body"].get("usage") else ""', ADVISE_LIMIT),
     ('a 429 that counts its tokens below nought is asked again', 'harness/advise.py',
      'type(count) is int and count == 0 for', 'type(count) is int and count <= 0 for', ADVISE_LIMIT),
     ("a re-run's refusal yields to a missing key or a prompt too large", 'harness/advise.py',
