@@ -221,11 +221,16 @@ def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
 
 
 def unasked_in(folder: str) -> bool:
-    """Whether the folder's cost file is the first step's, a regular file that says no ask and no cost, read without
-    following a link."""
+    """Whether the folder's cost file is the first step's, a regular file of at most 4096 bytes that says no ask and
+    no cost, read without following a link and without waiting on a file that is not regular, such as a pipe."""
     try:
-        with os.fdopen(os.open(os.path.join(folder, unasked.COST), os.O_RDONLY | os.O_NOFOLLOW), "rb") as f:
-            said = json.loads(f.read(4096))
+        with os.fdopen(os.open(os.path.join(folder, unasked.COST), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+            if os.fstat(f.fileno()).st_mode & 0o170000 != 0o100000:     # not a regular file (`S_IFREG`)
+                return False
+            held = f.read(4097)
+        if len(held) > 4096:
+            return False
+        said = json.loads(held)
     except (OSError, RecursionError, ValueError):
         return False
     return isinstance(said, dict) and type(said.get("asks")) is int and said["asks"] == 0 \
@@ -233,8 +238,8 @@ def unasked_in(folder: str) -> bool:
 
 
 def folder_of(base, out: str) -> str:
-    """OUT: the folder `harness.unasked` made, or one made new; Stop `out_exists` for a link anywhere in its path, a
-    file, or a folder that holds anything but the first step's file saying no ask and no cost. A Result planted
+    """OUT: the folder `harness.unasked` made, or one made new; Stop `out_exists`, where OUT is there, for a link
+    anywhere in its path, a file, or a folder that holds anything but the first step's file saying no ask and no cost. A Result planted
     there, the task's own files, or what an earlier start of this step left, which may have asked, stop it, so that
     no yes is asked on twice (the Factory Builder, 2026-12-02)."""
     real, path = steps.inside(base, out), os.path.join(os.path.realpath(str(base)), os.path.normpath(out))
@@ -319,8 +324,14 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             claimed = []
             try:
                 for name, held in (("advice.%s.json" % lens, data), ("advice.%s.sha256" % lens, (digest + "\n").encode())):
-                    steps.write(made, name, held)
+                    # A file this step makes is taken away when a write fails, half written or not; one at a name
+                    # already taken is not the step's, and stands.
                     claimed.append(name)
+                    try:
+                        steps.write(made, name, held)
+                    except FileExistsError:
+                        claimed.pop()
+                        raise
             except Exception:       # NOSONAR a Result not written whole is not claimed, nor left; the next reader is asked
                 for name in claimed:
                     with contextlib.suppress(OSError):

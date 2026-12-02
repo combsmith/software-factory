@@ -243,7 +243,15 @@ MUTANTS = [
     ('the step takes a folder whose cost file says a cost', 'harness/advise.py',
      ' \\\n        and type(said.get("cost_usd")) is int and said["cost_usd"] == 0\n', '\n', ADVISE_COST),
     ("the step follows a link to the first step's file", 'harness/advise.py',
-     'os.O_RDONLY | os.O_NOFOLLOW', 'os.O_RDONLY', ADVISE_COST),
+     'os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK', 'os.O_RDONLY | os.O_NONBLOCK', ADVISE_COST),
+    ('the step takes a folder reached through a link above it', 'harness/advise.py',
+     'if real != path or not', 'if os.path.islink(path) or not', ADVISE_COST),
+    ("the step takes a first step's file that is not a regular file", 'harness/advise.py',
+     '            if os.fstat(f.fileno()).st_mode & 0o170000 != 0o100000:', '            if False:', ADVISE_COST),
+    ("the step reads a first step's file past 4096 bytes as its first 4096", 'harness/advise.py',
+     '        if len(held) > 4096:\n', '        if False:\n', ADVISE_COST),
+    ("the step refuses a first step's file of 4096 bytes", 'harness/advise.py',
+     'if len(held) > 4096:', 'if len(held) >= 4096:', ADVISE_COST),
     # The Factory Builder, 2026-11-28: an attempt that cannot be read asks nobody and writes no cost.
     ('an attempt that cannot be read is taken for the first', 'harness/advise.py',
      '    if attempt is None:\n        # Never',
@@ -261,4 +269,6 @@ MUTANTS = [
      'usage or {"asks": min(1, asks_of(sent)), "cost_usd": None} for sent, usage in ledger', ADVISE_COST),
     ('a Result whose digest cannot be written is left in the folder', 'harness/advise.py',
      '                    claimed.append(name)\n', '                    pass\n', ADVISE_FAULT),
+    ('a Result planted at its name is taken away by the step', 'harness/advise.py',
+     '                        claimed.pop()\n', '                        pass\n', ADVISE_FAULT),
 ]
