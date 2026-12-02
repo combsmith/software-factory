@@ -244,7 +244,7 @@ read_one() {   # NARROWED PATH OF
     echo "GET /$2, narrowed to $1: $status"
 }
 
-# An issue's three reads, as adapters/seen.py names them: the issue, its timeline and its comments.
+# An issue's three reads, as the trial's page asks them: the issue, its timeline and its comments.
 issue_reads() {   # NARROWED OF NUMBER
     read_one "$1" "repos/$repo/issues/$3" "$2"
     read_one "$1" "repos/$repo/issues/$3/timeline?per_page=100" "$2"

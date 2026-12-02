@@ -18529,7 +18529,7 @@ class LeftIssuesTrial(IssueLookupTrial):
     """`tools/trial_p84_left_issues.sh` against the same stand-ins (issue 1095): P-54's script with one token, narrowed to
     the reads `adapters/seen.py` makes of an issue that left, so P-54's tests that are not about what is asked run over it
     too. The stand-in answers issue 8401 as one transferred, a 301 to another repo's id, unless curl is told to follow
-    it; issue 8402, converted to a discussion, 404; and the canary itself 200."""
+    it; issue 8402, converted to a discussion, 410, its timeline 404 and its comments 200; and the canary itself 200."""
 
     SCRIPT = ROOT / "tools" / "trial_p84_left_issues.sh"
     GIVEN = (IssueLookupTrial.CANARY, "8401", "8402")
@@ -18555,8 +18555,12 @@ class LeftIssuesTrial(IssueLookupTrial):
         sys.exit(0)
     elif "/issues/8401" in url:
         status, answer = 200, {"number": 5, "title": "followed"}
-    elif "/issues/8402" in url:
+    elif "/issues/8402/comments" in url:
+        status, answer = 200, [{"id": 3, "leak": "gh" + "s_" + "L" * 36}]
+    elif "/issues/8402/timeline" in url:
         status, answer = 404, {"message": "Not Found"}
+    elif "/issues/8402" in url:
+        status, answer = 410, {"message": "Converted"}
     else:
         status, answer = 200, {"id": 1001, "full_name": url.split("/repos/", 1)[1], "has_issues": True}
 elif "/issues/" in url:""", 1)
@@ -18594,23 +18598,26 @@ elif "/issues/" in url:""", 1)
         asked = json.loads(texts["requests.json"])
         self.assertEqual([(a["narrowed_to"], a["of"], a["call"], a["status"]) for a in asked if "call" in a],
                          [(self.FIRST, of, "GET " + path, status) for of, path, status in
-                          zip(["canary"] + ["transferred"] * 3 + ["converted"] * 3, paths, [200] + [301] * 3 + [404] * 3)])
+                          zip(["canary"] + ["transferred"] * 3 + ["converted"] * 3, paths, [200] + [301] * 3 + [410, 404, 200])])
         self.assertEqual([a for a in asked if "call" not in a], [{"revoked": self.FIRST, "status": 204}])
         # A redirect is kept as it came, its Location whole, and never followed.
         self.assertIn("location: %s\n" % self.MOVED, texts["clean-2"])
         self.assertIn("location: %s/timeline?per_page=100\n" % self.MOVED, texts["clean-3"])
         for kept in ('"id": 1001', '"has_issues": true', '"full_name": "%s"' % self.CANARY):
             self.assertIn(kept, texts["clean-1"])
+        # Each read keeps its own answer, in the order asked.
+        self.assertIn('"message": "Converted"', texts["clean-5"])
+        self.assertIn('"id": 3', texts["clean-7"])
         self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
         self.assertTrue(all(texts["redacted-%d" % n].strip() for n in range(1, 8)))
 
     def test_the_status_kept_is_the_last_heads(self):
-        # A proxy's block comes first, 200, and GitHub's answer after it is the read's: the 301s and 404s stay so.
+        # A proxy's block comes first, 200, and GitHub's answer after it is the read's: a 301 or a 4xx stays so.
         (self.stand_in / "proxied").write_text("")
         ran = self.run_script()
         self.assertEqual(ran.returncode, 0, ran.stderr)
         asked = json.loads((self.out / "requests.json").read_text())
-        self.assertEqual([a["status"] for a in asked if "call" in a], [200, 301, 301, 301, 404, 404, 404])
+        self.assertEqual([a["status"] for a in asked if "call" in a], [200, 301, 301, 301, 410, 404, 200])
 
     def test_each_refusal_comes_before_anything_is_minted(self):
         self.out.parent.mkdir(parents=True, exist_ok=True)
