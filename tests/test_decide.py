@@ -280,6 +280,113 @@ class Readability(unittest.TestCase):
         d = go(facts(), ctx={"paused": False, "model_deferred_until": None})
         self.assertEqual((d["outcome"], d["reason"]), ("defer", "capacity_unreadable"))
 
+    def test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts(self):  # issue 1313
+        # A deferral on facts read short calls no one while GitHub may complete the read by the next pass. Past the
+        # Lifecycle's bound, counted from when the pass records say it began, and over at least its count of passes in
+        # a row, it is a person's: same deferral, a reason of its own, which needs them (SA 4b, 2026-12-02).
+        minutes = CONFIG["lifecycle"]["deferred_after_minutes"]
+        least = CONFIG["lifecycle"]["deferred_after_passes"]
+        self.assertEqual((minutes, least), (30, 3))
+        chain = context(passes_since="2026-10-11T10:00:00Z")
+
+        def short(part="acceptance", **over):
+            f = facts(**over)
+            f["complete"][part] = False
+            return f
+
+        def reads(f, ctx=chain, cfg=None):
+            d = go(f, ctx=ctx, cfg=cfg)
+            return d["outcome"], d["reason"], d["state"], d["attention"]
+        waiting = ("defer", "facts_incomplete", None, "none")
+        lasting = ("defer", "facts_incomplete_lasting", None, "needs_you")
+        began = later(NOW, -minutes)
+        for part in PARTS:
+            # Past the bound, over its passes, a person is called; the deferral and its evidence are as they were.
+            d = go(short(part, deferred_since=later(began, -1), deferred_passes=least), ctx=chain)
+            self.assertEqual((d["outcome"], d["reason"], d["state"], d["attention"], d["evidence"]),
+                             lasting + ([part],), part)
+            # At the bound it is not yet past it.
+            self.assertEqual(reads(short(part, deferred_since=began, deferred_passes=least)), waiting, part)
+        # Fewer passes in a row than the bound calls no one, however long; more still calls.
+        old = "2026-10-11T11:00:00Z"
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least - 1)), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least + 5)), lasting)
+        # A count of passes that cannot be read calls no one.
+        for count in (None, True, "3", 3.0, [3]):
+            self.assertEqual(reads(short(deferred_since=old, deferred_passes=count)), waiting, count)
+        missing = short(deferred_since=old)
+        del missing["deferred_passes"]
+        self.assertEqual(reads(missing), waiting)
+        # Where the record before could not be read, the deferral counts from the last push: older, so it calls sooner.
+        for since in (None, "yesterday", later(NOW, 1)):
+            self.assertEqual(reads(short(deferred_since=since, deferred_passes=least, last_push_at=later(began, -1))),
+                             lasting, since)
+            self.assertEqual(reads(short(deferred_since=since, deferred_passes=least, last_push_at=began)), waiting, since)
+        absent = short(deferred_passes=least, last_push_at=later(began, -1))
+        del absent["deferred_since"]
+        self.assertEqual(reads(absent), lasting)
+        # A push after the start the records give restarts the wait (Astra); one second past the bound is past it.
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least, last_push_at=later(NOW, -2))), waiting)
+        # A push time the port could not read is given as the read's own time: it restarts nothing (codex, cubic).
+        unread_push = later(NOW, -1)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least, last_push_at=unread_push, read_at=unread_push)),
+                         lasting)
+        self.assertEqual(reads(short(deferred_since="2026-10-11T12:29:59Z", deferred_passes=least)), lasting)
+        # A start the records give is read before an older push, one at `now` too (the Claude review).
+        self.assertEqual(reads(short(deferred_since=began, deferred_passes=least, last_push_at=old)), waiting)
+        self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=least, last_push_at=old)), waiting)
+        # It counts only while passes ran, as a stale wait does: an outage of the poller is one health alert.
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), ctx=context(passes_since=began)),
+                         waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least),
+                               ctx=context(passes_since=later(began, -1))), lasting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), ctx=context(passes_since=NOW)), waiting)
+        # The bounds are the Lifecycle's, the Builder's to tune.
+        longer = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_minutes=minutes + 1))
+        self.assertEqual(reads(short(deferred_since=later(began, -1), deferred_passes=least), cfg=longer), waiting)
+        more = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_passes=least + 1))
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), cfg=more), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least + 1), cfg=more), lasting)
+        # A Lifecycle or a pass bound that cannot be read shows the deferral as lasting: that shows more, never less.
+        for life in (None, dict(CONFIG["lifecycle"], work_item="issue"),
+                     dict(CONFIG["lifecycle"], deferred_after_passes=None),
+                     dict(CONFIG["lifecycle"], deferred_after_passes=True)):
+            self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=1), cfg=config(lifecycle=life)), lasting,
+                             life)
+        # So does a minute bound that cannot be read, once the passes reach theirs; before, no one is called (Astra).
+        for minutes in (None, float("inf"), True):
+            life = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_minutes=minutes))
+            self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=least), cfg=life), lasting, minutes)
+            self.assertEqual(reads(short(deferred_since=old, deferred_passes=least - 1), cfg=life), waiting, minutes)
+        # A count of no passes, or a truth value, is no count, whatever the Lifecycle (Astra).
+        for life in (CONFIG["lifecycle"], None):
+            for count in (0, True):
+                self.assertEqual(reads(short(deferred_since=old, deferred_passes=count), cfg=config(lifecycle=life)), waiting,
+                                 (life, count))
+        # The Lifecycle's schema holds the pass bound at three at least (Astra).
+        schema = json.loads((ROOT / "schemas" / "lifecycle.schema.json").read_text())
+        self.assertEqual(validate(CONFIG["lifecycle"], schema), [])
+        self.assertNotEqual(validate(dict(CONFIG["lifecycle"], deferred_after_passes=least - 1), schema), [])
+        # The facts' schema refuses a count of no passes, and nothing else of the facts (cubic).
+        schema = json.loads((ROOT / "schemas" / "facts.schema.json").read_text())
+        self.assertEqual(validate(facts(deferred_passes=least), schema), [])
+        self.assertEqual(validate(facts(deferred_passes=0), schema), ["$.deferred_passes: below 1"])
+        # So does a start that cannot be read, from the records, the push or the chain (Kimi).
+        d = go(short(deferred_since=None, deferred_passes=least, last_push_at=None), ctx=context(passes_since=None))
+        self.assertEqual((d["reason"], d["attention"]), ("facts_incomplete_lasting", "needs_you"))
+        # So does a `now` that is no moment.
+        d = go(short(deferred_since=NOW, deferred_passes=least), ctx=chain, now="2026-10-12")
+        self.assertEqual((d["reason"], d["attention"]), ("facts_incomplete_lasting", "needs_you"))
+        # Only a deferral on facts read short: whole facts, another deferral, or a queued item taken out, are as ever.
+        self.assertEqual(go(facts(deferred_since=old, deferred_passes=least), ctx=chain)["outcome"], "admit")
+        self.assertEqual(reads(short(acceptance_bounded=True, deferred_since=old, deferred_passes=least)),
+                         ("defer", "acceptance_bounded", None, "needs_you"))
+        capacity = dict(chain, model_deferred_until=later(NOW, 5))
+        self.assertEqual(reads(facts(deferred_since=old, deferred_passes=least), ctx=capacity)[:2], ("defer", "capacity"))
+        queued = short("checks", queue=True, reviews=APPROVED, deferred_since=old, deferred_passes=least)
+        d = go(queued, REVIEWED, ctx=chain)
+        self.assertEqual((d["outcome"], d["reason"], d["action"]), ("act", "facts_incomplete", "dequeue"))
+
 
 class Derived(unittest.TestCase):
     def test_the_same_inputs_give_the_same_decision(self):  # I-19: nothing is kept between calls
