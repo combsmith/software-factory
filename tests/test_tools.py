@@ -7818,6 +7818,7 @@ class Decisions(unittest.TestCase):
         shapes = {
             "no TARGETS": (self.DATA.replace('TARGETS = ("tools/check_x.py",)\n', ""), "it holds no TARGETS and MUTANTS"),
             "a test that is no text": (self.DATA.replace(", U)]", ", (1,))]"), "it holds no TARGETS and MUTANTS"),
+            "tests as one text": (self.DATA.replace(", U)]", ', "tests.test_x.T.test_y")]'), "it holds no TARGETS and MUTANTS"),
             "a new text that is no text": (self.DATA.replace('"b", U)]', '0, U)]'), "it holds no TARGETS and MUTANTS"),
             "TARGETS as a list": (self.DATA.replace('TARGETS = ("tools/check_x.py",)', 'TARGETS = ["tools/check_x.py"]'),
                                   "it holds no TARGETS and MUTANTS"),

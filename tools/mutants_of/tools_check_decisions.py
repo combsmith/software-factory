@@ -225,6 +225,10 @@ MUTANTS = [
      'out, size = {k[0]: v[0] for k, v in pairs}', 'out, size = {v[0]: k[0] for k, v in pairs}', AS_DATA),
     ("a new text of any kind is a mutant's", 'tools/check_decisions.py',
      'all(isinstance(x, str) for x in m[:4])', 'all(isinstance(x, str) for x in m[:3])', AS_DATA),
+    ("a mutant's tests may be one text", 'tools/check_decisions.py',
+     ' and isinstance(m[4], tuple)\n', '\n', AS_DATA),
+    ('the docstring may be any constant', 'tools/check_decisions.py',
+     ' \\\n                    and isinstance(node.value.value, str):\n', ':\n', AS_DATA),
     ('a tuple is read as a list', 'tools/check_decisions.py',
      'tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else ', '', READS_AS),
 ]
