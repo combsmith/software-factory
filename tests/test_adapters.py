@@ -6986,7 +6986,7 @@ class PassRecords(unittest.TestCase):
         self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)), [])
         # The last pass listed, as much as one with older ones behind it (Astra).
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, None)))
-        # One that names no conclusion, or one that does not say it did not succeed, is unread too (Muse, Astra, Carbon).
+        # One that names no conclusion, or one that is not passed over, is unread too (Muse, Astra, Carbon).
         for said in (None, 1, ["failure"], {"cancelled": 1}, "", "neutral", "success", "Cancelled", "a_new_one"):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=said), a_pass(10)]),
                             pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
@@ -7014,6 +7014,10 @@ class PassRecords(unittest.TestCase):
                                         pass_stored(20, None), pass_stored(10, pass_zip(before))), conclusion)
             got = self.read(passes_listed([a_pass(40), a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
                             pass_stored(40, pass_zip(last)), pass_stored(30, pass_zip(before)))
+            self.assertEqual(got, [before, last], conclusion)
+            # One that lists its record is read as any other (Astra).
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, pass_zip(before)))
             self.assertEqual(got, [before, last], conclusion)
         # Cancelled, the other side, is passed over still.
         got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion="cancelled"), a_pass(10)]),
