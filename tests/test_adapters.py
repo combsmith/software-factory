@@ -6991,7 +6991,7 @@ class PassRecords(unittest.TestCase):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=said), a_pass(10)]),
                             pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
             self.assertIsNone(got, said)
-        for conclusion in ("cancelled", "failure", "timed_out", "skipped", "startup_failure", "stale", "action_required"):
+        for conclusion in ("cancelled", "skipped", "startup_failure", "stale", "action_required"):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
                             pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
             self.assertEqual(got, [before, last], conclusion)
@@ -7000,6 +7000,25 @@ class PassRecords(unittest.TestCase):
                 got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion, run_attempt=attempt), a_pass(10)]),
                                 pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
                 self.assertIsNone(got, (conclusion, attempt))
+
+    def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
+        # A pass that failed or timed out ran steps, and may have told a yes before it stopped: one that lists no record is
+        # unread, never passed over (the Solution Architect, 2026-12-02). Only two later passes that record leave it
+        # behind, since the read stops at two records, so it holds the records unread for those two passes alone.
+        last, before, older = (a_record("2026-10-11T12:%d:00Z" % m) for m in (57, 54, 51))
+        for conclusion in ("failure", "timed_out"):
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+            self.assertIsNone(got, conclusion)
+            self.assertIsNone(self.read(passes_listed([a_pass(20, conclusion=conclusion), a_pass(10)]),
+                                        pass_stored(20, None), pass_stored(10, pass_zip(before))), conclusion)
+            got = self.read(passes_listed([a_pass(40), a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(40, pass_zip(last)), pass_stored(30, pass_zip(before)))
+            self.assertEqual(got, [before, last], conclusion)
+        # Cancelled, the other side, is passed over still.
+        got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion="cancelled"), a_pass(10)]),
+                        pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(older)))
+        self.assertEqual(got, [older, last])
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))
