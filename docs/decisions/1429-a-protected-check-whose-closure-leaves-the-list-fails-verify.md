@@ -1,4 +1,4 @@
-# 1408. A protected check whose closure leaves the list fails verify
+# 1429. A protected check whose closure leaves the list fails verify
 
 Status: accepted. 2026-11-28, the Factory Builder; issue 1377; extends record 1402.
 
