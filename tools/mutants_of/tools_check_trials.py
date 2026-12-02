@@ -474,9 +474,9 @@ MUTANTS = [
     ("a key shaped like a credential is kept", "tools/check_trials.py", "            elif key_is_shaped:\n", "            elif False:\n",
      ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
     ("the CLI's counts are credentials", "tools/check_trials.py",
-     '                "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",\n'
-     '                "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}\n',
-     "                }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
+     '              "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",\n'
+     '              "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}\n',
+     "              }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
     # Issue 1156: the Azure APIs' counts, let through only as a whole number (or null for a cap), their details only
     # as an object.
     ("the Azure APIs' counts are credentials", "tools/check_trials.py", "    if name in KEY_COUNTS:\n", "    if False:\n",
@@ -511,6 +511,20 @@ MUTANTS = [
      ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
     ("the check judges an Azure count with no value", "tools/check_trials.py", "            if refused_key(key, item):\n",
      "            if refused_key(key):\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
+    # Issue 1450: the totals a usage shares with the vendor's CLI, kept only as whole numbers.
+    ("a usage's input total is a credential", "tools/check_trials.py", '"image_tokens", "input_tokens", "output_tokens",',
+     '"image_tokens", "output_tokens",', ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+          "tests.test_tools.Redaction.test_a_usages_totals_are_kept_only_as_whole_numbers")),
+    ("a usage's output total is a credential", "tools/check_trials.py", '"input_tokens", "output_tokens",\n',
+     '"input_tokens",\n', ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+          "tests.test_tools.Redaction.test_a_usages_totals_are_kept_only_as_whole_numbers")),
+    ("a usage's whole total is a credential", "tools/check_trials.py", '"output_tokens",\n              "total_tokens", ',
+     '"output_tokens",\n              ',
+     ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+          "tests.test_tools.Redaction.test_a_usages_totals_are_kept_only_as_whole_numbers")),
+    ("a usage's cache counts are credentials", "tools/check_trials.py",
+     '"total_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",\n', '"total_tokens",\n', ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+          "tests.test_tools.Redaction.test_a_usages_totals_are_kept_only_as_whole_numbers")),
     # Issue 247: what Muse's later rounds asked of P-13's script.
     ("a message about who asked may carry a credential", "tools/check_trials.py",
      "    return [hidden(message) for message in out]\n", "    return out\n",

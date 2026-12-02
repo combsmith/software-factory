@@ -5582,13 +5582,16 @@ class Workflows(unittest.TestCase):
                       clean.replace("permissions: {}\n", "permissions: {}\nenv:\n  ALLOWED_TOOLS: Bash\n"),
                       clean.replace("    steps:\n", "    env:\n      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1\n    steps:\n")):
             self.assertIn("model", {r for r, _ in check_workflows.lint(level)})
-        # The model's credential is named in eval.yml's run step and in the Run's jobs, run-jobs.yml; run.yml is a shim,
+        # The model's credentials are named in eval.yml's run step and in the Run's jobs, run-jobs.yml; run.yml is a shim,
         # and names no secret.
         base = {"examples/workflows/verify.yml": GOOD, ".github/workflows/verify.yml": GOOD}
         self.assertFalse(caught(check_workflows.run(tree(dict(base, **{".github/workflows/run-jobs.yml": clean}))),
                                 "names the model's credential"))
         self.assertTrue(caught(check_workflows.run(tree(dict(base, **{".github/workflows/run.yml": clean}))),
                                "run.yml: line"))
+        self.assertTrue(caught(check_workflows.run(tree(dict(base, **{".github/workflows/run.yml": clean.replace(
+            "CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+            "ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}")}))), "run.yml: line"))
         # A tool list in a step that holds no model credential is no concern of this rule.
         self.assertNotIn("model", {r for r, _ in check_workflows.lint(clean.replace(
             "CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", "OTHER: x") + "          TOOLS: a\n")})
@@ -6167,7 +6170,8 @@ class Workflows(unittest.TestCase):
         keys = {(): {"name", "on", "permissions", "jobs"},
                 ("job",): {"env", "environment", "if", "needs", "outputs", "permissions", "runs-on", "steps", "timeout-minutes"},
                 ("step",): {"env", "id", "if", "name", "run", "timeout-minutes", "uses", "with"},
-                ("env",): {"CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION", "GH_TOKEN", "ITEM", "NAME",
+                ("env",): {"ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
+                           "GH_TOKEN", "ITEM", "NAME",
                            "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "APPROVER_TOKEN",
                            "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY"},
                 "actions/checkout": {"ref", "fetch-tags", "persist-credentials"},
@@ -8217,10 +8221,7 @@ REFUSED_KEYS = ["Authorization", "AUTHORIZATION", "Authorization ", "Proxy-Autho
                 "api_key", "apiKey", "x-api-key", "private_key", "privateKey", "passphrase", "ssh_passphrase",
                 "authentication", "passwd", "passcode", "bearer", "access_key", "accessKey", "encryption_key", "signing_key", "master_key",
                 "auth_key", "x-auth-key", "authKey", "pwd", "encryptionKey", "signingKey", "masterKey"]
-PLAIN_KEYS = ["token_type", "input_tokens", "output_tokens", "location", "key", "value", "author", "external_id",
-              # The vendor CLI's counts (issue 178), as it spells them.
-              "inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "maxOutputTokens",
-              "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"]
+PLAIN_KEYS = ["token_type", "location", "key", "value", "author", "external_id"]
 # Not caught, by design or as a known hole: a commit hash alone is no credential; a token split across two strings
 # and a one-time code alone have no shape. The field names a header or field must have are the guard there.
 
@@ -8686,8 +8687,14 @@ class Trials(unittest.TestCase):
         caps = {"max_output_tokens", "max_completion_tokens"}       # named here, so a wider KEY_CAPS fails
         counts = caps | {"prompt_tokens", "completion_tokens", "audio_prompt_tokens", "cached_tokens", "reasoning_tokens",
                          "audio_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens", "text_tokens",
-                         "image_tokens"}
-        for key in sorted(counts) + ["Prompt-Tokens"]:
+                         "image_tokens",
+                         # And the totals the vendor's CLI shares with them, and its own counts as it spells them
+                         # (issues 178 and 1450).
+                         "input_tokens", "output_tokens", "total_tokens", "cache_creation_input_tokens",
+                         "cache_read_input_tokens", "inputTokens", "outputTokens", "cacheReadInputTokens",
+                         "cacheCreationInputTokens", "maxOutputTokens", "thinkingTokens", "thinking_tokens",
+                         "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}
+        for key in sorted(counts) + ["Prompt-Tokens", "Total-Tokens"]:
             for value in (0, 72000) + ((None,) if key in caps else ()):
                 self.assertEqual(check_trials._credentials({key: value}, ""), [], (key, value))
             for value in anything[:5] + anything[6:] + (() if key in caps else (None,)):
@@ -13565,6 +13572,35 @@ class Redaction(unittest.TestCase):
         for name in ("cached_tokens", "prompt_tokens", "output_tokens_details", "note"):
             self.assertIn("exchanges[1].response.body.cache." + name, kept["removed"])
 
+    def test_a_usages_totals_are_kept_only_as_whole_numbers(self):
+        # Issue 1450: the totals the vendor's CLI and the Azure APIs share are counts too, kept only as such.
+        data = json.loads(fixture())
+        usage = {"input_tokens": 18000, "output_tokens": 0, "total_tokens": 27000, "cache_read_input_tokens": 9000,
+                 "cache_creation_input_tokens": 0, "modelUsage": {"inputTokens": 18000, "outputTokens": 0}}
+        data["exchanges"][0]["response"]["body"]["usage"] = dict(usage)
+        out, _ = self.redact(json.dumps(data))
+        kept = json.loads(out)
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], usage)
+        self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
+        self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
+        held = {"input_tokens": "violet-finch", "output_tokens": -1, "total_tokens": True, "Input-Tokens": None,
+                "Output-Tokens": {"api.example.com": "violet-finch"}, "TOTAL_TOKENS": [27000], "Total-Tokens": 1.5,
+                "inputTokens": "violet-finch", "cache_read_input_tokens": "violet-finch"}
+        data["exchanges"][0]["response"]["body"]["usage"] = held
+        out, _ = self.redact(json.dumps(data))
+        kept = json.loads(out)
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], {})
+        for name in held:
+            self.assertIn("exchanges[0].response.body.usage." + name, kept["removed"])
+        self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
+        # And a total named in a string is refused there, as every count is: its value is not read in text.
+        data["exchanges"][0]["response"]["body"]["usage"] = {"note": '{"total_tokens": 27000}'}
+        out = self.redact(json.dumps(data))[0]
+        kept = json.loads(out)
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], {})
+        self.assertNotIn("27000", out)
+        self.assertIn("exchanges[0].response.body.usage.note", kept["removed"])
+
     def test_a_header_named_by_a_credential_is_reported_without_it(self):
         raw = "HTTP/2.0 200 OK\n" + SHAPED["ghs"] + ": 1\nContent-Type: text/plain\n\nfine\n"
         out, said = self.redact(raw)
@@ -15816,12 +15852,64 @@ class Mutants(unittest.TestCase):
         # sixteen, forty and fifty-six (issue 1314).
         names = [mutant[0] for mutant in mutants.MUTANTS]
         self.assertEqual(len(names), len(set(names)))
+        heaviest = max(map(mutants.weight, mutants.MUTANTS))
+        place = {mutant[0]: at for at, mutant in enumerate(mutants.MUTANTS)}
         for count in list(range(1, 13)) + [16, 40, 56]:
-            shards = [[mutant[0] for mutant in mutants.shard(mutants.MUTANTS, index, count)] for index in range(count)]
+            dealt = mutants.deal(mutants.MUTANTS, count)
+            self.assertEqual(len(dealt), count)
+            shards = [[mutant[0] for mutant in held] for held in dealt]
             placed = [name for held in shards for name in held]
             self.assertEqual(sorted(placed), sorted(names), count)
-            # Each shard holds its even share, so a leg added takes work from every other (Astra).
-            self.assertLessEqual(max(map(len, shards)) - min(map(len, shards)), 1, count)
+            # Each shard holds its share of the time, so a leg added takes work from every other (Astra), and the
+            # heaviest outweighs the lightest by no more than the heaviest mutant (issue 1314).
+            loads = [sum(map(mutants.weight, held)) for held in dealt]
+            self.assertLessEqual(max(loads) - min(loads), heaviest, count)
+            # A shard keeps the mutants' own order.
+            for held in shards:
+                self.assertEqual(held, sorted(held, key=place.get), count)
+        # Each leg CI runs reads its own shard of the deal (Astra).
+        for count in (7, 56):
+            dealt = mutants.deal(mutants.MUTANTS, count)
+            self.assertEqual([mutants.shard(mutants.MUTANTS, index, count) for index in range(count)], dealt, count)
+
+    def test_the_shards_are_dealt_by_the_weight_of_what_each_mutant_names(self):
+        # A mutant weighs a run's start and each test it names, by the tenths of a second the weights give it, or the
+        # floor for a test they do not list; the heaviest is dealt first, to the lightest shard, the first of equals
+        # (the Solution Architect's item d of 2026-12-02, issue 1314). The weights are data: no clock is read to deal.
+        self.assertTrue(mutants.WEIGHTS)
+        self.assertTrue(all(type(key) is str and type(tenths) is int and tenths > 0 for key, tenths in mutants.WEIGHTS.items()))
+        # Every test the weights list is named by some mutant, so a row left by a test no mutant names any more fails
+        # here (the Solution Architect, 2026-12-02).
+        named = {test for mutant in mutants.MUTANTS for test in mutant[4]}
+        self.assertEqual(sorted(set(mutants.WEIGHTS) - named), [])
+        start, floor = mutants.RUN_WEIGHT, mutants.WEIGHT_FLOOR
+        self.assertEqual((start, floor), (5, 2))
+        slow, quick = ("m", "f", "a", "b", ("t.Slow",)), ("m", "f", "a", "b", ("t.Quick", "t.Other"))
+        weights = {"t.Slow": 30}
+        self.assertEqual(mutants.weight(slow, weights), start + 30)
+        self.assertEqual(mutants.weight(quick, weights), start + 2 * floor)
+        self.assertEqual(mutants.weight(slow, {}), start + floor)
+        # One that names no test weighs its run's start alone, as `unnamed` reads it (gemini, cubic).
+        self.assertEqual(mutants.weight(("m", "f", "a", "b"), weights), start)
+        # Each test it names weighs its own, measured or the floor; with none given, the measured ones are read (Astra).
+        self.assertEqual(mutants.weight(("m", "f", "a", "b", ("t.Slow", "t.Quick")), weights), start + 30 + floor)
+        listed = sorted(mutants.WEIGHTS)[0]
+        self.assertEqual(mutants.weight(("m", "f", "a", "b", (listed,))), start + mutants.WEIGHTS[listed])
+        one, two, three, four = (("m%d" % n, "f", "a", "b", ("t.T%d" % n,)) for n in range(4))
+        weights = {"t.T0": 10, "t.T1": 40, "t.T2": 20, "t.T3": 20}
+        # They weigh 15, 45, 25 and 25: 45 goes to shard 0, both 25s to shard 1, the lighter each time, and 15 to shard 0,
+        # at 45 against 50. Each shard keeps the list's order.
+        self.assertEqual(mutants.deal([one, two, three, four], 2, weights), [[one, two], [three, four]])
+        # Of equal weight, the first in the list is dealt first, to the first of the lightest shards.
+        self.assertEqual(mutants.deal([three, four], 2, weights), [[three], [four]])
+        self.assertEqual(mutants.deal([four, three], 2, weights), [[four], [three]])
+        # Of shards of equal load, the first takes it, whatever each holds (Astra): 30, 25, 25, 10 and 10 leave both at
+        # 50, and the 7 goes to shard 0, which holds more mutants.
+        a, b, c, d, e, f = (("w%d" % n, "f", "a", "b", ("t.W%d" % n,)) for n in range(6))
+        weights = {"t.W0": 25, "t.W1": 20, "t.W2": 20, "t.W3": 5, "t.W4": 5}
+        self.assertEqual(mutants.deal([a, b, c, d, e, f], 2, weights), [[a, d, e, f], [b, c]])
+        self.assertEqual(mutants.deal([one, two, three, four], 1, weights), [[one, two, three, four]])
+        self.assertEqual(mutants.deal([one], 3, weights), [[one], [], []])
 
     def test_on_a_pull_request_the_mutants_decline_and_on_a_merge_group_every_shard_runs(self):
         # On 2026-11-09 the shards were 77% of the runner minutes, about three quarters on pull requests, and in 94
