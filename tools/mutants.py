@@ -4428,9 +4428,36 @@ def guarded(mutant: tuple, root: pathlib.Path, run, trees: Trees = None) -> tupl
         return "ERROR", "the run failed with %s: %s%s" % (type(err).__name__, err, AGAIN)
 
 
+# What a mutant costs a shard, so that the shards are dealt by time and not by count (issue 1314; the Solution
+# Architect's item d of 2026-12-02): a run's own start, RUN_WEIGHT, and each test it names, the tenths of a second
+# WEIGHTS gives it, measured once and kept as data, or WEIGHT_FLOOR for one it does not list. No clock is read to deal.
+WEIGHTS = json.loads((ROOT / "tools" / "mutants_of" / "weights.json").read_text(encoding="utf-8"))
+RUN_WEIGHT = 5
+WEIGHT_FLOOR = 2
+
+
+def weight(mutant: tuple, weights: dict = None) -> int:
+    """What `mutant` costs a shard, in tenths of a second: RUN_WEIGHT and the weight of each test it names."""
+    weights = WEIGHTS if weights is None else weights
+    return RUN_WEIGHT + sum(weights.get(test, WEIGHT_FLOOR) for test in (mutant[4] if len(mutant) > 4 else ()))
+
+
+def deal(mutants: list, count: int, weights: dict = None) -> list:
+    """`count` shards of `mutants`, each a list in their order in `mutants`, which hold each once: dealt heaviest first,
+    the first of equal weight first, each to the lightest shard so far, the first of equals, so that the heaviest shard
+    outweighs the lightest by no more than the heaviest mutant."""
+    loads, held = [0] * count, [[] for _ in range(count)]
+    weighed = [weight(mutant, weights) for mutant in mutants]
+    for place in sorted(range(len(mutants)), key=lambda at: (-weighed[at], at)):
+        lightest = min(range(count), key=lambda at: (loads[at], at))
+        loads[lightest] += weighed[place]
+        held[lightest].append(place)
+    return [[mutants[place] for place in sorted(places)] for places in held]
+
+
 def shard(mutants: list, index: int, count: int) -> list:
-    """The mutants whose place in `mutants` is `index` modulo `count`: one of `count` shards, which hold each once."""
-    return [mutant for place, mutant in enumerate(mutants) if place % count == index]
+    """The mutants `deal` puts in shard `index` of `count`: one of `count` shards, which hold each once."""
+    return deal(mutants, count)[index]
 
 
 def selected(environ, paths: list = (), mutants: list = None) -> tuple:
