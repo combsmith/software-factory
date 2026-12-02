@@ -12,7 +12,7 @@ It has lasted when both hold:
 
 Both bounds are keys of `lifecycle/pull_request.json`, 30 minutes and 3 passes, and the Builder's to tune. `lifecycle/issue.json` holds them too, for a later part.
 
-State is never stored, so each pass writes both facts and its record keeps them. It carries them from the last record, this pass counted, while that pass deferred the item so at the same head; the record keeps the head read as `read_head`. Otherwise they start at this pass's time and one. Where the record before could not be read, `deferred_since` is null. Then, or when it is no moment no later than now, the deferral counts from `last_push_at`: older, so it calls sooner. The wait counts no earlier than `passes_since`, as a stale wait does. The Kernel reads no clock.
+State is never stored, so each pass writes both facts and its record keeps them. It carries them from the last record, this pass counted, while that pass deferred the item so at the same head; the record keeps the head read as `read_head`. Otherwise they start at this pass's time and one. The wait counts from `deferred_since`, and no earlier than `last_push_at`. Where the record before could not be read, `deferred_since` is null, and the older push calls sooner. The wait counts no earlier than `passes_since`, as a stale wait does. The Kernel reads no clock.
 
 `lasting` in `kernel/derive.py`, `_decide` in `kernel/decide.py` and `deferral` in `controller/pass_.py` hold the exact form.
 
@@ -32,7 +32,7 @@ A read that stays short, such as a list GitHub keeps cutting, left the item wait
 | Past the bound, over its passes, the deferral calls a person | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/decide.py`, mutant: "a lasting deferral on facts read short calls no one" |
 | At the bound it does not | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/derive.py`, mutant: "a deferral at its bound lasts" |
 | Fewer passes than the bound call no one, however long | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/derive.py`, mutant: "a deferral lasts by its time alone" |
-| A start the records cannot give counts from the last push | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/derive.py`, mutant: "a deferral the records cannot date never lasts" |
+| A start the records cannot give counts from the last push, and a newer push restarts the wait | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/derive.py`, mutant: "the last push is not read" |
 | It counts only while passes ran | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/derive.py`, mutant: "a deferral lasts through an outage" |
 | A count that cannot be read calls no one | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/derive.py`, mutant: "a count of passes that cannot be read calls a person" |
 | Only a deferral on facts read short | `tests/test_decide.py::Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts`, `kernel/decide.py`, mutant: "any deferral with no State lasts" |
