@@ -5,6 +5,7 @@ Nothing here reaches the network: the transport is a stand-in that keeps what it
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -16,6 +17,7 @@ from unittest import mock
 
 from adapters import azure
 from harness import advise, shared, steps, unasked
+from tests import support
 from tools import jsonschema_lite
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -404,6 +406,7 @@ class Unasked(unittest.TestCase):
         # A run-name that is none, a checkout no one Release tag names, or a name that is no Release's: nothing is made.
         with tempfile.TemporaryDirectory() as where:
             for name, release, code in ((NAME + " x", tagged, "run_name_unreadable"), (None, tagged, "run_name_unreadable"),
+                                        ("not-a-factory-name " + RUN, tagged, "run_name_unreadable"),
                                         (NAME, untagged, "release_untagged"), (NAME, lambda: "main", "cost_unwritable")):
                 with self.assertRaisesRegex(steps.Stop, "^%s$" % code):
                     unasked.job([name, "advice"], {ATTEMPT: "1"}, base=where, release=release)
@@ -411,8 +414,8 @@ class Unasked(unittest.TestCase):
             # An attempt that cannot be read is never taken for the first: no cost is written, and the pass counts the
             # Run's worst case (the Factory Builder, 2026-11-28).
             for environ in ({}, {ATTEMPT: ""}, {ATTEMPT: "0"}, {ATTEMPT: "101"}, {ATTEMPT: "01"}, {ATTEMPT: "1.0"},
-                            {ATTEMPT: " 1"}, {ATTEMPT: "1\n"}, {ATTEMPT: "+1"}, {ATTEMPT: "-1"}, {ATTEMPT: "\u0661"}, {ATTEMPT: "1\u0662"},
-                            {ATTEMPT: "1000"}, {ATTEMPT: 1}, {ATTEMPT: None}, {"github_run_attempt": "1"}):
+                            {ATTEMPT: " 1"}, {ATTEMPT: "1\n"}, {ATTEMPT: "+1"}, {ATTEMPT: "-1"}, {ATTEMPT: "\u0661"},
+                            {ATTEMPT: "1\u0662"}, {ATTEMPT: "1000"}, {ATTEMPT: 1}, {ATTEMPT: None}, {"github_run_attempt": "1"}):
                 with self.assertRaisesRegex(steps.Stop, "^attempt_unreadable$"):
                     unasked.job([NAME, "advice"], environ, base=where, release=tagged)
                 self.assertEqual(unasked.attempt_of(environ), None, environ)
@@ -423,6 +426,24 @@ class Unasked(unittest.TestCase):
             os.chdir(where)
             for argv in (["not a name", "advice"], ["a", "b", "c"], []):
                 self.assertEqual(unasked.main(argv, {}), 0, argv)
+            # From its command line it writes into the folder it is run in, as the job's environment names the Run,
+            # with the Release that the checkout's one tag names, and says what it wrote.
+            tag = support.releasing({"RELEASE": "factory/v1.2.3"})
+            with tag, mock.patch.object(sys, "stdout", io.StringIO()) as said:
+                environ = {"NAME": NAME.replace(RUN, "r_02KB8R"), ATTEMPT: "2"}
+                self.assertEqual(unasked.main([], environ), 0)
+            self.assertEqual((said.getvalue(), os.listdir(where)), ("advice-cost.json asks 0\n", ["advice"]))
+            written = json.loads((pathlib.Path(where) / "advice" / "advice-cost.json").read_text())
+            self.assertEqual(written, dict(nothing, run="r_02KB8R", attempt=2))
+            shutil.rmtree(pathlib.Path(where) / "advice")
+            # A checkout no one Release tag names writes nothing there either.
+            with support.releasing({"RELEASE": "main"}):
+                self.assertEqual(unasked.main([], environ), 0)
+            self.assertEqual(os.listdir(where), [])
+            # A stop is said on stderr by its kind alone, never by its words.
+            with mock.patch.object(sys, "stderr", io.StringIO()) as told:
+                self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
+            self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
             # Nor does a stderr that cannot be written fail it.
             with mock.patch.object(sys, "stderr", Unwritable()):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
