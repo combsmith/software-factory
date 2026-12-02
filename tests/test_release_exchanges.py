@@ -168,12 +168,17 @@ class Kept(unittest.TestCase):
         # time: importing writes no bytecode, whose temporary files are named X.pyc.N. random first: it seeds itself
         # when imported, and the desk's Mac (Command Line Tools Python 3.9) reads /dev/urandom to do so, where Linux
         # asks getrandom(), unaudited.
+        # Nor does it look up a host, send a datagram, or make, move or remove a file (issue 1456).
+        refused = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn",
+                   "socket.connect", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
+                   "socket.getnameinfo", "socket.sendto", "socket.sendmsg", "socket.bind",
+                   "os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.link", "os.symlink", "os.truncate",
+                   "os.chmod", "os.chown", "os.utime", "shutil.rmtree", "shutil.copyfile", "shutil.copytree", "shutil.move")
         probe = ("import random, sys\nseen = []\n"
                  "sys.addaudithook(lambda event, args: seen.append((event,) + tuple(args[:2])))\n"
                  "import release.exchanges\n"
-                 "bad = [e for e in seen if e[0] in ('subprocess.Popen', 'os.system', 'os.exec', 'socket.connect',"
-                 " 'os.spawn', 'os.posix_spawn') or (e[0] == 'open' and not (isinstance(e[1], str)"
-                 " and e[1].endswith(('.py', '.pyc')) and e[2] in ('r', 'rb')))]\nprint(bad)\n")
+                 "bad = [e for e in seen if e[0] in %r or (e[0] == 'open' and not (isinstance(e[1], str)"
+                 " and e[1].endswith(('.py', '.pyc')) and e[2] in ('r', 'rb')))]\nprint(bad)\n" % (refused,))
         with tempfile.TemporaryDirectory() as cache:
             done = subprocess.run([sys.executable, "-B", "-c", probe], cwd=str(ROOT), capture_output=True, text=True,
                                   timeout=60, env=dict(os.environ, PYTHONPYCACHEPREFIX=cache))
