@@ -30,6 +30,8 @@ MUTANTS = [
      'sum(weights.get(test, WEIGHT_FL' 'OOR) for', 'sum(weights.get(test, 0) for', DEAL_TESTS),
     ('a mutant is dealt to the heaviest shard', 'tools/mutants.py',
      '        lightest = m' 'in(range(count), key=lambda at: (loads[at], at))\n', '        lightest = max(range(count), key=lambda at: (loads[at], at))\n', DEAL_TESTS),
+    ('the measured weights are not read', 'tools/mutants.py',
+     '    weights = WEI' 'GHTS if weights is None else weights\n', '    weights = {} if weights is None else weights\n', DEAL_TESTS),
     ('every leg runs the first shard', 'tools/mutants.py',
      '    return deal(mutants, count)[in' 'dex]\n', '    return deal(mutants, count)[0]\n',
      ('tests.test_tools.Mutants.test_every_mutant_is_in_exactly_one_shard',)),
