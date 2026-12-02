@@ -669,10 +669,10 @@ def lasting(lifecycle, work_item: str, facts: dict, passes_since, now: str) -> b
     count = facts.get("deferred_passes")
     if type(count) is not int:
         return False
-    if not (isinstance(lifecycle, dict) and lifecycle.get("work_item") == work_item):
+    if not isinstance(lifecycle, dict) or lifecycle.get("work_item") != work_item:
         return True
     cap, least = lifecycle.get("deferred_after_minutes"), lifecycle.get("deferred_after_passes")
-    if not (type(cap) in (int, float) and abs(cap) < float("inf") and type(least) is int):
+    if type(cap) not in (int, float) or not abs(cap) < float("inf") or type(least) is not int:
         return True
     if count < least:
         return False

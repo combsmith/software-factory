@@ -797,6 +797,60 @@ class Record(unittest.TestCase):
             self.assertNotIn("now()", module.read_text(), module)
             self.assertNotIn("today()", module.read_text(), module)
 
+    def test_the_records_carry_how_long_a_deferral_on_facts_read_short_has_lasted(self):  # issue 1313
+        # Each pass gives a pull request's facts the start and the count of passes of its deferral on facts read short:
+        # carried from the last record while that pass deferred it so at the head read now, this pass counted, else this
+        # pass's time and one. The Kernel reads them, and no clock; past its bounds it calls a person.
+        head, other = "a" * 40, "b" * 40
+
+        def entry(at=head, short=True):
+            e = pr(complete=dict(support.facts()["complete"], checks=not short))
+            e["head"] = at
+            return e
+
+        def facts_of(out):
+            f = out["record"]["pull_requests"][0]["facts"]
+            return f["deferred_since"], f["deferred_passes"]
+        times = ["2026-10-11T13:%02d:00Z" % m for m in (0, 20, 40, 41)]
+        chain, kept = [], []
+        for at in times[:3]:
+            out = passed(reads(pulls=[entry()]), now=at, previous=kept[-2:])
+            self.assertEqual(shared.errors(out["record"], "pass"), [], at)
+            kept.append(out["record"])
+            chain.append((facts_of(out), decisions(out)[0]["reason"], decisions(out)[0]["attention"]))
+        self.assertEqual(chain, [((times[0], 1), "facts_incomplete", "none"), ((times[0], 2), "facts_incomplete", "none"),
+                                 ((times[0], 3), "facts_incomplete_lasting", "needs_you")])
+        self.assertEqual(kept[-1]["pull_requests"][0]["read_head"], head)
+        # A lasting deferral is carried on as one.
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=kept[-2:])), (times[0], 4))
+        # A new head, a last pass that did not defer it so, or a head not read, starts it again.
+        self.assertEqual(facts_of(passed(reads(pulls=[entry(other)]), now=times[3], previous=kept[-2:])), (times[3], 1))
+        whole = passed(reads(pulls=[entry(short=False)]), now=times[2], previous=kept[:2])["record"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], whole])), (times[3], 1))
+        unknown = entry()
+        del unknown["head"]
+        out = passed(reads(pulls=[unknown]), now=times[3], previous=kept[-2:])
+        self.assertEqual((facts_of(out), "read_head" in out["record"]["pull_requests"][0]), ((times[3], 1), False))
+        headless = copy.deepcopy(kept[-1])
+        del headless["pull_requests"][0]["read_head"]
+        for now_read in (entry(), unknown):
+            self.assertEqual(facts_of(passed(reads(pulls=[now_read]), now=times[3], previous=[kept[1], headless])),
+                             (times[3], 1))
+        # Another pull request's deferral is not this one's.
+        theirs = entry()
+        theirs["facts"]["item"]["number"] = 43
+        self.assertEqual(facts_of(passed(reads(pulls=[theirs]), now=times[3], previous=kept[-2:])), (times[3], 1))
+        # Records that cannot be read give no start, which the Kernel reads as the last push, and a count of one; the
+        # next pass carries the null start on.
+        blind = passed(reads(pulls=[entry()]), now=times[1], previous=None)["record"]
+        self.assertEqual((blind["pull_requests"][0]["facts"]["deferred_since"], blind["pull_requests"][0]["facts"]["deferred_passes"]),
+                         (None, 1))
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[2], previous=[blind])), (None, 2))
+        # A count a record cannot give starts it again.
+        old = copy.deepcopy(kept[-1])
+        del old["pull_requests"][0]["facts"]["deferred_passes"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], old])), (times[3], 1))
+
 
 class Context(unittest.TestCase):
     def test_a_pause_on_the_org_or_the_repo_is_a_pause_and_any_other_value_is_unreadable(self):  # L-58
