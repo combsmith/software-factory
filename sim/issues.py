@@ -364,11 +364,12 @@ class IssueWorld:
             # GitHub: a_run_list_stops_short
             runs = runs[self.pick(range(1, len(runs) + 1)):]
             facts["complete"]["runs"] = False
-        self.stale = (copy.deepcopy(facts), copy.deepcopy(runs))
         if self.lasting():
+            # Before the snapshot, so that a stale read of this pass later reads the timeline short too.
             # GitHub: a_short_list_says_so
             facts["complete"]["timeline"] = False
             self.note("the timeline was read short, as it has been since minute %d" % LASTING_FROM)
+        self.stale = (copy.deepcopy(facts), copy.deepcopy(runs))
         facts.update(self.deferral())
         wrong = validate(facts, FACTS_SCHEMA)
         self.check(not wrong, "facts are valid: %s" % "; ".join(wrong))
@@ -426,10 +427,11 @@ class IssueWorld:
         self.check((d["reason"] == "facts_incomplete_lasting") == lasted,
                    "a deferral on facts read short for %d passes and %d minutes reads %s" % (
                        facts["deferred_passes"], minutes, d["reason"]))
-        self.check(not lasted or d["attention"] == t.NEEDS_YOU, "a deferral that lasted is not shown as needing a person")
+        self.check((d["attention"] == t.NEEDS_YOU) == lasted,
+                   "a deferral on facts read short shown as %s where it %s" % (d["attention"], "lasted" if lasted else "did not last"))
         if lasted:
             self.lasted.append(self.minute)
-            if 9 not in self.reached:
+            if self.lasting() and 9 not in self.reached:
                 self.reached.append(9)
 
     def paused(self, facts: dict, runs: list, d: dict, ctx: dict):

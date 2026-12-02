@@ -766,7 +766,9 @@ class Simulation(unittest.TestCase):
         # tick is lost meanwhile. Each pass defers on facts read short and carries since when, and for how many passes,
         # as the Controller does; once that has lasted past both of the Lifecycle's bounds the pass calls a person, and
         # each world's invariant holds on every pass that it does so exactly then. Seeds 9 and 22, the first two it
-        # chooses, reach it in both worlds, never before the span's first minute and the bound; with no faults, never.
+        # chooses, reach it in both worlds, on these seeds never before the span's first minute and the bound; with no
+        # faults, never. On its seeds 9, 22, 48 and 61 a pull request's count is one more than the last pass's while that
+        # pass deferred so on the same head, and starts again at one, at the pass's time, after a push or another outcome.
         from sim import issues
         for module, make in ((world, World), (issues, issues.IssueWorld)):
             bound = module.LASTING_FROM + module.CONFIG["lifecycle"]["deferred_after_minutes"]
@@ -781,6 +783,39 @@ class Simulation(unittest.TestCase):
                 for _ in range(250):
                     calm.step()
                 self.assertEqual(calm.lasted, [], (module.__name__, seed))
+        pushed = other = 0
+        for seed in (9, 22, 48, 61):
+            w = World(seed)
+            for _ in range(250):
+                w.step()
+            for before, now in zip(w.deferrals, w.deferrals[1:]):
+                carried = before[4] and before[1] == now[1]
+                pushed, other = pushed + (before[4] and not carried), other + (not before[4])
+                self.assertEqual(now[2:4], (before[2], before[3] + 1) if carried else (World.at(now[0]), 1), now)
+        self.assertTrue(pushed and other, (pushed, other))
+        # The span comes on the seeds the constant chooses alone, in each world.
+        for module, make, said in ((world, World, "the threads were read short"),
+                                   (issues, issues.IssueWorld, "the timeline was read short")):
+            for seed in range(1, 41):
+                w = make(seed)
+                for _ in range(80):
+                    w.step()
+                self.assertEqual(any(said in line for line in w.trace), seed % 13 == 9, (module.__name__, seed))
+
+    def test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles(self):  # issue 1457
+        # A deferral has lasted at three passes and more than thirty minutes since the latest of its start, the last push
+        # and the chain's start; a push given as the read's own time is none, and an issue has no push.
+        life = world.CONFIG["lifecycle"]
+        self.assertEqual((life["deferred_after_passes"], life["deferred_after_minutes"]), (3, 30))
+        at = World.at
+        facts = lambda passes, since=0, pushed=None, read=40: {"deferred_passes": passes, "deferred_since": at(since),
+                                                                "last_push_at": None if pushed is None else at(pushed),
+                                                                "read_at": at(read)}
+        for given, minute, chain, lasted in ((facts(3), 31, 0, True), (facts(3), 30, 0, False), (facts(2), 31, 0, False),
+                                             (facts(3, pushed=5), 31, 0, False), (facts(3, pushed=5), 36, 0, True),
+                                             (facts(3, pushed=31, read=31), 31, 0, True), (facts(3), 31, 1, False),
+                                             (dict(facts(3), last_push_at=None), 31, 0, True)):
+            self.assertEqual(world.has_lasted(given, minute, chain, life)[0], lasted, (given, minute, chain))
 
     def test_the_seeds_read_a_push_missing_from_the_activity(self):  # I-13, I-26, issue 163
         # On one seed in nine the push that left the head is now and then missing from the branch's activity, and the

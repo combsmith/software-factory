@@ -331,6 +331,7 @@ class World:
         # since when, for how many passes, and when that pass ran; None where it did not defer so (issue 1457).
         self.deferring = None
         self.lasted = []           # the passes that called a person on a deferral that lasted, by minute
+        self.deferrals = []        # each pass's (minute, head, deferred_since, deferred_passes, whether it deferred so)
         self.read_at_merge = None  # whether that read was of the item as the queue merged it
         self.made = set()          # each transition a change made, as (from, to, by)
         self.trace = []
@@ -627,15 +628,18 @@ class World:
         """What this pass's record says of a deferral on facts read short, for the next pass's `deferral`, and the
         invariant it answers to: it calls a person exactly where it has lasted, as `has_lasted` counts it."""
         deferred = d["outcome"] == t.DEFER and d["reason"] in DEFERRING
-        self.deferring = {"head": (facts["content_id"], facts["last_push_at"]), "since": facts["deferred_since"],
-                          "passes": facts["deferred_passes"]} if deferred else None
+        head = (facts["content_id"], facts["last_push_at"])
+        self.deferrals.append((self.minute, head, facts["deferred_since"], facts["deferred_passes"], deferred))
+        self.deferring = {"head": head, "since": facts["deferred_since"], "passes": facts["deferred_passes"]} \
+            if deferred else None
         if not deferred:
             return
         lasted, minutes = has_lasted(facts, self.minute, self.chain, CONFIG["lifecycle"])
         self.check((d["reason"] == "facts_incomplete_lasting") == lasted,
                    "a deferral on facts read short for %d passes and %d minutes reads %s" % (
                        facts["deferred_passes"], minutes, d["reason"]))
-        self.check(not lasted or d["attention"] == t.NEEDS_YOU, "a deferral that lasted is not shown as needing a person")
+        self.check((d["attention"] == t.NEEDS_YOU) == lasted,
+                   "a deferral on facts read short shown as %s where it %s" % (d["attention"], "lasted" if lasted else "did not last"))
         if lasted:
             self.lasted.append(self.minute)
 
@@ -806,6 +810,11 @@ class World:
             # GitHub: a_run_list_stops_short
             runs = runs[self.pick(range(1, len(runs) + 1)):]
             facts["complete"]["runs"] = False
+        if self.lasting():
+            # Before the snapshot, so that a stale read of this pass later reads the threads short too.
+            # GitHub: a_short_list_says_so
+            facts["complete"]["threads"] = False
+            self.note("the threads were read short, as they have been since minute %d" % LASTING_FROM)
         self.stale = (copy.deepcopy(facts), copy.deepcopy(runs), list(unidentified))
         if self.activity is not None and self.faults and self.activity.random() < 0.1:
             # The newest entry of the head branch's activity is not the head commit, so nobody can be named.
@@ -829,10 +838,6 @@ class World:
                 facts["acceptance"]["results"].append({"criterion": "AC-%d" % (len(self.criteria) + 1),
                                                         "content_id": facts["content_id"], "result": "passing",
                                                         "check": dict(REPORTER)})
-        if self.lasting():
-            # GitHub: a_short_list_says_so
-            facts["complete"]["threads"] = False
-            self.note("the threads were read short, as they have been since minute %d" % LASTING_FROM)
         facts.update(self.deferral(facts))
         wrong = validate(facts, FACTS_SCHEMA)
         self.check(not wrong, "facts are valid: %s" % "; ".join(wrong))
