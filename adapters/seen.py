@@ -329,23 +329,31 @@ def _threads(transport, item: dict) -> tuple:
 
 
 def _check_runs(transport, item: dict) -> tuple:
-    """The check runs on a pull request's head as the checks read keeps each, and whether they were read whole."""
+    """The check runs on a pull request's head as the checks read keeps each, and whether they were read whole. They
+    are read page by page to `timeline.BOUND` pages: whole only with every run GitHub counted, one count on every page,
+    each run once. A list past the bound, or a page not answered, leaves what was read short (issue 1440)."""
+    runs, counts = [], set()
     try:
         pulled = transport.send(request("GET", "/repos/%s/pulls/%d" % (item["repo"], item["number"])))
         head = _object(_object(pulled.get("body")).get("head")).get("sha") if pulled.get("status") == 200 else None
         if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
             return [], False
-        answer = transport.send(request("GET", "/repos/%s/commits/%s/check-runs?per_page=%d" % (item["repo"], head,
-                                                                                               PAGE)))
+        path = "/repos/%s/commits/%s/check-runs?per_page=%d" % (item["repo"], head, PAGE)
+        for page in range(1, timeline.BOUND + 1):
+            answer = transport.send(request("GET", path if page == 1 else "%s&page=%d" % (path, page)))
+            body = _object(answer.get("body")) if answer.get("status") == 200 else {}
+            listed, total = body.get("check_runs"), body.get("total_count")
+            if not isinstance(listed, list) or type(total) is not int:
+                break
+            runs, counts = runs + listed, counts | {total}
+            if len(runs) >= total or not listed:
+                break
     except Unanswered:
-        return [], False
-    body = _object(answer.get("body")) if answer.get("status") == 200 else {}
-    runs = body.get("check_runs") if isinstance(body.get("check_runs"), list) else None
-    if runs is None:
-        return [], False
+        pass        # what was read is short of every count given, or none was given
     kept = [{"id": _object(r).get("node_id"), "startedAt": _object(r).get("started_at"),
              "checkSuite": {"app": {"databaseId": _object(_object(r).get("app")).get("id")}}} for r in runs]
-    return kept, body.get("total_count") == len(runs) < PAGE
+    ids = [str(run["id"]) for run in kept]
+    return kept, counts == {len(runs)} and len(set(ids)) == len(ids)
 
 
 def _state(transport, issue: str, number: int):

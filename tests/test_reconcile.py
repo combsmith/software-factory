@@ -927,6 +927,37 @@ class SeenPort(unittest.TestCase):
             self.assertIs(seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], whole, count)
             self.assertEqual(len([path for _, path in github.asked if "/reviews?" in path]), 10, count)
 
+    def test_a_left_items_check_runs_are_read_to_ten_pages(self):  # issue 1440, decision 1151
+        # The check runs on the head of a pull request that left are read a hundred to a page, to ten pages: 99, 100,
+        # 101 and a thousand are whole, each run seen and no page asked past the count. Past a thousand what was seen
+        # is short, and the eleventh page is never asked.
+        close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
+        path = "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        run = lambda n: {"node_id": "CR_%d" % n, "started_at": AT, "app": {"id": 5364130}}
+
+        def read(count, change=None):
+            made = [run(n) for n in range(count)]
+            pages = {path if n == 1 else "%s&page=%d" % (path, n): {"total_count": count,
+                                                                    "check_runs": made[100 * (n - 1):100 * n]}
+                     for n in range(1, 12)}
+            pages.update(change or {})
+            github = GitHub({**LEFT_ANSWERS, **close, **{("GET", k): v for k, v in pages.items()}})
+            writes, _, whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
+            asked = [p for _, p in github.asked if "/check-runs" in p]
+            return whole, len(asked), len([w for w in writes if w["kind"] == "check_run"])
+        for count, outcome in ((99, (True, 1, 99)), (100, (True, 1, 100)), (101, (True, 2, 101)),
+                               (1000, (True, 10, 1000)), (1001, (False, 10, 1000)), (0, (True, 1, 0))):
+            self.assertEqual(read(count), outcome, count)
+        # A count that moved between pages, a run given twice, a page short of the count, or a page not answered is
+        # short; what was read before it is still seen.
+        second = path + "&page=2"
+        for change, outcome in (({second: {"total_count": 102, "check_runs": [run(100)]}}, (False, 3, 101)),
+                                ({second: {"total_count": 101, "check_runs": [run(0)]}}, (False, 2, 101)),
+                                ({second: {"total_count": 101, "check_runs": []}}, (False, 2, 100)),
+                                ({second: {"status": 502, "body": {}}}, (False, 2, 100)), ({second: None}, (False, 2, 100)),
+                                ({second: {"total_count": "101", "check_runs": [run(100)]}}, (False, 2, 100))):
+            self.assertEqual(read(101, change), outcome, change)
+
     def test_a_long_timeline_is_read_from_its_end_back_to_since(self):  # issue 1009, decision 0234, P-43
         # An item that left with a timeline of thirty pages: its close and the writes since `since` are on its last
         # pages. The first page names the last; the last pages are read back until one reaches before `since`, and the
