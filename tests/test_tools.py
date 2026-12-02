@@ -7985,14 +7985,18 @@ class Decisions(unittest.TestCase):
         def run(work, **given):
             calls.append(given)
             return (0, "OK\n")
-        mutant = ("one thing is undone", "tools/check_x.py", "rule\n", "x\n", ("tests.test_x.T.test_y",))
-        for files in ({FIRST: RECORD}, {FIRST: REPLACED, LATER: REPLACING.replace("one thing is undone", "kept")}):
+        row = ('| One thing | `tools/check_x.py`, `tests/test_x.py::test_y`, `tests/test_x.py::test_z`, mutant: "one thing is '
+               'undone", mutant: "another thing is undone" |')
+        named = (("one thing is undone", "tools/check_x.py", "rule\n", "x\n", ("tests.test_x.T.test_y",)),
+                 ("another thing is undone", "tools/check_x.py", "rule\n", "x\n", ("tests.test_x.T.test_z",)))
+        later = REPLACING.replace("one thing is undone", "kept")
+        for files in ({FIRST: RECORD.replace(ONE_ROW, row)}, {FIRST: REPLACED.replace(ONE_ROW, row), LATER: later}):
             with self.subTest(files=sorted(files)):
                 root = tree(dict(files, **{"tools/check_x.py": "rule\n"}))
-                self.assertIn("one thing is undone", check_decisions.held_by_rows(root))
+                self.assertLessEqual({"one thing is undone", "another thing is undone"}, check_decisions.held_by_rows(root))
                 del calls[:]
-                self.assertEqual(mutants.attempt(mutant, root, run)[0], "SURVIVED")
-                self.assertEqual(calls, [{"only": ("tests.test_x.T.test_y",)}])
+                self.assertEqual([mutants.attempt(mutant, root, run)[0] for mutant in named], ["SURVIVED"] * 2)
+                self.assertEqual(calls, [{"only": ("tests.test_x.T.test_y",)}, {"only": ("tests.test_x.T.test_z",)}])
 
     def test_a_row_main_holds_names_no_mutant_until_its_check_changes(self):  # issue 590
         # A row main holds that names a mutant of data is read again by run, whatever else changed (issue 1388).
