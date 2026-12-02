@@ -367,6 +367,10 @@ class Readability(unittest.TestCase):
         schema = json.loads((ROOT / "schemas" / "lifecycle.schema.json").read_text())
         self.assertEqual(validate(CONFIG["lifecycle"], schema), [])
         self.assertNotEqual(validate(dict(CONFIG["lifecycle"], deferred_after_passes=least - 1), schema), [])
+        # The facts' schema refuses a count of no passes, and nothing else of the facts (cubic).
+        schema = json.loads((ROOT / "schemas" / "facts.schema.json").read_text())
+        self.assertEqual(validate(facts(deferred_passes=least), schema), [])
+        self.assertEqual(validate(facts(deferred_passes=0), schema), ["$.deferred_passes: below 1"])
         # So does a start that cannot be read, from the records, the push or the chain (Kimi).
         d = go(short(deferred_since=None, deferred_passes=least, last_push_at=None), ctx=context(passes_since=None))
         self.assertEqual((d["reason"], d["attention"]), ("facts_incomplete_lasting", "needs_you"))
