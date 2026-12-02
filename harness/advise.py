@@ -18,7 +18,8 @@ and their cost summed, null where a reader that was asked has no count. An ask i
 then. A Run that asks nobody leaves no asks and no cost. Nothing is made for a Run the step cannot name. Limits: a job
 GitHub cancels is stopped by a signal, which is no `Exception`: the step then fails its job, and the last file is
 written only where the signal lets its `finally` run; where it is not, the file before the first request stands, and
-the pass counts the worst case.
+the pass counts the worst case. As with every step's files, OUT is checked once, at the start, and its files are then
+reached by its path, so another process in the job that swaps it for a link moves where they land (issue 1409).
 
 Attempts. The pass's yes is a grant for one attempt, the Run's first, which the day's ceiling was checked for; GitHub
 names the attempt in `GITHUB_RUN_ATTEMPT`, and a re-run keeps the run's id. A later attempt asks no reader, whatever
@@ -30,13 +31,14 @@ asks nobody and writes nothing, and the pass counts the Run's worst case (the Fa
 The step never fails its job. A reader that cannot be asked, or does not answer, has a Result that says why by a code,
 and anything this file did not foresee is the code `transport`, for that reader alone; the review then runs without
 that reader. It asks nothing unless the pass record says the day's ceiling admits it, beside the Run's Decision: with
-no such word the Result is `budget` (decision 0224, Spend). A diff too large for one prompt is not asked: `too_large`.
+no such word the Result is `budget` (decision 0224, Spend). A prompt past the reader's `prompt_characters`, in bytes of
+UTF-8 as decision 0243 prices it, is not asked: `too_large`.
 
 Time. The readers share WHOLE seconds from the step's start, asked one after another: a reader's turn ends where only
 the `share` of each reader after it that is to be asked is left, and the last runs to the step's end (trial P-78). A
 share that cannot be read is none. A request waits the reader's `seconds`, or what is left of its turn where that is
-less; an ask after a rate limit's wait is built again, and waits only what is left of its turn then. No workflow runs
-the step yet.
+less; each request after the first, a read, a cancel or an ask after a rate limit's wait, is built again, and waits
+only what is left of its turn then. No workflow runs the step yet.
 
 What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
 where the reader's folder holds them, then the whole diff, as data. It is given no tool.
@@ -171,7 +173,7 @@ def refusal(reader: dict, prompt: str, barred, key):
     reader by, `rerun` or `budget`, or None."""
     if barred is not None:
         return barred
-    if len(prompt) > reader["prompt_characters"]:
+    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:
         return "too_large"
     if not isinstance(key, str) or not key:
         return "no_key"
@@ -199,8 +201,8 @@ def one(reader: dict, told: dict, prompt: str, barred, key, until: float, sent: 
     live = [limited()]
 
     def send(request: dict) -> dict:
-        if request["act"] in ("create", "chat") and sent:
-            live[0] = limited()     # the ask after a rate limit's wait waits only what is left of its turn
+        if sent:
+            live[0] = limited()     # a later request waits only what is left of its turn, never the whole of its seconds
         sent.append(request["act"])
         return live[0].send(request)
     answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep)
