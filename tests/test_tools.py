@@ -38,7 +38,7 @@ from kernel.decide import decide
 from sim import world
 from adapters import github
 from tests import support
-from tools import (check_apps, check_authority, commits_are_the_maintainers, pr_title, check_context, check_decisions, check_examples, check_gate_sets, check_lifecycle, context_eval,
+from tools import (check_apps, check_authority, commits_are_the_maintainers, pr_title, check_context, check_decisions, decisions_later, check_examples, check_gate_sets, check_lifecycle, context_eval,
                    check_purity, check_release, check_repo, check_rulesets, check_trials, check_workflows, check_writes, mutants, needs_passed, records, redact_trial,
                    desk, environments_drift, machine_user_drift, rulesets_drift, verify, walk)
 from tools.hooks import protected
@@ -7490,7 +7490,7 @@ def edited(root: pathlib.Path, files: dict, commit: bool = False) -> pathlib.Pat
 def judged(root: pathlib.Path) -> list:
     """What check_decisions says of `root`: in `run`, of the mutants that files of data hold, and in `later`, from the
     tests, of the rest (issue 1388)."""
-    return check_decisions.run(root) + check_decisions.later(root)
+    return check_decisions.run(root) + decisions_later.later(root)
 
 
 def refused(files: dict, words: str, base: dict = None) -> bool:
@@ -7749,7 +7749,8 @@ class Decisions(unittest.TestCase):
 
     def test_the_checks_read_the_mutants_in_a_child_and_never_import_them(self):  # issue 1377
         # The checks' process imports no file of mutants, and the list it reads is the one the runner runs.
-        code = ("import json, sys\nfrom tools import check_decisions\nread = check_decisions._mutants(check_decisions.ROOT)\n"
+        code = ("import json, sys\nfrom tools import check_decisions, decisions_later\n"
+                "read = decisions_later._mutants(check_decisions.ROOT)\n"
                 "print(json.dumps([sorted(m for m in sys.modules if m.startswith('tools.mutants')), sorted(read.items())]))\n")
         done = subprocess.run([sys.executable, "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -7917,20 +7918,20 @@ class Decisions(unittest.TestCase):
         # A row whose mutant a file of data holds is judged by run, which starts no child; later reads none for it.
         root = edited(history({FIRST: plain}), {"tools/mutants_of/x.py": data, "tools/mutants.py": "raise SystemExit(3)\n",
                                                 FIRST: plain + row % "test_y"})
-        with mock.patch.object(check_decisions, "_listed", side_effect=AssertionError("run started the child")):
+        with mock.patch.object(decisions_later, "_listed", side_effect=AssertionError("run started the child")):
             self.assertEqual(check_decisions.run(root), [])
             (root / FIRST).write_text(plain + row % "test_z")
             self.assertTrue(caught(check_decisions.run(root), 'mutant "x is undone" lists a test this row does not name'))
-            self.assertEqual(check_decisions.later(root), [])
+            self.assertEqual(decisions_later.later(root), [])
             # A row's own faults are run's too.
             (root / FIRST).write_text(plain + "| Another thing | `tools/check_x.py`, `tests/test_x.py::test_y` |\n")
             self.assertTrue(caught(check_decisions.run(root), "boundary 2: a new or changed row names no mutant"))
-            self.assertEqual(check_decisions.later(root), [])
+            self.assertEqual(decisions_later.later(root), [])
             # A row that names no test is run's to say, and a waiting row's mutant is read by neither.
             (root / FIRST).write_text(plain + '| Another thing | `tools/check_x.py`, mutant: "x is undone" |\n'
                                       + '| A third thing | waiting on `roles/x.py`, mutant: "one thing is undone" |\n')
             self.assertTrue(caught(check_decisions.run(root), "boundary 2: names no test for its mutant"))
-            self.assertEqual(check_decisions.later(root), [])
+            self.assertEqual(decisions_later.later(root), [])
         # A row of a data mutant and a runner's mutant is judged in both, whichever comes first.
         both = RECORD_MUTANTS.replace('"another thing is undone"', '"another thing, once"')
         for names in ('mutant: "x is undone", mutant: "another thing is undone"',
@@ -7940,22 +7941,22 @@ class Decisions(unittest.TestCase):
                                                          "tools/mutants.py": both, FIRST: plain + (
                     "| Another thing | `tools/check_x.py`, `tests/test_x.py::test_y`, %s |\n" % names)})
                 self.assertTrue(caught(check_decisions.run(mixed), 'mutant "x is undone" lists a test this row does not name'))
-                self.assertTrue(caught(check_decisions.later(mixed), 'names mutant "another thing is undone", which'))
+                self.assertTrue(caught(decisions_later.later(mixed), 'names mutant "another thing is undone", which'))
         # One the runner alone holds is later's, read from the child, and run says nothing of it.
         gone = edited(history(), {"tools/mutants.py": RECORD_MUTANTS.replace('"one thing is undone"', '"one thing, once"')})
-        with mock.patch.object(check_decisions, "_listed", side_effect=AssertionError("run started the child")):
+        with mock.patch.object(decisions_later, "_listed", side_effect=AssertionError("run started the child")):
             self.assertEqual(check_decisions.run(gone), [])
-        self.assertTrue(caught(check_decisions.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
+        self.assertTrue(caught(decisions_later.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
         # later needs no base: a row main holds is judged whatever the history.
         shutil.rmtree(gone / ".git")
-        self.assertTrue(caught(check_decisions.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
+        self.assertTrue(caught(decisions_later.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
 
     def test_each_row_on_main_names_a_mutant_the_runner_holds(self):  # issue 1388
         # make checks judges only the mutants of data; the rest, the Kernel's and those of the files on NOT_DATA, are
         # judged here, in the tests step, which runs after every check that runs no Role code. It fails on any row.
-        self.assertEqual(check_decisions.later(ROOT), [])
+        self.assertEqual(decisions_later.later(ROOT), [])
         # And each mutant a file of data declares is one the runner runs, as run took it to be.
-        read = check_decisions._mutants(ROOT)
+        read = decisions_later._mutants(ROOT)
         held = check_decisions.conforming(ROOT)[0]
         self.assertEqual({name: read.get(name) for name in held}, held)
 

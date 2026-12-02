@@ -22,5 +22,5 @@ Pull request 1407 puts `check_decisions` in phase 1, since its whole import clos
 
 | Boundary | Check |
 |---|---|
-| `run` judges the mutants of data and starts no child; `later` judges the rest, without a base, and says nothing `run` says | `tests/test_tools.py::Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest`, `tools/check_decisions.py`, mutant: "run reads the runner's list" |
+| `run` judges the mutants of data and starts no child; `later` judges the rest, without a base, and says nothing `run` says | `tests/test_tools.py::Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest`, `tools/check_decisions.py`, mutant: "run judges as later does" |
 | Each mutant a row on main names that no file of data holds, and each one a file of data declares, is one the runner holds | `tests/test_tools.py::Decisions.test_each_row_on_main_names_a_mutant_the_runner_holds`, `tools/mutants.py`, mutant: "a row's Kernel mutant may be gone from main" |
