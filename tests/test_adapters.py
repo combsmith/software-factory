@@ -654,6 +654,56 @@ class Transport(unittest.TestCase):
         finally:
             github.LARGEST = largest
 
+    def test_a_refused_redirect_keeps_its_status_and_whether_it_names_a_transfer_never_its_address(self):
+        # Issue 1095: a transfer's 301 names the issue's new address by its repo's id. Both transports raise `Moved`,
+        # an Unanswered, with the status and that shape alone, and never the address.
+        moved = "https://api.github.com/repositories/77/issues/12"
+        self.assertTrue(issubclass(github.Moved, github.Unanswered))
+        self.assertTrue(github.transfer(moved))
+        for url in (None, 7, "https://api.github.com/repos/o/r/issues/12", "http://api.github.com/repositories/77/issues/12",
+                    "https://evil.example/repositories/77/issues/12", "https://api.github.com:8443/repositories/77/issues/12",
+                    "https://api.github.com.evil.example/repositories/77/issues/12", moved + "?x=1", moved + "#c",
+                    moved + "\n", moved + "/comments", "https://api.github.com/repositories/077/issues/12",
+                    "https://api.github.com/repositories/77/issues/0", "https://api.github.com/repositories/77/pulls/12",
+                    "https://API.github.com/repositories/77/issues/12", "https://api.github.com/repositories/x/issues/12"):
+            self.assertFalse(github.transfer(url), url)
+        path = "/repos/o/r/issues/12"
+        # The fixture transport, a relative address joined to the address asked, as the live one joins it.
+        for status, location, transferred in ((301, moved, True), (301, "/repositories/77/issues/12", True),
+                                              (302, moved, True), (301, "https://api.github.com/repos/o/s/issues/12", False),
+                                              (307, None, False)):
+            exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
+                        "response": {"status": status, "headers": {} if location is None else {"Location": location},
+                                     "body": None}}
+            with self.assertRaises(github.Moved) as refused:
+                github.Replay([exchange]).send(github.request("GET", path))
+            self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
+        # The live transport, at each way a redirect reaches it: the handler's, and a 308 handed on as an error.
+        asked = github.urllib.request.Request("https://api.github.com" + path)
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().http_error_302(asked, None, 301, "Moved", {"Location": "/repositories/77/issues/12"})
+        self.assertEqual((caught.exception.code, caught.exception.location), (301, moved))
+        live = github.Live("t")
+
+        class Opener:
+            def __init__(self, raised):
+                self.raised = raised
+
+            def open(self, req, timeout=None):
+                raise self.raised(req)
+        for raised, status, transferred in (
+                (lambda req: github.Redirected(302, moved), 302, True),
+                (lambda req: github.Redirected(301, "https://api.github.com/repos/o/s/issues/12"), 301, False),
+                (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
+                                                           {"Location": "/repositories/77/issues/12"}, io.BytesIO()),
+                 308, True)):
+            live.opener = Opener(raised)
+            with self.assertRaises(github.Moved) as refused:
+                live.send(github.request("GET", path))
+            self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
+
     def test_a_header_sent_on_two_lines_is_read_as_both(self):  # issue 1218
         # GitHub may send a notice's Link on a line of its own beside the one that pages a list: both are read, joined
         # as RFC 9110 joins a list's lines, in the order sent, so a read never loses its next page to the other.
