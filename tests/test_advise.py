@@ -176,6 +176,11 @@ class Advise(unittest.TestCase):
                          (readers["kimi"]["deployment"], readers["kimi"]["output_tokens"]))
         self.assertEqual(chat["body"]["messages"][0]["content"], create["body"]["input"])
         self.assertEqual((chat["body"]["reasoning_effort"], results["kimi"]["usage"]["effort"]), ("max", "max"))
+        # Each cap is the reader's own, as configured.
+        _, azure_, _ = advised([response(), completion()], readers=lambda changed: [
+            changed["readers"][lens].update(output_tokens=cap) for lens, cap in (("astra", 1234), ("kimi", 4321))])
+        self.assertEqual([sent["body"].get("max_output_tokens", sent["body"].get("max_completion_tokens"))
+                          for sent in azure_.sent], [1234, 4321])
         self.assertEqual(results["astra"]["findings"][0]["location"], {"path": "kernel/derive.py", "start_line": 88})
         self.assertEqual(results["astra"]["usage"]["effort"], "max")       # the example's change touches the Kernel
         each = [results[lens]["usage"]["cost_usd"] for lens in ("astra", "kimi")]
@@ -271,6 +276,7 @@ class Advise(unittest.TestCase):
         self.assertEqual(advise.turn_of([{"share": 540}], 1440.0), 900.0)
         self.assertEqual(advise.turn_of([{"share": 300}, {"share": 200}], 1000.0), 500.0)
         self.assertEqual(advise.turn_of([], 1440.0), 1440.0)       # the last runs to the step's end
+        self.assertEqual(advise.turn_of([{"share": 1}], 1440.0), 1439.0)
         # A share that cannot be read is none, so that no turn ends past the step's end and none breaks it.
         for share in (None, True, -100, 0, 1.5, "540"):
             self.assertEqual(advise.turn_of([{} if share is None else {"share": share}], 1440.0), 1440.0, share)
@@ -333,6 +339,8 @@ class Advise(unittest.TestCase):
         with tempfile.TemporaryDirectory() as where:
             self.assertEqual(advise.main([where + "/no-task", where + "/out"], {}), 0)
         self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
+        with mock.patch.object(sys, "stderr", Unwritable()):        # nor where its stderr cannot be written
+            self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
         # Nor on a fault that is no refusal of a step's: a folder with no Run in it, read where the step runs. And for
         # a Run whose Release it cannot name it makes nothing: no empty folder is left.
         here = os.getcwd()
@@ -458,6 +466,11 @@ class Unasked(unittest.TestCase):
             with mock.patch.object(sys, "stderr", io.StringIO()) as told:
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
             self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
+            # And so is a fault it did not foresee.
+            with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
+                    mock.patch.object(unasked, "job", side_effect=RuntimeError("words of " + NAME)):
+                self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
+            self.assertEqual(told.getvalue(), "harness.unasked: RuntimeError\n")
             # Nor does a stderr that cannot be written fail it.
             with mock.patch.object(sys, "stderr", Unwritable()):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)

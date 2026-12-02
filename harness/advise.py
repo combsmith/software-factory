@@ -29,7 +29,7 @@ less. Limits: a read of a response, and its cancel, wait as long as the ask that
 end may run past it. No workflow runs the step yet.
 
 What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
-where the reader's folder holds them, then the whole diff, as data. It is given no tool.
+where TASK holds them, then the whole diff, as data. It is given no tool.
 """
 from __future__ import annotations
 
@@ -243,7 +243,10 @@ def main(argv: list, env: dict) -> int:
         for lens, digest in job(argv[0], argv[1], env):
             print("advice.%s.json %s" % (lens, digest))
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
-        print("harness.advise: %s" % type(err).__name__, file=sys.stderr)
+        try:
+            print("harness.advise: %s" % type(err).__name__, file=sys.stderr)
+        except Exception:       # NOSONAR a stderr that cannot be written fails no job either
+            pass
     return 0
 
 
