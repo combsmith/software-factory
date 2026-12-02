@@ -439,6 +439,9 @@ class Advise(unittest.TestCase):
         self.assertEqual(azure_.cost, {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": results["astra"]["release"], "asks": 2,
                                        "cost_usd": round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)})
         self.assertGreater(azure_.cost["cost_usd"], 0)
+        # A reader asked again after a rate limit that billed nothing is priced by its answer: the Run's cost is known.
+        results, azure_, _ = advised([LIMITED, response(), completion()])
+        self.assertEqual(spent(azure_), (3, round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)))
         for made in ({"ask": False}, {"drop": ("diff",)}, {"run": "r_01JA7X"}):
             self.assertEqual(spent(advised([], **made)[1]), (0, 0), made)
         # A reader that was asked and gives no count makes the Run's cost unknown, never the others' sum or nought:
@@ -525,6 +528,13 @@ class Advise(unittest.TestCase):
             advise.job("task", "advice/", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
             self.assertEqual(len(os.listdir(base / "advice")), 5)
+        # The file is replaced whole and follows no link at its name: a link put there is replaced, not written through.
+        with tempfile.TemporaryDirectory() as where:
+            (pathlib.Path(where) / "elsewhere").write_text("{}")
+            os.symlink(pathlib.Path(where) / "elsewhere", pathlib.Path(where) / "linked")
+            advise.replace(where, "linked", {"asks": 1})
+            self.assertEqual(((pathlib.Path(where) / "elsewhere").read_text(), os.path.islink(os.path.join(where, "linked")),
+                              json.loads((pathlib.Path(where) / "linked").read_text())), ("{}", False, {"asks": 1}))
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
