@@ -150,15 +150,18 @@ KEY_HARMLESS = {"token_type", "input_tokens", "output_tokens", "total_tokens", "
                 # The vendor's CLI counts tokens in camelCase under modelUsage, and in nested fields under usage
                 # (issue 178); compared after lower(), so inputTokens is input_tokens here.
                 "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",
-                "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
-                "output_tokens_details"}
+                "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}
 # What the Azure Responses and Chat Completions APIs count, in snake_case: the cap a request asked for, and its
-# answer's usage with the details under it (issue 1156). Harmless only as a whole number, or as an object whose own
-# fields are read in their turn: such a name elsewhere may hold a credential.
+# answer's usage (issue 1156). Harmless only as a whole number, or as null for a cap no one set: such a name
+# elsewhere may hold a credential.
 KEY_COUNTS = {"max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens",
-              "input_tokens_details", "prompt_tokens_details", "completion_tokens_details",
               "cached_tokens", "reasoning_tokens", "audio_tokens", "accepted_prediction_tokens",
               "rejected_prediction_tokens"}
+KEY_CAPS = {"max_output_tokens", "max_completion_tokens"}
+# The details under such a usage: harmless only as an object, whose own fields are read in their turn.
+KEY_DETAILS = {"input_tokens_details", "output_tokens_details", "prompt_tokens_details", "completion_tokens_details"}
+# The value of a name read where none is known, as in a line of text.
+UNREAD = object()
 # The headers a fixture may keep, compared in lower case. Any other is left out: allow what is named.
 # age and if-none-match: the records port keeps a read's age, and may ask by its etag (decision 0036, ruling 4).
 # x-oauth-scopes is not among them: it names what the token that asked may do, the Maintainer's admin scopes among
@@ -217,12 +220,14 @@ def hidden(text: str) -> str:
     return text if not shaped(plain) else "a message that holds something shaped like a credential, hidden whole"
 
 
-def refused_key(key: str, value=None) -> bool:
-    """Whether `key`, holding `value`, names a credential. A count of KEY_COUNTS is let through only by its value,
-    so a name read where no value is known, as in a line of text, is refused."""
+def refused_key(key: str, value=UNREAD) -> bool:
+    """Whether `key`, holding `value`, names a credential. A name of KEY_COUNTS or KEY_DETAILS is let through only by
+    its value, so one read where no value is known, as in a line of text, is refused."""
     name = key.strip().lower().replace("-", "_")
+    if name in KEY_DETAILS:
+        return not isinstance(value, dict)
     if name in KEY_COUNTS:
-        return not (isinstance(value, dict) or (type(value) is int and value >= 0))
+        return not ((type(value) is int and value >= 0) or (value is None and name in KEY_CAPS))
     return name not in KEY_HARMLESS and (name in KEY_WHOLE or any(part in name for part in KEY_PARTS))
 
 
