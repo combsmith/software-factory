@@ -8221,7 +8221,9 @@ PLAIN_KEYS = ["token_type", "input_tokens", "output_tokens", "location", "key", 
               # The vendor CLI's counts (issue 178), as it spells them.
               "inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "maxOutputTokens",
               "thinkingTokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
-              "output_tokens_details"]
+              "output_tokens_details",
+              # The Azure APIs' caps and counts (issue 1156), as they spell them.
+              "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens"]
 # Not caught, by design or as a known hole: a commit hash alone is no credential; a token split across two strings
 # and a one-time code alone have no shape. The field names a header or field must have are the guard there.
 
@@ -13465,6 +13467,20 @@ class Redaction(unittest.TestCase):
         self.assertNotIn("Zx9Qw8", out + said)
         for value in SHAPED.values():
             self.assertNotIn(value, out + said)
+
+    def test_an_advisory_readers_cap_and_counts_are_kept(self):
+        # Issue 1156: P-79's fixture lost the caps Astra and Kimi were sent, and Kimi's counts, as credentials.
+        data = json.loads(fixture())
+        data["exchanges"][0]["request"]["body"].update(max_output_tokens=72000, max_completion_tokens=64000)
+        usage = {"prompt_tokens": 18000, "completion_tokens": 9000, "total_tokens": 27000}
+        data["exchanges"][0]["response"]["body"]["usage"] = usage
+        out, _ = self.redact(json.dumps(data))
+        kept = json.loads(out)
+        asked = kept["exchanges"][0]["request"]["body"]
+        self.assertEqual((asked["max_output_tokens"], asked["max_completion_tokens"]), (72000, 64000))
+        self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], usage)
+        self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
+        self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
 
     def test_a_header_named_by_a_credential_is_reported_without_it(self):
         raw = "HTTP/2.0 200 OK\n" + SHAPED["ghs"] + ": 1\nContent-Type: text/plain\n\nfine\n"

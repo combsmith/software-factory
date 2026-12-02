@@ -476,8 +476,13 @@ MUTANTS = [
     ("the CLI's counts are credentials", "tools/check_trials.py",
      '                "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",\n'
      '                "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",\n'
-     '                "output_tokens_details"}\n',
-     "                }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
+     '                "output_tokens_details",\n',
+     "", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
+    # Issue 1156: the Azure APIs' caps and counts.
+    ("the Azure APIs' caps and counts are credentials", "tools/check_trials.py",
+     '                "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens"}\n',
+     "                }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
+                         "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
     # Issue 247: what Muse's later rounds asked of P-13's script.
     ("a message about who asked may carry a credential", "tools/check_trials.py",
      "    return [hidden(message) for message in out]\n", "    return out\n",

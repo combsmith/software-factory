@@ -151,7 +151,10 @@ KEY_HARMLESS = {"token_type", "input_tokens", "output_tokens", "total_tokens", "
                 # (issue 178); compared after lower(), so inputTokens is input_tokens here.
                 "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",
                 "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
-                "output_tokens_details"}
+                "output_tokens_details",
+                # The Azure Responses and Chat Completions APIs count in snake_case: the cap a request asked for
+                # and its answer's usage are numbers, never a credential (issue 1156).
+                "max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens"}
 # The headers a fixture may keep, compared in lower case. Any other is left out: allow what is named.
 # age and if-none-match: the records port keeps a read's age, and may ask by its etag (decision 0036, ruling 4).
 # x-oauth-scopes is not among them: it names what the token that asked may do, the Maintainer's admin scopes among
