@@ -72,7 +72,8 @@ def _expired(seen: list) -> bool:
 
 def records(transport, repo: str, branch: str, poller: str, own: int):
     """The last two passes' records before the pass whose run GitHub numbers `own`, oldest first, as their JSON; None
-    if they cannot be read."""
+    if they cannot be read, or a pass that succeeded lists none within its retention. A re-run of this pass reads the
+    passes before it, never its own first attempt's record: a limit its record states."""
     try:
         answer = transport.send(request(
             "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&per_page=%d"
@@ -100,6 +101,10 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
         if held is None:
             if _expired(seen):      # past its retention: every run before it is older still
                 break
+            # A pass that succeeded uploaded its record before it wrote: one it does not list is unread, never skipped
+            # (issue 1368). One that did not succeed and lists none, cancelled while it waited among them, is passed over.
+            if row.get("conclusion") == "success":
+                return None
             continue
         try:
             record = json.loads(held.decode("utf-8"))
