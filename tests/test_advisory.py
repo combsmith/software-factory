@@ -120,7 +120,7 @@ class Transport(unittest.TestCase):
                           ("DELETE", "/openai/v1/responses/" + ID, None)])
         self.assertEqual(azure.delete(ID), {"act": "delete", "id": ID, "body": None})
         self.assertEqual(azure.read(ID), {"act": "read", "id": ID, "body": None})
-        refused = [("delete", ID, {}), ("delete", None, None), ("delete", None, ASKED), ("list", None, None), ("create", None, None), ("create", None, {}),
+        refused = [("delete", ID, {}), ("delete", None, None), ("delete", None, ASKED), ("list", None, None), ("list", ID, None), ("create", None, None), ("create", None, {}),
                    ("create", None, []), ("chat", None, "text"), ("create", ID, ASKED), ("chat", ID, ASKED),
                    ("read", ID, {}), ("read", ID, ASKED), ("cancel", ID, {}), ("read", None, None), ("cancel", None, None),
                    (None, None, ASKED), (["create"], None, ASKED), ("POST", None, ASKED)]
@@ -221,6 +221,7 @@ class Transport(unittest.TestCase):
         # A request built by hand is held to the same rules before anything is opened.
         opener = Capture()
         for req in ({"act": "read", "id": "../files", "body": None}, {"act": "upload", "id": None, "body": ASKED},
+                    {"act": "delete", "id": ID, "body": {}}, {"act": "delete", "id": "../files", "body": None},
                     {"act": "create", "id": None, "body": ASKED, "path": "/openai/v1/files"},
                     {"act": "create", "id": None, "body": ASKED, "host": "example.com"},
                     {"method": "POST", "path": "/openai/v1/files", "body": ASKED, "accept": "x"}, None):
