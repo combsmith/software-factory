@@ -329,23 +329,35 @@ def _threads(transport, item: dict) -> tuple:
 
 
 def _check_runs(transport, item: dict) -> tuple:
-    """The check runs on a pull request's head as the checks read keeps each, and whether they were read whole."""
+    """The check runs on a pull request's head as the checks read keeps each, and whether they were read whole. They
+    are read page by page to `timeline.BOUND` pages: whole only with every run GitHub counted, one count on every page,
+    every page but the last a full one, each run once by its id. A list past the bound, a page not answered, or a page
+    whose count cannot be read leaves what was read short, and what it read is kept (issue 1440)."""
+    runs, counts, sizes = [], set(), []
     try:
         pulled = transport.send(request("GET", "/repos/%s/pulls/%d" % (item["repo"], item["number"])))
         head = _object(_object(pulled.get("body")).get("head")).get("sha") if pulled.get("status") == 200 else None
         if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
             return [], False
-        answer = transport.send(request("GET", "/repos/%s/commits/%s/check-runs?per_page=%d" % (item["repo"], head,
-                                                                                               PAGE)))
+        path = "/repos/%s/commits/%s/check-runs?per_page=%d" % (item["repo"], head, PAGE)
+        for page in range(1, timeline.BOUND + 1):
+            answer = transport.send(request("GET", path if page == 1 else "%s&page=%d" % (path, page)))
+            body = _object(answer.get("body")) if answer.get("status") == 200 else {}
+            listed, total = body.get("check_runs"), body.get("total_count")
+            runs += listed if isinstance(listed, list) else []
+            if not isinstance(listed, list) or type(total) is not int:
+                counts.add(None)
+                break
+            counts, sizes = counts | {total}, sizes + [len(listed)]
+            if len(runs) >= total or not listed:
+                break
     except Unanswered:
-        return [], False
-    body = _object(answer.get("body")) if answer.get("status") == 200 else {}
-    runs = body.get("check_runs") if isinstance(body.get("check_runs"), list) else None
-    if runs is None:
-        return [], False
+        pass        # what was read is short of every count given, or none was given
     kept = [{"id": _object(r).get("node_id"), "startedAt": _object(r).get("started_at"),
              "checkSuite": {"app": {"databaseId": _object(_object(r).get("app")).get("id")}}} for r in runs]
-    return kept, body.get("total_count") == len(runs) < PAGE
+    ids = [run["id"] for run in kept]
+    return kept, counts == {len(runs)} and all(size == PAGE for size in sizes[:-1]) and sizes[-1:] <= [PAGE] \
+        and all(isinstance(i, str) and i for i in ids) and len(set(ids)) == len(ids)
 
 
 def _state(transport, issue: str, number: int):
