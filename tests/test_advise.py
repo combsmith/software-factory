@@ -267,9 +267,11 @@ class Advise(unittest.TestCase):
         unread = [dict(LIMITED, body=body) for body in (None, "limited", [], {"usage": None}, {"usage": {"prompt_tokens": "0"}},
                                                          {"usage": {"prompt_tokens": False}})]
         self.assertEqual([advise.unbilled(answer) for answer in unread], [False] * len(unread))
-        # One that counts its tokens as nought billed nothing, as one that counts none; no other status is a rate limit.
+        # One that counts its tokens as nought billed nothing, as one that counts none or holds no count; no other status is a
+        # rate limit.
         nought = dict(LIMITED, body={"usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}})
-        self.assertEqual([advise.unbilled(answer) for answer in (LIMITED, nought, DOWN)], [True, True, False])
+        empty = dict(LIMITED, body={"usage": {}})
+        self.assertEqual([advise.unbilled(answer) for answer in (LIMITED, nought, empty, DOWN)], [True, True, True, False])
         # And only where the wait leaves the ask after it POLL of the reader's time.
         self.assertEqual([advise.waited(LIMITED, left) for left in (30, 29.9, 5)], [20, None, None])
         self.assertEqual(advise.waited(dict(LIMITED, headers={"retry-after": "90"}), 100), 90)
