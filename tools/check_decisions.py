@@ -220,7 +220,7 @@ def _changed(old: list, new: list) -> list:
 
 # A file of tools/mutants_of/ is data, read here through ast and never run (issue 1388). It holds a docstring, at most one
 # `from tools.mutants_of.common import A, B`, and `NAME = value` lines, each name bound once; a value is made of
-# constants, tuples, lists, dicts, names bound above, `+` of two tuples or two lists, and one level of list comprehension,
+# constants, tuples, lists, dicts, names bound above, a sum of tuples or of lists, and one level of list comprehension,
 # in which alone a text written out is formatted with %s. common.py imports nothing.
 COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
@@ -305,10 +305,7 @@ def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tu
     elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
         out, size = names[node.id], sizes[node.id]
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        (left, one), (right, two) = _value(node.left, names, sizes, built, loop), _value(node.right, names, sizes, built, loop)
-        if not (type(left) is type(right) and type(left) in (tuple, list)):
-            raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
-        out, size = left + right, one + two
+        out, size = _summed(node, names, sizes, built, loop)
     elif isinstance(node, ast.ListComp):     # never within one: `_plain` refuses it in the element and the tuple
         out, size = _listed(node, names, sizes, built)
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and loop is not None:
@@ -319,6 +316,40 @@ def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tu
     if built[0] > DATA_ITEMS:
         raise NotData("it builds more than %d items" % DATA_ITEMS)
     return out, size
+
+
+def _summed(node, names: dict, sizes: dict, built: list, loop: dict) -> tuple:
+    """(what the sum at `node` builds, its size), walked with a stack of its own, so a long sum never exhausts Python's,
+    each value read in Python's order. A sum of lists is counted once: each list it adds as it is built, then the list it
+    makes, by its items, where the sum is (issue 1388); its parts are kept as a span of the lists read, never joined
+    until then. A sum of tuples is counted at each `+` the source writes, as before, and bounded at each."""
+    lists, done, stack = [], [], [(node, False)]
+    while stack:
+        each, ready = stack.pop()
+        if not (isinstance(each, ast.BinOp) and isinstance(each.op, ast.Add)):
+            value, size = _value(each, names, sizes, built, loop)
+            kind = type(value)
+            if kind is list:
+                lists.append(value)
+                value = (len(lists) - 1, len(lists))
+            done.append((kind, value, size))
+            continue
+        if not ready:
+            stack += [(each, True), (each.right, False), (each.left, False)]
+            continue
+        (kind_r, right, two), (kind_l, left, one) = done.pop(), done.pop()
+        if not (kind_l is kind_r and kind_l in (tuple, list)):
+            raise NotData("line %d: + joins only two tuples or two lists" % each.lineno)
+        if kind_l is list:
+            done.append((list, (left[0], right[1]), one + two - 1))
+            continue
+        done.append((tuple, left + right, one + two))
+        if each is not node:        # the last `+` is counted where the sum is, as each value is
+            built[0] += one + two
+            if built[0] > DATA_ITEMS:       # at each join, so the work is bounded too
+                raise NotData("it builds more than %d items" % DATA_ITEMS)
+    kind, value, size = done.pop()
+    return ([item for part in lists[value[0]:value[1]] for item in part] if kind is list else value), size
 
 
 # The nodes a comprehension's element may hold, and those of the tuple it runs over: no call, comprehension or other.
