@@ -82,9 +82,6 @@ MUTANTS = [
      '    if not RUN_ID.fullmatch(run):\n        raise task.Refused("the Run id cannot be read")\n',
      '', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
     # The Claude review of #196 PR 2b-1.
-    ("a Result's folder is world-readable", 'harness/run.py',
-     '    os.makedirs(out, 0o700)\n',
-     '    os.makedirs(out)\n', ('tests.test_harness.Job.test_the_job_writes_the_result_and_its_digest_and_nothing_else',)),
     # #196 PR 2b-2: each step's workflow form.
     ('run hands on no digest', 'harness/run.py',
      '            f.write("digest=%s\\n" % digest)\n',
@@ -179,4 +176,12 @@ MUTANTS = [
     ('an Intent that reviews nothing is switched too', 'harness/run.py',
      'review = passes.settings(config["harness"]) if reviewing else dict(passes.DEFAULTS)', 'review = passes.settings(config["harness"])',
      ("tests.test_harness.Passes.test_each_switch_asks_as_its_approach_says",)),
+    # Issue 1409: the Result's folder is held by its descriptor once made.
+    ("the Result's folder is written by its path", 'harness/run.py',
+     '    out = steps.new_folder(inside, os.path.relpath(out, inside))\n',
+     '    os.makedirs(out, 0o700)\n', ('tests.test_harness.Job.test_the_job_writes_the_result_and_its_digest_and_nothing_else',)),
+    ("the Result's folder is made once the CLI has run", 'harness/run.py',
+     '    out = steps.new_folder(inside, os.path.relpath(out, inside))\n    result, patch = handed_over(answer(the_task, job_env, config, call, clock, session or str(uuid.uuid4()), head))\n',
+     '    result, patch = handed_over(answer(the_task, job_env, config, call, clock, session or str(uuid.uuid4()), head))\n    out = steps.new_folder(inside, os.path.relpath(out, inside))\n',
+     ('tests.test_harness.Job.test_a_folder_moved_while_the_cli_runs_moves_no_result',)),
 ]

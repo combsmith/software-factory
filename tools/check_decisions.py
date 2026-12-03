@@ -220,16 +220,22 @@ def _changed(old: list, new: list) -> list:
 
 # A file of tools/mutants_of/ is data, read here through ast and never run (issue 1388). It holds a docstring, at most one
 # `from tools.mutants_of.common import A, B`, and `NAME = value` lines, each name bound once; a value is made of
-# constants, tuples, lists, dicts, names bound above and `+` of two tuples or two lists. common.py imports nothing.
+# constants, tuples, lists, dicts, names bound above, `+` of two tuples or two lists, and one level of list comprehension,
+# in which alone a text written out is formatted with %s. common.py imports nothing.
 COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
-DATA_BYTES = 1000000        # the most a file of mutants may hold: five times the largest
+DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
 # The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
 # a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
-NOT_DATA = ("__init__.py", "adapters_facts.py", "adapters_issues.py", "adapters_keyword_spans.py", "adapters_linked.py",
-            "schemas_eval_case_schema_json.py", "tools_check_workflows.py", "tools_eval_result.py",
-            "tools_trial_p12_status_sh.py", "tools_trial_p52_pause_sh.py", "tools_untested.py")
+NOT_DATA = ("__init__.py",
+            "adapters_facts.py",
+            "adapters_issues.py",
+            "adapters_linked.py",
+            "tools_check_workflows.py",
+            "tools_trial_p12_status_sh.py",
+            "tools_trial_p52_pause_sh.py",
+            "tools_untested.py")
 
 
 class NotData(ValueError):
@@ -239,10 +245,11 @@ class NotData(ValueError):
 def data(raw: bytes, common: dict = None) -> dict:
     """{name: value} that `raw`, the bytes of a file of mutants `_bytes` bounded, binds, read through ast and never run;
     from its bytes, so that a coding it declares is read as an import reads it. `common` is what common.py binds; None
-    where the file is common.py, which imports nothing. Raises NotData."""
+    where the file is common.py, which imports nothing. What it builds is bounded in items and in the bytes of the file
+    and of each text it formats, as it is built. Raises NotData."""
     try:
         body = ast.parse(raw).body
-        names, sizes, built, imported = {}, {}, [0], False
+        names, sizes, built, imported = {}, {}, [0, len(raw)], False
         for at, node in enumerate(body):
             if at == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) \
                     and isinstance(node.value.value, str):
@@ -280,31 +287,110 @@ def _size(value) -> int:
     return 1 + sum(_size(item) for item in value) if isinstance(value, (tuple, list)) else 1
 
 
-def _value(node, names: dict, sizes: dict, built: list) -> tuple:
-    """(what `node` builds, of constants, tuples, lists, dicts, the names in `names` and `+`, how many items it holds at
-    any depth). `built` counts every item built, a name's whole size each time it is used, so a doubling is bounded."""
+def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tuple:
+    """(what `node` builds, of constants, tuples, lists, dicts, the names in `names`, `+` and one level of comprehension,
+    how many items it holds at any depth). `built` counts every item built, a name's whole size each time it is used, so
+    a doubling is bounded, then the bytes of the file and of each text `%` formats. `loop` is None outside a comprehension,
+    and inside one {name: (value, size)} of the names its `for` binds, the only place a text is formatted."""
     if isinstance(node, ast.Constant) and type(node.value) in (str, int, bool, type(None)):
         return node.value, 1
     if isinstance(node, (ast.Tuple, ast.List)):
-        items = [_value(item, names, sizes, built) for item in node.elts]
+        items = [_value(item, names, sizes, built, loop) for item in node.elts]
         out = tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else [v for v, _ in items]
         size = 1 + sum(n for _, n in items)
     elif isinstance(node, ast.Dict) and None not in node.keys:
-        pairs = [(_value(k, names, sizes, built), _value(v, names, sizes, built)) for k, v in zip(node.keys, node.values)]
+        pairs = [(_value(k, names, sizes, built, loop), _value(v, names, sizes, built, loop))
+                 for k, v in zip(node.keys, node.values)]
         out, size = {k[0]: v[0] for k, v in pairs}, 1 + sum(k[1] + v[1] for k, v in pairs)
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and loop and node.id in loop:
+        out, size = loop[node.id]
     elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
         out, size = names[node.id], sizes[node.id]
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        (left, one), (right, two) = _value(node.left, names, sizes, built), _value(node.right, names, sizes, built)
+        (left, one), (right, two) = _value(node.left, names, sizes, built, loop), _value(node.right, names, sizes, built, loop)
         if not (type(left) is type(right) and type(left) in (tuple, list)):
             raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
         out, size = left + right, one + two
+    elif isinstance(node, ast.ListComp):     # never within one: `_plain` refuses it in the element and the tuple
+        out, size = _listed(node, names, sizes, built)
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and loop is not None:
+        out, size = _formatted(node, loop, built), 1
     else:
         raise NotData("line %d: %s is not data" % (getattr(node, "lineno", 0), type(node).__name__))
     built[0] += size
     if built[0] > DATA_ITEMS:
         raise NotData("it builds more than %d items" % DATA_ITEMS)
     return out, size
+
+
+# The nodes a comprehension's element may hold, and those of the tuple it runs over: no call, comprehension or other.
+ELEMENT = (ast.Constant, ast.Tuple, ast.List, ast.Dict, ast.Name, ast.Load, ast.BinOp, ast.Add, ast.Mod)
+OVER = (ast.Constant, ast.Tuple, ast.List, ast.Dict, ast.Name, ast.Load, ast.BinOp, ast.Add)
+
+
+def _plain(node, kinds: tuple) -> None:
+    """Refuse `node` unless each node within it is of `kinds`, even one that no item of its comprehension reaches."""
+    for each in ast.walk(node):
+        if not isinstance(each, kinds) or isinstance(each, ast.Dict) and None in each.keys:
+            raise NotData("line %d: %s is not data" % (getattr(each, "lineno", node.lineno), type(each).__name__))
+
+
+def _listed(node, names: dict, sizes: dict, built: list) -> tuple:
+    """(the list that `node`, a comprehension, builds, its size): one `for`, with no `if`, over a tuple written out or a
+    name bound to one, into a name or a tuple of distinct names that each item, a tuple, unpacks into exactly; its
+    element, checked whole first, built once per item."""
+    over, into = node.generators[0].iter, node.generators[0].target
+    if len(node.generators) != 1 or node.generators[0].ifs or node.generators[0].is_async:
+        raise NotData("line %d: a comprehension takes one for and no if" % node.lineno)
+    _plain(over, OVER)
+    _plain(node.elt, ELEMENT)
+    each = _value(over, names, sizes, built, {})[0] if isinstance(over, (ast.Tuple, ast.Name)) else None
+    if not isinstance(each, tuple):
+        raise NotData("line %d: a comprehension runs over a tuple or a name bound to one" % node.lineno)
+    if not each:    # each form the element holds is read on an item, so one with none would pass unread (cubic)
+        raise NotData("line %d: a comprehension runs over one item at least" % node.lineno)
+    unpacks = isinstance(into, ast.Tuple)
+    targets = into.elts if unpacks else [into]
+    if not targets or not all(isinstance(t, ast.Name) and not t.id.startswith("__") for t in targets) \
+            or len({t.id for t in targets}) != len(targets):
+        raise NotData("line %d: a comprehension binds a name or a tuple of names" % node.lineno)
+    items = []
+    for item in each:
+        if unpacks and not (isinstance(item, tuple) and len(item) == len(targets)):
+            raise NotData("line %d: an item does not unpack into the comprehension's names" % node.lineno)
+        bound = {t.id: (v, _size(v)) for t, v in zip(targets, item if unpacks else (item,))}
+        items.append(_value(node.elt, names, sizes, built, bound))
+    return [v for v, _ in items], 1 + sum(n for _, n in items)
+
+
+def _formatted(node, loop: dict, built: list) -> str:
+    """What `"text" % x` builds, where the text holds %s alone and x is a name the loop binds, a constant, or a tuple of
+    those, each a constant, as many as the text's %s; a name bound to a tuple is the tuple of values, as Python reads it.
+    A number is at most 64 bits, so its text is short. Each value is counted in `built`, and the bytes of the text before
+    it is built."""
+    text, right = node.left, node.right
+    if not (isinstance(text, ast.Constant) and type(text.value) is str and "%" not in text.value.replace("%s", "")):
+        raise NotData("line %d: %% formats only a text written out that holds %%s alone" % node.lineno)
+    values = []
+    for part in right.elts if isinstance(right, ast.Tuple) else [right]:
+        if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load) and part.id in loop:
+            values.append(loop[part.id][0])
+        elif isinstance(part, ast.Constant) and type(part.value) in (str, int, bool, type(None)):
+            values.append(part.value)
+        else:
+            raise NotData("line %d: %% formats only the comprehension's names and constants" % node.lineno)
+    if not isinstance(right, ast.Tuple) and isinstance(values[0], tuple):
+        values = list(values[0])
+    if not all(type(v) in (str, bool, type(None)) or type(v) is int and v.bit_length() <= 64 for v in values) \
+            or text.value.count("%s") != len(values):
+        raise NotData("line %d: %% formats as many constants as its text holds %%s" % node.lineno)
+    built[0] += len(values)
+    built[1] += len(text.value.encode()) - 2 * len(values) + sum(len(str(v).encode()) for v in values)
+    if DATA_ITEMS < built[0]:
+        raise NotData("it builds more than %d items" % DATA_ITEMS)
+    if built[1] > DATA_BYTES:
+        raise NotData("it holds and formats more than %d bytes" % DATA_BYTES)
+    return text.value % tuple(values)
 
 
 def _a_file_of_mutants(names: dict) -> bool:
