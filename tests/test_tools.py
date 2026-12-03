@@ -15542,7 +15542,7 @@ class Verify(unittest.TestCase):
             if "--as-the-shards" not in argv:
                 return run(argv, **kw)
             started.append((argv, {name: kw["env"].get(name) for name in verify.AS_THE_SHARDS}))
-            self.assertEqual(kw["env"].get("PATH"), os.environ.get("PATH"))     # the rest of the environment too
+            self.assertEqual(kw["env"], dict(os.environ, **verify.AS_THE_SHARDS))   # the rest of the environment too
             return subprocess.CompletedProcess(argv, exits.pop(0))
         whole = verify._tests(verify.suite(False))
         legs = [[test.id() for test in whole[index::3] if type(test).__module__ in slow] for index in range(3)]
@@ -15576,9 +15576,9 @@ class Verify(unittest.TestCase):
         with mock.patch.object(verify.unittest, "TextTestRunner", Seen), contextlib.redirect_stdout(io.StringIO()), \
                 mock.patch.object(verify, "failed", side_effect=AssertionError("the checks ran")):
             for answer in (0, 1):   # told a leg, as a leg's environment tells it, it still runs every name it was given
-                self.assertEqual(verify.main(["--as-the-shards"] + leg[:2], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}),
+                self.assertEqual(verify.main(["--as-the-shards"] + leg[:3], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}),
                                  answer)
-        self.assertEqual(ran, [leg[:2]] * 2)
+        self.assertEqual(ran, [leg[:3]] * 2)
         # The ids are read before the run, which empties the suite as it goes (Muse): a real runner here.
         class Simulated(unittest.TestCase):
             def test_one(self):

@@ -222,7 +222,7 @@ MUTANTS = [
     ("a failed test passes the second run's process", "tools/verify.py",
      "        return int(not again.wasSuccessful())\n", "        return 0\n", AGAIN),
     ("the second run's process runs its first test alone", "tools/verify.py",
-     ".loadTestsFromNames(argv[1:]))", ".loadTestsFromNames(argv[1:2]))", AGAIN),
+     ".loadTestsFromNames(argv[1:]))", ".loadTestsFromNames(argv[1:-1]))", AGAIN),
     ("make tests names no leg", "tools/verify.py",
      '        if share is not None:\n            print("%-22s leg', '        if False:\n            print("%-22s leg', LEG_TESTS),
     ("make tests prints no rule the fake GitHub has unverified", "tools/verify.py",
