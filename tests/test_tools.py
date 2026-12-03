@@ -7931,6 +7931,16 @@ class Decisions(unittest.TestCase):
         with mock.patch.object(check_decisions, "DATA_ITEMS", 10):
             self.assertTrue(caught(said({"tools/mutants_of/x.py": doubled}), "x.py: is not data: it builds more than 10 items"))
         self.assertEqual(said({"tools/mutants_of/x.py": doubled}), [])
+        # A sum of lists is read whole, its own stack walked: each list it adds counted as built, two items here, then
+        # what it makes once, by its items, so a long one costs what it shows (issue 1388, the record this pull request
+        # adds). Lists doubled by a name are still refused, as each use of a name counts it whole.
+        chain = "L = " + " + ".join('["x%d"]' % n for n in range(1500)) + "\n"
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 2 * 1500 + 1501):
+            self.assertEqual(check_decisions.data(chain.encode())["L"], ["x%d" % n for n in range(1500)])
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 2 * 1500 + 1500):
+            self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, chain.encode())
+        twice = "A0 = ['x', 'x']\n" + "".join("A%d = A%d + A%d\n" % (n, n - 1, n - 1) for n in range(1, 20))
+        self.assertRaisesRegex(check_decisions.NotData, "it builds more than 50000 items", check_decisions.data, twice.encode())
         # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
         nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
         self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),

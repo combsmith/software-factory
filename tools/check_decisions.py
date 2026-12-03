@@ -305,10 +305,7 @@ def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tu
     elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
         out, size = names[node.id], sizes[node.id]
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        (left, one), (right, two) = _value(node.left, names, sizes, built, loop), _value(node.right, names, sizes, built, loop)
-        if not (type(left) is type(right) and type(left) in (tuple, list)):
-            raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
-        out, size = left + right, one + two
+        out, size = _summed(node, names, sizes, built, loop)
     elif isinstance(node, ast.ListComp):     # never within one: `_plain` refuses it in the element and the tuple
         out, size = _listed(node, names, sizes, built)
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and loop is not None:
@@ -318,6 +315,30 @@ def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tu
     built[0] += size
     if built[0] > DATA_ITEMS:
         raise NotData("it builds more than %d items" % DATA_ITEMS)
+    return out, size
+
+
+def _summed(node, names: dict, sizes: dict, built: list, loop: dict) -> tuple:
+    """(what the sum at `node` builds, its size). A sum of lists is read whole: each value it adds is counted as it is
+    built, and the list it makes once, by its items, so a long one costs what it shows (issue 1388). A sum of tuples is
+    still counted at each `+`. The sum is walked with a stack of its own, so a long one never exhausts Python's."""
+    values, stack = [], [node]
+    while stack:
+        each = stack.pop()
+        if isinstance(each, ast.BinOp) and isinstance(each.op, ast.Add):
+            stack += [each.right, each.left]
+        else:
+            values.append(_value(each, names, sizes, built, loop))
+    kinds = {type(value) for value, _ in values}
+    if len(kinds) != 1 or not kinds <= {tuple, list}:
+        raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
+    if list in kinds:
+        return [item for value, _ in values for item in value], 1 + sum(size - 1 for _, size in values)
+    out, size = values[0]
+    for at, (value, more) in enumerate(values[1:], 2):
+        out, size = out + value, size + more
+        if at < len(values):        # the last join is counted where the sum is, as each value is
+            built[0] += size
     return out, size
 
 
