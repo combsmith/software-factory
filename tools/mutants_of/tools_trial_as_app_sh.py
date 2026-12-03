@@ -135,4 +135,17 @@ MUTANTS = [
     # Issue 1418: its other python, the mint's read among it, runs under -I and -S as well.
     ("the App's read of its mint takes site-packages", "tools/trial_as_app.sh", '/access_tokens" |\n    python3 -I -S -c \'',
      '/access_tokens" |\n    python3 -I -c \'', ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)),
+    # Issue 1501: each gh call runs under a deadline of 30 seconds, and one that runs past it fails the run.
+    ("the App's write with a body waits on gh for ever", "tools/trial_as_app.sh", """printf '%s' "$3" | GH_TOKEN="$token" bounded gh api""",
+     """printf '%s' "$3" | GH_TOKEN="$token" gh api""", ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's read without a body waits on gh for ever", "tools/trial_as_app.sh", '\n        GH_TOKEN="$token" bounded gh api --include',
+     '\n        GH_TOKEN="$token" gh api --include', ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's read of its threads waits on gh for ever", "tools/trial_as_app.sh", 'bounded gh api graphql --include -f query="$THREADS"',
+     'gh api graphql --include -f query="$THREADS"', ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's resolve waits on gh for ever", "tools/trial_as_app.sh", 'bounded gh api graphql --include -f query="$RESOLVE"',
+     'gh api graphql --include -f query="$RESOLVE"', ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's gh deadline is ten times as long", "tools/trial_as_app.sh", "timeout=30).returncode)", "timeout=300).returncode)", ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("a gh call past its deadline passes", "tools/trial_as_app.sh", '    sys.exit("trial_as_app: %s ran past', '    sys.exit(0 and "trial_as_app: %s ran past',
+     ("tests.test_tools.SignalTraps.test_a_gh_call_past_its_deadline_is_killed_and_fails",)),
+    ("a gh call that fails in time passes", "tools/trial_as_app.sh", "timeout=30).returncode)", "timeout=30).returncode * 0)", ("tests.test_tools.SignalTraps.test_a_gh_call_past_its_deadline_is_killed_and_fails",)),
 ]
