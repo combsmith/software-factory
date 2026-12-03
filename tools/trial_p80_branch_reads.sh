@@ -49,6 +49,8 @@ if [ "$#" -ne 8 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p80_branch_reads: $1 exists; name a new directory" >&2
     exit 2
@@ -236,7 +238,7 @@ read_one() {   # NARROWED PATH STATE BRANCH
     # curl is the last command of the pipeline, so its exit is the pipeline's; nothing after it hides a failure.
     printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" \
         "$API/$2" > "$scratch/crlf-$n" || read_ok=0
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
     # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
     status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")

@@ -42,6 +42,8 @@ if [ "$#" -ne 4 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p4_narrow: $1 exists; name a new directory" >&2
     exit 2
@@ -208,7 +210,7 @@ with_token() {   # METHOD PATH [BODY_FILE]
         printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
             "$API/$2" > "$scratch/crlf-$n" || read_ok=0
     fi
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
     if [ "$read_ok" = 0 ]; then
         drop "$scratch/raw-$n"
@@ -233,7 +235,7 @@ signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$ke
 jwt="$header.$claims.$signature"
 n=1
 printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" \
-    "$API/repos/$repo/installation" | tr -d '\r' > "$scratch/raw-1"
+    "$API/repos/$repo/installation" | crlf_off > "$scratch/raw-1"
 (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-1" > "$out/clean-1") 2> "$out/redacted-1"
 drop "$scratch/raw-1"
 installation=$(sed -n '/^{/,$p' "$out/clean-1" | python3 -I -S -c 'import json, sys; print(json.load(sys.stdin)["id"])')
@@ -257,7 +259,7 @@ minted_status=$(printf '%s\n' "$minted" | tail -n 1)
 # may stand on it (issue 1303).
 case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
 [ -z "$minted_status" ] || minted=$(printf '%s\n' "$minted" | sed '$d')
-token=$(printf '%s\n' "$minted" | tr -d '\r' | python3 -I -S -c '
+token=$(printf '%s\n' "$minted" | crlf_off | python3 -I -S -c '
 import json, re, sys
 text = sys.stdin.read()
 try:

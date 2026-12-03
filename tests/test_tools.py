@@ -203,11 +203,12 @@ def rules(text: str, required: bool = True) -> list:
 class Validator(unittest.TestCase):
     LIMIT = 2       # seconds; a search of 4,000 characters takes well under a millisecond unless it backtracks
 
-    def backtracks(self, pattern, opens: str = None) -> bool:
+    def backtracks(self, pattern, opens: str = None, size: int = 4000) -> bool:
         """Whether `pattern`, a text or a compiled pattern with its flags, runs past the limit on a long value of the
         shapes that make a pattern backtrack, each after the literal text the pattern opens with, or `opens` where that
         text sits behind a class, so that it reaches a repeat behind that text: a guard on patterns the repo writes, not
-        a proof."""
+        a proof. The value is `size` characters long: longer for a pattern anchored at a line's start, which is tried
+        from one place alone."""
         compiled = re.compile(pattern)
         if opens is None:
             opens = re.match(r"\^?((?:\\[^A-Za-z0-9]|[^\\\[\](){}.*+?|^$])*)", compiled.pattern).group(1)
@@ -220,7 +221,7 @@ class Validator(unittest.TestCase):
                 for tail in ("", "!", "\n", "/", " "):
                     signal.setitimer(signal.ITIMER_REAL, self.LIMIT)
                     try:
-                        compiled.search(opens + atom * (4000 // len(atom)) + tail)
+                        compiled.search(opens + atom * (size // len(atom)) + tail)
                     except TimeoutError:
                         return True
                     finally:
@@ -7931,6 +7932,36 @@ class Decisions(unittest.TestCase):
         with mock.patch.object(check_decisions, "DATA_ITEMS", 10):
             self.assertTrue(caught(said({"tools/mutants_of/x.py": doubled}), "x.py: is not data: it builds more than 10 items"))
         self.assertEqual(said({"tools/mutants_of/x.py": doubled}), [])
+        # A sum of lists is read whole, its own stack walked: each list it adds counted as built, two items here, then
+        # what it makes once, by its items, so a long one costs what it shows (issue 1388, the record this pull request
+        # adds). Lists doubled by a name are still refused, as each use of a name counts it whole.
+        chain = "L = " + " + ".join('["x%d"]' % n for n in range(1500)) + "\n"
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 2 * 1500 + 1501):
+            self.assertEqual(check_decisions.data(chain.encode())["L"], ["x%d" % n for n in range(1500)])
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 2 * 1500 + 1500):
+            self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, chain.encode())
+        twice = "A0 = ['x', 'x']\n" + "".join("A%d = A%d + A%d\n" % (n, n - 1, n - 1) for n in range(1, 14))
+        self.assertEqual(len(check_decisions.data(twice.rsplit("A13", 1)[0].encode())["A12"]), 2 ** 13)    # as on main,
+        self.assertRaisesRegex(check_decisions.NotData, "it builds more than 50000 items",          # the 14th line
+                               check_decisions.data, twice.encode())
+        # Exactly, at each bound: a sum written to the right as to the left, a list of rows by each item of each row, a
+        # name by each use, and a sum of tuples at each + the source writes (Astra, Kimi).
+        for text, needs, value in (("L = ['a'] + (['b'] + ['c'])\n", 10, ["a", "b", "c"]),
+                                   ("L = [('x', 'y')] + []\n", 12, [("x", "y")]),
+                                   ("A = ['x']\nL = A + A\n", 9, ["x", "x"]),
+                                   ("L = () + (() + ('x',))\n", 11, ("x",)),
+                                   ("L = () + () + ('x',)\n", 10, ("x",))):
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs):
+                self.assertEqual(check_decisions.data(text.encode())["L"], value)
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs - 1):
+                self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, text.encode())
+        # A sum of tuples stops at the join that passes the bound, before it reads on, the first join as a later one
+        # (Kimi, Astra): the two joins of three tuples need 12 and then 24 items.
+        for bound, text in ((11, b"L = ('x', 'x') + ('x', 'x') + MISSING\n"),
+                            (23, b"L = ('x', 'x') + ('x', 'x') + ('x', 'x') + MISSING\n")):
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", bound):
+                self.assertRaisesRegex(check_decisions.NotData, "it builds more than %d items" % bound,
+                                       check_decisions.data, text)
         # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
         nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
         self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),
@@ -8046,7 +8077,8 @@ class Decisions(unittest.TestCase):
         # And each mutant a file of data declares is one the runner runs, as run took it to be.
         read = decisions_later._mutants(ROOT)
         held = check_decisions.conforming(ROOT)[0]
-        self.assertEqual({name: read.get(name) for name in held}, held)
+        # By name, so that a runner missing them fails in a second: a diff of two dicts this size takes minutes.
+        self.assertEqual(sorted(name for name, mutant in held.items() if read.get(name) != mutant), [])
 
     def test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone(self):  # issue 1242
         # A row of three mutants, held on main in a live record and in one replaced by another, names each: any one taken
@@ -8661,8 +8693,9 @@ class Trials(unittest.TestCase):
             self.assertTrue(caught(check_trials.run(quoted), "%s has a row in section 6" % trial), shown)
         # A fence left open outside a quote hides the rest of the section, read either way.
         end = design.find("\n## ", design.find("\n## 6. ") + 1)
-        unclosed = clone({check_trials.DESIGN: design[:end] + "\n\n```\n| P-41 | Is it asked? | Yes |\n" + design[end:]})
-        self.assertFalse(caught(check_trials.run(unclosed), "has a row in section 6"))
+        for opener in ("```", "~" * 20):        # the second, one that nothing after it closes
+            unclosed = clone({check_trials.DESIGN: design[:end] + "\n\n%s\n| P-41 | Is it asked? | Yes |\n" % opener + design[end:]})
+            self.assertFalse(caught(check_trials.run(unclosed), "has a row in section 6"), opener)
         # A page's batch is the one 6.1 names it in, while 6.1 does, and the table refuses a page 6.1 contradicts.
         other = clone({check_trials.PAGES + "/P-41.md": page.replace("Batch: 2", "Batch: 4")})
         self.assertTrue(caught(check_trials.run(other), "P-41's page says Batch: 4, and 6.1 names it in batch 2"))
@@ -8705,6 +8738,127 @@ class Trials(unittest.TestCase):
         self.assertEqual(printed.getvalue(), check_trials.table(ROOT))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(check_trials.front(["--tables"]), 1)
+
+    def test_section_6_ends_at_a_heading_a_renderer_shows(self):  # issue 1462
+        # Section 6 and 6.1 start and end at headings a reader sees: never one in a fenced block or a comment. A
+        # comment's opener in a code span opens nothing, and a closed comment that starts in one hides nothing. A row
+        # after any of these is refused.
+        design = (ROOT / check_trials.DESIGN).read_text()
+        row = "| P-41 | Is it asked? | Yes |"
+        # A code span left open, alone or after a closed one, hides nothing either.
+        for shown in ("```\n## x\n```\n\n%s", "~~~\n## x\n~~~\n\n%s", "<!--\n## x\n-->\n\n%s", "`<!--`\n\n%s",
+                      "`<!--` and ``<!--``\n\n%s", "`<!--` x\n\n%s\n\n`-->`", "`` ` <!-- ``\n\n%s",
+                      "Some `code`.\n<!--\n## x\n-->\n\n%s", "`` ` ``\n\n%s", "a ` alone\n\n%s", "`a` and ` b\n\n%s",
+                      "`a `` <!-- b`\n\n%s", "`a ``` <!-- b`\n\n%s", "`a\n```\nb`\n```\n\n%s", "note `x\n~~~ `\ncode\n~~~\n\n%s",
+                      "A literal \\` and `<!--`.\n\n%s", "```example```\n\n%s", "> `a\n> ```\n> b`\n> ```\n\n%s",
+                      "\\``<!--`\n\n%s", "see `x\n<b> <!-- y` more\n\n%s", "`open\n<3 a <!--\nend`\n%s\n-->",
+                      "`` x `<!--`\n\n%s", "`x\n``` <!-- `\n\n%s", "\\<!-- x\n\n%s\n\n<!-- y -->",
+                      "\\\\`<!--`\n\n%s"):
+            with self.subTest(shown=shown):
+                planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (shown % row), 1)})
+                self.assertTrue(caught(check_trials.run(planted), "P-41 has a row in section 6"))
+        # A row after 6.1, at the end of section 6, is refused too.
+        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: design.replace("\n## 7. ", "\n\n%s\n\n## 7. " % row, 1)})),
+                               "P-41 has a row in section 6"))
+        # Nothing before the heading of section 6 hides it: a code span or a comment that a heading would end, an
+        # opener escaped, or the heading's own code span (the readers of issue 1462).
+        for before, after in (("see `x", "y`"), ("see <!-- x", "-->"), ("\\<!-- x\n", "<!-- y -->"), ("a ` alone", ""),
+                              ("\n    <!--\n", "-->")):
+            with self.subTest(before=before):
+                headed = design.replace("\n## 6. ", "\n%s\n## 6. `x` " % before, 1)
+                headed = headed.replace("\n### 6.1 ", "\n%s\n\n%s\n\n### 6.1 " % (row, after), 1)
+                self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: headed})), "P-41 has a row in section 6"))
+        # A heading indented three blanks heads section 6 as well. A design with no line that heads it, one indented
+        # four blanks being code, or with two, one of them in a fenced block or a comment, is refused: which one starts
+        # the section is not told.
+        indented = design.replace("\n## 6. ", "\n   ## 6. ", 1).replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)
+        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: indented})), "P-41 has a row in section 6"))
+        for heads, headed in ((0, design.replace("\n## 6. ", "\n## Six. ", 1)), (0, design.replace("\n## 6. ", "\n\n    ## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n```\n## 6. An example\n```\n\n## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n<!--\n## 6. An example\n-->\n\n## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n##  6. An example\n\n## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n##\t6.\tAn example\n\n## 6. ", 1))):
+            with self.subTest(headed=headed[headed.index("## 6") - 20:][:60] if "## 6" in headed else "none"):
+                self.assertTrue(caught(check_trials.catalog(clone({check_trials.DESIGN: headed})),
+                                       "%d lines head section 6" % heads))
+        # A comment's opener in a code span hides no heading after it, so a row in section 7 is no row of section 6.
+        spanned = design.replace("\n### 6.1 ", "\n`<!--`\n\n### 6.1 ", 1).replace("\n## 7. ", "\n## 7. A\n\n%s\n\n`-->`\n\n## 7. " % row, 1)
+        self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: spanned})), [])
+        # Nor does a code span run past a heading, so the heading still ends section 6.
+        crossed = design.replace("\n## 7. ", "\nsee `x\n## 7. A\n%s\nb`\n\n## 7. " % row, 1)
+        self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: crossed})), [])
+        # Nor past a blank line, nor past a quote's marker: either starts a block, and a comment after it hides the row.
+        for ended in ("`a\n\nsee <!--\n%s\n-->\n` b", "`a\n> ```\n> x\n> ```\nsee <!--\n%s\n-->` z"):
+            with self.subTest(ended=ended):
+                planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (ended % row), 1)})
+                self.assertEqual(check_trials.catalog(planted), [])
+        # A code span ends with its paragraph: one left open there hides no comment's opener after it.
+        opened = design.replace("\n### 6.1 ", "\n`a\n\n<!--\n%s\n-->\n\n### 6.1 " % row, 1)
+        self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: opened})), [])
+        # 6.1 is read in section 6 as a reader sees it: an opener left open before it hides its batches, and so does
+        # moving it out of section 6 (the readers of issue 1462).
+        before = design.replace("\n### 6.1 ", "\n<!--\n\n### 6.1 ", 1)
+        start = design.index("\n### 6.1 ")
+        moved = design[:start] + design[design.index("\n## 7. "):] + design[start:design.index("\n## 7. ")]
+        for unseen in (before, moved):
+            self.assertTrue(caught(check_trials.catalog(clone({check_trials.DESIGN: unseen})), "6.1's four batches cannot all be read"))
+        # 6.1 is read to the end a reader sees, so a heading in its comment, or an opener in its code span, leaves its
+        # batches read and the table as it was.
+        for before in ("<!--\n## x\n-->", "`<!--`", "```\n## x\n```"):
+            with self.subTest(before=before):
+                batched = design.replace("\n| Batch | Trials |", "\n%s\n\n| Batch | Trials |" % before, 1)
+                self.assertNotEqual(batched, design)
+                self.assertEqual(check_trials.table(clone({check_trials.DESIGN: batched})), check_trials.table(ROOT))
+
+    def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
+        # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.
+        good = (ROOT / check_trials.PAGES / "P-41.md").read_text()
+        question = check_trials.questions(ROOT)["P-41"]
+        for hidden in ('<img alt="a word no reader sees">', "<details>", "<https://example.com>", "a < b",
+                       '[it](https://example.com "a title")', "[it](https://example.com 'a title')",
+                       "[it](https://example.com (a title))", "[it](u(v) \"a title\")", "![it](https://example.com)",
+                       "[it](https://example.com/words-no-reader-sees)"):
+            with self.subTest(hidden=hidden):
+                page = good.replace(question, question + " " + hidden, 1)
+                self.assertNotEqual(page, good)
+                problems = check_trials.run(clone({check_trials.PAGES + "/P-41.md": page}))
+                self.assertTrue(caught(problems, "%s/P-41.md: its question holds HTML or a link" % check_trials.PAGES),
+                                problems)
+        # Brackets with no link after them, and a pass that holds either, are text as a reader sees them.
+        for page in (good.replace(question, question + " [it] (a word)", 1),
+                     good.replace("\n\n## Pass\n\n", "\n\n## Pass\n\n<b>a</b> [it](https://example.com \"t\") ", 1)):
+            self.assertNotEqual(page, good)
+            self.assertEqual(check_trials.run(clone({check_trials.PAGES + "/P-41.md": page})), [])
+
+    def test_the_design_and_each_page_are_read_once_in_a_run(self):  # issue 1462
+        # Read twice, a file changed between the two reads could give the catalog one text and the questions another.
+        read = []
+        real = pathlib.Path.read_text
+
+        def counted(path, *args, **kwargs):
+            read.append(pathlib.Path(path))
+            return real(path, *args, **kwargs)
+        with mock.patch.object(pathlib.Path, "read_text", counted):
+            self.assertEqual(check_trials.run(ROOT), [])
+        design = [path for path in read if path == ROOT / check_trials.DESIGN]
+        paged = [path for path in read if path.parent == ROOT / check_trials.PAGES]
+        self.assertEqual(len(design), 1)
+        self.assertEqual(sorted(paged), sorted(set(paged)))
+        self.assertEqual(len(paged), len(check_trials.section_6(ROOT)))
+        # The table reads each once too, though it checks the catalog first.
+        read.clear()
+        with mock.patch.object(pathlib.Path, "read_text", counted):
+            check_trials.table(ROOT)
+        self.assertEqual(len([path for path in read if path == ROOT / check_trials.DESIGN]), 1)
+        self.assertEqual(len([path for path in read if path.parent == ROOT / check_trials.PAGES]), len(paged))
+
+    def test_a_row_with_no_pipe_is_read_in_time_linear_in_its_length(self):  # issue 1504
+        # The rest of a link's cell takes the blanks before its pipe, and no other part takes them too. Otherwise a
+        # line of a link and many blanks with no pipe is read in time in the square of its length (cubic on #1487).
+        guard = Validator()
+        for opens in ("[P-41]", "| [P-41](x) **", "**P-41", "P-41"):
+            with self.subTest(opens=opens):
+                self.assertFalse(guard.backtracks(check_trials.ROW, opens, size=100000))
 
     def test_what_a_fixture_was_found_to_hold_is_kept_only_for_all_that_finding_reads(self):  # issue 438
         # The check keeps each fixture's finding between runs in one process, by its name, its text, the schema and the
@@ -9139,7 +9293,8 @@ class Trials(unittest.TestCase):
             self.assertEqual(check_trials.run(clone({check_trials.DESIGN: veiled})), [], hidden)
         # An opener left unclosed hides every row after it, as a renderer reads it; a block that is closed hides only
         # itself, and a row after it is refused.
-        for opener in ("<!--", "~~~", "```", "   ```"):
+        # A fence of backticks pairs with a later one, as a renderer pairs it, so the last is a run nothing closes.
+        for opener in ("<!--", "~~~", "```", "   ```", "   " + "`" * 20):
             unclosed = design.replace("\n## 7. ", "\n%s\n%s\n\n## 7. " % (opener, row), 1)
             self.assertEqual(check_trials.run(clone({check_trials.DESIGN: unclosed})), [], opener)
         for block in ("```\nx\n```", "~~~\nx\n~~~", "<!-- x -->", "   ```\nx\n   ```", "````\n```\n````"):
@@ -10246,7 +10401,7 @@ class Trials(unittest.TestCase):
         real = (verify.failed, verify.unittest.TextTestRunner)
         verify.failed, verify.unittest.TextTestRunner = (lambda checks, *_: self.fail("the checks ran")), Runner
         try:
-            with contextlib.redirect_stdout(io.StringIO()) as said:
+            with contextlib.redirect_stdout(io.StringIO()) as said, mock.patch.object(verify, "seeded", return_value=0):
                 self.assertEqual(verify.main(["--tests"]), 0)
         finally:
             verify.failed, verify.unittest.TextTestRunner = real
@@ -15610,9 +15765,10 @@ class Verify(unittest.TestCase):
                 ran.append(sorted(test.id() for test in verify._tests(suite)))
                 return unittest.TestResult()
 
-        real += (verify.tested,)
+        real += (verify.tested, verify.seeded)
         verify.failed, verify.unittest.TextTestRunner = (lambda checks, *_: ran.append("checks") or False), Runner
         verify.tested = lambda fast, share: ran.append("tested") or 0
+        verify.seeded = lambda names: ran.append("seeded") or 0
         try:
             with contextlib.redirect_stdout(io.StringIO()) as said:
                 self.assertEqual(verify.main([], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 0)
@@ -15621,20 +15777,121 @@ class Verify(unittest.TestCase):
                 # `make tests`, or the tests' process `tested` starts with the environment it inherits: its leg alone,
                 # which it names.
                 self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 0)
-                self.assertEqual(ran, [sorted(whole[1::3])])
+                self.assertEqual(ran, [sorted(whole[1::3]), "seeded"])
                 self.assertIn("leg 1 of 3", said.getvalue())
                 del ran[:]
                 self.assertEqual(verify.main([], {"CHECKS_SHARD": "3", "CHECKS_SHARDS": "3"}), 1)
                 self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "3", "CHECKS_SHARDS": "3"}), 1)
                 self.assertEqual(ran, [], "a leg outside the count runs nothing")
         finally:
-            verify.failed, verify.unittest.TextTestRunner, verify.tested = real
+            verify.failed, verify.unittest.TextTestRunner, verify.tested, verify.seeded = real
         # From the front door, as the Makefile runs it and CI's matrix tells it: the leg is read from the environment.
         env = dict(os.environ, CHECKS_SHARD="3", CHECKS_SHARDS="3")
         done = subprocess.run([sys.executable, "-I", "-S", "tools/verify.py"], cwd=str(ROOT), env=env,
                               capture_output=True, text=True, timeout=60)
         self.assertEqual((done.returncode, done.stdout.strip()), (1, "CHECKS_SHARD is 3 and CHECKS_SHARDS is 3; the leg "
                                                                      "is counted from 0, below the count"))
+
+    def test_make_tests_runs_its_simulators_again_as_the_merge_groups_mutant_shards_do(self):  # issue 1503
+        # The merge group's mutant shards run every test on 40 seeds, marked as the mutation check; the legs run 300. A
+        # case first met past seed 40 passes the pull request and fails every merge group, so each leg runs its own
+        # simulators' tests a second time as the shards do, in a process of its own, and its failure is the leg's.
+        started, run = [], subprocess.run
+        with mock.patch.object(mutants.subprocess, "Popen") as popen, mock.patch.dict(os.environ):
+            for name in ("SIM_SEEDS", "MUTATING"):      # as the mutation check itself sets them when it runs this test
+                os.environ.pop(name, None)
+            popen.return_value.__enter__.return_value.communicate.return_value = (b"", None)
+            mutants._unittest(ROOT, 5, ["tests.test_simulator"])
+            shards = popen.call_args.kwargs["env"]
+            added = {name: said for name, said in shards.items() if os.environ.get(name) != said}
+        self.assertEqual(added, verify.AS_THE_SHARDS)
+        self.assertEqual(verify.AS_THE_SHARDS["SIM_SEEDS"], "40")
+        # Every test module that reads the seeds runs the seeded simulation, and is run again (two readers' finding).
+        seeded = {".".join(p.relative_to(ROOT).with_suffix("").parts) for p in walk.files(ROOT, "tests")
+                  if p.suffix == ".py" and re.search(r"(environ\.get\(|environ\[|getenv\()\s*['\"]SIM_SEEDS['\"]", p.read_text())}
+        slow = {"tests." + name for name in verify.SLOW}
+        self.assertEqual(seeded, slow)
+        # Their tests are their own classes' methods, found by name, so each id names the module and loads again by
+        # it: none of them hands the loader cases of its own, or holds a class of another module (Astra).
+        for name in slow:
+            self.assertFalse(hasattr(importlib.import_module(name), "load_tests"), name)
+            found = verify._tests(unittest.defaultTestLoader.loadTestsFromName(name))
+            self.assertEqual({type(test).__module__ for test in found}, {name})
+        seen = []
+
+        class Runner:
+            def __init__(self, **_):
+                pass
+
+            def run(self, suite):       # the first run, on the leg's own seeds and marks
+                seen.append(tuple(map(os.environ.get, ("SIM_SEEDS", "MUTATING"))))
+                return firsts.pop(0) if firsts else unittest.TestResult()
+
+        def child(argv, **kw):      # the second run's process is faked; any other command, git's, runs
+            if "--as-the-shards" not in argv:
+                return run(argv, **kw)
+            started.append((argv, {name: kw["env"].get(name) for name in verify.AS_THE_SHARDS}))
+            self.assertEqual(kw["env"], dict(os.environ, **verify.AS_THE_SHARDS))   # the rest of the environment too
+            return subprocess.CompletedProcess(argv, exits.pop(0))
+        whole = verify._tests(verify.suite(False))
+        legs = [[test.id() for test in whole[index::3] if type(test).__module__ in slow] for index in range(3)]
+        self.assertEqual({".".join(name.split(".")[:2]) for leg in legs for name in leg}, slow)
+        leg = legs[1]
+        exits = [0, 0, 0, 1, -15, 1, 0]
+        both = unittest.TestResult()     # and where both runs fail, the leg fails
+        both.failures.append((self, "a failure"))
+        firsts = [unittest.TestResult()] * 5 + [both]
+        with mock.patch.object(verify.unittest, "TextTestRunner", Runner), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(verify.subprocess, "run", side_effect=child), \
+                mock.patch.dict(os.environ, SIM_SEEDS="300", MUTATING=""):
+            for index in range(3):      # each leg, the first counted from 0, runs its own again
+                self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": str(index), "CHECKS_SHARDS": "3"}), 0)
+            for _ in ("failed", "stopped by a signal", "failed with the first"):
+                self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 1)
+            self.assertEqual(verify.main(["--tests", "--fast"], {}), 0)
+        command = [sys.executable, "-I", "-S", str(verify.ROOT / "tools" / "verify.py"), "--as-the-shards"]
+        self.assertEqual(started, [(command + names, verify.AS_THE_SHARDS) for names in legs + [leg] * 3])
+        self.assertEqual(seen, [("300", "")] * 7)
+        # The second run's own process runs those tests alone, no check and no other test, and fails on a failed one.
+        ran = []
+        failing = unittest.TestResult()
+        failing.failures.append((self, "a failure"))
+
+        class Seen(Runner):
+            def run(self, suite):
+                ran.append([test.id() for test in verify._tests(suite)])
+                return results.pop(0)
+        results = [unittest.TestResult(), failing]
+        with mock.patch.object(verify.unittest, "TextTestRunner", Seen), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(verify, "failed", side_effect=AssertionError("the checks ran")):
+            for answer in (0, 1):   # told a leg, as a leg's environment tells it, it still runs every name it was given
+                self.assertEqual(verify.main(["--as-the-shards"] + leg[:3], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}),
+                                 answer)
+        self.assertEqual(ran, [leg[:3]] * 2)
+        # The ids are read before the run, which empties the suite as it goes (Muse): a real runner here.
+        class Simulated(unittest.TestCase):
+            def test_one(self):
+                pass
+
+            def test_two(self):
+                pass
+        Simulated.__module__ = "tests.test_simulator"
+        cases = [Simulated("test_one"), Simulated("test_two")]
+        given = []
+        with mock.patch.object(verify, "suite", return_value=unittest.TestSuite(cases)), \
+                mock.patch.object(verify, "seeded", side_effect=lambda names: given.append(names) or 0), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(verify.main(["--tests"], {}), 0)
+        self.assertEqual(given, [[case.id() for case in cases]])
+        # From the front door: a test of the simulation runs and passes there, and one that is not there fails it.
+        for name, code in (("tests.test_simulator.Simulation.test_the_seeds_create_a_check_under_a_lens_name", 0),
+                           ("tests.test_simulator.NoSuchCase.test_none", 1)):
+            done = subprocess.run([sys.executable, "-I", "-S", "tools/verify.py", "--as-the-shards", name], cwd=str(ROOT),
+                                  env=dict(os.environ, **verify.AS_THE_SHARDS), capture_output=True, text=True,
+                                  timeout=300)
+            self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+            self.assertIn("simulators             1 tests again on 40 seeds", done.stdout)
+            self.assertIn("Ran 1 test", done.stderr)
 
     def test_make_fast_is_verify_without_the_seeded_simulation(self):
         """The required check runs every test file at any depth; only `make fast` leaves the slow ones out."""
@@ -15652,9 +15909,10 @@ class Verify(unittest.TestCase):
                 ran["modules"] = modules_in(suite)
                 return unittest.TestResult()
 
-        real = (verify.failed, verify.unittest.TextTestRunner, verify.tested)
+        real = (verify.failed, verify.unittest.TextTestRunner, verify.tested, verify.seeded)
         verify.failed, verify.unittest.TextTestRunner = (lambda checks, *_: False), Runner
         verify.tested = lambda fast, share: ran.update(fast=fast) or 0
+        verify.seeded = lambda names: ran.update(again={".".join(name.split(".")[:2]) for name in names}) or 0
         try:
             # main prints the unverified rules, and on --checks the desk's note, here none
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(verify, "desk_note", return_value=""):
@@ -15669,14 +15927,18 @@ class Verify(unittest.TestCase):
                 verify.failed = lambda checks, *_: self.fail("the tests' process ran the checks")
                 self.assertEqual(verify.main(["--tests"]), 0)
                 self.assertEqual(ran["modules"], everything)
+                # and then the slow ones a second time, as the mutant shards run them (issue 1503); when fast,
+                # none of them, and no process is started for none.
+                self.assertEqual(ran.pop("again"), slow)
                 verify.main(["--tests", "--fast"])
                 self.assertEqual(ran["modules"], everything - slow)
+                self.assertEqual(ran.pop("again"), set())
                 failing = unittest.TestResult()     # and a failed test fails it
                 failing.failures.append((self, "a failure"))
                 Runner.run = lambda *_: failing
                 self.assertEqual(verify.main(["--tests"]), 1)
         finally:
-            verify.failed, verify.unittest.TextTestRunner, verify.tested = real
+            verify.failed, verify.unittest.TextTestRunner, verify.tested, verify.seeded = real
         makefile = (ROOT / "Makefile").read_text()
         self.assertIn("\nverify:\n\t$(PY) -I -S tools/verify.py\n", makefile)
         self.assertIn("\ntests:\n\t$(PY) -I -S tools/verify.py --tests\n", makefile)       # CI's step after the checks
@@ -17493,6 +17755,34 @@ sys.exit(0 if killed == len(MUTANTS) else 1)
 SIGNAL_SHELL = shutil.which("dash") or "sh"
 
 
+class TokenTrialShell(unittest.TestCase):
+    """`tools/token_trial.sh`, the shell the token trials share (issue 1494): each trial sources it and holds no copy of
+    it, and each function runs here alone, under sh, against stand-ins."""
+
+    def test_each_token_trial_sources_the_one_copy(self):
+        # A copy left in a script would miss a fix made in the shared file. Each sources it right after it finds its
+        # root, and the App's trial once it has found the root to be a checkout.
+        for name in list(OutputMadeAlone.SCRIPTS) + ["trial_as_app.sh"]:
+            text = (ROOT / "tools" / name).read_text()
+            lines = text.splitlines()
+            at = next(n for n, line in enumerate(lines) if line.startswith("root=")) + (name == "trial_as_app.sh")
+            self.assertEqual(lines[at + 2], '. "$root/tools/token_trial.sh"', name)
+            self.assertIn("crlf_off", text, name)
+            self.assertNotIn("tr -d '\\r'", text, name)
+
+    def test_carriage_returns_are_dropped_byte_by_byte(self):
+        # Under a UTF-8 locale a BSD tr stops at a byte that is no character, as this stand-in does under any locale but C.
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        (folder / "tr").write_text('#!/bin/sh\n[ "${LC_ALL:-}" = C ] || { echo "tr: Illegal byte sequence" >&2; exit 1; }\n'
+                                   'exec %s "$@"\n' % shutil.which("tr"))
+        (folder / "tr").chmod(0o755)
+        every = bytes(range(256)) + b"\r\n"     # each byte is kept, but the carriage returns
+        done = subprocess.run(["sh", "-c", '. "$1" && crlf_off', "sh", str(ROOT / "tools" / "token_trial.sh")],
+                              input=every, capture_output=True, timeout=10,
+                              env={"PATH": "%s:%s" % (folder, os.environ["PATH"]), "LC_ALL": "en_US.UTF-8"})
+        self.assertEqual((done.returncode, done.stdout), (0, every.replace(b"\r", b"")), done.stderr)
+
+
 class SignalTraps(unittest.TestCase):
     def test_the_signal_tests_shell_leaves_an_exit_trap_unrun(self):  # issue 458
         if shutil.which("dash") is None:
@@ -17524,7 +17814,8 @@ class SignalTraps(unittest.TestCase):
             "trial_reader_reads.sh", "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
             "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p39_reach.sh", "trial_p4_narrow.sh",
             "trial_p52_pause.sh", "trial_p8_cost.sh")})
-        scripts = sorted((ROOT / "tools").glob("*.sh"))
+        # tools/token_trial.sh only defines functions for the token trials to source, and is never run (issue 1494).
+        scripts = sorted(set((ROOT / "tools").glob("*.sh")) - {ROOT / "tools" / "token_trial.sh"})
         self.assertGreaterEqual(len(scripts), 17)
         for script in scripts:
             lines = script.read_text().splitlines()
