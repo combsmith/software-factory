@@ -127,7 +127,7 @@ redact() {   # RAW
 as_app() {   # METHOD PATH
     record "$1 /$2" "$APP, by its JWT" ""
     printf 'Authorization: Bearer %s\n' "$jwt" |
-        curl -q -sS -i --fail-with-body -X "$1" -H @- -H "Accept: $ACCEPT" \
+        curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X "$1" -H @- -H "Accept: $ACCEPT" \
             -H "X-GitHub-Api-Version: $VERSION" "$API/$2" | tr -d '\r' > "$raw"
     redact "$raw"
 }
@@ -282,7 +282,7 @@ installation=$(value "$out/$id.clean" id)
 record "POST /app/installations/$installation/access_tokens" "$APP, by its JWT" ""
 minting=1
 token=$(printf 'Authorization: Bearer %s\n' "$jwt" |
-    curl -q -sS -i --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
+    curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
         "$API/app/installations/$installation/access_tokens" |
     python3 -I -S -c '
 import json, re, sys
