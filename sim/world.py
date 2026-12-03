@@ -175,7 +175,8 @@ EDITS_EVERY, EDITS = 7, 1
 # On one seed in thirteen, under faults, the threads stay read short from minute LASTING_FROM for LASTING_FOR minutes,
 # longer than the Lifecycle's `deferred_after_minutes`: each pass defers on facts read short, and once that has lasted
 # past both of the Lifecycle's bounds it calls a person (issues 1313 and 1457). It draws nothing, so every other seed
-# stays as it was. Seeds 9, 22 and 35 are among the first 40.
+# stays as it was. It leaves out the seeds RERUNS names: of the first 40, which the mutant run reads, seed 35 alone
+# starts a re-run of an earlier run, and the span would take that from it. Seeds 9 and 22 are among the first 40.
 LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 60
 # The deferrals on facts read short whose count the pass carries, as `controller/pass_.py`'s `deferral` reads them.
 DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")
@@ -612,7 +613,7 @@ class World:
     def lasting(self) -> bool:
         """Whether this is the span of a seed whose threads stay read short (LASTING): no tick is lost in it, so the chain
         of passes holds, as the Kernel counts a deferral's minutes no earlier than its start."""
-        return self.faults and self.seed % LASTING_EVERY == LASTING and \
+        return self.faults and self.seed % LASTING_EVERY == LASTING and self.seed % RERUNS_EVERY != RERUNS and \
             LASTING_FROM <= self.minute < LASTING_FROM + LASTING_FOR
 
     def deferral(self, facts: dict) -> dict:

@@ -804,14 +804,16 @@ class Simulation(unittest.TestCase):
                 carried, other = carried + before[3], other + (not before[3])
                 self.assertEqual(now[1:3], (before[1], before[2] + 1) if before[3] else (World.at(now[0]), 1), now)
         self.assertTrue(carried and other, (carried, other))
-        # The span comes on the seeds the constant chooses alone, in each world.
-        for module, make, said in ((world, World, "the threads were read short"),
-                                   (issues, issues.IssueWorld, "the timeline was read short")):
+        # The span comes on the seeds the constant chooses alone, in each world; in the pull request world, never on a
+        # seed that starts another run of a Lens, so that seed 35 still starts a re-run within the first 40.
+        for module, make, said, rerun in ((world, World, "the threads were read short", {35}),
+                                          (issues, issues.IssueWorld, "the timeline was read short", set())):
             for seed in range(1, 41):
                 w = make(seed)
                 for _ in range(80):
                     w.step()
-                self.assertEqual(any(said in line for line in w.trace), seed % 13 == 9, (module.__name__, seed))
+                self.assertEqual(any(said in line for line in w.trace), seed % 13 == 9 and seed not in rerun,
+                                 (module.__name__, seed))
 
     def test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles(self):  # issue 1457
         # A deferral has lasted at three passes and more than thirty minutes since the latest of its start, the last push

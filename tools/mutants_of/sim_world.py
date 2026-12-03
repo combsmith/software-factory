@@ -429,4 +429,7 @@ MUTANTS = [
     ("the pull request world loses ticks while a read stays short", 'sim/world.py',
      '            if not (self.faults and self.rng.random() < 0.3) or self.lasting():\n',
      '            if not (self.faults and self.rng.random() < 0.3):\n', ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
+    ("the pull request world's short read falls on a seed that starts another run of a Lens", 'sim/world.py',
+     ' and self.seed % RERUNS_EVERY != RERUNS and \\\n', ' and \\\n',
+     ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
 ]
