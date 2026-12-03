@@ -15479,7 +15479,7 @@ class Verify(unittest.TestCase):
         real += (verify.tested, verify.seeded)
         verify.failed, verify.unittest.TextTestRunner = (lambda checks, *_: ran.append("checks") or False), Runner
         verify.tested = lambda fast, share: ran.append("tested") or 0
-        verify.seeded = lambda names: 0
+        verify.seeded = lambda names: ran.append("seeded") or 0
         try:
             with contextlib.redirect_stdout(io.StringIO()) as said:
                 self.assertEqual(verify.main([], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 0)
@@ -15488,7 +15488,7 @@ class Verify(unittest.TestCase):
                 # `make tests`, or the tests' process `tested` starts with the environment it inherits: its leg alone,
                 # which it names.
                 self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 0)
-                self.assertEqual(ran, [sorted(whole[1::3])])
+                self.assertEqual(ran, [sorted(whole[1::3]), "seeded"])
                 self.assertIn("leg 1 of 3", said.getvalue())
                 del ran[:]
                 self.assertEqual(verify.main([], {"CHECKS_SHARD": "3", "CHECKS_SHARDS": "3"}), 1)
