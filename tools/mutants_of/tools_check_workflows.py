@@ -611,6 +611,8 @@ MUTANTS = [
     ('any read of the token is the token', 'tools/check_workflows.py',
      'EVENT_READ = re.compile(r"(?<![./\\w-])github(?![\\w-])(?!\\.token(?![\\w.\\[]))", re.I)',
      'EVENT_READ = re.compile(r"(?<![./\\w-])github(?![\\w-])(?!\\.token)", re.I)', ('tests.test_tools.Workflows.test_only_the_poller_runs_on_workflow_run',)),
+    # This row and the shim rows below: the `if:` block of a shim that dispatches a Run, as tools/check_workflows.py
+    # writes it for the file the shim calls, with one cut.
     ('a re-run is a Run', 'tools/check_workflows.py',
      "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/run-jobs.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/run-jobs.yml@factory/v0-next\n",
      ('tests.test_tools.Workflows.test_a_run_starts_only_from_the_poller_and_never_under_a_pause',)),

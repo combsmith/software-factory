@@ -231,7 +231,6 @@ DATA_ITEMS = 50000          # the most items one file may build, a name counted 
 NOT_DATA = ("__init__.py",
             "adapters_linked.py",
             "tools_trial_p12_status_sh.py",
-            "tools_trial_p52_pause_sh.py",
             "tools_untested.py")
 
 
