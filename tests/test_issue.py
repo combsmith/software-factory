@@ -3243,7 +3243,7 @@ class Apply(unittest.TestCase):
         # An admission names its Role, its Intent and its content, each as text, as a pull request's does
         # (kernel.decide.still_wanted). One that names less, with or without a base, admits no Run: it never matches
         # itself, and nothing is written.
-        base = "c0ffee1000000000000000000000000000000000"
+        base, moved = "c0ffee1000000000000000000000000000000000", "d00d1e5000000000000000000000000000000000"
         whole = {"role": "business-analyst", "intent": "investigate", "content_id": OTHER}
         named = [{}, {"base_head": base}]
         for part in whole:
@@ -3254,9 +3254,13 @@ class Apply(unittest.TestCase):
             self.assertIs(self.asked({"admit": admit}, {"admit": dict(admit)}), False, admit)
             self.assertIs(self.asked({"admit": dict(admit, base_head=base)}, {"admit": dict(admit, base_head=base)}), False,
                           admit)
+            # Nor where the default branch moved between the two askings, as it may for a whole one.
+            self.assertIs(self.asked({"admit": dict(admit, base_head=base)}, {"admit": dict(admit, base_head=moved)}), False,
+                          admit)
         # The whole of it is enough to compare, as before, with a base or without: the boundary's other side.
         self.assertIs(self.asked({"admit": whole}, {"admit": dict(whole)}), True)
         self.assertIs(self.asked({"admit": dict(whole, base_head=base)}, {"admit": dict(whole, base_head=base)}), True)
+        self.assertIs(self.asked({"admit": dict(whole, base_head=base)}, {"admit": dict(whole, base_head=moved)}), True)
 
     def test_an_investigating_or_readiness_run_is_refused_once_the_issue_changed(self):
         admitted = decide(TRIAGED)
