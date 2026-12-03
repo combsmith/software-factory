@@ -583,6 +583,10 @@ MUTANTS = [
     # Issue 1491, part 2: the records behind a pass that lists none fill the Runs cache alone.
     ("the advisory costs are read from the records behind a failed pass", 'controller/__main__.py',
      'advised=records.advised(chain or []), day=', 'advised=records.advised(earlier), day=', WIRE_ENTRY),
+    ("the Runs cache takes no engine's word from behind a failed pass", 'controller/__main__.py',
+     'engines=records.engines(earlier),', 'engines=records.engines(chain or []),', WIRE_ENTRY),
+    ("an older record behind a failed pass that is not one drops the newer", 'controller/__main__.py',
+     '                del behind[0]', '                del behind[:]', WIRE_ENTRY),
     ("the Runs cache keeps nothing behind a failed pass", 'controller/__main__.py',
      '    if chain is None:\n        with stages.stage("records_behind"):\n', '    if False:\n        with stages.stage("records_behind"):\n',
      WIRE_ENTRY),

@@ -149,7 +149,7 @@ def behind(transport, repo: str, branch: str, poller: str, own: int) -> list:
     body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
     listed = body.get("workflow_runs")
     found = []
-    for row in listed if isinstance(listed, list) else []:
+    for row in listed[:PAGE] if isinstance(listed, list) else []:     # the page asked for, whatever came (Astra)
         if not isinstance(row, dict) or not _id(row.get("id")):
             break
         if not _is_pass(row, repo, branch, poller, own):

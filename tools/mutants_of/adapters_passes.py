@@ -23,6 +23,14 @@ MUTANTS = [
     ('the records behind are read past what cannot be read', 'adapters/passes.py',
      '        if not whole or (held is None and _expired(seen)):\n            break\n',
      '        if not whole or (held is None and _expired(seen)):\n            continue\n', T_BEHIND),
+    ('the records behind are read past the page asked for', 'adapters/passes.py',
+     'listed[:PAGE] if isinstance(listed, list)', 'listed if isinstance(listed, list)', T_BEHIND),
+    ('the records behind are read from a run that is not a pass', 'adapters/passes.py',
+     '        if not _is_pass(row, repo, branch, poller, own):\n            continue\n        seen = []\n        try:\n'
+     '            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER, held_most=HELD,',
+     '        if row["id"] == own:\n            continue\n        seen = []\n        try:\n'
+     '            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER, held_most=HELD,',
+     T_BEHIND),
     ('the records behind are read past the last two', 'adapters/passes.py',
      '        if len(found) == WANTED:\n            break\n    return list(reversed(found))\n',
      '    return list(reversed(found))\n', T_BEHIND),

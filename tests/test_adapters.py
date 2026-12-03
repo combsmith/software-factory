@@ -7148,6 +7148,18 @@ class PassRecords(unittest.TestCase):
                 pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before)), pass_stored(5, pass_zip(older))]
         self.assertIsNone(self.read(passes_listed(rows), *held))
         self.assertEqual(behind(passes_listed(rows), *held), [before, last])
+        # A run that is not a pass of this poller, from this repo and branch, is passed over unread, whatever it holds
+        # (Astra): its artifact is never asked.
+        for other in (dict(head_repository={"full_name": "a/fork"}), dict(head_branch="other"), dict(event="push"),
+                      dict(path=".github/workflows/run.yml"), dict(status="in_progress")):
+            self.assertEqual(behind(passes_listed([a_pass(50, **other), a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last)),
+                                    pass_stored(10, pass_zip(before))), [before, last], other)
+        # No more than the page asked for is read, whatever GitHub sends (Astra).
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(passes.PAGE)]
+        self.assertEqual(behind(passes_listed(cancelled + [a_pass(20)]), *[pass_stored(r["id"], None) for r in cancelled],
+                                pass_stored(20, pass_zip(last))), [])
+        self.assertEqual(behind(passes_listed(cancelled[1:] + [a_pass(20)]), *[pass_stored(r["id"], None) for r in cancelled[1:]],
+                                pass_stored(20, pass_zip(last))), [last])
         # What cannot be read ends the reading and keeps what was found before it: an artifact listed wrong, a file that
         # is no JSON, a row with no id, a record past its retention, an answer missing. Never None.
         rows = [a_pass(40, conclusion="timed_out"), a_pass(20), a_pass(10), a_pass(5)]

@@ -2423,7 +2423,9 @@ class Entry(unittest.TestCase):
                     runs=[dict(before["runs"][0], advisory_asks=1, advisory_cost_usd=0.5)])
         for case, (held, behind, kept) in enumerate(((None, [older, told], True), ([older, dict(told, now="2026-10-12T12:00:00Z")], [older, told], True),
                                    (None, [older, dict(told, release=7)], False), (None, [], False),
-                                   (None, [older, dict(told, now="2026-10-12T12:00:00Z")], False), ([older, told], None, True))):
+                                   (None, [older, dict(told, now="2026-10-12T12:00:00Z")], False), ([older, told], None, True),
+                                   # One record alone, as a read cut short keeps, and a newer one behind an older that is not one.
+                                   (None, [told], True), (None, [dict(older, release=7), told], True))):
             asked, cached = [], {}
 
             def cache(*args, **kw):
@@ -2440,7 +2442,8 @@ class Entry(unittest.TestCase):
             record = files["pass.json"]
             self.assertEqual(code, 0, case)
             run_ = (told["runs"][0]["run"], told["runs"][0]["started_at"])
-            self.assertEqual((run_ in cached["kept"], run_ in cached["began"]), (kept, kept), case)
+            self.assertEqual((run_ in cached["kept"], run_ in cached["began"], cached["engines"].get(run_)),
+                             (kept, kept, {"engine_started": False} if kept else None), case)
             if behind is None:      # records read whole are the records: behind is never asked
                 self.assertEqual(asked, [], case)
                 self.assertEqual(cached["advised"], {(run_[0], run_[1], 1): {"advisory_asks": 1, "advisory_cost_usd": 0.5}})
