@@ -1279,6 +1279,25 @@ class Parser(unittest.TestCase):
             with self.assertRaises(ValueError, msg=asks):
                 advice.read(TOLD, answered(said()), asks, 1, SCHEMAS)
 
+    def test_what_azure_answered_in_its_trial_is_read_as_the_trial_recorded(self):  # issue 1066
+        """Trial P-76's answers from the desk's Azure, replayed through the parser: a key it does not know, a prompt its
+        filter refused, a response cancelled and read again, and a burst's 429. Each reads as the trial recorded."""
+        trial = loaded("trials/P-76.json")
+        told = dict(TOLD, model=trial["exchanges"][1]["request"]["body"]["model"])      # the model the trial asked for
+        recorded = {0: ("failed", "no_key"), 2: ("incomplete", "refused"), 5: ("failed", "transport"),
+                    6: ("incomplete", "rate_limited")}
+        for at, (status, reason) in recorded.items():
+            exchange = trial["exchanges"][at]
+            # The reading this table holds is the one the trial wrote down beside the answer.
+            self.assertIn("advice.read gave %s, %s" % (status, reason), exchange["request"]["call"], at)
+            result = read(exchange["response"], told)
+            self.assertEqual((result["status"], result["reason"], result["findings"]), (status, reason, []), at)
+            # None of these says what it cost, the cancelled one at 0 tokens among them; only the filtered read ended,
+            # and so names the model that answered it.
+            self.assertEqual([result["usage"][name] for name in ("cost_usd", "input_tokens", "output_tokens")],
+                             [None, None, None], at)
+            self.assertEqual(result["usage"]["answering_model"], told["model"] if at == 2 else None, at)
+
 
 if __name__ == "__main__":
     unittest.main()
