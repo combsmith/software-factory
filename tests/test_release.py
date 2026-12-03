@@ -693,11 +693,11 @@ class Fixture(unittest.TestCase):
         self.assertEqual(earlier[0].name, "cut.v0-1-19.json")
         self.a_later_cut_moved_next_on(newest, self.eval_run(made), earlier)
         named = dict(self.UNRECORDED)
-        swapped = dict(named, **{"factory/v0.1.17": (named["factory/v0.1.16"][0], named["factory/v0.1.17"][1])})
+        moved = dict(named, **{"factory/v0.1.17": (named["factory/v0.1.17"][0] + 1, named["factory/v0.1.17"][1])})
         for why, unrecorded, before in (
                 ("v0.1.18 left out", {v: d for v, d in named.items() if v != "factory/v0.1.18"}, earlier),
                 ("v0.1.17 left out", {v: d for v, d in named.items() if v != "factory/v0.1.17"}, earlier),
-                ("one at another Deployment", swapped, earlier),
+                ("one at another Deployment", moved, earlier),
                 ("the recorded Release before it left out", named, earlier[1:])):
             self.UNRECORDED = unrecorded
             with self.subTest(why=why), self.assertRaises(AssertionError):
