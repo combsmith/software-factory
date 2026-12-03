@@ -10,13 +10,21 @@ Local output, Python's caches and the corpus, is skipped only while git's index 
 CI checks out the commit afresh, with its index, so there what the index does not hold was written
 by the run itself. The index is read as a file, so no git is needed; an export, with no `.git`,
 cannot tell local output from committed, and skips it all, as a working tree always did.
+
+A check that reads a Python file of the tree through ast reads it by `parse`, which first bounds how deep the text can
+nest, since ast.parse on Python 3.9.6 crashes the process on a text deep enough (issue 1537).
 """
 from __future__ import annotations
 
+import ast
 import hashlib
+import io
+import keyword
 import os
 import pathlib
+import re
 import shutil
+import tokenize
 
 # Local output, skipped unless git's index holds it. A file of either name is a file.
 # Python's caches, at any depth:
@@ -25,6 +33,75 @@ SKIP = {"__pycache__"}
 # and always skipped; one below the root marks another working tree, and the whole of that is skipped.
 ROOT_ONLY = {"corpus"}
 GITLINK = 0o160000      # the mode git's index gives a submodule
+# The most operators and keywords one logical line may hold, and the most `elif` a text may: each a token that can nest
+# one expression, or one `if`, in another, an opening bracket too, since a chain of calls nests as deep as a chain of +.
+# Python 3.9.6's ast.parse has no bound on depth and crashes the process at about 116,000 `**` chained in one line
+# (record 1534) or 150,000 `elif`. A statement nests in another only by its indent, which ast.parse bounds at 100. The
+# longest line here holds about 2,000 such tokens, the most `elif` in a file about 70. tools/check_decisions.py holds a
+# file of mutants to the same number, counted over the whole file.
+DEEPEST = 10000
+FLAT = (")", "]", "}", ",")
+# What may nest within an f-string, which tokenize on Python 3.9 reads as one token though ast.parse parses its inner
+# text as code: each character but a word's, a space, a quote, a closing bracket or a comma, and each keyword. That is
+# more than its expressions hold, so that the count refuses, never misses.
+INNER = re.compile(r"[^\w\s'\")\]},]|\b(?:%s)\b" % "|".join(keyword.kwlist))
+# The deepest tree `parse` gives, a node below its parent one deeper and the module 1, so that no check's own walk of it
+# reaches Python's bound of 1,000 frames: the checks' walks fail at about 950. The deepest file here is about 100.
+DEPTH = 500
+
+
+class TooDeep(SyntaxError):
+    """A text ast.parse is never given, since it could crash the process."""
+
+
+def parse(text: str, filename: str = "<unknown>", **given) -> ast.Module:
+    """`ast.parse(text, filename, **given)`, once `shallow` has found `text` within its bounds, and no deeper than DEPTH.
+    Raises SyntaxError, as ast.parse does, for a text past a bound, too deep for ast.parse, or that tokenize cannot
+    read: TooDeep for each of the first two."""
+    shallow(text, filename)
+    try:
+        tree = ast.parse(text, filename, **given)
+    except (RecursionError, MemoryError):       # how ast.parse on Python 3.12 refuses a text too deep for it
+        raise TooDeep("it nests too deep for ast.parse to read", (filename, 1, 1, None)) from None
+    todo = [(tree, 1, 1)]           # a node, its depth, and its line or, for a node with none, its parent's
+    while todo:
+        node, depth, line = todo.pop()
+        if depth > DEPTH:
+            raise TooDeep("its tree is more than %d deep, deeper than a check's own walk of it may go" % DEPTH,
+                          (filename, line, 1, None))
+        todo.extend((child, depth + 1, getattr(child, "lineno", line)) for child in ast.iter_child_nodes(node))
+    return tree
+
+
+def shallow(text: str, filename: str = "<unknown>") -> None:
+    """Raise TooDeep where a logical line of `text` holds more than DEEPEST operators and keywords, an opening bracket
+    counted but no closing one or comma, or `text` holds more than DEEPEST `elif`, each of which nests an `if` in the
+    one before; and SyntaxError at the first token that is no Python, or where tokenize cannot finish, which ast.parse
+    refuses too. On Python 3.9 tokenize rereads a line once for each quote left open, so it stops at the first. A line
+    ends at \\n, \\r\\n or \\r, as ast.parse reads one. Each error names `filename` and the line, as ast.parse's do."""
+    count, elifs = 0, 0
+    lines = io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n")).readline
+    try:
+        for token in tokenize.generate_tokens(lines):
+            at = (filename, token.start[0], token.start[1] + 1, None)
+            if token.type == tokenize.ERRORTOKEN:
+                raise SyntaxError("a token that is no Python", at)
+            if token.type == tokenize.NEWLINE:
+                count = 0
+            elif token.type == tokenize.OP and token.string not in FLAT \
+                    or token.type == tokenize.NAME and keyword.iskeyword(token.string):
+                count += 1
+                elifs += token.string == "elif"
+            elif token.type == tokenize.STRING and "f" in token.string[:token.string.find(token.string[-1])].lower():
+                count += len(INNER.findall(token.string))
+            if count > DEEPEST:
+                raise TooDeep("a line holds more than %d operators and keywords, so ast.parse could crash on it"
+                              % DEEPEST, at)
+            if elifs > DEEPEST:
+                raise TooDeep("it holds more than %d elif, so ast.parse could crash on it" % DEEPEST, at)
+    except tokenize.TokenError as err:
+        raise SyntaxError("tokenize cannot read it to its end: %s" % err.args[0],
+                          (filename, err.args[1][0], err.args[1][1] + 1, None)) from None
 
 
 def elsewhere(path: pathlib.Path) -> bool:

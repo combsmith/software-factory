@@ -134,7 +134,7 @@ def revert(head_lines: list, base_lines: list, hunk: dict) -> list:
 def shape(text: str) -> str:
     """What Python sees of `text`: its tree, without docstrings, and without annotations where the module puts off
     their evaluation, as every module here does. Raises SyntaxError where it does not parse."""
-    tree = ast.parse(text)
+    tree = walk.parse(text)
     later = any(isinstance(node, ast.ImportFrom) and node.module == "__future__"
                 and any(alias.name == "annotations" for alias in node.names) for node in tree.body)
     for node in ast.walk(tree):
@@ -166,7 +166,7 @@ def data_lines(text: str, names: tuple = DATA[1]) -> set:
     line of the assignment; but no line on which any other part of it starts or ends, so that code there, a
     comprehension's clause or a condition, beside an entry or not, is never data."""
     try:
-        tree = ast.parse(text)
+        tree = walk.parse(text)
     except SyntaxError:
         return set()
     lines, found, code = source_lines(text), set(), set()
@@ -350,7 +350,7 @@ def reached(root: pathlib.Path, rel: str) -> set:
         if path.suffix != ".py" or name.startswith(LEFT_OUT):
             continue
         try:
-            tree = ast.parse(path.read_text())
+            tree = walk.parse(path.read_text())
         except (SyntaxError, ValueError, OSError):
             continue
         for named in imports(tree, module_of(name)).values():
@@ -409,7 +409,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
         if dotted.rsplit(".", 1)[-1] in SLOW:
             continue
         try:
-            tree = ast.parse(path.read_text())
+            tree = walk.parse(path.read_text())
         except (SyntaxError, ValueError, OSError):
             continue
         names = {bound for bound, named in imports(tree, dotted).items()
@@ -511,7 +511,7 @@ def edit(name: str, rel: str, head_text: str, new_text: str, tests: tuple, root:
          guard_import: bool, deadline: float = float("inf")) -> tuple:
     """(outcome, why) of one edit of `rel`, `head_text` made `new_text`, through tools/mutants.py's `attempt`."""
     try:
-        ast.parse(new_text, rel)
+        walk.parse(new_text, rel)
     except (SyntaxError, ValueError) as err:
         return "UNPARSABLE", "the edit does not parse: %s" % type(err).__name__
     seen, checked = [], []
@@ -552,7 +552,7 @@ def candidates(text: str, hunk: dict) -> list:
     that prints or logs, or a raise, is not mutated: its mutants are the commonest equivalent ones; nor is one Python
     would read as the head, as an annotation never evaluated. At most MOST, spread among the lines."""
     try:
-        tree = ast.parse(text)
+        tree = walk.parse(text)
     except SyntaxError:
         return []
     lines, head = source_lines(text), shape(text)

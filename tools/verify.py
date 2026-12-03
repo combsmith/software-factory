@@ -185,6 +185,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
     """None when every file of the repo that importing the module `start` runs, at any depth, is held; else why not,
     naming the file. Given `within`, only the files under it are followed, and an import of any other is not read. An
     import made by a name worked out as it runs, relative to its package, or of `*`, cannot be followed: it leaves."""
+    from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
     if len(found) != start.count(".") + 1:
         return "%s cannot be found" % start
@@ -198,7 +199,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
             return "%s imports %s, which is not on the protected list" % (by, rel) if by else \
                 "%s is not on the protected list" % rel
         try:
-            tree = ast.parse((root / rel).read_text(encoding="utf-8-sig"))
+            tree = walk.parse((root / rel).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError, SyntaxError):
             return "%s cannot be read" % rel
         started = _started(tree)

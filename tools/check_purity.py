@@ -870,7 +870,7 @@ def run(root: pathlib.Path = ROOT, package: str = "kernel") -> list:
     for path in files:
         name = path.relative_to(root / package).as_posix()
         try:
-            trees[name] = ast.parse(_source(path), str(path))
+            trees[name] = walk.parse(_source(path), str(path))
         except (SyntaxError, ValueError) as err:
             unread.append("%s cannot be read as Python: %s" % (name, err))
     read = {path.relative_to(root / package).as_posix() for path in files}
