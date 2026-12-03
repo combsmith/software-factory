@@ -288,7 +288,7 @@ def _credentials(value, where: str) -> list:
 def _askers(data) -> list:
     """(path, what is wrong) for who asked, and of what, beyond what the schema can say (decisions 0033, 0035).
 
-    A trial of a vendor's CLI ran in no repo: `repo` is null exactly when every request is made as
+    A trial of a vendor's CLI or API ran in no repo: `repo` is null exactly when every request is made as
     `subscription`. A trial about the org and its Apps records the org: `repo` is `combsmith` exactly
     when every call is of an App, the org or an installation. And an asker is named in words, never by
     an address, which could tie the fixture to an account at a vendor.
@@ -310,12 +310,12 @@ def _askers(data) -> list:
             for i, kind in enumerate(kinds):
                 if kind != "subscription":
                     out.append(("exchanges[%d].request.as.kind" % i, "is %s, and repo is null; only a trial of a "
-                                "vendor's CLI, every request of it made as subscription, records no repo" % kind))
+                                "vendor's CLI or API, every request of it made as subscription, records no repo" % kind))
         else:
             for i, kind in enumerate(kinds):
                 if kind == "subscription":
                     out.append(("exchanges[%d].request.as.kind" % i, "is subscription, and repo is %s; a trial of a "
-                                "vendor's CLI ran in no repo, so its repo is null" % data["repo"]))
+                                "vendor's CLI or API ran in no repo, so its repo is null" % data["repo"]))
             out += _org(data["repo"], exchanges)
     return out
 
