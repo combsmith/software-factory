@@ -108,10 +108,13 @@ MUTANTS = [
     ("the App's script exports what its environment says to", "tools/trial_as_app.sh", "set +a\nunset CDPATH\n", "unset CDPATH\n",
      ("tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment",)),
     ("the App's script looks along CDPATH", "tools/trial_as_app.sh", "set +a\nunset CDPATH\n", "set +a\n", ("tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment",)),
-    ("the App's calls read a .curlrc", "tools/trial_as_app.sh", '        curl -q -sS -i --fail-with-body -X "$1"',
-     '        curl -sS -i --fail-with-body -X "$1"', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
-    ("the App's mint reads a .curlrc", "tools/trial_as_app.sh", '    curl -q -sS -i --fail-with-body -X POST',
-     '    curl -sS -i --fail-with-body -X POST', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
+    ("the App's calls read a .curlrc", "tools/trial_as_app.sh", '        curl -q -sS -i --max-time 30 --fail-with-body -X "$1"',
+     '        curl -sS -i --max-time 30 --fail-with-body -X "$1"', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
+    # Issue 1494: the App's mint has a deadline, so a stalled answer ends in the exit trap's revocation.
+    ("the App's mint has no deadline", "tools/trial_as_app.sh", "-i --max-time 30 --fail-with-body -X POST", "-i --fail-with-body -X POST",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("the App's mint reads a .curlrc", "tools/trial_as_app.sh", '    curl -q -sS -i --max-time 30 --fail-with-body -X POST',
+     '    curl -sS -i --max-time 30 --fail-with-body -X POST', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     # Issue 1300: gh reads no configuration the shell names, nor openssl a relative include the shell points.
     ("the App's gh reads the shell's configuration", "tools/trial_as_app.sh", 'export GH_CONFIG_DIR="$out/gh-reads-no-config"\n', "",
      ("tests.test_tools.AppThreads.test_gh_reads_no_configuration_of_the_shells",)),

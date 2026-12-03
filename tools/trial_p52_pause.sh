@@ -201,7 +201,7 @@ jwt="$header.$claims.$signature"
 # The answer is held in a variable, never a file, since the token is in it. Nothing narrows the token, so its
 # permissions are what the App was granted.
 minting=1
-minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
     -H "$VERSION" "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""
 # curl's own exit comes last: a failed transfer is never trusted, however whole its answer reads.
@@ -271,7 +271,7 @@ for path in "repos/$repo/actions/variables/$NAME" "orgs/$org/actions/variables/$
         "repos/$repo/actions/organization-variables?per_page=100"; do
     n=$((n + 1))
     read_ok=1
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -H @- -H "$ACCEPT" -H "$VERSION" "$API/$path" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i -H @- -H "$ACCEPT" -H "$VERSION" "$API/$path" \
         > "$scratch/crlf-$n" || read_ok=0
     tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
