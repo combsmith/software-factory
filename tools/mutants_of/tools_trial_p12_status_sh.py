@@ -1,6 +1,6 @@
 """The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, KEEP_1215, P50_TESTS, P59_TESTS, UNPROXIED, ISOLATED, ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, UNISOLATED, WITH_SITE
+from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, P50_TESTS, P59_TESTS, UNPROXIED, ISOLATED, ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, UNISOLATED, WITH_SITE
 
 from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303
 from tools.mutants_of.common import SECOND_1399, TESTS_1399, WORD_1399
@@ -1453,11 +1453,38 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      "| curl -sS -w '\\n%{http_code}' -X POST", (TRIALS_ENV,)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
-    *[(name % script, "tools/" + script, old, new, (TRIALS_KEEP,) + run_1215(script, "test_keep_raw_keeps_the_raw_answers_private_and_says_where"))
-      for script in SCRIPTS_1215 for name, old, new in KEEP_1215],
+] + [("%s.sh keeps its raw answers without --keep-raw" % script, "tools/%s.sh" % script, '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh keeps its raw answers without --keep-raw" % script, "tools/%s.sh" % script, '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh deletes its raw answers though --keep-raw asked" % script, "tools/%s.sh" % script, "{ keep=1; shift; }", "{ shift; }",
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh deletes its raw answers though --keep-raw asked" % script, "tools/%s.sh" % script, "{ keep=1; shift; }", "{ shift; }",
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh deletes each raw answer though --keep-raw asked" % script, "tools/%s.sh" % script, 'drop() { [ -n "$keep" ] || rm -f -- "$@"; }', 'drop() { rm -f -- "$@"; }',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh deletes each raw answer though --keep-raw asked" % script, "tools/%s.sh" % script, 'drop() { [ -n "$keep" ] || rm -f -- "$@"; }', 'drop() { rm -f -- "$@"; }',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh does not say where it kept its raw answers" % script, "tools/%s.sh" % script, '"$scratch" >&2\n}\n', '"$scratch" >/dev/null\n}\n',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh does not say where it kept its raw answers" % script, "tools/%s.sh" % script, '"$scratch" >&2\n}\n', '"$scratch" >/dev/null\n}\n',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh makes its raw answers' directory for others to read" % script, "tools/%s.sh" % script, 'scratch=$(cd "$made" && pwd -P)\n', 'chmod 755 "$made"\nscratch=$(cd "$made" && pwd -P)\n',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh makes its raw answers' directory for others to read" % script, "tools/%s.sh" % script, 'scratch=$(cd "$made" && pwd -P)\n', 'chmod 755 "$made"\nscratch=$(cd "$made" && pwd -P)\n',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh keeps a scratch directory inside the repo" % script, "tools/%s.sh" % script, "    exit 2 ;;\nesac\n# The exit trap", "    ;;\nesac\n# The exit trap",
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh keeps a scratch directory inside the repo" % script, "tools/%s.sh" % script, "    exit 2 ;;\nesac\n# The exit trap", "    ;;\nesac\n# The exit trap",
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh keeps a redacted raw answer to the end" % script, "tools/%s.sh" % script, '2> "$out/redacted-$n"\n    drop "$scratch/raw-$n"\n', '2> "$out/redacted-$n"\n',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh keeps a redacted raw answer to the end" % script, "tools/%s.sh" % script, '2> "$out/redacted-$n"\n    drop "$scratch/raw-$n"\n', '2> "$out/redacted-$n"\n',
+      (TRIALS_KEEP,)) for script in ALONE_1215
     # Issue 1215 (readers on part 4): a malformed head after a proxy's clears the proxy's status, so it is not kept.
-    *[("%s keeps an earlier head's status past a malformed one" % script, "tools/" + script, 'head && /^HTTP\\// { found = "" } ', "",
-       (STATUS_DIGITS,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+] + [("%s.sh keeps an earlier head's status past a malformed one" % script, "tools/%s.sh" % script, 'head && /^HTTP\\// { found = "" } ', "",
+      (STATUS_DIGITS,)) for script in BUT_P4_1215
+] + [
     ("P-4 keeps an earlier head's status past a malformed one", "tools/trial_p4_narrow.sh",
      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } ', '    status=$(awk \'BEGIN { head = 1 } ', (STATUS_DIGITS,)),
     ("P-4 keeps an earlier head's status past a malformed one, on the installation read", "tools/trial_p4_narrow.sh",
