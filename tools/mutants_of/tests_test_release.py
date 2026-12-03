@@ -67,4 +67,13 @@ MUTANTS = [
      'self.assertEqual([own[v] for v in ordered], sorted(set(own.values())), "Deployments rise with the versions")',
      'self.assertEqual(len(ordered), len(own), "Deployments rise with the versions")',
      ("tests.test_release.Fixture.test_a_cut_made_with_no_fixture_is_named_and_none_named_has_one",)),
+    # Issue 1523: v0.1.20's Release before it, v0.1.19, has a fixture, and the cuts named stand below it.
+    ("the cuts made with no fixture are read only by the cut right after them", 'tests/test_release.py',
+     '                  if current.version(version) < current.version(fixture["version"])]',
+     '                  if current.version(fixture["version"]) == (0, 1, 19)]',
+     ("tests.test_release.Fixture.test_a_recorded_cut_above_the_cuts_named_is_held_in_its_place",)),
+    ("the Release before a cut is read as the newest cut made with no fixture", 'tests/test_release.py',
+     '        previous = chain[0][1][-1]\n',
+     '        previous = max((link for link in chain if link[1][-1][2] in self.UNRECORDED), default=chain[0])[1][-1]\n',
+     ("tests.test_release.Fixture.test_a_recorded_cut_above_the_cuts_named_is_held_in_its_place",)),
 ]

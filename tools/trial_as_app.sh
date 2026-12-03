@@ -63,6 +63,8 @@ done
 
 root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 [ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 # Its own line: inside the cd, a failed mktemp would be read as the directory this stands in, which the clean-up removes.
 made=$(mktemp -d)
 out=$(cd "$made" && pwd -P)
@@ -127,8 +129,8 @@ redact() {   # RAW
 as_app() {   # METHOD PATH
     record "$1 /$2" "$APP, by its JWT" ""
     printf 'Authorization: Bearer %s\n' "$jwt" |
-        curl -q -sS -i --fail-with-body -X "$1" -H @- -H "Accept: $ACCEPT" \
-            -H "X-GitHub-Api-Version: $VERSION" "$API/$2" | tr -d '\r' > "$raw"
+        curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X "$1" -H @- -H "Accept: $ACCEPT" \
+            -H "X-GitHub-Api-Version: $VERSION" "$API/$2" | crlf_off > "$raw"
     redact "$raw"
 }
 
@@ -137,10 +139,10 @@ as_installation() {   # METHOD PATH [BODY]
     record "$1 /$2" "${APP}[bot], by an installation token" "${3:-}"
     if [ -n "${3:-}" ]; then
         printf '%s' "$3" | GH_TOKEN="$token" gh api --include -X "$1" -H "Accept: $ACCEPT" \
-            -H "X-GitHub-Api-Version: $VERSION" "$2" --input - | tr -d '\r' > "$raw"
+            -H "X-GitHub-Api-Version: $VERSION" "$2" --input - | crlf_off > "$raw"
     else
         GH_TOKEN="$token" gh api --include -X "$1" -H "Accept: $ACCEPT" \
-            -H "X-GitHub-Api-Version: $VERSION" "$2" | tr -d '\r' > "$raw"
+            -H "X-GitHub-Api-Version: $VERSION" "$2" | crlf_off > "$raw"
     fi
     redact "$raw"
 }
@@ -153,7 +155,7 @@ read_threads() {   # PR
     record "POST /graphql (gh api graphql): the review threads of $repo's pull request $1" "${APP}[bot], by an installation token" \
         "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"owner": sys.argv[2], "name": sys.argv[3], "pr": int(sys.argv[4])}}))' "$THREADS" "$owner" "$name" "$1")" graphql
     GH_TOKEN="$token" gh api graphql --include -f query="$THREADS" -f owner="$owner" -f name="$name" -F pr="$1" \
-        | tr -d '\r' > "$raw"
+        | crlf_off > "$raw"
     redact "$raw"
 }
 # Resolve one review thread by its node id: a GraphQL write, recorded as what it was. A fixture holds a GraphQL read
@@ -163,7 +165,7 @@ resolve_thread() {   # THREAD_ID PR
     record "POST /graphql (gh api graphql): resolveReviewThread, the App's write, on a thread of $repo's pull request $2" \
         "${APP}[bot], by an installation token" \
         "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"id": sys.argv[2]}}))' "$RESOLVE" "$1")" graphql
-    GH_TOKEN="$token" gh api graphql --include -f query="$RESOLVE" -f id="$1" | tr -d '\r' > "$raw"
+    GH_TOKEN="$token" gh api graphql --include -f query="$RESOLVE" -f id="$1" | crlf_off > "$raw"
     redact "$raw"
 }
 # The node id of the one thread, or the database id of its first comment, whose first comment is the App's own, no
@@ -216,7 +218,7 @@ finish() {   # [STATUS]
     if [ -n "$token" ]; then
         record "DELETE /installation/token" "${APP}[bot], by an installation token" ""
         printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i --suppress-connect-headers --max-time 30 -X DELETE -H @- \
-            -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" "$API/installation/token" | tr -d '\r' > "$raw"
+            -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" "$API/installation/token" | crlf_off > "$raw"
         redact "$raw"
         [ "$(sed -n 1p "$out/$id.clean" 2>/dev/null | cut -d' ' -f2)" = 204 ] ||
             { say "THE TOKEN WAS NOT REVOKED: it lapses within the hour; say so to the session"; status=1; }
@@ -282,7 +284,7 @@ installation=$(value "$out/$id.clean" id)
 record "POST /app/installations/$installation/access_tokens" "$APP, by its JWT" ""
 minting=1
 token=$(printf 'Authorization: Bearer %s\n' "$jwt" |
-    curl -q -sS -i --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
+    curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
         "$API/app/installations/$installation/access_tokens" |
     python3 -I -S -c '
 import json, re, sys
