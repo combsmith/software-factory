@@ -692,6 +692,8 @@ class Transport(unittest.TestCase):
             self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
                              (status, repo_id, repo_id is not None))
             self.assertIs(type(refused.exception.repo_id), type(repo_id))
+            # The message says the status alone: never the id, which only the attribute carries.
+            self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
             self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
         # Headers a fixture holds as no object name no address, and are refused alike.
         exchange["response"]["headers"] = [["Location", moved]]
@@ -736,6 +738,8 @@ class Transport(unittest.TestCase):
             self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
                              (status, repo_id, repo_id is not None))
             self.assertIs(type(refused.exception.repo_id), type(repo_id))
+            # The message says the status alone: never the id, which only the attribute carries.
+            self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
             self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
 
     def test_a_header_sent_on_two_lines_is_read_as_both(self):  # issue 1218
