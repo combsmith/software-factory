@@ -2073,6 +2073,22 @@ class Head(unittest.TestCase):
             def is_dir(self, follow_symlinks=True):
                 raise PermissionError("no kind")
         self.assertFalse(head._a_folder(Unread()))
+        # A folder listed, then swapped for a link before it is opened, is not gone into (Kimi and Muse).
+        d, elsewhere = self.folder(), self.folder()
+        pathlib.Path(elsewhere, "kept.md").write_bytes(b"kept")
+        os.makedirs(os.path.join(d, "head", "a"))
+        fd = os.open(d, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        kind = head._a_folder
+
+        def swapping(entry):
+            if entry.name == "a":
+                os.rename(os.path.join(d, "head", "a"), os.path.join(d, "moved"))
+                os.symlink(elsewhere, os.path.join(d, "head", "a"))
+            return kind(entry)
+        with unittest.mock.patch.object(head, "_a_folder", swapping):
+            head.remove("head", fd)
+        self.assertEqual(os.listdir(elsewhere), ["kept.md"])
         d = self.folder()
         os.makedirs(os.path.join(d, "head", "a", "b"))
         fd = os.open(d, os.O_RDONLY)
@@ -2096,6 +2112,13 @@ class Head(unittest.TestCase):
         self.assertIn("not a regular file", str(refused.exception))
         pathlib.Path(d, "b").write_bytes(b"")
         self.assertIsNone(head._held_file("b", "b", at, {"b": empty}))
+        # Nor a link put in a file's place after the listing, though what it points to is the tree's (Kimi and Muse).
+        outside = os.path.join(self.folder(), "empty")
+        pathlib.Path(outside).write_bytes(b"")
+        os.symlink(outside, os.path.join(d, "c"))
+        with self.assertRaises(head.Refused) as refused:
+            head._held_file("c", "c", at, {"c": empty})
+        self.assertIn("cannot be read", str(refused.exception))
 
     def test_the_head_of_p60_is_held_to_its_commits_tree(self):
         # The tree the API gave for the canary's commit (trials/P-60.tree.json), and the archive codeload served for it
@@ -2146,7 +2169,8 @@ class Head(unittest.TestCase):
                                ("p2/more.md", lambda f: pathlib.Path(f).write_bytes(b""),
                                 "a committed file is missing, or another is there"),
                                ("link", lambda f: os.symlink("p2/a.md", f), "not a regular file"),
-                               ("p2/out", lambda f: os.symlink(self.folder(), f), "a link to a folder")):
+                               ("p2/out", lambda f: os.symlink(self.folder(), f), "a link to a folder"),
+                               ("loop", lambda f: os.symlink("loop", f), "not a regular file")):
             with self.assertRaises(head.Refused, msg=rel) as refused:
                 head.held(changed(rel, how), tree)
             self.assertIn(said, str(refused.exception))

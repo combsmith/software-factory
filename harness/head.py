@@ -365,7 +365,7 @@ def _files(top: int, wanted: dict, folders: set) -> set:
                     going.append((path + "/", os.open(entry.name, FOLDER, dir_fd=at), None))
                 except OSError:
                     raise Refused("a folder of the head cannot be listed") from None
-            elif entry.is_symlink() and entry.is_dir():
+            elif _links_to_a_folder(entry):
                 raise Refused("the head holds a link to a folder")
             elif not entry.is_file(follow_symlinks=False):
                 # A link to a file, a FIFO or a device: refused as what it is, and never opened.
@@ -377,6 +377,15 @@ def _files(top: int, wanted: dict, folders: set) -> set:
         for _, at, _ in going:
             os.close(at)
     return found
+
+
+def _links_to_a_folder(entry) -> bool:
+    """Whether the entry is a link to a folder; a link that loops, which cannot be followed, is none, and is refused as
+    what is not a regular file (Muse's read of #1473)."""
+    try:
+        return entry.is_symlink() and entry.is_dir()
+    except OSError:
+        return False
 
 
 def _listed(at: int) -> list:
