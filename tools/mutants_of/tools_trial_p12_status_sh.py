@@ -20,16 +20,22 @@ P81_EACH = P81_TESTS + "test_each_read_is_made_with_each_token_kept_with_its_sta
 P84 = "tools/trial_p84_left_issues.sh"
 P84_EACH = "tests.test_tools.LeftIssuesTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept"
 P84_REFUSED = "tests.test_tools.LeftIssuesTrial.test_each_refusal_comes_before_anything_is_minted"
-# Issue 502: the scripts that read an ACL above OUT, what they read it for, and the tests that hold the reading: the one
-# that holds each to the same words first, as it tells a change at once, then the one that runs each against an ACL.
-ACL_SCRIPTS = ("trial_p4_narrow.sh", "trial_p39_reach.sh", "trial_p52_pause.sh", "trial_p8_cost.sh", "trial_reader_reads.sh",
-               "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
-               "trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh", "trial_p13_cli.sh", "trial_p13_ended.sh",
-               "trial_p26_sandbox.sh", "context_eval.sh", "trial_p59_read_confinement.sh", "trial_p61_timeline.sh",
-               "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh")
+# Issue 502: the scripts that read an ACL above OUT, each named without its .sh (P-52's mutants are in its own file),
+# what they read it for, and the tests that hold the reading: the one that holds each to the same words first, as it
+# tells a change at once, then the one that runs each against an ACL.
+ACL_SCRIPTS = ("trial_p4_narrow", "trial_p39_reach", "trial_p8_cost", "trial_reader_reads", "trial_p54_issue_lookup",
+               "trial_p12_status", "trial_p56_comments", "trial_p58_edits", "trial_p50_linux_sandbox",
+               "trial_p51_sandbox_writes", "trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "context_eval",
+               "trial_p59_read_confinement", "trial_p61_timeline", "trial_p80_branch_reads", "trial_p81_review_order",
+               "trial_p84_left_issues")
 ACL_RIGHTS = "(add_file|add_subdirectory|delete|write|chown)"
 ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_word_for_word_as_the_others_do",
              "tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused")
+# Issue 1281: the flag each family's read sets once its curl succeeded.
+READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p54_issue_lookup", "IssueLookupTrial", "read_ok"),
+              ("trial_p12_status", "StatusTrial", "call_ok"), ("trial_p56_comments", "CommentsReadTrial", "read_ok"),
+              ("trial_p80_branch_reads", "BranchReadsTrial", "read_ok"), ("trial_p58_edits", "EditsReadTrial", "read_ok"),
+              ("trial_p81_review_order", "ReviewOrderTrial", "call_ok"), ("trial_p84_left_issues", "LeftIssuesTrial", "read_ok"))
 
 # Issue 1215: the tests that hold every trial to the shared words, and each family's run of them, by the class that runs it.
 TRIALS_DEAF = "tests.test_tools.SignalTraps.test_every_token_script_is_deaf_in_its_clean_up_and_bounds_its_revocation"
@@ -115,18 +121,16 @@ def run_1215(script, test):
 
 
 TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_p84_left_issues.sh", "tools/trial_reader_reads.sh",)
-MUTANTS = [
-    # Issue 1281: each family's read tells a curl that failed apart from an answer whose status line cannot be read.
-    *[("%s swaps a failed curl and an unread status line" % script, "tools/" + script,
-       '        [ "$%s" = 0 ] || why=' % ok, '        [ "$%s" = 1 ] || why=' % ok,
-       run_1215(script, "test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read"))
-      for script, ok in ((s, "call_ok" if s in ("trial_p12_status.sh", "trial_p81_review_order.sh") else "read_ok")
-                         for s in FAMILY_1215)],
-    *[("%s tells a failed curl by its status, not its exit" % script, "tools/" + script,
-       '        [ "$%s" = 0 ] || why=' % ok, '        [ -n "$status" ] || why=',
-       run_1215(script, "test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read"))
-      for script, ok in ((s, "call_ok" if s in ("trial_p12_status.sh", "trial_p81_review_order.sh") else "read_ok")
-                         for s in FAMILY_1215)],
+# Issue 1281: each family's read tells a curl that failed apart from an answer whose status line cannot be read.
+MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "tools/%s.sh" % script,
+            '        [ "$%s" = 0 ] || why=' % ok, '        [ "$%s" = 1 ] || why=' % ok,
+            ("tests.test_tools.%s.test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read" % family,))
+           for script, family, ok in READS_1281
+] + [("%s.sh tells a failed curl by its status, not its exit" % script, "tools/%s.sh" % script,
+      '        [ "$%s" = 0 ] || why=' % ok, '        [ -n "$status" ] || why=',
+      ("tests.test_tools.%s.test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read" % family,))
+     for script, family, ok in READS_1281
+] + [
     # Decision 0048: a person's write access is read from the collaborator permission.
     ("the reader's token is not narrowed", "tools/trial_reader_reads.sh",
      '\\"permissions\\":{\\"$1\\":\\"read\\"}}', '\\"permissions\\":{}}',
@@ -577,12 +581,19 @@ MUTANTS = [
     ("P-56 reads OUT's parent's + alone", 'tools/trial_p56_comments.sh',
      'elif listed=$(ls -ld "$above"); then', 'elif listed=$(ls -ld "$(dirname -- "$1")"); then', ('tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused',)),
     # Issue 502 (Argon): each right, and the first line, as P-52's above, in every other script that reads an ACL.
-    *[("%s takes an ACL that allows %s" % (script, right), "tools/" + script, ACL_RIGHTS,
-       ACL_RIGHTS.replace(right + "|", "").replace("|" + right, ""), ACL_TESTS)
-      for script in ACL_SCRIPTS if script != "trial_p52_pause.sh"
-      for right in ("add_file", "add_subdirectory", "delete", "write", "chown")],
-    *[("%s reads the ACL's first line as an entry" % script, "tools/" + script, " | sed 1d | grep", " | grep", ACL_TESTS)
-      for script in ACL_SCRIPTS if script != "trial_p52_pause.sh"],
+] + [("%s.sh takes an ACL that allows add_file" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_subdirectory|delete|write|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows add_subdirectory" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|delete|write|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows delete" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|add_subdirectory|write|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows write" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|add_subdirectory|delete|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows chown" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|add_subdirectory|delete|write)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh reads the ACL's first line as an entry" % script, "tools/%s.sh" % script, " | sed 1d | grep", " | grep", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [
     # P-59 and P-61 join the ACL test (issue 502), with the mutants the others have.
     ("P-59's runner takes an ACL that lets another write", P59, 'then found="an ACL"; fi', 'then :; fi', ACL_TESTS),
     ("P-59's runner takes an ACL it cannot read", P59, '??????????+*) found="an ACL" ;; esac', '??????????+*) ;; esac', ACL_TESTS[1:]),
