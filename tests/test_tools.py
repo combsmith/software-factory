@@ -16445,7 +16445,8 @@ class Mutants(unittest.TestCase):
         # Issue 1101: a mutant of a file outside kernel/ lives in tools/mutants_of/, one file to a target, so that two
         # changes adding mutants of different files never meet in one. The runner finds each file there by the walk, in
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
-        # no other; and no path is two files' targets, the Kernel's, or a target of a mutant tools/mutants.py holds.
+        # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. A file of the
+        # Kernel may be a target here once its mutants move out of tools/mutants.py (issue 1388).
         from tools import mutants_of
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
@@ -16462,7 +16463,6 @@ class Mutants(unittest.TestCase):
             self.assertTrue(area.TARGETS and isinstance(area.TARGETS, tuple), area.__name__)
             self.assertIn(area.__name__.rpartition(".")[2], [mutants_of.named(t) for t in area.TARGETS])
             for target in area.TARGETS:
-                self.assertFalse(target.startswith("kernel/"), (area.__name__, target))
                 self.assertNotIn(target, held, area.__name__)
                 held[target] = area.__name__
             self.assertEqual([m[0] for m in area.MUTANTS if m[1] not in area.TARGETS], [], area.__name__)
@@ -16482,6 +16482,27 @@ class Mutants(unittest.TestCase):
         for target, name in (("adapters/pull.py", "adapters_pull"), (".github/workflows/verify.yml", "github_workflows_verify_yml"),
                              ("controller/__main__.py", "controller_main"), ("Makefile", "makefile"), ("3d/x.py", "_3d_x")):
             self.assertEqual(mutants_of.named(target), name)
+
+    def test_the_kernels_mutants_moved_to_data_leave_the_runners_list_as_it_was(self):
+        # Issue 1388: the Kernel's mutants leave tools/mutants.py for files of data, a target's file at a time. Each
+        # moved file holds every mutant of its target, the runner none, and the runner still runs each mutant once:
+        # its list is ISSUE, then every file's, then its own, as before, and what the reader reads of each moved file,
+        # never running it, is what the runner runs. A target is moved whole, never split between the two.
+        moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
+        self.assertLessEqual({"kernel/coverage.py", "kernel/gate.py"}, set(moved))
+        start, end = len(mutants.ISSUE), len(mutants.ISSUE) + len(mutants.OUTSIDE)
+        own = mutants.ISSUE + mutants.MUTANTS[end:]
+        self.assertEqual(mutants.MUTANTS, own[:start] + mutants.OUTSIDE + own[start:])
+        self.assertEqual([m[0] for m in own if m[1] in moved], [])
+        names = [m[0] for m in mutants.MUTANTS]
+        self.assertEqual(sorted(n for n in set(names) if names.count(n) > 1), [])
+        folder = ROOT / "tools" / "mutants_of"
+        common = check_decisions.data((folder / "common.py").read_bytes())
+        for target, area in sorted(moved.items()):
+            with self.subTest(target):
+                self.assertEqual(area.MUTANTS, [m for m in mutants.MUTANTS if m[1] == target])
+                read = check_decisions.data((folder / (area.__name__.rpartition(".")[2] + ".py")).read_bytes(), common)
+                self.assertEqual(repr(read["MUTANTS"]), repr(area.MUTANTS))
 
     def test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name(self):
         # Issue 1113 (Astra on #1111): each file's TARGETS are exactly the paths its mutants break, so none names a path
