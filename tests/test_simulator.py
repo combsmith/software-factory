@@ -1152,17 +1152,17 @@ class Simulation(unittest.TestCase):
         happened = ("expired", "a second result", "withdrew the contract's approval", "the push changed the contract",
                     "the push deleted the contract", "another App gave a result", "another workflow gave a result",
                     "the reporter's check gave a result")
-        # A short run still asks for a deleted contract: its first seed is run as well, and its push must delete it,
-        # leaving no contract head at the step that says so.
+        # A push that says it deleted the contract took a contract head away in that step. A short run still asks for
+        # one: the first seed it happens on is run as well, and must.
         deleted = False
         for seed in sorted(set(SEEDS) | {DELETED_SEED}):
             w = World(seed)
             for _ in range(250):
-                said = len(w.trace)
+                said, before = len(w.trace), w.head
                 w.step()
-                if seed == DELETED_SEED and any("the push deleted the contract" in line for line in w.trace[said:]):
-                    self.assertIsNone(w.head, seed)
-                    deleted = True
+                if any("the push deleted the contract" in line for line in w.trace[said:]):
+                    self.assertEqual((before is None, w.head), (False, None), seed)
+                    deleted = deleted or seed == DELETED_SEED
             contracts.add(w.criteria is not None)
             reasons |= {r for line in w.trace if "pass: " in line for r in held if r in line}
             notes |= {n for line in w.trace for n in happened if n in line}
