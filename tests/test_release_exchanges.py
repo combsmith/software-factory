@@ -168,21 +168,30 @@ class Kept(unittest.TestCase):
         # time: importing writes no bytecode, whose temporary files are named X.pyc.N. random first: it seeds itself
         # when imported, and the desk's Mac (Command Line Tools Python 3.9) reads /dev/urandom to do so, where Linux
         # asks getrandom(), unaudited.
-        # Nor does it look up a host, send a datagram, or make, move or remove a file (issue 1456).
-        refused = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn",
-                   "socket.connect", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
-                   "socket.getnameinfo", "socket.sendto", "socket.sendmsg", "socket.bind",
-                   "os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.link", "os.symlink", "os.truncate",
-                   "os.chmod", "os.chown", "os.utime", "shutil.rmtree", "shutil.copyfile", "shutil.copytree", "shutil.move")
+        # Nor does it make a socket, look up a host, or make, move, remove or change a file (issue 1456). The hook
+        # raises on each, so that nothing it refuses is done, by a BaseException no `except Exception` at import
+        # can swallow. The child runs in an empty folder, which it must leave empty: os.mkfifo and os.mknod are not
+        # audited, and a node made at a relative path is seen there. Limits: an unaudited call at an absolute path.
+        # shutil.move is not named: it moves by os.rename, or by a copy that opens a file to write.
+        refused = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "socket.connect",
+                   "socket.__new__", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
+                   "socket.getnameinfo", "os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.link", "os.symlink",
+                   "os.truncate", "os.chmod", "os.chown", "os.utime", "os.chflags", "os.setxattr", "os.removexattr",
+                   "shutil.rmtree", "shutil.copyfile", "shutil.copytree")
         probe = ("import random, sys\nseen = []\n"
-                 "sys.addaudithook(lambda event, args: seen.append((event,) + tuple(args[:2])))\n"
-                 "import release.exchanges\n"
-                 "bad = [e for e in seen if e[0] in %r or (e[0] == 'open' and not (isinstance(e[1], str)"
-                 " and e[1].endswith(('.py', '.pyc')) and e[2] in ('r', 'rb')))]\nprint(bad)\n" % (refused,))
-        with tempfile.TemporaryDirectory() as cache:
-            done = subprocess.run([sys.executable, "-B", "-c", probe], cwd=str(ROOT), capture_output=True, text=True,
-                                  timeout=60, env=dict(os.environ, PYTHONPYCACHEPREFIX=cache))
-        self.assertEqual((done.returncode, done.stdout.strip()), (0, "[]"), done.stderr)
+                 "class Refused(BaseException):\n    pass\n"
+                 "def heard(event, args):\n    seen.append((event,) + tuple(args[:2]))\n"
+                 "    if event in %r:\n        raise Refused(event)\n"
+                 "sys.addaudithook(heard)\n"
+                 "try:\n    import release.exchanges\nexcept Refused:\n    pass\n"
+                 "bad = [e for e in seen if e[0] in %r or (e[0] == 'open' and"
+                 " not (isinstance(e[1], str) and e[1].endswith(('.py', '.pyc')) and e[2] in ('r', 'rb')))]\n"
+                 "print(bad)\n" % (refused, refused))
+        with tempfile.TemporaryDirectory() as cache, tempfile.TemporaryDirectory() as here:
+            done = subprocess.run([sys.executable, "-B", "-c", probe], cwd=here, capture_output=True, text=True,
+                                  timeout=60, env=dict(os.environ, PYTHONPYCACHEPREFIX=cache, PYTHONPATH=str(ROOT)))
+            left = sorted(os.listdir(here))
+        self.assertEqual((done.returncode, done.stdout.strip(), left), (0, "[]", []), done.stderr)
 
     def test_a_fault_in_keeping_never_changes_what_the_step_is_answered(self):
         answer = {"status": 200, "headers": None, "body": {"ref": object()}}
