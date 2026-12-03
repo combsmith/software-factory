@@ -8792,12 +8792,13 @@ class Trials(unittest.TestCase):
             (made / check_trials.DESIGN).write_text(planted)
             return check_trials.catalog(made)
         # A line of HTML opens a block a renderer shows as HTML, a heading in it too, so the check cannot tell where
-        # section 6 ends. A comment's line is no HTML: the check reads it.
+        # section 6 ends. A comment's line is no HTML, closed or left open: the check reads it.
         for shown in ("<pre>\n## x\n</pre>\n\n%s", "<div>\n## x\n</div>\n\n%s", "> <script>\n> ## x\n\n%s",
                       "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "section 6 holds a line of HTML"))
-        self.assertEqual(found("<!--\n%s\n-->"), [])
+        for shown in ("<!--\n%s\n-->", "<!--\n%s"):
+            self.assertEqual(found(shown), [], shown)
         # A comment's opener indented four blanks may be code, closed or not, in a quote too.
         for shown in ("    <!--\n\n%s\n\n    -->", "    <!--\n\n%s", "\t<!--\n\n%s\n\n-->", ">     <!--\n>\n> %s\n> -->"):
             with self.subTest(shown=shown):
