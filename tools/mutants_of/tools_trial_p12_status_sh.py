@@ -16,33 +16,55 @@ P81_EACH = "tests.test_tools.ReviewOrderTrial.test_each_read_is_made_with_each_t
 P84 = "tools/trial_p84_left_issues.sh"
 P84_EACH = "tests.test_tools.LeftIssuesTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept"
 P84_REFUSED = "tests.test_tools.LeftIssuesTrial.test_each_refusal_comes_before_anything_is_minted"
-# Issue 502: the scripts that read an ACL above OUT, what they read it for, and the tests that hold the reading: the one
-# that holds each to the same words first, as it tells a change at once, then the one that runs each against an ACL.
-ACL_SCRIPTS = ("trial_p4_narrow.sh", "trial_p39_reach.sh", "trial_p52_pause.sh", "trial_p8_cost.sh", "trial_reader_reads.sh",
-               "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
-               "trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh", "trial_p13_cli.sh", "trial_p13_ended.sh",
-               "trial_p26_sandbox.sh", "context_eval.sh", "trial_p59_read_confinement.sh", "trial_p61_timeline.sh",
-               "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh")
+# Issue 502: the scripts that read an ACL above OUT, each named without its .sh (P-52's mutants are in its own file),
+# what they read it for, and the tests that hold the reading: the one that holds each to the same words first, as it
+# tells a change at once, then the one that runs each against an ACL.
+ACL_SCRIPTS = ("trial_p4_narrow", "trial_p39_reach", "trial_p8_cost", "trial_reader_reads", "trial_p54_issue_lookup",
+               "trial_p12_status", "trial_p56_comments", "trial_p58_edits", "trial_p50_linux_sandbox",
+               "trial_p51_sandbox_writes", "trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "context_eval",
+               "trial_p59_read_confinement", "trial_p61_timeline", "trial_p80_branch_reads", "trial_p81_review_order",
+               "trial_p84_left_issues")
 ACL_RIGHTS = "(add_file|add_subdirectory|delete|write|chown)"
 ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_word_for_word_as_the_others_do",
              "tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused")
+# Issue 1281: the flag each family's read sets once its curl succeeded. Its trials and classes are FAMILIES_1215's.
+READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p54_issue_lookup", "IssueLookupTrial", "read_ok"),
+              ("trial_p12_status", "StatusTrial", "call_ok"), ("trial_p56_comments", "CommentsReadTrial", "read_ok"),
+              ("trial_p80_branch_reads", "BranchReadsTrial", "read_ok"), ("trial_p58_edits", "EditsReadTrial", "read_ok"),
+              ("trial_p81_review_order", "ReviewOrderTrial", "call_ok"), ("trial_p84_left_issues", "LeftIssuesTrial", "read_ok"))
 
 # Issue 1215: the tests that hold every trial to the shared words, and each family's run of them, by the class that runs it.
 TRIALS_DEAF = "tests.test_tools.SignalTraps.test_every_token_script_is_deaf_in_its_clean_up_and_bounds_its_revocation"
 TRIALS_TRAP = "tests.test_tools.SignalTraps.test_every_script_turns_a_signal_into_its_exit"
-FAMILY_1215 = {"trial_reader_reads.sh": "ReaderTrialScript", "trial_p54_issue_lookup.sh": "IssueLookupTrial",
-               "trial_p12_status.sh": "StatusTrial", "trial_p56_comments.sh": "CommentsReadTrial",
-               "trial_p80_branch_reads.sh": "BranchReadsTrial", "trial_p58_edits.sh": "EditsReadTrial",
-               "trial_p81_review_order.sh": "ReviewOrderTrial", "trial_p84_left_issues.sh": "LeftIssuesTrial"}
-SCRIPTS_1215 = tuple(FAMILY_1215) + ("trial_p39_reach.sh", "trial_p4_narrow.sh", "trial_p8_cost.sh")
+# The trials of a family, each named without its .sh, with the class that runs them; the three of no family; all eleven;
+# and the ten but P-4, whose mint and status reads are its own. A comprehension cannot take a column of a table, so the
+# family's trials are written out again: keep FAMILY_TRIALS_1215 and READS_1281 in step with FAMILIES_1215.
+FAMILIES_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
+                 ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
+                 ("trial_p80_branch_reads", "BranchReadsTrial"), ("trial_p58_edits", "EditsReadTrial"),
+                 ("trial_p81_review_order", "ReviewOrderTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+FAMILY_TRIALS_1215 = ("trial_reader_reads", "trial_p54_issue_lookup", "trial_p12_status", "trial_p56_comments",
+                      "trial_p80_branch_reads", "trial_p58_edits", "trial_p81_review_order", "trial_p84_left_issues")
+ALONE_1215 = ("trial_p39_reach", "trial_p4_narrow", "trial_p8_cost")
+TRIALS_1215 = FAMILY_TRIALS_1215 + ALONE_1215
+BUT_P4_1215 = FAMILY_TRIALS_1215 + ("trial_p39_reach", "trial_p8_cost")
+# What the mint's rows below read until they are written as data too (issue 1388).
+FAMILY_1215 = {script + ".sh": family for script, family in FAMILIES_1215}
+SCRIPTS_1215 = tuple(script + ".sh" for script in TRIALS_1215)
 TRIALS_ENV = "tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment"
 TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does"
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
 TRIALS_KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 STATUS_DIGITS = "tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head"
-ROOTS_1215 = SCRIPTS_1215 + ("trial_p13_cli.sh", "trial_p13_ended.sh", "trial_p26_sandbox.sh", "trial_p61_timeline.sh")
-# Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
-EVERY_1215 = ROOTS_1215 + ("trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh")
+# Four more trials that find their root as the eleven do, and the two sandbox trials, which take nothing of the shell
+# either. Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
+MORE_1215 = ("trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "trial_p61_timeline")
+SANDBOXES_1215 = ("trial_p50_linux_sandbox", "trial_p51_sandbox_writes")
+ROOTS_1215 = TRIALS_1215 + MORE_1215
+EVERY_1215 = ROOTS_1215 + SANDBOXES_1215
+# The same without the families, each one name: a comprehension runs over one name, never a sum.
+ROOTS_ALONE_1215 = ALONE_1215 + MORE_1215
+EVERY_ALONE_1215 = ROOTS_ALONE_1215 + SANDBOXES_1215
 
 MINT_MARK = "tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint"
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
@@ -111,18 +133,16 @@ def run_1215(script, test):
 
 
 TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_p84_left_issues.sh", "tools/trial_reader_reads.sh",)
-MUTANTS = [
-    # Issue 1281: each family's read tells a curl that failed apart from an answer whose status line cannot be read.
-    *[("%s swaps a failed curl and an unread status line" % script, "tools/" + script,
-       '        [ "$%s" = 0 ] || why=' % ok, '        [ "$%s" = 1 ] || why=' % ok,
-       run_1215(script, "test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read"))
-      for script, ok in ((s, "call_ok" if s in ("trial_p12_status.sh", "trial_p81_review_order.sh") else "read_ok")
-                         for s in FAMILY_1215)],
-    *[("%s tells a failed curl by its status, not its exit" % script, "tools/" + script,
-       '        [ "$%s" = 0 ] || why=' % ok, '        [ -n "$status" ] || why=',
-       run_1215(script, "test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read"))
-      for script, ok in ((s, "call_ok" if s in ("trial_p12_status.sh", "trial_p81_review_order.sh") else "read_ok")
-                         for s in FAMILY_1215)],
+# Issue 1281: each family's read tells a curl that failed apart from an answer whose status line cannot be read.
+MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "tools/%s.sh" % script,
+            '        [ "$%s" = 0 ] || why=' % ok, '        [ "$%s" = 1 ] || why=' % ok,
+            ("tests.test_tools.%s.test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read" % family,))
+           for script, family, ok in READS_1281
+] + [("%s.sh tells a failed curl by its status, not its exit" % script, "tools/%s.sh" % script,
+      '        [ "$%s" = 0 ] || why=' % ok, '        [ -n "$status" ] || why=',
+      ("tests.test_tools.%s.test_a_curl_that_failed_is_told_apart_from_a_status_line_that_cannot_be_read" % family,))
+     for script, family, ok in READS_1281
+] + [
     # Decision 0048: a person's write access is read from the collaborator permission.
     ("the reader's token is not narrowed", "tools/trial_reader_reads.sh",
      '\\"permissions\\":{\\"$1\\":\\"read\\"}}', '\\"permissions\\":{}}',
@@ -573,12 +593,19 @@ MUTANTS = [
     ("P-56 reads OUT's parent's + alone", 'tools/trial_p56_comments.sh',
      'elif listed=$(ls -ld "$above"); then', 'elif listed=$(ls -ld "$(dirname -- "$1")"); then', ('tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused',)),
     # Issue 502 (Argon): each right, and the first line, as P-52's above, in every other script that reads an ACL.
-    *[("%s takes an ACL that allows %s" % (script, right), "tools/" + script, ACL_RIGHTS,
-       ACL_RIGHTS.replace(right + "|", "").replace("|" + right, ""), ACL_TESTS)
-      for script in ACL_SCRIPTS if script != "trial_p52_pause.sh"
-      for right in ("add_file", "add_subdirectory", "delete", "write", "chown")],
-    *[("%s reads the ACL's first line as an entry" % script, "tools/" + script, " | sed 1d | grep", " | grep", ACL_TESTS)
-      for script in ACL_SCRIPTS if script != "trial_p52_pause.sh"],
+] + [("%s.sh takes an ACL that allows add_file" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_subdirectory|delete|write|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows add_subdirectory" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|delete|write|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows delete" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|add_subdirectory|write|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows write" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|add_subdirectory|delete|chown)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh takes an ACL that allows chown" % script, "tools/%s.sh" % script, ACL_RIGHTS, "(add_file|add_subdirectory|delete|write)", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [("%s.sh reads the ACL's first line as an entry" % script, "tools/%s.sh" % script, " | sed 1d | grep", " | grep", ACL_TESTS)
+     for script in ACL_SCRIPTS
+] + [
     # P-59 and P-61 join the ACL test (issue 502), with the mutants the others have.
     ("P-59's runner takes an ACL that lets another write", P59, 'then found="an ACL"; fi', 'then :; fi', ACL_TESTS),
     ("P-59's runner takes an ACL it cannot read", P59, '??????????+*) found="an ACL" ;; esac', '??????????+*) ;; esac', ("tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused",)),
@@ -867,7 +894,7 @@ MUTANTS = [
     ("P-54 goes on past a capture the redaction refused", "tools/trial_p54_issue_lookup.sh", '> "$out/clean-$n") 2> "$out/redacted-$n"\n', '> "$out/clean-$n") 2> "$out/redacted-$n" || true\n', ("tests.test_tools.IssueLookupTrial.test_a_read_curl_failed_or_the_redaction_refused_is_not_kept_and_its_token_is_revoked",)),
     ("P-54 takes a key file it cannot read", "tools/trial_p54_issue_lookup.sh", 'if [ ! -r "$key" ]; then', 'if false; then', ("tests.test_tools.IssueLookupTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-54 trusts a mint whose transfer failed", "tools/trial_p54_issue_lookup.sh", ' || [ "$minted_exit" != 0 ]', '', ("tests.test_tools.IssueLookupTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
-    ("P-54's curl reads the Maintainer's configuration", "tools/trial_p54_issue_lookup.sh", 'curl -q -sS -i -H @-', 'curl -sS -i -H @-', ("tests.test_tools.IssueLookupTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
+    ("P-54's curl reads the Maintainer's configuration", "tools/trial_p54_issue_lookup.sh", 'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-', 'curl --max-time 30 -sS -i --suppress-connect-headers -H @-', ("tests.test_tools.IssueLookupTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-54 may write OUT inside the repo", "tools/trial_p54_issue_lookup.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.IssueLookupTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-54's OUT is read without its links", "tools/trial_p54_issue_lookup.sh", '2>/dev/null && pwd -P); then', '2>/dev/null && pwd); then', ("tests.test_tools.IssueLookupTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-54's raw answers may be kept inside the repo", "tools/trial_p54_issue_lookup.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.IssueLookupTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
@@ -910,7 +937,7 @@ MUTANTS = [
     ("P-12 goes on past a capture the redaction refused", "tools/trial_p12_status.sh", '> "$out/clean-$n") 2> "$out/redacted-$n"\n', '> "$out/clean-$n") 2> "$out/redacted-$n" || true\n', ("tests.test_tools.StatusTrial.test_a_later_call_the_redaction_refused_stops_the_run",)),
     ("P-12 takes a key file it cannot read", "tools/trial_p12_status.sh", 'if [ ! -r "$key" ]; then', 'if false; then', ("tests.test_tools.StatusTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-12 trusts a mint whose transfer failed", "tools/trial_p12_status.sh", ' || [ "$minted_exit" != 0 ]', '', ("tests.test_tools.StatusTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
-    ("P-12's curl reads the Maintainer's configuration", "tools/trial_p12_status.sh", 'curl -q -sS -i -X "$1" -H @-', 'curl -sS -i -X "$1" -H @-', ("tests.test_tools.StatusTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
+    ("P-12's curl reads the Maintainer's configuration", "tools/trial_p12_status.sh", 'curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @-', 'curl --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @-', ("tests.test_tools.StatusTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-12 may write OUT inside the repo", "tools/trial_p12_status.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.StatusTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-12's OUT is read without its links", "tools/trial_p12_status.sh", '2>/dev/null && pwd -P); then', '2>/dev/null && pwd); then', ("tests.test_tools.StatusTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-12's raw answers may be kept inside the repo", "tools/trial_p12_status.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.StatusTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
@@ -1057,7 +1084,7 @@ MUTANTS = [
     ("P-56 goes on past a capture the redaction refused", "tools/trial_p56_comments.sh", '> "$out/clean-$n") 2> "$out/redacted-$n"\n', '> "$out/clean-$n") 2> "$out/redacted-$n" || true\n', ("tests.test_tools.CommentsReadTrial.test_a_read_curl_failed_or_the_redaction_refused_is_not_kept_and_its_token_is_revoked",)),
     ("P-56 takes a key file it cannot read", "tools/trial_p56_comments.sh", 'if [ ! -r "$key" ]; then', 'if false; then', ("tests.test_tools.CommentsReadTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-56 trusts a mint whose transfer failed", "tools/trial_p56_comments.sh", ' || [ "$minted_exit" != 0 ]', '', ("tests.test_tools.CommentsReadTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
-    ("P-56's curl reads the Maintainer's configuration", "tools/trial_p56_comments.sh", 'curl -q -sS -i -H @-', 'curl -sS -i -H @-', ("tests.test_tools.CommentsReadTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
+    ("P-56's curl reads the Maintainer's configuration", "tools/trial_p56_comments.sh", 'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-', 'curl --max-time 30 -sS -i --suppress-connect-headers -H @-', ("tests.test_tools.CommentsReadTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-56 may write OUT inside the repo", "tools/trial_p56_comments.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.CommentsReadTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-56's OUT is read without its links", "tools/trial_p56_comments.sh", '2>/dev/null && pwd -P); then', '2>/dev/null && pwd); then', ("tests.test_tools.CommentsReadTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-56's raw answers may be kept inside the repo", "tools/trial_p56_comments.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.CommentsReadTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
@@ -1173,7 +1200,7 @@ MUTANTS = [
     ('the ended trial never tells it to keep trying', 'tools/trial_p13_ended.sh',
      'ask retries "$TURNS" "$PERSIST"\nask turns 1 "$PERSIST"\n',
      'ask retries "$TURNS" "$TASK"\nask turns 1 "$TASK"\n', ('tests.test_tools.EndedTrial',)),
-    # Trial P-84 (issue 1095): its own; issue 1215's come from ACL_SCRIPTS and FAMILY_1215.
+    # Trial P-84 (issue 1095): its own; issue 1215's come from ACL_SCRIPTS and FAMILIES_1215.
     ("P-84's token reaches every repo", P84, '"{\\"repositories\\":[\\"$name\\"],', '"{', (P84_EACH,)),
     ("P-84's token is not narrowed", P84, '\\"permissions\\":{$2}}', '\\"permissions\\":{}}', (P84_EACH,)),
     ("P-84's token is narrowed to metadata alone", P84, """'"issues":"read","metadata":"read"'""", """'"metadata":"read"'""",
@@ -1193,7 +1220,8 @@ MUTANTS = [
     ("P-84 reads a timeline without its page size", P84, 'timeline?per_page=100" "$2"', 'timeline" "$2"', (P84_EACH,)),
     ("P-84 reads the comments without their page size", P84, 'comments?per_page=100" "$2"', 'comments" "$2"', (P84_EACH,)),
     ("P-84 keeps no issue's way of leaving with a read", P84, '\\"of\\": \\"$3\\", ', '', (P84_EACH,)),
-    ("P-84's curl reads the Maintainer's configuration", P84, 'curl -q -sS -i -H @-', 'curl -sS -i -H @-',
+    ("P-84's curl reads the Maintainer's configuration", P84, 'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-',
+     'curl --max-time 30 -sS -i --suppress-connect-headers -H @-',
      ("tests.test_tools.LeftIssuesTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-84's raw answers may be kept inside the repo", P84, 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)',
      ("tests.test_tools.LeftIssuesTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
@@ -1223,8 +1251,8 @@ MUTANTS = [
      '    if [ "$revoked" != 204 ]; then\n',
      '    if false; then\n', ('tests.test_tools.BranchReadsTrial.test_a_refused_mint_or_revocation_stops_the_run_and_says_so',)),
     ("P-80's curl reads the Maintainer's configuration", 'tools/trial_p80_branch_reads.sh',
-     'curl -q -sS -i -H @-',
-     'curl -sS -i -H @-', ('tests.test_tools.BranchReadsTrial.test_curl_reads_no_configuration_of_the_maintainers',)),
+     'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-',
+     'curl --max-time 30 -sS -i --suppress-connect-headers -H @-', ('tests.test_tools.BranchReadsTrial.test_curl_reads_no_configuration_of_the_maintainers',)),
     ("P-80's OUT is read without its links", 'tools/trial_p80_branch_reads.sh',
      '2>/dev/null && pwd -P); then',
      '2>/dev/null && pwd); then', ('tests.test_tools.BranchReadsTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused',)),
@@ -1275,7 +1303,7 @@ MUTANTS = [
     ("P-80 takes a first attempt alone", 'tools/trial_p80_branch_reads.sh', 'factory-work/issue-[1-9][0-9]*-[1-9][0-9]*", name', 'factory-work/issue-[1-9][0-9]*-1", name',
      ("tests.test_tools.BranchReadsTrial.test_a_later_attempts_branch_is_taken_and_read",)),
     # Trial P-81 (issue 1219): its own, P-54's that hold its token, and P-12's on its writes; the ACL family and
-    # issue 1215's come from ACL_SCRIPTS and FAMILY_1215.
+    # issue 1215's come from ACL_SCRIPTS and FAMILIES_1215.
     ("P-81's token reaches every repo", P81,
      '"{\\"repositories\\":[\\"$name\\"],',
      '"{', (P81_EACH,)),
@@ -1329,8 +1357,8 @@ MUTANTS = [
      '"submit": {"event": "COMMENT", "body": ',
      '"submit": {"event": "COMMENT", "x": ', (P81_EACH,)),
     ("P-81's curl reads the Maintainer's configuration", P81,
-     'curl -q -sS -i -X',
-     'curl -sS -i -X', ("tests.test_tools.ReviewOrderTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
+     'curl -q --max-time 30 -sS -i --suppress-connect-headers -X',
+     'curl --max-time 30 -sS -i --suppress-connect-headers -X', ("tests.test_tools.ReviewOrderTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-81's raw answers may be kept inside the repo", P81,
      'case "$scratch/" in "$root"/*)',
      'case "$scratch/" in /nowhere/*)', ("tests.test_tools.ReviewOrderTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
@@ -1360,28 +1388,32 @@ MUTANTS = [
      '        break\n', (P81_EACH,)),
     # Issue 1215: what the trials share. Each sh script that mints stops at its first signal, and its clean-up is deaf to
     # the next and bounds its revocation. The test that holds every script to the same words comes first, then a family's.
-    *[("%s's clean-up stops at a second signal" % script, "tools/" + script, "    trap '' HUP INT TERM QUIT PIPE\n", "",
-       (TRIALS_DEAF,) + run_1215(script, "test_a_second_signal_does_not_cut_the_revocation_short"))
-      for script in SCRIPTS_1215],
-    *[("%s's clean-up stops at a reader gone" % script, "tools/" + script, "    trap '' HUP INT TERM QUIT PIPE\n",
-       "    trap '' HUP INT TERM\n", (TRIALS_DEAF,)) for script in SCRIPTS_1215],
-    *[("%s's clean-up stops at a failed write" % script, "tools/" + script, "    trap '' HUP INT TERM QUIT PIPE\n    set +e\n",
-       "    trap '' HUP INT TERM QUIT PIPE\n", (TRIALS_DEAF,)) for script in SCRIPTS_1215],
-    *[("%s hears a second signal before its clean-up" % script, "tools/" + script,
-       "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", "trap 'exit 1' HUP INT TERM\n", (TRIALS_TRAP,))
-      for script in SCRIPTS_1215],
-    *[("%s lets a quit or a broken pipe end it with a token live" % script, "tools/" + script,
-       "exit 1\" HUP INT TERM QUIT PIPE\n", "exit 1\" HUP INT TERM\n", (TRIALS_TRAP,)) for script in SCRIPTS_1215],
-    *[("%s's revocation may hang" % script, "tools/" + script, "curl -q --max-time 30 -sS -o /dev/null", "curl -q -sS -o /dev/null",
-       (TRIALS_DEAF,)) for script in SCRIPTS_1215],
+] + [("%s.sh's clean-up stops at a second signal" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n", "",
+      (TRIALS_DEAF, "tests.test_tools.%s.test_a_second_signal_does_not_cut_the_revocation_short" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh's clean-up stops at a second signal" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n", "",
+      (TRIALS_DEAF,)) for script in ALONE_1215
+] + [("%s.sh's clean-up stops at a reader gone" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n", "    trap '' HUP INT TERM\n",
+      (TRIALS_DEAF,)) for script in TRIALS_1215
+] + [("%s.sh's clean-up stops at a failed write" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n    set +e\n", "    trap '' HUP INT TERM QUIT PIPE\n",
+      (TRIALS_DEAF,)) for script in TRIALS_1215
+] + [("%s.sh hears a second signal before its clean-up" % script, "tools/%s.sh" % script, "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", "trap 'exit 1' HUP INT TERM\n",
+      (TRIALS_TRAP,)) for script in TRIALS_1215
+] + [("%s.sh lets a quit or a broken pipe end it with a token live" % script, "tools/%s.sh" % script, "exit 1\" HUP INT TERM QUIT PIPE\n", "exit 1\" HUP INT TERM\n",
+      (TRIALS_TRAP,)) for script in TRIALS_1215
+] + [("%s.sh's revocation may hang" % script, "tools/%s.sh" % script, "curl -q --max-time 30 -sS -o /dev/null", "curl -q -sS -o /dev/null",
+      (TRIALS_DEAF,)) for script in TRIALS_1215
     # Issue 1215: and each trial takes nothing of the Maintainer's environment: no credential's name, key log, export
     # of every assignment, .curlrc or CDPATH, and its root is found physically.
-    *[("%s takes credentials from the environment" % script, "tools/" + script,
-       "unset SSLKEYLOGFILE token jwt signature minted minting\n", "",
-       (TRIALS_ENV,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in SCRIPTS_1215],
+] + [("%s.sh takes credentials from the environment" % script, "tools/%s.sh" % script, "unset SSLKEYLOGFILE token jwt signature minted minting\n", "",
+      (TRIALS_ENV, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh takes credentials from the environment" % script, "tools/%s.sh" % script, "unset SSLKEYLOGFILE token jwt signature minted minting\n", "",
+      (TRIALS_ENV,)) for script in ALONE_1215
     # Issue 1288: nor a proxy or a certificate authority the shell names.
-    *[("%s takes a proxy from the shell" % script, "tools/" + script, UNPROXIED, "",
-       (TRIALS_ENV,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in SCRIPTS_1215],
+] + [("%s.sh takes a proxy from the shell" % script, "tools/%s.sh" % script, UNPROXIED, "",
+      (TRIALS_ENV, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh takes a proxy from the shell" % script, "tools/%s.sh" % script, UNPROXIED, "",
+      (TRIALS_ENV,)) for script in ALONE_1215
+] + [
     # Issue 1300: nor P-61's gh, which reads with the Maintainer's own login.
     ("P-61's gh takes a proxy from the shell", "tools/trial_p61_timeline.sh", UNPROXIED, "", (TRIALS_ENV,)),
     ("P-61's gh logs the headers it sends", "tools/trial_p61_timeline.sh", "unset GH_DEBUG DEBUG CURL_HOME GODEBUG\n", "",
@@ -1396,29 +1428,77 @@ MUTANTS = [
      "unset http_proxy HTTP_PROXY ", ("tests.test_tools.TimelineTrial.test_gh_takes_nothing_of_the_shells_but_the_maintainers_login",)),
     ("P-61's gh logs headers by its older DEBUG", "tools/trial_p61_timeline.sh", "unset GH_DEBUG DEBUG CURL_HOME", "unset GH_DEBUG CURL_HOME",
      ("tests.test_tools.TimelineTrial.test_gh_takes_nothing_of_the_shells_but_the_maintainers_login",)),
-    *[("%s's root follows CDPATH" % script, "tools/" + script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
-       (TRIALS_ROOT,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in ROOTS_1215],
-    *[("%s's root is found logically" % script, "tools/" + script, "root=$(CDPATH= cd -P -- ", "root=$(CDPATH= cd -- ",
-       (TRIALS_ROOT,)) for script in ROOTS_1215],
-    *[("%s exports what its environment says to" % script, "tools/" + script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
-       (TRIALS_SHELL,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in EVERY_1215],
-    *[("%s looks along CDPATH" % script, "tools/" + script, "set +a\nunset CDPATH\n", "set +a\n", (TRIALS_SHELL,))
-      for script in EVERY_1215],
+] + [("%s.sh's root follows CDPATH" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
+      (TRIALS_ROOT, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh's root follows CDPATH" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
+      (TRIALS_ROOT,)) for script in ROOTS_ALONE_1215
+] + [("%s.sh's root is found logically" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(CDPATH= cd -- ",
+      (TRIALS_ROOT,)) for script in ROOTS_1215
+] + [("%s.sh exports what its environment says to" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
+      (TRIALS_SHELL, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh exports what its environment says to" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
+      (TRIALS_SHELL,)) for script in EVERY_ALONE_1215
+] + [("%s.sh looks along CDPATH" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "set +a\n",
+      (TRIALS_SHELL,)) for script in EVERY_1215
+] + [
     ("P-26's reach reads a .curlrc", "tools/trial_p26_sandbox.sh", "status=$(curl -q -sS -m 20", "status=$(curl -sS -m 20",
      (TRIALS_ENV,)),
-    ("P-39's read reads a .curlrc", "tools/trial_p39_reach.sh", '"$token" | curl -q -sS -i -H @-', '"$token" | curl -sS -i -H @-',
+    ("P-39's read reads a .curlrc", "tools/trial_p39_reach.sh", '"$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-', '"$token" | curl --max-time 30 -sS -i --suppress-connect-headers -H @-',
      (TRIALS_ENV,)),
-    ("P-39's revocation reads a .curlrc", "tools/trial_p39_reach.sh", "curl -q --max-time 30 -sS", "curl --max-time 30 -sS",
+    ("P-39's revocation reads a .curlrc", "tools/trial_p39_reach.sh", "curl -q --max-time 30 -sS -o /dev/null", "curl --max-time 30 -sS -o /dev/null",
      (TRIALS_ENV,)),
-    ("P-39's mint reads a .curlrc", "tools/trial_p39_reach.sh", "| curl -q -sS -w '\\n%{http_code}' -X POST",
-     "| curl -sS -w '\\n%{http_code}' -X POST", (TRIALS_ENV,)),
+    ("P-39's mint reads a .curlrc", "tools/trial_p39_reach.sh", "| curl -q --max-time 30 -sS -w '\\n%{http_code}' -X POST",
+     "| curl --max-time 30 -sS -w '\\n%{http_code}' -X POST", (TRIALS_ENV,)),
+    # Issue 1494: each mint and read has a deadline, so a stalled answer ends in the trial's own failure.
+    *[("%s mints with no deadline" % script, "tools/" + script, "curl -q --max-time 30 -sS -w", "curl -q -sS -w",
+       ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)) for script in SCRIPTS_1215],
+    ("P-54 reads with no deadline", "tools/trial_p54_issue_lookup.sh", "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-54 has curl write a proxy's head", "tools/trial_p54_issue_lookup.sh", "-i --suppress-connect-headers -H", "-i -H",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-84 reads with no deadline", P84, "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-84 has curl write a proxy's head", P84, "-i --suppress-connect-headers -H", "-i -H",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    # Issue 1494: the answer's carriage returns are dropped by the one shared copy.
+    ("P-54 drops carriage returns with its own tr", "tools/trial_p54_issue_lookup.sh", 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
+     ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
+    ("P-84 drops carriage returns with its own tr", P84, 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
+     ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
-    *[(name % script, "tools/" + script, old, new, (TRIALS_KEEP,) + run_1215(script, "test_keep_raw_keeps_the_raw_answers_private_and_says_where"))
-      for script in SCRIPTS_1215 for name, old, new in KEEP_1215],
+] + [("%s.sh keeps its raw answers without --keep-raw" % script, "tools/%s.sh" % script, '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh keeps its raw answers without --keep-raw" % script, "tools/%s.sh" % script, '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh deletes its raw answers though --keep-raw asked" % script, "tools/%s.sh" % script, "{ keep=1; shift; }", "{ shift; }",
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh deletes its raw answers though --keep-raw asked" % script, "tools/%s.sh" % script, "{ keep=1; shift; }", "{ shift; }",
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh deletes each raw answer though --keep-raw asked" % script, "tools/%s.sh" % script, 'drop() { [ -n "$keep" ] || rm -f -- "$@"; }', 'drop() { rm -f -- "$@"; }',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh deletes each raw answer though --keep-raw asked" % script, "tools/%s.sh" % script, 'drop() { [ -n "$keep" ] || rm -f -- "$@"; }', 'drop() { rm -f -- "$@"; }',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh does not say where it kept its raw answers" % script, "tools/%s.sh" % script, '"$scratch" >&2\n}\n', '"$scratch" >/dev/null\n}\n',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh does not say where it kept its raw answers" % script, "tools/%s.sh" % script, '"$scratch" >&2\n}\n', '"$scratch" >/dev/null\n}\n',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh makes its raw answers' directory for others to read" % script, "tools/%s.sh" % script, 'scratch=$(cd "$made" && pwd -P)\n', 'chmod 755 "$made"\nscratch=$(cd "$made" && pwd -P)\n',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh makes its raw answers' directory for others to read" % script, "tools/%s.sh" % script, 'scratch=$(cd "$made" && pwd -P)\n', 'chmod 755 "$made"\nscratch=$(cd "$made" && pwd -P)\n',
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh keeps a scratch directory inside the repo" % script, "tools/%s.sh" % script, "    exit 2 ;;\nesac\n# The exit trap", "    ;;\nesac\n# The exit trap",
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh keeps a scratch directory inside the repo" % script, "tools/%s.sh" % script, "    exit 2 ;;\nesac\n# The exit trap", "    ;;\nesac\n# The exit trap",
+      (TRIALS_KEEP,)) for script in ALONE_1215
+] + [("%s.sh keeps a redacted raw answer to the end" % script, "tools/%s.sh" % script, '2> "$out/redacted-$n"\n    drop "$scratch/raw-$n"\n', '2> "$out/redacted-$n"\n',
+      (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh keeps a redacted raw answer to the end" % script, "tools/%s.sh" % script, '2> "$out/redacted-$n"\n    drop "$scratch/raw-$n"\n', '2> "$out/redacted-$n"\n',
+      (TRIALS_KEEP,)) for script in ALONE_1215
     # Issue 1215 (readers on part 4): a malformed head after a proxy's clears the proxy's status, so it is not kept.
-    *[("%s keeps an earlier head's status past a malformed one" % script, "tools/" + script, 'head && /^HTTP\\// { found = "" } ', "",
-       (STATUS_DIGITS,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+] + [("%s.sh keeps an earlier head's status past a malformed one" % script, "tools/%s.sh" % script, 'head && /^HTTP\\// { found = "" } ', "",
+      (STATUS_DIGITS,)) for script in BUT_P4_1215
+] + [
     ("P-4 keeps an earlier head's status past a malformed one", "tools/trial_p4_narrow.sh",
      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } ', '    status=$(awk \'BEGIN { head = 1 } ', (STATUS_DIGITS,)),
     ("P-4 keeps an earlier head's status past a malformed one, on the installation read", "tools/trial_p4_narrow.sh",
@@ -1556,8 +1636,8 @@ MUTANTS = [
         ("takes any three characters for a mint status", DIGITS_1245, DIGITS_1245.replace("[0-9][0-9][0-9]) ;;", "???) ;;"), CUT_1303),
         ("revokes with no header read from stdin", "-o /dev/null -w '%{http_code}' -X DELETE -H @- \\\n",
          "-o /dev/null -w '%{http_code}' -X DELETE \\\n", CUT_1303),
-        ("revokes with the JWT it cleared", "printf 'Authorization: Bearer %s\\n' \"$token\" | curl -q --max-time 30",
-         "printf 'Authorization: Bearer %s\\n' \"$jwt\" | curl -q --max-time 30", CUT_1303))],
+        ("revokes with the JWT it cleared", "printf 'Authorization: Bearer %s\\n' \"$token\" | curl -q --max-time 30 -sS -o /dev/null",
+         "printf 'Authorization: Bearer %s\\n' \"$jwt\" | curl -q --max-time 30 -sS -o /dev/null", CUT_1303))],
     ("P-4 tells a 201 cut before its token no advice", "tools/trial_p4_narrow.sh",
      '"revoked, and expires within an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends" \\\n'
      '        "the App\'s installation. GitHub', '"revoked, and expires within an hour. GitHub',
