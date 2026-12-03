@@ -1,7 +1,7 @@
 # trials/
 
 What GitHub was seen to do. Each file is the fixture of one platform trial from section 6 of the design: what was sent to GitHub in the canary repo, combsmith/software-factory-canary, of the
-org itself for a trial about the org and its Apps (decision 0035), in the Factory's repo for P-30 and P-63 (0113, 0173), or, for a trial of a vendor's CLI, in no repo (decision 0033), and what came back,
+org itself for a trial about the org and its Apps (decision 0035), in the Factory's repo for P-30 and P-63 (0113, 0173), or, for a trial of a vendor's surface, its CLI or its API, in no repo (decision 0033), and what came back,
 with every credential removed. The fake GitHub in `sim/` is held to these (`sim/grounding.py`). How a trial is run is the skill
 `.claude/skills/run-a-platform-trial/SKILL.md`; P-13's script, `tools/trial_p13_cli.sh`, has its runbook beside it, `tools/trial_p13_runbook.md`; `tools/trial_p13_ended.sh` asks how a run ends.
 P-26's script, `tools/trial_p26_sandbox.sh`, holds its runbook and its pass condition at its top; so do P-50's and P-51's, `tools/trial_p50_linux_sandbox.sh` and `tools/trial_p51_sandbox_writes.sh`,
@@ -11,7 +11,7 @@ which with P-50's stub, `tools/trial_p50_stub.py`, a trial runs only in the cana
 | Rule | Held by |
 |---|---|
 | A fixture is `<trial>.json` or `<trial>.<what>.json`, validates against `schemas/trial.schema.json`, and records the trial it is named for. Nothing else is kept here | `tests/test_tools.py::test_a_fixture_that_is_misnamed_or_invalid_is_caught` |
-| It ran in the canary, the org `combsmith` (0035), the Factory's repo for P-30 and P-63 (0113, 0173), or none for a CLI (0033) | `examples/invalid/trial.another-trial-in-the-factorys-repo.json`, `examples/invalid/trial.neither-the-canary-nor-the-org.json` |
+| It ran in the canary, the org combsmith (0035), the Factory's repo for P-30, P-63 (0113, 0173), or none for a CLI or API (0033) | `examples/invalid/trial.another-trial-in-the-factorys-repo.json`, `examples/invalid/trial.neither-the-canary-nor-the-org.json` |
 | No credential: no field named for one at any depth, no string shaped like one, plainly or in base64. Delete it and list where in `removed` | `tests/test_tools.py::test_a_credential_in_a_fixture_is_caught` |
 | A header is kept only if `HEADERS` in `tools/check_trials.py` names it | `tests/test_tools.py::test_a_header_a_fixture_may_not_keep_is_caught` |
 | The examples of a fixture, counter-examples too, and this file hold no credential either | `tests/test_tools.py::test_every_example_of_a_fixture_and_the_folder_notes_are_scanned` |
@@ -19,7 +19,7 @@ which with P-50's stub, `tools/trial_p50_stub.py`, a trial runs only in the cana
 | Nothing reads the canary at run time: only a document, a fixture, its example and schema, and the Apps' installs in `config/apps.json` name it. A fixture arrives by pull request | `tests/test_tools.py::test_code_that_reads_the_canary_is_caught` |
 | A fixture keeps GitHub's words as said, so it alone may name a model or the proof of concept's private repo | `tests/test_tools.py::test_only_a_fixture_may_name_a_model_or_the_proof_of_concept` |
 | A rule of the fake grounded here names a valid fixture of a trial that asks it | `tests/test_tools.py::test_a_fixture_named_for_a_rule_must_exist_and_validate` |
-| `repo` is null exactly when every request asks as `subscription`, as a trial of a vendor's CLI does (decision 0033) | `tests/test_tools.py::test_a_null_repo_goes_with_a_subscription_and_nothing_else` |
+| `repo` is null exactly when every request asks as `subscription`, as a trial of a vendor's CLI or API does (decisions 0033, 1484) | `tests/test_tools.py::test_a_null_repo_goes_with_a_subscription_and_nothing_else` |
 | `repo` is the org exactly when every call is a REST call of an App, the org or an installation, climbing nowhere (decision 0035) | `tests/test_tools.py::test_the_org_is_the_repo_exactly_when_every_call_is_of_the_org_or_its_apps` |
 | Whoever asked is named in words, never by an address | `tests/test_tools.py::test_an_asker_named_by_an_address_is_caught` |
 | A canary or P-30 fixture reads and is answered with the org's repos, an App's within reach; a write, however sent, is in `WRITES`, on a node a read of its repo answered | `tests/test_tools.py::test_a_cost_measurements_exchanges_name_each_repo_they_span` |
