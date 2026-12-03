@@ -1,6 +1,6 @@
 # tools/mutants_of/
 
-The mutants of every file outside kernel/, one file to a target. `tools/mutants.py` holds the Kernel's mutants and runs them all, these after its ISSUE list.
+The mutants of every file outside kernel/, and of each Kernel file moved here, one file to a target. `tools/mutants.py` holds the rest of the Kernel's and runs them all, these after its ISSUE list.
 Until the move that brings them here, a file whose mutants are still in `tools/mutants.py` takes a new one beside them there;
 a file with none yet gets a file of its own here.
 A file here is named for its target by `named` in `__init__.py`: the path in lower case, a .py dropped, other extensions kept,

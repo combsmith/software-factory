@@ -29,7 +29,7 @@ and take "not held yet" out of the documents `make verify` names. `python3 -m un
 1. The boundary case: `tests/test_decide.py::test_empty_diff_never_converges`. Written first. Assert both sides of the boundary.
 2. The rule: the line in `derive.py` that returns the reason `empty_diff`.
 3. The mutant: the entry "an empty diff converges" in `tools/mutants.py`. It names the file, the exact text of the rule, and what to put in its place. The text must appear once in the file.
-   A rule that acts in two places gets a mutant for each; one that changes an existing line gets a mutant that puts the old line back.
+   A rule that acts in two places gets a mutant for each; one that changes an existing line gets a mutant that puts the old line back. A file whose mutants moved to `tools/mutants_of/`, as `gate.py`'s did, takes it there.
 
 Then, only if your rule needs it:
 
