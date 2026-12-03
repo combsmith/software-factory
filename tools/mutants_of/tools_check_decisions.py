@@ -303,5 +303,5 @@ MUTANTS = [
     ('an opening bracket is not counted toward the bound on operators', 'tools/check_decisions.py',
      'FLAT = (")", "]", "}", ",")\n', 'FLAT = ("(", ")", "[", "]", "{", "}", ",")\n', SHALLOW),
     ('a coding other than UTF-8 is counted as it is read', 'tools/check_decisions.py',
-     '    if coding not in ("utf-8", "utf-8-sig"):\n', '    if False:\n', SHALLOW),
+     '    if not codings <= {"utf-8", "utf8", "utf-8-sig"}:', '    if False:', SHALLOW),
 ]

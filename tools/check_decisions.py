@@ -279,13 +279,13 @@ def _shallow(raw: bytes) -> None:
     """Refuse `raw` when it declares a coding other than UTF-8, holds an f-string, whose inner text ast.parse parses as
     code though tokenize on Python 3.9 reads it as one token, or holds more than DATA_OPERATORS operators and keywords,
     so that ast.parse never sees a file deep enough to crash it (issue 1522). A line ends at \\n, \\r\\n or \\r, as
-    ast.parse reads one, and the count stops at the first token past the bound, or at the first that is no Python. A
-    TokenError ends the tokens where the parser's own reading ends too, every token before it counted, so ast.parse is
-    left to say what is wrong. Raises NotData, or SyntaxError."""
+    ast.parse reads one, and the count stops at the first token past the bound, or at the first that is no Python,
+    which ast.parse would refuse too. Raises NotData, or SyntaxError."""
     lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    coding = tokenize.detect_encoding(io.BytesIO(lines).readline)[0]
-    if coding not in ("utf-8", "utf-8-sig"):
+    codings = {tokenize.detect_encoding(io.BytesIO(text).readline)[0].lower().replace("_", "-") for text in (raw, lines)}
+    if not codings <= {"utf-8", "utf8", "utf-8-sig"}:       # its first two lines read either way, as ast.parse may
         raise NotData("it declares a coding other than UTF-8")
+    coding = "utf-8-sig" if "utf-8-sig" in codings else "utf-8"
     count, starts = 0, (tokenize.STRING, getattr(tokenize, "FSTRING_START", tokenize.STRING))
     try:
         for token in tokenize.generate_tokens(io.StringIO(lines.decode(coding)).readline):
@@ -299,8 +299,8 @@ def _shallow(raw: bytes) -> None:
                 if count > DATA_OPERATORS:
                     raise NotData("it holds more than %d operators and keywords, so ast.parse could crash on it"
                                   % DATA_OPERATORS)
-    except tokenize.TokenError:
-        return
+    except tokenize.TokenError as err:
+        raise SyntaxError(str(err))
 
 
 def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:

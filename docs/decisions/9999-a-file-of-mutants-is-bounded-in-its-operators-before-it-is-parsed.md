@@ -9,7 +9,7 @@ Status: accepted. 2026-12-03, the Factory Builder; issue 1522. Extends record 14
 | Refused | When |
 |---|---|
 | Too many operators | More than `DATA_OPERATORS`, 10,000, operators and keywords. An opening bracket counts; a closing one and a comma do not. |
-| A coding | Any coding but UTF-8, with or without a byte order mark. |
+| A coding | Any but UTF-8, its first two lines read with each `\r` as a line's end and without. |
 | An f-string | Any, since `ast.parse` parses its inner text as code. |
 | Text that is no Python | At its first bad token. |
 

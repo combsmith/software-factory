@@ -8000,6 +8000,7 @@ class Decisions(unittest.TestCase):
         # Python 3.9.6's ast.parse crashes the process on a chain about 116,000 deep, inside DATA_BYTES, so a file's
         # operators and keywords are counted from its tokens first: at the bound it is read, past it refused.
         bound = check_decisions.DATA_OPERATORS
+        self.assertEqual(bound, 10000)
         words = "it holds more than %d operators and keywords" % bound
         at = "".join("A%d = 1\n" % n for n in range(bound))        # each = counts
         self.assertEqual(len(check_decisions.data(at.encode())), bound)
@@ -8009,7 +8010,7 @@ class Decisions(unittest.TestCase):
         with mock.patch.object(check_decisions, "DATA_OPERATORS", 3):
             self.assertEqual(check_decisions.data(b'X = [(1, 2)]\n'), {"X": [(1, 2)]})
             for text in (b'X = [(1, 2), {"a": 1}]\n', b"X = ---1\n", b"X = [not lambda: 1]\n", b"X = None if 1 else 2\n",
-                         b"X = a()()()\n", b"X = a[0][0][0]\n", b"X = (a(\n)(\n))\n", b'X = 1+1+1+1\nY = """\n'):
+                         b"X = [{}, {}]\n", b"X = a()()()\n", b"X = a[0][0][0]\n", b"X = (a(\n)(\n))\n", b'X = 1+1+1+1\nY = """\n'):
                 with self.subTest(text):
                     self.assertRaisesRegex(check_decisions.NotData, "more than 3 operators", check_decisions.data, text)
         # The check gives its verdict on a chain deep enough to crash ast.parse, and never hands it to ast.parse: a sum,
@@ -8023,17 +8024,23 @@ class Decisions(unittest.TestCase):
                                    "tools/mutants_of/x.py: is not data: " + words))
             for text in ("X = a" + "()" * 330000, "X = a" + "[0]" * 330000, "#\r" + deep):
                 self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, text.encode())
-            for text in ('X = f"{' + "1+" * 330000 + '1}"\n', '"""D."""\nX = f"{1}"\n', 'X = Rf"{1}"\n'):
+            for text in ('X = f"{' + "1+" * 330000 + '1}"\n', '"""D."""\nX = f"{1}"\n', 'X = RF"{1}"\n'):
                 self.assertRaisesRegex(check_decisions.NotData, "line [12]: JoinedStr is not data", check_decisions.data,
                                        text.encode())
             for coding in ("latin-1", "utf-7", "unicode_escape"):
                 self.assertRaisesRegex(check_decisions.NotData, "it declares a coding other than UTF-8",
                                        check_decisions.data, ("# coding: %s\nX = 1\n" % coding).encode())
+            # Its first two lines are read with each \r a line's end and without, since ast.parse may read either.
+            for text in (b"\r# coding: latin-1\rX = 1\n", b"# first\n# second\r# coding: latin-1\nX = 1\n"):
+                self.assertRaisesRegex(check_decisions.NotData, "it declares a coding other than UTF-8",
+                                       check_decisions.data, text)
+            # Text that is no Python is refused at its first bad token, as ast.parse refuses it, before tokenize on
+            # Python 3.9 reads the rest of the line once for each unclosed quote (security).
+            for text in ("X = 1 " + "'\\" * 2000 + "x\n", "U = (\n", 'X = """open\n'):
+                self.assertRaisesRegex(check_decisions.NotData, r"it cannot be read as data \(SyntaxError\)",
+                                       check_decisions.data, text.encode())
         self.assertEqual(check_decisions.data(b'X = "f{1}"\nY = r"{1}"\n'), {"X": "f{1}", "Y": "{1}"})
-        # Text that is no Python is refused at its first bad token, as ast.parse refuses it, before tokenize on Python
-        # 3.9 reads the rest of the line once for each unclosed quote (security).
-        self.assertRaisesRegex(check_decisions.NotData, r"it cannot be read as data \(SyntaxError\)", check_decisions.data,
-                               ("X = 1 " + "'\\" * 2000 + "x\n").encode())
+        self.assertEqual(check_decisions.data(b"# coding: UTF8\nX = 1\n"), {"X": 1})
         self.assertEqual(check_decisions.data(b'# coding: utf-8\nX = 1\r\nY = 2\rZ = 3\n'), {"X": 1, "Y": 2, "Z": 3})
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
