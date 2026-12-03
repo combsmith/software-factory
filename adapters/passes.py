@@ -156,8 +156,8 @@ def behind(transport, repo: str, branch: str, poller: str, own: int) -> list:
             continue
         seen = []
         try:
-            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER,
-                                         zipped_most=PASSED, held_most=HELD)
+            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER, held_most=HELD,
+                                         zipped_most=PASSED)
         except Unanswered:
             break
         if not whole or (held is None and _expired(seen)):
