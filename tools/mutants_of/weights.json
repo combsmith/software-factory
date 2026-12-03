@@ -126,7 +126,6 @@
 "tests.test_tools.StatusTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept": 31,
 "tests.test_tools.StatusTrial.test_keep_raw_keeps_the_raw_answers_private_and_says_where": 92,
 "tests.test_tools.StatusTrial.test_the_maintainers_environment_steers_nothing": 35,
-"tests.test_tools.StatusTrial.test_the_status_kept_is_the_last_heads": 32,
 "tests.test_tools.TimelineTrial.test_a_refused_read_is_said_and_offered_again_before_anything_changes": 127,
 "tests.test_tools.TimelineTrial.test_each_step_is_read_kept_redacted_outside_the_repo_and_named": 23,
 "tests.test_tools.TimelineTrial.test_gh_takes_nothing_of_the_shells_but_the_maintainers_login": 23,

@@ -118,19 +118,21 @@ QUOTED_WORDS = 4
 # read in one pass from the top, as a renderer reads them, so that a fence inside a comment, or a comment's close inside
 # a block, ends nothing (the second-family read of #357). A fence is three marks or more, indented three spaces at
 # most, and only a line of the same mark, at least as long, closes it. A line that opens with backticks and holds
-# another is no fence but code inline (the readers of issue 1462).
-HIDDEN = re.compile(r"(?:^ {0,3}(`{3,})[^`\n]*\n.*?^ {0,3}\1`*[ \t]*$)|(?:^ {0,3}(~{3,})[^\n]*\n.*?^ {0,3}\2~*[ \t]*$)"
+# another is no fence but code inline (the readers of issue 1462). A fence's marks are all its own, so a tilde fence
+# gives none to its info string, and a shorter line never closes it (issue 1514).
+HIDDEN = re.compile(r"(?:^ {0,3}(`{3,})[^`\n]*\n.*?^ {0,3}\1`*[ \t]*$)|(?:^ {0,3}(~{3,})(?!~)[^\n]*\n.*?^ {0,3}\2~*[ \t]*$)"
                     r"|(?:<!--.*?-->)", re.M | re.S)
 # An opener with no close hides the rest, as a renderer reads it: no row after it is read.
 OPENED = re.compile(r"(?:^ {0,3}(?:`{3,}[^`\n]*$|~~~))|(?:<!--)", re.M)
-# A code span shows what it holds as it is written, so a comment's opener or a fence's marks in one hide nothing
-# (issue 1462): a run of backticks to the next run of as many, in its paragraph. It is read where it starts before a
-# comment or a fence does, as a renderer reads it. It never runs past a line that starts a block: a blank line, a fence,
-# a heading or a quote's marker (the readers of issue 1462). Else it could take a fence's opener, and leave its
-# close to be read as an opener that hides the rest. A character escaped by a backslash is read first, as itself, so an
-# escaped backtick opens no span and an escaped opener opens no comment; a run of backticks that opens no span is read
-# whole, as text. `%d` is the number of the span's group; the escape's is the one before it, the run's the one after.
-SPAN = r"|(\\[^\n])|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n| {0,3}(?:`{3,}[^`\n]*$|~{3,}|>|#{1,6}(?:[ \t]|\n))))*?(?<!`)\%d(?!`)|(`+)"
+# A code span shows what it holds as it is written, so a comment's opener or a fence's marks in one hide nothing (issue
+# 1462): a run of backticks to the next run of as many, in its paragraph. It is read where it starts before a comment or
+# a fence does, as a renderer reads it. It never runs past a line that starts a block: a blank line, a fence, a heading,
+# a quote's marker, or an item of a list that a renderer starts there (the readers of issue 1462, and issue 1514). Else
+# it could take a fence's opener, and leave its close to be read as an opener that hides the rest. A character escaped
+# by a backslash is read first, as itself, so an escaped backtick opens no span and an escaped opener opens no comment;
+# a run of backticks that opens no span is read whole, as text. `%d` is the number of the span's group; the escape's is
+# the one before it, the run's the one after.
+SPAN = r"|(\\[^\n])|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n| {0,3}(?:[-*+]|1[.)])[ \t]+[^ \t\n]| {0,3}(?:`{3,}[^`\n]*$|~{3,}|>|#{1,6}(?:[ \t]|\n))))*?(?<!`)\%d(?!`)|(`+)"
 # The fenced blocks and comments a renderer hides, and the code spans it shows, read in one pass from the top.
 SEEN = re.compile(HIDDEN.pattern + SPAN % 4, re.M | re.S)
 # An opener with no close, outside a code span.
@@ -144,6 +146,36 @@ HEADED = re.compile(HIDDEN.pattern + SPAN % 4 + r"|(\n## )", re.M | re.S)
 # The line that heads section 6, indented three blanks at most, with any blanks a renderer allows. Exactly one line of the design holds it, wherever it is,
 # so a heading in a block or a comment is refused, never read as the start (the readers of issue 1462).
 SIXTH = re.compile(r"\n {0,3}##[ \t]+6\.[ \t]")
+# What section 6 may not hold, since the check cannot read it as a renderer does (issue 1514); it refuses each rather
+# than guess. A line's containers are the markers of quotes and of the items of lists that open it.
+CONTAINER = r"[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t\n]))"
+CONTAINERS = r"(?:%s)*" % CONTAINER
+# A line that opens an HTML block, whose lines a renderer shows as HTML, a heading's too: any tag, but a comment's,
+# which the check reads, and an autolink's, which starts with a letter, at the start of a line, a quote or a list's item.
+HTML = re.compile(r"^" + CONTAINERS + r"[ \t]*<(?:[/?]|!(?!--)|(?![A-Za-z][A-Za-z0-9.+-]{1,31}:[^ \t\n<>]*>"
+                  r"|[A-Za-z][^ \t\n<>@]*@[^ \t\n<>@]+>)[A-Za-z])", re.M)
+# A comment's opener, closed or not, outside a fenced block and a code span: group 6 holds one left open.
+COMMENTED = re.compile(HIDDEN.pattern + SPAN % 4 + r"|(<!--)", re.M | re.S)
+# A line's containers and the blanks after them, before the text of the line.
+LEAD = re.compile(CONTAINERS + r"[ \t]*")
+# A list's item among a line's containers, which LEAD reads.
+LISTED = re.compile(r"[-*+]|[0-9][.)]")
+# A line indented four blanks or more, where a comment's opener may be code a renderer shows: five after a quote's
+# marker or a list's, which take a blank of their own.
+INDENTED = re.compile(r"(?:%s)+(?: {5}|[ \t]*\t)| {4}|[ \t]*\t" % CONTAINER)
+# A line out of a quote. A comment opened in a quote may end with it, so one left open there, or that holds such a
+# line, is refused.
+OUTSIDE = re.compile(r"\n(?! {0,3}>)")
+# A comment's opener, a fence's marks or a heading's, made where a comment taken out joins the text either side: one at
+# each place the text could hold one.
+REJOINED = re.compile(r"(?=(<!--|``|~~|#[# \t\n]))")
+# What a renderer shows as text after a comment that opens a line, but reads as a block's start, or as code, where the
+# comment is taken out and the text starts the line.
+STARTS = re.compile(r"[ \t`~#>*+=_-]|[0-9]")
+# A run of backticks or tildes longer than any the design needs. A code span or a fence is read in time that grows
+# with the text times the number of lengths of runs left open, so a bound on the length bounds that number, though
+# not the time a run of many lines left open takes (issue 1514).
+LONG = re.compile(r"`{33,}|~{33,}")
 # A line that opens with a link's label and a colon is a link reference definition, which a renderer shows as nothing,
 # in a block quote or a list item too (issue 1179). The line is indented three blanks at most, and each marker takes
 # the blanks after it, up to four, one of its own and three of indent, so no blank is read two ways; a list's marker
@@ -968,13 +1000,18 @@ def _examples(root: pathlib.Path) -> list:
 
 def _read(root: pathlib.Path) -> tuple:
     """(section 6 as `_section_6` reads it, or None when the design cannot be read; the pages as `pages` reads them;
-    6.1's rows as `_batch_rows` reads them; how many lines head section 6). The design and each page are read once, so
-    that what one run finds is of one reading of them, though a file change while it runs (issue 1462)."""
+    6.1's rows as `_batch_rows` reads them; how many lines head section 6; what in section 6 `_unread` refuses). The
+    design and each page are read once, so that what one run finds is of one reading of them, though a file change
+    while it runs (issue 1462)."""
     try:
         text = (root / DESIGN).read_text(encoding="utf-8")
     except (OSError, ValueError):
-        return None, ({}, []), ([], set()), 0
-    return _section_6(text), pages(root), _batch_rows(text), len(SIXTH.findall(text))
+        return None, ({}, []), ([], set()), 0, []
+    heads, first = len(SIXTH.findall(text)), SIXTH.search(text)
+    if first and LONG.search(text, first.start()):
+        return "", pages(root), ([], set()), heads, ["holds a run of more than 32 backticks or tildes from section 6 on, "
+                                                     "which the check cannot read in time; write it shorter"]
+    return _section_6(text), pages(root), _batch_rows(text), heads, _unread(_part(text))
 
 
 def _part(text: str) -> str:
@@ -998,8 +1035,69 @@ def _section_6(text: str) -> str:
     return "\n".join((_shown(_unhidden(QUOTED.sub("", section))), QUOTED.sub("", _shown(_unhidden(section)))))
 
 
+def _unread(part: str) -> list:
+    """What section 6, `part`, holds that the check cannot read as a renderer does, each a sentence (issue 1514)."""
+    problems = set()
+    if HTML.search(_unhidden(part)):
+        problems.add("section 6 holds a line of HTML, which a renderer reads in ways the check does not; take it out")
+    if _rejoined(part):
+        problems.add("section 6 holds a comment that, taken out, leaves a mark a renderer does not read there; write "
+                     "the comment on a line of its own")
+    if "--!>" in part:
+        problems.add("section 6 holds --!>, which a renderer reads as a comment's close; write it another way")
+    start, read = None, 0
+    for found in (found for found in COMMENTED.finditer(part) if found.group().startswith("<!--")):
+        # Each comment's line is read once, from where the last comment's search for a line's end stopped.
+        newline, read = part.rfind("\n", read, found.start()), found.start()
+        if newline >= 0 or start is None:
+            start = newline + 1
+            lead = LEAD.match(part, start, found.start()).end()
+            indented, listed = INDENTED.match(part, start, lead), LISTED.search(part, start, lead)
+            quoted = part.find(">", start, lead) >= 0
+        opened, spans = found.group(6), "\n" in found.group()
+        if part.startswith(("<!-->", "<!--->"), found.start()):
+            problems.add("section 6 holds a comment written as <!--> or <!--->, which a renderer closes where it "
+                         "opens; write it as <!-- -->")
+        if indented:
+            problems.add("section 6 holds a comment's opener indented four blanks, which a renderer may show as "
+                         "code; take it out")
+        elif found.start() > lead and (opened or spans):
+            problems.add("section 6 holds a comment that opens inside a line and runs past it, which a renderer may "
+                         "show as text; close it on its line")
+        elif quoted and (opened or OUTSIDE.search(found.group())):
+            problems.add("section 6 holds a comment that opens in a quote and runs past it, which renderers read "
+                         "in more than one way; close it in the quote")
+        elif listed and found.start() == lead and (opened or spans):
+            problems.add("section 6 holds a comment that opens an item of a list and runs past its line, which "
+                         "renderers read in more than one way; close it on its line")
+    return sorted(problems)
+
+
+def _rejoined(part: str) -> bool:
+    """Whether a comment `_unhidden` takes out of `part` joins the text either side into a mark, the opener of a comment
+    or of a code span, a fence's marks or a heading's, that a renderer does not read there; or leaves text that starts a
+    line, in a renderer's eyes text shown after a comment, where it may start a block (issue 1514)."""
+    kept, joins, size, at = [], [], 0, 0
+    for found in SEEN.finditer(part):
+        if found.group(3, 4, 5) == (None, None, None):
+            kept.append(part[at:found.start()])
+            size, at = size + found.start() - at, found.end()
+            joins.append(size)
+    text = "".join(kept) + part[at:]
+    return any(found.start() < join < found.end(1) for join in joins
+               for found in REJOINED.finditer(text, max(join - 3, 0), join + 3)) or any(
+        STARTS.match(text, join) and _opens_line(text, join) for join in joins)
+
+
+def _opens_line(text: str, at: int) -> bool:
+    """Whether only a line's containers and blanks, 16 characters at most, come before `at` in `text`."""
+    newline = text.rfind("\n", max(at - 16, 0), at)
+    return (newline >= 0 or at <= 16) and LEAD.fullmatch(text, newline + 1, at) is not None
+
+
 def _unhidden(text: str) -> str:
-    """`text` without the fenced blocks and comments a renderer hides, its code spans kept as they are written."""
+    """`text` without the fenced blocks and comments a renderer hides, its code spans kept as they are written. What is
+    either side of one joins, as a renderer shows it; `_rejoined` refuses a join that makes a mark (issue 1514)."""
     return SEEN.sub(lambda found: found.group() if found.group(3, 4, 5) != (None, None, None) else "", text)
 
 
@@ -1045,7 +1143,7 @@ def pages(root: pathlib.Path) -> tuple:
 
 def section_6(root: pathlib.Path) -> set:
     """The trials of section 6, each with a page in PAGES, or None when the design cannot be read."""
-    section, (paged, _), _, _ = _read(root)
+    section, (paged, _), _, _, _ = _read(root)
     return None if section is None else set(paged)
 
 
@@ -1056,16 +1154,17 @@ def _quoted(quote: str, question: str) -> bool:
 
 def questions(root: pathlib.Path) -> dict:
     """What each trial's page asks, its question, or None when the design cannot be read."""
-    section, (paged, _), _, _ = _read(root)
+    section, (paged, _), _, _, _ = _read(root)
     return None if section is None else {t: p[1] for t, p in paged.items()}
 
 
 def _batch_rows(text: str) -> tuple:
     """([(a batch, a trial it names)] as the rows of 6.1 in the design `text` name them, {each batch whose row is read,
-    trials named or none}). 6.1 is read in section 6 as a reader sees it, from its heading on: an opener before it
-    hides it (the readers of issue 1462)."""
+    trials named or none}). 6.1 is read in section 6 as a reader sees it, from its heading to the next of its rank or
+    above: an opener before it hides it (the readers of issue 1462), and a row under 6.2 is none of its (issue 1514)."""
     shown = _shown(_unhidden(_part(text)))
     batched = shown[shown.find("\n### 6.1 "):] if "\n### 6.1 " in shown else ""
+    batched = re.split(r"\n {0,3}#{1,3}(?=[ \t\n])", batched[1:], maxsplit=1)[0]
     rows = BATCH.findall(batched)
     return [(b, t) for b, cell in rows for t in re.findall(r"\bP-[1-9][0-9]*\b", cell)], {b for b, _ in rows}
 
@@ -1092,10 +1191,11 @@ def catalog(root: pathlib.Path, read: tuple = None) -> list:
     """What is wrong with section 6, the pages and 6.1's batches, as the check and the table both read them: a table is
     printed only for a catalog the check passes (decision 0249). `read` is what `_read` gave, else it is read here."""
     problems = []
-    section, (paged, wrong), (pairs, batches), heads = read or _read(root)
+    section, (paged, wrong), (pairs, batches), heads, unread = read or _read(root)
     if section is not None and heads != 1:
         problems.append("%s: %d lines head section 6 as '## 6. ', so no row in it can be read; head it on one line, and "
                         "write any example of the heading another way" % (DESIGN, heads))
+    problems += ["%s: %s" % (DESIGN, problem) for problem in unread]
     if section is not None:
         problems += wrong
         # A trial has a page, never a row: a row would be a second question, which a reader could take for the page's.

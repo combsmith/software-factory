@@ -54,7 +54,7 @@ if [ -e "$1" ] || [ -L "$1" ]; then
     exit 2
 fi
 # OUT is read as the file system resolves it, every link and .. followed, before it is held to be outside the repo.
-if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
+if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then
     echo "trial_p54_issue_lookup: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi
@@ -219,8 +219,8 @@ read_one() {   # NARROWED PATH
         "$API/$2" > "$scratch/crlf-$n" || read_ok=0
     crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
-    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
-    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
+    # The last head's status: an interim answer comes first and is no answer to this read.
+    status=$(head_status "$scratch/raw-$n")
     if [ "$read_ok" = 0 ] || [ -z "$status" ]; then
         drop "$scratch/raw-$n"
         # A curl that failed, or a whole answer whose status line cannot be read, as a proxy's odd answer may be.
