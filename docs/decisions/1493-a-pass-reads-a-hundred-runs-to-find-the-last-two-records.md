@@ -1,4 +1,4 @@
-# 9999. A pass reads a hundred runs to find the last two records
+# 1493. A pass reads a hundred runs to find the last two records
 
 Status: accepted. 2026-12-03, the Solution Architect and the Factory Builder; issue 1491. Extends record 0060.
 
