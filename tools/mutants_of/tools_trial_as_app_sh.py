@@ -110,7 +110,7 @@ MUTANTS = [
     ("the App's script looks along CDPATH", "tools/trial_as_app.sh", "set +a\nunset CDPATH\n", "set +a\n", ("tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment",)),
     ("the App's calls read a .curlrc", "tools/trial_as_app.sh", '        curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X "$1"',
      '        curl -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X "$1"', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
-    # Issue 1494: the App's mint has a deadline, so a stalled answer ends in the exit trap's revocation.
+    # Issue 1494: the App's mint has a deadline, so a stalled answer ends in the trial's own failure.
     ("the App's mint has no deadline", "tools/trial_as_app.sh", "-i --suppress-connect-headers --max-time 30 --fail-with-body -X POST", "-i --suppress-connect-headers --fail-with-body -X POST",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("the App's mint reads a .curlrc", "tools/trial_as_app.sh", '    curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST',

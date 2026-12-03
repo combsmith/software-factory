@@ -17413,10 +17413,11 @@ class SignalTraps(unittest.TestCase):
 
     def test_every_token_script_bounds_each_call(self):  # issue 1494
         # An answer that stalls would hold a live token for as long as it stalls. Each curl a token trial runs has a
-        # deadline, so a stall ends in the trial's own failure, and the exit trap revokes the token. And each that writes
-        # the heads it read drops a proxy's answer to CONNECT, which is no answer to the call.
+        # deadline, so a stall ends in the trial's own failure: the exit trap revokes a token it holds, and a mint that
+        # stalled is told as one that may have left a token live. And each call that writes the heads it read drops a
+        # proxy's answer to CONNECT, which is no answer to the call. A call is read whole, its continued lines joined.
         for name in list(OutputMadeAlone.SCRIPTS) + ["trial_as_app.sh"]:
-            calls = re.findall(r"\bcurl -q [^\n]*", (ROOT / "tools" / name).read_text())
+            calls = re.findall(r"\bcurl -q [^\n]*", re.sub(r"\\\n\s*", " ", (ROOT / "tools" / name).read_text()))
             self.assertGreaterEqual(len(calls), 3, name)
             for call in calls:
                 self.assertIn("--max-time 30 ", call, name)
