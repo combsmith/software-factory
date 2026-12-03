@@ -304,4 +304,6 @@ MUTANTS = [
      'FLAT = (")", "]", "}", ",")\n', 'FLAT = ("(", ")", "[", "]", "{", "}", ",")\n', SHALLOW),
     ('a coding other than UTF-8 is counted as it is read', 'tools/check_decisions.py',
      '    if not codings <= {"utf-8", "utf8", "utf-8-sig"}:', '    if False:', SHALLOW),
+    ('an f-string is read as one token', 'tools/check_decisions.py',
+     '                raise NotData("line %d: JoinedStr is not data" % token.start[0])\n', '                pass\n', SHALLOW),
 ]

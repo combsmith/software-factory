@@ -280,7 +280,7 @@ def _shallow(raw: bytes) -> None:
     code though tokenize on Python 3.9 reads it as one token, or holds more than DATA_OPERATORS operators and keywords,
     so that ast.parse never sees a file deep enough to crash it (issue 1522). A line ends at \\n, \\r\\n or \\r, as
     ast.parse reads one, and the count stops at the first token past the bound, or at the first that is no Python,
-    which ast.parse would refuse too. Raises NotData, or SyntaxError."""
+    which ast.parse would refuse too. Raises NotData, SyntaxError, or the UnicodeDecodeError of bytes not UTF-8."""
     lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     codings = {tokenize.detect_encoding(io.BytesIO(text).readline)[0].lower().replace("_", "-") for text in (raw, lines)}
     if not codings <= {"utf-8", "utf8", "utf-8-sig"}:       # its first two lines read either way, as ast.parse may
