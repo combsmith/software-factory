@@ -233,8 +233,7 @@ NOT_DATA = ("__init__.py",
             "adapters_issues.py",
             "tools_check_workflows.py",
             "tools_trial_p12_status_sh.py",
-            "tools_trial_p52_pause_sh.py",
-            "tools_untested.py")
+            "tools_trial_p52_pause_sh.py")
 
 
 class NotData(ValueError):
