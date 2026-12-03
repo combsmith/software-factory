@@ -57,7 +57,7 @@ KNOWN = ("unittest", "verify", "diff", "status", "log", "show")
 TOP = "./"
 # The file's own helpers an entry of the mutants' list may call: they build a mutant's texts, and the judge runs the
 # export's definitions of them, never the agent's.
-HELPERS = ("moved_after", "moved_before")
+HELPERS = ("moved_after",)
 # A path a command or a glob names that may lie outside the export: absolute, the home, or the parent. The agent's
 # shell is not sandboxed, so each is counted as a read outside, unless an absolute one resolves inside the export: a
 # guard that narrows what a run could have read, not a proof (issue 511).
