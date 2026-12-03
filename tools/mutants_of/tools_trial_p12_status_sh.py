@@ -59,6 +59,9 @@ MORE_1215 = ("trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "trial_p61
 SANDBOXES_1215 = ("trial_p50_linux_sandbox", "trial_p51_sandbox_writes")
 ROOTS_1215 = TRIALS_1215 + MORE_1215
 EVERY_1215 = ROOTS_1215 + SANDBOXES_1215
+# And those of each of no family, as a comprehension runs over one name.
+ROOTS_ALONE_1215 = ALONE_1215 + MORE_1215
+EVERY_ALONE_1215 = ROOTS_ALONE_1215 + SANDBOXES_1215
 
 MINT_MARK = "tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint"
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
@@ -1419,13 +1422,13 @@ MUTANTS = [
 ] + [("%s.sh's root follows CDPATH" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
       (TRIALS_ROOT, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh's root follows CDPATH" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
-      (TRIALS_ROOT,)) for script in ALONE_1215 + MORE_1215
+      (TRIALS_ROOT,)) for script in ROOTS_ALONE_1215
 ] + [("%s.sh's root is found logically" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(CDPATH= cd -- ",
       (TRIALS_ROOT,)) for script in ROOTS_1215
 ] + [("%s.sh exports what its environment says to" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
       (TRIALS_SHELL, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh exports what its environment says to" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
-      (TRIALS_SHELL,)) for script in ALONE_1215 + MORE_1215 + SANDBOXES_1215
+      (TRIALS_SHELL,)) for script in EVERY_ALONE_1215
 ] + [("%s.sh looks along CDPATH" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "set +a\n",
       (TRIALS_SHELL,)) for script in EVERY_1215
 ] + [
