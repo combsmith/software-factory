@@ -10,11 +10,12 @@ Status: accepted. 2026-12-03, the Solution Architect; issue 1388. Extends record
 |---|---|
 | The bound | `DATA_ITEMS` stays 50,000 items. |
 | Doubling | Each use of a name still counts it whole, so lists doubled by names are refused at that bound. |
-| Tuples and texts | A sum of tuples is still counted at each `+`, and texts never join. |
+| Tuples and texts | A sum of tuples is still counted at each `+` its source writes, and texts never join. |
 | The reader | It still builds what the import builds, on every file. |
 
 Limits:
 - There is no second adjustment. A file still refused is over the bound, and is split or written smaller.
+- A sum longer than Python itself compiles (some thousands of values on Python 3.9) reads as data, but its import fails, and so does the check that the reader builds what the import builds.
 
 ## Why
 

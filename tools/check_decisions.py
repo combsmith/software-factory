@@ -220,7 +220,7 @@ def _changed(old: list, new: list) -> list:
 
 # A file of tools/mutants_of/ is data, read here through ast and never run (issue 1388). It holds a docstring, at most one
 # `from tools.mutants_of.common import A, B`, and `NAME = value` lines, each name bound once; a value is made of
-# constants, tuples, lists, dicts, names bound above, `+` of two tuples or two lists, and one level of list comprehension,
+# constants, tuples, lists, dicts, names bound above, a sum of tuples or of lists, and one level of list comprehension,
 # in which alone a text written out is formatted with %s. common.py imports nothing.
 COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
@@ -319,27 +319,37 @@ def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tu
 
 
 def _summed(node, names: dict, sizes: dict, built: list, loop: dict) -> tuple:
-    """(what the sum at `node` builds, its size). A sum of lists is read whole: each value it adds is counted as it is
-    built, and the list it makes once, by its items, so a long one costs what it shows (issue 1388). A sum of tuples is
-    still counted at each `+`. The sum is walked with a stack of its own, so a long one never exhausts Python's."""
-    values, stack = [], [node]
+    """(what the sum at `node` builds, its size), walked with a stack of its own, so a long sum never exhausts Python's,
+    each value read in Python's order. A sum of lists is counted once: each list it adds as it is built, then the list it
+    makes, by its items, where the sum is (issue 1388); its parts are kept as a span of the lists read, never joined
+    until then. A sum of tuples is counted at each `+` the source writes, as before, and bounded at each."""
+    lists, done, stack = [], [], [(node, False)]
     while stack:
-        each = stack.pop()
-        if isinstance(each, ast.BinOp) and isinstance(each.op, ast.Add):
-            stack += [each.right, each.left]
-        else:
-            values.append(_value(each, names, sizes, built, loop))
-    kinds = {type(value) for value, _ in values}
-    if len(kinds) != 1 or not kinds <= {tuple, list}:
-        raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
-    if list in kinds:
-        return [item for value, _ in values for item in value], 1 + sum(size - 1 for _, size in values)
-    out, size = values[0]
-    for at, (value, more) in enumerate(values[1:], 2):
-        out, size = out + value, size + more
-        if at < len(values):        # the last join is counted where the sum is, as each value is
-            built[0] += size
-    return out, size
+        each, ready = stack.pop()
+        if not (isinstance(each, ast.BinOp) and isinstance(each.op, ast.Add)):
+            value, size = _value(each, names, sizes, built, loop)
+            kind = type(value)
+            if kind is list:
+                lists.append(value)
+                value = (len(lists) - 1, len(lists))
+            done.append((kind, value, size))
+            continue
+        if not ready:
+            stack += [(each, True), (each.right, False), (each.left, False)]
+            continue
+        (kind_r, right, two), (kind_l, left, one) = done.pop(), done.pop()
+        if not (kind_l is kind_r and kind_l in (tuple, list)):
+            raise NotData("line %d: + joins only two tuples or two lists" % each.lineno)
+        if kind_l is list:
+            done.append((list, (left[0], right[1]), one + two - 1))
+            continue
+        done.append((tuple, left + right, one + two))
+        if each is not node:        # the last `+` is counted where the sum is, as each value is
+            built[0] += one + two
+            if built[0] > DATA_ITEMS:       # at each join, so the work is bounded too
+                raise NotData("it builds more than %d items" % DATA_ITEMS)
+    kind, value, size = done.pop()
+    return ([item for part in lists[value[0]:value[1]] for item in part] if kind is list else value), size
 
 
 # The nodes a comprehension's element may hold, and those of the tuple it runs over: no call, comprehension or other.

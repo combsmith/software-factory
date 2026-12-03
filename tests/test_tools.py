@@ -7939,8 +7939,20 @@ class Decisions(unittest.TestCase):
             self.assertEqual(check_decisions.data(chain.encode())["L"], ["x%d" % n for n in range(1500)])
         with mock.patch.object(check_decisions, "DATA_ITEMS", 2 * 1500 + 1500):
             self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, chain.encode())
-        twice = "A0 = ['x', 'x']\n" + "".join("A%d = A%d + A%d\n" % (n, n - 1, n - 1) for n in range(1, 20))
-        self.assertRaisesRegex(check_decisions.NotData, "it builds more than 50000 items", check_decisions.data, twice.encode())
+        twice = "A0 = ['x', 'x']\n" + "".join("A%d = A%d + A%d\n" % (n, n - 1, n - 1) for n in range(1, 14))
+        self.assertEqual(len(check_decisions.data(twice.rsplit("A13", 1)[0].encode())["A12"]), 2 ** 13)    # as on main,
+        self.assertRaisesRegex(check_decisions.NotData, "it builds more than 50000 items",          # the 14th line
+                               check_decisions.data, twice.encode())
+        # Exactly, at each bound: a sum written to the right as to the left, a list of rows by each item of each row, a
+        # name by each use, and a sum of tuples at each + the source writes (Astra, Kimi).
+        for text, needs, value in (("L = ['a'] + (['b'] + ['c'])\n", 10, ["a", "b", "c"]),
+                                   ("L = [('x', 'y')] + []\n", 12, [("x", "y")]),
+                                   ("A = ['x']\nL = A + A\n", 9, ["x", "x"]),
+                                   ("L = () + (() + ('x',))\n", 11, ("x",))):
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs):
+                self.assertEqual(check_decisions.data(text.encode())["L"], value)
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs - 1):
+                self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, text.encode())
         # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
         nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
         self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),
