@@ -346,7 +346,7 @@ def _listed(node, names: dict, sizes: dict, built: list) -> tuple:
         raise NotData("line %d: a comprehension runs over one item at least" % node.lineno)
     unpacks = isinstance(into, ast.Tuple)
     targets = into.elts if unpacks else [into]
-    if not all(isinstance(t, ast.Name) and not t.id.startswith("__") for t in targets) \
+    if not targets or not all(isinstance(t, ast.Name) and not t.id.startswith("__") for t in targets) \
             or len({t.id for t in targets}) != len(targets):
         raise NotData("line %d: a comprehension binds a name or a tuple of names" % node.lineno)
     items = []

@@ -7815,6 +7815,8 @@ class Decisions(unittest.TestCase):
             "a name Python gives a meaning bound": ("U = [0 for __debug__ in T]\n", "line 5: a comprehension binds a name or"),
             "a call inside": ("U = [str(t) for t in T]\n", "line 5: Call is not data"),
             "a starred name bound": ("U = [t for *t, in T]\n", "line 5: a comprehension binds a name or a tuple of"),
+            "an empty tuple bound": ('U = [1 for () in ((),)]\n', "line 5: a comprehension binds a name or a tuple"),
+            "a list bound": ('U = [a for [a, b] in (("x", "y"),)]\n', "line 5: a comprehension binds a name or a tuple"),
             "a nested tuple bound": ('U = [a for (a, b), c in ((("x", "y"), "z"),)]\n', "line 5: a comprehension binds a"),
             "a name bound twice in one for": ('U = [a for a, a in (("x", "y"),)]\n', "line 5: a comprehension binds a name"),
             "a tuple too long to unpack": ('U = [a for a, b in (("x", "y", "z"),)]\n', "line 5: an item does not unpack"),
