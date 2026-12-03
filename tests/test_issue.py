@@ -3239,15 +3239,24 @@ class Apply(unittest.TestCase):
         self.assertFalse(issue.still_admitted(admitted, {"admit": dict(moved, extra=1)}))
         self.assertFalse(issue.still_admitted({"admit": dict(admitted["admit"], extra=1)}, {"admit": moved}))
 
-    def test_an_admission_that_names_nothing_but_its_base_is_none(self):  # I-38, issue 1489
-        # An admission names a Role, an Intent and content. One that names none, with or without a base, admits no Run:
-        # it never matches itself, on either side, and nothing is written.
+    def test_an_admission_named_in_part_is_none(self):  # I-38, issue 1489
+        # An admission names its Role, its Intent and its content, each as text, as a pull request's does
+        # (kernel.decide.still_wanted). One that names less, with or without a base, admits no Run: it never matches
+        # itself, and nothing is written.
         base = "c0ffee1000000000000000000000000000000000"
-        for empty in ({}, {"base_head": base}):
-            self.assertIs(self.asked({"admit": empty}, {"admit": dict(empty)}), False, empty)
-        # One part beyond the base is enough to compare, as before: the boundary's other side.
-        self.assertIs(self.asked({"admit": {"role": "qa-lead", "base_head": base}},
-                                 {"admit": {"role": "qa-lead", "base_head": base}}), True)
+        whole = {"role": "business-analyst", "intent": "investigate", "content_id": OTHER}
+        named = [{}, {"base_head": base}]
+        for part in whole:
+            for value in (None, "", 7, ["x"]):
+                named.append(dict(whole, **{part: value}))
+            named.append({k: v for k, v in whole.items() if k != part})
+        for admit in named:
+            self.assertIs(self.asked({"admit": admit}, {"admit": dict(admit)}), False, admit)
+            self.assertIs(self.asked({"admit": dict(admit, base_head=base)}, {"admit": dict(admit, base_head=base)}), False,
+                          admit)
+        # The whole of it is enough to compare, as before, with a base or without: the boundary's other side.
+        self.assertIs(self.asked({"admit": whole}, {"admit": dict(whole)}), True)
+        self.assertIs(self.asked({"admit": dict(whole, base_head=base)}, {"admit": dict(whole, base_head=base)}), True)
 
     def test_an_investigating_or_readiness_run_is_refused_once_the_issue_changed(self):
         admitted = decide(TRIAGED)
