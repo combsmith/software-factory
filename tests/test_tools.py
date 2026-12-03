@@ -17470,11 +17470,12 @@ class TokenTrialShell(unittest.TestCase):
     it, and each function runs here alone, under sh, against stand-ins."""
 
     def test_each_token_trial_sources_the_one_copy(self):
-        # A copy left in a script would miss a fix made in the shared file.
+        # A copy left in a script would miss a fix made in the shared file. Each sources it right after it finds its
+        # root, and the App's trial once it has found the root to be a checkout.
         for name in list(OutputMadeAlone.SCRIPTS) + ["trial_as_app.sh"]:
             text = (ROOT / "tools" / name).read_text()
             lines = text.splitlines()
-            at = next(n for n, line in enumerate(lines) if line.startswith("root="))
+            at = next(n for n, line in enumerate(lines) if line.startswith("root=")) + (name == "trial_as_app.sh")
             self.assertEqual(lines[at + 2], '. "$root/tools/token_trial.sh"', name)
             self.assertIn("crlf_off", text, name)
             self.assertNotIn("tr -d '\\r'", text, name)
@@ -17483,12 +17484,13 @@ class TokenTrialShell(unittest.TestCase):
         # Under a UTF-8 locale a BSD tr stops at a byte that is no character, as this stand-in does under any locale but C.
         folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
         (folder / "tr").write_text('#!/bin/sh\n[ "${LC_ALL:-}" = C ] || { echo "tr: Illegal byte sequence" >&2; exit 1; }\n'
-                                   'exec /usr/bin/tr "$@"\n')
+                                   'exec %s "$@"\n' % shutil.which("tr"))
         (folder / "tr").chmod(0o755)
+        every = bytes(range(256)) + b"\r\n"     # each byte is kept, but the carriage returns
         done = subprocess.run(["sh", "-c", '. "$1" && crlf_off', "sh", str(ROOT / "tools" / "token_trial.sh")],
-                              input=b"HTTP/2 200\r\n\r\n\xff\xfe\r\n", capture_output=True, timeout=10,
+                              input=every, capture_output=True, timeout=10,
                               env={"PATH": "%s:%s" % (folder, os.environ["PATH"]), "LC_ALL": "en_US.UTF-8"})
-        self.assertEqual((done.returncode, done.stdout), (0, b"HTTP/2 200\n\n\xff\xfe\n"), done.stderr)
+        self.assertEqual((done.returncode, done.stdout), (0, every.replace(b"\r", b"")), done.stderr)
 
 
 class SignalTraps(unittest.TestCase):

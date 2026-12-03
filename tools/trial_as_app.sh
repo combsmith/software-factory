@@ -62,9 +62,9 @@ for tool in curl openssl gh python3; do
 done
 
 root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+[ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
 # The shell the token trials share, written once (issue 1494).
 . "$root/tools/token_trial.sh"
-[ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
 # Its own line: inside the cd, a failed mktemp would be read as the directory this stands in, which the clean-up removes.
 made=$(mktemp -d)
 out=$(cd "$made" && pwd -P)
