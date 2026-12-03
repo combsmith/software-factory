@@ -7954,10 +7954,13 @@ class Decisions(unittest.TestCase):
                 self.assertEqual(check_decisions.data(text.encode())["L"], value)
             with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs - 1):
                 self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, text.encode())
-        # A sum of tuples stops at the join that passes the bound, before it reads on (Kimi).
-        with mock.patch.object(check_decisions, "DATA_ITEMS", 11):
-            self.assertRaisesRegex(check_decisions.NotData, "it builds more than 11 items", check_decisions.data,
-                                   b"L = ('x', 'x') + ('x', 'x') + MISSING\n")
+        # A sum of tuples stops at the join that passes the bound, before it reads on, the first join as a later one
+        # (Kimi, Astra): the two joins of three tuples need 12 and then 24 items.
+        for bound, text in ((11, b"L = ('x', 'x') + ('x', 'x') + MISSING\n"),
+                            (23, b"L = ('x', 'x') + ('x', 'x') + ('x', 'x') + MISSING\n")):
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", bound):
+                self.assertRaisesRegex(check_decisions.NotData, "it builds more than %d items" % bound,
+                                       check_decisions.data, text)
         # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
         nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
         self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),
