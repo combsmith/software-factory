@@ -1,9 +1,9 @@
 """Can the tests fail? Break the Kernel on purpose, one rule at a time, and see.
 
 Each mutant removes or inverts one rule. A mutant that the tests do not catch
-is a rule nothing is checking. Run with `python3 -m tools.mutants`. The Kernel's
-mutants are here, but those of the Kernel's files moved to tools/mutants_of/
-(issue 1388); those of every other file are there too, one file to a target,
+is a rule nothing is checking. Run with `python3 -m tools.mutants`. Most of the
+Kernel's mutants are here; those of the Kernel's files moved so far (issue
+1388), and of every other file, are in tools/mutants_of/, one file to a target,
 and run after ISSUE.
 """
 from __future__ import annotations
@@ -2653,7 +2653,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("** is read within one name by the Kernel", "kernel/derive.py",
      "        if run == t.ANY_NAMES:\n", "        if False:\n",
      ("tests.test_tools.TheList.test_two_stars_as_a_whole_name_stand_for_any_run_of_names",)),
-    # The reads of #405: every Finding is read, and one that cites an id the rubric lacks is uncovered.
     ("a contradictory Run by a Role no required Lens is is read", "kernel/derive.py",
      'if r["role"] in lenses and contradicts(r, facts)]', "if contradicts(r, facts)]",
      (REPORTED + "test_a_review_that_succeeded_with_a_fault_is_unreadable",)),

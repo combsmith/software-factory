@@ -38,21 +38,17 @@ MUTANTS = [
     ("a security finding from a lens that is not required gates", "kernel/gate.py",
      'by["name"] in required and (', '(by["name"] in required or th["category"] == SECURITY) and (',
      ("tests.test_decide.Convergence",)),
-    # Issue 1313: a deferral on facts read short that has lasted past its Lifecycle's bound calls a person.
     ("a person's thread is closed by anyone of that person's name", "kernel/gate.py",
      '        return is_person(by) and by["name"] == opener["name"]\n', '        return by["name"] == opener["name"]\n',
      ("tests.test_decide.OnlyAPersonEnds",)),
     ("the queue App closes a Lens's thread on any ruling", 'kernel/gate.py',
      '(by["kind"] == "queue" and (th["ruling"] == "accepted" or',
      '(by["kind"] == "queue" and (True or', ('tests.test_decide.OnlyAPersonEnds',)),
-    # Not the old line, `rv["by"]["name"] == config["approver"]`: readable_actor holds that name to the machine user
-    # and the machine user to it, so put back it would be an equivalent mutant, which no test can notice.
     ("a model Lens's thread does not gate a dependency update", "kernel/gate.py",
      '    required = set(config["required_lenses"]["model"])\n',
      '    lenses = config["required_lenses"]\n'
      '    required = set() if facts["class"] in lenses["model_not_required_for"] and facts["last_pusher"] == '
      'facts["author"] else set(lenses["model"])\n', ("tests.test_decide.Classes",)),
-    # Issue 808: no Role is named to open pull requests until open_pull_request has its writer.
     ("a writer's request for changes does not gate", "kernel/gate.py",
      "    return threads + standing_requests(facts)\n", "    return threads\n", ("tests.test_decide.HumanControl",)),
     ("a stranger's request for changes gates", "kernel/gate.py",
@@ -79,7 +75,6 @@ MUTANTS = [
     ("a stranger's dismissal clears a request for changes", "kernel/gate.py",
      '            if is_person(rv["dismissed_by"]):\n', '            if rv["dismissed_by"]["kind"] == "human":\n',
      ("tests.test_decide.HumanControl",)),
-    # Issue 1137: a set of strings iterates in the hash seed's order, so a replay in another process decides otherwise.
     ("a dismissed approval is read as a request for changes", "kernel/gate.py",
      '            if rv["dismissed_from"] != "changes_requested":\n                continue\n', "",
      ("tests.test_decide.HumanControl",)),
