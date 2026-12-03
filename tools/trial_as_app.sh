@@ -22,12 +22,15 @@ set +a
 unset CDPATH
 set +x
 unset GH_DEBUG DEBUG CURL_HOME GODEBUG
+# Nor does gh hand its output, GH_TOKEN with it, to a pager the shell names, or read a configuration it points at
+# (issue 1300): GH_CONFIG_DIR is set below, to a directory that does not exist.
+unset GH_CONFIG_DIR XDG_CONFIG_HOME GH_FORCE_TTY GH_PAGER PAGER
 # No credential's name is taken from the environment, where one exported would reach every child, and curl is
 # told of no file to write its TLS keys to (issue 1215).
 unset SSLKEYLOGFILE token jwt signature minted minting
 # Nor does curl go through a proxy, or trust a certificate authority or TLS library, that the shell names, nor does
 # openssl, which signs with the App's key, load a configuration or a module the shell names (issue 1288).
-unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_ENGINES OPENSSL_MODULES
+unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES
 # gh sends GH_TOKEN to the host GH_HOST names, or its configured default: pin it to the host the curl calls use.
 export GH_HOST=github.com GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1
 
@@ -64,13 +67,17 @@ root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 made=$(mktemp -d)
 out=$(cd "$made" && pwd -P)
 case "$out/" in "$root"/*) echo "the scratch directory is inside the repo" >&2; exit 2 ;; esac
+# gh reads no configuration: GH_CONFIG_DIR, XDG_CONFIG_HOME or ~/.config/gh could hold an http_unix_socket that sends
+# each request, GH_TOKEN with it, to whatever listens there. It is pointed at a directory that does not exist, in this
+# run's own, so it reads nothing there and, with GH_TOKEN given, writes nothing there (issue 1300).
+export GH_CONFIG_DIR="$out/gh-reads-no-config"
 
 jwt="" token="" n=0 id="" raw="" pushed="" read_head="" minting=""
 echo "trial_as_app: OUT is $out"
 
 # The value at a dotted path of the JSON body of a redacted capture.
 value() {
-    python3 -I -c '
+    python3 -I -S -c '
 import json, sys
 text = open(sys.argv[1]).read()
 head, gap, body = text.partition("\n\n")
@@ -82,7 +89,7 @@ print(data)' "$1" "$2"
 
 # A JSON object of the string arguments given as name=value.
 object() {
-    python3 -I -c '
+    python3 -I -S -c '
 import json, sys
 print(json.dumps(dict(arg.split("=", 1) for arg in sys.argv[1:])))' "$@"
 }
@@ -92,7 +99,7 @@ record() {   # CALL WHO BODY [VIA]
     n=$((n + 1))
     id=$(printf '%02d' "$n")
     raw="$out/$id.raw"
-    python3 -I -c '
+    python3 -I -S -c '
 import json, sys
 call, who, body, version, accept, path, via = sys.argv[1:8]
 json.dump({"as": {"kind": "app", "name": who}, "via": via, "call": call,
@@ -106,7 +113,7 @@ json.dump({"as": {"kind": "app", "name": who}, "via": via, "call": call,
 # and the failure is said and returned.
 redact() {   # RAW
     local failed=0
-    (cd "$root" && python3 -m tools.redact_trial < "$1" 2>&1 > "${1%.raw}.clean") | sed "s|^|$(basename "${1%.raw}"): |" ||
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$1" 2>&1 > "${1%.raw}.clean") | sed "s|^|$(basename "${1%.raw}"): |" ||
         failed=1
     rm -f "$1"
     if [[ "$failed" -ne 0 ]]; then
@@ -144,7 +151,7 @@ THREADS='query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $
 read_threads() {   # PR
     local owner=${repo%%/*} name=${repo#*/}
     record "POST /graphql (gh api graphql): the review threads of $repo's pull request $1" "${APP}[bot], by an installation token" \
-        "$(python3 -I -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"owner": sys.argv[2], "name": sys.argv[3], "pr": int(sys.argv[4])}}))' "$THREADS" "$owner" "$name" "$1")" graphql
+        "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"owner": sys.argv[2], "name": sys.argv[3], "pr": int(sys.argv[4])}}))' "$THREADS" "$owner" "$name" "$1")" graphql
     GH_TOKEN="$token" gh api graphql --include -f query="$THREADS" -f owner="$owner" -f name="$name" -F pr="$1" \
         | tr -d '\r' > "$raw"
     redact "$raw"
@@ -155,7 +162,7 @@ RESOLVE='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thre
 resolve_thread() {   # THREAD_ID PR
     record "POST /graphql (gh api graphql): resolveReviewThread, the App's write, on a thread of $repo's pull request $2" \
         "${APP}[bot], by an installation token" \
-        "$(python3 -I -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"id": sys.argv[2]}}))' "$RESOLVE" "$1")" graphql
+        "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"id": sys.argv[2]}}))' "$RESOLVE" "$1")" graphql
     GH_TOKEN="$token" gh api graphql --include -f query="$RESOLVE" -f id="$1" | tr -d '\r' > "$raw"
     redact "$raw"
 }
@@ -163,7 +170,7 @@ resolve_thread() {   # THREAD_ID PR
 # reply, and starts with PREFIX, in the redacted read FILE; it fails unless exactly one thread is so, and unless the id
 # has the shape GitHub gives one, so that nothing read from an answer is sent but an id of this App's own thread.
 thread_of() {   # FILE PREFIX FIELD
-    python3 -I -c '
+    python3 -I -S -c '
 import json, re, sys
 text = open(sys.argv[1]).read()
 head, gap, body = text.partition("\n\n")
@@ -219,7 +226,7 @@ finish() {   # [STATUS]
     for left in "$out"/*.raw; do
         [[ -e "$left" ]] && { redact "$left" || { say "trial_as_app: the redaction of $(basename "$left") failed; it is deleted unread"; status=1; }; }
     done
-    python3 -I -c '
+    python3 -I -S -c '
 import json, pathlib, sys
 out, exchanges = pathlib.Path(sys.argv[1]), []
 for asked in sorted(p for p in out.iterdir() if p.name.endswith(".request.json")):
@@ -242,7 +249,7 @@ for asked in sorted(p for p in out.iterdir() if p.name.endswith(".request.json")
                                    "headers": headers, "body": body}})
 json.dump({"exchanges": exchanges}, open(str(out / "exchanges.unchecked.json"), "w"), indent=2)' "$out"
     redact_json="$out/exchanges.unchecked.json"
-    (cd "$root" && python3 -m tools.redact_trial < "$redact_json" > "$out/exchanges.json") 2> /dev/null ||
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$redact_json" > "$out/exchanges.json") 2> /dev/null ||
         { say "trial_as_app: the redaction of the exchanges failed"; status=1; }
     rm -f "$redact_json"
     cat "$out/finish.log" >&4
@@ -277,7 +284,7 @@ minting=1
 token=$(printf 'Authorization: Bearer %s\n' "$jwt" |
     curl -q -sS -i --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
         "$API/app/installations/$installation/access_tokens" |
-    python3 -I -c '
+    python3 -I -S -c '
 import json, re, sys
 text = sys.stdin.read().replace("\r\n", "\n")
 # The headers are the block of the last status line: a proxy prints its own "Connection established" block before
@@ -357,13 +364,13 @@ echo "Pull request $pr, branch $branch, head $read_head"
 
 if [ "$action" = threads ]; then
     # The first thread: the App opens it, resolves it, and reads it as itself.
-    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the first review thread, which the App resolves.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 1: the App resolves it."}]}))' "$file")"
+    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -S -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the first review thread, which the App resolves.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 1: the App resolves it."}]}))' "$file")"
     read_threads "$pr"
     thread=$(thread_of "$out/$id.clean" "Trial thread 1" thread)
     resolve_thread "$thread" "$pr"
     read_threads "$pr"
     # The second thread: the App opens it and replies to it, then deletes its first comment, reading it before and after.
-    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the second review thread, whose first comment is deleted.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 2: its first comment is deleted."}]}))' "$file")"
+    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -S -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the second review thread, whose first comment is deleted.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 2: its first comment is deleted."}]}))' "$file")"
     read_threads "$pr"
     first=$(thread_of "$out/$id.clean" "Trial thread 2" comment)
     as_installation POST "repos/$repo/pulls/$pr/comments/$first/replies" "$(object "body=Trial thread 2: a reply, which should stay.")"

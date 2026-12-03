@@ -1,6 +1,6 @@
 """The mutants of `tools/trial_as_app.sh`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import UNPROXIED
+from tools.mutants_of.common import UNPROXIED, ISOLATED_TEST
 
 TARGETS = ("tools/trial_as_app.sh",)
 MUTANTS = [
@@ -112,4 +112,22 @@ MUTANTS = [
      '        curl -sS -i --fail-with-body -X "$1"', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     ("the App's mint reads a .curlrc", "tools/trial_as_app.sh", '    curl -q -sS -i --fail-with-body -X POST',
      '    curl -sS -i --fail-with-body -X POST', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
+    # Issue 1300: gh reads no configuration the shell names, nor openssl a relative include the shell points.
+    ("the App's gh reads the shell's configuration", "tools/trial_as_app.sh", 'export GH_CONFIG_DIR="$out/gh-reads-no-config"\n', "",
+     ("tests.test_tools.AppThreads.test_gh_reads_no_configuration_of_the_shells",)),
+    ("the App's gh reads a configuration in OUT", "tools/trial_as_app.sh", 'GH_CONFIG_DIR="$out/gh-reads-no-config"', 'GH_CONFIG_DIR="$out"',
+     ("tests.test_tools.AppThreads.test_gh_reads_no_configuration_of_the_shells",)),
+    ("the App's gh exports no configuration directory", "tools/trial_as_app.sh", 'export GH_CONFIG_DIR="$out/', 'GH_CONFIG_DIR="$out/',
+     ("tests.test_tools.AppThreads.test_gh_reads_no_configuration_of_the_shells",)),
+    ("the App's gh takes a pager or a configuration from the shell", "tools/trial_as_app.sh", "unset GH_CONFIG_DIR XDG_CONFIG_HOME GH_FORCE_TTY GH_PAGER PAGER\n", "", ("tests.test_tools.AppThreads.test_gh_reads_no_configuration_of_the_shells",)),
+    ("the App's openssl takes a relative include from the shell", "tools/trial_as_app.sh", " OPENSSL_CONF_INCLUDE", "",
+     ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
+    # Issue 1300: its redaction runs as a file under -I.
+    ("trial_as_app.sh runs a redaction the shell's modules can steer", "tools/trial_as_app.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$1"', 'python3 -m tools.redact_trial < "$1"',
+     ISOLATED_TEST),
+    ("trial_as_app.sh runs a redaction that reads site-packages", "tools/trial_as_app.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$1"', 'python3 -I "$root/tools/redact_trial.py" < "$1"',
+     ISOLATED_TEST),
+    # Issue 1418: its other python, the mint's read among it, runs under -I and -S as well.
+    ("the App's read of its mint takes site-packages", "tools/trial_as_app.sh", '/access_tokens" |\n    python3 -I -S -c \'',
+     '/access_tokens" |\n    python3 -I -c \'', ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)),
 ]

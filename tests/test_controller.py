@@ -414,6 +414,198 @@ class Record(unittest.TestCase):
         approval = passed(reads(runs=[run()]))["record"]["pull_requests"][0]
         self.assertEqual((approval["decision"].get("action"), approval["run"]), ("issue_approval", "r_000002A"))
 
+    def test_an_admitted_review_is_told_beside_its_decision_whether_the_day_admits_its_readers(self):  # decision 0224
+        # The yes or no is beside the Decision and never in it: it changes no Decision, and only an admitted review
+        # holds one. Each review a pass admits counts the ones admitted before it, at the worst case.
+        harness = {"readers": {"astra": {}}, "advisory_ceiling_usd_per_day": 5, "advisory_worst_case_usd": 2}
+        told = dict(config(), harness=harness)
+
+        def asks(read, cfg=told) -> list:
+            record = passed(read, cfg=cfg)["record"]
+            self.assertEqual(shared.errors(record, "pass"), [])
+            return [(e["decision"]["outcome"], e.get("advisory_ask")) for e in record["pull_requests"]]
+        self.assertEqual(asks(reads(pulls=[pr(1), pr(2), pr(3)])), [("admit", True), ("admit", True), ("admit", False)])
+        # An entry that admits no review before them counts nothing against the day.
+        self.assertEqual(asks(reads(pulls=[pr(3, state="closed"), pr(1), pr(2)])), [("nothing", None), ("admit", True), ("admit", True)])
+        plain = passed(reads(pulls=[pr(1), pr(2), pr(3)]))["record"]["pull_requests"]
+        with_it = passed(reads(pulls=[pr(1), pr(2), pr(3)]), cfg=told)["record"]["pull_requests"]
+        self.assertEqual([e["decision"] for e in plain], [e["decision"] for e in with_it])
+        # With no figure configured, or none of the configuration read, the answer is no.
+        self.assertEqual(asks(reads(pulls=[pr(1)]), config()), [("admit", False)])
+        self.assertEqual(asks(reads(pulls=[pr(1)]), dict(config(), harness=None)), [("admit", False)])
+        self.assertEqual(asks(reads(pulls=[pr(1)]), dict(config(), harness=dict(harness, advisory_worst_case_usd=None))), [("admit", False)])
+        # What the day spent and the reviews admitted before in the pass are counted together.
+        three = dict(run("r_000009Z", number=9), advisory_asks=2, advisory_cost_usd=3)
+        self.assertEqual(asks(reads(pulls=[pr(1), pr(2)], runs=[three])), [("admit", True), ("admit", False)])
+        # The day's finished reads count what they cost, and one of another day counts nothing.
+        spent = dict(run("r_000009Z", number=9), advisory_asks=2, advisory_cost_usd=3.5)
+        self.assertEqual(asks(reads(pulls=[pr(1)], runs=[spent])), [("admit", False)])
+        self.assertEqual(asks(reads(pulls=[pr(1)], runs=[dict(spent, advisory_cost_usd=3)])), [("admit", True)])
+        self.assertEqual(asks(reads(pulls=[pr(1)], runs=[dict(spent, started_at="2026-10-10T12:10:00Z", ended_at="2026-10-10T12:20:00Z")])),
+                         [("admit", True)])
+        # One of another day whose end cannot be read may have ended today, and counts.
+        self.assertEqual(asks(reads(pulls=[pr(1)], runs=[dict(spent, started_at="2026-10-10T12:10:00Z")])), [("admit", False)])
+        # A pass whose records read an advisory cost is read whole as any other: its Runs are listed, and counted.
+        advised_ = reads(pulls=[pr(1)], runs=[dict(spent, advisory_cost_usd=3)])
+        advised_["records"]["reads"].append({"read": "advice_cost", "date": "2026-10-11T12:59:58Z", "age": 0})
+        out = passed(advised_, cfg=told)
+        self.assertEqual(shared.errors(out["record"], "pass"), [])
+        self.assertEqual(([r["read"] for r in out["record"]["reads"]], len(out["record"]["runs"]), out["record"]["context"]["active_runs"]),
+                         (["runs", "advice_cost", "facts"], 1, 0))
+        self.assertEqual([(e["decision"]["outcome"], e.get("advisory_ask")) for e in out["record"]["pull_requests"]], [("admit", True)])
+        from controller import reads as reads_
+        self.assertEqual(reads_.run_records(advised_["records"]), (True, True))
+        self.assertEqual(reads_.run_records(dict(advised_["records"], reads=advised_["records"]["reads"] + [{"read": "advice", "date": NOW, "age": 0}])), (False, False))
+        self.assertEqual(reads_.run_records(dict(advised_["records"], reads=advised_["records"]["reads"] + [{"read": "advice_cost", "date": "not-a-date", "age": 0}])), (False, False))
+        # Only a review is told: an admission of another Intent holds no answer.
+        from controller import advisory as advisory_module
+        with unittest.mock.patch.object(advisory_module, "REVIEWING", "fix-findings"):
+            self.assertEqual(["advisory_ask" in e for e in passed(reads(pulls=[pr(1)]), cfg=told)["record"]["pull_requests"]], [False])
+        # Each figure missing alone, or no reader, is a no.
+        for odd in (dict(harness, advisory_ceiling_usd_per_day=None), dict(harness, readers={})):
+            self.assertEqual(asks(reads(pulls=[pr(1)]), dict(config(), harness=odd)), [("admit", False)])
+        # An entry that admits no review holds no answer: an approval here, the review having run.
+        entries = passed(reads(pulls=[pr(42)], runs=[run(number=42)]), cfg=told)["record"]["pull_requests"]
+        self.assertEqual([(e["decision"].get("action"), "advisory_ask" in e) for e in entries], [("issue_approval", False)])
+
+    def test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form(self):  # issue 932
+        # The next pass reads back what a record carries, so its schema refuses any other shape of either field.
+        base = passed(reads(pulls=[]))["record"]
+        entry = {"run": "r_00000A", "told_at": "2026-10-11T12:00:00Z"}
+        whole = dict(base, advisory_unlisted=[entry] * 1000, advisory_doubt_until="2026-10-11T13:00:00Z")
+        self.assertEqual(shared.errors(whole, "pass"), [])
+        for odd in ({"advisory_doubt_until": "2026-10-11T13:00:00"}, {"advisory_unlisted": [entry] * 1001},
+                    {"advisory_unlisted": [{}]}, {"advisory_unlisted": [{"run": "r_00000A"}]},
+                    {"advisory_unlisted": [dict(entry, extra=1)]}, {"advisory_unlisted": [dict(entry, run="bad")]},
+                    {"advisory_unlisted": [dict(entry, told_at="2026-10-11T12:00:00")]}):
+            self.assertTrue(shared.errors(dict(whole, **odd), "pass"), odd)
+
+    def test_a_review_told_yes_a_pass_before_counts_until_its_run_is_listed(self):  # issue 932
+        # Between a dispatch and GitHub's list of Runs no record holds the Run, so the yes a pass before told it is
+        # counted at the worst case; once its record is listed, the record counts instead, and a no told counts nothing.
+        harness = {"readers": {"astra": {}}, "advisory_ceiling_usd_per_day": 5, "advisory_worst_case_usd": 2}
+        told = dict(config(), harness=harness)
+        first = passed(reads(pulls=[pr(1), pr(2), pr(3)]), cfg=told, now="2026-10-11T12:59:30Z")["record"]
+        self.assertEqual([e.get("advisory_ask") for e in first["pull_requests"]], [True, True, False])
+
+        def asks(runs=(), previous=(first,)) -> list:
+            record = passed(reads(pulls=[pr(4)], runs=list(runs)), cfg=told, previous=previous)["record"]
+            self.assertEqual(shared.errors(record, "pass"), [])
+            return [e.get("advisory_ask") for e in record["pull_requests"]]
+        self.assertEqual(asks(), [False])                       # 2 + 2 unlisted, and 2 for this one, pass 5
+        self.assertEqual(asks(previous=()), [True])
+        ids = [e["run"] for e in first["pull_requests"]]
+        listed = [dict(run(ids[i], number=i + 1), advisory_asks=1, advisory_cost_usd=1.5) for i in (0, 1)]
+        self.assertEqual(asks(runs=listed), [True])             # 1.5 + 1.5 listed + 2; the no told counts nothing
+        self.assertEqual(asks(runs=listed[:1]), [False])        # 1.5 listed + 2 unlisted + 2
+        # With the records before unread, what they told is not known: no review is told yes.
+        self.assertEqual(asks(previous=None), [False])
+        # The older of the two records before counts as the newer does, and each record carries what is unlisted to the
+        # next, so a lag longer than the two records read loses none, until its record is listed or an hour passes.
+        quiet = passed(reads(pulls=[]), cfg=told, now="2026-10-11T12:59:40Z", previous=[first])["record"]
+        self.assertEqual(sorted(e["run"] for e in quiet["advisory_unlisted"]), sorted(ids[:2]))
+        self.assertEqual(asks(previous=(first, dict(quiet, advisory_unlisted=[]))), [False])
+        later = passed(reads(pulls=[]), cfg=told, now="2026-10-11T12:59:50Z", previous=[first, quiet])["record"]
+        self.assertEqual(asks(previous=(quiet, later)), [False])
+        self.assertEqual(asks(previous=(dict(quiet, advisory_unlisted=[]), dict(later, advisory_unlisted=[]))), [True])
+        self.assertEqual(asks(runs=listed, previous=(quiet, later)), [True])
+        aged = [dict(e, told_at="2026-10-11T11:59:59Z") for e in later["advisory_unlisted"]]
+        self.assertEqual(asks(previous=(dict(quiet, advisory_unlisted=[]), dict(later, advisory_unlisted=aged))), [True])
+        hour = [dict(e, told_at="2026-10-11T12:00:00Z") for e in later["advisory_unlisted"]]
+        self.assertEqual(asks(previous=(dict(quiet, advisory_unlisted=[]), dict(later, advisory_unlisted=hour))), [False])
+        # One told in the pass's own second still counts.
+        same = [dict(e, told_at=NOW) for e in later["advisory_unlisted"]]
+        self.assertEqual(asks(previous=(dict(quiet, advisory_unlisted=[]), dict(later, advisory_unlisted=same))), [False])
+        # Each yes keeps the moment it was first told as it is carried: two passes on, an hour after it, it lapses.
+        self.assertEqual({e["told_at"] for e in quiet["advisory_unlisted"] + later["advisory_unlisted"]}, {first["now"]})
+        self.assertEqual(asks(previous=(dict(first, now="2026-10-11T11:59:59Z", advisory_unlisted=[]),)), [True])
+        self.assertEqual(asks(previous=(dict(first, now="2026-10-11T12:00:00Z", advisory_unlisted=[]),)), [False])
+        # A Run told yes twice counts from the later: a stale carry does not let the yes a record's entries told lapse.
+        stale = [dict(e, told_at="2026-10-11T11:59:59Z") for e in first["advisory_unlisted"]]
+        self.assertEqual(asks(previous=(dict(first, advisory_unlisted=stale),)), [False])
+        # A yes told at no moment, after the pass, or with no Run is carried no further, and that pass tells no yes and
+        # says until when none may be told, an hour on.
+        for odd in ([dict(e, told_at="2026-02-31T12:00:00Z") for e in later["advisory_unlisted"]],
+                    [dict(e, told_at="2026-10-11T13:00:01Z") for e in later["advisory_unlisted"]],
+                    later["advisory_unlisted"][:1] + [dict(later["advisory_unlisted"][1], told_at="2026-10-11T13:00:01Z")],
+                    later["advisory_unlisted"] + [dict(later["advisory_unlisted"][0], told_at="2026-10-11T13:00:01Z")]):
+            record = passed(reads(pulls=[pr(4)]), cfg=told, previous=[dict(later, advisory_unlisted=odd)])["record"]
+            self.assertEqual([e.get("advisory_ask") for e in record["pull_requests"]], [False], odd)
+            self.assertEqual(record.get("advisory_doubt_until"), "2026-10-11T14:00:00Z", odd)
+            # A Run is carried at the time it was told that can be read, and one with none is not.
+            good = sorted({e["run"] for e in odd if e["told_at"] == first["now"]})
+            self.assertEqual([e["run"] for e in record["advisory_unlisted"]], good, odd)
+        self.assertEqual(len(good), 2)
+        runless = dict(first, pull_requests=[dict(e, run=None) for e in first["pull_requests"]], advisory_unlisted=[])
+        self.assertEqual(shared.errors(runless, "pass"), [])
+        record = passed(reads(pulls=[pr(4)]), cfg=told, previous=[runless])["record"]
+        self.assertEqual(([e.get("advisory_ask") for e in record["pull_requests"]], record["advisory_unlisted"],
+                          record.get("advisory_doubt_until")), ([False], [], "2026-10-11T14:00:00Z"))
+        # A pass in doubt, its records before unread, says until when no review may be told yes, an hour on, and each
+        # pass that reads it carries that on, so two such passes in a row lose no yes; past it, yes again.
+        blind = passed(reads(pulls=[]), cfg=told, now="2026-10-11T12:59:40Z", previous=None)["record"]
+        self.assertEqual((blind["advisory_unlisted"], blind["advisory_doubt_until"]), ([], "2026-10-11T13:59:40Z"))
+        blind2 = dict(blind, now="2026-10-11T12:59:50Z")
+        self.assertEqual(asks(previous=(blind, blind2)), [False])
+        carried = passed(reads(pulls=[]), cfg=told, previous=[blind, blind2])["record"]
+        self.assertEqual(carried["advisory_doubt_until"], "2026-10-11T13:59:40Z")
+        stands = passed(reads(pulls=[pr(4)]), cfg=told, now="2026-10-11T13:59:40Z", previous=[dict(carried, now="2026-10-11T13:30:00Z")])["record"]
+        self.assertEqual([e.get("advisory_ask") for e in stands["pull_requests"]], [False])     # to its last second, as a yes counts
+        lapsed = passed(reads(pulls=[pr(4)]), cfg=told, now="2026-10-11T13:59:41Z", previous=[dict(carried, now="2026-10-11T13:30:00Z")])["record"]
+        self.assertEqual(([e.get("advisory_ask") for e in lapsed["pull_requests"]], "advisory_doubt_until" in lapsed), ([True], False))
+        self.assertNotIn("advisory_doubt_until", first)
+        # Of two doubts that stand, the later is carried; a new one is never shortened by an earlier that stands.
+        early, late = dict(blind, advisory_doubt_until="2026-10-11T13:30:00Z"), dict(blind2, advisory_doubt_until="2026-10-11T13:40:00Z")
+        for pair in ((early, late), (late, early)):
+            self.assertEqual(passed(reads(pulls=[]), cfg=told, previous=list(pair))["record"]["advisory_doubt_until"], "2026-10-11T13:40:00Z")
+        unread = passed(reads(pulls=[]), cfg=told, previous=[dict(later, advisory_unlisted=odd, advisory_doubt_until="2026-10-11T13:10:00Z")])["record"]
+        self.assertEqual(unread["advisory_doubt_until"], "2026-10-11T14:00:00Z")
+        # A doubt more than an hour past its own record is no doubt carried, but a new one of an hour.
+        far = passed(reads(pulls=[pr(4)]), cfg=told, previous=[dict(quiet, advisory_unlisted=[], advisory_doubt_until="9999-12-31T23:59:59Z")])["record"]
+        self.assertEqual(([e.get("advisory_ask") for e in far["pull_requests"]], far["advisory_doubt_until"]), ([False], "2026-10-11T14:00:00Z"))
+        # Nor is one before its own record's `now`, which no pass writes.
+        before_ = passed(reads(pulls=[pr(4)]), cfg=told, previous=[dict(quiet, advisory_unlisted=[], advisory_doubt_until="2026-10-11T00:00:00Z")])["record"]
+        self.assertEqual(([e.get("advisory_ask") for e in before_["pull_requests"]], before_["advisory_doubt_until"]), ([False], "2026-10-11T14:00:00Z"))
+        edge = dict(quiet, advisory_unlisted=[], advisory_doubt_until="2026-10-11T13:59:40Z")      # its `now` an hour on
+        self.assertEqual(passed(reads(pulls=[]), cfg=told, previous=[edge])["record"]["advisory_doubt_until"], "2026-10-11T13:59:40Z")
+        # A doubt an hour past the last moment the form can write is that moment.
+        self.assertEqual(pass_._hour_on("9999-12-31T23:30:00Z"), "9999-12-31T23:59:59Z")
+        # More yeses than a record carries: those left off were told within the hour, so the record holds a doubt.
+        many = [{"run": "r_%06dA" % n, "told_at": "2026-10-11T12:59:00Z"} for n in range(pass_.UNLISTED_MOST)]
+        full = dict(quiet, advisory_unlisted=many)
+        self.assertEqual(shared.errors(full, "pass"), [])
+        wide = dict(told, harness=dict(harness, advisory_ceiling_usd_per_day=10000, advisory_worst_case_usd=1))
+        over = passed(reads(pulls=[pr(4)]), cfg=wide, previous=[full])["record"]
+        self.assertEqual(([e.get("advisory_ask") for e in over["pull_requests"]], len(over["advisory_unlisted"]),
+                          over["advisory_doubt_until"]), ([True], pass_.UNLISTED_MOST, "2026-10-11T14:00:00Z"))
+        self.assertNotIn("advisory_doubt_until", passed(reads(pulls=[]), cfg=wide, previous=[full])["record"])
+        self.assertEqual(asks(previous=(dict(quiet, advisory_unlisted=[], advisory_doubt_until="2026-02-31T00:00:00Z"),)), [False])
+        # A record written before the carry counts by its entries alone.
+        older = {k: v for k, v in first.items() if k != "advisory_unlisted"}
+        self.assertEqual(shared.errors(older, "pass"), [])
+        self.assertEqual(asks(previous=(older,)), [False])
+        # Across midnight it counts as any Run in flight does.
+        night = passed(reads(pulls=[pr(1), pr(2)]), cfg=told, now="2026-10-10T23:59:30Z")["record"]
+        dawn = passed(reads(pulls=[pr(4)]), cfg=told, now="2026-10-11T00:00:10Z", previous=[night])["record"]
+        self.assertEqual([e.get("advisory_ask") for e in dawn["pull_requests"]], [False])
+        # The record says each it told yes, and each unlisted it carries, by Run.
+        self.assertEqual(sorted(e["run"] for e in first["advisory_unlisted"]), sorted(ids[:2]))
+        # A Run GitHub lists that no run-name names counts at the worst case too, while it runs and for an hour after
+        # GitHub made it; one finished and older counts nothing, so that an old one cannot shut the readers out for ever.
+        tight = dict(told, harness=dict(harness, advisory_ceiling_usd_per_day=3))
+
+        def unnamed_asks(*unnamed, cfg=tight) -> list:
+            return [e.get("advisory_ask") for e in passed(reads(pulls=[pr(4)], unidentified=list(unnamed)), cfg=cfg)["record"]["pull_requests"]]
+        fresh = {"run": "44574655101", "created_at": "2026-10-11T12:00:00Z", "status": "completed"}
+        self.assertEqual(unnamed_asks(fresh), [False])
+        self.assertEqual(unnamed_asks(), [True])
+        self.assertEqual(unnamed_asks(dict(fresh, created_at="2026-10-11T11:59:59Z")), [True])
+        # (One still running, of any age, defers every admission: the Kernel's, decision 0036.)
+        # Each unnamed Run counts: two and this one at 2 each pass a ceiling of 5, which one and this one do not.
+        two, roomy = [fresh, dict(fresh, run="44574655102")], copy.deepcopy(told)
+        roomy["kernel"]["limits"]["max_unnamed_runs"] = 2             # so that the Kernel admits beside two
+        self.assertEqual((unnamed_asks(*two, cfg=roomy), unnamed_asks(fresh, cfg=roomy)), ([False], [True]))
+
     def test_a_queue_act_gets_a_run_id_and_a_dispatch_once_its_workflow_is_named(self):  # issue 381
         # The queue App's acts, an enqueue, a dequeue and a resolution, are each a dispatched Run of the queue workflow,
         # named by run-name/1 with an Intent of its own, so the records port counts each. Until the configuration names
@@ -604,6 +796,143 @@ class Record(unittest.TestCase):
                                  {"decide", "left_alone", "unnamed_scope", "stands"}, module)
             self.assertNotIn("now()", module.read_text(), module)
             self.assertNotIn("today()", module.read_text(), module)
+
+    def test_the_records_carry_how_long_a_deferral_on_facts_read_short_has_lasted(self):  # issue 1313
+        # Each pass gives a pull request's facts the start and the count of passes of its deferral on facts read short:
+        # carried from the last record while that pass deferred it so at the head read now, this pass counted, else this
+        # pass's time and one. The Kernel reads them, and no clock; past its bounds it calls a person.
+        head, other = "a" * 40, "b" * 40
+
+        def entry(at=head, short=True):
+            e = pr(complete=dict(support.facts()["complete"], checks=not short))
+            e["head"] = at
+            return e
+
+        def facts_of(out):
+            f = out["record"]["pull_requests"][0]["facts"]
+            return f["deferred_since"], f["deferred_passes"]
+        times = ["2026-10-11T13:%02d:00Z" % m for m in (0, 20, 40, 41)]
+        chain, kept = [], []
+        for at in times[:3]:
+            out = passed(reads(pulls=[entry()]), now=at, previous=kept[-2:])
+            self.assertEqual(shared.errors(out["record"], "pass"), [], at)
+            kept.append(out["record"])
+            chain.append((facts_of(out), decisions(out)[0]["reason"], decisions(out)[0]["attention"]))
+        self.assertEqual(chain, [((times[0], 1), "facts_incomplete", "none"), ((times[0], 2), "facts_incomplete", "none"),
+                                 ((times[0], 3), "facts_incomplete_lasting", "needs_you")])
+        self.assertEqual(kept[-1]["pull_requests"][0]["read_head"], head)
+        # The pass's schema refuses a head read that is no commit, and nothing else of the record (cubic).
+        named = copy.deepcopy(kept[-1])
+        named["pull_requests"][0]["read_head"] = "main"
+        self.assertEqual(shared.errors(named, "pass"), ["$.pull_requests[0].read_head: does not match ^[0-9a-f]{40}$"])
+        # A lasting deferral is carried on as one.
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=kept[-2:])), (times[0], 4))
+        # A new head, a last pass that did not defer it so, or a head not read, starts it again.
+        self.assertEqual(facts_of(passed(reads(pulls=[entry(other)]), now=times[3], previous=kept[-2:])), (times[3], 1))
+        whole = passed(reads(pulls=[entry(short=False)]), now=times[2], previous=kept[:2])["record"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], whole])), (times[3], 1))
+        unknown = entry()
+        del unknown["head"]
+        out = passed(reads(pulls=[unknown]), now=times[3], previous=kept[-2:])
+        self.assertEqual((facts_of(out), "read_head" in out["record"]["pull_requests"][0]), ((times[3], 1), False))
+        headless = copy.deepcopy(kept[-1])
+        del headless["pull_requests"][0]["read_head"]
+        for now_read in (entry(), unknown):
+            self.assertEqual(facts_of(passed(reads(pulls=[now_read]), now=times[3], previous=[kept[1], headless])),
+                             (times[3], 1))
+        # A last pass that took a queued pull request out acted, and did not defer it (Kimi).
+        acted = copy.deepcopy(kept[-1])
+        acted["pull_requests"][0]["decision"].update(outcome="act", action="dequeue", attention="none",
+                                                     reason="facts_incomplete", content_id=support.facts()["content_id"])
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], acted])), (times[3], 1))
+        # A last pass that deferred it on another reason did not defer it on facts read short.
+        other_reason = copy.deepcopy(kept[-1])
+        other_reason["pull_requests"][0]["decision"].update(reason="capacity", attention="none")
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], other_reason])),
+                         (times[3], 1))
+        # A count the record gives with no start carries no start: the push then counts (the Claude review).
+        startless = copy.deepcopy(kept[-1])
+        del startless["pull_requests"][0]["facts"]["deferred_since"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], startless])), (None, 4))
+        # Another pull request's deferral is not this one's: another number, or the same number in another repo (Astra).
+        for item in (dict(support.ITEM, number=43), dict(support.ITEM, repo=OTHER_REPO)):
+            theirs = entry()
+            theirs["facts"]["item"] = item
+            self.assertEqual(facts_of(passed(reads(pulls=[theirs]), now=times[3], previous=kept[-2:])), (times[3], 1), item)
+        # Only the last pass counts: one that did not read this pull request breaks the run (Astra).
+        gone = passed(reads(pulls=[]), now=times[2], previous=kept[:2])["record"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], gone])), (times[3], 1))
+        # A last record that lists it twice says nothing of it (Muse).
+        twice = copy.deepcopy(kept[-1])
+        twice["pull_requests"].append(copy.deepcopy(twice["pull_requests"][0]))
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], twice])), (times[3], 1))
+        # A push after the last pass starts it again, at the same head too: a push away and back (Astra).
+        pushed = entry()
+        pushed["facts"]["last_push_at"] = "2026-10-11T13:40:30Z"
+        self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[3], 1))
+        pushed["facts"]["last_push_at"] = times[2]
+        self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[0], 4))
+        # A push time the port could not read is the read's own time, a fork's at every pass: it restarts nothing
+        # (codex, cubic). Nor does one that is no moment.
+        for at in ("2026-10-11T13:40:30Z", "2026-11-31T00:00:00Z"):
+            pushed["facts"].update(last_push_at=at, read_at="2026-10-11T13:40:30Z")
+            self.assertEqual(facts_of(passed(reads(pulls=[pushed]), now=times[3], previous=kept[-2:])), (times[0], 4), at)
+        # An issue's entry keeps no head read (Astra).
+        issued = an_issue(7)
+        issued["head"] = head
+        out = passed(reads(pulls=[entry()], issues=[issued]), now=times[3], previous=kept[-2:])
+        self.assertEqual((shared.errors(out["record"], "pass"), "read_head" in out["record"]["issues"][0]), ([], False))
+        # Records that cannot be read give no start, which the Kernel reads as the last push, and a count of one; the
+        # next pass carries the null start on.
+        blind = passed(reads(pulls=[entry()]), now=times[1], previous=None)["record"]
+        self.assertEqual((blind["pull_requests"][0]["facts"]["deferred_since"], blind["pull_requests"][0]["facts"]["deferred_passes"]),
+                         (None, 1))
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[2], previous=[blind])), (None, 2))
+        # A count a record cannot give starts it again.
+        old = copy.deepcopy(kept[-1])
+        del old["pull_requests"][0]["facts"]["deferred_passes"]
+        self.assertEqual(facts_of(passed(reads(pulls=[entry()]), now=times[3], previous=[kept[1], old])), (times[3], 1))
+
+    def test_the_records_carry_how_long_an_issues_deferral_on_facts_read_short_has_lasted(self):  # issue 1313
+        # An issue's entry carries them as a pull request's does. It has no head and no push, so only a last pass that
+        # did not defer it so, or did not read it, starts the count again: not a close or a reopening (Astra).
+        def short(number=7, whole=False, **over):
+            return an_issue(number, complete=dict(test_issue.facts()["complete"], timeline=whole), **over)
+        pull = dict(pr(complete=dict(support.facts()["complete"], checks=False)), head="a" * 40)
+
+        def facts_of(out, kind="issues"):
+            f = out["record"][kind][0]["facts"]
+            return f["deferred_since"], f["deferred_passes"]
+        times = ["2026-10-11T13:%02d:00Z" % m for m in (0, 20, 40, 41)]
+        chain, kept = [], []
+        # Each record holds a pull request beside the issue, read short too, and the issue is closed in the first (Astra).
+        for at, state in zip(times[:3], ("closed", "open", "open")):
+            out = passed(reads(pulls=[pull], issues=[short(state=state)]), now=at, previous=kept[-2:])
+            self.assertEqual(shared.errors(out["record"], "pass"), [], at)
+            kept.append(out["record"])
+            mine = out["record"]["issues"][0]["decision"]
+            chain.append((facts_of(out), mine["reason"], mine["attention"]))
+        self.assertEqual(chain, [((times[0], 1), "facts_incomplete", "none"), ((times[0], 2), "facts_incomplete", "none"),
+                                 ((times[0], 3), "facts_incomplete_lasting", "needs_you")])
+        # A lasting deferral is carried on as one, beside a pull request's of its own.
+        out = passed(reads(pulls=[pull], issues=[short()]), now=times[3], previous=kept[-2:])
+        self.assertEqual((facts_of(out), facts_of(out, "pull_requests")), ((times[0], 4), (times[0], 4)))
+        # A last pass that read it whole, or did not read it, starts it again.
+        whole = passed(reads(pulls=[], issues=[short(whole=True)]), now=times[2], previous=kept[:2])["record"]
+        self.assertEqual(facts_of(passed(reads(pulls=[], issues=[short()]), now=times[3], previous=[kept[1], whole])),
+                         (times[3], 1))
+        gone = passed(reads(pulls=[], issues=[]), now=times[2], previous=kept[:2])["record"]
+        self.assertEqual(facts_of(passed(reads(pulls=[], issues=[short()]), now=times[3], previous=[kept[1], gone])),
+                         (times[3], 1))
+        # Another issue's deferral is not this one's, nor a pull request's of the same number.
+        self.assertEqual(facts_of(passed(reads(pulls=[], issues=[short(8)]), now=times[3], previous=kept[-2:])),
+                         (times[3], 1))
+        theirs = passed(reads(pulls=[pr(7, complete=dict(support.facts()["complete"], checks=False))], issues=[]),
+                        now=times[2], previous=kept[:2])["record"]
+        self.assertEqual(facts_of(passed(reads(pulls=[], issues=[short()]), now=times[3], previous=[kept[1], theirs])),
+                         (times[3], 1))
+        # Records that cannot be read give no start, which the Kernel reads as the chain's, and a count of one.
+        self.assertEqual(facts_of(passed(reads(pulls=[], issues=[short()]), now=times[1], previous=None)), (None, 1))
 
 
 class Context(unittest.TestCase):
@@ -1812,6 +2141,36 @@ class Entry(unittest.TestCase):
         self.assertEqual(record["reconciled"]["left"], [{"number": 13, "at": inside}])
         self.assertEqual(record["reconciled"]["owed"], [])
         self.assertEqual(shared.errors(record, "pass"), [])
+        # The same pass asks the records port for the costs of the day its own clock names and what the pass records
+        # before it kept (decision 0224), the older's too where the later lists no Run, and is handed the Harness's
+        # configuration, which holds the day's ceiling.
+        asked = []
+        real = entry.records.runs
+
+        def runs(*a, **k):
+            asked.append((k.get("day"), k.get("advised")))
+            return real(*a, **k)
+        kept = dict(before, runs=[dict(before["runs"][0], advisory_asks=1, advisory_cost_usd=0.5)])
+        with unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
+                unittest.mock.patch.object(entry.passes, "records", lambda *a: [kept, dict(kept, runs=[])]), \
+                unittest.mock.patch.object(entry.seen_, "read", read), \
+                unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
+                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.records, "runs", runs):
+            code, _, files, _ = self.run_entry(Hub(table))
+        self.assertEqual(code, 0)
+        run_ = kept["runs"][0]
+        self.assertEqual(asked, [(files["pass.json"]["now"][:10], {(run_["run"], run_["started_at"], 1): {"advisory_asks": 1, "advisory_cost_usd": 0.5}})])
+        self.assertEqual(configuration.load(ROOT, "factory/v0.3.1", "controller")["harness"],
+                         json.loads((ROOT / "config" / "harness.json").read_text()))
+        real = configuration._json
+        for instead in ("missing.json", "../Makefile"):     # a Harness configuration not there, or no JSON, is none
+            with unittest.mock.patch.object(configuration, "_json", lambda root, *p: real(root, *p[:-1], instead if p[-1] == "harness.json" else p[-1])):
+                self.assertIsNone(configuration.load(ROOT, "factory/v0.3.1", "controller")["harness"], instead)
+        # Nor is one nested past what the reader can follow.
+        with unittest.mock.patch.object(configuration, "_json", lambda root, *p: json.loads("[" * 100000 + "]" * 100000) if p[-1] == "harness.json" else real(root, *p)):
+            self.assertIsNone(configuration.load(ROOT, "factory/v0.3.1", "controller")["harness"])
 
     def test_each_pull_request_opened_for_an_issue_is_told_how_its_issue_stands(self):  # decision 0232
         # For each open pull request whose facts name the issue it was opened for, the entry reads that issue once,
@@ -3412,6 +3771,214 @@ class Entry(unittest.TestCase):
         self.assertRegex(files["pass.json"]["pass"], r"^p_[0-9A-Z]{20}$")
         minted = {entry.mint_id("r") for _ in range(100)}
         self.assertEqual(len(minted), 100)
+
+
+class Advisory(unittest.TestCase):
+    """`controller/advisory.py`: whether the day's ceiling admits one more advisory read (decision 0224)."""
+
+    NOW = "2026-11-18T13:00:00Z"
+    HARNESS = {"readers": {"astra": {}}, "advisory_ceiling_usd_per_day": 30, "advisory_worst_case_usd": 2}
+
+    @staticmethod
+    def ran(started: str = "2026-11-18T09:00:00Z", intent: str = "review-change", **advice) -> dict:
+        return dict({"run": "r_01JA7Q", "intent": intent, "started_at": started, "status": "completed"}, **advice)  # finished
+
+    def test_the_days_advisory_spend_counts_an_unknown_cost_at_the_worst_case_and_never_at_nought(self):
+        from controller import advisory
+        ran = self.ran
+        # What one review Run of the day counts: its cost, where it finished, asked and gives one above nought; nothing
+        # where it finished and asked no reader; and the worst case for every other.
+        for record, counts in ((ran(advisory_asks=1, advisory_cost_usd=0.93), 0.93), (ran(advisory_asks=2, advisory_cost_usd=100000), 100000),
+                               (ran(advisory_asks=0, advisory_cost_usd=None), 0), (ran(advisory_asks=0, advisory_cost_usd=0), 0),
+                               (ran(advisory_asks=0), 0),
+                               # It asked and gives no cost, or nought, which no read costs.
+                               (ran(advisory_asks=1, advisory_cost_usd=None), 2), (ran(advisory_asks=1), 2),
+                               (ran(advisory_asks=2, advisory_cost_usd=0), 2), (ran(advisory_asks=1, advisory_cost_usd=-0.0), 2),
+                               (ran(advisory_asks=2, advisory_cost_usd=5e-324), 2), (ran(advisory_asks=2, advisory_cost_usd=4e-7), 2),
+                               (ran(advisory_asks=2, advisory_cost_usd=0.000001), 0.000001),
+                               (ran(advisory_asks=100, advisory_cost_usd=29), 29),
+                               # Its advice was not read, or it is still running, whatever it says.
+                               (ran(), 2), (ran(advisory_cost_usd=0.5), 2),
+                               (ran(status="in_progress", advisory_asks=1, advisory_cost_usd=0.01), 2),
+                               (ran(status="queued", advisory_asks=0, advisory_cost_usd=None), 2),
+                               (ran(status=None, advisory_asks=1, advisory_cost_usd=0.01), 2),
+                               # Its fields do not agree, or hold what no record may: a cost above the most a record holds
+                               # counts that most, never the worst case alone, and one that is no number the worst case.
+                               (ran(advisory_asks=0, advisory_cost_usd=5), 2), (ran(advisory_asks=1, advisory_cost_usd=-1), 2),
+                               (ran(advisory_asks=1, advisory_cost_usd=float("nan")), 2),
+                               (ran(advisory_asks=1, advisory_cost_usd=float("inf")), 100000),
+                               (ran(advisory_asks=1, advisory_cost_usd=10 ** 400), 100000), (ran(advisory_asks=1, advisory_cost_usd=100000.01), 100000),
+                               (ran(advisory_asks=1, advisory_cost_usd="0.93"), 2), (ran(advisory_asks=1, advisory_cost_usd=True), 2),
+                               (ran(advisory_asks=True, advisory_cost_usd=0.5), 2), (ran(advisory_asks=-1, advisory_cost_usd=0.5), 2),
+                               (ran(advisory_asks="1", advisory_cost_usd=0.5), 2), (ran(advisory_asks=101, advisory_cost_usd=0.5), 2),
+                               (ran(advisory_asks=0, advisory_cost_usd=float("nan")), 2), (None, 2), ("a run", 2), ([], 2),
+                               (ran(advisory_asks=0, advisory_cost_usd=True), 2), (ran(advisory_asks=0, advisory_cost_usd=False), 2),
+                               (ran(advisory_asks=0, advisory_cost_usd=-1), 2), (ran(advisory_asks=0, advisory_cost_usd="0"), 2)):
+            self.assertEqual(advisory.counted(record, 2), counts, record)
+        # A re-run's record is of its latest attempt: each attempt before it counts the worst case, and one whose attempt
+        # cannot be read counts as many as a Run may have, a hundred (the Solution Architect, 2026-11-27).
+        for record, counts in ((ran(advisory_asks=1, advisory_cost_usd=0.5, advisory_attempt=2), 2.5),
+                               (ran(advisory_asks=1, advisory_cost_usd=0.5, advisory_attempt=3), 4.5),
+                               (ran(advisory_asks=0, advisory_attempt=100), 198), (ran(status="in_progress", advisory_attempt=2), 4),
+                               (ran(advisory_asks=1, advisory_cost_usd=0.5, advisory_attempt=None), 198.5),
+                               (ran(status="in_progress", advisory_attempt=None), 200)):
+            self.assertEqual(advisory.counted(record, 2), counts, record)
+        for attempt in (1, 0, -2, 101, True, "2", 2.0, [2]):
+            self.assertEqual(advisory.counted(ran(advisory_asks=1, advisory_cost_usd=0.5, advisory_attempt=attempt), 2), 198.5, attempt)
+        # A record that names who re-ran it is a re-run's: with no attempt named, it cannot show it is a first.
+        for rerun in (True, False, None):
+            self.assertEqual(advisory.counted(ran(advisory_asks=1, advisory_cost_usd=0.5, rerun_by_dispatcher=rerun), 2), 198.5, rerun)
+        self.assertEqual(advisory.counted(ran(advisory_asks=1, advisory_cost_usd=0.5, rerun_by_dispatcher=False, advisory_attempt=2), 2), 2.5)
+        # The day is the UTC date of the pass's now. A review Run that started on another day counts nothing, and so does
+        # a Run of another Intent; one whose start cannot be read is not shown to be another day's, and counts.
+        records = [ran(advisory_asks=1, advisory_cost_usd=1.5), ran("2026-11-18T00:00:00Z", advisory_asks=1, advisory_cost_usd=0.25),
+                   ran("2026-11-17T23:59:59Z", advisory_asks=1, advisory_cost_usd=100, ended_at="2026-11-17T23:59:59Z"),
+                   ran("2026-11-19T00:00:00Z", advisory_asks=1, advisory_cost_usd=100),
+                   ran(intent="fix-findings", advisory_asks=1, advisory_cost_usd=100), ran("2026-11-18T23:59:59Z")]
+        self.assertEqual(advisory.spent(records, self.NOW, 2), 3.75)
+        # A finished Run counts on every day it touched, from its start to its end, read as its start where it gives none
+        # that can be read: one that ran across midnight counts on both days (the Solution Architect, 2026-11-27).
+        for start, end, counts in (("2026-11-17T23:00:00Z", "2026-11-18T00:30:00Z", 7), ("2026-11-18T23:00:00Z", "2026-11-19T00:30:00Z", 7),
+                                   ("2026-11-16T23:00:00Z", "2026-11-19T00:30:00Z", 7), ("2026-11-16T23:00:00Z", "2026-11-17T23:59:59Z", 0),
+                                   ("2026-11-19T00:00:00Z", "2026-11-19T00:30:00Z", 0), ("2026-11-18T09:00:00Z", "2026-11-17T00:00:00Z", 7),
+                                   ("2026-11-19T09:00:00Z", "2026-11-17T00:00:00Z", 0),
+                                   # One whose end cannot be read may have ended on any day since its start, today among them.
+                                   ("2026-11-17T23:00:00Z", None, 7), ("2026-11-16T23:00:00Z", "2026-11-17", 7),
+                                   ("2026-11-17T23:00:00Z", "2026-11-18T00:30:00Zx", 7), ("2026-11-16T23:00:00Z", "2026-11-31T00:30:00Z", 7),
+                                   ("2026-11-19T09:00:00Z", None, 0), ("2026-11-17T23:00:00Z", "2026-11-17T01:00:00Z", 7)):
+            self.assertEqual(advisory.spent([ran(start, advisory_asks=1, advisory_cost_usd=7, ended_at=end)], self.NOW, 2), counts, (start, end))
+        record = ran("2026-11-17T23:00:00Z", advisory_asks=1, advisory_cost_usd=7)
+        self.assertEqual([advisory.spent([dict(record, ended_at=None)], d, 2) for d in ("2026-11-16T12:00:00Z", "2026-11-20T00:00:00Z")], [0, 7])
+        # Across a month's end and a year's, a day is its whole date.
+        record = ran("2026-12-31T23:59:59Z", advisory_asks=1, advisory_cost_usd=7, ended_at="2027-01-01T00:00:01Z")
+        for day, counts in (("2026-12-31T12:00:00Z", 7), ("2027-01-01T12:00:00Z", 7), ("2027-01-02T00:00:00Z", 0),
+                            ("2026-12-30T23:59:59Z", 0), ("2026-11-30T12:00:00Z", 0)):
+            self.assertEqual(advisory.spent([record], day, 2), counts, day)
+        # A `now` that names no day shows no Run another day's: each counts.
+        for when in ("", "2026-13-45T00:00:00Z", None, 7, "2026-11-19"):
+            self.assertEqual(advisory.spent([ran("2026-11-01T09:00:00Z", advisory_asks=1, advisory_cost_usd=7)], when, 2), 7, when)
+        # The worst case counted is the one handed, whatever it is.
+        for worst in (0.01, 1.5, 9.99):
+            self.assertEqual(advisory.spent([ran(status="in_progress"), ran(advisory_asks=1)], self.NOW, worst), 2 * worst, worst)
+        self.assertEqual(advisory.spent([ran("2026-11-17T23:00:00Z", advisory_asks=1, advisory_cost_usd=7, advisory_attempt=2,
+                                             ended_at="2026-11-18T00:30:00Z")], self.NOW, 2), 9)
+        # A Run still in flight counts on today's sum whatever day it started: what runs across midnight is carried.
+        for start in ("2026-11-17T23:59:59Z", "2026-11-10T00:00:00Z", "2026-11-19T00:00:00Z"):
+            for status in ("in_progress", "queued", None):
+                self.assertEqual(advisory.spent([ran(start, status=status, advisory_asks=1, advisory_cost_usd=0.01)], self.NOW, 2), 2,
+                                 (start, status))
+        self.assertEqual(advisory.spent([ran("2026-11-17T23:59:59Z", intent="fix-findings", status="in_progress")], self.NOW, 2), 0)
+        for start in (None, "", 1795000000, "20261118T090000Z", " 2026-11-18T09:00:00Z", "2026-11-17", "2026-11-17T23:59:59+00:00",
+                      "2026-99-99T00:00:00Z", "2026-02-30T12:00:00Z", "2026-11-17T25:00:00Z", "2026-11-17T23:60:00Z",
+                      "2026-11-17T23:59:59Zx", "2026-11-17T23:59:59Z\n", "2026-1-1T00:00:00Z", "2026-11-1T09:00:00Z"):
+            self.assertEqual(advisory.spent([ran(start, advisory_asks=1, advisory_cost_usd=7)], self.NOW, 2), 7, start)
+        self.assertEqual(advisory.spent([{"intent": "review-change"}, None, "x"], self.NOW, 2), 6)
+        # One whose Intent cannot be read is not shown to be another Intent's either, and counts: an empty or ill-formed
+        # name among them.
+        for intent in (None, 7, ["review-change"], "", "-", "Review-change", "fix-findings ", "a"):
+            self.assertEqual(advisory.spent([ran(intent=intent, advisory_asks=1, advisory_cost_usd=7)], self.NOW, 2), 7, intent)
+            self.assertEqual(advisory.spent([ran(intent=intent, status="in_progress")], self.NOW, 2), 2, intent)
+        self.assertEqual(advisory.spent([{"status": "in_progress"}], self.NOW, 2), 2)
+        self.assertEqual(advisory.spent([], self.NOW, 2), 0)
+        # Two records of one Run are two counts: nothing here says which is the Run's, and more is the safe way.
+        self.assertEqual(advisory.spent([ran(advisory_asks=1, advisory_cost_usd=10)] * 2, self.NOW, 2), 20)
+
+    def test_a_review_run_is_told_yes_only_under_a_ceiling_and_a_worst_case_that_are_configured(self):
+        from controller import advisory
+        ran, now, harness = self.ran, self.NOW, self.HARNESS
+        self.assertIs(advisory.admits([], True, now, harness), True)
+        # The day's sum and this Run's own worst case together may reach the ceiling and not pass it, to a millionth.
+        at = [ran(advisory_asks=1, advisory_cost_usd=28)]
+        self.assertIs(advisory.admits(at, True, now, harness), True)
+        self.assertIs(advisory.admits(at + [ran(advisory_asks=1, advisory_cost_usd=0.000001)], True, now, harness), False)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=0.07)] * 400, True, now, harness), True)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=0.1)] * 2, True, now,
+                                      dict(harness, advisory_ceiling_usd_per_day=0.3, advisory_worst_case_usd=0.1)), True)
+        # A Run in flight does not refuse the next one: each counts the worst case, fourteen of them and this one.
+        flying = ran(status="in_progress")
+        self.assertIs(advisory.admits([flying] * 14, True, now, harness), True)
+        self.assertIs(advisory.admits([flying] * 15, True, now, harness), False)
+        # One in flight since yesterday counts on today's sum, and the day's sum is rounded to a millionth, not cut.
+        self.assertIs(advisory.admits([ran("2026-11-17T22:00:00Z", status="in_progress")], True, now,
+                                      dict(harness, advisory_ceiling_usd_per_day=2, advisory_worst_case_usd=2)), False)
+        self.assertIs(advisory.admits([flying], True, now,
+                                      dict(harness, advisory_ceiling_usd_per_day=2.000001, advisory_worst_case_usd=1.0000006)), False)
+        self.assertIs(advisory.admits([flying], True, now,
+                                      dict(harness, advisory_ceiling_usd_per_day=2.000002, advisory_worst_case_usd=1.0000006)), True)
+        self.assertIs(advisory.admits([ran(status="in_progress", advisory_asks=1, advisory_cost_usd=0.01)] * 15, True, now, harness), False)
+        # Neither figure has a default: with no ceiling, no worst case, or one that is no figure its schema would hold,
+        # the answer is no; and with no reader, or readers that are no object of them.
+        for change in ({"advisory_ceiling_usd_per_day": None}, {"advisory_worst_case_usd": None}, {"advisory_ceiling_usd_per_day": 0},
+                       {"advisory_worst_case_usd": 0}, {"advisory_ceiling_usd_per_day": "30"}, {"advisory_worst_case_usd": True},
+                       {"advisory_ceiling_usd_per_day": True}, {"advisory_ceiling_usd_per_day": float("inf")},
+                       {"advisory_worst_case_usd": float("nan")}, {"advisory_ceiling_usd_per_day": float("nan")},
+                       {"advisory_ceiling_usd_per_day": -30}, {"advisory_worst_case_usd": -2},
+                       {"advisory_ceiling_usd_per_day": 10 ** 400}, {"advisory_ceiling_usd_per_day": 10001},
+                       {"advisory_worst_case_usd": 5e-324}, {"advisory_worst_case_usd": 0.009},
+                       {"advisory_ceiling_usd_per_day": 10000.0000004}, {"advisory_worst_case_usd": 0.0099999996},
+                       {"advisory_worst_case_usd": float("inf")}, {"advisory_worst_case_usd": 10 ** 400},
+                       {"readers": {}}, {"readers": None}, {"readers": True}, {"readers": ["astra"]}, {"readers": "astra"},
+                       {"readers": {"astra": None}}, {"readers": {"astra": {}, "kimi": "kimi"}}):
+            self.assertIs(advisory.admits([], True, now, dict(harness, **change)), False, change)
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=10000, advisory_worst_case_usd=0.01)), True)
+        for figure in (10000, 0.01):
+            self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=figure, advisory_worst_case_usd=figure)), True)
+        for key in harness:
+            self.assertIs(advisory.admits([], True, now, {k: v for k, v in harness.items() if k != key}), False, key)
+        # A worst case above the ceiling admits nothing, and run records not read whole admit nothing.
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_worst_case_usd=31)), False)
+        # A worst case above the ceiling by any amount is above it, and one equal to it is not: both as written.
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=2, advisory_worst_case_usd=2.0000000004)), False)
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=2.0000004, advisory_worst_case_usd=2.0000004)), True)
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=30, advisory_worst_case_usd=29.99)), True)
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=2.14, advisory_worst_case_usd=2.1400004)), False)
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=2.14, advisory_worst_case_usd=2.14)), True)
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_ceiling_usd_per_day=2.1399996, advisory_worst_case_usd=2.13)), True)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=0.01)], True, now,
+                                      dict(harness, advisory_ceiling_usd_per_day=2.1399996, advisory_worst_case_usd=2.13)), False)
+        for whole in (False, None, 1, "yes"):
+            self.assertIs(advisory.admits([], whole, now, harness), False, whole)
+        # Whatever it is handed it answers, and what it cannot read it answers no to: a time in another form, which
+        # names no day, and a configuration or run records that are none.
+        spent_ = [ran(advisory_asks=1, advisory_cost_usd=100)]
+        for when in ("20261118T130000Z", "1795006800", " 2026-11-18T13:00:00Z", "2026-11-19T01:00:00+02:00", "", "2026-11",
+                     "2026-02-30T12:00:00Z", "2026-11-18T24:00:00Z", "2026-13-01T00:00:00Z", "2026-11-18T13:00:00Zx",
+                     "2026-11-18T13:00:00Z\n", "2026-11-18T13:00:00.5Z", "2026-11-1\uff18T13:00:00Z", "2026-11-18 13:00:00Z",
+                     "2026-11- 8T13:00:00Z",
+                     None, 1795006800, b"2026-11-18T13:00:00Z"):
+            self.assertIs(advisory.admits([], True, when, harness), False, when)
+            self.assertIs(advisory.admits(spent_, True, when, harness), False, when)
+        for odd in (None, [], "x", 7):
+            self.assertIs(advisory.admits([], True, now, odd), False, odd)
+        for odd in (None, {}, "runs", 7):
+            self.assertIs(advisory.admits(odd, True, now, harness), False, odd)
+        self.assertIs(advisory.admits([None] * 15, True, now, harness), False)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=10 ** 400)] * 15, True, now, harness), False)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=10 ** 400)], True, now,
+                                      dict(harness, advisory_ceiling_usd_per_day=10000, advisory_worst_case_usd=0.01)), False)
+        # The schemas hold the three places the answer and its figures lie.
+        from controller import shared as held
+        from tools.jsonschema_lite import validate
+        harness_schema, record, entry = (held.SCHEMAS["harness"]["properties"], held.SCHEMAS["run-record"],
+                                         held.SCHEMAS["pass"]["properties"]["pull_requests"]["items"])
+        self.assertNotIn("advisory_worst_case_usd", held.SCHEMAS["harness"]["required"])
+        for figure, ok in ((1.91, True), (0, False), (-1, False), ("2", False), (None, False), (10001, False),
+                           (0.01, True), (0.009, False), (10000, True)):
+            self.assertEqual(validate(figure, harness_schema["advisory_worst_case_usd"]) == [], ok, figure)
+        example = json.loads((ROOT / "examples" / "pass.json").read_text())["runs"][0]
+        self.assertEqual(validate(dict(example, advisory_asks=2, advisory_cost_usd=1.42), record, schemas=held.SCHEMAS), [])
+        self.assertEqual(validate(dict(example, advisory_asks=1, advisory_cost_usd=None), record, schemas=held.SCHEMAS), [])
+        for change in ({"advisory_asks": -1}, {"advisory_asks": 1.5}, {"advisory_asks": None}, {"advisory_cost_usd": -1},
+                       {"advisory_cost_usd": "1"}, {"advisory_cost_usd": float("inf")}, {"advisory_asks": 101},
+                       {"advisory_cost_usd": 100000.01}, {"advisory_asks": "1"}, {"advisory_attempt": 1}, {"advisory_attempt": 101},
+                       {"advisory_attempt": 2.5}, {"advisory_attempt": "2"}):
+            self.assertTrue(validate(dict(example, **change), record, schemas=held.SCHEMAS), change)
+        for attempt in (2, 100, None):
+            self.assertEqual(validate(dict(example, advisory_attempt=attempt), record, schemas=held.SCHEMAS), [], attempt)
+        for edge in ({"advisory_asks": 0}, {"advisory_asks": 100}, {"advisory_cost_usd": 0}, {"advisory_cost_usd": 100000}):
+            self.assertEqual(validate(dict(example, **edge), record, schemas=held.SCHEMAS), [], edge)
+        self.assertEqual(entry["properties"]["advisory_ask"], {"type": "boolean"})
+        self.assertNotIn("advisory_ask", entry["required"])
 
 
 if __name__ == "__main__":

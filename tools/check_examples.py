@@ -31,7 +31,7 @@ COVERAGE_AGAINST = ("config/rubric-pr-review.json", "examples/finding.json", "ex
 # reference, and carries nothing; a data file a person edits carries `schema`, its path being its identity and the commit
 # its Release. A document's class names its identity.
 ENVELOPE = {"task": ("document", "run"), "result": ("document", "run"), "applied": ("document", "run"),
-            "outcome": ("document", "run"), "verdict": ("document", "run"), "advice": ("document", "run"), "pass": ("document", "pass"), "writes": ("document", "pass"),
+            "outcome": ("document", "run"), "verdict": ("document", "run"), "advice": ("document", "run"), "advice-cost": ("document", "run"), "pass": ("document", "pass"), "writes": ("document", "pass"),
             "written": ("document", "pass"), "view-meta": ("document", "pass"),
             "view-items": ("document", "pass"), "health": ("document", "pass"),
             "eval-report": ("document", "commit"), "eval-aggregate": ("document", "commit"), "eval-ledger": ("document", "commit"),
@@ -51,7 +51,7 @@ RELEASE = "^factory/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 # a record RECORDS names, held by that kind's own rules, so the existing records are not swept.
 CODES_ONLY = ("task", "result", "effect", "disposition", "run-name", "coverage", "run-record",
               "pass", "writes", "written", "applied", "outcome", "view-meta", "view-items", "view-item", "health", "role", "feed",
-              "eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice")
+              "eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice", "advice-cost")
 # The references out of CODES_ONLY into a record, each by the kind that makes it and the record whole, as they stand: the
 # pass record keeps facts and decisions as the ports and the Kernel made them, and the applied artifact keeps each
 # posted Finding's finding/1, whose path and criterion are free strings of its own (a limit record 0038 names). Any
@@ -350,6 +350,18 @@ def _readers(harness) -> list:
         elif any("claude" in str(harness["readers"][name].get(pin, "")).casefold() for pin in ("model", "deployment")):
             # A second family's read is never the Engine's own family's (decision 0224).
             out.append("harness: the reader %s is of the Engine's own family; an advisory Lens reads with a second family" % name)
+    # The worst case one read is counted at is no less than what one Run may cost by the readers' own caps and prices:
+    # each reader's largest prompt at a token a byte, which is the most a prompt of that many bytes can be and what the
+    # step that asks holds a prompt to (`prompt_characters` bounds its bytes of UTF-8), and its whole output cap. A
+    # figure under it would count a read whose cost is not known at less than it may have spent (decision 0224, Spend).
+    worst = harness.get("advisory_worst_case_usd")
+    if worst is not None and not out:
+        most = sum((r["prompt_characters"] * r["usd_per_million"]["input"] + r["output_tokens"] * r["usd_per_million"]["output"])
+                   / 1000000 for r in harness.get("readers", {}).values())
+        least = -(-round(most * 1000000, 3) // 1) / 1000000    # up to a millionth, past a float's noise alone
+        if worst < least:
+            out.append("harness: the worst case one read is counted at, %s, is under what the readers' caps and prices let "
+                       "one Run cost, %s; raise it, or lower a cap" % (worst, least))
     return out
 
 

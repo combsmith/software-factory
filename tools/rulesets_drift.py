@@ -6,7 +6,8 @@ what is left to this on stdin, so this opens no path it is given. With `--ids`, 
 id of each ruleset it names, for the script to read. Without, stdin is the list and then each of those rulesets in that
 order, each answer ended by a NUL; this prints each difference, one sentence to a line, and exits 1 on any, or prints
 "no drift" and exits 0 when the live rulesets are exactly what the file records. It is no check: `make verify` reads
-nothing from GitHub. The script runs it as `python3 -I`, so the scratch directory it runs beside shadows no module.
+nothing from GitHub. The script runs it as `python3 -I -S`, so neither the scratch directory it runs beside nor
+site-packages shadows a module.
 """
 from __future__ import annotations
 

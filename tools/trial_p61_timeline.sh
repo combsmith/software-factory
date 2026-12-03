@@ -40,6 +40,17 @@ set -euf
 set +a
 unset CDPATH
 set +x
+# Nor does gh, which reads with the Maintainer's own login, go through a proxy or trust a certificate authority that
+# the shell names; the same line as the token trials' (issue 1300).
+unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES
+# Nor does it log each header it sends, or hand its output, and his login with it, to a pager the shell names, or read
+# a configuration the shell points it at: it reads his own, in ~/.config/gh, where his login is, and asks github.com
+# alone, with his login and no token the shell holds. A login kept anywhere else is not found, and the first read says
+# so (issue 1300).
+unset GH_DEBUG DEBUG CURL_HOME GODEBUG
+unset GH_CONFIG_DIR XDG_CONFIG_HOME GH_FORCE_TTY GH_PAGER PAGER
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+export GH_HOST=github.com GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1
 
 if [ "$#" -ne 4 ]; then
     echo "usage: tools/trial_p61_timeline.sh OUT REPO ISSUE PULL_REQUEST" >&2
@@ -120,7 +131,7 @@ read_step() {
     gh api graphql --include -f query="$QUERY" -f owner="$owner" -f name="$name" -F issue="$3" -F pr="$4" \
         > "$dir/raw" 2> "$dir/err" || status=$?
     # An answer the redaction refuses, cut off or in another form, keeps nothing and is offered again like any other.
-    (cd "$root" && python3 -m tools.redact_trial < "$dir/raw" > "$out/clean-$step") 2> "$out/redacted-$step" ||
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$dir/raw" > "$out/clean-$step") 2> "$out/redacted-$step" ||
         { echo "trial_p61_timeline: the redaction of step $step failed; nothing of it is kept" >&2
           rm -f "$dir/raw" "$dir/err"; return 1; }
     rm -f "$dir/raw"
@@ -144,7 +155,7 @@ sys.exit(0 if interim and head.split("\n", 1)[0].split()[1:2] == ["200"] and not
         return 0
     fi
     echo "trial_p61_timeline: step $step was not read whole; what gh said, redacted:" >&2
-    (cd "$root" && python3 -m tools.redact_trial < "$dir/err") >&2 2>/dev/null || true
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$dir/err") >&2 2>/dev/null || true
     rm -f "$dir/err"
     return 1
 }

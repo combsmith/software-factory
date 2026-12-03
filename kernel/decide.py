@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from kernel import brakes
 from kernel import terms as t
-from kernel.derive import (acted_since_writer, derive, hands_off, in_progress, moved_at, needs_person, opened_for_an_issue, overdue,
-                           run_deferral, runs_on, since_writer, timeline_short, unnamed_past, unnamed_within, unreadable_labels)
+from kernel.derive import (acted_since_writer, derive, hands_off, in_progress, lasting, moved_at, needs_person, opened_for_an_issue,
+                           overdue, run_deferral, runs_on, since_writer, timeline_short, unnamed_past, unnamed_within, unreadable_labels)
 
 SCHEMA = "decision/1"
 
@@ -25,6 +25,8 @@ NEEDS_YOU_REASONS = frozenset({
     "description_edited_after_approval", "description_unreadable",
     "path_needs_person",
     "run_needs_person",
+    "closes_another_issue",
+    "facts_incomplete_lasting",
 })
 
 
@@ -201,8 +203,12 @@ def _decide(facts: dict, runs: list, context: dict, config: dict, now: str) -> d
         if held:
             return held
         return _decision(facts, state, reason, evidence, t.ACT, action="dequeue", content_id=facts["content_id"])
-    # Fail to a deferral, never to an action.
+    # Fail to a deferral, never to an action. One on facts read short that has lasted past its Lifecycle's bound is a
+    # person's: GitHub has not completed the read in that time, so it may never (issue 1313).
     if state is None:
+        if reason == "facts_incomplete" and lasting(config.get("lifecycle"), WORK_ITEM, facts, context.get("passes_since"),
+                                                    now):
+            return _decision(facts, None, "facts_incomplete_lasting", evidence, t.DEFER)
         return _decision(facts, None, reason, evidence, t.DEFER)
     if state in t.ADMITS_NOTHING or state in (t.DRAFT, t.QUEUED):
         return _decision(facts, state, reason, evidence, t.NOTHING)

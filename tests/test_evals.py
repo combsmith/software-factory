@@ -973,22 +973,26 @@ class TheSet(unittest.TestCase):
         problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW}))
         self.assertEqual(problems, [])
         for line in ("          HELDOUT_OWNER: ${{ secrets.HELDOUT_OWNER }}\n", "          X: ${{ secrets.heldout_app_key }}\n"):
-            other = GOOD.replace("      - run: make verify\n", "      - run: make verify\n        env:\n" + line, 1)
+            other = GOOD.replace("      - run: make tests\n", "      - run: make tests\n        env:\n" + line, 1)
             problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW,
                                                   ".github/workflows/other.yml": other}))
             self.assertTrue(caught(problems, "other.yml: line"), (line, problems))
         self.assertTrue(check_workflows.EVAL_ONLY.search("    environment: Factory-Eval"))
-        # The model's credential, an organisation secret any branch could read, is named by the model's steps alone.
-        other = GOOD.replace("      - run: make verify\n", "      - run: make verify\n        env:\n"
-                             "          T: ${{ secrets.claude_code_oauth_token }}\n", 1)
-        problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW,
-                                              ".github/workflows/other.yml": other}))
-        self.assertTrue(caught(problems, "names the model's credential, which only"), problems)
+        # The model's credentials, organisation secrets any branch could read, are named by the model's steps alone.
+        for line in ("          T: ${{ secrets.claude_code_oauth_token }}\n",
+                     "          T: ${{ secrets.anthropic_api_key }}\n"):
+            other = GOOD.replace("      - run: make tests\n", "      - run: make tests\n        env:\n" + line, 1)
+            problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW,
+                                                  ".github/workflows/other.yml": other}))
+            self.assertTrue(caught(problems, "names the model's credential, which only"), (line, problems))
+        added_line = "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"
+        self.assertTrue(caught(check_workflows.eval_problems(EVAL_WORKFLOW.replace(token, token + added_line)),
+                               "its fetch step is given under env"))
         problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW.replace(
             "      - run: python3 -m harness.eval.fetch\n", "      - run: python3 -m harness.eval.fetch\n        id: x\n")}))
         self.assertTrue(caught(problems, "eval.yml: its fetch step"), problems)
         # The Maintainer's token, in another workflow under its one name, in any case, is the eval job's alone.
-        other = GOOD.replace("      - run: make verify\n", "      - run: make verify\n        env:\n"
+        other = GOOD.replace("      - run: make tests\n", "      - run: make tests\n        env:\n"
                              "          T: ${{ secrets.Heldout_Token }}\n", 1)
         problems = check_workflows.run(clone({".github/workflows/eval.yml": EVAL_WORKFLOW,
                                               ".github/workflows/other.yml": other}))
@@ -2374,6 +2378,53 @@ class EvalJob(unittest.TestCase):
         self.assertFalse(job.transient(result, {"terminal_reason": "api_error", "api_error_status": "529"}))
         self.assertFalse(job.transient(result, None))
 
+    def test_eval_api_key_fallback(self):
+        from harness import engine, eval as job
+        from harness.eval import run as step
+        case, live = self.reviewed()
+        key, sub = engine.API_KEY_NAME, engine.CREDENTIAL_NAME
+
+        class Answers(live.CLI):
+            def __init__(self, *said):
+                super().__init__()
+                self.q = list(said)
+
+            def __call__(self, args, env, timeout, **given):
+                if args[1:] != ["--version"]:
+                    self.said, self.returncode = self.q.pop(0)
+                return super().__call__(args, env, timeout, **given)
+
+        err = lambda code, **over: (live.answer(**dict(
+            {"is_error": True, "api_error_status": code, "terminal_reason": "api_error",
+             "structured_output": None, "modelUsage": {}}, **over)), 1)
+        e401, e529, good = err(401), err(529), (live.answer(live.judged(findings=[], effects={})), 0)
+        both, other, heads = dict(live.JOB, ANTHROPIC_API_KEY=live.API_KEY), dict(case, id=case["id"] + "-b"), self.temp / "heads"
+
+        def run_on(env_, *q, cases_=(case,)):
+            for c in cases_:
+                (heads / c["id"]).mkdir(parents=True, exist_ok=True)
+            cli = Answers(*q)
+            rev = step.reviewer(env_, "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=lambda s: None)
+            with mock.patch.object(step, "run_id", lambda: live.RUN):
+                return [rev(c) for c in cases_], rev, cli.asked()
+
+        (r1, r2), _, asked = run_on(both, e401, good, good, cases_=(case, other))
+        self.assertEqual((r1["status"], r2["status"], both[key], [(key in c["env"], sub in c["env"]) for c in asked]),
+                         ("completed", "completed", live.API_KEY, [(True, False), (False, True), (False, True)]))
+        for first, why, creds in ((err(401, total_cost_usd=1.0, modelUsage={live.MODEL: {}}), "no_answer", [False, True]),
+                                  (err(401, modelUsage={live.MODEL + "-other": {}}), "engine_model", [False, False])):
+            (r1, r2), _, asked = run_on(dict(both), first, good, cases_=(case, other))
+            self.assertEqual((r1["reason"], r2["status"], [sub in c["env"] for c in asked]), (why, "completed", creds))
+        (r1, r2), _, asked = run_on({k: v for k, v in both.items() if k != sub}, e401, e401, cases_=(case, other))
+        self.assertEqual((r1["reason"], r2["reason"], len(asked)), ("engine_failed", "engine_failed", 2))
+        (r,), rev, asked = run_on(dict(both), e401, e529, good)
+        self.assertEqual((r["status"], rev.retried, [sub in c["env"] for c in asked]), ("completed", {case["id"]: 1}, [False, True, True]))
+        (r,), rev, asked = run_on(dict(both), e401, e529, e529, e529)
+        self.assertEqual((r["reason"], rev.retried, rev.seen["api_error_status"], len(asked), job.transient(r, rev.seen)),
+                         ("engine_failed", {case["id"]: 2}, 529, 4, True))
+        (r,), rev, _ = run_on(dict(both), e401, (live.answer(modelUsage={live.MODEL + "-other": {}}), 0))
+        self.assertEqual((r["reason"], job.seen_of(rev)), ("engine_model", {"subtype": "success", "exit": 0}))
+
     def test_a_transient_fault_is_reported_apart_and_a_retried_case_is_marked(self):  # issue 615
         # A case the vendor or the network still failed after its retries is the Engine's, and closes the run as any of its
         # faults does, but by a code of its own, apart from a model that ran out (`no_answer`) and from the Engine's other
@@ -2602,11 +2653,15 @@ class EvalJob(unittest.TestCase):
         class Said(live.CLI):
             """The CLI, with the stderr `harness/run.cli_call` always captures."""
 
+            def __init__(self, *given, planted=live.TOKEN, **named):
+                super().__init__(*given, **named)
+                self.planted = planted
+
             def __call__(self, args, env, timeout, **given):
                 done = super().__call__(args, env, timeout)
                 # The credential is cut across by where the end of it begins: taken out after the cut, a piece would be left.
                 last = "error: bubblewrap is required"
-                done.stderr = "x" * canary.TAIL + live.TOKEN + "x" * (canary.TAIL - 9 - len(last)) + last
+                done.stderr = "x" * canary.TAIL + self.planted + "x" * (canary.TAIL - 9 - len(last)) + last
                 return done
 
         def checked(cli, env=None):
@@ -2628,13 +2683,15 @@ class EvalJob(unittest.TestCase):
             self.assertEqual(code, 0, said)
             self.assertIn("status %s" % status, said)
         # A CLI that failed is red, and says the end of what it said, which names the cause, and no more of it.
-        code, said = checked(Said(said="", returncode=1))
-        self.assertEqual(code, 1)
-        self.assertIn("error: bubblewrap is required", said)
-        self.assertIn("engine_failed", said)
-        self.assertNotIn("x" * canary.TAIL, said)
-        self.assertNotIn(live.TOKEN[-9:], said)
-        self.assertIn("***", said)
+        key_only = {k: v for k, v in dict(live.JOB, ANTHROPIC_API_KEY=live.API_KEY).items() if k != "CLAUDE_CODE_OAUTH_TOKEN"}
+        for planted, env in ((live.TOKEN, None), (live.API_KEY, key_only)):
+            code, said = checked(Said(said="", returncode=1, planted=planted), env)
+            self.assertEqual(code, 1)
+            self.assertIn("error: bubblewrap is required", said)
+            self.assertIn("engine_failed", said)
+            self.assertNotIn("x" * canary.TAIL, said)
+            self.assertNotIn(planted[-9:], said)
+            self.assertIn("***", said)
         # An answer the Harness cannot read, a CLI at another version and no credential are each red.
         for cli, env in ((Said(said="not a result"), None), (Said(versions=("9.9.9", "9.9.9")), None),
                          (Said(), {k: v for k, v in live.JOB.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"})):

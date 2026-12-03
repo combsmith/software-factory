@@ -280,6 +280,113 @@ class Readability(unittest.TestCase):
         d = go(facts(), ctx={"paused": False, "model_deferred_until": None})
         self.assertEqual((d["outcome"], d["reason"]), ("defer", "capacity_unreadable"))
 
+    def test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts(self):  # issue 1313
+        # A deferral on facts read short calls no one while GitHub may complete the read by the next pass. Past the
+        # Lifecycle's bound, counted from when the pass records say it began, and over at least its count of passes in
+        # a row, it is a person's: same deferral, a reason of its own, which needs them (SA 4b, 2026-12-02).
+        minutes = CONFIG["lifecycle"]["deferred_after_minutes"]
+        least = CONFIG["lifecycle"]["deferred_after_passes"]
+        self.assertEqual((minutes, least), (30, 3))
+        chain = context(passes_since="2026-10-11T10:00:00Z")
+
+        def short(part="acceptance", **over):
+            f = facts(**over)
+            f["complete"][part] = False
+            return f
+
+        def reads(f, ctx=chain, cfg=None):
+            d = go(f, ctx=ctx, cfg=cfg)
+            return d["outcome"], d["reason"], d["state"], d["attention"]
+        waiting = ("defer", "facts_incomplete", None, "none")
+        lasting = ("defer", "facts_incomplete_lasting", None, "needs_you")
+        began = later(NOW, -minutes)
+        for part in PARTS:
+            # Past the bound, over its passes, a person is called; the deferral and its evidence are as they were.
+            d = go(short(part, deferred_since=later(began, -1), deferred_passes=least), ctx=chain)
+            self.assertEqual((d["outcome"], d["reason"], d["state"], d["attention"], d["evidence"]),
+                             lasting + ([part],), part)
+            # At the bound it is not yet past it.
+            self.assertEqual(reads(short(part, deferred_since=began, deferred_passes=least)), waiting, part)
+        # Fewer passes in a row than the bound calls no one, however long; more still calls.
+        old = "2026-10-11T11:00:00Z"
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least - 1)), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least + 5)), lasting)
+        # A count of passes that cannot be read calls no one.
+        for count in (None, True, "3", 3.0, [3]):
+            self.assertEqual(reads(short(deferred_since=old, deferred_passes=count)), waiting, count)
+        missing = short(deferred_since=old)
+        del missing["deferred_passes"]
+        self.assertEqual(reads(missing), waiting)
+        # Where the record before could not be read, the deferral counts from the last push: older, so it calls sooner.
+        for since in (None, "yesterday", later(NOW, 1)):
+            self.assertEqual(reads(short(deferred_since=since, deferred_passes=least, last_push_at=later(began, -1))),
+                             lasting, since)
+            self.assertEqual(reads(short(deferred_since=since, deferred_passes=least, last_push_at=began)), waiting, since)
+        absent = short(deferred_passes=least, last_push_at=later(began, -1))
+        del absent["deferred_since"]
+        self.assertEqual(reads(absent), lasting)
+        # A push after the start the records give restarts the wait (Astra); one second past the bound is past it.
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least, last_push_at=later(NOW, -2))), waiting)
+        # A push time the port could not read is given as the read's own time: it restarts nothing (codex, cubic).
+        unread_push = later(NOW, -1)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least, last_push_at=unread_push, read_at=unread_push)),
+                         lasting)
+        self.assertEqual(reads(short(deferred_since="2026-10-11T12:29:59Z", deferred_passes=least)), lasting)
+        # A start the records give is read before an older push, one at `now` too (the Claude review).
+        self.assertEqual(reads(short(deferred_since=began, deferred_passes=least, last_push_at=old)), waiting)
+        self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=least, last_push_at=old)), waiting)
+        # It counts only while passes ran, as a stale wait does: an outage of the poller is one health alert.
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), ctx=context(passes_since=began)),
+                         waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least),
+                               ctx=context(passes_since=later(began, -1))), lasting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), ctx=context(passes_since=NOW)), waiting)
+        # The bounds are the Lifecycle's, the Builder's to tune.
+        longer = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_minutes=minutes + 1))
+        self.assertEqual(reads(short(deferred_since=later(began, -1), deferred_passes=least), cfg=longer), waiting)
+        more = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_passes=least + 1))
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), cfg=more), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least + 1), cfg=more), lasting)
+        # A Lifecycle or a pass bound that cannot be read shows the deferral as lasting: that shows more, never less.
+        for life in (None, dict(CONFIG["lifecycle"], work_item="issue"),
+                     dict(CONFIG["lifecycle"], deferred_after_passes=None),
+                     dict(CONFIG["lifecycle"], deferred_after_passes=True)):
+            self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=1), cfg=config(lifecycle=life)), lasting,
+                             life)
+        # So does a minute bound that cannot be read, once the passes reach theirs; before, no one is called (Astra).
+        for minutes in (None, float("inf"), True):
+            life = config(lifecycle=dict(CONFIG["lifecycle"], deferred_after_minutes=minutes))
+            self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=least), cfg=life), lasting, minutes)
+            self.assertEqual(reads(short(deferred_since=old, deferred_passes=least - 1), cfg=life), waiting, minutes)
+        # A count of no passes, or a truth value, is no count, whatever the Lifecycle (Astra).
+        for life in (CONFIG["lifecycle"], None):
+            for count in (0, True):
+                self.assertEqual(reads(short(deferred_since=old, deferred_passes=count), cfg=config(lifecycle=life)), waiting,
+                                 (life, count))
+        # The Lifecycle's schema holds the pass bound at three at least (Astra).
+        schema = json.loads((ROOT / "schemas" / "lifecycle.schema.json").read_text())
+        self.assertEqual(validate(CONFIG["lifecycle"], schema), [])
+        self.assertNotEqual(validate(dict(CONFIG["lifecycle"], deferred_after_passes=least - 1), schema), [])
+        # The facts' schema refuses a count of no passes, and nothing else of the facts (cubic).
+        schema = json.loads((ROOT / "schemas" / "facts.schema.json").read_text())
+        self.assertEqual(validate(facts(deferred_passes=least), schema), [])
+        self.assertEqual(validate(facts(deferred_passes=0), schema), ["$.deferred_passes: below 1"])
+        # So does a start that cannot be read, from the records, the push or the chain (Kimi).
+        d = go(short(deferred_since=None, deferred_passes=least, last_push_at=None), ctx=context(passes_since=None))
+        self.assertEqual((d["reason"], d["attention"]), ("facts_incomplete_lasting", "needs_you"))
+        # So does a `now` that is no moment.
+        d = go(short(deferred_since=NOW, deferred_passes=least), ctx=chain, now="2026-10-12")
+        self.assertEqual((d["reason"], d["attention"]), ("facts_incomplete_lasting", "needs_you"))
+        # Only a deferral on facts read short: whole facts, another deferral, or a queued item taken out, are as ever.
+        self.assertEqual(go(facts(deferred_since=old, deferred_passes=least), ctx=chain)["outcome"], "admit")
+        self.assertEqual(reads(short(acceptance_bounded=True, deferred_since=old, deferred_passes=least)),
+                         ("defer", "acceptance_bounded", None, "needs_you"))
+        capacity = dict(chain, model_deferred_until=later(NOW, 5))
+        self.assertEqual(reads(facts(deferred_since=old, deferred_passes=least), ctx=capacity)[:2], ("defer", "capacity"))
+        queued = short("checks", queue=True, reviews=APPROVED, deferred_since=old, deferred_passes=least)
+        d = go(queued, REVIEWED, ctx=chain)
+        self.assertEqual((d["outcome"], d["reason"], d["action"]), ("act", "facts_incomplete", "dequeue"))
+
 
 class Derived(unittest.TestCase):
     def test_the_same_inputs_give_the_same_decision(self):  # I-19: nothing is kept between calls
@@ -2714,6 +2821,50 @@ class Acceptance(unittest.TestCase):
         for state in ("merged", "closed"):
             self.assertEqual(go(facts(acceptance_bounded=True, complete=cut, state=state), REVIEWED)["reason"], state)
 
+    def test_a_bound_pull_request_whose_closing_references_name_another_issue_calls_a_person(self):  # issue 1185
+        # Its author's description names an issue it is not bound to, and no pass mends that: it defers on its own code,
+        # before any list read short and whatever complete.acceptance claims, and calls a person; queued, it is taken out.
+        short = dict(facts()["complete"], acceptance=False)
+        for reviews in ([], APPROVED):
+            for read in (False, True):      # an acceptance read short or whole, beside another list read short
+                for others in ((), ("reviews",), ("threads",), ("timeline",)):
+                    d = go(facts(closes_another_issue=True, reviews=reviews,
+                                 complete=dict(short, acceptance=read, **{s: False for s in others})), REVIEWED)
+                    self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"]),
+                                     (None, "closes_another_issue", ["acceptance"], "defer", "needs_you"), (reviews, read, others))
+        d = go(facts(closes_another_issue=True, queue=True, reviews=APPROVED, complete=short), REVIEWED)
+        self.assertEqual((d["reason"], d["outcome"], d.get("action"), d["attention"]),
+                         ("closes_another_issue", "act", "dequeue", "needs_you"))
+        self.assertEqual(go(facts(closes_another_issue=True), REVIEWED)["reason"], "closes_another_issue")
+        # As it is for a pull request whose facts name the issue it was opened for (Astra).
+        d = go(facts(closes_another_issue=True, opened_for=36, issue_stands="open", complete=short), REVIEWED)
+        self.assertEqual((d["reason"], d["attention"]), ("closes_another_issue", "needs_you"))
+        # A cut acceptance read beside it is said first; a cut timeline after it.
+        self.assertEqual(go(facts(closes_another_issue=True, acceptance_bounded=True, complete=short),
+                            REVIEWED)["reason"], "acceptance_bounded")
+        self.assertEqual(go(facts(closes_another_issue=True, timeline_bounded=True,
+                                  complete=dict(short, timeline=False)), REVIEWED)["reason"], "closes_another_issue")
+        # The other side: false, its read short defers as facts_incomplete, needing no person, and read whole it
+        # converges; absent, as in facts read before the field, it is false.
+        self.assertEqual(go(facts(closes_another_issue=False, complete=short), REVIEWED)["reason"], "facts_incomplete")
+        self.assertEqual(go(facts(closes_another_issue=False), REVIEWED)["reason"], "approval_due")
+        for complete, reason in ((facts()["complete"], "approval_due"), (short, "facts_incomplete")):
+            f = facts(complete=complete)
+            del f["closes_another_issue"]
+            self.assertEqual(go(f, REVIEWED)["reason"], reason, complete)
+        # Present but no truth value, it cannot be read: a gap in acceptance, read short or whole, never a convergence.
+        for named in (None, "true", 1, 0, [], {}):
+            for complete in (facts()["complete"], short):
+                d = go(facts(closes_another_issue=named, complete=complete, reviews=APPROVED), REVIEWED)
+                self.assertEqual((d["reason"], d["evidence"], d["attention"]), ("facts_incomplete", ["acceptance"], "none"),
+                                 (named, complete))
+        # Beside another list read short, the gap is added to it (Astra).
+        d = go(facts(closes_another_issue=None, complete=dict(facts()["complete"], threads=False)), REVIEWED)
+        self.assertEqual((d["reason"], d["evidence"]), ("facts_incomplete", ["acceptance", "threads"]))
+        # A merged or closed pull request is what it is.
+        for state in ("merged", "closed"):
+            self.assertEqual(go(facts(closes_another_issue=True, complete=short, state=state), REVIEWED)["reason"], state)
+
     def test_a_contract_read_short_is_incomplete(self):  # I-13, I-20, the ruling on #17
         # Whether the contract, or that there is none, was read in full is `complete.acceptance`, read with the other
         # flags: a read short defers as facts_incomplete, a wait that needs no person. No contract read short is not
@@ -3662,6 +3813,19 @@ class Ceilings(unittest.TestCase):
             del cfg["limits"]["max_implementing_rounds"]
             self.assertEqual(go(facts(), REVIEWED + approvals(1), cfg=cfg).get("action"), "issue_approval", bad)
             self.assertEqual(go(approved, REVIEWED + queue, cfg=cfg).get("action"), "enqueue", bad)
+        # And at max_attempts, with the rounds' key unreadable or missing, both loops are still held (issue 1140).
+        missing = object()
+        for bad in (None, "3", 0, missing):
+            cfg = copy.deepcopy(CONFIG)
+            cfg["limits"].update(max_attempts=2, max_implementing_rounds=bad)
+            if bad is missing:
+                del cfg["limits"]["max_implementing_rounds"]
+            d = go(facts(), REVIEWED + approvals(2), cfg=cfg)
+            self.assertEqual((d["outcome"], d["reason"]), ("hold", "attempts_exhausted"), bad)
+            queue = [dict(landed, run="r_0EQ%03d" % i, intent="enqueue-merge", started_at=at(13 + i), conclusion="failure",
+                          outcome="item") for i in range(2)]
+            d = go(approved, REVIEWED + queue, cfg=cfg)
+            self.assertEqual((d["outcome"], d["reason"]), ("hold", "attempts_exhausted"), bad)
 
     def test_the_rulings_are_held_at_max_rounds_never_at_the_rounds_key(self):  # decision 0242
         for rounds, other in ((2, 5), (5, 2)):  # the two keys set apart, each way

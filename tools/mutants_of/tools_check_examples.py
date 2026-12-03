@@ -16,8 +16,12 @@ MUTANTS = [
      '        if kind == "trial" and not errors:\n', "        if False:\n", ("tests.test_tools.Trials.test_a_cost_measurements_exchanges_name_each_repo_they_span",)),
     # Decision 0224: the second transport, what an advisory Lens's reader is asked through.
     ("advice/1 is not held to codes alone", 'tools/check_examples.py',
+     '"eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice", "advice-cost")',
+     '"eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice-cost")', ADVICE_RESULT),
+    ("advice-cost/1 is not held to codes alone", 'tools/check_examples.py',
+     '"eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice", "advice-cost")',
      '"eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice")',
-     '"eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings")', ADVICE_RESULT),
+     ('tests.test_adapters.Artifacts.test_a_review_runs_advisory_cost_is_read_as_an_outcome_is_and_never_guessed',)),
     # Issue 141: a Consumer entry's protected paths are in the hooks' syntax, one at least, each once as written, and
     # name its setup and test scripts.
     ("a Consumer entry may leave its scripts unprotected", 'tools/check_examples.py',
@@ -257,6 +261,16 @@ MUTANTS = [
     ("a counter-example of the pin's file is not held to its readers' names", 'tools/check_examples.py',
      '        if kind == "harness" and not errors:\n            errors = _readers(value)\n        if not errors:\n',
      '        if not errors:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    # Decision 0224: the worst case one read is counted at, held by tools/check_examples.py (worded in 0243).
+    ('the worst case may be under what a read may cost', 'tools/check_examples.py',
+     '        if worst < least:\n',
+     '        if False:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    ("the worst case counts a reader's prompt alone", 'tools/check_examples.py',
+     ' + r["output_tokens"] * r["usd_per_million"]["output"])\n',
+     ')\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    ("the worst case counts a reader's output alone", 'tools/check_examples.py',
+     '(r["prompt_characters"] * r["usd_per_million"]["input"] + r["output_tokens"]',
+     '(r["output_tokens"]', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("a reader may be of the Engine's own family", 'tools/check_examples.py',
      '        elif any("claude" in str(harness["readers"][name].get(pin, "")).casefold() for pin in ("model", "deployment")):\n',
      '        elif False:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
@@ -269,4 +283,7 @@ MUTANTS = [
     ("a reader of the Engine's family is told only by a name that starts with it", 'tools/check_examples.py',
      'elif any("claude" in str(harness["readers"][name].get(pin, "")).casefold() for',
      'elif any(str(harness["readers"][name].get(pin, "")).casefold().startswith("claude") for', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    ('the least worst case is rounded to the nearest millionth', 'tools/check_examples.py',
+     'least = -(-round(most * 1000000, 3) // 1) / 1000000',
+     'least = round(most, 6)', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
 ]

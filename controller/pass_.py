@@ -35,6 +35,7 @@ import copy
 import datetime
 import re
 
+from controller import advisory as advisory_
 from controller import credentials as credentials_
 from controller import feed as feed_
 from controller import health as health_
@@ -77,6 +78,19 @@ def earlier(previous, now: str):
 # How long a pass its own token started waits before it reads. In P-55 a Run read as ended 2 and 3 seconds after its wake
 # dispatched the pass, whose job began 5 and 6 seconds after: the margin was a few seconds, and nothing held it.
 SUCCESSOR_WAIT = 30
+
+# How long a review told yes for its advisory readers counts while no record lists its Run (issue 932). GitHub lists a
+# dispatched Run within seconds; one still unlisted an hour on was not dispatched, or is past the job's own limit.
+UNLISTED_SECONDS = 3600
+UNLISTED_MOST = 1000        # the yeses a pass record carries at most, as pass/1 holds them
+
+
+def _hour_on(now: str) -> str:
+    """`now` an hour on, or the last moment the one form can write where that is past it."""
+    try:
+        return text(moment(now) + datetime.timedelta(seconds=UNLISTED_SECONDS))
+    except OverflowError:
+        return "9999-12-31T23:59:59Z"
 
 
 def started_by(started, accounts: dict) -> str:
@@ -299,6 +313,57 @@ def _acts(record: dict) -> set:
             if e["decision"]["outcome"] == t.ACT and e["decision"]["action"] != "issue_approval"}
 
 
+# The reasons of a deferral on facts read short, whose start and count of passes the records carry (issue 1313).
+DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")
+
+
+def last_entries(before: list) -> tuple:
+    """`(entries, when)`: the last record's entries, a pull request's or an issue's, by their item's page, each a list,
+    and when that pass ran; none and None with no record before. Built once a pass, for `deferral` (issue 1313)."""
+    if not before:
+        return {}, None
+    entries = {}
+    for e in before[-1]["pull_requests"] + before[-1]["issues"]:
+        entries.setdefault(key(e["facts"]["item"]), []).append(e)
+    return entries, before[-1]["now"]
+
+
+def deferral(entry: dict, last: tuple, read: bool, now: str) -> dict:
+    """The facts that say since when, and for how many passes in a row, a pull request or an issue has deferred on facts
+    read short (issue 1313), as `kernel.derive.lasting` reads them. They are carried from the last record's one entry
+    for it, this pass counted, while that pass deferred it so and it has not moved since; else they start now, at one.
+    Where the records before could not be read, the start is null, which the Kernel reads as the last push or the
+    chain's start, and the count starts at one. State is never stored (decision 0002): the records keep both in the
+    facts."""
+    if not read:
+        return {"deferred_since": None, "deferred_passes": 1}
+    entries, when = last
+    found = entries.get(key(entry["facts"]["item"]), [])
+    if (len(found) == 1 and unmoved(entry, found[0], when)
+            and found[0]["decision"]["outcome"] == t.DEFER and found[0]["decision"]["reason"] in DEFERRING):
+        count = found[0]["facts"].get("deferred_passes")
+        if type(count) is int:
+            return {"deferred_since": found[0]["facts"].get("deferred_since"), "deferred_passes": count + 1}
+    return {"deferred_since": now, "deferred_passes": 1}
+
+
+def unmoved(entry: dict, before: dict, when: str) -> bool:
+    """Whether an item is where the last pass, at `when`, read it as `before`: a pull request at the head read then, with
+    no push after that pass (a push time the port could not read is the read's own time, and none). An issue has no
+    head and no push, so only a pass that did not defer it so, or did not read it, starts its count again (issue
+    1313)."""
+    if entry["facts"]["item"]["type"] == "issue":
+        return True
+    head, pushed = entry.get("head"), entry["facts"].get("last_push_at")
+    return (COMMIT.fullmatch(str(head)) is not None and before.get("read_head") == head
+            and not (moment(pushed) is not None and pushed != entry["facts"].get("read_at") and pushed > when))
+
+
+def read_head(entry: dict) -> dict:
+    """The head commit a pull request's facts were read at, which the next pass's `deferral` compares (issue 1313)."""
+    return {"read_head": entry["head"]} if COMMIT.fullmatch(str(entry.get("head"))) else {}
+
+
 def status_head(entry: dict, kernel: dict) -> dict:
     """The head to carry, where a status goes on this item (#193's ruling 6): an open pull request, read with a commit,
     that is served and that a person has not left alone, as the Kernel reads that. Each is read from the facts, not the Decision:
@@ -376,6 +441,9 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     pulls, left_out, why = reads_.items(copy.deepcopy(reads.get("pull_requests")), "facts")
     refused = reads.get(ISSUE_APPS) is True     # the issues alone are refused: the pull requests are decided as ever
     issues, also, why_also = reads_.items(copy.deepcopy([] if refused else reads.get("issues")), "issue-facts")
+    last = last_entries(before)
+    for entry in pulls + issues:
+        entry["facts"].update(deferral(entry, last, previous is not None, now))
     left_out, why = left_out + also, why + why_also
     # A pull request or an issue that moved while it was read, and had not in the last pass, is deferred with no alert:
     # the pass its change starts reads it again. Any other left out, or one that moved twice in a row, is the alert
@@ -389,6 +457,40 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     records = reads.get("records")
     listed, whole, runs, pause, automatic, capacity, context = context_of(records, reads.get("pause"), repos, rules,
                                                                            now, before, previous)
+
+    # A review a pass before told yes whose Run no record lists yet, as for the seconds between a dispatch and GitHub's
+    # list, still asks: it counts as one in flight, at the worst case, and each record carries it to the next until its
+    # record is listed or UNLISTED_SECONDS pass, so that a lag longer than the records the pass reads loses none. A Run
+    # GitHub lists that no run-name names counts so too. With the records before unread, what they told is not known,
+    # and no review is told yes (issue 932).
+    listed_runs = {r["run"] for r in runs}
+    observed = [(e["run"], e["told_at"]) for r in before for e in r.get("advisory_unlisted", [])] \
+        + [(e["run"], r["now"]) for r in before for e in r["pull_requests"] if e.get("advisory_ask") is True]
+    # A yes with no Run, or told at no moment or after `now`, cannot be counted or let lapse: it is carried no further,
+    # and this pass, in doubt, tells no review yes, as with the records before unread. A Run told yes twice counts from
+    # the later, so that no stale time lets it lapse early.
+    doubt = any(type(run) is not str or seconds(now, at) is None or seconds(now, at) < 0 for run, at in observed)
+    pending = {}
+    for rid, at in observed:
+        if type(rid) is str and seconds(now, at) is not None and seconds(now, at) >= 0:
+            pending[rid] = max(pending.get(rid, at), at)
+    # A pass in doubt cannot say what it carries, so it says until when none may be told yes, an hour on, and each pass
+    # that reads that carries it to the next: a chain of passes that could not read the records before loses no yes. A
+    # doubt no more than an hour past its own record's `now` is carried, to its last second; one further on, before that
+    # `now`, or at no moment, is a new doubt.
+    held = [(r["advisory_doubt_until"], r["now"]) for r in before if "advisory_doubt_until" in r]
+    until = max([u for u, at in held if seconds(u, now) is not None and seconds(u, now) >= 0
+                 and seconds(u, at) <= UNLISTED_SECONDS], default=None)
+    if previous is None or doubt or any(seconds(u, now) is None or seconds(u, at) > UNLISTED_SECONDS or seconds(u, at) < 0
+                                         for u, at in held):
+        until = max(filter(None, [until, _hour_on(now)]))
+    unlisted = {rid: at for rid, at in pending.items() if rid not in listed_runs and seconds(now, at) <= UNLISTED_SECONDS}
+    # A Run listed with no run-name may be a review whose name is not read yet: it counts while it runs, and for an hour
+    # after GitHub made it. One finished and older never ran a review's steps under the Factory's name, and counts nothing.
+    unnamed = [u for u in context["unidentified_runs"] or [] if u["status"] != "completed"
+               or seconds(now, u["created_at"]) is None or seconds(now, u["created_at"]) <= UNLISTED_SECONDS]
+    told = [{"intent": advisory_.REVIEWING, "started_at": at} for at in unlisted.values()] + [
+        {"intent": advisory_.REVIEWING, "started_at": u["created_at"], "status": u["status"]} for u in unnamed]
 
     def minting(d: dict) -> bool:
         """Whether the pass mints a Run for Decision `d`: an admission, an approval, or a queue act once its workflow is
@@ -423,8 +525,19 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
             taken += a["decision"]["outcome"] == t.ADMIT
     pass_id = mint("p")     # minted before any Run id, as it always was
     made = [dict({"facts": a["facts"], "decision": a["decision"], "run": mint("r") if minting(a["decision"]) else None,
-                  "active_runs": a["active_runs"]}, **status_head(a["entry"], a["kernel"])) for a in asked_]
+                  "active_runs": a["active_runs"]}, **status_head(a["entry"], a["kernel"]),
+                 **(read_head(a["entry"]) if a["decide"] is pull_request.decide else {}))
+            for a in asked_]
     pull_requests, issues_ = made[:len(pulls)], made[len(pulls):]
+    # Beside the Decision, never in it: whether the day's ceiling admits each admitted review's advisory reads (decision
+    # 0224). Each review this pass admits counts the ones admitted before it, in the record's order, at the worst case.
+    asking = list(told)
+    for e in made:
+        d = e["decision"]
+        if d["outcome"] == t.ADMIT and d["admit"]["intent"] == advisory_.REVIEWING:
+            e["advisory_ask"] = until is None \
+                and advisory_.admits(runs + asking, whole, now, config.get("harness") or {})
+            asking.append({"intent": advisory_.REVIEWING, "started_at": now})
 
     # Every write a Factory identity made, matched to an Effect the Factory recorded; one alert for any that is not, and
     # one for a reconciliation that is short (I-33, decision 0061). What it found is in the record before it is checked.
@@ -446,6 +559,15 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
                                                reads.get("gone") or (), reads.get("unread_issues") or (),
                                                reads.get("gone_issues") or (), served, found["hand"], found["taken"],
                                                opened, config["controller"]["home"]["repo"])}
+    carry = sorted([{"run": rid, "told_at": at} for rid, at in unlisted.items()]
+                   + [{"run": e["run"], "told_at": now} for e in record["pull_requests"] if e.get("advisory_ask") is True],
+                   key=lambda e: e["run"])
+    # More than a record holds: what is left off was told within the hour, so a doubt of an hour on covers it.
+    if len(carry) > UNLISTED_MOST:
+        carry, until = carry[:UNLISTED_MOST], max(filter(None, [until, _hour_on(now)]))
+    record["advisory_unlisted"] = carry
+    if until is not None:
+        record["advisory_doubt_until"] = until
     checked(record, "pass")
     entries = record["pull_requests"] + record["issues"]
     ids = [record["pass"]] + [e["run"] for e in entries if e["run"] is not None]

@@ -27,7 +27,7 @@ READ, WRITE = {"level": "read"}, {"level": "write"}
 # documentation names each endpoint's fine-grained permission.
 R, W = "read", "write"
 RAW = {
-    "adapters.acceptance.closing": {"pull_requests": R, "issues": R},   # a pull request's closing issues
+    "adapters.acceptance._closing": {"pull_requests": R, "issues": R},   # a pull request's closing issues
     "adapters.acceptance.labelled": {"issues": R},
     "adapters.artifacts._listed": {"actions": R}, "adapters.artifacts.read": {"actions": R},
     # A work branch's pull requests, by the head filter, then the next opening's branch by its ref (issue 1059).
@@ -62,7 +62,7 @@ RAW = {
     "adapters.records._began": {"actions": R},                         # a run's jobs, for when it began (0193)
     "adapters.records._list": {"actions": R},
     "adapters.rules._file_at": {"contents": R},                        # a file at the base: what a push may not touch
-    "adapters.seen._check_runs": {"pull_requests": R, "checks": R},    # the pull request's head, then its checks
+    "adapters.seen._check_runs": {"pull_requests": R, "checks": R},    # its head, its checks, then its suites' count
     "adapters.seen._page": {"issues": R, "pull_requests": R},         # a timeline's page, read back to since (1009)
     "adapters.seen._threads": {"pull_requests": R},
     "adapters.seen._state": {"issues": R},                            # an issue that left, by its own read (0235)
@@ -78,7 +78,7 @@ RAW = {
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
-    "adapters.acceptance.closing": 1,
+    "adapters.acceptance._closing": 1,
     "adapters.acceptance.labelled": 1,
     "adapters.artifacts._listed": 1,
     "adapters.artifacts.read": 1,
@@ -124,7 +124,7 @@ SITES = {
     "adapters.records._began": 1,
     "adapters.records._list": 1,
     "adapters.rules._file_at": 1,
-    "adapters.seen._check_runs": 2,
+    "adapters.seen._check_runs": 3,
     "adapters.seen._page": 1,
     "adapters.seen._state": 1,
     "adapters.seen._threads": 1,
@@ -143,7 +143,7 @@ SITES = {
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
-    "adapters.acceptance.closing",
+    "adapters.acceptance._closing",
     "adapters.acceptance.labelled",
     "adapters.artifacts._listed",
     "adapters.artifacts.read",

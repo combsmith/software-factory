@@ -28,6 +28,7 @@
 # deleted; OUT receives only the redacted response (clean-N), what was asked (requests.json) and when the run started
 # (ran_at). A read GitHub refuses is kept with its status: which of the two tokens can make it is what the trial asks.
 # A session then builds the fixture from OUT alone.
+# OUT may also hold finish.log, the script's own words alone on a token that may be live (issue 1338).
 #
 # A mint that curl fails or GitHub refuses, or a revocation that does not return 204, stops the script with a
 # non-zero exit; a refused mint shows its status and GitHub's answer, redacted, and a token that may be live is told
@@ -120,23 +121,31 @@ drop() { [ -n "$keep" ] || rm -f -- "$@"; }
 unset SSLKEYLOGFILE token jwt signature minted minting
 # Nor does curl go through a proxy, or trust a certificate authority or TLS library, that the shell names, nor does
 # openssl, which signs with the App's key, load a configuration or a module the shell names (issue 1288).
-unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_ENGINES OPENSSL_MODULES
+unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES
 token=""
+# A token that may be live is noted in OUT's finish.log, for a terminal gone by then, and told on the terminal: the
+# script's own words alone, no fixture's, noted first and only once this run has made OUT (issue 1245).
+noted=""
+note() { [ -z "$noted" ] || printf '%s\n' "$*" >> "$out/finish.log" || true; }
+live() { note "$*"; echo "$*" >&2; }
 
 revoke() {
     printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -o /dev/null -w '%{http_code}' -X DELETE -H @- \
         -H "$ACCEPT" -H "$VERSION" "$API/installation/token"
 }
 
+failed=""  # a revocation noted as failed, for a later one that succeeds to undo (issue 1338)
 unrevoked() {
-    echo "trial_p54_issue_lookup: $1: revoking its token returned $2, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand." >&2
+    failed=1
+    live "trial_p54_issue_lookup: $1: its revocation returned $2, not 204. The token may be live for up to an hour;" \
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).
 token_in() {
-    printf '%s\n' "$1" | python3 -I -c '
+    printf '%s\n' "$1" | python3 -I -S -c '
 import re, sys
 found = re.search(r"\"token\"\s*:\s*\"([^\"]+)\"", sys.stdin.buffer.read().decode("utf-8", "replace"))
 print(found.group(1) if found else "")' 2>/dev/null || true
@@ -153,13 +162,18 @@ finish() {
     fi
     if [ -n "$token" ]; then
         last=$(revoke || true)
-        echo "trial_p54_issue_lookup: stopped with a token live; revoking it returned $last" >&2
-        [ "$last" = 204 ] || unrevoked "the token live when the script stopped" "$last"
+        if [ "$last" = 204 ] && [ -n "$failed" ]; then
+            # A failure noted before is undone in the note too, so OUT asks for no revocation made since.
+            live "trial_p54_issue_lookup: stopped with a token live; revoking it returned 204, so it is revoked after all."
+        else
+            echo "trial_p54_issue_lookup: stopped with a token live; revoking it returned $last" >&2
+            [ "$last" = 204 ] || unrevoked "the token live when the script stopped" "$last"
+        fi
         token=""
     elif [ -n "${minting:-}" ]; then
         # Stopped while the mint was asked: its answer never came back here, and GitHub may have minted one (issue 1215).
-        echo "trial_p54_issue_lookup: stopped while a token was being minted; GitHub may have minted one, live for up to" \
-            "an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation." >&2
+        live "trial_p54_issue_lookup: stopped while a token was being minted; GitHub may have minted one, live for up to" \
+            "an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation."
     fi
     [ -n "$keep" ] || rm -rf "$scratch"
     [ -z "$keep" ] || printf '%s: the raw answers are kept in %s, as --keep-raw asked; delete it once read\n' trial_p54_issue_lookup "$scratch" >&2
@@ -171,7 +185,7 @@ b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 # The Controller's name, id and installation, as the data and P-39's first reads give them; REPO must be one the data
 # installs the Controller on, and the Factory's own repo is not asked.
-ids=$(cd "$root" && python3 -I -c '
+ids=$(cd "$root" && python3 -I -S -c '
 import json, sys
 app = json.load(open("config/apps.json"))["apps"]["controller"]
 if sys.argv[1] not in app["installed_on"] or sys.argv[1] == "combsmith/software-factory":
@@ -191,6 +205,7 @@ if ! mkdir -m 700 "$out"; then
     echo "trial_p54_issue_lookup: $out could not be made new by this run (made since, or refused); name a new directory" >&2
     exit 2
 fi
+noted=1
 date -u +%Y-%m-%dT%H:%M:%SZ > "$out/ran_at"
 asked=""
 n=0
@@ -214,7 +229,7 @@ read_one() {   # NARROWED PATH
         echo "trial_p54_issue_lookup: GET /$2 with a token narrowed to $1: $why; nothing of it reaches OUT" >&2
         exit 1
     fi
-    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
     drop "$scratch/raw-$n"
     asked="$asked{\"n\": $n, \"as\": \"${slug}[bot]\", \"narrowed_to\": \"$1: read\", \"call\": \"GET /$2\","
     asked="$asked \"status\": $status},"
@@ -234,11 +249,13 @@ with_token() {   # PERMISSION
     minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
         -H "$VERSION" -d "{\"repositories\":[\"$name\"],\"permissions\":{\"$1\":\"read\"}}" \
         "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
-    jwt="" minting=""
+    jwt=""
     minted_exit=$(printf '%s\n' "$minted" | tail -n 1)
     minted=$(printf '%s\n' "$minted" | sed '$d')
     minted_status=$(printf '%s\n' "$minted" | tail -n 1)
-    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -c '
+    # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245).
+    case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -S -c '
 import json, sys
 answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
@@ -250,12 +267,14 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         minted=""
         if [ -n "$token" ]; then
             revoked=$(revoke || true)
-            token=""
-            [ "$revoked" = 204 ] || unrevoked "a token narrowed to $1 whose answer was cut short" "$revoked"
+            # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+            if [ "$revoked" = 204 ]; then token=""; else unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"; fi
         else
-            echo "trial_p54_issue_lookup: $slug: GitHub minted a token narrowed to $1 and its answer was cut short; the" \
-                "token may be live for up to an hour, and the Maintainer must revoke it by hand." >&2
+            live "trial_p54_issue_lookup: $slug: GitHub minted a token, narrowed to $1, and its answer was cut short; the" \
+                "token may be live for up to an hour; no one holds it to revoke, so to end it sooner the" \
+                "Maintainer suspends the App's installation."
         fi
+        minting=""
         echo "trial_p54_issue_lookup: $slug: nothing read, and nothing of the answer kept." >&2
         exit 1
     fi
@@ -270,19 +289,25 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         exit 1
     fi
     if [ "$minted_status" != 201 ]; then
-        # No token was minted, so the answer is GitHub's error: it is redacted before it is shown, and never written
+        # No token came back, so the answer is GitHub's error: it is redacted before it is shown, and never written
         # to a file.
-        echo "trial_p54_issue_lookup: $slug: no token narrowed to $1 was minted (status ${minted_status:-none});" \
+        # A 4xx refusal minted nothing; any other answer with no token (000, a 5xx) may have (issue 1245).
+        case "$minted_status" in
+            4??) minting="" refused="no token narrowed to $1 was minted (status $minted_status)" ;;
+            *) refused="the mint answered ${minted_status:-none} with no token, and GitHub may have minted one, live for up to an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation" ;;
+        esac
+        [ -z "$minting" ] || note "trial_p54_issue_lookup: $slug: $refused"
+        echo "trial_p54_issue_lookup: $slug: $refused;" \
             "GitHub answered, redacted:" >&2
-        if shown=$(printf '%s\n' "$minted" | sed '$d' | (cd "$root" && python3 -m tools.redact_trial) 2>/dev/null); then
+        if shown=$(printf '%s\n' "$minted" | sed '$d' | (cd "$root" && python3 -I -S "$root/tools/redact_trial.py") 2>/dev/null); then
             printf '%s\n' "$shown" >&2
         else
             echo "(an answer the redaction could not read, so it is not shown)" >&2
         fi
-        minted=""
+        minted="" minting=""
         exit 1
     fi
-    minted=""
+    minted="" minting=""
     read_one "$1" "repos/$repo/issues/$issue"
     revoked=$(revoke || true)
     if [ "$revoked" != 204 ]; then

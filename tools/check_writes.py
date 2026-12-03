@@ -7,12 +7,19 @@ names a module constant that names it, or names a class one of whose methods, it
 through any number of calls, modules and re-exports. Outside `adapters/` and the tests, only the callers in CALLERS
 reach a writer, each exactly the writers it lists: a new caller, or a caller reaching a new writer, fails until
 CALLERS names it in the same change, and a listing no longer true fails too. What the syntax cannot read is a problem,
-never a pass: a method or a query that is not a literal, a name a module does not define, a module that reaches a write
+never a pass: a method or a query that is not a literal, a name a module does not define, an import of a module a
+package of the repo's does not hold, a package's path named, a module that reaches a write
 handed on as a value, a request built by hand, an adapter loaded by name or taken from `sys.modules` by any way the
 syntax names, a class's attribute set by `setattr` or from outside the class's own module's top level by any name for
 the class, an attribute or a key set from another module on what a module of the repo's defines, or `gh` or `git` run
 from Python, or from a shell's command line, but where RUNNERS allows it, and code run from text. A package with no `__init__.py`, which Python
-imports as a namespace package, is read as one.
+imports as a namespace package, is read as one. A bare import of a name the file's own folder holds, `import mutants` in
+`tools/`, is a problem too: run as a script, the file has that folder first on its path (issue 1276). Two things are this
+check's limits, not read: a change to `sys.path`, which lets a bare name load a file of the folder it adds; and a file
+named as a module of Python's own library, `tools/decimal.py`, which a script beside it loads in that module's place
+when Python's own code imports it (Astra). Nor are library calls in honest daily use, mostly in tests, that load a
+module by a dotted name or run code given as text, such as the `unittest` loaders, `unittest.mock.patch`, the `class`
+and `()` keys of `logging.config.dictConfig`, and `timeit` (issue 1348).
 """
 from __future__ import annotations
 
@@ -44,8 +51,9 @@ TRANSPORT = {(GITHUB, "Live.send"), (GITHUB, "Replay.send")}
 # sends none.
 VERB_HOLDERS = ("guards/push.py", "tools/hooks/identity.py", "tools/hooks/protected.py")
 # Python that loads a module by a name it is given: tools/mutants.py loads a test under tests/, and checks it is one,
-# and each file of MUTANT_DATA by its name, as `areas` finds them.
-NAME_LOADERS = ("tools/mutants.py",)
+# and each file of MUTANT_DATA by its name, as `areas` finds them; tools/verify.py loads one check of its CHECKS, a
+# list it holds, in that check's own process (issue 1377).
+NAME_LOADERS = ("tools/mutants.py", "tools/verify.py")
 # Python outside tests/ that imports a test: tools/make_corpus.py records the Kernel's decisions from tests/test_decide.py.
 TEST_IMPORTERS = ("tools/make_corpus.py",)
 # Python that sets a name of another module's, with each name it sets: tools/make_corpus.py records the Kernel's decisions
@@ -57,7 +65,7 @@ PATCHERS = {"tools/make_corpus.py": {"sim.world.decide"}}
 RUNNERS = ("harness/steps.py", "tools/check_decisions.py", "tools/check_trials.py", "tools/check_workflows.py",
            "tools/commits_are_the_maintainers.py", "tools/desk.py",
            "tools/hooks/before_stop.py", "tools/hooks/identity.py", "tools/hooks/make.py", "tools/hooks/protected.py",
-           "tools/hooks/rules_changed.py", "tools/hooks/shell.py", "tools/untested.py")
+           "tools/hooks/rules_changed.py", "tools/hooks/shell.py", "tools/untested.py", "tools/verify.py")
 # The mutants of the files outside kernel/, as data: each names a command as the text a mutant finds in its target, and
 # runs none, since it imports no module, and names from no file but another there that imports none either (issue 1101;
 # allowed by the Maintainer, 2026-11-21). Its top level is a docstring, imports and assignments, with no def or class
@@ -90,9 +98,12 @@ FIELDS = ("method", "path", "body")
 # A module's names as a value: what is read from them cannot be.
 NAMESPACES = ("__dict__", "__getattribute__", "__getattr__")
 # The modules by which code loads a module by its name, and every name by which a module is reached as a value: as a
-# literal key, `getattr` or `get` argument, each is a load by name (issues 640, 655).
-LOADER_MODULES = ("importlib", "builtins", "pkgutil", "runpy")
+# literal key, `getattr` or `get` argument, each is a load by name (issues 640, 655; imp and zipimport, issue 1335;
+# pydoc, issue 1348).
+LOADER_MODULES = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")
 BY_NAME = ("sys", "modules", "__builtins__", "__import__") + LOADER_MODULES
+# Where a package finds its modules: changed, it loads a file under a name the syntax reads as another (issue 1323).
+PACKAGE_PATHS = ("__path__", "submodule_search_locations", "__package__")
 # The calls that read a key of a mapping by its name, bound or unbound, `dict.get(d, k)` (Muse's reads of issue 655's
 # change): `_keys` gives the argument each reads as its key.
 ACCESSORS = ("get", "pop", "setdefault", "__getitem__", "__delitem__")
@@ -144,15 +155,20 @@ class Module:
         self.bindings, self.texts, self.functions, self.classes, self.values, self.stored = {}, {}, {}, {}, {}, set()
         self.conflicts, self.formatted, self.stars = set(), set(), []     # names bound two ways; `%` formats; import *
         self.nodes = list(ast.walk(tree))
+        self.imports = []       # (line, module) for each module an import names, `import a.b` and `from .b import c`
+        self.froms = []         # (line, module, name) for each name an import takes from a module
         for node in self.nodes:     # an import anywhere, for one made inside a function binds as well
             bound = []
             if isinstance(node, ast.Import):
                 for alias in node.names:
+                    self.imports.append((node.lineno, alias.name))
                     local = alias.asname or alias.name.split(".")[0]
                     bound.append((local, ("module", alias.name if alias.asname else local)))
             elif isinstance(node, ast.ImportFrom):
                 base = package.split(".")[:len(package.split(".")) - node.level + 1] if node.level else []
                 source = ".".join(base + ([node.module] if node.module else [])) if node.level else node.module
+                self.imports.append((node.lineno, source))
+                self.froms += [(node.lineno, source, alias.name) for alias in node.names if alias.name != "*"]
                 for alias in node.names:
                     if alias.name == "*":
                         self.stars.append((node.lineno, source))
@@ -554,6 +570,27 @@ def _changed(mod: Module, nodes: list, call: ast.Call) -> list:
     return out
 
 
+def _sibling(mod: Module, sources: set) -> list:
+    """Each line that imports, by its bare name, a file or a folder of Python beside the file, `__init__.py` among them:
+    run as a script, the file has its own folder first on its path, so the name may load that file, which this check
+    reads under another name, if at all (issue 1276). Read by path, so a folder whose name holds a dot is its own. A
+    file at the root has no other folder: its bare names are the repo's own, and no path names one beside it.
+    `tools/check_repo.py` refuses a bare name it does not list; this also holds a name it lists, Python's `json` beside
+    a `json.py` of the repo's."""
+    folder = mod.rel.rpartition("/")[0]
+    out = []
+    for n in mod.nodes:
+        names = [a.name for a in n.names] if isinstance(n, ast.Import) else \
+            [n.module] if isinstance(n, ast.ImportFrom) and not n.level and n.module else []
+        for name in names:
+            near = "%s/%s" % (folder, name.split(".")[0])
+            if near + ".py" in sources or any(rel.startswith(near + "/") for rel in sources):
+                out.append("%s:%d imports %s by its bare name, which run as a script may load %s beside it in its place, "
+                           "so what it reaches cannot be read; import it from the root, or rename the file beside it"
+                           % (mod.rel, n.lineno, name, near))
+    return out
+
+
 def _registry(mod: Module) -> list:
     """In adapters/, a function that fills a constant of its module: what a caller reads from it cannot be read."""
     out = []
@@ -605,7 +642,7 @@ def _getattr(func) -> bool:
 
 
 def _loaded(mods: dict, mod: Module) -> list:
-    """Each line that imports importlib, builtins, pkgutil or runpy, names __import__ or __builtins__, reads `.modules`
+    """Each line that imports a loader module (LOADER_MODULES), names __import__ or __builtins__, reads `.modules`
     of anything, or imports modules or all of sys; that names sys as a value or its namespace, `s = sys` or
     `getattr(sys, 'modules')`; or that reaches sys through another module, `os.sys`, `getattr(os, 'sys')` or
     `vars(os)['sys']`: a module loaded or taken by its name is one the syntax cannot follow."""
@@ -627,6 +664,42 @@ def _loaded(mods: dict, mod: Module) -> list:
                    or isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ACCESSORS
                    and any(_literal(a) in BY_NAME for a in _keys(n))
                    or isinstance(n, ast.Attribute) and n.attr == "__builtins__"})
+
+
+def _unheld(mods: dict, mod: Module) -> list:
+    """Each line that imports a module below a package of the repo's that the repo does not hold, `import harness.github`
+    with no harness/github.py: Python loads it only where something has changed how the package finds its modules, and
+    then it is a file this check reads under another name, if at all (issue 1323). So is a name taken from a package of
+    the repo's that neither defines it nor holds it as a module, `from harness import github`: Python looks for the
+    module, used or not."""
+    return sorted({line for line, name in mod.imports if _package(mods, name.split(".")[0])
+                   and not _package(mods, name)}
+                  | {line for line, source, name in mod.froms if _package(mods, source)
+                     and (source not in mods or mods[source].rel.rpartition("/")[2] == "__init__.py")
+                     and (_lookup(mods, source, name) or ("",))[0] == "unknown"})
+
+
+def _paths(mod: Module) -> list:
+    """Each line that names a package's `__path__`, its spec's `submodule_search_locations` or a module's `__package__`,
+    as a name, an attribute, any part of an import, anything else that binds a name (a def, a class, a parameter, a
+    handler, a pattern's capture), a keyword or a literal text: a package whose path is changed loads a file of another folder under its own
+    name, and a module whose package is changed imports another's modules by its relative names, so a write through
+    either is read under a name the syntax does not know (issue 1323). The texts of this file's first table aside. Its
+    limits: a name built at run time, a pattern's attribute, and a change to `sys.path`, `sys.meta_path` or
+    `sys.path_hooks`."""
+    first = next((node for node in mod.tree.body if isinstance(node, ast.Assign)
+                  and [getattr(t, "id", None) for t in node.targets] == ["PACKAGE_PATHS"]), None)
+    table = {id(e) for e in first.value.elts if isinstance(e, ast.Constant)} \
+        if mod.rel == "tools/check_writes.py" and first is not None and isinstance(first.value, ast.Tuple) else set()
+    return sorted({n.lineno for n in mod.nodes if id(n) not in table and (
+                   isinstance(n, ast.Name) and n.id in PACKAGE_PATHS
+                   or isinstance(n, ast.Attribute) and n.attr in PACKAGE_PATHS
+                   or isinstance(n, (ast.Import, ast.ImportFrom)) and any(part in PACKAGE_PATHS for a in n.names
+                                                                         for part in a.name.split(".") + [a.asname])
+                   or isinstance(n, ast.ImportFrom) and any(part in PACKAGE_PATHS for part in (n.module or "").split("."))
+                   or not isinstance(n, ast.alias) and any(getattr(n, field, None) in PACKAGE_PATHS for field in ("name", "rest"))
+                   or isinstance(n, (ast.keyword, ast.arg)) and n.arg in PACKAGE_PATHS
+                   or _literal(n) in PACKAGE_PATHS)})
 
 
 def _runs_text(mod: Module) -> list:
@@ -1092,6 +1165,11 @@ def run(root: pathlib.Path = ROOT) -> list:
                             % (mods[_name(rel)].rel, rel, _name(rel)))
             continue
         mods[_name(rel)] = Module(rel, tree, known)
+    # harness/x.py beside a folder harness/x/ of modules: Python imports the file, whose own __getattr__ may give it a
+    # path, so what the folder holds is read under a name that may load another file (issue 1323).
+    problems += ["%s and the folder %s/ are one name, %s, which Python imports as the file, so what the folder holds "
+                 "cannot be read; keep one" % (mod.rel, mod.rel[:-len(".py")], name) for name, mod in sorted(mods.items())
+                 if mod.rel.rpartition("/")[2] != "__init__.py" and any(other.startswith(name + ".") for other in mods)]
     reading = Reading(mods)
     problems += reading.problems
     inert = {}      # each file of the mutants read once in a run, whichever file names from it
@@ -1105,10 +1183,16 @@ def run(root: pathlib.Path = ROOT) -> list:
             problems += _registry(mod)
         if mod.rel not in TEST_IMPORTERS:
             problems += _tests(mod)
+        problems += _sibling(mod, set(sources))
         if mod.rel not in NAME_LOADERS:
             problems += ["%s:%d loads a module by its name, or may, so what it reaches cannot be read; import it" % (mod.rel, line)
                          for line in _loaded(mods, mod)]
         problems += ["%s:%d runs code from text, so what it reaches cannot be read" % (mod.rel, line) for line in _runs_text(mod)]
+        problems += ["%s:%d imports a module that no file of the repo is, below a package of the repo's, so what it reaches "
+                     "cannot be read; import a module the repo holds" % (mod.rel, line) for line in _unheld(mods, mod)]
+        problems += ["%s:%d names where a package finds its modules, so what it imports may be a file of another folder "
+                     "under its name and what it reaches cannot be read; import the module by its own name"
+                     % (mod.rel, line) for line in _paths(mod)]
         sets, patched = _class_set(mods, mod)
         problems += sets + [problem for what, problem in patched if what not in PATCHERS.get(mod.rel, ())]
         patching |= {(mod.rel, what) for what, _ in patched}
