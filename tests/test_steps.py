@@ -632,8 +632,8 @@ class PassFound(unittest.TestCase):
         record = dict(a_record("2026-10-11T12:57:00Z"), **{"pass": "p_0000AAA"})
         other = dict(a_record("2026-10-11T12:54:00Z"), **{"pass": "p_0000BBB"})
         listed = passes_listed([a_pass(30, status="in_progress"), a_pass(20)])
-        listed["request"]["call"] = "GET /repos/%s/actions/workflows/poller.yml/runs?branch=main&per_page=%d" % (
-            HOME, passes.PAGE)
+        # A Run reads twenty runs to find its pass, written out: the hundred the records read is theirs alone (issue 1491).
+        listed["request"]["call"] = "GET /repos/%s/actions/workflows/poller.yml/runs?branch=main&per_page=20" % HOME
         replay = github.Replay([listed] + pass_stored(30, pass_zip(other)) + pass_stored(20, pass_zip(record)))
         self.assertEqual(passes.find(replay, HOME, "main", "poller.yml", "p_0000AAA"), record)
         replay = github.Replay([listed] + pass_stored(30, pass_zip(other)) + pass_stored(20, pass_zip(record)))

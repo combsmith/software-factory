@@ -31,6 +31,9 @@ HOLD_SEED, LOST_SEED, GATE_SEED, APP_SEED, LANE_SEED, ISSUE_LANE_SEED, UNCOVERED
 # it was while its thread stands, and the first on which a later review of the Lens drops a thread that the queue App
 # then resolves (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
 AGAIN_SEED, DROPPED_SEED = 261, 46
+# The first seed on which a push deletes the contract, past a run of forty seeds such as the mutation check's
+# (test_the_seeds_serve_items_with_an_acceptance_contract_and_without).
+DELETED_SEED = 47
 # Seeds on which the item is a dependency update with no acceptance contract: to a workflow's pin, and to neither list.
 DEPENDENCY_ON_THE_LIST, DEPENDENCY_OFF_THE_LIST = 4, 34
 
@@ -761,6 +764,86 @@ class Simulation(unittest.TestCase):
             self.assertTrue(any("never takes its name" in line for line in w.trace), seed)
         self.assertTrue(reached)
 
+    def test_a_short_read_that_lasts_calls_a_person_in_each_world(self):  # issues 1313 and 1457
+        # On one seed in thirteen a list stays read short for longer than the Lifecycle's deferred_after_minutes, and no
+        # tick is lost meanwhile. Each pass defers on facts read short and carries since when, and for how many passes,
+        # as the Controller does; once that has lasted past both of the Lifecycle's bounds the pass calls a person, and
+        # each world's invariant holds on every pass that it does so exactly then. Seeds 9 and 22, the first two it
+        # chooses, reach it in both worlds, on these seeds never before the span's first minute and the bound; with no
+        # faults, never. On its seeds 9, 22, 48 and 61 a pull request's count is one more than the last pass's while that
+        # pass deferred so on the same head, and starts again at one, at the pass's time, after a push or another outcome.
+        from sim import issues
+        for module, make in ((world, World), (issues, issues.IssueWorld)):
+            bound = module.LASTING_FROM + module.CONFIG["lifecycle"]["deferred_after_minutes"]
+            for seed in (9, 22):
+                self.assertEqual(seed % module.LASTING_EVERY, module.LASTING)
+                w = make(seed)
+                for _ in range(250):
+                    w.step()
+                self.assertTrue(w.lasted, (module.__name__, seed))
+                self.assertTrue(all(bound < m < module.LASTING_FROM + module.LASTING_FOR for m in w.lasted), w.lasted)
+                calm = make(seed, faults=False)
+                for _ in range(250):
+                    calm.step()
+                self.assertEqual(calm.lasted, [], (module.__name__, seed))
+        pushed = other = 0
+        for seed in (9, 22, 48, 61):
+            w = World(seed)
+            for _ in range(250):
+                w.step()
+            for before, now in zip(w.deferrals, w.deferrals[1:]):
+                carried = before[4] and before[1] == now[1]
+                pushed, other = pushed + (before[4] and not carried), other + (not before[4])
+                self.assertEqual(now[2:4], (before[2], before[3] + 1) if carried else (World.at(now[0]), 1), now)
+        self.assertTrue(pushed and other, (pushed, other))
+        # An issue has no head: its count is one more than the last pass's while that pass deferred so, and starts again
+        # at one, at the pass's time, after another outcome.
+        carried = other = 0
+        for seed in (9, 22):
+            w = issues.IssueWorld(seed)
+            for _ in range(250):
+                w.step()
+            for before, now in zip(w.deferrals, w.deferrals[1:]):
+                carried, other = carried + before[3], other + (not before[3])
+                self.assertEqual(now[1:3], (before[1], before[2] + 1) if before[3] else (World.at(now[0]), 1), now)
+        self.assertTrue(carried and other, (carried, other))
+        # The span comes on the seeds the constant chooses alone, in each world; in the pull request world, never on a
+        # seed that starts another run of a Lens, so that seed 35 still starts a re-run within the first 40.
+        for module, make, said, rerun in ((world, World, "the threads were read short", {35}),
+                                          (issues, issues.IssueWorld, "the timeline was read short", set())):
+            for seed in range(1, 41):
+                w = make(seed)
+                for _ in range(80):
+                    w.step()
+                self.assertEqual(any(said in line for line in w.trace), seed % 13 == 9 and seed not in rerun,
+                                 (module.__name__, seed))
+        # Seed 35 still starts a re-run of an earlier run, and the next seed both constants choose, 87, has no span
+        # either, while 61, which RERUNS does not name, has one.
+        w = World(35)
+        for _ in range(250):
+            w.step()
+        self.assertTrue(any(re.search(r"and a re-run of run \d+ started run", line) for line in w.trace))
+        for seed, span in ((87, False), (61, True)):
+            w = World(seed)
+            w.minute = world.LASTING_FROM
+            self.assertEqual(w.lasting(), span, seed)
+
+    def test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles(self):  # issue 1457
+        # A deferral has lasted at three passes and more than thirty minutes since the latest of its start, the last push
+        # and the chain's start; a push given as the read's own time is none, and an issue's facts have no push.
+        life = world.CONFIG["lifecycle"]
+        self.assertEqual((life["deferred_after_passes"], life["deferred_after_minutes"]), (3, 30))
+        at = World.at
+        facts = lambda passes, since=0, pushed=None, read=40: {"deferred_passes": passes, "deferred_since": at(since),
+                                                                "last_push_at": None if pushed is None else at(pushed),
+                                                                "read_at": at(read)}
+        for given, minute, chain, lasted in ((facts(3), 31, 0, True), (facts(3), 30, 0, False), (facts(2), 31, 0, False),
+                                             (facts(3, pushed=5), 31, 0, False), (facts(3, pushed=5), 36, 0, True),
+                                             (facts(3, pushed=31, read=31), 31, 0, True), (facts(3), 31, 1, False),
+                                             (facts(3, since=5), 36, 0, True), (facts(3, since=5), 35, 0, False),
+                                             ({k: v for k, v in facts(3).items() if k != "last_push_at"}, 31, 0, True)):
+            self.assertEqual(world.has_lasted(given, minute, chain, life)[0], lasted, (given, minute, chain))
+
     def test_the_seeds_read_a_push_missing_from_the_activity(self):  # I-13, I-26, issue 163
         # On one seed in nine the push that left the head is now and then missing from the branch's activity, and the
         # last pusher reads null: that pass defers for the Maintainer, approves, enqueues and admits nothing, and takes
@@ -1149,10 +1232,17 @@ class Simulation(unittest.TestCase):
         happened = ("expired", "a second result", "withdrew the contract's approval", "the push changed the contract",
                     "the push deleted the contract", "another App gave a result", "another workflow gave a result",
                     "the reporter's check gave a result")
-        for seed in SEEDS:
+        # A push that says it deleted the contract took a contract head away in that step. A short run still asks for
+        # one: the first seed it happens on is run as well, and must.
+        deleted = False
+        for seed in sorted(set(SEEDS) | {DELETED_SEED}):
             w = World(seed)
             for _ in range(250):
+                said, before = len(w.trace), w.head
                 w.step()
+                if any("the push deleted the contract" in line for line in w.trace[said:]):
+                    self.assertEqual((before is None, w.head), (False, None), seed)
+                    deleted = deleted or seed == DELETED_SEED
             contracts.add(w.criteria is not None)
             reasons |= {r for line in w.trace if "pass: " in line for r in held if r in line}
             notes |= {n for line in w.trace for n in happened if n in line}
@@ -1160,6 +1250,7 @@ class Simulation(unittest.TestCase):
             if w.criteria is not None and not merged:
                 w.settle()
                 merged = w.pr_state == "merged"
+        self.assertTrue(deleted, DELETED_SEED)
         self.assertEqual(contracts, {True, False})
         self.assertEqual(reasons, set(held))
         self.assertEqual(notes, set(happened))

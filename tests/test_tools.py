@@ -3509,6 +3509,11 @@ class Repo(unittest.TestCase):
             self.assertTrue(validate(dict(named, advisory_ceiling_usd_per_day=figure), schema), figure)
         self.assertTrue(validate(dict(named, readers={"astra": dict(block, advisory_ceiling_usd_per_day=30)}), schema))
         self.assertTrue(validate(dict(named, readers={"astra": dict(block, ceiling_usd_per_day=30)}), schema))
+        # The readers' shares fit in the advise step's whole, or a reader before the others has no turn (decision 0243).
+        for shares, held in (((900, 540), True), ((900, 541), False), ((1440,), True), ((60, 1381), False), ((721, 721), False)):
+            found = check_examples._readers(dict(named, readers=dict(zip(("astra", "kimi"), (dict(block, share=n) for n in shares)))))
+            self.assertEqual(not caught(found, "past the advise step's whole of 1440"), held, shares)
+        self.assertEqual(check_examples._readers(dict(named, readers={"astra": dict(block, share=1440)})), [])
         # The worst case one read is counted at is no less than one Run may cost by its readers' caps and prices: each
         # reader's largest prompt at a token a byte and its whole output cap. With these, 2.14 for one reader.
         most = (block["prompt_characters"] * block["usd_per_million"]["input"]
@@ -3613,8 +3618,14 @@ class Repo(unittest.TestCase):
         self.assertEqual(validate(whole, schema), [])
         reader = {"host": "factory-readers.openai.azure.com", "deployment": "astra-reader", "model": "astra-model", "api": "responses",
                   "effort": {"critical": "max", "elsewhere": "xhigh"}, "output_tokens": 32000, "prompt_characters": 600000,
-                  "seconds": 900, "usd_per_million": {"input": 2.5, "output": 20}}
+                  "seconds": 900, "share": 540, "usd_per_million": {"input": 2.5, "output": 20}}
         self.assertEqual(validate(dict(whole, readers={"astra": reader, "kimi": dict(reader, api="chat")}), schema), [])
+        # A reader's share of the advise step is its own, from a minute to the step's whole (decision 0243).
+        for share in (59, 1441, None, 60.5):
+            self.assertTrue(validate(dict(whole, readers={"astra": dict(reader, share=share)}), schema), share)
+        for share in (60, 1440):
+            self.assertEqual(validate(dict(whole, readers={"astra": dict(reader, share=share)}), schema), [], share)
+        self.assertTrue(validate(dict(whole, readers={"astra": {k: v for k, v in reader.items() if k != "share"}}), schema))
         self.assertEqual(validate(dict(whole, readers={}), schema), [])
         # A model is pinned as its vendor writes it, capitals and all (trial P-75).
         self.assertEqual(validate(dict(whole, readers={"kimi": dict(reader, api="chat", model="Kimi-Model-3.1")}), schema), [])
@@ -7800,7 +7811,41 @@ class Decisions(unittest.TestCase):
             {"x is undone": ("tools/check_x.py", ("tests.test_x.T.test_y", "tests.test_x.T.test_z"))}, []))
         bound = {   # each in the place of BOUND, on line 5
             "a call": ("U = tuple(T)\n", "line 5: Call is not data"),
-            "a comprehension": ("U = [t for t in T]\n", "line 5: ListComp is not data"),
+            "a set comprehension": ("U = {t for t in T}\n", "line 5: SetComp is not data"),
+            "a generator": ("U = (t for t in T)\n", "line 5: GeneratorExp is not data"),
+            "a nested comprehension": ("U = [[u for u in T] for t in T]\n", "line 5: ListComp is not data"),
+            "a comprehension over one": ("U = [t for t in ([u for u in T],)]\n", "line 5: ListComp is not data"),
+            "a second for": ("U = [t for t in T for u in T]\n", "line 5: a comprehension takes one for and no if"),
+            "an if clause": ("U = [t for t in T if t]\n", "line 5: a comprehension takes one for and no if"),
+            "a comprehension over a list": ("U = [t for t in [1]]\n", "line 5: a comprehension runs over a tuple or"),
+            "a comprehension over a name bound to a list": ("L = [1]\nU = [t for t in L]\n", "line 6: a comprehension runs over"),
+            "a comprehension over a call": ("U = [t for t in range(2)]\n", "line 5: Call is not data"),
+            "an async for": ("U = [t async for t in T]\n", "line 5: a comprehension takes one for and no if"),
+            "a call no item reaches": ("U = [f() for t in ()]\n", "line 5: Call is not data"),
+            "a text formatted in the tuple run over": ('U = [t for t in ("%s" % "a",)]\n', "line 5: Mod is not data"),
+            "a name Python gives a meaning bound": ("U = [0 for __debug__ in T]\n", "line 5: a comprehension binds a name or"),
+            "a call inside": ("U = [str(t) for t in T]\n", "line 5: Call is not data"),
+            "a starred name bound": ("U = [t for *t, in T]\n", "line 5: a comprehension binds a name or a tuple of"),
+            "an empty tuple bound": ('U = [1 for () in ((),)]\n', "line 5: a comprehension binds a name or a tuple"),
+            "a list bound": ('U = [a for [a, b] in (("x", "y"),)]\n', "line 5: a comprehension binds a name or a tuple"),
+            "a nested tuple bound": ('U = [a for (a, b), c in ((("x", "y"), "z"),)]\n', "line 5: a comprehension binds a"),
+            "a name bound twice in one for": ('U = [a for a, a in (("x", "y"),)]\n', "line 5: a comprehension binds a name"),
+            "a tuple too long to unpack": ('U = [a for a, b in (("x", "y", "z"),)]\n', "line 5: an item does not unpack"),
+            "an empty tuple run over": ("U = [1.5 for t in ()]\n", "line 5: a comprehension runs over one item at least"),
+            "a format no item reaches": ('U = ["%d" % t for t in ()]\n', "line 5: a comprehension runs over one item"),
+            "an item that does not unpack": ("U = [a for a, b in T]\n", "line 5: an item does not unpack into"),
+            "a tuple too short to unpack": ('U = [a for a, b in (("x",),)]\n', "line 5: an item does not unpack into"),
+            "a %d beside a %s": ('U = ["%s%d" % (t, 1) for t in T]\n', "line 5: % formats only a text written out that"),
+            "a %d": ('U = ["%d" % t for t in (1,)]\n', "line 5: % formats only a text written out that holds %s"),
+            "a %(name)s": ('U = ["%(t)s" % t for t in T]\n', "line 5: % formats only a text written out that holds %s"),
+            "a text not written out": ('U = [t % "a" for t in T]\n', "line 5: % formats only a text written out that"),
+            "a right side that is no constant": ('U = ["%s" % T for t in T]\n', "line 5: % formats only the comprehension's"),
+            "a right side that is built": ('U = ["%s" % (t + t,) for t in T]\n', "line 5: % formats only the comprehension"),
+            "a value that is no constant": ('U = ["%s" % (t,) for t in ((1, 2),)]\n', "line 5: % formats as many constants"),
+            "a number past 64 bits": ('U = ["%s" % t for t in (18446744073709551616,)]\n', "line 5: % formats as many"),
+            "fewer values than %s": ('U = ["%s %s" % t for t in T]\n', "line 5: % formats as many constants as its text"),
+            "a text formatted outside": ('U = ("%s" % "a",)\n', "line 5: BinOp is not data"),
+            "texts joined inside": ('U = [t + "a" for t in T]\n', "line 5: + joins only two tuples or two lists"),
             "a starred name": ("U = (*T,)\n", "line 5: Starred is not data"),
             "an f-string": ('U = (f"{T}",)\n', "line 5: JoinedStr is not data"),
             "an attribute": ("U = T.count\n", "line 5: Attribute is not data"),
@@ -7851,6 +7896,30 @@ class Decisions(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(caught(said({"tools/mutants_of/x.py": text}), "tools/mutants_of/x.py: is not data: " + words),
                                 said({"tools/mutants_of/x.py": text}))
+        # One level of comprehension is data: one for over a tuple, each item unpacked into its names, a text formatted
+        # with %s alone, and MUTANTS a sum of lists and comprehensions (issue 1388, the record this pull request adds).
+        formed = ('T = (("a", 1), ("b", True))\n'
+                  'U = [("%s is %s" % (w, n), n, "%s" % None) for w, n in T] + [w for w in ("c",)]\n'
+                  'V = ["%s-%s" % w for w in T]\nW = [T for w in T]\n')
+        self.assertEqual(check_decisions.data(formed.encode()), {
+            "T": (("a", 1), ("b", True)), "U": [("a is 1", 1, "None"), ("b is True", True, "None"), "c"],
+            "V": ["a-1", "b-True"], "W": [(("a", 1), ("b", True))] * 2})
+        summed = self.DATA.replace('MUTANTS = [', 'MUTANTS = [] + [("x is %s" % w, "tools/check_x.py", "a", "b", U)'
+                                               ' for w in ("unseen",)] + [')
+        self.assertEqual(said({"tools/mutants_of/x.py": summed}), [])
+        self.assertEqual(list(check_decisions.data(summed.encode(), {"T": ("t",)})["MUTANTS"]), [
+            ("x is unseen", "tools/check_x.py", "a", "b", ("t", "tests.test_x.T.test_z")),
+            ("x is undone", "tools/check_x.py", "a", "b", ("t", "tests.test_x.T.test_z"))])
+        # A comprehension is counted as it is built: each item, and each text it formats with the file's own bytes.
+        many = self.DATA.replace(self.BOUND, 'U = T\nW = [(t, t) for t in (1, 2, 3, 4, 5, 6)]\n')
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 70):    # the file needs 21 without W, 77 with it
+            self.assertEqual(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, "U = T\n")}), [])
+            self.assertTrue(caught(said({"tools/mutants_of/x.py": many}), "x.py: is not data: it builds more than 70 items"))
+        wide = self.DATA.replace(self.BOUND, 'U = T\nW = ["%s%s" % (t, t) for t in ("abcdefghi\u00e9",)]\n')
+        with mock.patch.object(check_decisions, "DATA_BYTES", len(wide.encode()) + 21):     # bytes, not characters
+            self.assertTrue(caught(said({"tools/mutants_of/x.py": wide}), "x.py: is not data: it holds and formats more than"))
+        with mock.patch.object(check_decisions, "DATA_BYTES", len(wide.encode()) + 22):
+            self.assertEqual(said({"tools/mutants_of/x.py": wide}), [])
         # A dict is read key to value.
         self.assertEqual(check_decisions.data(b'K = {"a": 1, "b": ("c",)}\n'), {"K": {"a": 1, "b": ("c",)}})
         # And counted as common.py's own dict is when imported.
@@ -7912,6 +7981,21 @@ class Decisions(unittest.TestCase):
                 names = check_decisions.data(path.read_bytes(), common)
                 # Compared as text too, since True equals 1 and would pass for it.
                 self.assertEqual(repr(names), repr({k: v for k, v in vars(areas[path.name]).items() if not k.startswith("__")}))
+        # Each form of the record this pull request adds reads as the import builds it, though no file uses it yet.
+        formed = ('"""Formed."""\nfrom tools.mutants_of.common import KEEP_1215\n'
+                  'T = (("a", 1), ("b", True), ("c", None))\nTARGETS = ("tools/x.py",)\n'
+                  'MUTANTS = [("x keeps", "tools/x.py", "a", "b", ())] + [\n'
+                  '    ("x %s is %s" % (w, n), "tools/x.py", "%s" % w, "%s%s" % (n, w), (w,)) for w, n in T] + [\n'
+                  '    (name, "tools/x.py", old, new, ("%s" % 1,)) for name, old, new in KEEP_1215]\n'
+                  'NAMES = ["%s=%s" % pair for pair in T] + [w for w in ("d", 2, False)]\n'
+                  'w = "module"\nSHADOWED = [w for w in ("loop",)] + [w]\n')
+        with tempfile.TemporaryDirectory() as folder:
+            (pathlib.Path(folder) / "formed.py").write_text(formed)
+            module = type(imported)("formed")
+            importlib.machinery.SourceFileLoader("formed", str(pathlib.Path(folder) / "formed.py")).exec_module(module)
+        built = {k: v for k, v in vars(module).items() if not k.startswith("__")}
+        self.assertEqual(repr(check_decisions.data(formed.encode(), common)), repr(built))
+        self.assertEqual((len(built["MUTANTS"]), built["NAMES"][1]), (11, "b=True"))
 
     @mock.patch.object(check_decisions, "NOT_DATA", ())
     def test_run_judges_the_mutants_of_data_and_later_the_rest(self):  # issue 1388
@@ -8144,7 +8228,7 @@ GROUNDING = (ROOT / "sim" / "grounding.py").read_text()
 
 def grounded(fixture_path: str, trials: str = '("P-18",)') -> str:
     """sim/grounding.py with the rule P-18 asks of a Run past its limit grounded by `fixture_path`, a path or a tuple of them
-    written as a literal, and asked by `trials`; a P-7 among them quotes its row, as each trial a rule names must."""
+    written as a literal, and asked by `trials`; a P-7 among them quotes its page, as each trial a rule names must."""
     rule = ('("a_run_past_its_limit_fails", "A Run\'s job stopped by a step\'s own timeout-minutes concludes failure, a '
             'later "\n     "if: always() step still running; one GitHub stops at the job\'s own timeout concludes cancelled", '
             '("P-18",), None,\n     None)')
@@ -8539,14 +8623,20 @@ class Trials(unittest.TestCase):
             self.assertTrue(caught(problems, "%s/%s: is not a trial's page" % (check_trials.PAGES, name)), name)
         # A row in section 6 is refused, beside a page or with none, of any number: a reader could take it for the
         # page's question. The table refuses it too.
-        # So is one written any way: indented three blanks, in a block quote, with no outer pipe, padded with tabs or
-        # none, or its number led by a zero or set in bold or code (the readers of #1104, part 7).
+        # So is one written any way: indented three blanks, with no outer pipe, padded with tabs or none, or its number
+        # led by a zero or set in bold or code (the readers of #1104, part 7), or made a link, or in a block quote, one
+        # within another too (the readers of part 8).
         for row, trial in (("| P-41 | Is it asked? | Yes |", "P-41"), ("| P-97 | Is it asked? | Yes |", "P-97"),
                            ("| P-41 | Is it asked? | Yes | ", "P-41"), ("|P-41|Is it asked?|Yes|", "P-41"),
-                           ("   | P-41 | Is it asked? | Yes |", "P-41"), ("> | P-41 | Is it asked? | Yes |", "P-41"),
+                           ("   | P-41 | Is it asked? | Yes |", "P-41"),
                            ("P-41 | Is it asked? | Yes", "P-41"), ("|\tP-41\t| Is it asked? | Yes |", "P-41"),
                            ("| **P-41** | Is it asked? | Yes |", "P-41"), ("| `P-41` | Is it asked? | Yes |", "P-41"),
-                           ("| P-041 | Is it asked? | Yes |", "P-041")):
+                           ("| P-041 | Is it asked? | Yes |", "P-041"),
+                           ("| [P-41](trials/P-41.md) | Is it asked? | Yes |", "P-41"),
+                           ("| [P-41][ref] | Is it asked? | Yes |", "P-41"), ("| [P-41] | Is it asked? | Yes |", "P-41"),
+                           ("| [P-41](path_(part).md) | Is it asked? | Yes |", "P-41"),
+                           ("> | P-41 | Is it asked? | Yes |", "P-41"), (">| P-97 | Is it asked? | Yes |", "P-97"),
+                           ("> > | P-41 | Is it asked? | Yes |", "P-41")):
             rowed = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)})
             self.assertTrue(caught(check_trials.run(rowed), "%s has a row in section 6; a trial has a page in %s, never a "
                                                             "row" % (trial, check_trials.PAGES)), row)
@@ -8555,10 +8645,24 @@ class Trials(unittest.TestCase):
             # A row is no trial and asks nothing: the trials and their questions are the pages' alone.
             self.assertNotIn("P-97", check_trials.section_6(rowed), row)
             self.assertNotIn("P-97", check_trials.questions(rowed), row)
+            self.assertEqual(check_trials.questions(rowed)["P-41"], check_trials.questions(ROOT)["P-41"], row)
         # A line indented four blanks is code, which a renderer shows as text, not a row.
-        coded = design.replace("\n### 6.1 ", "\n\n    | P-41 | Is it asked? | Yes |\n\n### 6.1 ", 1)
-        coded = clone({check_trials.DESIGN: coded})
+        coded = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n    | P-41 | Is it asked? | Yes |\n\n### 6.1 ", 1)})
         self.assertEqual(check_trials.run(coded), [])
+        # The check reads no quote's end, so it fails closed: a fence in a quote hides nothing after the quote, nor does
+        # a quote's marker inside a fence or a comment's opener inside a quote's fence; and a row written as a fenced
+        # example in a quote is refused too (the readers of part 8).
+        for shown, trial in (("> ```\n> <!--\n> ```\n\n| P-41 | Is it asked? | Yes |\n\n<!-- the end of an example -->", "P-41"),
+                             ("> ```\n> an example\n\n| P-97 | Is it asked? | Yes |", "P-97"),
+                             ("> ```\n> an example\n\n> | P-97 | Is it asked? | Yes |", "P-97"),
+                             ("```\n> ```\n```\n\n| P-41 | Is it asked? | Yes |", "P-41"),
+                             ("> ```\n> | P-41 | Is it asked? | Yes |\n> ```", "P-41")):
+            quoted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n%s\n\n### 6.1 " % shown, 1)})
+            self.assertTrue(caught(check_trials.run(quoted), "%s has a row in section 6" % trial), shown)
+        # A fence left open outside a quote hides the rest of the section, read either way.
+        end = design.find("\n## ", design.find("\n## 6. ") + 1)
+        unclosed = clone({check_trials.DESIGN: design[:end] + "\n\n```\n| P-41 | Is it asked? | Yes |\n" + design[end:]})
+        self.assertFalse(caught(check_trials.run(unclosed), "has a row in section 6"))
         # A page's batch is the one 6.1 names it in, while 6.1 does, and the table refuses a page 6.1 contradicts.
         other = clone({check_trials.PAGES + "/P-41.md": page.replace("Batch: 2", "Batch: 4")})
         self.assertTrue(caught(check_trials.run(other), "P-41's page says Batch: 4, and 6.1 names it in batch 2"))
@@ -8969,7 +9073,7 @@ class Trials(unittest.TestCase):
         self.assertTrue(caught(problems, "a_run_past_its_limit_fails: examples/trial.json is not a fixture in trials/"))
         problems = check_trials.run(clone({"sim/grounding.py": grounded("trials/P-18.json", "()"),
                                            "trials/P-18.json": fixture(trial="P-18")}))
-        self.assertTrue(caught(problems, "a_run_past_its_limit_fails: no trial asks this; add one to section 6 first"))
+        self.assertTrue(caught(problems, "a_run_past_its_limit_fails: no trial asks this; add its page to %s first" % check_trials.PAGES))
         root = clone({"sim/grounding.py": grounded("trials/P-18.json", '("P-7", "P-18")'),
                       "trials/P-18.json": fixture(trial="P-18")})
         self.assertEqual(check_trials.run(root), [])
@@ -8982,7 +9086,7 @@ class Trials(unittest.TestCase):
         # among the rest, or one too short to name a question, is refused.
         quote = '"a_request_for_changes_survives_a_push": {"P-41": "does a request for changes survive the push"}'
         self.assertEqual(GROUNDING.count(quote), 1)
-        asks_not = "a_request_for_changes_survives_a_push: P-41's row in section 6 does not ask it"
+        asks_not = "a_request_for_changes_survives_a_push: P-41's page does not ask it"
         for broken, why in ((quote.replace("does a request for changes survive the push", ""), "no quote"),
                             (quote.replace("survive the push", "survive the merge"), "not the question"),
                             (quote.replace("does a request for changes survive the push", "the push"), "too short"),
@@ -9047,7 +9151,7 @@ class Trials(unittest.TestCase):
         p8 = GROUNDING.replace('("P-2", "P-41"), None, None)', '("P-8",), None, None)', 1)
         self.assertNotEqual(p8, GROUNDING)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": p8})),
-                               "the_timeline_shows_each_act: P-8's row in section 6 does not ask it"))
+                               "the_timeline_shows_each_act: P-8's page does not ask it"))
         # A quote is of a trial its rule names, of a rule that is listed, and ASKS is a literal of that shape.
         extra = GROUNDING.replace(quote, quote[:-1] + ', "P-9": "Can a pass start the next one"}')
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": extra})),
@@ -10071,7 +10175,7 @@ class Trials(unittest.TestCase):
         for note in ("None", '""', '"no trial asks it"', '"%s"' % check_trials.ASSUMED, '"%s  "' % check_trials.ASSUMED, "5"):
             problems = check_trials.run(clone({"sim/grounding.py": GROUNDING.replace("RULES = (", head % note, 1),
                                                "sim/world.py": (ROOT / "sim" / "world.py").read_text() + "\n# GitHub: a_rule_nobody_asks\n"}))
-            self.assertTrue(caught(problems, "a_rule_nobody_asks: no trial asks this; name the trial of section 6 that will, or "
+            self.assertTrue(caught(problems, "a_rule_nobody_asks: no trial asks this; name the trial whose page will, or "
                                              "say in one sentence why none can"), note)
         said = GROUNDING.replace("RULES = (", head % '"%sa race no trial can force"' % check_trials.ASSUMED, 1)
         world = (ROOT / "sim" / "world.py").read_text() + "\n# GitHub: a_rule_nobody_asks\n"
@@ -10094,10 +10198,10 @@ class Trials(unittest.TestCase):
         # A trial a rule names has a page: a P-number of the right shape is not enough.
         nowhere = GROUNDING.replace("RULES = (", 'RULES = (\n    ("a_rule_nobody_asks", "It is so", ("P-99",), None, None),', 1)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": nowhere, "sim/world.py": world})),
-                               "a_rule_nobody_asks: P-99 has no row in section 6; add the trial there first"))
+                               "a_rule_nobody_asks: P-99 has no page in %s; add its page there first" % check_trials.PAGES))
         root = clone({})
         (root / check_trials.PAGES / "P-41.md").unlink()
-        self.assertTrue(caught(check_trials.run(root), "a_request_for_changes_survives_a_push: P-41 has no row in section 6"))
+        self.assertTrue(caught(check_trials.run(root), "a_request_for_changes_survives_a_push: P-41 has no page in"))
         # Nor is a row a trial: one before section 6, or in a fenced block within it, is not read, so neither refused
         # nor taken for a page.
         design = (ROOT / check_trials.DESIGN).read_text()
@@ -10106,7 +10210,7 @@ class Trials(unittest.TestCase):
                           design.replace("\n### 6.1 ", "\n```\n| P-99 | x | y |\n```\n\n### 6.1 ", 1)):
             self.assertNotEqual(elsewhere, design)
             problems = check_trials.run(clone({check_trials.DESIGN: elsewhere, "sim/grounding.py": p99}))
-            self.assertTrue(caught(problems, "P-99 has no row in section 6"), problems)
+            self.assertTrue(caught(problems, "P-99 has no page in"), problems)
             self.assertFalse(caught(problems, "has a row in section 6"), problems)
         root = clone({})
         (root / check_trials.DESIGN).write_bytes(b"\xff\xfe| P-41 |\n")
@@ -15080,8 +15184,10 @@ class Verify(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "[]", done.stderr)
 
     def test_the_checks_that_run_no_role_code_answer_first(self):  # issue 1377
-        # A check runs first when its whole import closure is on the protected list: today the three below.
-        self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["repo", "workflows", "writes"])
+        # A check runs first when its whole import closure is on the protected list: today the nine below.
+        self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["lifecycle", "apps", "kernel purity", "guards purity",
+                                                                         "repo", "workflows", "writes", "context",
+                                                                         "decision records"])
         entry = ("repo", "check_repo", "run")
         with tempfile.TemporaryDirectory() as where:
             root = pathlib.Path(where)
@@ -15689,9 +15795,9 @@ class Verify(unittest.TestCase):
 
     @classmethod
     def poisoned(cls) -> tuple:
-        """(what `make verify` did, where) in a copy of the repo that a Role's push could make: a check fails on a
-        print in kernel/, the one test module ends its process at import, and an ast.py or json.py at the top marks
-        it was imported. Run once, as the Makefile runs it, and kept for the tests that read it (issue 1050)."""
+        """(what `make verify` did, where) in a copy of the repo that a Role's push could make: a check fails on an
+        example with no schema, the one test module ends its process at import, and an ast.py or json.py at the top
+        marks it was imported. Run once, as the Makefile runs it, and kept for the tests that read it (issue 1050)."""
         if cls.poisoned_run is None:
             where = pathlib.Path(tempfile.mkdtemp())
             cls.addClassCleanup(shutil.rmtree, where, True)
@@ -15700,9 +15806,9 @@ class Verify(unittest.TestCase):
             for path in (root / "tests").iterdir():     # the one test module is the one written below
                 if path.name != "__init__.py":
                     shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
-            (root / "kernel" / "loud.py").write_text('print("a check fails on this")\n')
-            lifecycle = root / "tools" / "check_lifecycle.py"      # a check whose process ends at import
-            lifecycle.write_text(lifecycle.read_text() + "\nimport os\nos._exit(0)\n")
+            (root / "examples" / "stray.json").write_text('{"x": 1}\n')    # a check that runs Role code fails on it
+            rulesets = root / "tools" / "check_rulesets.py"      # a check whose process ends at import, in phase 2
+            rulesets.write_text(rulesets.read_text() + "\nimport os\nos._exit(0)\n")
             (root / "tests" / "test_ends.py").write_text("import os\nos._exit(0)\n")
             # unittest imports ast first on newer Pythons; verify json, before the repo's top is on its path; the checks
             # alone hashlib, after it; a check's own process, run without -I, would put tools/ first.
@@ -15712,8 +15818,11 @@ class Verify(unittest.TestCase):
             # check_writes reads those files as the modules they are named for and fails, a check that runs no Role
             # code, so nothing else would run (issue 1377). This copy is about the others: its run passes, after the
             # same imports.
-            writes = root / "tools" / "check_writes.py"
-            writes.write_text(writes.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
+            # So does check_context, which finds the tests the records name gone, and check_decisions, which in GitHub
+            # Actions fails a copy with no .git.
+            for name in ("check_writes", "check_context", "check_decisions"):
+                check = root / "tools" / (name + ".py")
+                check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
                    if k not in ("MAKEFLAGS", "MFLAGS", "MAKEFILES", "GNUMAKEFLAGS", "CHECKS_SHARD", "CHECKS_SHARDS")}
             cls.poisoned_run = (subprocess.run(["make", "-s", "verify", "PY=" + sys.executable], cwd=root, env=env,
@@ -15750,20 +15859,20 @@ class Verify(unittest.TestCase):
         self.assertEqual(started, [(command, None, None), (command + ["--fast"], None, None), (command, "1", "3")])
         # As the Makefile runs it: the test module ends only the tests' process, and the failed check still fails it.
         done, _ = self.poisoned()
-        self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)
+        self.assertIn("%-22s FAILED" % "schemas and examples", done.stdout)
         self.assertIn("%-22s their process ended 0" % "tests", done.stdout)
         self.assertNotEqual(done.returncode, 0, done.stdout[-2000:])
 
     def test_a_check_that_ends_its_process_fails_alone(self):  # issue 1377
         done, _ = self.poisoned()
-        self.assertIn("%-22s FAILED\n    the check's process ended 0 without its answer" % "lifecycle", done.stdout)
-        self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)      # the other checks still answer
+        self.assertIn("%-22s FAILED\n    the check's process ended 0 without its answer" % "rulesets", done.stdout)
+        self.assertIn("%-22s FAILED" % "schemas and examples", done.stdout)      # the other checks still answer
         self.assertIn("%-22s ok" % "authority", done.stdout)
         self.assertNotEqual(done.returncode, 0, done.stdout[-2000:])
 
     def test_a_file_at_the_top_named_as_a_standard_module_is_not_imported_by_the_checks(self):  # issue 1050
         done, root = self.poisoned()
-        self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)      # the checks ran, ast among their imports
+        self.assertIn("%-22s FAILED" % "schemas and examples", done.stdout)      # the checks ran, ast among their imports
         self.assertFalse((root / "SHADOWED").exists(), done.stdout[-2000:])
         self.assertFalse((root / "tools" / "SHADOWED").exists(), done.stdout[-2000:])   # nor beside verify, in a check's
 

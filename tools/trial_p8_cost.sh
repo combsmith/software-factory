@@ -1,6 +1,6 @@
 #!/bin/sh
 # Trial P-8, the cost of a pass: what one pass over every open item costs in GraphQL points (issue 13, design
-# section 6, P-8 and P-32; the Maintainer's working ruling of 2026-10-19 on issue 13).
+# section 6, the pages of P-8 and P-32; the Maintainer's working ruling of 2026-10-19 on issue 13).
 #
 #   tools/trial_p8_cost.sh [--keep-raw] OUT READER_KEY OWNER/REPO [OWNER/REPO ...]
 #   --keep-raw, given first, keeps the raw answers in a private scratch directory and says where; delete it once read.

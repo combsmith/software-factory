@@ -1334,7 +1334,9 @@ def still_admitted(admitted: dict, again: dict) -> bool:
     1059). So a label removed, a Hold added, an edit made or a head moved while the Run was in flight each stop it. The default branch moving does not: the Run's
     commit lands on the commit it was admitted for, `base_head`, which is left out of the comparison, and nothing
     holds the default branch still meanwhile. A base stands on both admissions or on neither, and where it stands
-    each is a commit's whole name: the commit lands on its own admission's base, never the second asking's."""
+    each is a commit's whole name: the commit lands on its own admission's base, never the second asking's. An
+    admission that does not name its Role, Intent and content, each as text, admits no Run and matches nothing (issue
+    1489)."""
     was, now = admitted.get("admit"), again.get("admit")
     if not isinstance(was, dict) or not isinstance(now, dict):
         return False
@@ -1342,7 +1344,10 @@ def still_admitted(admitted: dict, again: dict) -> bool:
         return False
     if "base_head" in now and not (readable_base(was) and readable_base(now)):
         return False
-    return _but_base(now) == _but_base(was)
+    # A Run named in part is no Run, as `kernel.decide.still_wanted` reads a pull request's: it matches nothing.
+    same = _but_base(now)
+    whole = all(isinstance(same.get(part), str) and same.get(part) for part in ("role", "intent", "content_id"))
+    return whole and same == _but_base(was)
 
 
 def _but_base(admit: dict) -> dict:

@@ -172,6 +172,14 @@ FIRST_RUN_ID = 39086879694
 # looked holds the item until a person approves after it (decision 0140). What concerns the description draws from its own generator, so that every other
 # seed stays as it was.
 EDITS_EVERY, EDITS = 7, 1
+# On one seed in thirteen, under faults, the threads stay read short from minute LASTING_FROM for LASTING_FOR minutes,
+# longer than the Lifecycle's `deferred_after_minutes`: each pass defers on facts read short, and once that has lasted
+# past both of the Lifecycle's bounds it calls a person (issues 1313 and 1457). It draws nothing, so every other seed
+# stays as it was. It leaves out the seeds RERUNS names: of the first 40, which the mutant run reads, seed 35 alone
+# starts a re-run of an earlier run, and the span would take that from it. Seeds 9 and 22 are among the first 40.
+LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 60
+# The deferrals on facts read short whose count the pass carries, as `controller/pass_.py`'s `deferral` reads them.
+DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")
 SUMMARY_APP = {"kind": "app", "name": "cubic-dev-ai[bot]", "can_write": True}
 
 
@@ -218,6 +226,19 @@ def spent_no_model(run: dict, count: int) -> None:
         run["engine_started"] = False
     elif count % 2 == 0 and run["conclusion"] == "cancelled":
         run["never_ran"] = "startup_failure"
+
+
+def has_lasted(facts: dict, minute: int, chain: int, lifecycle: dict) -> tuple:
+    """`(whether, minutes)`: whether a deferral on facts read short has lasted, in the world's own count, at least
+    `deferred_after_passes` passes in a row and more than `deferred_after_minutes` since it began, the last push or the
+    chain of passes, whichever is latest, at `minute`; and those minutes (issue 1457). A push the read gives as the
+    read's own time is none, and an issue has none."""
+    pushed = facts.get("last_push_at") if facts.get("last_push_at") != facts["read_at"] else None
+    began = max(x for x in (facts["deferred_since"], pushed, World.at(chain)) if x is not None)
+    minutes = (START + datetime.timedelta(minutes=minute) - datetime.datetime.strptime(
+        began, "%Y-%m-%dT%H:%M:%SZ")).total_seconds() / 60
+    return (facts["deferred_passes"] >= lifecycle["deferred_after_passes"]
+            and minutes > lifecycle["deferred_after_minutes"]), minutes
 
 
 class World:
@@ -307,6 +328,11 @@ class World:
         self.edited = self.at(-1)
         self.edits = random.Random("edits %d" % seed) if seed % EDITS_EVERY == EDITS else None
         self.read = None           # the facts the last whole, current pass read, as `unstamped` gives them
+        # What the last pass recorded of a deferral on facts read short: the head it read, as its content and last push,
+        # since when, for how many passes, and when that pass ran; None where it did not defer so (issue 1457).
+        self.deferring = None
+        self.lasted = []           # the passes that called a person on a deferral that lasted, by minute
+        self.deferrals = []        # each pass's (minute, head, deferred_since, deferred_passes, whether it deferred so)
         self.read_at_merge = None  # whether that read was of the item as the queue merged it
         self.made = set()          # each transition a change made, as (from, to, by)
         self.trace = []
@@ -580,8 +606,44 @@ class World:
 
     @staticmethod
     def unstamped(facts: dict) -> dict:
-        """Facts without the time they were read, so that two reads of an unchanged item compare equal."""
-        return {k: v for k, v in facts.items() if k != "read_at"}
+        """Facts without the time they were read, or what the pass wrote of a deferral, so that two reads of an
+        unchanged item compare equal."""
+        return {k: v for k, v in facts.items() if k not in ("read_at", "deferred_since", "deferred_passes")}
+
+    def lasting(self) -> bool:
+        """Whether this is the span of a seed whose threads stay read short (LASTING): no tick is lost in it, so the chain
+        of passes holds, as the Kernel counts a deferral's minutes no earlier than its start. A seed RERUNS names has
+        none."""
+        return self.faults and self.seed % LASTING_EVERY == LASTING and self.seed % RERUNS_EVERY != RERUNS and \
+            LASTING_FROM <= self.minute < LASTING_FROM + LASTING_FOR
+
+    def deferral(self, facts: dict) -> dict:
+        """The two facts the pass writes of a deferral on facts read short, as `controller/pass_.py`'s `deferral` does:
+        carried from the last pass, one pass more, while it deferred the item so and the head read now is the head it
+        read; else since now, at one (issue 1457)."""
+        last = self.deferring
+        if last is not None and last["head"] == (facts["content_id"], facts["last_push_at"]):
+            return {"deferred_since": last["since"], "deferred_passes": last["passes"] + 1}
+        return {"deferred_since": self.now(), "deferred_passes": 1}
+
+    def recorded(self, facts: dict, d: dict):
+        """What this pass's record says of a deferral on facts read short, for the next pass's `deferral`, and the
+        invariant it answers to: it calls a person exactly where it has lasted, as `has_lasted` counts it."""
+        deferred = d["outcome"] == t.DEFER and d["reason"] in DEFERRING
+        head = (facts["content_id"], facts["last_push_at"])
+        self.deferrals.append((self.minute, head, facts["deferred_since"], facts["deferred_passes"], deferred))
+        self.deferring = {"head": head, "since": facts["deferred_since"], "passes": facts["deferred_passes"]} \
+            if deferred else None
+        if not deferred:
+            return
+        lasted, minutes = has_lasted(facts, self.minute, self.chain, CONFIG["lifecycle"])
+        self.check((d["reason"] == "facts_incomplete_lasting") == lasted,
+                   "a deferral on facts read short for %d passes and %d minutes reads %s" % (
+                       facts["deferred_passes"], minutes, d["reason"]))
+        self.check((d["attention"] == t.NEEDS_YOU) == lasted,
+                   "a deferral on facts read short shown as %s where it %s" % (d["attention"], "lasted" if lasted else "did not last"))
+        if lasted:
+            self.lasted.append(self.minute)
 
     def objections(self) -> list:
         """What a queued item may not merge over, in the world's own words: no approval of its content by the
@@ -750,6 +812,11 @@ class World:
             # GitHub: a_run_list_stops_short
             runs = runs[self.pick(range(1, len(runs) + 1)):]
             facts["complete"]["runs"] = False
+        if self.lasting():
+            # Before the snapshot, so that a stale read of this pass later reads the threads short too.
+            # GitHub: a_short_list_says_so
+            facts["complete"]["threads"] = False
+            self.note("the threads were read short, as they have been since minute %d" % LASTING_FROM)
         self.stale = (copy.deepcopy(facts), copy.deepcopy(runs), list(unidentified))
         if self.activity is not None and self.faults and self.activity.random() < 0.1:
             # The newest entry of the head branch's activity is not the head commit, so nobody can be named.
@@ -773,6 +840,7 @@ class World:
                 facts["acceptance"]["results"].append({"criterion": "AC-%d" % (len(self.criteria) + 1),
                                                         "content_id": facts["content_id"], "result": "passing",
                                                         "check": dict(REPORTER)})
+        facts.update(self.deferral(facts))
         wrong = validate(facts, FACTS_SCHEMA)
         self.check(not wrong, "facts are valid: %s" % "; ".join(wrong))
         if self.pause_from is not None and self.minute < self.pause_from:
@@ -792,6 +860,7 @@ class World:
         wrong = validate(d, DECISION_SCHEMA)
         self.check(not wrong, "every Decision is valid: %s" % "; ".join(wrong))
         self.note("pass: %s %s -> %s" % (d["state"], d["reason"], d["outcome"]))
+        self.recorded(facts, d)
         # A Role whose last Run the pass read ended on a person's code is admitted again only once a person acts. A
         # pass that read the list late may miss that Run; a Run it admits so supersedes itself as it starts (I-38).
         self.person_holds += d["reason"] == "run_needs_person"
@@ -1699,7 +1768,7 @@ class World:
             # GitHub: a_tick_can_be_lost
             # GitHub: a_pass_starts_its_successor
             # GitHub: a_public_event_starts_a_pass
-            if not (self.faults and self.rng.random() < 0.3):
+            if not (self.faults and self.rng.random() < 0.3) or self.lasting():
                 self.poll()
             else:
                 self.gap = True
