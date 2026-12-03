@@ -15111,8 +15111,10 @@ class Verify(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "[]", done.stderr)
 
     def test_the_checks_that_run_no_role_code_answer_first(self):  # issue 1377
-        # A check runs first when its whole import closure is on the protected list: today the three below.
-        self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["repo", "workflows", "writes"])
+        # A check runs first when its whole import closure is on the protected list: today the nine below.
+        self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["lifecycle", "apps", "kernel purity", "guards purity",
+                                                                         "repo", "workflows", "writes", "context",
+                                                                         "decision records"])
         entry = ("repo", "check_repo", "run")
         with tempfile.TemporaryDirectory() as where:
             root = pathlib.Path(where)
@@ -15613,9 +15615,9 @@ class Verify(unittest.TestCase):
 
     @classmethod
     def poisoned(cls) -> tuple:
-        """(what `make verify` did, where) in a copy of the repo that a Role's push could make: a check fails on a
-        print in kernel/, the one test module ends its process at import, and an ast.py or json.py at the top marks
-        it was imported. Run once, as the Makefile runs it, and kept for the tests that read it (issue 1050)."""
+        """(what `make verify` did, where) in a copy of the repo that a Role's push could make: a check fails on an
+        example with no schema, the one test module ends its process at import, and an ast.py or json.py at the top
+        marks it was imported. Run once, as the Makefile runs it, and kept for the tests that read it (issue 1050)."""
         if cls.poisoned_run is None:
             where = pathlib.Path(tempfile.mkdtemp())
             cls.addClassCleanup(shutil.rmtree, where, True)
@@ -15624,9 +15626,9 @@ class Verify(unittest.TestCase):
             for path in (root / "tests").iterdir():     # the one test module is the one written below
                 if path.name != "__init__.py":
                     shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
-            (root / "kernel" / "loud.py").write_text('print("a check fails on this")\n')
-            lifecycle = root / "tools" / "check_lifecycle.py"      # a check whose process ends at import
-            lifecycle.write_text(lifecycle.read_text() + "\nimport os\nos._exit(0)\n")
+            (root / "examples" / "stray.json").write_text('{"x": 1}\n')    # a check that runs Role code fails on it
+            rulesets = root / "tools" / "check_rulesets.py"      # a check whose process ends at import, in phase 2
+            rulesets.write_text(rulesets.read_text() + "\nimport os\nos._exit(0)\n")
             (root / "tests" / "test_ends.py").write_text("import os\nos._exit(0)\n")
             # unittest imports ast first on newer Pythons; verify json, before the repo's top is on its path; the checks
             # alone hashlib, after it; a check's own process, run without -I, would put tools/ first.
@@ -15636,8 +15638,11 @@ class Verify(unittest.TestCase):
             # check_writes reads those files as the modules they are named for and fails, a check that runs no Role
             # code, so nothing else would run (issue 1377). This copy is about the others: its run passes, after the
             # same imports.
-            writes = root / "tools" / "check_writes.py"
-            writes.write_text(writes.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
+            # So does check_context, which finds the tests the records name gone, and check_decisions, which in GitHub
+            # Actions fails a copy with no .git.
+            for name in ("check_writes", "check_context", "check_decisions"):
+                check = root / "tools" / (name + ".py")
+                check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
                    if k not in ("MAKEFLAGS", "MFLAGS", "MAKEFILES", "GNUMAKEFLAGS", "CHECKS_SHARD", "CHECKS_SHARDS")}
             cls.poisoned_run = (subprocess.run(["make", "-s", "verify", "PY=" + sys.executable], cwd=root, env=env,
@@ -15674,20 +15679,20 @@ class Verify(unittest.TestCase):
         self.assertEqual(started, [(command, None, None), (command + ["--fast"], None, None), (command, "1", "3")])
         # As the Makefile runs it: the test module ends only the tests' process, and the failed check still fails it.
         done, _ = self.poisoned()
-        self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)
+        self.assertIn("%-22s FAILED" % "schemas and examples", done.stdout)
         self.assertIn("%-22s their process ended 0" % "tests", done.stdout)
         self.assertNotEqual(done.returncode, 0, done.stdout[-2000:])
 
     def test_a_check_that_ends_its_process_fails_alone(self):  # issue 1377
         done, _ = self.poisoned()
-        self.assertIn("%-22s FAILED\n    the check's process ended 0 without its answer" % "lifecycle", done.stdout)
-        self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)      # the other checks still answer
+        self.assertIn("%-22s FAILED\n    the check's process ended 0 without its answer" % "rulesets", done.stdout)
+        self.assertIn("%-22s FAILED" % "schemas and examples", done.stdout)      # the other checks still answer
         self.assertIn("%-22s ok" % "authority", done.stdout)
         self.assertNotEqual(done.returncode, 0, done.stdout[-2000:])
 
     def test_a_file_at_the_top_named_as_a_standard_module_is_not_imported_by_the_checks(self):  # issue 1050
         done, root = self.poisoned()
-        self.assertIn("%-22s FAILED" % "kernel purity", done.stdout)      # the checks ran, ast among their imports
+        self.assertIn("%-22s FAILED" % "schemas and examples", done.stdout)      # the checks ran, ast among their imports
         self.assertFalse((root / "SHADOWED").exists(), done.stdout[-2000:])
         self.assertFalse((root / "tools" / "SHADOWED").exists(), done.stdout[-2000:])   # nor beside verify, in a check's
 
