@@ -127,12 +127,13 @@ OPENED = re.compile(r"(?:^ {0,3}(?:`{3,}[^`\n]*$|~~~))|(?:<!--)", re.M)
 # A code span shows what it holds as it is written, so a comment's opener or a fence's marks in one hide nothing (issue
 # 1462): a run of backticks to the next run of as many, in its paragraph. It is read where it starts before a comment or
 # a fence does, as a renderer reads it. It never runs past a line that starts a block: a blank line, a fence, a heading,
-# a quote's marker, or an item of a list that a renderer starts there (the readers of issue 1462, and issue 1514). Else
+# a quote's marker, an item of a list that a renderer starts there (the readers of issue 1462, and issue 1514), a
+# thematic break, a heading's underline, or an item numbered 1 led by zeros (issue 1531). Else
 # it could take a fence's opener, and leave its close to be read as an opener that hides the rest. A character escaped
 # by a backslash is read first, as itself, so an escaped backtick opens no span and an escaped opener opens no comment;
 # a run of backticks that opens no span is read whole, as text. `%d` is the number of the span's group; the escape's is
 # the one before it, the run's the one after.
-SPAN = r"|(\\[^\n])|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n| {0,3}(?:[-*+]|1[.)])[ \t]+[^ \t\n]| {0,3}(?:`{3,}[^`\n]*$|~{3,}|>|#{1,6}(?:[ \t]|\n))))*?(?<!`)\%d(?!`)|(`+)"
+SPAN = r"|(\\[^\n])|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n| {0,3}(?:[-*+]|1[.)])[ \t]+[^ \t\n]| {0,3}(?:=+[ \t]*$|-+[ \t]*$|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$|0{1,8}1[.)][ \t]+[^ \t\n])| {0,3}(?:`{3,}[^`\n]*$|~{3,}|>|#{1,6}(?:[ \t]|\n))))*?(?<!`)\%d(?!`)|(`+)"
 # The fenced blocks and comments a renderer hides, and the code spans it shows, read in one pass from the top.
 SEEN = re.compile(HIDDEN.pattern + SPAN % 4, re.M | re.S)
 # An opener with no close, outside a code span.
@@ -176,6 +177,12 @@ STARTS = re.compile(r"[ \t`~#>*+=_-]|[0-9]")
 # with the text times the number of lengths of runs left open, so a bound on the length bounds that number, though
 # not the time a run of many lines left open takes (issue 1514).
 LONG = re.compile(r"`{33,}|~{33,}")
+# A fence's opener, and a line that could close one: the marks alone. The regular expressions above search to the end
+# for the close of each opener that has none, so more than one such opener of a kind is refused (issue 1531).
+FENCED = re.compile(r"^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})", re.M)
+CLOSING = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$", re.M)
+# A heading underlined with = or -, under a line of text, which ends 6.1 where the check does not (issue 1531).
+UNDERLINED = re.compile(r"[^ \t\n][ \t]*\n {0,3}(?:=+|-+)[ \t]*$", re.M)
 # A line that opens with a link's label and a colon is a link reference definition, which a renderer shows as nothing,
 # in a block quote or a list item too (issue 1179). The line is indented three blanks at most, and each marker takes
 # the blanks after it, up to four, one of its own and three of indent, so no blank is read two ways; a list's marker
@@ -1011,7 +1018,24 @@ def _read(root: pathlib.Path) -> tuple:
     if first and LONG.search(text, first.start()):
         return "", pages(root), ([], set()), heads, ["holds a run of more than 32 backticks or tildes from section 6 on, "
                                                      "which the check cannot read in time; write it shorter"]
+    if first and _left_open(text[first.start():]) > 1:
+        return "", pages(root), ([], set()), heads, ["holds more than one comment or fence of a kind left open from "
+                                                     "section 6 on, which the check cannot read in time; close them"]
     return _section_6(text), pages(root), _batch_rows(text), heads, _unread(_part(text))
+
+
+def _left_open(text: str) -> int:
+    """The most openers of one kind in `text`, the comment's or a fence's of backticks or of tildes, with no close
+    anywhere after them, read as if no other block held them (issue 1531). Each such opener is searched to the end."""
+    comments = text.count("<!--", text.rfind("-->") + 1)
+    closes = [found for found in CLOSING.finditer(text)][::-1]
+    longest, opened, read = {"`": 0, "~": 0}, {"`": 0, "~": 0}, 0  # the longest line of each mark alone after an opener
+    for found in [found for found in FENCED.finditer(text)][::-1]:
+        while read < len(closes) and closes[read].start() > found.start():
+            marks, read = closes[read].group(1), read + 1
+            longest[marks[0]] = max(longest[marks[0]], len(marks))
+        opened[found.group(1)[0]] += longest[found.group(1)[0]] < len(found.group(1))
+    return max(comments, opened["`"], opened["~"])
 
 
 def _part(text: str) -> str:
@@ -1043,6 +1067,9 @@ def _unread(part: str) -> list:
     if _rejoined(part):
         problems.add("section 6 holds a comment that, taken out, leaves a mark a renderer does not read there; write "
                      "the comment on a line of its own")
+    if UNDERLINED.search(_unhidden(part)):
+        problems.add("section 6 holds a heading underlined with = or -, where the check does not end 6.1; write it "
+                     "with #")
     if "--!>" in part:
         problems.add("section 6 holds --!>, which a renderer reads as a comment's close; write it another way")
     start, read = None, 0

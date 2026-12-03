@@ -8953,6 +8953,28 @@ class Trials(unittest.TestCase):
         # 6.1's rows end at the next heading of its rank, so a row under 6.2 is none of its.
         self.assertEqual(found("### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
         self.assertEqual(check_trials.table(made), check_trials.table(ROOT))
+        # A heading underlined with = or - ends 6.1 for a renderer, where the check reads none, so it is refused
+        # (issue 1531). A thematic break after a blank line is no underline.
+        for underline in ("=", "===", "-", "---", "   --  "):
+            with self.subTest(underline=underline):
+                self.assertTrue(caught(found("6.2 Later\n%s\n\n| **4. Later** | P-13 | x |" % underline,
+                                             "\nP-31, the relay's host"), "a heading underlined with = or -"))
+        self.assertEqual(found("\n---\n\n### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
+        # A code span never runs past a thematic break, a heading's underline or an item numbered 1 led by zeros,
+        # since each ends its paragraph; an item numbered 2 does not (issue 1531).
+        for line in ("***", "* * *", "---", "- - -", "___", "_ _ _", "--", "=", "==", "01. b", "001) b"):
+            with self.subTest(line=line):
+                self.assertTrue(caught(found("see `a\n%s\n`b <!--` c\n\n%%s\n\n-->" % line), "P-41 has a row in section 6"))
+        self.assertFalse(caught(found("see `a\n02. `b <!--` c\n\n%s\n\n-->"), "P-41 has a row in section 6"))
+        # Each opener with no close after it is searched to the end, so a second of a kind is refused; one is read
+        # (issue 1531). A shorter line of tildes closes no fence.
+        for shown in ("<!-- a\n<!-- b\n%s", "````a\n````b\n%s", "~~~~~~a\n~~~~~~b\n%s", "~~~~~~\n~~~~~\n%s"):
+            with self.subTest(left_open=shown):
+                self.assertTrue(caught(found(shown), "more than one comment or fence of a kind left open"))
+        # The design's last fence of backticks ends in a line of them alone, which this count reads as a second.
+        for shown in ("<!-- a\n%s", "~~~~~~\n%s", "<!-- a\n~~~~~~c\n%s", "~~~~~~\n~~~~~~\n%s"):
+            with self.subTest(read=shown):
+                self.assertFalse(caught(found(shown), "left open"))
         # A run of more than 32 backticks or tildes is refused, since a code span is read in time that grows with the
         # lengths of runs left open; 32 is read.
         for run in ("`" * 33, "~" * 33):
@@ -8966,6 +8988,17 @@ class Trials(unittest.TestCase):
             twice = design.replace("\n## 6. ", "\n\nsee %s\n\n## 6. " % run, 1).replace("\n## 7. ", "\n\nsee %s\n\n## 7. " % run, 1)
             (made / check_trials.DESIGN).write_text(twice)
             self.assertTrue(caught(check_trials.catalog(made), "a run of more than 32 backticks or tildes"), run)
+
+    def test_a_section_6_of_openers_left_open_is_read_in_time(self):  # issue 1531
+        # About 56 KB of comments or fences left open were read in 12 s, each searched to the end; now in a second.
+        design = (ROOT / check_trials.DESIGN).read_text()
+        made = clone({})
+        for opener in ("<!-- a\n", "~~~~~~a\n", "````a\n"):
+            with self.subTest(opener=opener):
+                (made / check_trials.DESIGN).write_text(design.replace("\n## 7. ", "\n\n%s\n## 7. " % (opener * 8000), 1))
+                started = time.monotonic()
+                self.assertTrue(caught(check_trials.catalog(made), "left open from section 6 on"))
+                self.assertLess(time.monotonic() - started, 1.0)
 
     def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
         # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.
