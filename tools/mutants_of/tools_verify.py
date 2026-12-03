@@ -7,6 +7,7 @@ DESK_NOTE = ("tests.test_tools.Desk.test_make_checks_note_fails_nothing",)
 ENDS = ("tests.test_tools.Verify.test_a_test_module_that_ends_its_process_cannot_pass_a_failed_check",)
 ISOLATED = ("tests.test_tools.Verify.test_a_file_at_the_top_named_as_a_standard_module_is_not_imported_by_the_checks",)
 LEG_TESTS = ("tests.test_tools.Verify.test_the_legs_of_make_verify_run_every_test_once",)
+AGAIN = ("tests.test_tools.Verify.test_make_tests_runs_its_simulators_again_as_the_merge_groups_mutant_shards_do",)
 
 # Issue 1377: each check answers from a process of its own.
 NO_ANSWER = ("tests.test_tools.Verify.test_a_check_whose_process_gives_no_answer_fails_verify",)
@@ -182,8 +183,33 @@ MUTANTS = [
     ("a failed tests' process is not read", "tools/verify.py",
      "cwd=str(ROOT), env=env, check=False).returncode", "cwd=str(ROOT), env=env, check=False) and 0", ENDS),
     ("a failed test passes make tests", "tools/verify.py",
-     "        return 0 if result.wasSuccessful() else 1\n", "        return 0\n",
+     "        return 0 if result.wasSuccessful() and second == 0 else 1\n", "        return 0 if second == 0 else 1\n",
      ('tests.test_tools.Verify.test_make_fast_is_verify_without_the_seeded_simulation',)),
+    # Issue 1503: each leg runs its simulators' tests again as the merge group's mutant shards run them, on 40 seeds.
+    ("make tests runs the simulators once", "tools/verify.py",
+     "        second = seeded(names)\n", "        second = 0\n", AGAIN),
+    ("a failed second run passes make tests", "tools/verify.py",
+     "        return 0 if result.wasSuccessful() and second == 0 else 1\n", "        return 0 if result.wasSuccessful() else 1\n",
+     AGAIN),
+    ("the second run is on the legs' seeds", "tools/verify.py",
+     'AS_THE_SHARDS = {"SIM_SEEDS": "40", "MUTATING": "1"}', 'AS_THE_SHARDS = {"SIM_SEEDS": "300", "MUTATING": "1"}', AGAIN),
+    ("the second run is not marked as the mutation check", "tools/verify.py",
+     'AS_THE_SHARDS = {"SIM_SEEDS": "40", "MUTATING": "1"}', 'AS_THE_SHARDS = {"SIM_SEEDS": "40"}', AGAIN),
+    ("the second run is not told the shards' seeds", "tools/verify.py",
+     '"--as-the-shards"] + names, dict(os.environ, **AS_THE_SHARDS))', '"--as-the-shards"] + names, dict(os.environ))',
+     AGAIN),
+    ("the issues' simulator runs once", "tools/verify.py",
+     'SIMULATORS = ("test_simulator", "test_issue_simulator")', 'SIMULATORS = ("test_simulator",)', AGAIN),
+    ("the second run takes every leg's simulators", "tools/verify.py",
+     "        names = simulated(tests) ", "        names = simulated(suite(False)) ", AGAIN),
+    ("a fast run starts a second run of nothing", "tools/verify.py",
+     "    if not names:\n        return 0\n", "    if False:\n        return 0\n", AGAIN),
+    ("the second run's process runs every test", "tools/verify.py",
+     '    if argv[:1] == ["--as-the-shards"]:', '    if False:', AGAIN),
+    ("a failed test passes the second run's process", "tools/verify.py",
+     "        return int(not again.wasSuccessful())\n", "        return 0\n", AGAIN),
+    ("the second run's process runs its first test alone", "tools/verify.py",
+     ".loadTestsFromNames(argv[1:]))", ".loadTestsFromNames(argv[1:2]))", AGAIN),
     ("make tests names no leg", "tools/verify.py",
      '        if share is not None:\n            print("%-22s leg', '        if False:\n            print("%-22s leg', LEG_TESTS),
     ("make tests prints no rule the fake GitHub has unverified", "tools/verify.py",
