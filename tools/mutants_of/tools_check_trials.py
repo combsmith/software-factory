@@ -735,4 +735,13 @@ MUTANTS = [
      '("<!-->", "<!--->")', '("<!-->",)', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
     ("a comment opened in a quote may run past it", 'tools/check_trials.py',
      '        elif quoted and (opened or OUTSIDE.search(found.group())):\n', '        elif False:\n', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    # Issue 1531: the lookback for a line's start, a run before section 6, an empty item, a closing tag.
+    ("a line's lead of 16 characters after the first line is not read", 'tools/check_trials.py',
+     'newline = text.rfind("\\n", max(at - 17, 0), at)', 'newline = text.rfind("\\n", max(at - 16, 0), at)', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    ("a run of backticks before section 6 is refused", 'tools/check_trials.py',
+     '    if first and LONG.search(text, first.start()):\n', '    if first and LONG.search(text):\n', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    ("an item of a list with no text ends a code span", 'tools/check_trials.py',
+     '| {0,3}(?:[-*+]|1[.)])[ \\t]+[^ \\t\\n]|', '| {0,3}(?:[-*+]|1[.)])[ \\t]*|', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    ("a line that opens with a closing tag is read", 'tools/check_trials.py',
+     '<(?:[/?]|!(?!--)|', '<(?:[?]|!(?!--)|', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
 ]

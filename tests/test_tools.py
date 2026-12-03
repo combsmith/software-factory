@@ -8877,7 +8877,8 @@ class Trials(unittest.TestCase):
         # section 6 ends. A comment's line is no HTML, closed or left open: the check reads it.
         for shown in ("<pre>\n## x\n</pre>\n\n%s", "<div>\n## x\n</div>\n\n%s", "> <script>\n> ## x\n\n%s",
                       "<?a@b>\n## x\n?>\n\n%s", "<![CDATA[@b>\n## x\n]]>\n\n%s",
-                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s", "- <pre>\n## x\n</pre>\n\n%s"):
+                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s", "- <pre>\n## x\n</pre>\n\n%s",
+                      "</div>\n## x\n\n%s"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "section 6 holds a line of HTML"))
         for shown in ("<!--\n%s\n-->", "<!--\n%s"):
@@ -8929,10 +8930,17 @@ class Trials(unittest.TestCase):
         for marker in ("-", "+", "*", "1.", "1)"):
             with self.subTest(marker=marker):
                 self.assertTrue(caught(found("see `a\n%s `b <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
-        # So is text that a renderer shows after a comment opening its line, where it would start the line (the readers).
+        # An item with no text cannot end a paragraph, so a code span runs past it, and the opener it holds hides no
+        # row (issue 1531; "-" alone would underline a heading).
+        for marker in ("*", "+", "1."):
+            with self.subTest(empty=marker):
+                self.assertTrue(caught(found("see `a\n%s\nb <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
+        # So is text that a renderer shows after a comment opening its line, where it would start the line (the readers),
+        # after a line's containers and blanks of 16 characters too (issue 1531).
         for shown in ("<<!-- x -->!-- y\n\n%s", "``<!-- x -->`\n\n%s", "~<!-- x -->~~\n\n%s", "###<!-- x -->  y\n\n%s",
                       "<!-<!-- x -->- y\n\n%s", "#<!-- x -->\n\n%s", "<!-- a -->    %s", "<!-- a -->\t%s",
-                      "  <!-- a -->  %s", "<!-- -->~~~\n\n%s", "  <!-- -->```\n\n%s"):
+                      "  <!-- a -->  %s", "<!-- -->~~~\n\n%s", "  <!-- -->```\n\n%s",
+                      "> > > > > > > > <!-- -->~~~\n\n%s"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "taken out, leaves a mark"))
         # A comment taken out leaves no blank: a trial's id it splits is read whole, and a row after comments at the
@@ -8951,6 +8959,9 @@ class Trials(unittest.TestCase):
             self.assertTrue(caught(found(run + "\n\n%s"), "a run of more than 32 backticks or tildes"), run)
         for run in ("`" * 32, "~" * 32):
             self.assertFalse(caught(found(run + "\n\n%s"), "a run of more than 32"), run)
+        # Before section 6 such a run is not read for rows, so it is not refused (issue 1531).
+        for run in ("`" * 33, "~" * 33):
+            self.assertFalse(caught(found("see " + run, "\n## 6. "), "a run of more than 32"), run)
 
     def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
         # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.

@@ -1090,8 +1090,9 @@ def _rejoined(part: str) -> bool:
 
 
 def _opens_line(text: str, at: int) -> bool:
-    """Whether only a line's containers and blanks, 16 characters at most, come before `at` in `text`."""
-    newline = text.rfind("\n", max(at - 16, 0), at)
+    """Whether only a line's containers and blanks, 16 characters at most, come before `at` in `text`. The newline
+    before 16 of them is 17 back (issue 1531)."""
+    newline = text.rfind("\n", max(at - 17, 0), at)
     return (newline >= 0 or at <= 16) and LEAD.fullmatch(text, newline + 1, at) is not None
 
 
