@@ -2010,7 +2010,8 @@ class Head(unittest.TestCase):
         head.unpack(support.tarball(self.SHA, [("src/a.md", b"0", b"a")]), self.SHA, "head", dir_fd=fd)
         tree = {"files": {"src/a.md": ("2e65efe2a145dda7ee51d1741299f848e5bf752e", 1)}, "links": set()}
         self.assertIsNone(head.held("head", tree, dir_fd=fd))
-        shutil.copytree(os.path.join(d, "head", "src"), os.path.join(elsewhere, "src"))
+        os.mkdir(os.path.join(elsewhere, "src"))
+        pathlib.Path(elsewhere, "src", "a.md").write_bytes(b"a")
         listed = head._listed
 
         def swapping(at):
