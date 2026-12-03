@@ -8779,6 +8779,52 @@ class Trials(unittest.TestCase):
                 self.assertNotEqual(batched, design)
                 self.assertEqual(check_trials.table(clone({check_trials.DESIGN: batched})), check_trials.table(ROOT))
 
+    def test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does(self):  # issue 1514
+        # Each case was read unlike a renderer before: a row a reader sees went unread. One copy of the repo, its
+        # design written for each case, since the catalog reads the design and the pages alone.
+        design = (ROOT / check_trials.DESIGN).read_text()
+        row = "| P-41 | Is it asked? | Yes |"
+        made = clone({})
+
+        def found(shown, before="\n## 7. "):
+            planted = design.replace(before, "\n\n%s\n%s" % (shown.replace("%s", row), before), 1)
+            self.assertNotEqual(planted, design)
+            (made / check_trials.DESIGN).write_text(planted)
+            return check_trials.catalog(made)
+        # A line of HTML opens a block a renderer shows as HTML, a heading in it too, so the check cannot tell where
+        # section 6 ends. A comment's line is no HTML: the check reads it.
+        for shown in ("<pre>\n## x\n</pre>\n\n%s", "<div>\n## x\n</div>\n\n%s", "> <script>\n> ## x\n\n%s",
+                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "section 6 holds a line of HTML"))
+        self.assertEqual(found("<!--\n%s\n-->"), [])
+        # A comment's opener indented four blanks may be code, closed or not, in a quote too.
+        for shown in ("    <!--\n\n%s\n\n    -->", "    <!--\n\n%s", "\t<!--\n\n%s\n\n-->", ">     <!--\n>\n> %s\n> -->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "a comment's opener indented four blanks"))
+        # A comment that opens inside a line ends with its paragraph: a blank line, a fence or a quote's blank line
+        # ends it first, and one never closed is text. One closed in its paragraph hides what it holds.
+        for shown in ("a <!-- x\n\n%s\n\n-->", "a <!--\n```\nx\n```\n%s\n-->", "> a <!-- x\n>\n> %s\n> -->",
+                      "a <!-- x\n\n%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "a comment that opens inside a line and is not closed"))
+        self.assertEqual(found("a <!-- x\n%s\n-->"), [])
+        # An item of a list ends a code span's paragraph, so a backtick in the item pairs with none before it; and a
+        # comment taken out joins nothing to make an opener. A row after each is read.
+        for shown in ("see `a\n- `b <!--` c\n\n%s\n\n-->", "see `a\n1. `b <!--` c\n\n%s\n\n-->", "<<!-- x -->!-- y\n\n%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "P-41 has a row in section 6"))
+        # A tilde fence's marks are all its own, so a shorter line closes none, and one left open hides 6.1.
+        self.assertTrue(caught(found("~~~~~\n~~~", "\n### 6.1 "), "6.1's four batches cannot all be read"))
+        # 6.1's rows end at the next heading of its rank, so a row under 6.2 is none of its.
+        self.assertEqual(found("### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
+        self.assertEqual(check_trials.table(made), check_trials.table(ROOT))
+        # A run of more than 32 backticks or tildes is refused, since a code span is read in time that grows with the
+        # lengths of runs left open; 32 is read.
+        for run in ("`" * 33, "~" * 33):
+            self.assertTrue(caught(found(run + "\n\n%s"), "a run of more than 32 backticks or tildes"), run)
+        self.assertFalse(caught(found("`" * 32 + "\n\n%s"), "a run of more than 32"))
+
     def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
         # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.
         good = (ROOT / check_trials.PAGES / "P-41.md").read_text()
