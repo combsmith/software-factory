@@ -419,6 +419,8 @@ MUTANTS = [
      '    return (True\n', ('tests.test_simulator.Simulation.test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles',)),
     ("the world's count of a lasting deferral ignores the chain", 'sim/world.py',
      '(facts["deferred_since"], pushed, World.at(chain))', '(facts["deferred_since"], pushed)', ('tests.test_simulator.Simulation.test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles',)),
+    ("the world's count of a lasting deferral ignores its start", 'sim/world.py',
+     '(facts["deferred_since"], pushed, World.at(chain))', '(pushed, World.at(chain))', ('tests.test_simulator.Simulation.test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles',)),
     ("the world's count of a lasting deferral ignores the push", 'sim/world.py',
      '(facts["deferred_since"], pushed, World.at(chain))', '(facts["deferred_since"], World.at(chain))', ('tests.test_simulator.Simulation.test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles',)),
     ("the pull request world carries a deferral across a new head", 'sim/world.py',

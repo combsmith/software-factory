@@ -149,6 +149,7 @@ class IssueWorld:
         # where it did not defer so; and the passes that called a person on one that lasted, by minute (fault 9).
         self.deferring = None
         self.lasted = []
+        self.deferrals = []            # each pass's (minute, deferred_since, deferred_passes, whether it deferred so)
         self.late = []                 # the pull requests an edit after their merge made name the issue (fault 6)
         self.unheld = []
         self.began = set()             # the States each life began in: the opening's, and a writer's reopenings'
@@ -420,6 +421,7 @@ class IssueWorld:
         """What this pass's record says of a deferral on facts read short, for the next pass's `deferral`, and the
         invariant it answers to: it calls a person exactly where it has lasted, as `has_lasted` counts it."""
         deferred = d["outcome"] == t.DEFER and d["reason"] in DEFERRING
+        self.deferrals.append((self.minute, facts["deferred_since"], facts["deferred_passes"], deferred))
         self.deferring = {"since": facts["deferred_since"], "passes": facts["deferred_passes"]} if deferred else None
         if not deferred:
             return

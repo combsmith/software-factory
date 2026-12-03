@@ -793,6 +793,17 @@ class Simulation(unittest.TestCase):
                 pushed, other = pushed + (before[4] and not carried), other + (not before[4])
                 self.assertEqual(now[2:4], (before[2], before[3] + 1) if carried else (World.at(now[0]), 1), now)
         self.assertTrue(pushed and other, (pushed, other))
+        # An issue has no head: its count is one more than the last pass's while that pass deferred so, and starts again
+        # at one, at the pass's time, after another outcome.
+        carried = other = 0
+        for seed in (9, 22):
+            w = issues.IssueWorld(seed)
+            for _ in range(250):
+                w.step()
+            for before, now in zip(w.deferrals, w.deferrals[1:]):
+                carried, other = carried + before[3], other + (not before[3])
+                self.assertEqual(now[1:3], (before[1], before[2] + 1) if before[3] else (World.at(now[0]), 1), now)
+        self.assertTrue(carried and other, (carried, other))
         # The span comes on the seeds the constant chooses alone, in each world.
         for module, make, said in ((world, World, "the threads were read short"),
                                    (issues, issues.IssueWorld, "the timeline was read short")):
@@ -804,7 +815,7 @@ class Simulation(unittest.TestCase):
 
     def test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles(self):  # issue 1457
         # A deferral has lasted at three passes and more than thirty minutes since the latest of its start, the last push
-        # and the chain's start; a push given as the read's own time is none, and an issue has no push.
+        # and the chain's start; a push given as the read's own time is none, and an issue's facts have no push.
         life = world.CONFIG["lifecycle"]
         self.assertEqual((life["deferred_after_passes"], life["deferred_after_minutes"]), (3, 30))
         at = World.at
@@ -814,7 +825,8 @@ class Simulation(unittest.TestCase):
         for given, minute, chain, lasted in ((facts(3), 31, 0, True), (facts(3), 30, 0, False), (facts(2), 31, 0, False),
                                              (facts(3, pushed=5), 31, 0, False), (facts(3, pushed=5), 36, 0, True),
                                              (facts(3, pushed=31, read=31), 31, 0, True), (facts(3), 31, 1, False),
-                                             (dict(facts(3), last_push_at=None), 31, 0, True)):
+                                             (facts(3, since=5), 36, 0, True), (facts(3, since=5), 35, 0, False),
+                                             ({k: v for k, v in facts(3).items() if k != "last_push_at"}, 31, 0, True)):
             self.assertEqual(world.has_lasted(given, minute, chain, life)[0], lasted, (given, minute, chain))
 
     def test_the_seeds_read_a_push_missing_from_the_activity(self):  # I-13, I-26, issue 163
