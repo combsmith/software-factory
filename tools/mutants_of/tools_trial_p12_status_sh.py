@@ -1464,6 +1464,11 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-84 has curl write a proxy's head", P84, "-i --suppress-connect-headers -H", "-i -H",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    # Issue 1494: the answer's carriage returns are dropped by the one shared copy.
+    ("P-54 drops carriage returns with its own tr", "tools/trial_p54_issue_lookup.sh", 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
+     ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
+    ("P-84 drops carriage returns with its own tr", P84, 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
+     ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
 ] + [("%s.sh keeps its raw answers without --keep-raw" % script, "tools/%s.sh" % script, '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf',
