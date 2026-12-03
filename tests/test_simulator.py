@@ -31,6 +31,9 @@ HOLD_SEED, LOST_SEED, GATE_SEED, APP_SEED, LANE_SEED, ISSUE_LANE_SEED, UNCOVERED
 # it was while its thread stands, and the first on which a later review of the Lens drops a thread that the queue App
 # then resolves (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
 AGAIN_SEED, DROPPED_SEED = 261, 46
+# The first seed on which a push deletes the contract, past a run of forty seeds such as the mutation check's
+# (test_the_seeds_serve_items_with_an_acceptance_contract_and_without).
+DELETED_SEED = 47
 # Seeds on which the item is a dependency update with no acceptance contract: to a workflow's pin, and to neither list.
 DEPENDENCY_ON_THE_LIST, DEPENDENCY_OFF_THE_LIST = 4, 34
 
@@ -1149,10 +1152,13 @@ class Simulation(unittest.TestCase):
         happened = ("expired", "a second result", "withdrew the contract's approval", "the push changed the contract",
                     "the push deleted the contract", "another App gave a result", "another workflow gave a result",
                     "the reporter's check gave a result")
-        for seed in SEEDS:
+        # A short run still asks for a deleted contract: its first seed is run as well, and must delete it.
+        for seed in sorted(set(SEEDS) | {DELETED_SEED}):
             w = World(seed)
             for _ in range(250):
                 w.step()
+            if seed == DELETED_SEED:
+                self.assertTrue(any("the push deleted the contract" in line for line in w.trace), seed)
             contracts.add(w.criteria is not None)
             reasons |= {r for line in w.trace if "pass: " in line for r in held if r in line}
             notes |= {n for line in w.trace for n in happened if n in line}

@@ -406,4 +406,9 @@ MUTANTS = [
     ("the world takes a Run in the approval's own second as after it", 'sim/world.py',
      '        return at if any(r.get("began_at") is not None and r["started_at"] <= r["began_at"] <= at for r in self.runs) else ""\n', '        return at if any(r.get("began_at") is not None and r["started_at"] <= r["began_at"] < at for r in self.runs) else ""\n',
      ('tests.test_simulator.Simulation.test_the_worlds_reading_of_an_edit_after_the_approval_is_the_kernels',)),
+    # Issue 1503: a run of forty seeds, as the mutation check's, still asks for a push that deletes the contract.
+    ("a push never deletes the contract", 'sim/world.py',
+     '            if self.judge.random() < 0.2:\n                self.head = None\n',
+     '            if self.judge.random() < 0.0:\n                self.head = None\n',
+     ("tests.test_simulator.Simulation.test_the_seeds_serve_items_with_an_acceptance_contract_and_without",)),
 ]
