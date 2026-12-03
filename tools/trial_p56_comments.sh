@@ -52,7 +52,7 @@ if [ -e "$1" ] || [ -L "$1" ]; then
     exit 2
 fi
 # OUT is read as the file system resolves it, every link and .. followed, before it is held to be outside the repo.
-if ! parent=$(CDPATH= cd -- "$(dirname -- "$1")/." 2>/dev/null && pwd -P); then
+if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then
     echo "trial_p56_comments: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi

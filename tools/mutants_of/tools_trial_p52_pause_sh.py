@@ -107,8 +107,11 @@ MUTANTS = [
     ("P-52's revocation reads a .curlrc", "tools/trial_p52_pause.sh", "curl -q --max-time 30 -sS", "curl --max-time 30 -sS",
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     # Issue 1494: OUT's parent is read as a path, a leading - and all.
-    ("P-52 reads OUT's parent as an option", "tools/trial_p52_pause.sh", 'CDPATH= cd -- "$(dirname', 'CDPATH= cd "$(dirname',
-     ("tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path",)),
+    *[("P-52 reads OUT's parent as an option%s" % where, "tools/trial_p52_pause.sh", old, old.replace(" -- ", " ", 1),
+       ("tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path",))
+      for where, old in (("", 'CDPATH= cd -P -- "$near/."'), (", by dirname", 'near=$(dirname -- "$1")'))],
+    ("P-52 takes .. after a link in OUT logically", "tools/trial_p52_pause.sh", 'CDPATH= cd -P -- "$near/."', 'CDPATH= cd -- "$near/."',
+     ("tests.test_tools.OutputMadeAlone.test_an_output_path_with_a_link_then_dotdot_is_read_as_the_file_system_does",)),
     ("P-52's mint reads a .curlrc", "tools/trial_p52_pause.sh", "| curl -q -sS -w '\\n%{http_code}' -X POST", "| curl -sS -w '\\n%{http_code}' -X POST",
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     ("P-52's root follows CDPATH", "tools/trial_p52_pause.sh", "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ", ("tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does",)),

@@ -74,7 +74,7 @@ root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 
 # OUT: new, and outside the repo, read as the file system resolves it.
 case "$1" in "") usage ;; esac
-parent=$(cd -- "$(dirname -- "$1")/." 2>/dev/null && pwd -P) || refuse "the directory that would hold OUT does not exist"
+parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P) || refuse "the directory that would hold OUT does not exist"
 out="$parent/$(basename -- "$1")"
 [[ ! -e "$out" && ! -L "$out" ]] || refuse "$out exists; name a new directory"
 case "$out/" in "$root"/*) refuse "OUT is inside the repo; name a directory outside it" ;; esac
