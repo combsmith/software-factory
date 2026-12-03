@@ -358,7 +358,7 @@ class Identity(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError) as failed:
             git(self.here, "rev-parse", "HEAD", "absent")
         self.assertIn("git printed: fatal: ambiguous argument 'absent'", str(failed.exception))
-        self.assertRegex(str(failed.exception), r"\n[0-9a-f]{40}\nabsent$")
+        self.assertRegex(str(failed.exception), r"\n[0-9a-f]{40,64}\nabsent\Z")
         git(self.here, "rev-parse", "HEAD")     # a step that works raises nothing
 
 
