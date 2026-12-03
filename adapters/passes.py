@@ -8,7 +8,7 @@ listed and as downloaded, the one download the transport bounds wider than 64 Ki
 8 MiB read out of the zip. The pass reads the last two passes' records alone, which is all the read gap,
 `passes_since`, the not-run alert and the successor read.
 
-The runs are read newest first, one page of them, completed ones alone, the pass's own run passed over, until two
+The runs are read newest first, one page of a hundred, completed ones alone, the pass's own run passed over, until two
 records are found. A pass that lists none makes the records None, unless it is a first attempt whose conclusion says it
 ran no step or was cancelled: it is no record and is passed over. One that failed or timed out ran steps, and is unread
 until two later passes record.
@@ -34,7 +34,10 @@ NAME = "pass"                 # the artifact the pass job uploads
 MEMBER = "pass.json"          # its one file
 HELD = 8 * 1024 * 1024        # bytes the file may be, as the zip says and as read out of it
 WANTED = 2                    # the records read: the last two passes'
-PAGE = 20                     # the runs read, newest first, to find them
+# The runs read, newest first, to find them. Cancelled passes list no record, and they once filled a page of twenty, so
+# a pass read none, waited the whole gap and read every Run afresh, past its step's limit (issue 1491).
+PAGE = 100
+FOUND_PAGE = 20               # the runs a Run reads to find the pass that dispatched it, as before
 WRITTEN = "written"           # the artifact the pass job's last step uploads
 WRITTEN_MEMBER = "written.json"
 WINDOW_PAGE, WINDOW_PAGES = 100, 10  # the runs read for reconciliation's window, newest first; more is read short
@@ -238,7 +241,7 @@ def find(transport, repo: str, branch: str, poller: str, pass_id: str):
     if not isinstance(pass_id, str) or not PASS_ID.fullmatch(pass_id):
         return None
     answer = transport.send(request(
-        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d" % (repo, poller, branch, PAGE),
+        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d" % (repo, poller, branch, FOUND_PAGE),
         headers={"Cache-Control": "no-cache"}))
     body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
     listed = body.get("workflow_runs")
