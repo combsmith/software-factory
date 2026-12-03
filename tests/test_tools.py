@@ -7994,6 +7994,26 @@ class Decisions(unittest.TestCase):
         self.assertTrue(caught(check_decisions.run(edited(history(), {"tools/mutants_of/x.py": late})),
                                "tools/mutants_of/x.py: is not data"))
 
+    def test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed(self):  # issue 1522
+        # Python 3.9.6's ast.parse crashes the process on a sum of about 262,000 terms, inside DATA_BYTES, so a file's
+        # operators and keywords are counted from its tokens first: at the bound it is read, past it refused.
+        words = "it holds more than %d operators and keywords" % check_decisions.DATA_NESTING
+        at = "X = []" + " + []" * (check_decisions.DATA_NESTING - 1) + "\n"     # = and each + count, [] does not
+        self.assertEqual(check_decisions.data(at.encode()), {"X": []})
+        self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, at.replace("\n", " + []\n").encode())
+        # A keyword counts, and any operator, as + does; a bracket and a comma do not.
+        with mock.patch.object(check_decisions, "DATA_NESTING", 3):
+            self.assertEqual(check_decisions.data(b'X = [(1, 2), {"a": 1}]\nY = 2\n'), {"X": [(1, 2), {"a": 1}], "Y": 2})
+            for text in (b'X = [(1, 2), {"a": 1}]\nY = 2\nZ = 3\n', b"X = [not lambda: 1]\n", b"X = None if 1 else 2\n"):
+                with self.subTest(text):
+                    self.assertRaisesRegex(check_decisions.NotData, "more than 3 operators", check_decisions.data, text)
+        # The check gives its verdict on a sum deep enough to crash ast.parse, and never hands it to ast.parse.
+        deep = "X = 1" + "+1" * 330000 + "\n"
+        self.assertLess(len(deep), check_decisions.DATA_BYTES)
+        with mock.patch.object(check_decisions.ast, "parse", side_effect=AssertionError("parsed")):
+            self.assertTrue(caught(check_decisions.conforming(tree({"tools/mutants_of/x.py": deep}))[1],
+                                   "tools/mutants_of/x.py: is not data: " + words))
+
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
         # Until the runner reads them so too, what the reader builds of each file of data is what importing it builds.
         from tools import mutants

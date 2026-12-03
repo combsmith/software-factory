@@ -27,11 +27,14 @@ data and the Kernel's mutants leave.
 from __future__ import annotations
 
 import ast
+import io
+import keyword
 import os
 import pathlib
 import re
 import shutil
 import subprocess
+import tokenize
 
 from tools import walk
 from tools.check_context import LINK, PENDING, TOKEN, WAITING, _cells, _is_pending, _rows, _sections
@@ -224,6 +227,12 @@ def _changed(old: list, new: list) -> list:
 # in which alone a text written out is formatted with %s. common.py imports nothing.
 COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
+# The most operators and keywords a file may hold, each a token that can nest one expression in another; a bracket or a
+# comma is not one, and the tokenizer refuses 200 brackets open at once. Python 3.9.6's ast.parse has no bound on depth
+# and crashes the process on a chain of about 40,000 `lambda a=`, or 262,000 `+`, well inside DATA_BYTES (issue 1522).
+# The largest file holds about 600. Counted from tokenize before ast.parse, in the main thread, whose stack it assumes.
+DATA_NESTING = 5000
+FLAT = ("(", ")", "[", "]", "{", "}", ",")
 DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
 # The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
@@ -242,6 +251,7 @@ def data(raw: bytes, common: dict = None) -> dict:
     where the file is common.py, which imports nothing. What it builds is bounded in items and in the bytes of the file
     and of each text it formats, as it is built. Raises NotData."""
     try:
+        _shallow(raw)
         body = ast.parse(raw).body
         names, sizes, built, imported = {}, {}, [0, len(raw)], False
         for at, node in enumerate(body):
@@ -261,8 +271,22 @@ def data(raw: bytes, common: dict = None) -> dict:
         return names
     except NotData:
         raise
-    except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError) as err:
+    except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError, tokenize.TokenError) as err:
         raise NotData("it cannot be read as data (%s)" % type(err).__name__)
+
+
+def _shallow(raw: bytes) -> None:
+    """Refuse `raw` when it holds more than DATA_NESTING operators and keywords, counted from its tokens, from its bytes
+    as ast.parse reads them, and stopping at the first past the bound, so that ast.parse never sees a file deep enough
+    to crash it (issue 1522). Raises NotData, or what tokenize raises on text that is no Python."""
+    count = 0
+    for token in tokenize.tokenize(io.BytesIO(raw).readline):
+        if token.type == tokenize.OP and token.string not in FLAT \
+                or token.type == tokenize.NAME and keyword.iskeyword(token.string):
+            count += 1
+            if count > DATA_NESTING:
+                raise NotData("it holds more than %d operators and keywords, so ast.parse could crash on it"
+                              % DATA_NESTING)
 
 
 def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:
