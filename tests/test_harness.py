@@ -1898,6 +1898,11 @@ class Head(unittest.TestCase):
             ("a pax header with no member after it",
              zipper(plain[:-1024] + support.tar_member("pax", b"x", support.pax({"path": top + "/missing.py"}))
                     + b"\0" * 1024), "ends before the member its last pax header names"),
+            # A length of more digits than any record needs, though it counts the record right (the Fable read of #1473).
+            ("a pax length of more digits than a record needs",
+             zipper(plain[:-1024] + support.tar_member("pax", b"x", b"%011d" % (11 + len(b" path=%s/x\n" % top.encode()))
+                                                       + b" path=%s/x\n" % top.encode())
+                    + support.tar_member("ignored-name", b"0", b"x") + b"\0" * 1024), "longer than 10 digits"),
             ("an empty pax header with no member after it",
              zipper(plain[:-1024] + support.tar_member("pax", b"x", support.pax({})) + b"\0" * 1024),
              "ends before the member its last pax header names"),
@@ -2005,8 +2010,7 @@ class Head(unittest.TestCase):
                 head.unpack(support.tarball(self.SHA), self.SHA, "head", dir_fd=fd)
             self.assertEqual(os.listdir(elsewhere), [])
             head.remove("head", fd)
-            if os.path.islink(os.path.join(d, "head")):
-                os.unlink(os.path.join(d, "head"))
+            self.assertEqual(os.listdir(d), [])
         # A folder listed, then swapped for a link to a copy that matches the tree, is not gone into.
         head.unpack(support.tarball(self.SHA, [("src/a.md", b"0", b"a")]), self.SHA, "head", dir_fd=fd)
         tree = {"files": {"src/a.md": ("2e65efe2a145dda7ee51d1741299f848e5bf752e", 1)}, "links": set()}
@@ -2038,11 +2042,13 @@ class Head(unittest.TestCase):
         self.addCleanup(os.close, fd)
         head.remove("head", fd)
         self.assertEqual((os.listdir(d), os.listdir(elsewhere)), ([], ["kept.md"]))
-        # A head that is not there, or is a link itself, is left as it is.
+        # A head that is not there is left so; one that is a link itself is unlinked, and what it points to is left
+        # whole (the Fable security read of #1473).
         head.remove("head", fd)
         os.symlink(elsewhere, into)
         head.remove("head", fd)
-        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), (["head"], ["kept.md"]))
+        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), ([], ["kept.md"]))
+        os.symlink(elsewhere, into)
         # Named by more than one name, through a link in the held folder, a head is neither removed nor written there.
         os.mkdir(os.path.join(elsewhere, "victim"))
         head.remove("head/victim", fd)
@@ -2050,6 +2056,32 @@ class Head(unittest.TestCase):
         with self.assertRaises(head.Refused):
             head.unpack(support.tarball(self.SHA), self.SHA, "head/new", dir_fd=fd)
         self.assertEqual(sorted(os.listdir(elsewhere)), ["kept.md", "victim"])
+
+    def test_a_folder_of_links_alone_is_held_and_a_name_that_cannot_be_written_refuses_the_head(self):
+        """The Fable security read of #1473: a folder that holds only links, which the unpacker leaves out, is still the
+        commit's; a name the file system cannot encode refuses the archive; and `remove` keeps no folder open, nor
+        stops, at an entry whose kind cannot be read."""
+        _, into = self.unpacked(support.tarball(self.SHA, [("a.md", b"0", b"a"), ("l/", b"5", b""), ("l/x", b"2", b"")]))
+        self.assertIsNone(head.held(into, {"files": {"a.md": ("2e65efe2a145dda7ee51d1741299f848e5bf752e", 1)},
+                                           "links": {"l/x"}}))
+        with unittest.mock.patch.object(head, "_folder", side_effect=UnicodeEncodeError("ascii", "é", 0, 1, "no")):
+            self.refused(support.tarball(self.SHA, [("é.md", b"0", b"x")]), "cannot be written where its name says")
+
+        class Unread:
+            name = "x"
+
+            def is_dir(self, follow_symlinks=True):
+                raise PermissionError("no kind")
+        self.assertFalse(head._a_folder(Unread()))
+        d = self.folder()
+        os.makedirs(os.path.join(d, "head", "a", "b"))
+        fd = os.open(d, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        before = len(os.listdir("/dev/fd"))
+        with unittest.mock.patch.object(head, "_a_folder", side_effect=[True, RuntimeError("stopped")]), \
+                self.assertRaises(RuntimeError):
+            head.remove("head", fd)
+        self.assertEqual(len(os.listdir("/dev/fd")), before)
 
     def test_a_file_put_in_place_after_it_was_listed_is_held_as_what_it_is(self):
         """The security read of #1473: a FIFO swapped in for an empty file after the listing is opened without waiting,
@@ -2118,6 +2150,10 @@ class Head(unittest.TestCase):
             with self.assertRaises(head.Refused, msg=rel) as refused:
                 head.held(changed(rel, how), tree)
             self.assertIn(said, str(refused.exception))
+        # Nor a folder the tree lacks, though it is empty: git keeps none (the Fable security read of #1473).
+        with self.assertRaises(head.Refused) as refused:
+            head.held(changed("p2/empty", os.mkdir), tree)
+        self.assertIn("a folder its commit lacks", str(refused.exception))
         # Nor a FIFO: it is refused as what it is, before any file is opened.
         with self.assertRaises(head.Refused) as refused:
             head.held(changed("p2/fifo", os.mkfifo), tree)
@@ -2142,10 +2178,9 @@ class Head(unittest.TestCase):
         with self.subTest("a folder that cannot be listed"):
             if os.geteuid() == 0:
                 self.skipTest("as root every folder can be listed")
-            hidden = changed("hidden", os.mkdir)
-            pathlib.Path(hidden, "hidden", "extra").write_bytes(b"x")
-            os.chmod(os.path.join(hidden, "hidden"), 0)
-            self.addCleanup(os.chmod, os.path.join(hidden, "hidden"), 0o700)
+            # A folder of the commit's, so the folder is not refused as one the commit lacks before it is listed.
+            hidden = changed("p2", lambda f: os.chmod(f, 0))
+            self.addCleanup(os.chmod, os.path.join(hidden, "p2"), 0o700)
             with self.assertRaises(head.Refused) as refused:
                 head.held(hidden, tree)
             self.assertIn("cannot be listed", str(refused.exception))

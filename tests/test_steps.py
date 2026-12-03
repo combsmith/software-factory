@@ -529,7 +529,7 @@ class Reader(unittest.TestCase):
                 self.assertEqual("head" in os.listdir(moved), not code)
                 if not code:
                     self.assertEqual(os.listdir(os.path.join(moved, "head")), ["README.md"])
-        # Whatever else stops the head, a depth Python cannot walk among them, leaves no part of it (the security read).
+        # Whatever else stops the head, an error the steps do not name among them, leaves no part of it (the security read).
         deep = RecursionError("maximum recursion depth exceeded")
         code, printed, files, _, calls = self.go(raising=(read.head_, "held", deep))
         self.assertEqual((code, printed, files, calls["revoked"]), (1, "step_failed\n", [], 1))
