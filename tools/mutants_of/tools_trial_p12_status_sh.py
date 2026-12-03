@@ -55,6 +55,8 @@ TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_t
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
 TRIALS_KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 STATUS_DIGITS = "tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head"
+# Issue 1494: the trials that still read a head's status with their own awk, not with head_status.
+OWN_AWK_1494 = ("trial_reader_reads",) + ALONE_BUT_P4_1215
 DASH_1494 = "tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path"
 # Four more trials that find their root as the eleven do, and the two sandbox trials, which take nothing of the shell
 # either. Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
@@ -650,18 +652,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-8's trial takes the first of several heads", 'tools/trial_p8_cost.sh',
      FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ('P-54 reads a head in the body', 'tools/trial_p54_issue_lookup.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-54 takes the first of several heads", 'tools/trial_p54_issue_lookup.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ('P-12 reads a head in the body', 'tools/trial_p12_status.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-12 takes the first of several heads", 'tools/trial_p12_status.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ('P-56 reads a head in the body', 'tools/trial_p56_comments.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-56 takes the first of several heads", 'tools/trial_p56_comments.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-4's trial reads a head in the body", 'tools/trial_p4_narrow.sh',
      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     # Issue 502 (Argon): P-4's second read of a head, the first of several in its first, and a head with a carriage return.
@@ -675,17 +665,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-4's trial reads a head's carriage return as part of it, on the installation read", 'tools/trial_p4_narrow.sh',
      '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-12 reads a head's carriage return as part of it", 'tools/trial_p12_status.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-39's trial of reach reads a head's carriage return as part of it", 'tools/trial_p39_reach.sh',
      '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-54 reads a head's carriage return as part of it", 'tools/trial_p54_issue_lookup.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-56 reads a head's carriage return as part of it", 'tools/trial_p56_comments.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-8's trial reads a head's carriage return as part of it", 'tools/trial_p8_cost.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-58 reads a head's carriage return as part of it", 'tools/trial_p58_edits.sh',
      '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("the reader's trial reads a head's carriage return as part of it", 'tools/trial_reader_reads.sh',
      '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
@@ -848,7 +830,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-54 may write OUT inside the repo", "tools/trial_p54_issue_lookup.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.IssueLookupTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-54's OUT is read without its links", "tools/trial_p54_issue_lookup.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ("tests.test_tools.IssueLookupTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-54's raw answers may be kept inside the repo", "tools/trial_p54_issue_lookup.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.IssueLookupTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
-    ("P-54 keeps the first head's status", "tools/trial_p54_issue_lookup.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ("tests.test_tools.IssueLookupTrial.test_the_status_kept_is_the_last_heads",)),
     ("P-54 reads a failed mktemp as where it stands", "tools/trial_p54_issue_lookup.sh",
      '''made=$(mktemp -d "${TMPDIR:-/tmp}/trial-p54.XXXXXX")\nscratch=$(cd "$made" && pwd -P)''', '''scratch=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/trial-p54.XXXXXX")" && pwd -P)''',
      ("tests.test_tools.OutputMadeAlone.test_a_failed_mktemp_is_never_read_as_the_directory_the_run_stands_in",)),
@@ -891,7 +872,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-12 may write OUT inside the repo", "tools/trial_p12_status.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.StatusTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-12's OUT is read without its links", "tools/trial_p12_status.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ("tests.test_tools.StatusTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-12's raw answers may be kept inside the repo", "tools/trial_p12_status.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.StatusTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
-    ("P-12 keeps the first head's status", "tools/trial_p12_status.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ("tests.test_tools.StatusTrial.test_the_status_kept_is_the_last_heads",)),
     ("P-12 reads a failed mktemp as where it stands", "tools/trial_p12_status.sh",
      '''made=$(mktemp -d "${TMPDIR:-/tmp}/trial-p12.XXXXXX")\nscratch=$(cd "$made" && pwd -P)''', '''scratch=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/trial-p12.XXXXXX")" && pwd -P)''',
      ("tests.test_tools.OutputMadeAlone.test_a_failed_mktemp_is_never_read_as_the_directory_the_run_stands_in",)),
@@ -968,8 +948,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ('P-58 takes an ls that fails both ways', "tools/trial_p58_edits.sh", 'found="ls failed"', 'found=""', ('tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused',)),
     ("P-58 reads OUT's parent's ACL alone", "tools/trial_p58_edits.sh", 'listed=$(ls -lde "$above" 2>/dev/null)', 'listed=$(ls -lde "$(dirname -- "$1")" 2>/dev/null)', ('tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused',)),
     ("P-58 reads OUT's parent's + alone", "tools/trial_p58_edits.sh", 'elif listed=$(ls -ld "$above"); then', 'elif listed=$(ls -ld "$(dirname -- "$1")"); then', ('tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused',)),
-    ('P-58 reads a head in the body', "tools/trial_p58_edits.sh", 'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ('P-58 takes the first of several heads', "tools/trial_p58_edits.sh", FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-58 may ask the Factory's own repo", "tools/trial_p58_edits.sh", ' or sys.argv[1] == "combsmith/software-factory":', ':', ('tests.test_tools.EditsReadTrial.test_each_refusal_comes_before_anything_is_minted',)),
     ('P-58 takes a number of any shape', "tools/trial_p58_edits.sh", '    ""|0*|*[!0-9]*) echo', '    "") echo', ('tests.test_tools.EditsReadTrial.test_each_refusal_comes_before_anything_is_minted',)),
     ('P-58 takes any count of words', "tools/trial_p58_edits.sh", 'if [ "$#" -ne 4 ]; then', 'if [ "$#" -lt 3 ]; then', ('tests.test_tools.EditsReadTrial.test_each_refusal_comes_before_anything_is_minted',)),
@@ -1001,7 +979,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ('P-58 may write OUT inside the repo', "tools/trial_p58_edits.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ('tests.test_tools.EditsReadTrial.test_each_refusal_comes_before_anything_is_minted',)),
     ("P-58's OUT is read without its links", "tools/trial_p58_edits.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ('tests.test_tools.EditsReadTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused',)),
     ("P-58's raw answers may be kept inside the repo", "tools/trial_p58_edits.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ('tests.test_tools.EditsReadTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted',)),
-    ("P-58 keeps the first head's status", "tools/trial_p58_edits.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-56 mints for another App's installation", "tools/trial_p56_comments.sh", '["apps"]["controller"]', '["apps"]["reader"]', ("tests.test_tools.CommentsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-56 keeps a read without its redaction", "tools/trial_p56_comments.sh",
      '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
@@ -1038,7 +1015,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-56 may write OUT inside the repo", "tools/trial_p56_comments.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.CommentsReadTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-56's OUT is read without its links", "tools/trial_p56_comments.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ("tests.test_tools.CommentsReadTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-56's raw answers may be kept inside the repo", "tools/trial_p56_comments.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.CommentsReadTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
-    ("P-56 keeps the first head's status", "tools/trial_p56_comments.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ("tests.test_tools.CommentsReadTrial.test_the_status_kept_is_the_last_heads",)),
     ("P-56 reads a failed mktemp as where it stands", "tools/trial_p56_comments.sh",
      '''made=$(mktemp -d "${TMPDIR:-/tmp}/trial-p56.XXXXXX")\nscratch=$(cd "$made" && pwd -P)''', '''scratch=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/trial-p56.XXXXXX")" && pwd -P)''',
      ("tests.test_tools.OutputMadeAlone.test_a_failed_mktemp_is_never_read_as_the_directory_the_run_stands_in",)),
@@ -1465,7 +1441,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
       (TRIALS_KEEP,)) for script in ALONE_1215
     # Issue 1215 (readers on part 4): a malformed head after a proxy's clears the proxy's status, so it is not kept.
 ] + [("%s.sh keeps an earlier head's status past a malformed one" % script, "tools/%s.sh" % script, 'head && /^HTTP\\// { found = "" } ', "",
-      (STATUS_DIGITS,)) for script in BUT_P4_1215
+      (STATUS_DIGITS,)) for script in OWN_AWK_1494
 ] + [
     ("P-4 keeps an earlier head's status past a malformed one", "tools/trial_p4_narrow.sh",
      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } ', '    status=$(awk \'BEGIN { head = 1 } ', (STATUS_DIGITS,)),
@@ -1625,15 +1601,15 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     # Issue 1215 (the Builder, from P-81's security read): a status is three digits, whole, or none, so nothing else of
     # an answer's first line reaches requests.json or the terminal.
 ] + [("%s.sh keeps a status that is not three digits" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9]+/) found",
-      (STATUS_DIGITS,)) for script in BUT_P4_1215
+      (STATUS_DIGITS,)) for script in OWN_AWK_1494
 ] + [("%s.sh keeps a status whose last is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9][0-9].( |$)/) found",
-      (STATUS_DIGITS,)) for script in BUT_P4_1215
+      (STATUS_DIGITS,)) for script in OWN_AWK_1494
 ] + [("%s.sh keeps a status whose first is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", ".[0-9][0-9]( |$)/) found",
-      (STATUS_DIGITS,)) for script in BUT_P4_1215
+      (STATUS_DIGITS,)) for script in OWN_AWK_1494
 ] + [("%s.sh keeps a status whose middle is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9].[0-9]( |$)/) found",
-      (STATUS_DIGITS,)) for script in BUT_P4_1215
+      (STATUS_DIGITS,)) for script in OWN_AWK_1494
 ] + [("%s.sh keeps a status that runs on past three digits" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9][0-9][0-9]/) found",
-      (STATUS_DIGITS,)) for script in BUT_P4_1215
+      (STATUS_DIGITS,)) for script in OWN_AWK_1494
 ] + [("P-4 keeps a status that is not three digits%s" % where, "tools/trial_p4_narrow.sh",
       "%sawk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/)" % start,
       "%sawk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9]+/)" % start,

@@ -225,8 +225,8 @@ ask() {   # METHOD PATH [BODY]
         ${3:+-d} ${3:+"@$scratch/$3"} "$API/$2" > "$scratch/crlf-$n" || call_ok=0
     crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
-    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this call.
-    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
+    # The last head's status: an interim answer comes first and is no answer to this call.
+    status=$(head_status "$scratch/raw-$n")
     if [ "$call_ok" = 0 ] || [ -z "$status" ]; then
         drop "$scratch/raw-$n"
         # A curl that failed, or a whole answer whose status line cannot be read, as a proxy's odd answer may be.
