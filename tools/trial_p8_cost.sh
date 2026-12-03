@@ -334,7 +334,7 @@ import json, sys
 json.dump({"query": sys.stdin.read(), "variables": json.loads(sys.argv[1])}, open(sys.argv[2], "w"))' \
         "$2" "$scratch/body-$n"
     read_ok=1
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X POST -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X POST -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
         --data-binary "@$scratch/body-$n" "$API/graphql" > "$scratch/crlf-$n" || read_ok=0
     tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n" "$scratch/body-$n"
@@ -367,7 +367,7 @@ claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$ap
 signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
 jwt="$header.$claims.$signature"
 minting=1
-minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
     -H "$VERSION" -d '{"permissions":{"metadata":"read","pull_requests":"read","issues":"read","checks":"read"}}' \
     "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""

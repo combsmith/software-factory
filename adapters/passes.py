@@ -15,7 +15,8 @@ until two later passes record.
 One whose artifact is past its retention ends the reading, since every run before it is older still. What cannot be
 read makes the records None, never fewer, and so does a page read through with fewer than two found while GitHub
 counts more: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each record is handed
-back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say.
+back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say. With them
+unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491, part 2).
 
 What started the pass is read from its own run, by its id, never from anything a dispatch carries (decision 0043): its
 event, its actor by id and type, and its attempt.
@@ -131,6 +132,45 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
     else:
         if len(found) < WANTED and total > len(listed):
             return None
+    return list(reversed(found))
+
+
+def behind(transport, repo: str, branch: str, poller: str, own: int) -> list:
+    """The newest records behind passes that list none, oldest first, two at most, as their JSON, for the Runs cache
+    alone when `records` cannot be read (issue 1491, part 2). The same page is read, and any pass that lists no record is
+    passed over, whatever its conclusion or attempt. What cannot be read ends the reading and keeps what was found before
+    it, so the answer is a list, and empty at worst: what it lacks is read afresh. It is never the records the read gap,
+    the yeses or the doubts are told from: `controller/__main__.read` hands it to the Runs cache alone."""
+    try:
+        answer = transport.send(request(
+            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&per_page=%d"
+            % (repo, poller, branch, PAGE), headers={"Cache-Control": "no-cache"}))
+    except Unanswered:
+        return []
+    body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
+    listed = body.get("workflow_runs")
+    found = []
+    for row in listed[:PAGE] if isinstance(listed, list) else []:     # the page asked for, whatever came (Astra)
+        if not isinstance(row, dict) or not _id(row.get("id")):
+            break
+        if not _is_pass(row, repo, branch, poller, own):
+            continue
+        seen = []
+        try:
+            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER, held_most=HELD,
+                                         zipped_most=PASSED)
+        except Unanswered:
+            break
+        if not whole or (held is None and _expired(seen)):
+            break
+        if held is None:
+            continue
+        try:
+            found.append(json.loads(held.decode("utf-8")))
+        except (ValueError, RecursionError):
+            break
+        if len(found) == WANTED:
+            break
     return list(reversed(found))
 
 

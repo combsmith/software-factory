@@ -202,10 +202,10 @@ with_token() {   # METHOD PATH [BODY_FILE]
     n=$((n + 1))
     read_ok=1
     if [ -n "${3:-}" ]; then
-        printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
+        printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
             --data-binary "@$3" "$API/$2" > "$scratch/crlf-$n" || read_ok=0
     else
-        printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
+        printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
             "$API/$2" > "$scratch/crlf-$n" || read_ok=0
     fi
     tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
@@ -232,7 +232,7 @@ claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$ap
 signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
 jwt="$header.$claims.$signature"
 n=1
-printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -i -H @- -H "$ACCEPT" -H "$VERSION" \
+printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" \
     "$API/repos/$repo/installation" | tr -d '\r' > "$scratch/raw-1"
 (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-1" > "$out/clean-1") 2> "$out/redacted-1"
 drop "$scratch/raw-1"
@@ -244,7 +244,7 @@ asked="{\"n\": 1, \"call\": \"GET /repos/$repo/installation\", \"body\": null, \
 n=2
 printf '{"repositories":["%s"],"permissions":{"contents":"read"}}' "${repo#*/}" > "$scratch/mint.json"
 minting=1
-minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- \
+minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- \
     -H "$ACCEPT" -H "$VERSION" -H "$JSON" --data-binary "@$scratch/mint.json" \
     "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""

@@ -7151,6 +7151,55 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(self.read(hundred([a_pass(30, conclusion="timed_out")] + cancelled[:3] + [a_pass(20), a_pass(10)]),
                                     pass_stored(30, None)))
 
+    def test_the_records_behind_a_pass_that_lists_none_are_read_for_the_cache(self):  # issue 1491, part 2
+        # Behind a pass that failed, timed out or was re-run and lists no record, `records` is None. `behind` passes over
+        # any pass that lists none, whatever its conclusion or attempt, and keeps the newest two, oldest first.
+        last, before, older = (a_record("2026-10-11T12:%d:00Z" % m) for m in (57, 54, 51))
+
+        def behind(*found):
+            return passes.behind(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]),
+                                 HOME, "main", POLLER, self.OWN)
+        rows = [a_pass(self.OWN), a_pass(40, conclusion="timed_out"), a_pass(35, conclusion="failure", run_attempt=2),
+                a_pass(30), a_pass(25, conclusion="cancelled"), a_pass(20), a_pass(10), a_pass(5)]
+        held = [pass_stored(40, None), pass_stored(35, None), pass_stored(30, None), pass_stored(25, None),
+                pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before)), pass_stored(5, pass_zip(older))]
+        self.assertIsNone(self.read(passes_listed(rows), *held))
+        self.assertEqual(behind(passes_listed(rows), *held), [before, last])
+        # A run that is not a pass of this poller, from this repo and branch, is passed over unread, whatever it holds
+        # (Astra): its artifact is never asked.
+        for other in (dict(head_repository={"full_name": "a/fork"}), dict(head_branch="other"), dict(event="push"),
+                      dict(path=".github/workflows/run.yml"), dict(status="in_progress")):
+            self.assertEqual(behind(passes_listed([a_pass(50, **other), a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last)),
+                                    pass_stored(10, pass_zip(before))), [before, last], other)
+        # No more than the page asked for is read, whatever GitHub sends (Astra).
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(passes.PAGE)]
+        self.assertEqual(behind(passes_listed(cancelled + [a_pass(20)]), *[pass_stored(r["id"], None) for r in cancelled],
+                                pass_stored(20, pass_zip(last))), [])
+        self.assertEqual(behind(passes_listed(cancelled[1:] + [a_pass(20)]), *[pass_stored(r["id"], None) for r in cancelled[1:]],
+                                pass_stored(20, pass_zip(last))), [last])
+        # What cannot be read ends the reading and keeps what was found before it: an artifact listed wrong, a file that
+        # is no JSON, a row with no id, a record past its retention, an answer missing. Never None.
+        rows = [a_pass(40, conclusion="timed_out"), a_pass(20), a_pass(10), a_pass(5)]
+        ahead = [pass_stored(40, None), pass_stored(20, pass_zip(last))]
+        zipped = pass_zip(before)
+        for wrong in (pass_stored(10, zipped, size_in_bytes=len(zipped) + 1), pass_stored(10, pass_zip(b"not json")),
+                      pass_stored(10, pass_zip(b"[" * 100000)), pass_stored(10, zipped, expired=True)[:1], []):
+            self.assertEqual(behind(passes_listed(rows), *ahead, wrong, pass_stored(5, pass_zip(older))), [last])
+        for row in (dict(a_pass(10), id=True), "a row", None):     # a row that is no run, as much as one with no id (Carbon)
+            self.assertEqual(behind(passes_listed(rows[:2] + [row] + rows[3:]), *ahead, pass_stored(5, pass_zip(older))),
+                             [last], row)
+        # A page GitHub counts past, or one with fewer than two records, keeps what it holds; an answer that is no page
+        # keeps nothing.
+        self.assertEqual(behind(passes_listed(rows[:2], total=500), *ahead), [last])
+        unanswered = passes_listed([])
+        unanswered["response"]["status"] = 502
+        for answer in ([], [unanswered], [dict(passes_listed([]), response=dict(unanswered["response"], status=200, body=[]))]):
+            self.assertEqual(behind(*answer), [])
+        # An answer that is no 200 is no page, whatever its body lists (Muse).
+        failed = passes_listed([a_pass(20)])
+        failed["response"]["status"] = 502
+        self.assertEqual(behind(failed, pass_stored(20, pass_zip(last))), [])
+
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, last, size_in_bytes=len(last) + 1)))

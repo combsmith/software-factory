@@ -219,7 +219,7 @@ ask() {   # METHOD PATH [BODY]
     call_ok=1
     # curl is the last command of the pipeline, so its exit is the pipeline's; nothing after it hides a failure.
     # shellcheck disable=SC2086  # the body's two words stand only when there is a body
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
         ${3:+-d} ${3:+"@$scratch/$3"} "$API/$2" > "$scratch/crlf-$n" || call_ok=0
     tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
@@ -272,7 +272,7 @@ with_token() {   # WHAT
     # GitHub's answer and its status are held in a variable, never a file, since a minted token is in the answer.
     # curl's own exit code comes last: a transfer that failed is never trusted, however whole its answer reads.
     minting=1
-    minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+    minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
         -H "$VERSION" -d "{\"repositories\":[\"$name\"],\"permissions\":{\"checks\":\"write\",\"metadata\":\"read\"}}" \
         "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
     jwt=""
