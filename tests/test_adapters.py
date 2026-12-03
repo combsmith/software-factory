@@ -7168,8 +7168,9 @@ class PassRecords(unittest.TestCase):
         for wrong in (pass_stored(10, zipped, size_in_bytes=len(zipped) + 1), pass_stored(10, pass_zip(b"not json")),
                       pass_stored(10, pass_zip(b"[" * 100000)), pass_stored(10, zipped, expired=True)[:1], []):
             self.assertEqual(behind(passes_listed(rows), *ahead, wrong, pass_stored(5, pass_zip(older))), [last])
-        self.assertEqual(behind(passes_listed(rows[:2] + [dict(a_pass(10), id=True)] + rows[3:]), *ahead,
-                                pass_stored(5, pass_zip(older))), [last])
+        for row in (dict(a_pass(10), id=True), "a row", None):     # a row that is no run, as much as one with no id (Carbon)
+            self.assertEqual(behind(passes_listed(rows[:2] + [row] + rows[3:]), *ahead, pass_stored(5, pass_zip(older))),
+                             [last], row)
         # A page GitHub counts past, or one with fewer than two records, keeps what it holds; an answer that is no page
         # keeps nothing.
         self.assertEqual(behind(passes_listed(rows[:2], total=500), *ahead), [last])
