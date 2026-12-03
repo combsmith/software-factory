@@ -19073,7 +19073,8 @@ class LeftIssuesTrial(IssueLookupTrial):
     bound = args[args.index("--max-redirs") + 1] if "--max-redirs" in args else None
     followed = bound != "0" or any(a.startswith("--location") or (a[:1] == "-" and a[1:2] != "-" and "L" in a) for a in args)
     if "/issues/8401" in url and not followed:
-        if os.path.exists(os.path.join(here, "proxied")):
+        # A proxy's block, as curl writes it unless told to suppress it (issue 1494).
+        if os.path.exists(os.path.join(here, "proxied")) and "--suppress-connect-headers" not in args:
             sys.stdout.write("HTTP/1.1 200 Connection established\\r\\n\\r\\n")
         moved = "https://api.github.com/repositories/2002/issues/5" + url.split("/issues/8401", 1)[1]
         sys.stdout.write("HTTP/2 301\\r\\nlocation: %s\\r\\ncontent-type: application/json\\r\\n\\r\\n%s" % (
@@ -19150,7 +19151,7 @@ elif "/issues/" in url:""", 1)
                           sum("/issues/123456789" in u for u in reads)], [1, 2, 3])
 
     def test_the_status_kept_is_the_last_heads(self):
-        # A proxy's block comes first, 200, and GitHub's answer after it is the read's: a 301 or a 4xx stays so.
+        # A proxy's block, which curl drops as it is told to, hides no answer of GitHub's: a 301 or a 4xx stays so.
         (self.stand_in / "proxied").write_text("")
         ran = self.run_script()
         self.assertEqual(ran.returncode, 0, ran.stderr)
