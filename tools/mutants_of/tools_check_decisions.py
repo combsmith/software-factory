@@ -215,9 +215,9 @@ MUTANTS = [
      '        return 1 + sum(_size(k) + _size(v) for k, v in value.items())\n', '        return 2 + sum(_size(k) + _size(v) for k, v in value.items())\n', AS_DATA),
     # Issue 1388: one level of comprehension, a text formatted with %s alone, and a sum of lists.
     ('a comprehension is not data', 'tools/check_decisions.py',
-     'elif isinstance(node, ast.ListComp) and loop is None:', 'elif False:', AS_DATA),
+     'elif isinstance(node, ast.ListComp):     # never within one', 'elif False:     # never within one', AS_DATA),
     ('a comprehension may hold another', 'tools/check_decisions.py',
-     'elif isinstance(node, ast.ListComp) and loop is None:', 'elif isinstance(node, ast.ListComp):', AS_DATA),
+     'ELEMENT = (ast.Constant,', 'ELEMENT = (ast.ListComp, ast.Constant,', AS_DATA),
     ('a comprehension may take an if', 'tools/check_decisions.py',
      ' or node.generators[0].ifs or ', ' or ', AS_DATA),
     ('a comprehension may run over a list', 'tools/check_decisions.py',

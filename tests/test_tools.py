@@ -7816,6 +7816,8 @@ class Decisions(unittest.TestCase):
             "a call inside": ("U = [str(t) for t in T]\n", "line 5: Call is not data"),
             "a starred name bound": ("U = [t for *t, in T]\n", "line 5: a comprehension binds a name or a tuple of"),
             "an item that does not unpack": ("U = [a for a, b in T]\n", "line 5: an item does not unpack into"),
+            "a tuple too short to unpack": ('U = [a for a, b in (("x",),)]\n', "line 5: an item does not unpack into"),
+            "a %d beside a %s": ('U = ["%s%d" % (t, 1) for t in T]\n', "line 5: % formats only a text written out that"),
             "a %d": ('U = ["%d" % t for t in (1,)]\n', "line 5: % formats only a text written out that holds %s"),
             "a %(name)s": ('U = ["%(t)s" % t for t in T]\n', "line 5: % formats only a text written out that holds %s"),
             "a text not written out": ('U = [t % "a" for t in T]\n', "line 5: % formats only a text written out that"),

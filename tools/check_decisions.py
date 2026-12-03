@@ -306,7 +306,7 @@ def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tu
         if not (type(left) is type(right) and type(left) in (tuple, list)):
             raise NotData("line %d: + joins only two tuples or two lists" % node.lineno)
         out, size = left + right, one + two
-    elif isinstance(node, ast.ListComp) and loop is None:
+    elif isinstance(node, ast.ListComp):     # never within one: `_plain` refuses it in the element and the tuple
         out, size = _listed(node, names, sizes, built)
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and loop is not None:
         out, size = _formatted(node, loop, built), 1
@@ -379,7 +379,7 @@ def _formatted(node, loop: dict, built: list) -> str:
         raise NotData("line %d: %% formats as many constants as its text holds %%s" % node.lineno)
     built[0] += len(values)
     built[1] += len(text.value.encode()) - 2 * len(values) + sum(len(str(v).encode()) for v in values)
-    if built[0] > DATA_ITEMS:
+    if DATA_ITEMS < built[0]:
         raise NotData("it builds more than %d items" % DATA_ITEMS)
     if built[1] > DATA_BYTES:
         raise NotData("it holds and formats more than %d bytes" % DATA_BYTES)
