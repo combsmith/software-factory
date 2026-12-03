@@ -219,8 +219,8 @@ with_token() {   # METHOD PATH [BODY_FILE]
     fi
     (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
     drop "$scratch/raw-$n"
-    # The last head's status: an interim answer comes first and is no answer to this read.
-    status=$(head_status "$out/clean-$n")
+    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
+    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$out/clean-$n")
     body=null
     [ -n "${3:-}" ] && body=$(cat "$3")
     asked="$asked{\"n\": $n, \"call\": \"$1 /$2\", \"body\": $body, \"status\": \"$status\"},"
@@ -239,7 +239,7 @@ printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -i --supp
 (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-1" > "$out/clean-1") 2> "$out/redacted-1"
 drop "$scratch/raw-1"
 installation=$(sed -n '/^{/,$p' "$out/clean-1" | python3 -I -S -c 'import json, sys; print(json.load(sys.stdin)["id"])')
-asked="{\"n\": 1, \"call\": \"GET /repos/$repo/installation\", \"body\": null, \"status\": \"$(head_status "$out/clean-1")\"},"
+asked="{\"n\": 1, \"call\": \"GET /repos/$repo/installation\", \"body\": null, \"status\": \"$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$out/clean-1")\"},"
 
 # The mint, narrowed: contents read alone, and the one repository. GitHub's answer and its status are held in a
 # variable, never a file, since the minted token is in the answer; python keeps the answer without its token.
