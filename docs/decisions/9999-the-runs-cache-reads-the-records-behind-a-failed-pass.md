@@ -14,6 +14,7 @@ Limits:
 - The pass still waits the whole read gap, 180 s.
 - With no readable record behind, every Run is read fresh, as before.
 - The second read costs one more listing and up to a hundred artifact reads.
+- A newest record that is not a `pass/1`, or not earlier than the pass, empties the cache: it is read fresh.
 
 ## Why
 

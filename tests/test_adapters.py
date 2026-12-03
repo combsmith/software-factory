@@ -7166,7 +7166,7 @@ class PassRecords(unittest.TestCase):
         ahead = [pass_stored(40, None), pass_stored(20, pass_zip(last))]
         zipped = pass_zip(before)
         for wrong in (pass_stored(10, zipped, size_in_bytes=len(zipped) + 1), pass_stored(10, pass_zip(b"not json")),
-                      pass_stored(10, zipped, expired=True), []):
+                      pass_stored(10, pass_zip(b"[" * 100000)), pass_stored(10, zipped, expired=True)[:1], []):
             self.assertEqual(behind(passes_listed(rows), *ahead, wrong, pass_stored(5, pass_zip(older))), [last])
         self.assertEqual(behind(passes_listed(rows[:2] + [dict(a_pass(10), id=True)] + rows[3:]), *ahead,
                                 pass_stored(5, pass_zip(older))), [last])
@@ -7177,6 +7177,10 @@ class PassRecords(unittest.TestCase):
         unanswered["response"]["status"] = 502
         for answer in ([], [unanswered], [dict(passes_listed([]), response=dict(unanswered["response"], status=200, body=[]))]):
             self.assertEqual(behind(*answer), [])
+        # An answer that is no 200 is no page, whatever its body lists (Muse).
+        failed = passes_listed([a_pass(20)])
+        failed["response"]["status"] = 502
+        self.assertEqual(behind(failed, pass_stored(20, pass_zip(last))), [])
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))

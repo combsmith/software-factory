@@ -15,7 +15,8 @@ until two later passes record.
 One whose artifact is past its retention ends the reading, since every run before it is older still. What cannot be
 read makes the records None, never fewer, and so does a page read through with fewer than two found while GitHub
 counts more: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each record is handed
-back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say.
+back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say. With them
+unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491, part 2).
 
 What started the pass is read from its own run, by its id, never from anything a dispatch carries (decision 0043): its
 event, its actor by id and type, and its attempt.
