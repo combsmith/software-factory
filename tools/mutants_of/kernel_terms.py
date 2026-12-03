@@ -72,6 +72,9 @@ MUTANTS = [
     ("the Kernel reads a set of reasons", "kernel/terms.py",
      "\nISSUE_REASONS = frozenset({\n", "\nISSUE_REASONS = REASONS ^ REASONS | frozenset({\n",
      ("tests.test_reasons.Written.test_no_kernel_rule_reads_the_sets",)),
+    ("another issue named is no reason", 'kernel/terms.py',
+     '"closed", "closes_another_issue", "concurrency",', '"closed", "concurrency",', ('tests.test_reasons',)),
+    # Other rules of the vocabulary: the waits that go stale, and the end of a Run that holds the item for a person.
     ("the model provider's deferral goes stale", "kernel/terms.py",
      '"pause_unreadable", "capacity", "capacity_unreadable"', '"pause_unreadable", "capacity_unreadable"',
      ("tests.test_decide.Staleness",)),
@@ -86,6 +89,4 @@ MUTANTS = [
      ("tests.test_decide.Staleness",)),
     ("a Run that ended for the item holds it for a person", 'kernel/terms.py',
      'ENDED_PERSON = "person"', 'ENDED_PERSON = "item"', ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt', 'tests.test_issue.Investigation.test_an_issues_run_that_ended_person_holds_the_issue_and_calls_a_person_and_spends_no_attempt')),
-    ("another issue named is no reason", 'kernel/terms.py',
-     '"closed", "closes_another_issue", "concurrency",', '"closed", "concurrency",', ('tests.test_reasons',)),
 ]
