@@ -16605,8 +16605,9 @@ class Mutants(unittest.TestCase):
     def test_the_kernels_mutants_moved_to_data_leave_the_runners_list_as_it_was(self):
         # Issue 1388: the Kernel's mutants leave tools/mutants.py for files of data, a target's file at a time, each
         # row as it was. The test above holds that a moved target keeps no mutant in the runner. Here each moved file
-        # holds at least as many mutants as its target had when it moved, so a row dropped on the way is caught, and
-        # what the reader reads of it, never running it, is what the runner runs.
+        # holds at least as many mutants of each target as it had when it moved, even where one file holds two targets,
+        # so a row dropped on the way is caught; and what the reader reads of it, never running it, is what the runner
+        # runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
         at_least = {"kernel/coverage.py": 26, "kernel/gate.py": 32}
         self.assertLessEqual(set(at_least), set(moved))
@@ -16614,7 +16615,7 @@ class Mutants(unittest.TestCase):
         common = check_decisions.data((folder / "common.py").read_bytes())
         for target, area in sorted(moved.items()):
             with self.subTest(target):
-                self.assertGreaterEqual(len(area.MUTANTS), at_least.get(target, 1))
+                self.assertGreaterEqual(len([m for m in area.MUTANTS if m[1] == target]), at_least.get(target, 1))
                 read = check_decisions.data((folder / (area.__name__.rpartition(".")[2] + ".py")).read_bytes(), common)
                 self.assertEqual(repr(read["MUTANTS"]), repr(area.MUTANTS))
 
