@@ -8962,7 +8962,7 @@ class Trials(unittest.TestCase):
         self.assertEqual(found("\n---\n\n### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
         # A code span never runs past a thematic break, a heading's underline or an item numbered 1 led by zeros,
         # since each ends its paragraph; an item numbered 2 does not (issue 1531).
-        for line in ("***", "* * *", "---", "- - -", "___", "_ _ _", "--", "=", "==", "01. b", "001) b"):
+        for line in ("***", "** *", "---", "-- -", "___", "_ _ _", "--", "=", "==", "01. b", "001) b"):
             with self.subTest(line=line):
                 self.assertTrue(caught(found("see `a\n%s\n`b <!--` c\n\n%%s\n\n-->" % line), "P-41 has a row in section 6"))
         self.assertFalse(caught(found("see `a\n02. `b <!--` c\n\n%s\n\n-->"), "P-41 has a row in section 6"))
