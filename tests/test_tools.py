@@ -8024,7 +8024,8 @@ class Decisions(unittest.TestCase):
                                    "tools/mutants_of/x.py: is not data: " + words))
             for text in ("X = a" + "()" * 330000, "X = a" + "[0]" * 330000, "#\r" + deep):
                 self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, text.encode())
-            for text in ('X = f"{' + "1+" * 330000 + '1}"\n', '"""D."""\nX = f"{1}"\n', 'X = RF"{1}"\n'):
+            for text in ('X = f"{' + "1+" * 330000 + '1}"\n', '"""D."""\nX = f"{1}"\n', 'X = RF"{1}"\n',
+                         'X = Rf"{1}"\n'):
                 self.assertRaisesRegex(check_decisions.NotData, "line [12]: JoinedStr is not data", check_decisions.data,
                                        text.encode())
             for coding in ("latin-1", "utf-7", "unicode_escape"):
@@ -8041,6 +8042,7 @@ class Decisions(unittest.TestCase):
                                        check_decisions.data, text.encode())
         self.assertEqual(check_decisions.data(b'X = "f{1}"\nY = r"{1}"\n'), {"X": "f{1}", "Y": "{1}"})
         self.assertEqual(check_decisions.data(b"# coding: UTF8\nX = 1\n"), {"X": 1})
+        self.assertEqual(check_decisions.data(b"\xef\xbb\xbfX = 1\n"), {"X": 1})
         self.assertEqual(check_decisions.data(b'# coding: utf-8\nX = 1\r\nY = 2\rZ = 3\n'), {"X": 1, "Y": 2, "Z": 3})
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
