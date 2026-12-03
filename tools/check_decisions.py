@@ -342,6 +342,8 @@ def _listed(node, names: dict, sizes: dict, built: list) -> tuple:
     each = _value(over, names, sizes, built, {})[0] if isinstance(over, (ast.Tuple, ast.Name)) else None
     if not isinstance(each, tuple):
         raise NotData("line %d: a comprehension runs over a tuple or a name bound to one" % node.lineno)
+    if not each:    # each form the element holds is read on an item, so one with none would pass unread (cubic)
+        raise NotData("line %d: a comprehension runs over one item at least" % node.lineno)
     unpacks = isinstance(into, ast.Tuple)
     targets = into.elts if unpacks else [into]
     if not all(isinstance(t, ast.Name) and not t.id.startswith("__") for t in targets) \
