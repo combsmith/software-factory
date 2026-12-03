@@ -105,10 +105,10 @@ WORD = re.compile(r"[A-Za-z]{2,}")
 SECOND = re.compile(r"[.!?]\s+\S")       # a sentence that ends before the reason does
 # A trial's row in section 6, written any way a renderer shows one: indented three blanks at most, with or without its
 # outer pipe, its number padded with blanks or tabs, led by zeros, set in bold, italics or code (the readers of #1104,
-# part 7), or a link's text (the readers of part 8). A row in a block quote is read once its quote's markers go.
-ROW = re.compile(r"^ {0,3}(?:\|[ \t]*)?(?:[*_`]{1,3})?\[?(P-0*[1-9][0-9]*)(?:\]\([^)\n]*\))?(?:[*_`]{1,3})?[ \t]*\|", re.M)
-# A block quote's markers, each line's run of them, taken off before section 6 is read, so that a fence in a quote is
-# taken out and a row in one is refused as any row is. Nothing follows the run, so it is read once, never backtracked.
+# part 7), or a link's text of any form, the rest of its cell read as the link (the readers of part 8). A row in a
+# block quote is read once its quote's markers go.
+ROW = re.compile(r"^ {0,3}(?:\|[ \t]*)?(?:[*_`]{1,3})?\[?(P-0*[1-9][0-9]*)(?:\][^|\n]*)?(?:[*_`]{1,3})?[ \t]*\|", re.M)
+# A block quote's markers, each line's run of them. Nothing follows the run, so it is read once, never backtracked.
 QUOTED = re.compile(r"^(?: {0,3}>[ \t]?)+", re.M)
 # A rule a page asks quotes the words of its question that ask it (issue 265): at least this many, so that a quote
 # names a question and not a word every page has.
@@ -953,9 +953,17 @@ def _section_6(root: pathlib.Path):
     start = text.find("\n## 6. ")
     end = text.find("\n## ", start + 1) if start >= 0 else -1
     section = text[start:end if end >= 0 else len(text)] if start >= 0 else ""
-    section = HIDDEN.sub("", QUOTED.sub("", section))
-    opened = OPENED.search(section)
-    return section[:opened.start()] if opened else section
+    # Section 6 is read two ways, and a row either shows is refused: with the quotes' markers taken off first, so that
+    # a fence in a quote is code; and with its fences and comments taken out first, so that a fence a quote ends early,
+    # or a quote's marker inside a fence, hides nothing after it. The check reads no container's end: where the two
+    # disagree it refuses, and a row written as a fenced example in a quote is refused too (the readers of part 8).
+    return "\n".join((_shown(HIDDEN.sub("", QUOTED.sub("", section))), QUOTED.sub("", _shown(HIDDEN.sub("", section)))))
+
+
+def _shown(text: str) -> str:
+    """`text` up to an opener with no close, which hides the rest as a renderer reads it."""
+    opened = OPENED.search(text)
+    return text[:opened.start()] if opened else text
 
 
 def pages(root: pathlib.Path) -> tuple:
