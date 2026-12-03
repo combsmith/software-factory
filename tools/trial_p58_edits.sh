@@ -223,7 +223,7 @@ read_one() {   # NARROWED
     n=$((n + 1))
     read_ok=1
     # curl is the last command of the pipeline, so its exit is the pipeline's; nothing after it hides a failure.
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i -X POST -H @- -H "$ACCEPT" -H "$VERSION" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X POST -H @- -H "$ACCEPT" -H "$VERSION" \
         -H "Content-Type: application/json" -d @"$out/query.json" "$API/graphql" > "$scratch/crlf-$n" || read_ok=0
     tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"

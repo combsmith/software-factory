@@ -271,7 +271,7 @@ for path in "repos/$repo/actions/variables/$NAME" "orgs/$org/actions/variables/$
         "repos/$repo/actions/organization-variables?per_page=100"; do
     n=$((n + 1))
     read_ok=1
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i -H @- -H "$ACCEPT" -H "$VERSION" "$API/$path" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" "$API/$path" \
         > "$scratch/crlf-$n" || read_ok=0
     tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"

@@ -215,7 +215,7 @@ read_one() {   # NARROWED PATH
     n=$((n + 1))
     read_ok=1
     # curl is the last command of the pipeline, so its exit is the pipeline's; nothing after it hides a failure.
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i -H @- -H "$ACCEPT" -H "$VERSION" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" \
         "$API/$2" > "$scratch/crlf-$n" || read_ok=0
     tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"

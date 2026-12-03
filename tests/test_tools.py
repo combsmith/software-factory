@@ -17413,12 +17413,15 @@ class SignalTraps(unittest.TestCase):
 
     def test_every_token_script_bounds_each_call(self):  # issue 1494
         # An answer that stalls would hold a live token for as long as it stalls. Each curl a token trial runs has a
-        # deadline, so a stall ends in the trial's own failure, and the exit trap revokes the token.
+        # deadline, so a stall ends in the trial's own failure, and the exit trap revokes the token. And each that writes
+        # the heads it read drops a proxy's answer to CONNECT, which is no answer to the call.
         for name in list(OutputMadeAlone.SCRIPTS) + ["trial_as_app.sh"]:
             calls = re.findall(r"\bcurl -q [^\n]*", (ROOT / "tools" / name).read_text())
             self.assertGreaterEqual(len(calls), 3, name)
             for call in calls:
                 self.assertIn("--max-time 30 ", call, name)
+                if " -i " in call:
+                    self.assertIn(" --suppress-connect-headers ", call, name)
 
     def test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes(self):  # issue 1215
         # The SA's ruling of 2026-11-26: the raw answers stand in a directory the run makes with mktemp, this user's alone,
