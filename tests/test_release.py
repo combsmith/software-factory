@@ -683,6 +683,27 @@ class Fixture(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "a cut named as made with no fixture has none"):
             self.cuts(pathlib.Path(folder.name))
 
+    def test_a_recorded_cut_above_the_cuts_named_is_held_in_its_place(self):  # issue 1523
+        # factory/v0.1.20 is the first cut whose Release before it, v0.1.19, has a fixture while the cuts below that
+        # are named with none: its page lists v0.1.19's Deployment, then v0.1.18's and v0.1.17's. Held so; refused with
+        # either named cut left out, with one named at another Deployment, or with v0.1.19's fixture left out.
+        newest = ROOT / "release" / "fixtures" / "cut.v0-1-20.json"
+        made = self.item(json.loads(newest.read_text()), "cut_and_move_of_next")
+        earlier = list(reversed(self.cuts()[:self.cuts().index(newest)]))
+        self.assertEqual(earlier[0].name, "cut.v0-1-19.json")
+        self.a_later_cut_moved_next_on(newest, self.eval_run(made), earlier)
+        named = dict(self.UNRECORDED)
+        moved = dict(named, **{"factory/v0.1.17": (named["factory/v0.1.17"][0] + 1, named["factory/v0.1.17"][1])})
+        for why, unrecorded, before in (
+                ("v0.1.18 left out", {v: d for v, d in named.items() if v != "factory/v0.1.18"}, earlier),
+                ("v0.1.17 left out", {v: d for v, d in named.items() if v != "factory/v0.1.17"}, earlier),
+                ("one at another Deployment", moved, earlier),
+                ("the recorded Release before it left out", named, earlier[1:])):
+            self.UNRECORDED = unrecorded
+            with self.subTest(why=why), self.assertRaises(AssertionError):
+                self.a_later_cut_moved_next_on(newest, self.eval_run(made), before)
+        self.UNRECORDED = named
+
     def test_a_cut_added_later_is_held_as_every_cut_is(self):  # issue 792
         # A cut's fixture added under release/fixtures/ is read with the rest, in its place by version, and held: here a
         # cut after the last, v0.1.10's fixture under the next version, fails, where every cut before it passes. Asked of

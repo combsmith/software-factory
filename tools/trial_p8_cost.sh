@@ -48,6 +48,8 @@ if [ "$#" -lt 3 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p8_cost: $1 exists; name a new directory" >&2
     exit 2
@@ -334,9 +336,9 @@ import json, sys
 json.dump({"query": sys.stdin.read(), "variables": json.loads(sys.argv[1])}, open(sys.argv[2], "w"))' \
         "$2" "$scratch/body-$n"
     read_ok=1
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X POST -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X POST -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
         --data-binary "@$scratch/body-$n" "$API/graphql" > "$scratch/crlf-$n" || read_ok=0
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n" "$scratch/body-$n"
     # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
     status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
@@ -367,7 +369,7 @@ claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$ap
 signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
 jwt="$header.$claims.$signature"
 minting=1
-minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
     -H "$VERSION" -d '{"permissions":{"metadata":"read","pull_requests":"read","issues":"read","checks":"read"}}' \
     "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""

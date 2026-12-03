@@ -45,6 +45,8 @@ if [ "$#" -ne 2 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p52_pause: $1 exists; name a new directory" >&2
     exit 2
@@ -201,7 +203,7 @@ jwt="$header.$claims.$signature"
 # The answer is held in a variable, never a file, since the token is in it. Nothing narrows the token, so its
 # permissions are what the App was granted.
 minting=1
-minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
     -H "$VERSION" "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""
 # curl's own exit comes last: a failed transfer is never trusted, however whole its answer reads.
@@ -271,9 +273,9 @@ for path in "repos/$repo/actions/variables/$NAME" "orgs/$org/actions/variables/$
         "repos/$repo/actions/organization-variables?per_page=100"; do
     n=$((n + 1))
     read_ok=1
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -H @- -H "$ACCEPT" -H "$VERSION" "$API/$path" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" "$API/$path" \
         > "$scratch/crlf-$n" || read_ok=0
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
     # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
     status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
