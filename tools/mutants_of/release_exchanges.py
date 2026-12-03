@@ -55,6 +55,10 @@ MUTANTS = [
      ('tests.test_release_exchanges.Kept.test_importing_the_redaction_starts_nothing_and_reads_nothing_but_modules',)),
     # Issue 1456: nor does the import fork, make a socket, look up a host, or make, move, remove or change a file, each
     # planted alone, and each refused by the hook before it is done.
+    ("the release step's keeping forks on a terminal at import", 'release/exchanges.py',
+     'from tools import redact_trial\n',
+     'from tools import redact_trial\nimport sys\nsys.audit("os.forkpty")\n',
+     PROBE),
     ("the release step's keeping makes a socket at import", 'release/exchanges.py',
      'from tools import redact_trial\n',
      'from tools import redact_trial\nimport socket\ntry:\n    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).close()\nexcept OSError:\n    pass\n',
