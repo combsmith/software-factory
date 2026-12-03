@@ -1197,7 +1197,8 @@ MUTANTS = [
     ("P-84 reads a timeline without its page size", P84, 'timeline?per_page=100" "$2"', 'timeline" "$2"', (P84_EACH,)),
     ("P-84 reads the comments without their page size", P84, 'comments?per_page=100" "$2"', 'comments" "$2"', (P84_EACH,)),
     ("P-84 keeps no issue's way of leaving with a read", P84, '\\"of\\": \\"$3\\", ', '', (P84_EACH,)),
-    ("P-84's curl reads the Maintainer's configuration", P84, 'curl -q -sS -i -H @-', 'curl -sS -i -H @-',
+    ("P-84's curl reads the Maintainer's configuration", P84, 'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-',
+     'curl --max-time 30 -sS -i --suppress-connect-headers -H @-',
      ("tests.test_tools.LeftIssuesTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-84's raw answers may be kept inside the repo", P84, 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)',
      ("tests.test_tools.LeftIssuesTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
@@ -1422,6 +1423,8 @@ MUTANTS = [
     ("P-54 reads with no deadline", "tools/trial_p54_issue_lookup.sh", "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-54 has curl write a proxy's head", "tools/trial_p54_issue_lookup.sh", "-i --suppress-connect-headers -H", "-i -H",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-84 reads with no deadline", P84, "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
