@@ -8554,6 +8554,10 @@ class Trials(unittest.TestCase):
                              ("> ```\n> | P-41 | Is it asked? | Yes |\n> ```", "P-41")):
             quoted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n%s\n\n### 6.1 " % shown, 1)})
             self.assertTrue(caught(check_trials.run(quoted), "%s has a row in section 6" % trial), shown)
+        # A fence left open outside a quote hides the rest of the section, read either way.
+        end = design.find("\n## ", design.find("\n## 6. ") + 1)
+        unclosed = clone({check_trials.DESIGN: design[:end] + "\n\n```\n| P-41 | Is it asked? | Yes |\n" + design[end:]})
+        self.assertFalse(caught(check_trials.run(unclosed), "has a row in section 6"))
         # A page's batch is the one 6.1 names it in, while 6.1 does, and the table refuses a page 6.1 contradicts.
         other = clone({check_trials.PAGES + "/P-41.md": page.replace("Batch: 2", "Batch: 4")})
         self.assertTrue(caught(check_trials.run(other), "P-41's page says Batch: 4, and 6.1 names it in batch 2"))
