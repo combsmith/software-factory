@@ -431,7 +431,7 @@ MUTANTS = [
     ("a byte order mark is read as code", "tools/check_purity.py",
      'return data.decode("utf-8-sig")', 'return data.decode("utf-8")', ("tests.test_tools.Purity.test_the_kernel_is_read_as_python_runs_it_utf_8_alone",)),
     ("a Kernel file is read with what it cannot decode replaced", "tools/check_purity.py",
-     'ast.parse(_source(path), str(path))', 'ast.parse(path.read_text(errors="replace"), str(path))', ("tests.test_tools.Purity.test_the_kernel_is_read_as_python_runs_it_utf_8_alone",)),
+     'walk.parse(_source(path), str(path))', 'walk.parse(path.read_text(errors="replace"), str(path))', ("tests.test_tools.Purity.test_the_kernel_is_read_as_python_runs_it_utf_8_alone",)),
     # Issue 593: further ways a Kernel function could call what it is handed, each refused.
     ("a top-level function's default binds nothing in the module", 'tools/check_purity.py',
      '        own += [n for top in scope.body if isinstance(top, FUNCTIONS)\n',
@@ -675,4 +675,8 @@ MUTANTS = [
     ("a comprehension's source is not read", 'tools/check_purity.py',
      '                [taken.iter for taken in value.generators] if isinstance(value, (ast.ListComp, ast.GeneratorExp, ast.DictComp))\n',
      '                [] if isinstance(value, (ast.ListComp, ast.GeneratorExp, ast.DictComp))\n', ('tests.test_tools.Purity.test_the_kernel_writes_no_address_or_sets_order_into_text',)),
+    # Issue 1537: a file of the Kernel or the guards is bounded before ast.parse, which can crash on one deep enough.
+    ("a file of the Kernel is handed to ast.parse unbounded", 'tools/check_purity.py',
+     '            trees[name] = walk.parse(_source(path), str(path))\n', '            trees[name] = ast.parse(_source(path), str(path))\n',
+     ('tests.test_tools.Purity.test_the_guards_are_the_package_python_imports_and_read_nothing_off_a_value',)),
 ]
