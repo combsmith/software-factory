@@ -61,6 +61,7 @@ TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_t
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
 TRIALS_KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 STATUS_DIGITS = "tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head"
+DASH_1494 = "tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path"
 # Four more trials that find their root as the eleven do, and the two sandbox trials, which take nothing of the shell
 # either. Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
 MORE_1215 = ("trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "trial_p61_timeline")
@@ -130,7 +131,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"',
      ("tests.test_tools.ReaderTrialScript.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("the reader's output folder is read without its links", "tools/trial_reader_reads.sh",
-     'if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then', 'if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd); then',
+     'CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'CDPATH= cd -- "$near/." 2>/dev/null && pwd); then',
      ("tests.test_tools.ReaderTrialScript.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("a mint whose transfer failed is trusted", "tools/trial_reader_reads.sh",
      '{ [ -z "$token" ] || [ "$minted_exit" != 0 ]; }', '[ -z "$token" ]',
@@ -192,8 +193,8 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      'rm -f "$scratch/raw-3"; redact "$scratch/raw-3.err" 3.stderr\n', ("tests.test_tools.TrialScript.test_no_model_text_reaches_out_whether_or_not_the_output_validates",)),
     ("a version the CLI could not give passes", P13, 'if [[ "$code1" -ne 0 || "$version" != "$PIN" ]]; then', 'if [[ "$version" != "$PIN" ]]; then',
      ("tests.test_tools.TrialScript.test_each_refusal_stops_before_anything_is_asked",)),
-    ("OUT is read as written, not as the file system resolves it", P13, 'parent=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)',
-     'parent=$(cd "$(dirname "$1")" 2>/dev/null && pwd)', ("tests.test_tools.TrialScript.test_each_refusal_stops_before_anything_is_asked",)),
+    ("OUT is read as written, not as the file system resolves it", P13, 'cd -P -- "$near/." 2>/dev/null && pwd -P)',
+     'cd -- "$near/." 2>/dev/null && pwd)', ("tests.test_tools.TrialScript.test_each_refusal_stops_before_anything_is_asked",)),
     # Issue 282: the App's review threads, run against a stand-in gh, curl and openssl.
     ("a dotted key may borrow a named suffix", P13, 'if isinstance(value, str) and (prose(value) or key not in string_keys):',
      'if isinstance(value, str) and (prose(value) or where.split(".")[-1] not in string_keys):',
@@ -868,7 +869,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-54 trusts a mint whose transfer failed", "tools/trial_p54_issue_lookup.sh", ' || [ "$minted_exit" != 0 ]', '', ("tests.test_tools.IssueLookupTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
     ("P-54's curl reads the Maintainer's configuration", "tools/trial_p54_issue_lookup.sh", 'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-', 'curl --max-time 30 -sS -i --suppress-connect-headers -H @-', ("tests.test_tools.IssueLookupTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-54 may write OUT inside the repo", "tools/trial_p54_issue_lookup.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.IssueLookupTrial.test_each_refusal_comes_before_anything_is_minted",)),
-    ("P-54's OUT is read without its links", "tools/trial_p54_issue_lookup.sh", '2>/dev/null && pwd -P); then', '2>/dev/null && pwd); then', ("tests.test_tools.IssueLookupTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
+    ("P-54's OUT is read without its links", "tools/trial_p54_issue_lookup.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ("tests.test_tools.IssueLookupTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-54's raw answers may be kept inside the repo", "tools/trial_p54_issue_lookup.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.IssueLookupTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
     ("P-54 keeps the first head's status", "tools/trial_p54_issue_lookup.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ("tests.test_tools.IssueLookupTrial.test_the_status_kept_is_the_last_heads",)),
     ("P-54 reads a failed mktemp as where it stands", "tools/trial_p54_issue_lookup.sh",
@@ -911,7 +912,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-12 trusts a mint whose transfer failed", "tools/trial_p12_status.sh", ' || [ "$minted_exit" != 0 ]', '', ("tests.test_tools.StatusTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
     ("P-12's curl reads the Maintainer's configuration", "tools/trial_p12_status.sh", 'curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @-', 'curl --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @-', ("tests.test_tools.StatusTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-12 may write OUT inside the repo", "tools/trial_p12_status.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.StatusTrial.test_each_refusal_comes_before_anything_is_minted",)),
-    ("P-12's OUT is read without its links", "tools/trial_p12_status.sh", '2>/dev/null && pwd -P); then', '2>/dev/null && pwd); then', ("tests.test_tools.StatusTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
+    ("P-12's OUT is read without its links", "tools/trial_p12_status.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ("tests.test_tools.StatusTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-12's raw answers may be kept inside the repo", "tools/trial_p12_status.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.StatusTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
     ("P-12 keeps the first head's status", "tools/trial_p12_status.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ("tests.test_tools.StatusTrial.test_the_status_kept_is_the_last_heads",)),
     ("P-12 reads a failed mktemp as where it stands", "tools/trial_p12_status.sh",
@@ -959,7 +960,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      '    combsmith/nowhere) echo "trial_p61_timeline: a trial runs', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
     ("P-61 asks no type removed", "tools/trial_p61_timeline.sh", ' ... on IssueTypeRemovedEvent{createdAt actor{__typename login} issueType{name}}', '', ("tests.test_tools.TimelineTrial.test_each_step_is_read_kept_redacted_outside_the_repo_and_named",)),
     ("P-61 makes OUT for others to read", "tools/trial_p61_timeline.sh", 'umask 077\nmkdir "$out"', 'mkdir "$out"', ("tests.test_tools.TimelineTrial.test_each_step_is_read_kept_redacted_outside_the_repo_and_named",)),
-    ("P-61 reads OUT's parent as written", "tools/trial_p61_timeline.sh", 'if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then', 'if ! parent=$(dirname -- "$1") || [ ! -d "$parent" ]; then', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
+    ("P-61 reads OUT's parent as written", "tools/trial_p61_timeline.sh", 'if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'if ! parent=$(dirname -- "$1") || [ ! -d "$parent" ]; then', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
     ("P-61 stops on a read the redaction refuses", "tools/trial_p61_timeline.sh", '          rm -f "$dir/raw" "$dir/err"; return 1; }', '          rm -f "$dir/raw" "$dir/err"; exit 1; }', ("tests.test_tools.TimelineTrial.test_a_refused_read_is_said_and_offered_again_before_anything_changes",)),
     ("P-61 holds its repo to its case", "tools/trial_p61_timeline.sh", 'case "$(printf \'%s\' "$2" | tr \'A-Z\' \'a-z\')" in\n    combsmith/software-factory)', 'case "$2" in\n    combsmith/software-factory)', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
     ("P-61 takes a timeline read short as whole", "tools/trial_p61_timeline.sh", ' and not answer.get("errors") and whole else 1)', ' and not answer.get("errors") else 1)', ("tests.test_tools.TimelineTrial.test_a_refused_read_is_said_and_offered_again_before_anything_changes",)),
@@ -1021,7 +1022,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ('P-58 takes a key file it cannot read', "tools/trial_p58_edits.sh", 'if [ ! -r "$key" ]; then', 'if false; then', ('tests.test_tools.EditsReadTrial.test_each_refusal_comes_before_anything_is_minted',)),
     ('P-58 trusts a mint whose transfer failed', "tools/trial_p58_edits.sh", ' || [ "$minted_exit" != 0 ]', '', ('tests.test_tools.EditsReadTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told',)),
     ('P-58 may write OUT inside the repo', "tools/trial_p58_edits.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ('tests.test_tools.EditsReadTrial.test_each_refusal_comes_before_anything_is_minted',)),
-    ("P-58's OUT is read without its links", "tools/trial_p58_edits.sh", '2>/dev/null && pwd -P); then', '2>/dev/null && pwd); then', ('tests.test_tools.EditsReadTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused',)),
+    ("P-58's OUT is read without its links", "tools/trial_p58_edits.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ('tests.test_tools.EditsReadTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused',)),
     ("P-58's raw answers may be kept inside the repo", "tools/trial_p58_edits.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ('tests.test_tools.EditsReadTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted',)),
     ("P-58 keeps the first head's status", "tools/trial_p58_edits.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-56 mints for another App's installation", "tools/trial_p56_comments.sh", '["apps"]["controller"]', '["apps"]["reader"]', ("tests.test_tools.CommentsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
@@ -1058,7 +1059,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-56 trusts a mint whose transfer failed", "tools/trial_p56_comments.sh", ' || [ "$minted_exit" != 0 ]', '', ("tests.test_tools.CommentsReadTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
     ("P-56's curl reads the Maintainer's configuration", "tools/trial_p56_comments.sh", 'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-', 'curl --max-time 30 -sS -i --suppress-connect-headers -H @-', ("tests.test_tools.CommentsReadTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
     ("P-56 may write OUT inside the repo", "tools/trial_p56_comments.sh", 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', ("tests.test_tools.CommentsReadTrial.test_each_refusal_comes_before_anything_is_minted",)),
-    ("P-56's OUT is read without its links", "tools/trial_p56_comments.sh", '2>/dev/null && pwd -P); then', '2>/dev/null && pwd); then', ("tests.test_tools.CommentsReadTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
+    ("P-56's OUT is read without its links", "tools/trial_p56_comments.sh", 'cd -P -- "$near/." 2>/dev/null && pwd -P); then', 'cd -- "$near/." 2>/dev/null && pwd); then', ("tests.test_tools.CommentsReadTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("P-56's raw answers may be kept inside the repo", "tools/trial_p56_comments.sh", 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)', ("tests.test_tools.CommentsReadTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
     ("P-56 keeps the first head's status", "tools/trial_p56_comments.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ("tests.test_tools.CommentsReadTrial.test_the_status_kept_is_the_last_heads",)),
     ("P-56 reads a failed mktemp as where it stands", "tools/trial_p56_comments.sh",
@@ -1226,8 +1227,8 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-',
      'curl --max-time 30 -sS -i --suppress-connect-headers -H @-', ('tests.test_tools.BranchReadsTrial.test_curl_reads_no_configuration_of_the_maintainers',)),
     ("P-80's OUT is read without its links", 'tools/trial_p80_branch_reads.sh',
-     '2>/dev/null && pwd -P); then',
-     '2>/dev/null && pwd); then', ('tests.test_tools.BranchReadsTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused',)),
+     'cd -P -- "$near/." 2>/dev/null && pwd -P); then',
+     'cd -- "$near/." 2>/dev/null && pwd); then', ('tests.test_tools.BranchReadsTrial.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused',)),
     ("P-80's raw answers may be kept inside the repo", 'tools/trial_p80_branch_reads.sh',
      'case "$scratch/" in "$root"/*)',
      'case "$scratch/" in /nowhere/*)', ('tests.test_tools.BranchReadsTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted',)),
@@ -1421,6 +1422,23 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      (TRIALS_ENV,)),
     ("P-39's mint reads a .curlrc", "tools/trial_p39_reach.sh", "| curl -q --max-time 30 -sS -w '\\n%{http_code}' -X POST",
      "| curl --max-time 30 -sS -w '\\n%{http_code}' -X POST", (TRIALS_ENV,)),
+    # Issue 1494: OUT and its parent are read as paths, a leading - and all, and the parent as the file system resolves it.
+    ("P-54 reads a parent named - as the last directory", "tools/trial_p54_issue_lookup.sh", 'cd -P -- "$near/."', 'cd -P -- "$near"', (DASH_1494,)),
+    ("context_eval.sh reads OUT's parent as an option", "tools/context_eval.sh", 'CDPATH= cd -P -- "$near/."', 'CDPATH= cd -P "$near/."',
+     (DASH_1494,)),
+    ("context_eval.sh reads OUT's parent as an option, by dirname", "tools/context_eval.sh", 'near=$(dirname -- "$1")', 'near=$(dirname "$1")',
+     (DASH_1494,)),
+    ("trial_p61_timeline.sh takes .. after a link in OUT logically", "tools/trial_p61_timeline.sh", 'CDPATH= cd -P -- "$near/."',
+     'CDPATH= cd -- "$near/."', ("tests.test_tools.OutputMadeAlone.test_an_output_path_with_a_link_then_dotdot_is_read_as_the_file_system_does",)),
+] + [("%s.sh reads OUT's parent as an option" % script, "tools/%s.sh" % script, 'CDPATH= cd -P -- "$near/."', 'CDPATH= cd -P "$near/."',
+      (DASH_1494,)) for script in ROOTS_1215
+] + [("%s.sh reads OUT's parent as an option, by dirname" % script, "tools/%s.sh" % script, 'near=$(dirname -- "$1")', 'near=$(dirname "$1")',
+      (DASH_1494,)) for script in ROOTS_1215
+] + [("%s.sh reads OUT's name as an option" % script, "tools/%s.sh" % script, 'out="$parent/$(basename -- "$1")"', 'out="$parent/$(basename "$1")"',
+      (DASH_1494,)) for script in ("context_eval", "trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox")
+] + [("%s.sh takes .. after a link in OUT logically" % script, "tools/%s.sh" % script, 'CDPATH= cd -P -- "$near/."', 'CDPATH= cd -- "$near/."',
+      ("tests.test_tools.OutputMadeAlone.test_an_output_path_with_a_link_then_dotdot_is_read_as_the_file_system_does",)) for script in TRIALS_1215
+] + [
     # Issue 1494: each mint and read has a deadline, so a stalled answer ends in the trial's own failure.
     *[("%s mints with no deadline" % script, "tools/" + script, "curl -q --max-time 30 -sS -w", "curl -q -sS -w",
        ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)) for script in SCRIPTS_1215],
