@@ -23,12 +23,16 @@ import zlib
 from adapters import github
 
 MEMBERS = 20000                 # members an archive may hold: this repo's head holds under 1,000
+PARTS = 128                     # folders deep a member's name may go: this repo's head goes under 10
 UNPACKED = 64 * 1024 * 1024     # bytes it may unpack to: this repo's head is under 20 MiB
 BLOCK = 512
 REGULAR, DIRECTORY = (b"0", b"\0"), b"5"
 LINKS = (b"1", b"2")            # a hard link and a symbolic one: never written
 GLOBAL, EXTENDED = b"g", b"x"   # pax headers: the archive's own, and the next member's
 BLOB = re.compile(r"[0-9a-f]{40}")   # a blob's whole sha, as git names one
+# A folder of the head, opened by its one name through no link, and never waited on: a FIFO in its place does not
+# block the open, and fails it, as anything that is not a folder does (issue 1473).
+FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
 class Refused(Exception):
@@ -112,6 +116,9 @@ def _parts(name: str, top: str) -> list:
     if "\0" in name or "\\" in name or name.startswith("/"):
         raise Refused("a member's name is absolute, or holds a byte a path cannot")
     parts = name.rstrip("/").split("/")
+    # A name of more folders than any head holds would only cost the walks that follow it (the security read of #1473).
+    if len(parts) > PARTS:
+        raise Refused("a member's name goes more than %d folders deep" % PARTS)
     if any(part in ("", ".", "..") for part in parts):
         raise Refused("a member's name climbs, or holds an empty or a dot segment")
     # Git never archives its own folder, and a head that held one would hand the model a history, a case's answer among
@@ -121,6 +128,12 @@ def _parts(name: str, top: str) -> list:
     if parts[0] != top:
         raise Refused("a member is outside the archive's one folder")
     return parts[1:]
+
+
+def _named(into: str, dir_fd) -> bool:
+    """Whether `into` names the head as a held folder's descriptor must: one name in it, not empty and not a dot, so the
+    descriptor confines it (Muse's read of #1473). With no folder held, any path."""
+    return dir_fd is None or not (os.sep in into or into in ("", os.curdir, os.pardir))
 
 
 def _folder(root: int, parts: list) -> int:
@@ -133,7 +146,7 @@ def _folder(root: int, parts: list) -> int:
                 os.mkdir(part, 0o700, dir_fd=at)
             except FileExistsError:
                 pass
-            down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            down = os.open(part, FOLDER, dir_fd=at)
             os.close(at)
             at = down
     except OSError:
@@ -156,9 +169,14 @@ def unpack(data: bytes, sha: str, into: str, dir_fd=None) -> dict:
         raise Refused("the tarball unpacks to more than %d bytes" % UNPACKED)
     if not unzip.eof or unzip.unused_data:
         raise Refused("the tarball is cut short, or has bytes after its end")
+    if not _named(into, dir_fd):
+        raise Refused("the head's folder is named by more than one name in the folder held")
     os.mkdir(into, 0o700, dir_fd=dir_fd)
-    root = os.open(into, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    root = os.open(into, FOLDER, dir_fd=dir_fd)
     try:
+        # The folder held is the one made, or another put in its place and found empty, as steps.new_folder holds one.
+        if os.listdir(root):
+            raise Refused("the head's folder was not empty once held")
         return _written(tar, sha, root)
     finally:
         os.close(root)
@@ -294,78 +312,126 @@ def held(into: str, tree_: dict, dir_fd=None) -> None:
     holds, or else a path; the head is opened through no link and walked through the descriptor of each of its folders,
     so a folder swapped for a link meanwhile is not followed (issue 1473)."""
     # A head named by a path is named by its real path, as the read step names it: absolute, through no link and none
-    # itself, with no empty, `.` or `..` segment and no trailing slash, so the folder checked is the folder walked.
+    # itself, with no empty, `.` or `..` segment and no trailing slash, so the folder checked is the folder walked. One
+    # named in a held folder is named by one name in it.
     if dir_fd is None and os.path.realpath(into) != into:
         raise Refused("the head is not a folder")
+    if not _named(into, dir_fd):
+        raise Refused("the head is not a folder")
     try:
-        top = os.open(into, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+        top = os.open(into, FOLDER, dir_fd=dir_fd)
     except OSError:
         raise Refused("the head is not a folder") from None
-    found = {}
     try:
-        _files(top, "", found)
+        found = _files(top, tree_["files"])
     finally:
         os.close(top)
-    wanted = tree_["files"]
-    if set(found) != set(wanted):
+    if found != set(tree_["files"]):
         raise Refused("the head's files are not its commit's: a committed file is missing, or another is there")
-    for path, data in sorted(found.items()):
-        blob, size = wanted.get(path, ("", -1))
-        # Git names a blob by sha1, and the tree gives no other name: the hash is git's, compared with git's own.
-        if len(data) != size or hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest() != blob:
-            raise Refused("a file of the head is not its commit's, byte for byte")
 
 
-def _files(at: int, prefix: str, found: dict) -> None:
-    """Each file below the folder `at` holds, read into `found` by its path in the head, each folder opened by its one
-    name through no link; Refused at a folder that cannot be listed, a link, or anything not a file or a folder."""
+def _files(top: int, wanted: dict) -> set:
+    """The path in the head of each file below the folder `top` holds, each held to `wanted` as it is found, each folder
+    opened by its one name through no link when it is walked, one after another and not by recursion, with no folder
+    held but those above the one walked; Refused at a folder that cannot be listed or opened, a link, anything not a
+    file or a folder, a file the tree lacks, and a file that is not the tree's byte for byte."""
+    found, going = set(), [("", os.dup(top), None)]      # each folder being walked: its path, descriptor, entries left
+    try:
+        while going:
+            prefix, at, entries = going[-1]
+            if entries is None:
+                entries = iter(_listed(at))
+                going[-1] = (prefix, at, entries)
+            entry = next(entries, None)
+            if entry is None:
+                os.close(going.pop()[1])
+                continue
+            path = prefix + entry.name
+            if entry.is_dir(follow_symlinks=False):
+                try:
+                    going.append((path + "/", os.open(entry.name, FOLDER, dir_fd=at), None))
+                except OSError:
+                    raise Refused("a folder of the head cannot be listed") from None
+            elif entry.is_symlink() and entry.is_dir():
+                raise Refused("the head holds a link to a folder")
+            elif not entry.is_file(follow_symlinks=False):
+                # A link to a file, a FIFO or a device: refused as what it is, and never opened.
+                raise Refused("the head holds what is not a regular file")
+            else:
+                _held_file(path, entry.name, at, wanted)
+                found.add(path)
+    finally:
+        for _, at, _ in going:
+            os.close(at)
+    return found
+
+
+def _listed(at: int) -> list:
+    """The entries of the folder `at` holds, by name; Refused if it cannot be listed."""
     try:
         with os.scandir(at) as listed:
-            entries = list(listed)
+            return sorted(listed, key=lambda entry: entry.name)
     except OSError:
         raise Refused("a folder of the head cannot be listed") from None
-    for entry in sorted(entries, key=lambda entry: entry.name):
-        if entry.is_dir(follow_symlinks=False):
-            try:
-                down = os.open(entry.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
-            except OSError:
-                raise Refused("a folder of the head cannot be listed") from None
-            try:
-                _files(down, prefix + entry.name + "/", found)
-            finally:
-                os.close(down)
-        elif entry.is_symlink() and entry.is_dir():
-            raise Refused("the head holds a link to a folder")
-        elif not entry.is_file(follow_symlinks=False):
-            # A link to a file, a FIFO or a device: refused as what it is, and never opened.
+
+
+def _held_file(path: str, name: str, at: int, wanted: dict) -> None:
+    """Hold the file `name` in the folder `at` holds, at `path` in the head, to the tree's: opened through no link and not
+    waited on, it must still be a regular file, and its git blob hash and size the tree's. No more than its size and a
+    byte is read, so the head is never held in memory whole."""
+    if path not in wanted:
+        raise Refused("the head's files are not its commit's: a committed file is missing, or another is there")
+    blob, size = wanted[path]
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=at)
+    except OSError:
+        raise Refused("a file of the head cannot be read") from None
+    with open(fd, "rb") as f:
+        # A FIFO or a device put in the file's place after it was listed: opened, never read.
+        if not os.path.isfile(f.fileno()):
             raise Refused("the head holds what is not a regular file")
-        else:
-            with open(os.open(entry.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=at), "rb") as f:
-                found[prefix + entry.name] = f.read()
+        data = f.read(size + 1)
+    # Git names a blob by sha1, and the tree gives no other name: the hash is git's, compared with git's own.
+    if len(data) != size or hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest() != blob:
+        raise Refused("a file of the head is not its commit's, byte for byte")
 
 
 def remove(into: str, dir_fd: int) -> None:
     """Remove the folder `into`, a name in the folder `dir_fd` holds, and everything in it, each folder walked through
-    its descriptor and nothing followed through a link (issue 1473: Python 3.9's shutil.rmtree takes no descriptor).
-    What cannot be removed is left, as rmtree leaves it when told to ignore errors."""
-    try:
-        top = os.open(into, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
-    except OSError:
+    its descriptor, opened by its one name through no link and not waited on, one after another and not by recursion
+    (issue 1473: Python 3.9's shutil.rmtree takes no descriptor). A link is unlinked, never followed. What cannot be
+    removed is left, as rmtree leaves it when told to ignore errors."""
+    if not _named(into, dir_fd):
         return
     try:
-        # Bottom up, each folder emptied before it is removed. A link to a folder is listed among the folders, and
-        # not gone into: rmdir refuses a link, and it is unlinked; unlink never removes a folder.
-        for _, folders, names, at in os.fwalk(".", topdown=False, dir_fd=top):
-            for name in names + folders:
-                for gone in (os.rmdir, os.unlink) if name in folders else (os.unlink,):
-                    try:
-                        gone(name, dir_fd=at)
-                        break
-                    except OSError:
-                        pass
-    finally:
-        os.close(top)
-    try:
-        os.rmdir(into, dir_fd=dir_fd)
+        top = os.open(into, FOLDER, dir_fd=dir_fd)
     except OSError:
-        pass
+        return
+    going = [(into, top, None)]     # each folder being emptied: its name, its descriptor, its entries left
+    while going:
+        name, at, entries = going[-1]
+        if entries is None:
+            try:
+                with os.scandir(at) as listed:
+                    entries = iter(list(listed))
+            except OSError:
+                entries = iter(())
+            going[-1] = (name, at, entries)
+        entry = next(entries, None)
+        if entry is None:
+            os.close(at)
+            going.pop()
+            try:
+                os.rmdir(name, dir_fd=going[-1][1] if going else dir_fd)
+            except OSError:
+                pass
+        elif entry.is_dir(follow_symlinks=False):
+            try:
+                going.append((entry.name, os.open(entry.name, FOLDER, dir_fd=at), None))
+            except OSError:
+                pass        # a folder that cannot be opened is left, and so is the one that holds it
+        else:
+            try:
+                os.unlink(entry.name, dir_fd=at)        # a link among them, to a folder or not: unlinked, never followed
+            except OSError:
+                pass

@@ -249,6 +249,9 @@ def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
     except (head_.Refused, OSError):
         head_.remove("head", folder.fd)
         raise Stop("head_unreadable") from None
+    except BaseException:
+        head_.remove("head", folder.fd)     # whatever else stopped the head, no part of it is left for a run
+        raise
     for name_ in FILES:
         steps.write(folder, name_, found[name_])
     return "read %d files and the head for run %s" % (len(FILES), parts["run"])

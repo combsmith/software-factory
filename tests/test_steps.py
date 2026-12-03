@@ -529,6 +529,10 @@ class Reader(unittest.TestCase):
                 self.assertEqual("head" in os.listdir(moved), not code)
                 if not code:
                     self.assertEqual(os.listdir(os.path.join(moved, "head")), ["README.md"])
+        # Whatever else stops the head, a depth Python cannot walk among them, leaves no part of it (the security read).
+        deep = RecursionError("maximum recursion depth exceeded")
+        code, printed, files, _, calls = self.go(raising=(read.head_, "held", deep))
+        self.assertEqual((code, printed, files, calls["revoked"]), (1, "step_failed\n", [], 1))
 
     def test_a_run_on_another_release_than_its_pass_builds_no_task(self):
         # `next` moved between the pass and the Run: the commit the job checked out is another Release's. The Run

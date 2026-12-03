@@ -212,6 +212,9 @@ MUTANTS = [
      '        head_.held("head", tree, dir_fd=folder.fd)',
      '        head_.held(os.path.join(folder, "head"), tree)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
     ('the reader removes a refused head by its folder\'s path', 'harness/read.py',
-     '        head_.remove("head", folder.fd)',
-     '        head_.remove(os.path.join(folder, "head"), None)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
+     '    except (head_.Refused, OSError):\n        head_.remove("head", folder.fd)',
+     '    except (head_.Refused, OSError):\n        head_.remove(os.path.join(folder, "head"), None)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
+    ('a head stopped by another error is left for a run to take', 'harness/read.py',
+     '        head_.remove("head", folder.fd)     # whatever else',
+     '        pass     # whatever else', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
 ]
