@@ -27,11 +27,14 @@ data and the Kernel's mutants leave.
 from __future__ import annotations
 
 import ast
+import io
+import keyword
 import os
 import pathlib
 import re
 import shutil
 import subprocess
+import tokenize
 
 from tools import walk
 from tools.check_context import LINK, PENDING, TOKEN, WAITING, _cells, _is_pending, _rows, _sections
@@ -224,6 +227,12 @@ def _changed(old: list, new: list) -> list:
 # in which alone a text written out is formatted with %s. common.py imports nothing.
 COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
+# The most operators and keywords a file may hold, each a token that can nest one expression in another: an opening
+# bracket counts, since a chain of calls or subscripts nests as deep as a chain of +. Python 3.9.6's ast.parse has no
+# bound on depth and crashes the process at about 116,000 such tokens (`**` chained), well inside DATA_BYTES (issue
+# 1522). The largest file holds about 2,300. Counted from tokenize before ast.parse, in the main thread.
+DATA_OPERATORS = 10000
+FLAT = (")", "]", "}", ",")
 DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time; the trials' file builds
 #                             about 39,100, so it has little room left, and a file past the bound fails closed
@@ -238,10 +247,11 @@ class NotData(ValueError):
 
 def data(raw: bytes, common: dict = None) -> dict:
     """{name: value} that `raw`, the bytes of a file of mutants `_bytes` bounded, binds, read through ast and never run;
-    from its bytes, so that a coding it declares is read as an import reads it. `common` is what common.py binds; None
-    where the file is common.py, which imports nothing. What it builds is bounded in items and in the bytes of the file
-    and of each text it formats, as it is built. Raises NotData."""
+    from its bytes, so that a coding it declares is read as an import reads it, and refused unless UTF-8. `common` is
+    what common.py binds; None where the file is common.py, which imports nothing. What it builds is bounded in items
+    and in the bytes of the file and of each text it formats, as it is built. Raises NotData."""
     try:
+        _shallow(raw)
         body = ast.parse(raw).body
         names, sizes, built, imported = {}, {}, [0, len(raw)], False
         for at, node in enumerate(body):
@@ -263,6 +273,34 @@ def data(raw: bytes, common: dict = None) -> dict:
         raise
     except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError) as err:
         raise NotData("it cannot be read as data (%s)" % type(err).__name__)
+
+
+def _shallow(raw: bytes) -> None:
+    """Refuse `raw` when it declares a coding other than UTF-8, holds an f-string, whose inner text ast.parse parses as
+    code though tokenize on Python 3.9 reads it as one token, or holds more than DATA_OPERATORS operators and keywords,
+    so that ast.parse never sees a file deep enough to crash it (issue 1522). A line ends at \\n, \\r\\n or \\r, as
+    ast.parse reads one, and the count stops at the first token past the bound, or at the first that is no Python,
+    which ast.parse would refuse too. Raises NotData, SyntaxError, or the UnicodeDecodeError of bytes not UTF-8."""
+    lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    codings = {tokenize.detect_encoding(io.BytesIO(text).readline)[0].lower().replace("_", "-") for text in (raw, lines)}
+    if not codings <= {"utf-8", "utf8", "utf-8-sig"}:       # its first two lines read either way, as ast.parse may
+        raise NotData("it declares a coding other than UTF-8")
+    coding = "utf-8-sig" if "utf-8-sig" in codings else "utf-8"
+    count, starts = 0, (tokenize.STRING, getattr(tokenize, "FSTRING_START", tokenize.STRING))
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(lines.decode(coding)).readline):
+            if token.type == tokenize.ERRORTOKEN:         # which ast.parse refuses too, and tokenize may read slowly on
+                raise SyntaxError("line %d" % token.start[0])     # Python 3.9, a quote unclosed at a time
+            if token.type in starts and "f" in token.string[:token.string.find(token.string[-1])].lower():
+                raise NotData("line %d: JoinedStr is not data" % token.start[0])
+            if token.type == tokenize.OP and token.string not in FLAT \
+                    or token.type == tokenize.NAME and keyword.iskeyword(token.string):
+                count += 1
+                if count > DATA_OPERATORS:
+                    raise NotData("it holds more than %d operators and keywords, so ast.parse could crash on it"
+                                  % DATA_OPERATORS)
+    except tokenize.TokenError as err:
+        raise SyntaxError(str(err))
 
 
 def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:

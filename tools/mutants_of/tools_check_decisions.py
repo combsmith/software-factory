@@ -5,6 +5,7 @@ from tools.mutants_of.common import MAIN_ROWS, NAMED_MUTANTS
 AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list",)
 PHASED = ("tests.test_tools.Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest",)
 READS_AS = ("tests.test_tools.Decisions.test_each_file_of_data_reads_as_the_runner_imports_it",)
+SHALLOW = ("tests.test_tools.Decisions.test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed",)
 
 TARGETS = ("tools/check_decisions.py",)
 MUTANTS = [
@@ -291,4 +292,18 @@ MUTANTS = [
      '    return {name for path in sorted((root / FOLDER).glob("*.md"))\n'
      '            if "\\nStatus: replaced by" not in path.read_text(encoding="utf-8", errors="replace")\n',
      ("tests.test_tools.Decisions.test_a_replaced_records_rows_hold_their_mutants_to_their_own_tests",)),
+    # Issue 1522: a file is bounded in its operators and keywords, from its tokens, before ast.parse sees it.
+    ('a file of mutants is parsed however deep', 'tools/check_decisions.py',
+     '        _shallow(raw)\n        body = ast.parse(raw).body\n', '        body = ast.parse(raw).body\n', SHALLOW),
+    ('a file at its bound on operators and keywords is refused', 'tools/check_decisions.py',
+     '                if count > DATA_OPERATORS:\n', '                if count >= DATA_OPERATORS:\n', SHALLOW),
+    ('a keyword is not counted toward the bound on operators', 'tools/check_decisions.py',
+     ' not in FLAT \\\n                    or token.type == tokenize.NAME and keyword.iskeyword(token.string):\n',
+     ' not in FLAT:\n', SHALLOW),
+    ('an opening bracket is not counted toward the bound on operators', 'tools/check_decisions.py',
+     'FLAT = (")", "]", "}", ",")\n', 'FLAT = ("(", ")", "[", "]", "{", "}", ",")\n', SHALLOW),
+    ('a coding other than UTF-8 is counted as it is read', 'tools/check_decisions.py',
+     '    if not codings <= {"utf-8", "utf8", "utf-8-sig"}:', '    if False:', SHALLOW),
+    ('an f-string is read as one token', 'tools/check_decisions.py',
+     '                raise NotData("line %d: JoinedStr is not data" % token.start[0])\n', '                pass\n', SHALLOW),
 ]
