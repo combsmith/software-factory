@@ -1666,6 +1666,23 @@ class Job(unittest.TestCase):
                 run.job(changed, JOB, run.configuration(), call=CLI(), clock=Clock(), session=SESSION, base=where)
             self.assertFalse((where / "target").exists())
 
+    def test_a_folder_moved_while_the_cli_runs_moves_no_result(self):  # issue 1409
+        # OUT is made and held before the CLI starts: a workspace swapped for a link while it runs takes no file.
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as victim:
+            where = pathlib.Path(d) / "ws"
+            where.mkdir()
+            paths = self.files(where, [text()])
+
+            class Swapping(CLI):
+                def __call__(self, args, env, timeout, **given):
+                    if args[1:] != ["--version"] and where.is_dir() and not where.is_symlink():
+                        where.rename(pathlib.Path(d) / "moved")
+                        where.symlink_to(victim)
+                    return super().__call__(args, env, timeout, **given)
+            run.job(paths, JOB, run.configuration(), call=Swapping(), clock=Clock(), session=SESSION, base=where)
+            self.assertEqual(os.listdir(victim), [])
+            self.assertEqual(sorted(os.listdir(pathlib.Path(d) / "moved" / "out")), ["result.json", "result.sha256"])
+
     def test_the_job_hands_over_the_patch(self):  # issue 880, decision 0219
         # For a Result that pushes, the job writes a third file, the patch's text as UTF-8 and nothing else, whose digest
         # is the one the Result's bundle names; and the Result it writes, and digests, holds no patch.
