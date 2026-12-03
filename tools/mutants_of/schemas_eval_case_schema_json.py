@@ -50,12 +50,12 @@ MUTANTS = [
     # Decision 0143: a fault may rightly be placed at more than one place, and a case may name each.
     ("a case's other places may be none", 'schemas/eval-case.schema.json',
      '              "minItems": 1,\n              "maxItems": 3,\n', '              "maxItems": 3,\n',
-     ("tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught", ALSO_AT[0])),
+     ("tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught", "tests.test_evals.Scoring.test_a_finding_at_any_place_the_case_gives_is_at_the_place")),
     ("a case may name more than three other places", 'schemas/eval-case.schema.json',
      '              "minItems": 1,\n              "maxItems": 3,\n', '              "minItems": 1,\n', ALSO_AT),
     ("a case's other place need be no location", 'schemas/eval-case.schema.json',
      '              "items": {\n                "$ref": "#/$defs/alternate"\n              }', '              "items": {}',
-     ("tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught", ALSO_AT[0])),
+     ("tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught", "tests.test_evals.Scoring.test_a_finding_at_any_place_the_case_gives_is_at_the_place")),
     ("a case's other place may be a whole file", 'schemas/eval-case.schema.json',
      '      "required": [\n        "path",\n        "start_line"\n      ],', '      "required": [\n        "path"\n      ],', ALSO_AT),
 ]

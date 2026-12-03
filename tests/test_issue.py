@@ -2043,6 +2043,15 @@ class Outcomes(unittest.TestCase):
                              ("held", ("hold", "limits_unreadable", None), "needs_you", []), bad)
             # Another Intent's loop never reads the rounds' key, readable or not.
             self.assertEqual(what(decide(TRIAGED, cfg=cfg)), ("admit", "triage", INVESTIGATE), bad)
+            # Nor is it read where no implementing Run would be: with no author Role named, or a failing draft that is not
+            # the Factory's, the issue stays at linked_draft with nothing to do (issue 1140).
+            others = facts(linked=[pr(draft=True, checks="failing")])
+            for ineligible, at_cfg in ((failing, dict(cfg, author_role=None)), (others, cfg)):
+                self.assertEqual(what(decide(ineligible, cfg=at_cfg)), ("nothing", "linked_draft", None), bad)
+            # And another Intent's attempts still hold at max_attempts (Astra).
+            twice = [failed(INVESTIGATE, 1, "f0"), failed(INVESTIGATE, 2, "f1")]
+            d = decide(TRIAGED, twice, cfg=dict(cfg, limits=dict(cfg["limits"], max_attempts=2)))
+            self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["f0", "f1"]), bad)
         # Runs that failed by the item are held at max_attempts, the implementing Run's as every Intent's, never at the
         # lower of the two keys.
         cfg = named(max_implementing_rounds=3, max_attempts=1)
@@ -2052,6 +2061,13 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(what(decide(TRIAGED, [failed(INVESTIGATE, 1, "f0")], cfg=cfg))[:2], ("hold", "attempts_exhausted"))
         cfg = named(max_implementing_rounds=1, max_attempts=3)
         self.assertEqual(what(decide(TRIAGED, [failed(INVESTIGATE, 1, "f0")], cfg=cfg)), ("admit", "triage", INVESTIGATE))
+        # Each implementing Run that failed by the item is an attempt, not the latest alone: at max_attempts 2, under 4
+        # rounds, one admits another and two hold the issue, both named (issue 1140).
+        cfg = named(max_implementing_rounds=4, max_attempts=2)
+        broken = [dict(r, conclusion="failure", outcome="item") for r in rounds(2)]
+        self.assertEqual(what(decide(failing, broken[:1], cfg=cfg)), ("admit", "linked_draft", issue.IMPLEMENT))
+        d = decide(failing, broken, cfg=cfg)
+        self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["m0", "m1"]))
 
     def test_no_author_role_is_named_while_the_implementing_rule_is_owed_its_reads(self):  # issue 825, decision 0217
         # The implementing rule is dormant until the author Role is named, and four things are owed before it is: the
@@ -3238,6 +3254,29 @@ class Apply(unittest.TestCase):
         moved = dict(again["admit"], base_head="d00d1e5000000000000000000000000000000000")
         self.assertFalse(issue.still_admitted(admitted, {"admit": dict(moved, extra=1)}))
         self.assertFalse(issue.still_admitted({"admit": dict(admitted["admit"], extra=1)}, {"admit": moved}))
+
+    def test_an_admission_named_in_part_is_none(self):  # I-38, issue 1489
+        # An admission names its Role, its Intent and its content, each as text, as a pull request's does
+        # (kernel.decide.still_wanted). One that names less, with or without a base, admits no Run: it never matches
+        # itself, and nothing is written.
+        base, moved = "c0ffee1000000000000000000000000000000000", "d00d1e5000000000000000000000000000000000"
+        whole = {"role": "business-analyst", "intent": "investigate", "content_id": OTHER}
+        named = [{}, {"base_head": base}]
+        for part in whole:
+            for value in (None, "", 7, ["x"]):
+                named.append(dict(whole, **{part: value}))
+            named.append({k: v for k, v in whole.items() if k != part})
+        for admit in named:
+            self.assertIs(self.asked({"admit": admit}, {"admit": dict(admit)}), False, admit)
+            self.assertIs(self.asked({"admit": dict(admit, base_head=base)}, {"admit": dict(admit, base_head=base)}), False,
+                          admit)
+            # Nor where the default branch moved between the two askings, as it may for a whole one.
+            self.assertIs(self.asked({"admit": dict(admit, base_head=base)}, {"admit": dict(admit, base_head=moved)}), False,
+                          admit)
+        # The whole of it is enough to compare, as before, with a base or without: the boundary's other side.
+        self.assertIs(self.asked({"admit": whole}, {"admit": dict(whole)}), True)
+        self.assertIs(self.asked({"admit": dict(whole, base_head=base)}, {"admit": dict(whole, base_head=base)}), True)
+        self.assertIs(self.asked({"admit": dict(whole, base_head=base)}, {"admit": dict(whole, base_head=moved)}), True)
 
     def test_an_investigating_or_readiness_run_is_refused_once_the_issue_changed(self):
         admitted = decide(TRIAGED)

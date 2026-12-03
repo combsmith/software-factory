@@ -34,9 +34,6 @@ UNMADE = {
     # unmerged closes that hold a new issue need two closes a writer makes in one life. A head no listed opening Run
     # pushed holds from in_progress, as one whose Run's record expired does (issue 1216).
     ("new", "held", "factory"),
-    # Another App's stray Hold lands while the issue is new, in triage, in progress or in review on the seeds, never
-    # while ready.
-    ("ready", "held", "platform"),
     # A person's own pull request opened while the issue is ready: on the seeds each of the six is a draft.
     ("ready", "in_review", "human"),
     # The queue's merge of an admitted outsider's pull request (issue 280): the world's outsiders' pull requests are
