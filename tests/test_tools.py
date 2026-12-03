@@ -10931,6 +10931,34 @@ class OutputMadeAlone(unittest.TestCase):
                     self.assertIn(said, told)
                     self.assertFalse((folder / "out").exists())
 
+    def test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path(self):  # issue 1494
+        # A cd or a basename handed OUT, or its parent, with no -- before it reads a leading - as an option, and OUT is
+        # refused as having no parent; and cd reads a parent named - alone as the last directory, -- or not. Each script
+        # gets as far as with any other OUT, as in the test above.
+        for script in list(self.SCRIPTS) + list(self.SANDBOX) + list(self.OTHERS) + list(self.LATER):
+            for parent in ("-o", "-"):
+                with self.subTest(script=script, parent=parent):
+                    folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+                    (folder / parent).mkdir(mode=0o700)
+                    code, told = self.run_out(script, folder, parent + "/-out")
+                    self.assertNotIn("does not exist", told)
+                    self.assertEqual((folder / parent / "-out").is_dir(), script not in self.OTHERS, told)
+                    if script in self.OTHERS:
+                        self.assertIn(self.PAST, told)
+
+    def test_an_output_path_with_a_link_then_dotdot_is_read_as_the_file_system_does(self):  # issue 1494
+        # Astra: a cd that takes LINK/.. logically drops the link, so OUT would be held to one place and made in another.
+        # Each script that makes OUT makes it where the file system resolves the path.
+        for script in list(self.SCRIPTS) + ["trial_p61_timeline.sh"]:
+            with self.subTest(script=script):
+                folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+                (folder / "a").mkdir(mode=0o700)
+                (folder / "b" / "c").mkdir(mode=0o700, parents=True)
+                (folder / "a" / "link").symlink_to(folder / "b" / "c")
+                code, told = self.run_out(script, folder, "a/link/../out")
+                self.assertTrue((folder / "b" / "out").is_dir(), told)
+                self.assertFalse((folder / "a" / "out").exists(), told)
+
     def test_an_acl_that_lets_another_add_or_delete_above_out_is_refused(self):
         # Issue 424: find -perm does not see an ACL. A stand-in ls answers, since one cannot be set alike on every system:
         # as macOS's, which says what an ACL allows, and as one with no -e, whose + says only that one is there. It answers
