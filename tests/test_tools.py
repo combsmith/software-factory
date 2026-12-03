@@ -8646,7 +8646,9 @@ class Trials(unittest.TestCase):
                       "`<!--` and ``<!--``\n\n%s", "`<!--` x\n\n%s\n\n`-->`", "`` ` <!-- ``\n\n%s",
                       "Some `code`.\n<!--\n## x\n-->\n\n%s", "`` ` ``\n\n%s", "a ` alone\n\n%s", "`a` and ` b\n\n%s",
                       "`a `` <!-- b`\n\n%s", "`a\n```\nb`\n```\n\n%s", "note `x\n~~~ `\ncode\n~~~\n\n%s",
-                      "A literal \\` and `<!--`.\n\n%s", "```example```\n\n%s", "> `a\n> ```\n> b`\n> ```\n\n%s"):
+                      "A literal \\` and `<!--`.\n\n%s", "```example```\n\n%s", "> `a\n> ```\n> b`\n> ```\n\n%s",
+                      "\\``<!--`\n\n%s", "see `x\n<b> <!-- y` more\n\n%s", "`open\n<3 a <!--\nend`\n%s\n-->",
+                      "`` x `<!--`\n\n%s"):
             with self.subTest(shown=shown):
                 planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (shown % row), 1)})
                 self.assertTrue(caught(check_trials.run(planted), "P-41 has a row in section 6"))
@@ -8661,21 +8663,28 @@ class Trials(unittest.TestCase):
                 headed = design.replace("\n## 6. ", "\n%s\n## 6. `x` " % before, 1)
                 headed = headed.replace("\n### 6.1 ", "\n%s\n\n%s\n\n### 6.1 " % (row, after), 1)
                 self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: headed})), "P-41 has a row in section 6"))
-        # A heading indented three blanks heads section 6 as well, and a design with no heading of it is refused.
+        # A heading indented three blanks heads section 6 as well. A design with no line that heads it, one indented
+        # four blanks being code, or with two, one of them in a fenced block or a comment, is refused: which one starts
+        # the section is not told.
         indented = design.replace("\n## 6. ", "\n   ## 6. ", 1).replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)
         self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: indented})), "P-41 has a row in section 6"))
-        headless = design.replace("\n## 6. ", "\n## Six. ", 1)
-        self.assertTrue(caught(check_trials.catalog(clone({check_trials.DESIGN: headless})), "no line heads section 6"))
-        # A heading of section 6 in a fenced block before it starts nothing: the section is the one a reader sees.
-        fenced = design.replace("\n## 6. ", "\n```\n## 6. An example\n```\n\n## 6. ", 1)
-        fenced = fenced.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)
-        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: fenced})), "P-41 has a row in section 6"))
+        for heads, headed in ((0, design.replace("\n## 6. ", "\n## Six. ", 1)), (0, design.replace("\n## 6. ", "\n\n    ## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n```\n## 6. An example\n```\n\n## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n<!--\n## 6. An example\n-->\n\n## 6. ", 1))):
+            with self.subTest(headed=headed[headed.index("## 6") - 20:][:60] if "## 6" in headed else "none"):
+                self.assertTrue(caught(check_trials.catalog(clone({check_trials.DESIGN: headed})),
+                                       "%d lines head section 6" % heads))
         # A comment's opener in a code span hides no heading after it, so a row in section 7 is no row of section 6.
         spanned = design.replace("\n### 6.1 ", "\n`<!--`\n\n### 6.1 ", 1).replace("\n## 7. ", "\n## 7. A\n\n%s\n\n`-->`\n\n## 7. " % row, 1)
         self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: spanned})), [])
         # Nor does a code span run past a heading, so the heading still ends section 6.
-        crossed = design.replace("\n## 7. ", "\nsee `x\n## 7. A\n\n%s\n\nb`\n\n## 7. " % row, 1)
+        crossed = design.replace("\n## 7. ", "\nsee `x\n## 7. A\n%s\nb`\n\n## 7. " % row, 1)
         self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: crossed})), [])
+        # Nor past a blank line, nor past a quote's marker: either starts a block, and a comment after it hides the row.
+        for ended in ("`a\n\nsee <!--\n%s\n-->\n` b", "`a\n> ```\n> x\n> ```\nsee <!--\n%s\n-->` z"):
+            with self.subTest(ended=ended):
+                planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (ended % row), 1)})
+                self.assertFalse(caught(check_trials.catalog(planted), "P-41 has a row in section 6"))
         # A code span ends with its paragraph: one left open there hides no comment's opener after it.
         opened = design.replace("\n### 6.1 ", "\n`a\n\n<!--\n%s\n-->\n\n### 6.1 " % row, 1)
         self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: opened})), [])
