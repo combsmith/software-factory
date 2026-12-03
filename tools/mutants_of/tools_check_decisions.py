@@ -296,8 +296,8 @@ MUTANTS = [
     ('a file of mutants is parsed however deep', 'tools/check_decisions.py',
      '        _shallow(raw)\n        body = ast.parse(raw).body\n', '        body = ast.parse(raw).body\n', SHALLOW),
     ('a file at its bound on operators and keywords is refused', 'tools/check_decisions.py',
-     '            if count > DATA_NESTING:\n', '            if count >= DATA_NESTING:\n', SHALLOW),
+     '                if count > DATA_NESTING:\n', '                if count >= DATA_NESTING:\n', SHALLOW),
     ('a keyword is not counted toward the bound on depth', 'tools/check_decisions.py',
-     ' not in FLAT \\\n                or token.type == tokenize.NAME and keyword.iskeyword(token.string):\n',
+     ' not in FLAT \\\n                    or token.type == tokenize.NAME and keyword.iskeyword(token.string):\n',
      ' not in FLAT:\n', SHALLOW),
 ]

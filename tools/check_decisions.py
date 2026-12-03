@@ -271,22 +271,30 @@ def data(raw: bytes, common: dict = None) -> dict:
         return names
     except NotData:
         raise
-    except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError, tokenize.TokenError) as err:
+    except (SyntaxError, ValueError, TypeError, LookupError, RecursionError, MemoryError) as err:
         raise NotData("it cannot be read as data (%s)" % type(err).__name__)
 
 
 def _shallow(raw: bytes) -> None:
-    """Refuse `raw` when it holds more than DATA_NESTING operators and keywords, counted from its tokens, from its bytes
-    as ast.parse reads them, and stopping at the first past the bound, so that ast.parse never sees a file deep enough
-    to crash it (issue 1522). Raises NotData, or what tokenize raises on text that is no Python."""
+    """Refuse `raw` when it holds more than DATA_NESTING operators and keywords, or an f-string, whose inner text
+    ast.parse parses as code though tokenize reads it as one token (issue 1522). The text is decoded as ast.parse decodes
+    it, with each \\r read as a line's end, and the count stops at the first token past the bound. A TokenError ends
+    the tokens where the parser's own reading ends too, every token before it counted, so ast.parse is left to say what
+    is wrong. Raises NotData, or what decoding raises on text that is no Python."""
     count = 0
-    for token in tokenize.tokenize(io.BytesIO(raw).readline):
-        if token.type == tokenize.OP and token.string not in FLAT \
-                or token.type == tokenize.NAME and keyword.iskeyword(token.string):
-            count += 1
-            if count > DATA_NESTING:
-                raise NotData("it holds more than %d operators and keywords, so ast.parse could crash on it"
-                              % DATA_NESTING)
+    text = raw.decode(tokenize.detect_encoding(io.BytesIO(raw).readline)[0]).replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.STRING and "f" in token.string[:token.string.index(token.string[-1])].lower():
+                raise NotData("line %d: JoinedStr is not data" % token.start[0])
+            if token.type == tokenize.OP and token.string not in FLAT \
+                    or token.type == tokenize.NAME and keyword.iskeyword(token.string):
+                count += 1
+                if count > DATA_NESTING:
+                    raise NotData("it holds more than %d operators and keywords, so ast.parse could crash on it"
+                                  % DATA_NESTING)
+    except tokenize.TokenError:
+        return
 
 
 def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:

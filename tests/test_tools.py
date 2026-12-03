@@ -8007,12 +8007,18 @@ class Decisions(unittest.TestCase):
             for text in (b'X = [(1, 2), {"a": 1}]\nY = 2\nZ = 3\n', b"X = [not lambda: 1]\n", b"X = None if 1 else 2\n"):
                 with self.subTest(text):
                     self.assertRaisesRegex(check_decisions.NotData, "more than 3 operators", check_decisions.data, text)
-        # The check gives its verdict on a sum deep enough to crash ast.parse, and never hands it to ast.parse.
+        # The check gives its verdict on a sum deep enough to crash ast.parse, and never hands it to ast.parse; nor a
+        # sum after a comment that ends at a lone carriage return, as ast.parse reads one, nor one inside an f-string,
+        # which ast.parse parses as code though tokenize on Python 3.9 reads it as one token.
         deep = "X = 1" + "+1" * 330000 + "\n"
         self.assertLess(len(deep), check_decisions.DATA_BYTES)
         with mock.patch.object(check_decisions.ast, "parse", side_effect=AssertionError("parsed")):
             self.assertTrue(caught(check_decisions.conforming(tree({"tools/mutants_of/x.py": deep}))[1],
                                    "tools/mutants_of/x.py: is not data: " + words))
+            self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, ("#\r" + at).replace("\n", "+[]\n").encode())
+            self.assertRaises(check_decisions.NotData, check_decisions.data, ('X = f"{' + "1+" * 330000 + '1}"\n').encode())
+        self.assertRaisesRegex(check_decisions.NotData, "line 2: JoinedStr is not data", check_decisions.data, b'"""D."""\nX = f"{1}"\n')
+        self.assertEqual(check_decisions.data(b'X = "f{1}"\nY = r"{1}"\n'), {"X": "f{1}", "Y": "{1}"})
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
         # Until the runner reads them so too, what the reader builds of each file of data is what importing it builds.
