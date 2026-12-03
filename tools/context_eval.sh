@@ -82,8 +82,8 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 
 # OUT: new, and outside the repo, read as the file system resolves it.
 case "$1" in "") usage ;; esac
-parent=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || refuse "the directory that would hold OUT does not exist"
-out="$parent/$(basename "$1")"
+parent=$(cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P) || refuse "the directory that would hold OUT does not exist"
+out="$parent/$(basename -- "$1")"
 [ ! -e "$out" ] && [ ! -L "$out" ] || refuse "$out exists; name a new directory"
 case "$out/" in "$root"/*) refuse "OUT is inside the repo; name a directory outside it" ;; esac
 # OUT's parent, and each directory above it, is root's or this user's, and no other user can write to it unless it is

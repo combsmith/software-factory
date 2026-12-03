@@ -41,6 +41,7 @@ TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_t
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
 TRIALS_KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 STATUS_DIGITS = "tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head"
+DASH_1494 = "tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path"
 ROOTS_1215 = SCRIPTS_1215 + ("trial_p13_cli.sh", "trial_p13_ended.sh", "trial_p26_sandbox.sh", "trial_p61_timeline.sh")
 # Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
 EVERY_1215 = ROOTS_1215 + ("trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh")
@@ -139,7 +140,7 @@ MUTANTS = [
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"',
      ("tests.test_tools.ReaderTrialScript.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("the reader's output folder is read without its links", "tools/trial_reader_reads.sh",
-     'if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then', 'if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd); then',
+     'if ! parent=$(CDPATH= cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P); then', 'if ! parent=$(CDPATH= cd -- "$(dirname -- "$1")" 2>/dev/null && pwd); then',
      ("tests.test_tools.ReaderTrialScript.test_an_output_folder_reached_through_a_link_into_the_repo_is_refused",)),
     ("a mint whose transfer failed is trusted", "tools/trial_reader_reads.sh",
      '{ [ -z "$token" ] || [ "$minted_exit" != 0 ]; }', '[ -z "$token" ]',
@@ -201,8 +202,8 @@ MUTANTS = [
      'rm -f "$scratch/raw-3"; redact "$scratch/raw-3.err" 3.stderr\n', (P13_TESTS + "test_no_model_text_reaches_out_whether_or_not_the_output_validates",)),
     ("a version the CLI could not give passes", P13, 'if [[ "$code1" -ne 0 || "$version" != "$PIN" ]]; then', 'if [[ "$version" != "$PIN" ]]; then',
      (P13_TESTS + "test_each_refusal_stops_before_anything_is_asked",)),
-    ("OUT is read as written, not as the file system resolves it", P13, 'parent=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)',
-     'parent=$(cd "$(dirname "$1")" 2>/dev/null && pwd)', (P13_TESTS + "test_each_refusal_stops_before_anything_is_asked",)),
+    ("OUT is read as written, not as the file system resolves it", P13, 'parent=$(cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P)',
+     'parent=$(cd -- "$(dirname -- "$1")" 2>/dev/null && pwd)', (P13_TESTS + "test_each_refusal_stops_before_anything_is_asked",)),
     # Issue 282: the App's review threads, run against a stand-in gh, curl and openssl.
     ("a dotted key may borrow a named suffix", P13, 'if isinstance(value, str) and (prose(value) or key not in string_keys):',
      'if isinstance(value, str) and (prose(value) or where.split(".")[-1] not in string_keys):',
@@ -961,7 +962,7 @@ MUTANTS = [
      '    combsmith/nowhere) echo "trial_p61_timeline: a trial runs', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
     ("P-61 asks no type removed", "tools/trial_p61_timeline.sh", ' ... on IssueTypeRemovedEvent{createdAt actor{__typename login} issueType{name}}', '', ("tests.test_tools.TimelineTrial.test_each_step_is_read_kept_redacted_outside_the_repo_and_named",)),
     ("P-61 makes OUT for others to read", "tools/trial_p61_timeline.sh", 'umask 077\nmkdir "$out"', 'mkdir "$out"', ("tests.test_tools.TimelineTrial.test_each_step_is_read_kept_redacted_outside_the_repo_and_named",)),
-    ("P-61 reads OUT's parent as written", "tools/trial_p61_timeline.sh", 'if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then', 'if ! parent=$(dirname -- "$1") || [ ! -d "$parent" ]; then', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
+    ("P-61 reads OUT's parent as written", "tools/trial_p61_timeline.sh", 'if ! parent=$(CDPATH= cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P); then', 'if ! parent=$(dirname -- "$1") || [ ! -d "$parent" ]; then', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
     ("P-61 stops on a read the redaction refuses", "tools/trial_p61_timeline.sh", '          rm -f "$dir/raw" "$dir/err"; return 1; }', '          rm -f "$dir/raw" "$dir/err"; exit 1; }', ("tests.test_tools.TimelineTrial.test_a_refused_read_is_said_and_offered_again_before_anything_changes",)),
     ("P-61 holds its repo to its case", "tools/trial_p61_timeline.sh", 'case "$(printf \'%s\' "$2" | tr \'A-Z\' \'a-z\')" in\n    combsmith/software-factory)', 'case "$2" in\n    combsmith/software-factory)', ("tests.test_tools.TimelineTrial.test_what_it_is_given_is_held_before_anything_is_read",)),
     ("P-61 takes a timeline read short as whole", "tools/trial_p61_timeline.sh", ' and not answer.get("errors") and whole else 1)', ' and not answer.get("errors") else 1)', ("tests.test_tools.TimelineTrial.test_a_refused_read_is_said_and_offered_again_before_anything_changes",)),
@@ -1380,6 +1381,12 @@ MUTANTS = [
      (TRIALS_ENV,)),
     ("P-39's mint reads a .curlrc", "tools/trial_p39_reach.sh", "| curl -q -sS -w '\\n%{http_code}' -X POST",
      "| curl -sS -w '\\n%{http_code}' -X POST", (TRIALS_ENV,)),
+    # Issue 1494: OUT and its parent are read as paths, a leading - and all.
+    *[("%s reads OUT's parent as an option" % script, "tools/" + script, 'CDPATH= cd -- "$(dirname', 'CDPATH= cd "$(dirname', (DASH_1494,))
+      for script in SCRIPTS_1215 + ("trial_p61_timeline.sh",)],
+    *[("%s reads OUT%s as an option" % (script, what), "tools/" + script, old, old.replace(" -- ", " ", 1), (DASH_1494,))
+      for script in ("context_eval.sh", "trial_p13_cli.sh", "trial_p13_ended.sh", "trial_p26_sandbox.sh")
+      for what, old in (("'s parent", 'parent=$(cd -- "$(dirname'), ("'s name", 'out="$parent/$(basename -- "$1")"'))],
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
     *[(name % script, "tools/" + script, old, new, (TRIALS_KEEP,) + run_1215(script, "test_keep_raw_keeps_the_raw_answers_private_and_says_where"))

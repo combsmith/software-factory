@@ -49,7 +49,7 @@ if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p52_pause: $1 exists; name a new directory" >&2
     exit 2
 fi
-if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
+if ! parent=$(CDPATH= cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
     echo "trial_p52_pause: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi
