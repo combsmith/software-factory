@@ -744,4 +744,9 @@ MUTANTS = [
      '| {0,3}(?:[-*+]|1[.)])[ \\t]+[^ \\t\\n]|', '| {0,3}(?:[-*+]|1[.)])[ \\t]*|', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
     ("a line that opens with a closing tag is read", 'tools/check_trials.py',
      '<(?:[/?]|!(?!--)|', '<(?:[?]|!(?!--)|', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    ("an item of a list with only blanks ends a code span", 'tools/check_trials.py',
+     '1[.)])[ \\t]+[^ \\t\\n]|', '1[.)])[ \\t]+|', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    ("a run of backticks before section 6 hides one in it", 'tools/check_trials.py',
+     '    if first and LONG.search(text, first.start()):\n',
+     '    if first and (LONG.search(text) or None) and LONG.search(text).start() >= first.start():\n', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
 ]
