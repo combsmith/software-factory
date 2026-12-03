@@ -8932,7 +8932,7 @@ class Trials(unittest.TestCase):
                 self.assertTrue(caught(found("see `a\n%s `b <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
         # An item with no text cannot end a paragraph, so a code span runs past it, and the opener it holds hides no
         # row (issue 1531; "-" alone would underline a heading).
-        for marker in ("*", "+", "1.", "1)", "* ", "1. "):
+        for marker in ("*", "+", "1.", "1)", "* ", "1. ", "*  ", "* \t"):
             with self.subTest(empty=marker):
                 self.assertTrue(caught(found("see `a\n%s\nb <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
         # So is text that a renderer shows after a comment opening its line, where it would start the line (the readers),
