@@ -1,11 +1,10 @@
 """The mutants of `harness/draft.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/draft.py",)
-T = "tests.test_apply.Opening."
-TITLE = T + "test_a_drafts_title_ends_with_its_issue_and_is_refused_on_any_problem_of_the_titles_rule"
-CLOSE = T + "test_the_closing_line_comes_before_the_models_text_and_still_closes_its_issue"
-BODY = T + "test_a_drafts_body_is_refused_on_any_problem_of_the_templates_headings"
-TOLD = T + "test_a_refused_draft_is_the_roles_attempt_and_its_run_was_told_the_rule"
+TITLE = "tests.test_apply.Opening.test_a_drafts_title_ends_with_its_issue_and_is_refused_on_any_problem_of_the_titles_rule"
+CLOSE = "tests.test_apply.Opening.test_the_closing_line_comes_before_the_models_text_and_still_closes_its_issue"
+BODY = "tests.test_apply.Opening.test_a_drafts_body_is_refused_on_any_problem_of_the_templates_headings"
+TOLD = "tests.test_apply.Opening.test_a_refused_draft_is_the_roles_attempt_and_its_run_was_told_the_rule"
 MUTANTS = [
     # Issue 838, the Solution Architect's rulings of 2026-11-27: the title ends with the issue, held to the title's rule.
     ("a draft's whole title is not held to the title's rule", 'harness/draft.py',
