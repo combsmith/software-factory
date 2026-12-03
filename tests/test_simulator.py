@@ -1152,13 +1152,17 @@ class Simulation(unittest.TestCase):
         happened = ("expired", "a second result", "withdrew the contract's approval", "the push changed the contract",
                     "the push deleted the contract", "another App gave a result", "another workflow gave a result",
                     "the reporter's check gave a result")
-        # A short run still asks for a deleted contract: its first seed is run as well, and must delete it.
+        # A short run still asks for a deleted contract: its first seed is run as well, and its push must delete it,
+        # leaving no contract head at the step that says so.
+        deleted = False
         for seed in sorted(set(SEEDS) | {DELETED_SEED}):
             w = World(seed)
             for _ in range(250):
+                said = len(w.trace)
                 w.step()
-            if seed == DELETED_SEED:
-                self.assertTrue(any("the push deleted the contract" in line for line in w.trace), seed)
+                if seed == DELETED_SEED and any("the push deleted the contract" in line for line in w.trace[said:]):
+                    self.assertIsNone(w.head, seed)
+                    deleted = True
             contracts.add(w.criteria is not None)
             reasons |= {r for line in w.trace if "pass: " in line for r in held if r in line}
             notes |= {n for line in w.trace for n in happened if n in line}
@@ -1166,6 +1170,7 @@ class Simulation(unittest.TestCase):
             if w.criteria is not None and not merged:
                 w.settle()
                 merged = w.pr_state == "merged"
+        self.assertTrue(deleted, DELETED_SEED)
         self.assertEqual(contracts, {True, False})
         self.assertEqual(reasons, set(held))
         self.assertEqual(notes, set(happened))

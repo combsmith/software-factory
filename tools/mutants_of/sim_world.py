@@ -411,4 +411,8 @@ MUTANTS = [
      '            if self.judge.random() < 0.2:\n                self.head = None\n',
      '            if self.judge.random() < 0.0:\n                self.head = None\n',
      ("tests.test_simulator.Simulation.test_the_seeds_serve_items_with_an_acceptance_contract_and_without",)),
+    ("a push that deletes the contract leaves its head", 'sim/world.py',
+     '                self.head = None\n                self.note("the push deleted the contract")\n',
+     '                self.note("the push deleted the contract")\n',
+     ("tests.test_simulator.Simulation.test_the_seeds_serve_items_with_an_acceptance_contract_and_without",)),
 ]
