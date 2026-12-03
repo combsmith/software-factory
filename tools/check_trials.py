@@ -968,8 +968,8 @@ def _examples(root: pathlib.Path) -> list:
 
 def _read(root: pathlib.Path) -> tuple:
     """(section 6 as `_section_6` reads it, or None when the design cannot be read; the pages as `pages` reads them;
-    6.1's rows as `_batch_rows` reads them). The design and each page are read once, so that what one run finds is of
-    one reading of them, though a file change while it runs (issue 1462)."""
+    6.1's rows as `_batch_rows` reads them; how many lines head section 6). The design and each page are read once, so
+    that what one run finds is of one reading of them, though a file change while it runs (issue 1462)."""
     try:
         text = (root / DESIGN).read_text(encoding="utf-8")
     except (OSError, ValueError):
