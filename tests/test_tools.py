@@ -8794,31 +8794,60 @@ class Trials(unittest.TestCase):
         # A line of HTML opens a block a renderer shows as HTML, a heading in it too, so the check cannot tell where
         # section 6 ends. A comment's line is no HTML, closed or left open: the check reads it.
         for shown in ("<pre>\n## x\n</pre>\n\n%s", "<div>\n## x\n</div>\n\n%s", "> <script>\n> ## x\n\n%s",
-                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s"):
+                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s", "- <pre>\n## x\n</pre>\n\n%s"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "section 6 holds a line of HTML"))
         for shown in ("<!--\n%s\n-->", "<!--\n%s"):
             self.assertEqual(found(shown), [], shown)
+        # An autolink is no HTML: the row after it is read (Astra).
+        self.assertEqual(found("<https://example.org/trials>\n\n%s"), found("%s"))
+        self.assertTrue(caught(found("%s"), "P-41 has a row in section 6"))
         # A comment's opener indented four blanks may be code, closed or not, in a quote too.
-        for shown in ("    <!--\n\n%s\n\n    -->", "    <!--\n\n%s", "\t<!--\n\n%s\n\n-->", ">     <!--\n>\n> %s\n> -->"):
+        for shown in ("    <!--\n\n%s\n\n    -->", "    <!--\n\n%s", "\t<!--\n\n%s\n\n-->", ">     <!--\n>\n> %s\n> -->",
+                      "-     <!--\n%s\n-->", "1.     <!--\n%s\n-->"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "a comment's opener indented four blanks"))
         # A comment that opens inside a line ends with its paragraph: a blank line, a fence or a quote's blank line
         # ends it first, and one never closed is text. One closed in its paragraph hides what it holds.
+        # A table's delimiter row and a quote's line start blocks too (the Claude review, Kimi).
         for shown in ("a <!-- x\n\n%s\n\n-->", "a <!--\n```\nx\n```\n%s\n-->", "> a <!-- x\n>\n> %s\n> -->",
-                      "a <!-- x\n\n%s"):
+                      "a <!-- x\n\n%s", "a <!-- x\n%s\n|---|---|---|\n-->", "a <!-- x\n%s\n:--|--:\n-->",
+                      "a <!-- x\n> quoted\n%s\n-->"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "a comment that opens inside a line and is not closed"))
         self.assertEqual(found("a <!-- x\n%s\n-->"), [])
+        # A heading's text and a table's row are read on their line alone, so a comment opened in one ends there (Muse,
+        # Astra).
+        for shown in ("### Later <!-- x\n%s\n-->", "| note <!-- | x |\n%s\n| --> | z |"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "opens in a heading or a table's row and runs past its line"))
+        # A renderer closes <!--> and <!---> where they open, so neither hides what follows (Kimi).
+        for shown in ("<!-->\n\n%s", "<!--->\n\n%s\n\n-->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "written as <!--> or <!--->"))
         # A comment opened in a quote ends with the quote: one left open there, or that runs past it, is refused. One
         # closed in the quote, over a quote's blank line too, hides what it holds.
         for shown in ("> <!--\n\n%s\n\n-->", "> <!--\n\n%s", "> a\n> <!--\nb\n\n%s\n\n-->"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "a comment that opens in a quote and runs past it"))
         self.assertEqual(found("> <!--\n>\n> %s\n> -->"), [])
+        # So may a comment that opens an item of a list (the security read): one that runs past its line is refused, and
+        # one closed on it hides what it holds.
+        for shown in ("- <!--\n%s\n-->", "* <!--\n%s", "2) <!-- a\nb -->\n\n%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "opens an item of a list and runs past its line"))
+        self.assertEqual(found("- <!-- a -->\n\n%s"), found("%s"))
         # An item of a list ends a code span's paragraph, so a backtick in the item pairs with none before it; and a
         # comment taken out joins nothing to make an opener. A row after each is read.
-        for shown in ("see `a\n- `b <!--` c\n\n%s\n\n-->", "see `a\n1. `b <!--` c\n\n%s\n\n-->", "<<!-- x -->!-- y\n\n%s"):
+        for marker in ("-", "+", "*", "1.", "1)"):
+            with self.subTest(marker=marker):
+                self.assertTrue(caught(found("see `a\n%s `b <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
+        for shown in ("<<!-- x -->!-- y\n\n%s", "``<!-- x -->`\n\n%s", "~<!-- x -->~~\n\n%s", "###<!-- x -->  y\n\n%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "joins the text either side into a mark"))
+        # A comment taken out leaves no blank: a trial's id it splits is read whole, and a row after comments at the
+        # start of its line keeps its indent (the security read, the Claude review).
+        for shown in ("| P-4<!-- -->1 | Is it asked? | Yes |", "   <!-- a -->%s", "<!-- a --><!-- b --><!-- c --><!-- d -->%s"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "P-41 has a row in section 6"))
         # A tilde fence's marks are all its own, so a shorter line closes none, and one left open hides 6.1.
@@ -8830,7 +8859,8 @@ class Trials(unittest.TestCase):
         # lengths of runs left open; 32 is read.
         for run in ("`" * 33, "~" * 33):
             self.assertTrue(caught(found(run + "\n\n%s"), "a run of more than 32 backticks or tildes"), run)
-        self.assertFalse(caught(found("`" * 32 + "\n\n%s"), "a run of more than 32"))
+        for run in ("`" * 32, "~" * 32):
+            self.assertFalse(caught(found(run + "\n\n%s"), "a run of more than 32"), run)
 
     def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
         # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.

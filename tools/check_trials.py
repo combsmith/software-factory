@@ -128,8 +128,7 @@ OPENED = re.compile(r"(?:^ {0,3}(?:`{3,}[^`\n]*$|~~~))|(?:<!--)", re.M)
 # (issue 1462): a run of backticks to the next run of as many, in its paragraph. It is read where it starts before a
 # comment or a fence does, as a renderer reads it. It never runs past a line that starts a block: a blank line, a fence,
 # a heading, a quote's marker, or an item of a list that a renderer starts there (the readers of issue 1462, and issue
-# 1514). Else it could take a fence's opener, and leave its
-# close to be read as an opener that hides the rest. A character escaped by a backslash is read first, as itself, so an
+# 1514). Else it could take a fence's opener, and leave its close to be read as an opener that hides the rest. A character escaped by a backslash is read first, as itself, so an
 # escaped backtick opens no span and an escaped opener opens no comment; a run of backticks that opens no span is read
 # whole, as text. `%d` is the number of the span's group; the escape's is the one before it, the run's the one after.
 SPAN = r"|(\\[^\n])|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n| {0,3}(?:[-*+]|1[.)])[ \t]+[^ \t\n]| {0,3}(?:`{3,}[^`\n]*$|~{3,}|>|#{1,6}(?:[ \t]|\n))))*?(?<!`)\%d(?!`)|(`+)"
@@ -147,23 +146,36 @@ HEADED = re.compile(HIDDEN.pattern + SPAN % 4 + r"|(\n## )", re.M | re.S)
 # so a heading in a block or a comment is refused, never read as the start (the readers of issue 1462).
 SIXTH = re.compile(r"\n {0,3}##[ \t]+6\.[ \t]")
 # What section 6 may not hold, since the check cannot read it as a renderer does (issue 1514); it refuses each rather
-# than guess. A line that opens an HTML block, whose lines a renderer shows as HTML, a heading's too: any tag, but a
-# comment's, which the check reads, at the start of a line or of a quote.
-HTML = re.compile(r"^[ \t>]*<(?!!--)[A-Za-z/?!]", re.M)
+# than guess. A line's containers are the markers of quotes and of the items of lists that open it.
+CONTAINERS = r"(?:[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t\n])))*"
+# A line that opens an HTML block, whose lines a renderer shows as HTML, a heading's too: any tag, but a comment's,
+# which the check reads, and an autolink's, at the start of a line, a quote or an item of a list.
+HTML = re.compile(r"^" + CONTAINERS + r"[ \t]*<(?!!--)(?![A-Za-z][A-Za-z0-9.+-]{1,31}:[^ \t\n<>]*>|[^ \t\n<>@]+@[^ \t\n<>@]+>)"
+                  r"[A-Za-z/?!]", re.M)
 # A comment's opener, closed or not, outside a fenced block and a code span: group 6 holds one left open.
 COMMENTED = re.compile(HIDDEN.pattern + SPAN % 4 + r"|(<!--)", re.M | re.S)
-# A line indented four blanks or more, in a quote too, where a comment's opener may be code a renderer shows.
-INDENTED = re.compile(r"(?:[ \t]*>)*(?: {4}|[ \t]*\t)")
+# A line's containers and the blanks after them, before the text of the line.
+LEAD = re.compile(CONTAINERS + r"[ \t]*")
+# A list's item among a line's containers, which LEAD reads.
+LISTED = re.compile(r"[-*+]|[0-9][.)]")
+# A line indented four blanks or more, in a quote or an item of a list too, where a comment's opener may be code a
+# renderer shows.
+INDENTED = re.compile(CONTAINERS + r"(?: {4}|[ \t]*\t)")
 # A line that ends a paragraph or may start a block in one: blank, or opened by a mark that may start a heading, a
-# fence, a quote, HTML, a list or a rule, but the comment's own close. A comment that opens inside a line ends with its
-# paragraph, as a renderer reads it, so one that runs past such a line is refused.
-BROKEN = re.compile(r"\n(?:[ \t>]*\n| {0,3}(?:[#`~<>=_*+]|-(?!->)|[0-9]{1,9}[.)]))")
-# A line out of a quote. A comment opened in a quote ends with it, so one left open there, or that holds such a line,
-# is refused.
+# fence, a quote, HTML, a list or a rule, but the comment's own close, or a table's delimiter row. A comment that opens
+# inside a line ends with its paragraph, as a renderer reads it, so one that runs past such a line is refused.
+BROKEN = re.compile(r"\n(?:[ \t>]*\n| {0,3}(?:[#`~<>=_*+]|-(?!->)|[0-9]{1,9}[.)]|[|:](?=[^\n]*-)[ \t|:-]*(?:\n|\Z)))")
+# A line whose text a renderer reads on that line alone: a heading's, or a table's row.
+LINED = re.compile(r"#{1,6}(?:[ \t]|$)|\|")
+# A line out of a quote. A comment opened in a quote may end with it, so one left open there, or that holds such a
+# line, is refused.
 OUTSIDE = re.compile(r"\n(?! {0,3}>)")
+# A comment's opener or close, a fence's marks or a heading's, made where a comment taken out joins the text either
+# side: one at each place the text could hold one.
+REJOINED = re.compile(r"(?=(<!--|``|~~|#[# \t]))")
 # A run of backticks or tildes longer than any the design needs. A code span or a fence is read in time that grows
-# with the paragraph or the text times the number of lengths of runs left open, so a bound on the length keeps it
-# linear (issue 1514).
+# with the text times the number of lengths of runs left open, so a bound on the length bounds that number, though
+# not the time a run of many lines left open takes (issue 1514).
 LONG = re.compile(r"`{33,}|~{33,}")
 # A line that opens with a link's label and a colon is a link reference definition, which a renderer shows as nothing,
 # in a block quote or a list item too (issue 1179). The line is indented three blanks at most, and each marker takes
@@ -990,8 +1002,8 @@ def _examples(root: pathlib.Path) -> list:
 def _read(root: pathlib.Path) -> tuple:
     """(section 6 as `_section_6` reads it, or None when the design cannot be read; the pages as `pages` reads them;
     6.1's rows as `_batch_rows` reads them; how many lines head section 6; what in section 6 `_unread` refuses). The
-    design and each page are read once, so
-    that what one run finds is of one reading of them, though a file change while it runs (issue 1462)."""
+    design and each page are read once, so that what one run finds is of one reading of them, though a file change
+    while it runs (issue 1462)."""
     try:
         text = (root / DESIGN).read_text(encoding="utf-8")
     except (OSError, ValueError):
@@ -1026,27 +1038,61 @@ def _section_6(text: str) -> str:
 
 def _unread(part: str) -> list:
     """What section 6, `part`, holds that the check cannot read as a renderer does, each a sentence (issue 1514)."""
-    problems = []
+    problems = set()
     if HTML.search(_unhidden(part)):
-        problems.append("section 6 holds a line of HTML, which a renderer reads in ways the check does not; take it out")
+        problems.add("section 6 holds a line of HTML, which a renderer reads in ways the check does not; take it out")
+    if _rejoined(part):
+        problems.add("section 6 holds a comment that joins the text either side into a mark a renderer does not read "
+                     "there; put a blank beside the comment")
+    start, read = None, 0
     for found in (found for found in COMMENTED.finditer(part) if found.group().startswith("<!--")):
-        line = part[part.rfind("\n", 0, found.start()) + 1:found.start()]
-        if INDENTED.match(line):
-            problems.append("section 6 holds a comment's opener indented four blanks, which a renderer may show as "
-                            "code; take it out")
-        elif line.strip(" \t>") and (found.group(6) or BROKEN.search(found.group())):
-            problems.append("section 6 holds a comment that opens inside a line and is not closed in its paragraph, "
-                            "which a renderer shows as text; close it on its line")
-        elif ">" in line and (found.group(6) or OUTSIDE.search(found.group())):
-            problems.append("section 6 holds a comment that opens in a quote and runs past it, which a renderer ends "
-                            "with the quote; close it in the quote")
-    return sorted(set(problems))
+        # Each comment's line is read once, from where the last comment's search for a line's end stopped.
+        newline, read = part.rfind("\n", read, found.start()), found.start()
+        if newline >= 0 or start is None:
+            start = newline + 1
+            lead = LEAD.match(part, start, found.start()).end()
+            indented, listed = INDENTED.match(part, start, lead), LISTED.search(part, start, lead)
+            quoted, lined = part.find(">", start, lead) >= 0, LINED.match(part, lead)
+        opened, spans = found.group(6), "\n" in found.group()
+        if part.startswith(("<!-->", "<!--->"), found.start()):
+            problems.add("section 6 holds a comment written as <!--> or <!--->, which a renderer closes where it "
+                         "opens; write it as <!-- -->")
+        if indented:
+            problems.add("section 6 holds a comment's opener indented four blanks, which a renderer may show as "
+                         "code; take it out")
+        elif found.start() > lead and (opened or BROKEN.search(found.group())):
+            problems.add("section 6 holds a comment that opens inside a line and is not closed in its paragraph, "
+                         "which a renderer shows as text; close it on its line")
+        elif found.start() > lead and lined and spans:
+            problems.add("section 6 holds a comment that opens in a heading or a table's row and runs past its "
+                         "line, which a renderer shows as text; close it on its line")
+        elif quoted and (opened or OUTSIDE.search(found.group())):
+            problems.add("section 6 holds a comment that opens in a quote and runs past it, which renderers read "
+                         "in more than one way; close it in the quote")
+        elif listed and found.start() == lead and (opened or spans):
+            problems.add("section 6 holds a comment that opens an item of a list and runs past its line, which "
+                         "renderers read in more than one way; close it on its line")
+    return sorted(problems)
+
+
+def _rejoined(part: str) -> bool:
+    """Whether a comment `_unhidden` takes out of `part` joins the text either side into a mark, the opener of a comment
+    or of a code span, a fence's marks or a heading's, that a renderer does not read there (issue 1514)."""
+    kept, joins, size, at = [], [], 0, 0
+    for found in SEEN.finditer(part):
+        if found.group(3, 4, 5) == (None, None, None):
+            kept.append(part[at:found.start()])
+            size, at = size + found.start() - at, found.end()
+            joins.append(size)
+    text = "".join(kept) + part[at:]
+    return any(found.start() < join < found.end(1) for join in joins
+               for found in REJOINED.finditer(text, max(join - 3, 0), join + 3))
 
 
 def _unhidden(text: str) -> str:
-    """`text` without the fenced blocks and comments a renderer hides, its code spans kept as they are written. Each
-    goes as a blank, so that no text either side of one joins to make an opener (issue 1514)."""
-    return SEEN.sub(lambda found: found.group() if found.group(3, 4, 5) != (None, None, None) else " ", text)
+    """`text` without the fenced blocks and comments a renderer hides, its code spans kept as they are written. What is
+    either side of one joins, as a renderer shows it; `_rejoined` refuses a join that makes a mark (issue 1514)."""
+    return SEEN.sub(lambda found: found.group() if found.group(3, 4, 5) != (None, None, None) else "", text)
 
 
 def _shown(text: str) -> str:
