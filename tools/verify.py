@@ -90,10 +90,9 @@ CHECK_SECONDS = 180     # for every check of a phase to answer, within the step'
 ANSWER = "verify: the check answers "
 # The test modules `make fast` leaves out, each of which runs the seeded simulation. `make verify` runs them all.
 SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")
-# The simulators' suites, and how the merge group's mutant shards run every test (tools/mutants.py, `_unittest`): on the
-# first 40 seeds, marked as the mutation check. A case first met past seed 40 is met there by no seed, and fails every
-# merge group though it passed the pull request's 300 (issue 1503), so `make tests` runs these again so.
-SIMULATORS = ("test_simulator", "test_issue_simulator")
+# How the merge group's mutant shards run every test (tools/mutants.py, `_unittest`): on the first 40 seeds, marked as
+# the mutation check. A case of the seeded simulation first met past seed 40 is met there by no seed, and fails every
+# merge group though it passed the pull request's 300 (issue 1503), so `make tests` runs the tests of SLOW again so.
 AS_THE_SHARDS = {"SIM_SEEDS": "40", "MUTATING": "1"}
 
 
@@ -560,8 +559,8 @@ def tested(fast: bool, share: tuple = None) -> int:
 
 
 def simulated(tests) -> list:
-    """The ids of the tests of the simulators' suites among `tests`, in their order: a leg's own, or none when fast."""
-    held = {"tests." + name for name in SIMULATORS}
+    """The ids of the tests of the modules in SLOW among `tests`, in their order: a leg's own, or none when fast."""
+    held = {"tests." + name for name in SLOW}
     return [test.id() for test in _tests(tests) if type(test).__module__ in held]
 
 

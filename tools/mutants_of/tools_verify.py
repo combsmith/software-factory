@@ -198,10 +198,15 @@ MUTANTS = [
     ("the second run is not told the shards' seeds", "tools/verify.py",
      '"--as-the-shards"] + names, dict(os.environ, **AS_THE_SHARDS))', '"--as-the-shards"] + names, dict(os.environ))',
      AGAIN),
-    ("the issues' simulator runs once", "tools/verify.py",
-     'SIMULATORS = ("test_simulator", "test_issue_simulator")', 'SIMULATORS = ("test_simulator",)', AGAIN),
+    ("the reasons' simulation runs once", "tools/verify.py",
+     '    held = {"tests." + name for name in SLOW}\n', '    held = {"tests." + name for name in SLOW[:2]}\n', AGAIN),
     ("the second run takes every leg's simulators", "tools/verify.py",
      "        names = simulated(tests) ", "        names = simulated(suite(False)) ", AGAIN),
+    ("the second run's tests are read after the run has emptied the suite", "tools/verify.py",
+     "        names = simulated(tests)        # before the run, which empties the suite as it goes\n"
+     "        result = unittest.TextTestRunner(verbosity=1).run(tests)\n",
+     "        result = unittest.TextTestRunner(verbosity=1).run(tests)\n"
+     "        names = simulated(tests)        # before the run, which empties the suite as it goes\n", AGAIN),
     ("a fast run starts a second run of nothing", "tools/verify.py",
      "    if not names:\n        return 0\n", "    if False:\n        return 0\n", AGAIN),
     ("the second run's process runs every test", "tools/verify.py",

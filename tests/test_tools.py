@@ -15517,13 +15517,19 @@ class Verify(unittest.TestCase):
             added = {name: said for name, said in shards.items() if os.environ.get(name) != said}
         self.assertEqual(added, verify.AS_THE_SHARDS)
         self.assertEqual(verify.AS_THE_SHARDS["SIM_SEEDS"], "40")
-        self.assertTrue({"tests." + name for name in verify.SIMULATORS} <= {"tests." + name for name in verify.SLOW})
+        # Every test module that reads the seeds runs the seeded simulation, and is run again (two readers' finding).
+        seeded = {".".join(p.relative_to(ROOT).with_suffix("").parts) for p in walk.files(ROOT, "tests")
+                  if p.suffix == ".py" and re.search(r'environ\.get\("SIM_SEEDS"', p.read_text())}
+        slow = {"tests." + name for name in verify.SLOW}
+        self.assertEqual(seeded, slow)
+        seen = []
 
         class Runner:
             def __init__(self, **_):
                 pass
 
-            def run(self, suite):
+            def run(self, suite):       # the first run, on the leg's own seeds and marks
+                seen.append(tuple(map(os.environ.get, ("SIM_SEEDS", "MUTATING"))))
                 return unittest.TestResult()
 
         def child(argv, **kw):      # the second run's process is faked; any other command, git's, runs
@@ -15532,19 +15538,20 @@ class Verify(unittest.TestCase):
             started.append((argv, {name: kw["env"].get(name) for name in verify.AS_THE_SHARDS}))
             return subprocess.CompletedProcess(argv, exits.pop(0))
         whole = verify._tests(verify.suite(False))
-        leg = [test.id() for test in whole[1::3] if type(test).__module__ in ("tests.test_simulator",
-                                                                               "tests.test_issue_simulator")]
-        self.assertEqual({".".join(name.split(".")[:2]) for name in leg},
-                         {"tests.test_simulator", "tests.test_issue_simulator"})
-        exits = [0, 1]
+        legs = [[test.id() for test in whole[index::3] if type(test).__module__ in slow] for index in range(3)]
+        self.assertEqual({".".join(name.split(".")[:2]) for leg in legs for name in leg}, slow)
+        leg = legs[1]
+        exits = [0, 0, 0, 1, 0]
         with mock.patch.object(verify.unittest, "TextTestRunner", Runner), contextlib.redirect_stdout(io.StringIO()), \
                 mock.patch.object(verify.subprocess, "run", side_effect=child), \
                 mock.patch.dict(os.environ, SIM_SEEDS="300", MUTATING=""):
-            self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 0)
+            for index in range(3):      # each leg, the first counted from 0, runs its own again
+                self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": str(index), "CHECKS_SHARDS": "3"}), 0)
             self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 1)
             self.assertEqual(verify.main(["--tests", "--fast"], {}), 0)
         command = [sys.executable, "-I", "-S", str(verify.ROOT / "tools" / "verify.py"), "--as-the-shards"]
-        self.assertEqual(started, [(command + leg, verify.AS_THE_SHARDS)] * 2)
+        self.assertEqual(started, [(command + names, verify.AS_THE_SHARDS) for names in legs + [leg]])
+        self.assertEqual(seen, [("300", "")] * 5)
         # The second run's own process runs those tests alone, no check and no other test, and fails on a failed one.
         ran = []
         failing = unittest.TestResult()
@@ -15560,12 +15567,30 @@ class Verify(unittest.TestCase):
             self.assertEqual(verify.main(["--as-the-shards"] + leg[:2]), 0)
             self.assertEqual(verify.main(["--as-the-shards"] + leg[:2]), 1)
         self.assertEqual(ran, [leg[:2]] * 2)
-        # From the front door: a test that is not there fails the second run.
-        done = subprocess.run([sys.executable, "-I", "-S", "tools/verify.py", "--as-the-shards",
-                               "tests.test_simulator.NoSuchCase.test_none"], cwd=str(ROOT),
-                              env=dict(os.environ, **verify.AS_THE_SHARDS), capture_output=True, text=True, timeout=120)
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn("simulators             1 tests again on 40 seeds", done.stdout)
+        # The ids are read before the run, which empties the suite as it goes (Muse): a real runner here.
+        class Simulated(unittest.TestCase):
+            def test_one(self):
+                pass
+
+            def test_two(self):
+                pass
+        Simulated.__module__ = "tests.test_simulator"
+        cases = [Simulated("test_one"), Simulated("test_two")]
+        given = []
+        with mock.patch.object(verify, "suite", return_value=unittest.TestSuite(cases)), \
+                mock.patch.object(verify, "seeded", side_effect=lambda names: given.append(names) or 0), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(verify.main(["--tests"], {}), 0)
+        self.assertEqual(given, [[case.id() for case in cases]])
+        # From the front door: a test of the simulation runs and passes there, and one that is not there fails it.
+        for name, code in (("tests.test_simulator.Simulation.test_the_seeds_create_a_check_under_a_lens_name", 0),
+                           ("tests.test_simulator.NoSuchCase.test_none", 1)):
+            done = subprocess.run([sys.executable, "-I", "-S", "tools/verify.py", "--as-the-shards", name], cwd=str(ROOT),
+                                  env=dict(os.environ, **verify.AS_THE_SHARDS), capture_output=True, text=True,
+                                  timeout=300)
+            self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+            self.assertIn("simulators             1 tests again on 40 seeds", done.stdout)
+            self.assertIn("Ran 1 test", done.stderr)
 
     def test_make_fast_is_verify_without_the_seeded_simulation(self):
         """The required check runs every test file at any depth; only `make fast` leaves the slow ones out."""
@@ -15601,9 +15626,9 @@ class Verify(unittest.TestCase):
                 verify.failed = lambda checks, *_: self.fail("the tests' process ran the checks")
                 self.assertEqual(verify.main(["--tests"]), 0)
                 self.assertEqual(ran["modules"], everything)
-                # and then the simulators' suites a second time, as the mutant shards run them (issue 1503); when fast,
+                # and then the slow ones a second time, as the mutant shards run them (issue 1503); when fast,
                 # none of them, and no process is started for none.
-                self.assertEqual(ran.pop("again"), {"tests." + name for name in verify.SIMULATORS})
+                self.assertEqual(ran.pop("again"), slow)
                 verify.main(["--tests", "--fast"])
                 self.assertEqual(ran["modules"], everything - slow)
                 self.assertEqual(ran.pop("again"), set())
