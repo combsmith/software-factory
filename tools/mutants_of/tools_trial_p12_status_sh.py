@@ -73,18 +73,6 @@ MINT_MARK = "tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_sto
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
 
 
-def cut_1245(script):
-    """The indent of `script`'s branches after its mint."""
-    return "    " if script == "trial_p8_cost.sh" else "        "
-
-
-def mark_1245(script):
-    """The line after `script`'s mint that clears its JWT, and the one that clears its answer once read, each whole."""
-    indent = "" if script in ("trial_p8_cost.sh", "trial_p4_narrow.sh", "trial_p52_pause.sh") else "    "
-    jwt = 'jwt="" signature=""' if script in ("trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh") else 'jwt=""'
-    return "\n%s%s\n" % (indent, jwt), '\n%sminted="" minting=""\n' % indent
-
-
 # Issue 1245: the helper each token trial notes with, the static test that holds every one to it, and the tests that run
 # a token each could not revoke.
 NOTE_1245 = 'note() { [ -z "$noted" ] || printf \'%s\\n\' "$*" >> "$out/finish.log" || true; }'
@@ -94,27 +82,6 @@ NARROWED = "tests.test_tools.NarrowedToken."
 REVOKED_1245 = dict({s: ("tests.test_tools.%s.test_a_refused_mint_or_revocation_stops_the_run_and_says_so" % c,) for s, c in FAMILY_1215.items()},
                     **{"trial_p39_reach.sh": ("tests.test_tools.ReachScript.test_a_revocation_that_is_not_204_is_told_and_tried_once_more",),
                        "trial_p4_narrow.sh": (NARROWED + "test_a_revocation_that_is_not_204_is_told_and_fails",)})
-
-
-def note_1245(script):
-    """The tests that run `script` to a token that may be live and read OUT's note of it."""
-    if script == "trial_p4_narrow.sh":
-        return (NARROWED + "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted",)
-    return (MINT_REFUSED,) + run_1215(script, "test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")
-
-
-def unrevoked_1245(script):
-    """The start of `script`'s words for a token it could not revoke."""
-    if script in ("trial_p4_narrow.sh", "trial_p8_cost.sh"):
-        return 'live "%s: the token\'s revocation returned' % script[:-3]
-    return 'live "%s: $1: its revocation returned' % script[:-3]
-
-
-def cut_live_1245(script):
-    """The start of `script`'s words for a 201 cut short before its token."""
-    if script in ("trial_p39_reach.sh", "trial_p8_cost.sh"):
-        return 'live "%s: $slug: GitHub minted a token for installation' % script[:-3]
-    return 'live "%s: $slug: GitHub minted a token, narrowed to' % script[:-3]
 
 
 # Issue 1338: the tests that run `script`'s revocation to 500 and then 204, and the words a 201 cut before its token says.
@@ -1492,84 +1459,233 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     # Issue 1215: each tells the Maintainer of a token a stop mid-mint may have left live, as P-80 did first. P-80 and
     # P-81 hold their own "tells nothing" mutant.
     # Issue 1245: the mark stands until the mint's answer is read, and is cleared once the token is handed on.
-    *[("%s never clears its mint mark" % script, "tools/" + script, mark_1245(script)[1], mark_1245(script)[1].replace(' minting=""', ""),
-       (MINT_MARK,)) for script in SCRIPTS_1215],
-    *[("%s clears its mint mark when curl returns" % script, "tools/" + script, mark_1245(script)[0],
-       mark_1245(script)[0][:-1] + ' minting=""\n', (MINT_MARK,)) for script in SCRIPTS_1215],
+    ("trial_reader_reads.sh never clears its mint mark", "tools/trial_reader_reads.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p54_issue_lookup.sh never clears its mint mark", "tools/trial_p54_issue_lookup.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p12_status.sh never clears its mint mark", "tools/trial_p12_status.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p56_comments.sh never clears its mint mark", "tools/trial_p56_comments.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p80_branch_reads.sh never clears its mint mark", "tools/trial_p80_branch_reads.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p58_edits.sh never clears its mint mark", "tools/trial_p58_edits.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p81_review_order.sh never clears its mint mark", "tools/trial_p81_review_order.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p84_left_issues.sh never clears its mint mark", "tools/trial_p84_left_issues.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p39_reach.sh never clears its mint mark", "tools/trial_p39_reach.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
+    ("trial_p4_narrow.sh never clears its mint mark", "tools/trial_p4_narrow.sh",
+     '\nminted="" minting=""\n', '\nminted=""\n',
+     (MINT_MARK,)),
+    ("trial_p8_cost.sh never clears its mint mark", "tools/trial_p8_cost.sh",
+     '\nminted="" minting=""\n', '\nminted=""\n',
+     (MINT_MARK,)),
+    ("trial_reader_reads.sh clears its mint mark when curl returns", "tools/trial_reader_reads.sh",
+     '\n    jwt=""\n', '\n    jwt="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p54_issue_lookup.sh clears its mint mark when curl returns", "tools/trial_p54_issue_lookup.sh",
+     '\n    jwt=""\n', '\n    jwt="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p12_status.sh clears its mint mark when curl returns", "tools/trial_p12_status.sh",
+     '\n    jwt=""\n', '\n    jwt="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p56_comments.sh clears its mint mark when curl returns", "tools/trial_p56_comments.sh",
+     '\n    jwt=""\n', '\n    jwt="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p80_branch_reads.sh clears its mint mark when curl returns", "tools/trial_p80_branch_reads.sh",
+     '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p58_edits.sh clears its mint mark when curl returns", "tools/trial_p58_edits.sh",
+     '\n    jwt=""\n', '\n    jwt="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p81_review_order.sh clears its mint mark when curl returns", "tools/trial_p81_review_order.sh",
+     '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p84_left_issues.sh clears its mint mark when curl returns", "tools/trial_p84_left_issues.sh",
+     '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p39_reach.sh clears its mint mark when curl returns", "tools/trial_p39_reach.sh",
+     '\n    jwt=""\n', '\n    jwt="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p4_narrow.sh clears its mint mark when curl returns", "tools/trial_p4_narrow.sh",
+     '\njwt=""\n', '\njwt="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p8_cost.sh clears its mint mark when curl returns", "tools/trial_p8_cost.sh",
+     '\njwt=""\n', '\njwt="" minting=""\n',
+     (MINT_MARK,)),
     # Issue 1245: and is cleared where each mint that did not end is told: a 201 cut short, and an answer with no token.
-    *[("%s keeps its mint mark past an answer cut short" % script, "tools/" + script,
-       '%sminting=""\n%secho "%s: $slug: nothing read, and nothing of the answer kept."' % (cut_1245(script), cut_1245(script), script[:-3]),
-       '%secho "%s: $slug: nothing read, and nothing of the answer kept."' % (cut_1245(script), script[:-3]), (MINT_REFUSED,))
-      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
-    *[("%s keeps its mint mark past an answer with no token" % script, "tools/" + script,
-       '%sminted="" minting=""\n%sexit 1\n' % (cut_1245(script), cut_1245(script)), '%sminted=""\n%sexit 1\n' % (cut_1245(script), cut_1245(script)),
-       (MINT_REFUSED,) + run_1215(script, "test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live"))
-      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+    ("trial_reader_reads.sh keeps its mint mark past an answer cut short", "tools/trial_reader_reads.sh",
+     '        minting=""\n        echo "trial_reader_reads: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_reader_reads: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p54_issue_lookup.sh keeps its mint mark past an answer cut short", "tools/trial_p54_issue_lookup.sh",
+     '        minting=""\n        echo "trial_p54_issue_lookup: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p54_issue_lookup: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p12_status.sh keeps its mint mark past an answer cut short", "tools/trial_p12_status.sh",
+     '        minting=""\n        echo "trial_p12_status: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p12_status: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p56_comments.sh keeps its mint mark past an answer cut short", "tools/trial_p56_comments.sh",
+     '        minting=""\n        echo "trial_p56_comments: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p56_comments: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p80_branch_reads.sh keeps its mint mark past an answer cut short", "tools/trial_p80_branch_reads.sh",
+     '        minting=""\n        echo "trial_p80_branch_reads: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p80_branch_reads: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p58_edits.sh keeps its mint mark past an answer cut short", "tools/trial_p58_edits.sh",
+     '        minting=""\n        echo "trial_p58_edits: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p58_edits: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p81_review_order.sh keeps its mint mark past an answer cut short", "tools/trial_p81_review_order.sh",
+     '        minting=""\n        echo "trial_p81_review_order: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p81_review_order: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p84_left_issues.sh keeps its mint mark past an answer cut short", "tools/trial_p84_left_issues.sh",
+     '        minting=""\n        echo "trial_p84_left_issues: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p84_left_issues: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p39_reach.sh keeps its mint mark past an answer cut short", "tools/trial_p39_reach.sh",
+     '        minting=""\n        echo "trial_p39_reach: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p39_reach: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_p8_cost.sh keeps its mint mark past an answer cut short", "tools/trial_p8_cost.sh",
+     '    minting=""\n    echo "trial_p8_cost: $slug: nothing read, and nothing of the answer kept."', '    echo "trial_p8_cost: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
+    ("trial_reader_reads.sh keeps its mint mark past an answer with no token", "tools/trial_reader_reads.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.ReaderTrialScript.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p54_issue_lookup.sh keeps its mint mark past an answer with no token", "tools/trial_p54_issue_lookup.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.IssueLookupTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p12_status.sh keeps its mint mark past an answer with no token", "tools/trial_p12_status.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.StatusTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p56_comments.sh keeps its mint mark past an answer with no token", "tools/trial_p56_comments.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.CommentsReadTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p80_branch_reads.sh keeps its mint mark past an answer with no token", "tools/trial_p80_branch_reads.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.BranchReadsTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p58_edits.sh keeps its mint mark past an answer with no token", "tools/trial_p58_edits.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.EditsReadTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p81_review_order.sh keeps its mint mark past an answer with no token", "tools/trial_p81_review_order.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.ReviewOrderTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p84_left_issues.sh keeps its mint mark past an answer with no token", "tools/trial_p84_left_issues.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.LeftIssuesTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p39_reach.sh keeps its mint mark past an answer with no token", "tools/trial_p39_reach.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED,)),
+    ("trial_p8_cost.sh keeps its mint mark past an answer with no token", "tools/trial_p8_cost.sh",
+     '    minted="" minting=""\n    exit 1\n', '    minted=""\n    exit 1\n',
+     (MINT_REFUSED,)),
     # Issue 1245: only a 4xx says no token was minted; a 000 or a 5xx with no token may have left one live.
-    *[("%s tells a mint %s" % (script, what), "tools/" + script, '4??) minting="" refused=', wrong + ') minting="" refused=',
-       (MINT_REFUSED,) + run_1215(script, "test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live"))
-      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"
-      for what, wrong in (("with no answer as none minted", "*"), ("refused as one that may be live", "5??"))],
-    *[("%s tells nothing of a stop mid-mint" % script, "tools/" + script, '    elif [ -n "${minting:-}" ]; then', '    elif false; then',
-       ("tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint",) + run_1215(script, "test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live"))
-      for script in SCRIPTS_1215 if script not in ("trial_p80_branch_reads.sh", "trial_p81_review_order.sh")],
-    *[("%s marks no mint" % script, "tools/" + script, "minting=1\n", "",
-       ("tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint",) + run_1215(script, "test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live"))
-      for script in SCRIPTS_1215],
-    *[("%s says nothing of a stop mid-mint" % script, "tools/" + script,
-       'live "%s: stopped while a token was being minted;' % script[:-3], ': "%s: stopped while a token was being minted;' % script[:-3],
-       ("tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint",) + run_1215(script, "test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live"))
-      for script in SCRIPTS_1215],
+] + [("%s.sh tells a mint with no answer as none minted" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '*) minting="" refused=',
+      (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh tells a mint with no answer as none minted" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '*) minting="" refused=',
+      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+] + [("%s.sh tells a mint refused as one that may be live" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '5??) minting="" refused=',
+      (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh tells a mint refused as one that may be live" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '5??) minting="" refused=',
+      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+    # P-80 and P-81 hold their own "tells nothing" mutant.
+] + [("%s.sh tells nothing of a stop mid-mint" % script, "tools/%s.sh" % script, '    elif [ -n "${minting:-}" ]; then', '    elif false; then',
+      (MINT_MARK, "tests.test_tools.%s.test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live" % family)) for script, family in (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
+                                                     ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
+                                                     ("trial_p58_edits", "EditsReadTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+] + [("%s.sh tells nothing of a stop mid-mint" % script, "tools/%s.sh" % script, '    elif [ -n "${minting:-}" ]; then', '    elif false; then',
+      (MINT_MARK,)) for script in ALONE_1215
+] + [("%s.sh marks no mint" % script, "tools/%s.sh" % script, "minting=1\n", "",
+      (MINT_MARK, "tests.test_tools.%s.test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh marks no mint" % script, "tools/%s.sh" % script, "minting=1\n", "",
+      (MINT_MARK,)) for script in ALONE_1215
+] + [("%s.sh says nothing of a stop mid-mint" % script, "tools/%s.sh" % script, 'live "%s: stopped while a token was being minted;' % script, ': "%s: stopped while a token was being minted;' % script,
+      (MINT_MARK, "tests.test_tools.%s.test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh says nothing of a stop mid-mint" % script, "tools/%s.sh" % script, 'live "%s: stopped while a token was being minted;' % script, ': "%s: stopped while a token was being minted;' % script,
+      (MINT_MARK,)) for script in ALONE_1215
+] + [
     # Issue 1215 (the Builder, from P-81's security read): a status is three digits, whole, or none, so nothing else of
     # an answer's first line reaches requests.json or the terminal.
-    *[("%s keeps a status that is not three digits" % script, "tools/" + script, "[0-9][0-9][0-9]( |$)/) found",
-       "[0-9]+/) found", (STATUS_DIGITS,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
-    *[("%s keeps a status whose last is no digit" % script, "tools/" + script, "[0-9][0-9][0-9]( |$)/) found",
-       "[0-9][0-9].( |$)/) found", (STATUS_DIGITS,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
-    *[("%s keeps a status %s" % (script, what), "tools/" + script, "[0-9][0-9][0-9]( |$)/) found", relaxed, (STATUS_DIGITS,))
-      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"
-      for what, relaxed in (("whose first is no digit", ".[0-9][0-9]( |$)/) found"),
-                            ("whose middle is no digit", "[0-9].[0-9]( |$)/) found"),
-                            ("that runs on past three digits", "[0-9][0-9][0-9]/) found"))],
-    *[("P-4 keeps a status that is not three digits%s" % where, "tools/trial_p4_narrow.sh",
-       start + "awk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/)",
-       start + "awk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9]+/)",
-       (STATUS_DIGITS,)) for where, start in (("", "    status=$("), (", on the installation read", '\\"status\\": \\"$('))],
+] + [("%s.sh keeps a status that is not three digits" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9]+/) found",
+      (STATUS_DIGITS,)) for script in BUT_P4_1215
+] + [("%s.sh keeps a status whose last is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9][0-9].( |$)/) found",
+      (STATUS_DIGITS,)) for script in BUT_P4_1215
+] + [("%s.sh keeps a status whose first is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", ".[0-9][0-9]( |$)/) found",
+      (STATUS_DIGITS,)) for script in BUT_P4_1215
+] + [("%s.sh keeps a status whose middle is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9].[0-9]( |$)/) found",
+      (STATUS_DIGITS,)) for script in BUT_P4_1215
+] + [("%s.sh keeps a status that runs on past three digits" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9][0-9][0-9]/) found",
+      (STATUS_DIGITS,)) for script in BUT_P4_1215
+] + [("P-4 keeps a status that is not three digits%s" % where, "tools/trial_p4_narrow.sh",
+      "%sawk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/)" % start,
+      "%sawk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9]+/)" % start,
+      (STATUS_DIGITS,)) for where, start in (("", "    status=$("), (", on the installation read", '\\"status\\": \\"$('))
+] + [
     # And P-4's other relaxations, on each of its two reads, which the generated ones above cannot tell apart (Carbon).
-    *[("P-4 keeps a status %s%s" % (what, where), "tools/trial_p4_narrow.sh",
-       start + "awk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found",
-       start + "awk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ " + relaxed,
-       (STATUS_DIGITS,))
-      for where, start in (("", "    status=$("), (", on the installation read", '\\"status\\": \\"$('))
-      for what, relaxed in (("whose last is no digit", "[0-9][0-9].( |$)/) found"),
-                            ("whose first is no digit", ".[0-9][0-9]( |$)/) found"),
-                            ("whose middle is no digit", "[0-9].[0-9]( |$)/) found"),
-                            ("that runs on past three digits", "[0-9][0-9][0-9]/) found"))],
+] + [("P-4 keeps a status %s" % what, "tools/trial_p4_narrow.sh",
+      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found',
+      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ %s' % relaxed, (STATUS_DIGITS,))
+     for what, relaxed in (("whose last is no digit", "[0-9][0-9].( |$)/) found"), ("whose first is no digit", ".[0-9][0-9]( |$)/) found"),
+                           ("whose middle is no digit", "[0-9].[0-9]( |$)/) found"), ("that runs on past three digits", "[0-9][0-9][0-9]/) found"))
+] + [("P-4 keeps a status %s, on the installation read" % what, "tools/trial_p4_narrow.sh",
+      '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found',
+      '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ %s' % relaxed, (STATUS_DIGITS,))
+     for what, relaxed in (("whose last is no digit", "[0-9][0-9].( |$)/) found"), ("whose first is no digit", ".[0-9][0-9]( |$)/) found"),
+                           ("whose middle is no digit", "[0-9].[0-9]( |$)/) found"), ("that runs on past three digits", "[0-9][0-9][0-9]/) found"))
     # Issue 1245: each token that may be live is noted in OUT's finish.log too, for a terminal that is gone; a 4xx is not.
-    *[("%s keeps no note of a token that may be live" % script, "tools/" + script, NOTE_1245, "note() { :; }",
-       note_1245(script)) for script in SCRIPTS_1215],
-    *[("%s tells a stop mid-mint on the terminal alone" % script, "tools/" + script, 'live "%s: stopped while' % script[:-3],
-       'echo >&2 "%s: stopped while' % script[:-3], (NOTED,) + run_1215(script, "test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live"))
-      for script in SCRIPTS_1215],
-    *[("%s tells a token it could not revoke on the terminal alone" % script, "tools/" + script, unrevoked_1245(script),
-       unrevoked_1245(script).replace("live ", "echo >&2 ", 1), (NOTED,) + REVOKED_1245.get(script, ()))
-      for script in SCRIPTS_1215],
-    *[("%s tells a 201 cut short on the terminal alone" % script, "tools/" + script, cut_live_1245(script),
-       cut_live_1245(script).replace("live ", "echo >&2 ", 1), (MINT_REFUSED,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
-    *[("%s notes no answer with no token" % script, "tools/" + script, '[ -z "$minting" ] || note "%s: $slug: $refused"\n' % script[:-3], "",
-       (MINT_REFUSED,) + run_1215(script, "test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live"))
-      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
-    *[("%s notes a refusal that minted nothing" % script, "tools/" + script, '[ -z "$minting" ] || note "%s: $slug: $refused"' % script[:-3],
-       'note "%s: $slug: $refused"' % script[:-3], (MINT_REFUSED,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
-    ("P-4 tells a mint it read no token from on the terminal alone", "tools/trial_p4_narrow.sh", 'live "trial_p4_narrow: no token was read',
-     'echo >&2 "trial_p4_narrow: no token was read', (NARROWED + "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted",)),
-    *[("%s keeps a mint status that is not three digits" % script, "tools/" + script, DIGITS_1245, "", (MINT_REFUSED,))
-      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
-    *[("%s takes a mint status that only begins with three digits" % script, "tools/" + script, DIGITS_1245,
-       DIGITS_1245.replace("[0-9]) ;;", "[0-9]*) ;;"), (MINT_REFUSED,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+] + [("%s.sh keeps no note of a token that may be live" % script, "tools/%s.sh" % script, NOTE_1245, "note() { :; }",
+      (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh keeps no note of a token that may be live" % script, "tools/%s.sh" % script, NOTE_1245, "note() { :; }",
+      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+] + [
+    ("trial_p4_narrow.sh keeps no note of a token that may be live", "tools/trial_p4_narrow.sh",
+     'note() { [ -z "$noted" ] || printf \'%s\\n\' "$*" >> "$out/finish.log" || true; }', "note() { :; }",
+     ("tests.test_tools.NarrowedToken.test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted",)),
+] + [("%s.sh tells a stop mid-mint on the terminal alone" % script, "tools/%s.sh" % script, 'live "%s: stopped while' % script, 'echo >&2 "%s: stopped while' % script,
+      (NOTED, "tests.test_tools.%s.test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh tells a stop mid-mint on the terminal alone" % script, "tools/%s.sh" % script, 'live "%s: stopped while' % script, 'echo >&2 "%s: stopped while' % script,
+      (NOTED,)) for script in ALONE_1215
+] + [("%s.sh tells a token it could not revoke on the terminal alone" % script, "tools/%s.sh" % script, 'live "%s: $1: its revocation returned' % script, 'echo >&2 "%s: $1: its revocation returned' % script,
+      (NOTED, "tests.test_tools.%s.test_a_refused_mint_or_revocation_stops_the_run_and_says_so" % family)) for script, family in FAMILIES_1215
+] + [
+    ("trial_p39_reach.sh tells a token it could not revoke on the terminal alone", "tools/trial_p39_reach.sh",
+     'live "trial_p39_reach: $1: its revocation returned', 'echo >&2 "trial_p39_reach: $1: its revocation returned',
+     ("tests.test_tools.SignalTraps.test_every_token_script_tells_a_token_that_may_be_live_in_out_too", "tests.test_tools.ReachScript.test_a_revocation_that_is_not_204_is_told_and_tried_once_more")),
+    ("trial_p4_narrow.sh tells a token it could not revoke on the terminal alone", "tools/trial_p4_narrow.sh",
+     'live "trial_p4_narrow: the token\'s revocation returned', 'echo >&2 "trial_p4_narrow: the token\'s revocation returned',
+     ("tests.test_tools.SignalTraps.test_every_token_script_tells_a_token_that_may_be_live_in_out_too", "tests.test_tools.NarrowedToken.test_a_revocation_that_is_not_204_is_told_and_fails")),
+    ("trial_p8_cost.sh tells a token it could not revoke on the terminal alone", "tools/trial_p8_cost.sh",
+     'live "trial_p8_cost: the token\'s revocation returned', 'echo >&2 "trial_p8_cost: the token\'s revocation returned',
+     ("tests.test_tools.SignalTraps.test_every_token_script_tells_a_token_that_may_be_live_in_out_too",)),
+] + [("%s.sh tells a 201 cut short on the terminal alone" % script, "tools/%s.sh" % script, 'live "%s: $slug: GitHub minted a token, narrowed to' % script, 'echo >&2 "%s: $slug: GitHub minted a token, narrowed to' % script,
+      (MINT_REFUSED,)) for script in FAMILY_TRIALS_1215
+] + [("%s.sh tells a 201 cut short on the terminal alone" % script, "tools/%s.sh" % script, 'live "%s: $slug: GitHub minted a token for installation' % script, 'echo >&2 "%s: $slug: GitHub minted a token for installation' % script,
+      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+] + [("%s.sh notes no answer with no token" % script, "tools/%s.sh" % script, '[ -z "$minting" ] || note "%s: $slug: $refused"\n' % script, "",
+      (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh notes no answer with no token" % script, "tools/%s.sh" % script, '[ -z "$minting" ] || note "%s: $slug: $refused"\n' % script, "",
+      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+] + [("%s.sh notes a refusal that minted nothing" % script, "tools/%s.sh" % script, '[ -z "$minting" ] || note "%s: $slug: $refused"' % script, 'note "%s: $slug: $refused"' % script,
+      (MINT_REFUSED,)) for script in BUT_P4_1215
+] + [
+    ("P-4 tells a mint it read no token from on the terminal alone", "tools/trial_p4_narrow.sh",
+     'live "trial_p4_narrow: no token was read', 'echo >&2 "trial_p4_narrow: no token was read',
+     ("tests.test_tools.NarrowedToken.test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted",)),
+] + [("%s.sh keeps a mint status that is not three digits" % script, "tools/%s.sh" % script, DIGITS_1245, "",
+      (MINT_REFUSED,)) for script in BUT_P4_1215
+] + [("%s.sh takes a mint status that only begins with three digits" % script, "tools/%s.sh" % script, DIGITS_1245, 'case "$minted_status" in [0-9][0-9][0-9]*) ;; *) minted_status="" ;; esac\n',
+      (MINT_REFUSED,)) for script in BUT_P4_1215
     # And the note comes before the terminal's line, so a terminal gone loses nothing.
-    *[("%s tells the terminal before it notes" % script, "tools/" + script, 'live() { note "$*"; echo "$*" >&2; }',
-       'live() { echo "$*" >&2; note "$*"; }', (NOTED,)) for script in SCRIPTS_1215],
+] + [("%s.sh tells the terminal before it notes" % script, "tools/%s.sh" % script, 'live() { note "$*"; echo "$*" >&2; }', 'live() { echo "$*" >&2; note "$*"; }',
+      (NOTED,)) for script in TRIALS_1215
+] + [
     # Issue 1338: a revocation that succeeds after one noted as failed is noted too, and a 201 cut before its token is
     # told the advice that works.
     *[("%s leaves a revocation made after a failure out of its note" % script, "tools/" + script, "    failed=1\n", "",
