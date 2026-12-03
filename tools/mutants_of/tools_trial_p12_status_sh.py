@@ -24,7 +24,7 @@ ACL_SCRIPTS = ("trial_p4_narrow", "trial_p39_reach", "trial_p8_cost", "trial_rea
 ACL_RIGHTS = "(add_file|add_subdirectory|delete|write|chown)"
 ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_word_for_word_as_the_others_do",
              "tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused")
-# Issue 1281: the flag each family's read sets once its curl succeeded.
+# Issue 1281: the flag each family's read sets once its curl succeeded. Its trials and classes are FAMILIES_1215's.
 READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p54_issue_lookup", "IssueLookupTrial", "read_ok"),
               ("trial_p12_status", "StatusTrial", "call_ok"), ("trial_p56_comments", "CommentsReadTrial", "read_ok"),
               ("trial_p80_branch_reads", "BranchReadsTrial", "read_ok"), ("trial_p58_edits", "EditsReadTrial", "read_ok"),
@@ -34,7 +34,8 @@ READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p5
 TRIALS_DEAF = "tests.test_tools.SignalTraps.test_every_token_script_is_deaf_in_its_clean_up_and_bounds_its_revocation"
 TRIALS_TRAP = "tests.test_tools.SignalTraps.test_every_script_turns_a_signal_into_its_exit"
 # The trials of a family, each named without its .sh, with the class that runs them; the three of no family; all eleven;
-# and the ten but P-4, whose mint is its own.
+# and the ten but P-4, whose mint and status reads are its own. A comprehension cannot take a column of a table, so the
+# family's trials are written out again: keep FAMILY_TRIALS_1215 and READS_1281 in step with FAMILIES_1215.
 FAMILIES_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
                  ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
                  ("trial_p80_branch_reads", "BranchReadsTrial"), ("trial_p58_edits", "EditsReadTrial"),
@@ -43,7 +44,12 @@ FAMILY_TRIALS_1215 = ("trial_reader_reads", "trial_p54_issue_lookup", "trial_p12
                       "trial_p80_branch_reads", "trial_p58_edits", "trial_p81_review_order", "trial_p84_left_issues")
 ALONE_1215 = ("trial_p39_reach", "trial_p4_narrow", "trial_p8_cost")
 TRIALS_1215 = FAMILY_TRIALS_1215 + ALONE_1215
-BUT_P4_1215 = FAMILY_TRIALS_1215 + ("trial_p39_reach", "trial_p8_cost")
+ALONE_BUT_P4_1215 = ("trial_p39_reach", "trial_p8_cost")
+BUT_P4_1215 = FAMILY_TRIALS_1215 + ALONE_BUT_P4_1215
+# The families but P-80 and P-81, which hold their own "tells nothing" mutant.
+FAMILIES_BUT_P80_P81_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
+                             ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
+                             ("trial_p58_edits", "EditsReadTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
 TRIALS_ENV = "tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment"
 TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does"
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
@@ -55,7 +61,7 @@ MORE_1215 = ("trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "trial_p61
 SANDBOXES_1215 = ("trial_p50_linux_sandbox", "trial_p51_sandbox_writes")
 ROOTS_1215 = TRIALS_1215 + MORE_1215
 EVERY_1215 = ROOTS_1215 + SANDBOXES_1215
-# And those of each of no family, as a comprehension runs over one name.
+# The same without the families, each one name: a comprehension runs over one name, never a sum.
 ROOTS_ALONE_1215 = ALONE_1215 + MORE_1215
 EVERY_ALONE_1215 = ROOTS_ALONE_1215 + SANDBOXES_1215
 
@@ -1429,8 +1435,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } ', '    status=$(awk \'BEGIN { head = 1 } ', (STATUS_DIGITS,)),
     ("P-4 keeps an earlier head's status past a malformed one, on the installation read", "tools/trial_p4_narrow.sh",
      '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } ', '\\"status\\": \\"$(awk \'BEGIN { head = 1 } ', (STATUS_DIGITS,)),
-    # Issue 1215: each tells the Maintainer of a token a stop mid-mint may have left live, as P-80 did first. P-80 and
-    # P-81 hold their own "tells nothing" mutant.
+    # Issue 1215: each tells the Maintainer of a token a stop mid-mint may have left live, as P-80 did first.
     # Issue 1245: the mark stands until the mint's answer is read, and is cleared once the token is handed on.
     ("trial_reader_reads.sh never clears its mint mark", "tools/trial_reader_reads.sh",
      '\n    minted="" minting=""\n', '\n    minted=""\n',
@@ -1563,16 +1568,13 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
 ] + [("%s.sh tells a mint with no answer as none minted" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '*) minting="" refused=',
       (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh tells a mint with no answer as none minted" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '*) minting="" refused=',
-      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+      (MINT_REFUSED,)) for script in ALONE_BUT_P4_1215
 ] + [("%s.sh tells a mint refused as one that may be live" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '5??) minting="" refused=',
       (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh tells a mint refused as one that may be live" % script, "tools/%s.sh" % script, '4??) minting="" refused=', '5??) minting="" refused=',
-      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
-    # P-80 and P-81 hold their own "tells nothing" mutant.
+      (MINT_REFUSED,)) for script in ALONE_BUT_P4_1215
 ] + [("%s.sh tells nothing of a stop mid-mint" % script, "tools/%s.sh" % script, '    elif [ -n "${minting:-}" ]; then', '    elif false; then',
-      (MINT_MARK, "tests.test_tools.%s.test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live" % family)) for script, family in (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
-                                                     ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
-                                                     ("trial_p58_edits", "EditsReadTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+      (MINT_MARK, "tests.test_tools.%s.test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live" % family)) for script, family in FAMILIES_BUT_P80_P81_1215
 ] + [("%s.sh tells nothing of a stop mid-mint" % script, "tools/%s.sh" % script, '    elif [ -n "${minting:-}" ]; then', '    elif false; then',
       (MINT_MARK,)) for script in ALONE_1215
 ] + [("%s.sh marks no mint" % script, "tools/%s.sh" % script, "minting=1\n", "",
@@ -1616,7 +1618,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
 ] + [("%s.sh keeps no note of a token that may be live" % script, "tools/%s.sh" % script, NOTE_1245, "note() { :; }",
       (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh keeps no note of a token that may be live" % script, "tools/%s.sh" % script, NOTE_1245, "note() { :; }",
-      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+      (MINT_REFUSED,)) for script in ALONE_BUT_P4_1215
 ] + [
     ("trial_p4_narrow.sh keeps no note of a token that may be live", "tools/trial_p4_narrow.sh",
      'note() { [ -z "$noted" ] || printf \'%s\\n\' "$*" >> "$out/finish.log" || true; }', "note() { :; }",
@@ -1640,11 +1642,11 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
 ] + [("%s.sh tells a 201 cut short on the terminal alone" % script, "tools/%s.sh" % script, 'live "%s: $slug: GitHub minted a token, narrowed to' % script, 'echo >&2 "%s: $slug: GitHub minted a token, narrowed to' % script,
       (MINT_REFUSED,)) for script in FAMILY_TRIALS_1215
 ] + [("%s.sh tells a 201 cut short on the terminal alone" % script, "tools/%s.sh" % script, 'live "%s: $slug: GitHub minted a token for installation' % script, 'echo >&2 "%s: $slug: GitHub minted a token for installation' % script,
-      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+      (MINT_REFUSED,)) for script in ALONE_BUT_P4_1215
 ] + [("%s.sh notes no answer with no token" % script, "tools/%s.sh" % script, '[ -z "$minting" ] || note "%s: $slug: $refused"\n' % script, "",
       (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh notes no answer with no token" % script, "tools/%s.sh" % script, '[ -z "$minting" ] || note "%s: $slug: $refused"\n' % script, "",
-      (MINT_REFUSED,)) for script in ("trial_p39_reach", "trial_p8_cost")
+      (MINT_REFUSED,)) for script in ALONE_BUT_P4_1215
 ] + [("%s.sh notes a refusal that minted nothing" % script, "tools/%s.sh" % script, '[ -z "$minting" ] || note "%s: $slug: $refused"' % script, 'note "%s: $slug: $refused"' % script,
       (MINT_REFUSED,)) for script in BUT_P4_1215
 ] + [
@@ -1663,7 +1665,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
 ] + [("%s.sh leaves a revocation made after a failure out of its note" % script, "tools/%s.sh" % script, "    failed=1\n", "",
       ("tests.test_tools.%s.test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked" % family,)) for script, family in FAMILIES_1215
 ] + [("%s.sh leaves a revocation made after a failure out of its note" % script, "tools/%s.sh" % script, "    failed=1\n", "",
-      ("tests.test_tools.ReachScript.test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked",)) for script in ("trial_p39_reach", "trial_p8_cost")
+      ("tests.test_tools.ReachScript.test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked",)) for script in ALONE_BUT_P4_1215
 ] + [
     ("trial_p4_narrow.sh leaves a revocation made after a failure out of its note", "tools/trial_p4_narrow.sh",
      "    failed=1\n", "",
@@ -1695,9 +1697,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
       TESTS_1399) for script in BUT_P4_1215
     # Issue 1303: P-39 and P-8 read with no token from a mint curl says failed, and keep a last line that is no status.
 ] + [("%s.sh reads on from a mint curl says failed" % script, "tools/%s.sh" % script, '{ [ -z "$token" ] || [ "$minted_exit" != 0 ]; }', '[ -z "$token" ]',
-      TESTS_1303) for script in ("trial_p39_reach", "trial_p8_cost")
+      TESTS_1303) for script in ALONE_BUT_P4_1215
 ] + [("%s.sh drops a last line that is no status" % script, "tools/%s.sh" % script, '[ -z "$minted_status" ] || minted=$(printf', "minted=$(printf",
-      TESTS_1303) for script in ("trial_p39_reach", "trial_p8_cost")
+      TESTS_1303) for script in ALONE_BUT_P4_1215
     # Issue 1303: P-4's mint as the family's: a mint curl says failed, or cut before its trailer, has its token revoked
     # at once, tried once more by the trap; and a 4xx is told as no token minted.
 ] + [("P-4 %s" % name, "tools/trial_p4_narrow.sh", old, new, ("tests.test_tools.NarrowedToken.%s" % test,))
