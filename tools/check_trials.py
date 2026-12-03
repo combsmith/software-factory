@@ -178,7 +178,8 @@ STARTS = re.compile(r"[ \t`~#>*+=_-]|[0-9]")
 # not the time a run of many lines left open takes (issue 1514).
 LONG = re.compile(r"`{33,}|~{33,}")
 # A fence's opener, and a line that could close one: the marks alone. The regular expressions above search to the end
-# for the close of each opener that has none, so more than one such opener of a kind is refused (issue 1531).
+# for the close of each opener that has none, so more than 32 such openers of a kind are refused (issue 1531). An
+# opener in a code span or a block is counted too, so a design may name a comment's opener in code a few times.
 FENCED = re.compile(r"^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})", re.M)
 CLOSING = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$", re.M)
 # A heading underlined with = or -, under a line of text, which ends 6.1 where the check does not (issue 1531).
@@ -1018,8 +1019,8 @@ def _read(root: pathlib.Path) -> tuple:
     if first and LONG.search(text, first.start()):
         return "", pages(root), ([], set()), heads, ["holds a run of more than 32 backticks or tildes from section 6 on, "
                                                      "which the check cannot read in time; write it shorter"]
-    if first and _left_open(text[first.start():]) > 1:
-        return "", pages(root), ([], set()), heads, ["holds more than one comment or fence of a kind left open from "
+    if first and _left_open(text[first.start():]) > 32:
+        return "", pages(root), ([], set()), heads, ["holds more than 32 comments or fences of a kind left open from "
                                                      "section 6 on, which the check cannot read in time; close them"]
     return _section_6(text), pages(root), _batch_rows(text), heads, _unread(_part(text))
 

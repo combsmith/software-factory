@@ -8966,15 +8966,15 @@ class Trials(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertTrue(caught(found("see `a\n%s\n`b <!--` c\n\n%%s\n\n-->" % line), "P-41 has a row in section 6"))
         self.assertFalse(caught(found("see `a\n02. `b <!--` c\n\n%s\n\n-->"), "P-41 has a row in section 6"))
-        # Each opener with no close after it is searched to the end, so a second of a kind is refused; one is read
-        # (issue 1531). A shorter line of tildes closes no fence.
-        for shown in ("<!-- a\n<!-- b\n%s", "````a\n````b\n%s", "~~~~~~a\n~~~~~~b\n%s", "~~~~~~\n~~~~~\n%s"):
-            with self.subTest(left_open=shown):
-                self.assertTrue(caught(found(shown), "more than one comment or fence of a kind left open"))
-        # The design's last fence of backticks ends in a line of them alone, which this count reads as a second.
-        for shown in ("<!-- a\n%s", "~~~~~~\n%s", "<!-- a\n~~~~~~c\n%s", "~~~~~~\n~~~~~~\n%s"):
-            with self.subTest(read=shown):
-                self.assertFalse(caught(found(shown), "left open"))
+        # Each opener with no close after it is searched to the end, so more than 32 of a kind are refused; 32 are read
+        # (issue 1531). A shorter line of tildes closes no fence, and a line of tildes alone closes the one before it.
+        falling = "~~~~~~a\n~~~~~\n" * 32
+        for shown in ("<!-- a\n" * 33, "````a\n" * 33, "~~~~~~a\n" * 33, falling):
+            with self.subTest(left_open=shown[:12]):
+                self.assertTrue(caught(found(shown + "%s"), "more than 32 comments or fences of a kind left open"))
+        for shown in ("<!-- a\n" * 32, "~~~~~~a\n" * 32, "~~~~~~\n" * 66, "~~~~~~a\n~~~~~\n" * 31):
+            with self.subTest(read=shown[:12]):
+                self.assertFalse(caught(found(shown + "%s"), "left open"))
         # A run of more than 32 backticks or tildes is refused, since a code span is read in time that grows with the
         # lengths of runs left open; 32 is read.
         for run in ("`" * 33, "~" * 33):
