@@ -191,6 +191,8 @@ MUTANTS = [
     ("a failed second run passes make tests", "tools/verify.py",
      "        return 0 if result.wasSuccessful() and second == 0 else 1\n", "        return 0 if result.wasSuccessful() else 1\n",
      AGAIN),
+    ("a second run stopped by a signal passes make tests", "tools/verify.py",
+     " and second == 0 else 1\n", " and second <= 0 else 1\n", AGAIN),
     ("the second run is on the legs' seeds", "tools/verify.py",
      'AS_THE_SHARDS = {"SIM_SEEDS": "40", "MUTATING": "1"}', 'AS_THE_SHARDS = {"SIM_SEEDS": "300", "MUTATING": "1"}', AGAIN),
     ("the second run is not marked as the mutation check", "tools/verify.py",

@@ -15519,9 +15519,13 @@ class Verify(unittest.TestCase):
         self.assertEqual(verify.AS_THE_SHARDS["SIM_SEEDS"], "40")
         # Every test module that reads the seeds runs the seeded simulation, and is run again (two readers' finding).
         seeded = {".".join(p.relative_to(ROOT).with_suffix("").parts) for p in walk.files(ROOT, "tests")
-                  if p.suffix == ".py" and re.search(r'environ\.get\("SIM_SEEDS"', p.read_text())}
+                  if p.suffix == ".py" and re.search(r"environ(\.get\(|\[)\s*['\"]SIM_SEEDS['\"]", p.read_text())}
         slow = {"tests." + name for name in verify.SLOW}
         self.assertEqual(seeded, slow)
+        # Their tests are their own classes' methods, found by name, so each id names the module and loads again by
+        # it: none of them hands the loader cases of its own (Astra).
+        for name in slow:
+            self.assertFalse(hasattr(importlib.import_module(name), "load_tests"), name)
         seen = []
 
         class Runner:
@@ -15541,17 +15545,18 @@ class Verify(unittest.TestCase):
         legs = [[test.id() for test in whole[index::3] if type(test).__module__ in slow] for index in range(3)]
         self.assertEqual({".".join(name.split(".")[:2]) for leg in legs for name in leg}, slow)
         leg = legs[1]
-        exits = [0, 0, 0, 1, 0]
+        exits = [0, 0, 0, 1, -15, 0]
         with mock.patch.object(verify.unittest, "TextTestRunner", Runner), contextlib.redirect_stdout(io.StringIO()), \
                 mock.patch.object(verify.subprocess, "run", side_effect=child), \
                 mock.patch.dict(os.environ, SIM_SEEDS="300", MUTATING=""):
             for index in range(3):      # each leg, the first counted from 0, runs its own again
                 self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": str(index), "CHECKS_SHARDS": "3"}), 0)
-            self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 1)
+            for _ in ("failed", "stopped by a signal"):
+                self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 1)
             self.assertEqual(verify.main(["--tests", "--fast"], {}), 0)
         command = [sys.executable, "-I", "-S", str(verify.ROOT / "tools" / "verify.py"), "--as-the-shards"]
-        self.assertEqual(started, [(command + names, verify.AS_THE_SHARDS) for names in legs + [leg]])
-        self.assertEqual(seen, [("300", "")] * 5)
+        self.assertEqual(started, [(command + names, verify.AS_THE_SHARDS) for names in legs + [leg, leg]])
+        self.assertEqual(seen, [("300", "")] * 6)
         # The second run's own process runs those tests alone, no check and no other test, and fails on a failed one.
         ran = []
         failing = unittest.TestResult()
