@@ -1,7 +1,7 @@
 """The mutants of `tools/trial_p52_pause.sh`: tools/mutants.py runs them."""
 
 TARGETS = ("tools/trial_p52_pause.sh",)
-from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, UNPROXIED, TESTS_1399  # noqa: E402
+from tools.mutants_of.common import UNPROXIED, TESTS_1399  # noqa: E402
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
 KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 NOTED = "tests.test_tools.SignalTraps.test_every_token_script_tells_a_token_that_may_be_live_in_out_too"
@@ -48,13 +48,6 @@ MUTANTS = [
     ("P-52's trial reads the ACL's first line as an entry", 'tools/trial_p52_pause.sh',
      ' | sed 1d | grep', ' | grep', ('tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused',)),
     # Issue 502 (Argon): each of the four takes no OUT another made between its check and its mkdir.
-    ("P-52's trial reads a head in the body", 'tools/trial_p52_pause.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-52's trial takes the first of several heads", 'tools/trial_p52_pause.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    # Issue 502 (Argon): P-4's second read of a head, the first of several in its first, and a head with a carriage return.
-    ("P-52's trial reads a head's carriage return as part of it", 'tools/trial_p52_pause.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     # Issue 367: OUT is made by the trial alone, never taken as another made it after the check.
     ("P-52's trial takes an OUT another made after the check", "tools/trial_p52_pause.sh",
      'if ! mkdir -m 700 "$out"; then', 'if ! mkdir -p -m 700 "$out"; then',
@@ -144,15 +137,6 @@ MUTANTS = [
     ("P-52 tells a mint refused as one that may be live", "tools/trial_p52_pause.sh", '4??) minting="" refused=', '5??) minting="" refused=', (MINT_REFUSED,)),
     ("P-52 says nothing of a stop mid-mint", "tools/trial_p52_pause.sh", 'live "trial_p52_pause: stopped while a token was being minted;',
      ': "trial_p52_pause: stopped while a token was being minted;', ("tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint",)),
-    ("P-52 keeps an earlier head's status past a malformed one", "tools/trial_p52_pause.sh", 'head && /^HTTP\\// { found = "" } ', "",
-     ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",)),
-    ("P-52 keeps a status that is not three digits", "tools/trial_p52_pause.sh", "[0-9][0-9][0-9]( |$)/) found",
-     "[0-9]+/) found", ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",)),
-    ("P-52 keeps a status whose last is no digit", "tools/trial_p52_pause.sh", "[0-9][0-9][0-9]( |$)/) found",
-     "[0-9][0-9].( |$)/) found", ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",)),
-    ('P-52 keeps a status whose first is no digit', 'tools/trial_p52_pause.sh', '[0-9][0-9][0-9]( |$)/) found', '.[0-9][0-9]( |$)/) found', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ('P-52 keeps a status whose middle is no digit', 'tools/trial_p52_pause.sh', '[0-9][0-9][0-9]( |$)/) found', '[0-9].[0-9]( |$)/) found', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ('P-52 keeps a status that runs on past three digits', 'tools/trial_p52_pause.sh', '[0-9][0-9][0-9]( |$)/) found', '[0-9][0-9][0-9]/) found', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     # Issue 1245: each token that may be live is noted in OUT's finish.log too, for a terminal that is gone; a 4xx is not.
     ("P-52 keeps no note of a token that may be live", "tools/trial_p52_pause.sh",
      'note() { [ -z "$noted" ] || printf \'%s\\n\' "$*" >> "$out/finish.log" || true; }', "note() { :; }", (MINT_REFUSED,)),

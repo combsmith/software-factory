@@ -1,6 +1,6 @@
 """The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, KEEP_1215, UNPROXIED, ISOLATED, ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, UNISOLATED, WITH_SITE
+from tools.mutants_of.common import KEEP_1215, UNPROXIED, ISOLATED, ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, UNISOLATED, WITH_SITE
 
 from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303
 from tools.mutants_of.common import SECOND_1399, TESTS_1399, WORD_1399
@@ -60,9 +60,6 @@ TRIALS_ENV = "tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the
 TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does"
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
 TRIALS_KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
-STATUS_DIGITS = "tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head"
-# Issue 1494: the trials that still read a head's status with their own awk, not with head_status.
-OWN_AWK_1494 = ("trial_reader_reads",) + ALONE_BUT_P4_1215
 DASH_1494 = "tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path"
 # Four more trials that find their root as the eleven do, and the two sandbox trials, which take nothing of the shell
 # either. Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
@@ -663,37 +660,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      ('tests.test_tools.SandboxTrial.test_an_output_directory_made_after_the_check_is_refused_and_nothing_is_written_through_it',)),
     ("the context eval takes an OUT another made after the check", 'tools/context_eval.sh', 'mkdir -m 700 "$out"\n', 'mkdir -p -m 700 "$out"\n',
      ('tests.test_tools.ContextEvalScript.test_an_output_directory_made_after_the_check_is_refused_and_nothing_is_written_through_it',)),
-    ("the reader's trial reads a head in the body", 'tools/trial_reader_reads.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("the reader's trial takes the first of several heads", 'tools/trial_reader_reads.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-39's trial of reach reads a head in the body", 'tools/trial_p39_reach.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-39's trial of reach takes the first of several heads", 'tools/trial_p39_reach.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-8's trial reads a head in the body", 'tools/trial_p8_cost.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-8's trial takes the first of several heads", 'tools/trial_p8_cost.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-4's trial reads a head in the body", 'tools/trial_p4_narrow.sh',
-     '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    # Issue 502 (Argon): P-4's second read of a head, the first of several in its first, and a head with a carriage return.
-    ("P-4's trial takes the first of several heads", 'tools/trial_p4_narrow.sh',
-     '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '    status=$(awk \'BEGIN { head = 1 } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/ && found == "") found = $2; else exit }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-4's trial reads a head in the body, on the installation read", 'tools/trial_p4_narrow.sh',
-     '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-4's trial takes the first of several heads, on the installation read", 'tools/trial_p4_narrow.sh',
-     '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '\\"status\\": \\"$(awk \'BEGIN { head = 1 } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/ && found == "") found = $2; else exit }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-4's trial reads a head's carriage return as part of it", 'tools/trial_p4_narrow.sh',
-     '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-4's trial reads a head's carriage return as part of it, on the installation read", 'tools/trial_p4_narrow.sh',
-     '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-39's trial of reach reads a head's carriage return as part of it", 'tools/trial_p39_reach.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-8's trial reads a head's carriage return as part of it", 'tools/trial_p8_cost.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("the reader's trial reads a head's carriage return as part of it", 'tools/trial_reader_reads.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-4's trial loses a token still in the answer it holds when stopped", 'tools/trial_p4_narrow.sh',
      'if [ -z "$token" ] && [ -n "${minted:-}" ]; then', 'if false; then', ('tests.test_tools.NarrowedToken.test_a_stop_while_the_token_is_read_revokes_it_from_the_answer_still_held',)),
     # Issue 367: OUT is made by the trial alone, never taken as another made it after the check.
@@ -1461,14 +1427,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
       (TRIALS_KEEP, "tests.test_tools.%s.test_keep_raw_keeps_the_raw_answers_private_and_says_where" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh keeps a redacted raw answer to the end" % script, "tools/%s.sh" % script, '2> "$out/redacted-$n"\n    drop "$scratch/raw-$n"\n', '2> "$out/redacted-$n"\n',
       (TRIALS_KEEP,)) for script in ALONE_1215
-    # Issue 1215 (readers on part 4): a malformed head after a proxy's clears the proxy's status, so it is not kept.
-] + [("%s.sh keeps an earlier head's status past a malformed one" % script, "tools/%s.sh" % script, 'head && /^HTTP\\// { found = "" } ', "",
-      (STATUS_DIGITS,)) for script in OWN_AWK_1494
 ] + [
-    ("P-4 keeps an earlier head's status past a malformed one", "tools/trial_p4_narrow.sh",
-     '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } ', '    status=$(awk \'BEGIN { head = 1 } ', (STATUS_DIGITS,)),
-    ("P-4 keeps an earlier head's status past a malformed one, on the installation read", "tools/trial_p4_narrow.sh",
-     '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } ', '\\"status\\": \\"$(awk \'BEGIN { head = 1 } ', (STATUS_DIGITS,)),
     # Issue 1215: each tells the Maintainer of a token a stop mid-mint may have left live, as P-80 did first.
     # Issue 1245: the mark stands until the mint's answer is read, and is cleared once the token is handed on.
     ("trial_reader_reads.sh never clears its mint mark", "tools/trial_reader_reads.sh",
@@ -1619,35 +1578,6 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
       (MINT_MARK, "tests.test_tools.%s.test_a_stop_while_a_token_is_minted_tells_the_maintainer_it_may_be_live" % family)) for script, family in FAMILIES_1215
 ] + [("%s.sh says nothing of a stop mid-mint" % script, "tools/%s.sh" % script, 'live "%s: stopped while a token was being minted;' % script, ': "%s: stopped while a token was being minted;' % script,
       (MINT_MARK,)) for script in ALONE_1215
-] + [
-    # Issue 1215 (the Builder, from P-81's security read): a status is three digits, whole, or none, so nothing else of
-    # an answer's first line reaches requests.json or the terminal.
-] + [("%s.sh keeps a status that is not three digits" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9]+/) found",
-      (STATUS_DIGITS,)) for script in OWN_AWK_1494
-] + [("%s.sh keeps a status whose last is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9][0-9].( |$)/) found",
-      (STATUS_DIGITS,)) for script in OWN_AWK_1494
-] + [("%s.sh keeps a status whose first is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", ".[0-9][0-9]( |$)/) found",
-      (STATUS_DIGITS,)) for script in OWN_AWK_1494
-] + [("%s.sh keeps a status whose middle is no digit" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9].[0-9]( |$)/) found",
-      (STATUS_DIGITS,)) for script in OWN_AWK_1494
-] + [("%s.sh keeps a status that runs on past three digits" % script, "tools/%s.sh" % script, "[0-9][0-9][0-9]( |$)/) found", "[0-9][0-9][0-9]/) found",
-      (STATUS_DIGITS,)) for script in OWN_AWK_1494
-] + [("P-4 keeps a status that is not three digits%s" % where, "tools/trial_p4_narrow.sh",
-      "%sawk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/)" % start,
-      "%sawk 'BEGIN { head = 1 } head && /^HTTP\\// { found = \"\" } { sub(/\\r$/, \"\") } head && $0 != \"\" { if (/^HTTP\\/[0-9.]+ [0-9]+/)" % start,
-      (STATUS_DIGITS,)) for where, start in (("", "    status=$("), (", on the installation read", '\\"status\\": \\"$('))
-] + [
-    # And P-4's other relaxations, on each of its two reads, which the generated ones above cannot tell apart (Carbon).
-] + [("P-4 keeps a status %s" % what, "tools/trial_p4_narrow.sh",
-      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found',
-      '    status=$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ %s' % relaxed, (STATUS_DIGITS,))
-     for what, relaxed in (("whose last is no digit", "[0-9][0-9].( |$)/) found"), ("whose first is no digit", ".[0-9][0-9]( |$)/) found"),
-                           ("whose middle is no digit", "[0-9].[0-9]( |$)/) found"), ("that runs on past three digits", "[0-9][0-9][0-9]/) found"))
-] + [("P-4 keeps a status %s, on the installation read" % what, "tools/trial_p4_narrow.sh",
-      '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found',
-      '\\"status\\": \\"$(awk \'BEGIN { head = 1 } head && /^HTTP\\// { found = "" } { sub(/\\r$/, "") } head && $0 != "" { if (/^HTTP\\/[0-9.]+ %s' % relaxed, (STATUS_DIGITS,))
-     for what, relaxed in (("whose last is no digit", "[0-9][0-9].( |$)/) found"), ("whose first is no digit", ".[0-9][0-9]( |$)/) found"),
-                           ("whose middle is no digit", "[0-9].[0-9]( |$)/) found"), ("that runs on past three digits", "[0-9][0-9][0-9]/) found"))
     # Issue 1245: each token that may be live is noted in OUT's finish.log too, for a terminal that is gone; a 4xx is not.
 ] + [("%s.sh keeps no note of a token that may be live" % script, "tools/%s.sh" % script, NOTE_1245, "note() { :; }",
       (MINT_REFUSED, "tests.test_tools.%s.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live" % family)) for script, family in FAMILIES_1215

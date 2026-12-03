@@ -11479,30 +11479,11 @@ sys.exit(subprocess.run([%r] + sys.argv[1:], input=said).returncode)
         # opens no head, and an HTTP line after it is the body's (Argon). Issue 1494: nor does the blank line that ends a
         # final answer's head, so a body that starts with an HTTP line is the body's too. curl writes no proxy's answer
         # to CONNECT (ReaderTrialScript.test_the_status_kept_is_the_last_heads).
-        own_awk = ("trial_reader_reads.sh", "trial_p39_reach.sh", "trial_p8_cost.sh", "trial_p52_pause.sh", "trial_p4_narrow.sh")
         for name in OutputMadeAlone.SCRIPTS:
             text = (ROOT / "tools" / name).read_text()
             self.assertNotIn("sed -n '1s/^HTTP", text, name)
-            if name in own_awk:
-                continue
             self.assertNotIn("awk 'BEGIN { head", text, name)
             self.assertIn("status=$(head_status ", text, name)
-        # The trials that still read a head's status with their own awk, which keeps the last head after a proxy's block.
-        for name in own_awk:
-            programs = re.findall(r"awk '(BEGIN \{ head = 1 \}[^']+)'", (ROOT / "tools" / name).read_text())
-            self.assertTrue(programs, name)
-            for program in programs:
-                for said, status in (("HTTP/1.1 200 Connection established\n\nHTTP/2 403\nx: y\n\n{}\n", "403"),
-                                     ("HTTP/1.1 200 Connection established\n\n\nHTTP/2 403\n\n{}\n", "403"),
-                                     ("HTTP/2 200\nx: y\n\nBody\n\nHTTP/1.1 404 Not Found\n", "200"),
-                                     ("no head\n", ""),
-                                     ("HTTP/2 200x\n\n{}\n", ""), ("HTTP/1.1 2000 OK\n\n{}\n", ""),
-                                     ("HTTP/2 20 OK\n\n{}\n", ""), ("HTTP/1.1 404 Not Found\n\n{}\n", "404"),
-                                     ("HTTP/2 2a0\n\n{}\n", ""), ("HTTP/2 20x\n\n{}\n", ""), ("HTTP/2 x00\n\n{}\n", ""),
-                                     ("HTTP/1.1 200 Connection established\n\nHTTP/2 200x\n\n{}\n", "")):
-                    for spelt in (said, said.replace("\n", "\r\n")):
-                        done = subprocess.run(["awk", program], input=spelt.encode(), capture_output=True, timeout=10)
-                        self.assertEqual(done.stdout, status.encode() + b"\n", (name, spelt))
         for said, status in (("HTTP/1.1 100 Continue\n\nHTTP/2 403\nx: y\n\n{}\n", "403"),
                              ("HTTP/1.1 103 Early Hints\nlink: x\n\nHTTP/2 404\n\n{}\n", "404"),
                              ("HTTP/2 404\ncontent-type: text/plain\n\nHTTP/1.1 200 OK\n", "404"),
