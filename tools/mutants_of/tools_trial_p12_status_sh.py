@@ -1201,6 +1201,10 @@ MUTANTS = [
     ('P-84 takes any count of words', P84, 'if [ "$#" -ne 5 ]; then', 'if [ "$#" -lt 5 ]; then', (P84_REFUSED,)),
     ('P-84 takes a number of any shape', P84, 'if not re.fullmatch(r"[1-9][0-9]{0,8}", name):', 'if not name:', (P84_REFUSED,)),
     ("P-84 takes a number of any length", P84, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]*"', (P84_REFUSED,)),
+    ("P-84 refuses an issue of one digit", P84, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{1,8}"',
+     ("tests.test_tools.LeftIssuesTrial.test_an_issue_of_one_digit_or_of_nine_is_taken_and_read",)),
+    ("P-84 refuses an issue of nine digits", P84, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{0,7}"',
+     ("tests.test_tools.LeftIssuesTrial.test_an_issue_of_one_digit_or_of_nine_is_taken_and_read",)),
     ("P-84 holds the first number's shape alone", P84, 'for name in names:\n', 'for name in names[:1]:\n', (P84_REFUSED,)),
     ('P-84 takes an issue named twice', P84, 'if names[0] == names[1]:', 'if False:', (P84_REFUSED,)),
     # Trial P-80 (issue 1075): its own, and P-54's that hold its tokens; the ACL family comes from ACL_SCRIPTS.

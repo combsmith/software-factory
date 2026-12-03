@@ -18536,7 +18536,7 @@ class LeftIssuesTrial(IssueLookupTrial):
     FIRST = "issues: read and metadata: read"
     NOT_A_NUMBER = "is not an issue's number"
     MOVED = "https://api.github.com/repositories/2002/issues/5"
-    CURL = IssueLookupTrial.CURL.replace('elif "/issues/" in url:', """elif url.split("/repos/", 1)[-1].count("/") == 1 or "/issues/840" in url:
+    CURL = IssueLookupTrial.CURL.replace('elif "/issues/" in url:', """elif url.split("/repos/", 1)[-1].count("/") == 1 or "/issues/" in url:
     if os.path.exists(os.path.join(here, "read.broke")):
         sys.stdout.write("HTTP/2 200\\r\\n\\r\\n{")
         sys.exit(18)
@@ -18561,6 +18561,8 @@ class LeftIssuesTrial(IssueLookupTrial):
         status, answer = 404, {"message": "Not Found"}
     elif "/issues/8402" in url:
         status, answer = 410, {"message": "Converted"}
+    elif "/issues/" in url:
+        status, answer = 200, []
     else:
         status, answer = 200, {"id": 1001, "full_name": url.split("/repos/", 1)[1], "has_issues": True}
 elif "/issues/" in url:""", 1)
@@ -18610,6 +18612,13 @@ elif "/issues/" in url:""", 1)
         self.assertIn('"id": 3', texts["clean-7"])
         self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
         self.assertTrue(all(texts["redacted-%d" % n].strip() for n in range(1, 8)))
+
+    def test_an_issue_of_one_digit_or_of_nine_is_taken_and_read(self):
+        # The bounds the refusals hold from outside, held from inside: each number is read as given.
+        ran = self.run_script(self.CANARY, "1", "123456789")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        reads = [c["url"] for c in self.calls() if c["method"] == "GET"]
+        self.assertEqual([sum("/issues/%s" % n in u for u in reads) for n in ("1/", "1?", "123456789")], [2, 0, 3])
 
     def test_the_status_kept_is_the_last_heads(self):
         # A proxy's block comes first, 200, and GitHub's answer after it is the read's: a 301 or a 4xx stays so.
