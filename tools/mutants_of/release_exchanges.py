@@ -53,8 +53,8 @@ MUTANTS = [
     ("the release step's keeping opens its own module to write at import", 'release/exchanges.py',
      'from tools import redact_trial\n', 'from tools import redact_trial\nopen(__file__, "rb+").close()\n',
      ('tests.test_release_exchanges.Kept.test_importing_the_redaction_starts_nothing_and_reads_nothing_but_modules',)),
-    # Issue 1456: nor does the import make a socket, look up a host, or make, move, remove or change a file, each
-    # planted alone; the hook refuses it before it is done, and a named pipe is seen in the folder it is left in.
+    # Issue 1456: nor does the import fork, make a socket, look up a host, or make, move, remove or change a file, each
+    # planted alone, and each refused by the hook before it is done.
     ("the release step's keeping makes a socket at import", 'release/exchanges.py',
      'from tools import redact_trial\n',
      'from tools import redact_trial\nimport socket\ntry:\n    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).close()\nexcept OSError:\n    pass\n',
@@ -139,9 +139,9 @@ MUTANTS = [
      'from tools import redact_trial\n',
      'from tools import redact_trial\nimport shutil\ntry:\n    shutil.copytree("missing/a", "missing/b")\nexcept OSError:\n    pass\n',
      PROBE),
-    ("the release step's keeping makes a named pipe at import", 'release/exchanges.py',
+    ("the release step's keeping forks at import", 'release/exchanges.py',
      'from tools import redact_trial\n',
-     'from tools import redact_trial\nimport os\ntry:\n    os.mkfifo("probe")\nexcept OSError:\n    pass\n',
+     'from tools import redact_trial\nimport os\npid = os.fork()\nif pid == 0:\n    os._exit(0)\nos.waitpid(pid, 0)\n',
      PROBE),
     ('the release step keeps what it sends whole', 'release/exchanges.py',
      '"body": _body(req.get("body"), gone, here + ".request.body")}', '"body": req.get("body")}',
