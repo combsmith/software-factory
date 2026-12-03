@@ -4,9 +4,9 @@ Status: accepted. 2026-12-03, the Solution Architect and the Factory Builder; is
 
 ## Decision
 
-When the last two pass records are unread, a pass reads the newest records behind them a second way, for its Runs cache alone. `behind` in `adapters/passes.py` reads the same page of runs and passes over any pass that lists no record, whatever its conclusion. It keeps two records at most. What it cannot read ends the reading and keeps what came before.
+When the last two pass records are unread, a pass reads the newest records behind them, for its Runs cache alone. `behind` in `adapters/passes.py` reads the same page, passes over any pass that lists no record, and keeps two at most. What it cannot read ends the reading and keeps what came before.
 
-`read` in `controller/__main__.py` keeps the newest of them that are `pass/1` and earlier than the pass, dropping an older one that is not. It hands them to `records.known`, `records.begun` and `records.engines` only. `records` still returns None. The read gap, `passes_since`, the advisory yeses, the held doubts and the advisory costs are still told from the records alone, so a failed pass's yeses stay lost as record 1453 says.
+`read` in `controller/__main__.py` keeps the newest that are `pass/1` and earlier than the pass, and hands them to `records.known`, `records.begun` and `records.engines` only. `records` still returns None. The read gap, `passes_since`, the advisory yeses, the held doubts and the advisory costs are told from the records alone, so a failed pass's yeses stay lost (record 1453).
 
 The cache keys each Run by its id and when its attempt started. An outcome, a beginning and an engine's word are written once per attempt, so an older record only means fewer hits. A re-run starts at another time and is read fresh.
 
