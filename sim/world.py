@@ -612,7 +612,8 @@ class World:
 
     def lasting(self) -> bool:
         """Whether this is the span of a seed whose threads stay read short (LASTING): no tick is lost in it, so the chain
-        of passes holds, as the Kernel counts a deferral's minutes no earlier than its start."""
+        of passes holds, as the Kernel counts a deferral's minutes no earlier than its start. A seed RERUNS names has
+        none."""
         return self.faults and self.seed % LASTING_EVERY == LASTING and self.seed % RERUNS_EVERY != RERUNS and \
             LASTING_FROM <= self.minute < LASTING_FROM + LASTING_FOR
 

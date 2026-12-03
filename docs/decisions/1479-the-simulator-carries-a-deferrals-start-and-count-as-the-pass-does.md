@@ -13,6 +13,7 @@ On one seed in thirteen, under faults, a list stays read short for 60 minutes an
 Limits:
 - A lost tick restarts the chain of passes, so outside the seeded span a short read almost never lasts.
 - The seeded seeds lose no tick and admit nothing in the span, so faults they also carry play out differently there.
+- The pull request world never plays a lasting span and a re-run of a Lens on one seed.
 - The world tells a pull request's head by its content and last push, not by a commit.
 - Neither world writes a null start, as the pass does when the records before cannot be read.
 
