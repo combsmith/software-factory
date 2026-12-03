@@ -203,11 +203,12 @@ def rules(text: str, required: bool = True) -> list:
 class Validator(unittest.TestCase):
     LIMIT = 2       # seconds; a search of 4,000 characters takes well under a millisecond unless it backtracks
 
-    def backtracks(self, pattern, opens: str = None) -> bool:
+    def backtracks(self, pattern, opens: str = None, size: int = 4000) -> bool:
         """Whether `pattern`, a text or a compiled pattern with its flags, runs past the limit on a long value of the
         shapes that make a pattern backtrack, each after the literal text the pattern opens with, or `opens` where that
         text sits behind a class, so that it reaches a repeat behind that text: a guard on patterns the repo writes, not
-        a proof."""
+        a proof. The value is `size` characters long: longer for a pattern anchored at a line's start, which is tried
+        from one place alone."""
         compiled = re.compile(pattern)
         if opens is None:
             opens = re.match(r"\^?((?:\\[^A-Za-z0-9]|[^\\\[\](){}.*+?|^$])*)", compiled.pattern).group(1)
@@ -220,7 +221,7 @@ class Validator(unittest.TestCase):
                 for tail in ("", "!", "\n", "/", " "):
                     signal.setitimer(signal.ITIMER_REAL, self.LIMIT)
                     try:
-                        compiled.search(opens + atom * (4000 // len(atom)) + tail)
+                        compiled.search(opens + atom * (size // len(atom)) + tail)
                     except TimeoutError:
                         return True
                     finally:
@@ -8632,6 +8633,88 @@ class Trials(unittest.TestCase):
         self.assertEqual(printed.getvalue(), check_trials.table(ROOT))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(check_trials.front(["--tables"]), 1)
+
+    def test_section_6_ends_at_a_heading_a_renderer_shows(self):  # issue 1462
+        # Section 6 and 6.1 start and end at headings a reader sees: never one in a fenced block or a comment. A
+        # comment's opener in a code span opens nothing, and a closed comment that starts in one hides nothing. A row
+        # after any of these is refused.
+        design = (ROOT / check_trials.DESIGN).read_text()
+        row = "| P-41 | Is it asked? | Yes |"
+        # A code span left open, alone or after a closed one, hides nothing either.
+        for shown in ("```\n## x\n```\n\n%s", "~~~\n## x\n~~~\n\n%s", "<!--\n## x\n-->\n\n%s", "`<!--`\n\n%s",
+                      "`<!--` and ``<!--``\n\n%s", "`<!--` x\n\n%s\n\n`-->`", "`` ` <!-- ``\n\n%s",
+                      "Some `code`.\n<!--\n## x\n-->\n\n%s", "`` ` ``\n\n%s", "a ` alone\n\n%s", "`a` and ` b\n\n%s",
+                      "`a `` <!-- b`\n\n%s"):
+            with self.subTest(shown=shown):
+                planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (shown % row), 1)})
+                self.assertTrue(caught(check_trials.run(planted), "P-41 has a row in section 6"))
+        # A heading of section 6 in a fenced block before it starts nothing: the section is the one a reader sees.
+        fenced = design.replace("\n## 6. ", "\n```\n## 6. An example\n```\n\n## 6. ", 1)
+        fenced = fenced.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)
+        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: fenced})), "P-41 has a row in section 6"))
+        # A comment's opener in a code span hides no heading after it, so a row in section 7 is no row of section 6.
+        spanned = design.replace("\n### 6.1 ", "\n`<!--`\n\n### 6.1 ", 1).replace("\n## 7. ", "\n## 7. A\n\n%s\n\n`-->`\n\n## 7. " % row, 1)
+        self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: spanned})), [])
+        # A code span ends with its paragraph: one left open there hides no comment's opener after it.
+        opened = design.replace("\n### 6.1 ", "\n`a\n\n<!--\n%s\n\n### 6.1 " % row, 1)
+        self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: opened})), [])
+        # 6.1 is read to the end a reader sees, so a heading in its comment, or an opener in its code span, leaves its
+        # batches read and the table as it was.
+        for before in ("<!--\n## x\n-->", "`<!--`", "```\n## x\n```"):
+            with self.subTest(before=before):
+                batched = design.replace("\n| Batch | Trials |", "\n%s\n\n| Batch | Trials |" % before, 1)
+                self.assertNotEqual(batched, design)
+                self.assertEqual(check_trials.table(clone({check_trials.DESIGN: batched})), check_trials.table(ROOT))
+
+    def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
+        # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.
+        good = (ROOT / check_trials.PAGES / "P-41.md").read_text()
+        question = check_trials.questions(ROOT)["P-41"]
+        for hidden in ('<img alt="a word no reader sees">', "<details>", "<https://example.com>", "a < b",
+                       '[it](https://example.com "a title")', "[it](https://example.com 'a title')",
+                       "[it](https://example.com (a title))", "[it](u(v) \"a title\")", "![it](https://example.com)",
+                       "[it](https://example.com/words-no-reader-sees)"):
+            with self.subTest(hidden=hidden):
+                page = good.replace(question, question + " " + hidden, 1)
+                self.assertNotEqual(page, good)
+                problems = check_trials.run(clone({check_trials.PAGES + "/P-41.md": page}))
+                self.assertTrue(caught(problems, "%s/P-41.md: its question holds HTML or a link" % check_trials.PAGES),
+                                problems)
+        # Brackets with no link after them, and a pass that holds either, are text as a reader sees them.
+        for page in (good.replace(question, question + " [it] (a word)", 1),
+                     good.replace("\n\n## Pass\n\n", "\n\n## Pass\n\n<b>a</b> [it](https://example.com \"t\") ", 1)):
+            self.assertNotEqual(page, good)
+            self.assertEqual(check_trials.run(clone({check_trials.PAGES + "/P-41.md": page})), [])
+
+    def test_the_design_and_each_page_are_read_once_in_a_run(self):  # issue 1462
+        # Read twice, a file changed between the two reads could give the catalog one text and the questions another.
+        read = []
+        real = pathlib.Path.read_text
+
+        def counted(path, *args, **kwargs):
+            read.append(pathlib.Path(path))
+            return real(path, *args, **kwargs)
+        with mock.patch.object(pathlib.Path, "read_text", counted):
+            self.assertEqual(check_trials.run(ROOT), [])
+        design = [path for path in read if path == ROOT / check_trials.DESIGN]
+        paged = [path for path in read if path.parent == ROOT / check_trials.PAGES]
+        self.assertEqual(len(design), 1)
+        self.assertEqual(sorted(paged), sorted(set(paged)))
+        self.assertEqual(len(paged), len(check_trials.section_6(ROOT)))
+        # The table reads each once too, though it checks the catalog first.
+        read.clear()
+        with mock.patch.object(pathlib.Path, "read_text", counted):
+            check_trials.table(ROOT)
+        self.assertEqual(len([path for path in read if path == ROOT / check_trials.DESIGN]), 1)
+        self.assertEqual(len([path for path in read if path.parent == ROOT / check_trials.PAGES]), len(paged))
+
+    def test_a_row_with_no_pipe_is_read_in_time_linear_in_its_length(self):  # issue 1504
+        # The rest of a link's cell takes the blanks before its pipe, and no other part takes them too. Otherwise a
+        # line of a link and many blanks with no pipe is read in time in the square of its length (cubic on #1487).
+        guard = Validator()
+        for opens in ("[P-41]", "| [P-41](x) **", "**P-41", "P-41"):
+            with self.subTest(opens=opens):
+                self.assertFalse(guard.backtracks(check_trials.ROW, opens, size=100000))
 
     def test_what_a_fixture_was_found_to_hold_is_kept_only_for_all_that_finding_reads(self):  # issue 438
         # The check keeps each fixture's finding between runs in one process, by its name, its text, the schema and the
