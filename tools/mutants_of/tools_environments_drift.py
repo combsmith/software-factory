@@ -84,4 +84,7 @@ MUTANTS = [
      'rows, problems = [r for r in listed["environments"] if isinstance(r, dict)], []', 'rows, problems = listed["environments"], []', ('tests.test_tools.EnvironmentsDrift.test_a_list_not_read_whole_is_drift',)),
     ('a name that is no string is held in a set', 'tools/environments_drift.py',
      'seen = {r.get("name") for r in rows if isinstance(r.get("name"), str)}', 'seen = {r.get("name") for r in rows}', ('tests.test_tools.EnvironmentsDrift.test_a_list_not_read_whole_is_drift',)),
+    # Issue 1373: run as a file under -I and -S, it finds the repo's modules by its own place.
+    ("environments_drift.py run as a file cannot find the repo's modules", 'tools/environments_drift.py',
+     'sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))\n', '', ('tests.test_tools.EnvironmentsDrift.test_both_drift_modules_run_as_files_under_isolation_and_take_no_module_the_shell_names',)),
 ]

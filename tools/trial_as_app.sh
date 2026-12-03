@@ -77,7 +77,7 @@ echo "trial_as_app: OUT is $out"
 
 # The value at a dotted path of the JSON body of a redacted capture.
 value() {
-    python3 -I -c '
+    python3 -I -S -c '
 import json, sys
 text = open(sys.argv[1]).read()
 head, gap, body = text.partition("\n\n")
@@ -89,7 +89,7 @@ print(data)' "$1" "$2"
 
 # A JSON object of the string arguments given as name=value.
 object() {
-    python3 -I -c '
+    python3 -I -S -c '
 import json, sys
 print(json.dumps(dict(arg.split("=", 1) for arg in sys.argv[1:])))' "$@"
 }
@@ -99,7 +99,7 @@ record() {   # CALL WHO BODY [VIA]
     n=$((n + 1))
     id=$(printf '%02d' "$n")
     raw="$out/$id.raw"
-    python3 -I -c '
+    python3 -I -S -c '
 import json, sys
 call, who, body, version, accept, path, via = sys.argv[1:8]
 json.dump({"as": {"kind": "app", "name": who}, "via": via, "call": call,
@@ -151,7 +151,7 @@ THREADS='query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $
 read_threads() {   # PR
     local owner=${repo%%/*} name=${repo#*/}
     record "POST /graphql (gh api graphql): the review threads of $repo's pull request $1" "${APP}[bot], by an installation token" \
-        "$(python3 -I -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"owner": sys.argv[2], "name": sys.argv[3], "pr": int(sys.argv[4])}}))' "$THREADS" "$owner" "$name" "$1")" graphql
+        "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"owner": sys.argv[2], "name": sys.argv[3], "pr": int(sys.argv[4])}}))' "$THREADS" "$owner" "$name" "$1")" graphql
     GH_TOKEN="$token" gh api graphql --include -f query="$THREADS" -f owner="$owner" -f name="$name" -F pr="$1" \
         | tr -d '\r' > "$raw"
     redact "$raw"
@@ -162,7 +162,7 @@ RESOLVE='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thre
 resolve_thread() {   # THREAD_ID PR
     record "POST /graphql (gh api graphql): resolveReviewThread, the App's write, on a thread of $repo's pull request $2" \
         "${APP}[bot], by an installation token" \
-        "$(python3 -I -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"id": sys.argv[2]}}))' "$RESOLVE" "$1")" graphql
+        "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"id": sys.argv[2]}}))' "$RESOLVE" "$1")" graphql
     GH_TOKEN="$token" gh api graphql --include -f query="$RESOLVE" -f id="$1" | tr -d '\r' > "$raw"
     redact "$raw"
 }
@@ -170,7 +170,7 @@ resolve_thread() {   # THREAD_ID PR
 # reply, and starts with PREFIX, in the redacted read FILE; it fails unless exactly one thread is so, and unless the id
 # has the shape GitHub gives one, so that nothing read from an answer is sent but an id of this App's own thread.
 thread_of() {   # FILE PREFIX FIELD
-    python3 -I -c '
+    python3 -I -S -c '
 import json, re, sys
 text = open(sys.argv[1]).read()
 head, gap, body = text.partition("\n\n")
@@ -226,7 +226,7 @@ finish() {   # [STATUS]
     for left in "$out"/*.raw; do
         [[ -e "$left" ]] && { redact "$left" || { say "trial_as_app: the redaction of $(basename "$left") failed; it is deleted unread"; status=1; }; }
     done
-    python3 -I -c '
+    python3 -I -S -c '
 import json, pathlib, sys
 out, exchanges = pathlib.Path(sys.argv[1]), []
 for asked in sorted(p for p in out.iterdir() if p.name.endswith(".request.json")):
@@ -284,7 +284,7 @@ minting=1
 token=$(printf 'Authorization: Bearer %s\n' "$jwt" |
     curl -q -sS -i --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
         "$API/app/installations/$installation/access_tokens" |
-    python3 -I -c '
+    python3 -I -S -c '
 import json, re, sys
 text = sys.stdin.read().replace("\r\n", "\n")
 # The headers are the block of the last status line: a proxy prints its own "Connection established" block before
@@ -364,13 +364,13 @@ echo "Pull request $pr, branch $branch, head $read_head"
 
 if [ "$action" = threads ]; then
     # The first thread: the App opens it, resolves it, and reads it as itself.
-    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the first review thread, which the App resolves.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 1: the App resolves it."}]}))' "$file")"
+    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -S -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the first review thread, which the App resolves.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 1: the App resolves it."}]}))' "$file")"
     read_threads "$pr"
     thread=$(thread_of "$out/$id.clean" "Trial thread 1" thread)
     resolve_thread "$thread" "$pr"
     read_threads "$pr"
     # The second thread: the App opens it and replies to it, then deletes its first comment, reading it before and after.
-    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the second review thread, whose first comment is deleted.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 2: its first comment is deleted."}]}))' "$file")"
+    as_installation POST "repos/$repo/pulls/$pr/reviews" "$(python3 -I -S -c 'import json, sys; print(json.dumps({"event": "COMMENT", "body": "A platform trial (issue 282): the second review thread, whose first comment is deleted.", "comments": [{"path": sys.argv[1], "line": 1, "side": "RIGHT", "body": "Trial thread 2: its first comment is deleted."}]}))' "$file")"
     read_threads "$pr"
     first=$(thread_of "$out/$id.clean" "Trial thread 2" comment)
     as_installation POST "repos/$repo/pulls/$pr/comments/$first/replies" "$(object "body=Trial thread 2: a reply, which should stay.")"

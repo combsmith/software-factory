@@ -77,6 +77,8 @@ CEILING_LABEL = ('tests.test_issue.RemoveLabel.test_an_uncounted_label_waits_at_
 STANDS_UNREAD = ('tests.test_issue.Stands.test_what_cannot_be_read_gives_none',)
 F849_KERNEL = ("tests.test_issue.Unreadable.test_a_timeline_past_the_ports_bound_defers_on_its_own_code_and_calls_a_person",)
 STALE = "tests.test_decide.Staleness."
+LASTING = ("tests.test_decide.Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
+LASTING_ISSUE = ("tests.test_issue.Unreadable.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
 GITHUB = "tests.test_decide.GitHubsLimit."
 
 # Where the boundary cases of decision 0029 are.
@@ -1778,6 +1780,59 @@ MUTANTS = ISSUE + OUTSIDE + [
      ("tests.test_decide.Convergence",)),
     ("an empty diff converges", "kernel/derive.py",
      'if facts["diff"]["files"] == 0:', "if False:", ("tests.test_decide.HumanControl",)),
+    # Issue 1313: a deferral on facts read short that has lasted past its Lifecycle's bound calls a person.
+    ("a lasting deferral on facts read short calls no one", "kernel/decide.py",
+     'if reason == "facts_incomplete" and lasting(', 'if False and lasting(', LASTING),
+    ("a lasting deferral needs no person", "kernel/decide.py", '    "facts_incomplete_lasting",\n', "", LASTING),
+    ("any deferral with no State lasts", "kernel/decide.py",
+     'if reason == "facts_incomplete" and lasting(', "if lasting(", LASTING),
+    ("a count of passes that cannot be read calls a person", "kernel/derive.py",
+     "    if type(count) is not int or count < 1:\n        return False\n",
+     "    if type(count) is not int or count < 1:\n        return True\n", LASTING),
+    ("a bool is a count of passes", "kernel/derive.py", "if type(count) is not int or count < 1:",
+     "if not isinstance(count, int) or count < 1:", LASTING),
+    ("a count of no passes is read", "kernel/derive.py", "if type(count) is not int or count < 1:", "if type(count) is not int:",
+     LASTING),
+    ("the bound is read from another Lifecycle", "kernel/derive.py",
+     ' or lifecycle.get("work_item") != work_item:\n        return True\n    cap, least', ':\n        return True\n    cap, least', LASTING),
+    ("a pass bound that cannot be read calls no one", "kernel/derive.py",
+     "    if type(least) is not int:\n        return True\n", "    if type(least) is not int:\n        return False\n", LASTING),
+    ("a bool is a count of passes in the bound", "kernel/derive.py", "    if type(least) is not int:",
+     "    if not isinstance(least, int):", LASTING),
+    ("a deferral lasts by its time alone", "kernel/derive.py",
+     "    if count < least:\n        return False\n", "", LASTING),
+    ("a minute bound that cannot be read calls no one", "kernel/derive.py",
+     ' or not abs(cap) < float("inf") or not is_time(now):\n        return True\n',
+     ' or not abs(cap) < float("inf") or not is_time(now):\n        return False\n', LASTING),
+    ("a bool is a bound's minutes", "kernel/derive.py", "    if type(cap) not in (int, float) or",
+     "    if not isinstance(cap, (int, float)) or", LASTING),
+    ("a now that is no moment is counted from", "kernel/derive.py", ' or not abs(cap) < float("inf") or not is_time(now):',
+     ' or not abs(cap) < float("inf"):', LASTING),
+    ("the records' start is not read", "kernel/derive.py",
+     '(facts.get("deferred_since"), pushed, passes_since)', '(pushed, passes_since)', LASTING),
+    ("the last push is not read", "kernel/derive.py",
+     '(facts.get("deferred_since"), pushed, passes_since)', '(facts.get("deferred_since"), passes_since)',
+     LASTING),
+    ("a deferral lasts through an outage", "kernel/derive.py",
+     '(facts.get("deferred_since"), pushed, passes_since)',
+     '(facts.get("deferred_since"), pushed)', LASTING),
+    ("a future start is read as it is", "kernel/derive.py", 'pushed, passes_since) if is_time(x) and x <= now]',
+     'pushed, passes_since) if is_time(x)]', LASTING),
+    ("a start at now is not read", "kernel/derive.py", 'pushed, passes_since) if is_time(x) and x <= now]',
+     'pushed, passes_since) if is_time(x) and x < now]', LASTING),
+    ("a deferral with no start to read calls no one", "kernel/derive.py",
+     "    if not starts:\n        return True\n    return seconds(now) - seconds(max(starts)) > cap",
+     "    if not starts:\n        return False\n    return seconds(now) - seconds(max(starts)) > cap", LASTING),
+    ("a deferral lasts by its passes alone", "kernel/derive.py",
+     "    return seconds(now) - seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE\n", "    return True\n", LASTING),
+    ("a deferral at its count of passes does not last", "kernel/derive.py",
+     "    if count < least:\n", "    if count <= least:\n", LASTING),
+    ("an endless minute bound is read", "kernel/derive.py",
+     ' or not abs(cap) < float("inf") or not is_time(now):', ' or not is_time(now):', LASTING),
+    ("a push the port could not read starts the wait", "kernel/derive.py",
+     ' if facts.get("last_push_at") != facts.get("read_at") else None', '', LASTING),
+    ("a deferral at its bound lasts", "kernel/derive.py",
+     "seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE", "seconds(max(starts)) >= cap * t.SECONDS_PER_MINUTE", LASTING),
     ("admission survives a push", "kernel/derive.py",
      'return placed["at"] > facts["last_push_at"]', "return True", ("tests.test_decide.OnlyAPersonEnds",)),
     ("an admission anyone placed admits", "kernel/derive.py",
@@ -3565,6 +3620,16 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    if bounded is True:\n', '    if bounded is True and "timeline" in unread_lists(facts):\n', F849_KERNEL),
     ("a timeline past the port's bound calls no one", 'kernel/issue.py',
      '    "human_hold",\n    "timeline_bounded",\n', '    "human_hold",\n', F849_KERNEL),
+    # Issue 1313: an issue's deferral on facts read short calls a person once it lasts, by its own Lifecycle's bounds.
+    ("an issue's lasting deferral calls no one", 'kernel/issue.py',
+     'if reason == "facts_incomplete" and lasting(', 'if False and lasting(', LASTING_ISSUE),
+    ("any deferral of an issue with no State lasts", 'kernel/issue.py',
+     'if reason == "facts_incomplete" and lasting(', 'if lasting(', LASTING_ISSUE),
+    ("an issue's lasting deferral needs no person", 'kernel/issue.py', '    "facts_incomplete_lasting",\n', '', LASTING_ISSUE),
+    ("an issue's deferral is bounded by a pull request's Lifecycle", 'kernel/issue.py',
+     'lasting(config.get("lifecycle"), WORK_ITEM, facts,', 'lasting(config.get("lifecycle"), "pull_request", facts,', LASTING_ISSUE),
+    ("an issue's deferral lasts through an outage", 'kernel/issue.py',
+     'facts, context.get("passes_since"),\n', 'facts, None,\n', LASTING_ISSUE),
     # Issue 327: a review is given the whole diff or is not asked; one bound, the Kernel's.
     ('a diff one past the bound is reviewed', 'kernel/derive.py',
      '            or not 0 <= characters <= config["limits"]["max_diff_characters"]:\n',
@@ -4051,6 +4116,32 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    failed = _attempts(since, t.ENQUEUE_MERGE)\n',
      '    if type(limits.get("max_implementing_rounds")) is not int:\n        return _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n    failed = _attempts(since, t.ENQUEUE_MERGE)\n',
      ROUNDS_APART),
+    # Issue 1140: the attempts brake holds with the rounds' key missing, the limit waits on the eligibility guards, and
+    # every failed attempt counts.
+    ("the approval loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
+     '    failed = _attempts(since, intent)\n    if len(failed) >= limits["max_attempts"]:',
+     '    failed = _attempts(since, intent)\n    if "max_implementing_rounds" in limits and len(failed) >= limits["max_attempts"]:',
+     ROUNDS_APART),
+    ("the enqueue loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
+     '    failed = _attempts(since, t.ENQUEUE_MERGE)\n    if len(failed) >= limits["max_attempts"]:',
+     '    failed = _attempts(since, t.ENQUEUE_MERGE)\n    if "max_implementing_rounds" in limits and len(failed) >= limits["max_attempts"]:',
+     ROUNDS_APART),
+    ("the implementing rounds limit is read before the author Role", ISSUE_PY,
+     '    if config["author_role"] is None or draft["class"] != "agent":\n',
+     '    if brakes.implementing_rounds(_decision, facts, [], config["limits"], True) is True:\n'
+     '        return _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n'
+     '    if config["author_role"] is None or draft["class"] != "agent":\n', ROUNDS_OWN),
+    ("only the latest failed attempt counts", "kernel/brakes.py",
+     '    attempts = _attempts(recent, intent)\n', '    attempts = _attempts(recent, intent)[-1:]\n', ROUNDS_OWN),
+    ("another loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
+     '    attempts = _attempts(recent, intent)\n',
+     '    attempts = _attempts(recent, intent) if "max_implementing_rounds" in limits else []\n', ROUNDS_OWN),
+    ("the implementing rounds limit is read before a draft not the Factory's", ISSUE_PY,
+     '    if config["author_role"] is None or draft["class"] != "agent":\n',
+     '    if config["author_role"] is None:\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n'
+     '    if brakes.implementing_rounds(_decision, facts, [], config["limits"], True) is True:\n'
+     '        return _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n'
+     '    if draft["class"] != "agent":\n', ROUNDS_OWN),
 ]
 
 
@@ -4428,9 +4519,36 @@ def guarded(mutant: tuple, root: pathlib.Path, run, trees: Trees = None) -> tupl
         return "ERROR", "the run failed with %s: %s%s" % (type(err).__name__, err, AGAIN)
 
 
+# What a mutant costs a shard, so that the shards are dealt by time and not by count (issue 1314; the Solution
+# Architect's item d of 2026-12-02): a run's own start, RUN_WEIGHT, and each test it names, the tenths of a second
+# WEIGHTS gives it, measured once and kept as data, or WEIGHT_FLOOR for one it does not list. No clock is read to deal.
+WEIGHTS = json.loads((ROOT / "tools" / "mutants_of" / "weights.json").read_text(encoding="utf-8"))
+RUN_WEIGHT = 5
+WEIGHT_FLOOR = 2
+
+
+def weight(mutant: tuple, weights: dict = None) -> int:
+    """What `mutant` costs a shard, in tenths of a second: RUN_WEIGHT and the weight of each test it names."""
+    weights = WEIGHTS if weights is None else weights
+    return RUN_WEIGHT + sum(weights.get(test, WEIGHT_FLOOR) for test in (mutant[4] if len(mutant) > 4 else ()))
+
+
+def deal(mutants: list, count: int, weights: dict = None) -> list:
+    """`count` shards of `mutants`, each a list in their order in `mutants`, which hold each once: dealt heaviest first,
+    the first of equal weight first, each to the lightest shard so far, the first of equals, so that the heaviest shard
+    outweighs the lightest by no more than the heaviest mutant."""
+    loads, held = [0] * count, [[] for _ in range(count)]
+    weighed = [weight(mutant, weights) for mutant in mutants]
+    for place in sorted(range(len(mutants)), key=lambda at: (-weighed[at], at)):
+        lightest = min(range(count), key=lambda at: (loads[at], at))
+        loads[lightest] += weighed[place]
+        held[lightest].append(place)
+    return [[mutants[place] for place in sorted(places)] for places in held]
+
+
 def shard(mutants: list, index: int, count: int) -> list:
-    """The mutants whose place in `mutants` is `index` modulo `count`: one of `count` shards, which hold each once."""
-    return [mutant for place, mutant in enumerate(mutants) if place % count == index]
+    """The mutants `deal` puts in shard `index` of `count`: one of `count` shards, which hold each once."""
+    return deal(mutants, count)[index]
 
 
 def selected(environ, paths: list = (), mutants: list = None) -> tuple:

@@ -1,6 +1,10 @@
-"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
+"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, KEEP_1215, P50_TESTS, P59_TESTS, UNPROXIED, ISOLATED, ISOLATED_TEST, UNISOLATED, WITH_SITE
+from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, KEEP_1215, P50_TESTS, P59_TESTS, UNPROXIED, ISOLATED, ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, UNISOLATED, WITH_SITE
+
+from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303
+from tools.mutants_of.common import SECOND_1399, TESTS_1399, WORD_1399
+CUT_1303 = "test_a_mint_curl_says_failed_or_cut_before_its_trailer_has_its_token_revoked_at_once"
 
 P13 = "tools/trial_p13_cli.sh"
 P13_TESTS = "tests.test_tools.TrialScript."
@@ -13,13 +17,16 @@ P26_TESTS = "tests.test_tools.SandboxTrial."
 P81 = "tools/trial_p81_review_order.sh"
 P81_TESTS = "tests.test_tools.ReviewOrderTrial."
 P81_EACH = P81_TESTS + "test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept"
+P84 = "tools/trial_p84_left_issues.sh"
+P84_EACH = "tests.test_tools.LeftIssuesTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept"
+P84_REFUSED = "tests.test_tools.LeftIssuesTrial.test_each_refusal_comes_before_anything_is_minted"
 # Issue 502: the scripts that read an ACL above OUT, what they read it for, and the tests that hold the reading: the one
 # that holds each to the same words first, as it tells a change at once, then the one that runs each against an ACL.
 ACL_SCRIPTS = ("trial_p4_narrow.sh", "trial_p39_reach.sh", "trial_p52_pause.sh", "trial_p8_cost.sh", "trial_reader_reads.sh",
                "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
                "trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh", "trial_p13_cli.sh", "trial_p13_ended.sh",
                "trial_p26_sandbox.sh", "context_eval.sh", "trial_p59_read_confinement.sh", "trial_p61_timeline.sh",
-               "trial_p80_branch_reads.sh", "trial_p81_review_order.sh")
+               "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh")
 ACL_RIGHTS = "(add_file|add_subdirectory|delete|write|chown)"
 ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_word_for_word_as_the_others_do",
              "tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused")
@@ -30,7 +37,7 @@ TRIALS_TRAP = "tests.test_tools.SignalTraps.test_every_script_turns_a_signal_int
 FAMILY_1215 = {"trial_reader_reads.sh": "ReaderTrialScript", "trial_p54_issue_lookup.sh": "IssueLookupTrial",
                "trial_p12_status.sh": "StatusTrial", "trial_p56_comments.sh": "CommentsReadTrial",
                "trial_p80_branch_reads.sh": "BranchReadsTrial", "trial_p58_edits.sh": "EditsReadTrial",
-               "trial_p81_review_order.sh": "ReviewOrderTrial"}
+               "trial_p81_review_order.sh": "ReviewOrderTrial", "trial_p84_left_issues.sh": "LeftIssuesTrial"}
 SCRIPTS_1215 = tuple(FAMILY_1215) + ("trial_p39_reach.sh", "trial_p4_narrow.sh", "trial_p8_cost.sh")
 TRIALS_ENV = "tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment"
 TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does"
@@ -53,7 +60,7 @@ def cut_1245(script):
 def mark_1245(script):
     """The line after `script`'s mint that clears its JWT, and the one that clears its answer once read, each whole."""
     indent = "" if script in ("trial_p8_cost.sh", "trial_p4_narrow.sh", "trial_p52_pause.sh") else "    "
-    jwt = 'jwt="" signature=""' if script in ("trial_p80_branch_reads.sh", "trial_p81_review_order.sh") else 'jwt=""'
+    jwt = 'jwt="" signature=""' if script in ("trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh") else 'jwt=""'
     return "\n%s%s\n" % (indent, jwt), '\n%sminted="" minting=""\n' % indent
 
 
@@ -89,12 +96,25 @@ def cut_live_1245(script):
     return 'live "%s: $slug: GitHub minted a token, narrowed to' % script[:-3]
 
 
+# Issue 1338: the tests that run `script`'s revocation to 500 and then 204, and the words a 201 cut before its token says.
+REVOKED_1338 = "test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked"
+RETRIED_1338 = 'if [ "$last" = 204 ] && [ -n "$failed" ]; then'
+CUT_1338 = "token may be live for up to an hour; no one holds it to revoke, so to end it sooner"
+
+
+def revoked_1338(script):
+    """The test that runs `script`'s revocation to 500 and then 204 and reads OUT's note of it."""
+    if script == "trial_p4_narrow.sh":
+        return (NARROWED + REVOKED_1338,)
+    return run_1215(script, REVOKED_1338) or ("tests.test_tools.ReachScript." + REVOKED_1338,)
+
+
 def run_1215(script, test):
     """`test` as the class of `script`'s family runs it, or nothing for a script of no family."""
     return ("tests.test_tools.%s.%s" % (FAMILY_1215[script], test),) if script in FAMILY_1215 else ()
 
 
-TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_reader_reads.sh",)
+TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_p84_left_issues.sh", "tools/trial_reader_reads.sh",)
 MUTANTS = [
     # Issue 1281: each family's read tells a curl that failed apart from an answer whose status line cannot be read.
     *[("%s swaps a failed curl and an unread status line" % script, "tools/" + script,
@@ -118,7 +138,7 @@ MUTANTS = [
      '    if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', '    if false; then\n',
      ("tests.test_tools.ReaderTrialScript.test_a_mint_answered_201_and_cut_short_is_revoked_and_told",)),
     ("a read is kept without its redaction", "tools/trial_reader_reads.sh",
-     '    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"',
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"',
      ("tests.test_tools.ReaderTrialScript.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("the reader's output folder is read without its links", "tools/trial_reader_reads.sh",
@@ -782,17 +802,17 @@ MUTANTS = [
      'case "$(basename -- "$1")" in .|..) refuse', 'case "$(basename -- "$1")" in ...) refuse', ("tests.test_tools.OutputMadeAlone.test_the_sandbox_trials_refuse_an_output_that_ends_in_a_dot",)),
     # Issue 406: a mint answered 201 whose token cannot be read is written nowhere, and its token revoked or told.
     ("P-39's trial of reach reads a 201 it cannot read as no token minted", "tools/trial_p39_reach.sh",
-     '    if [ "$minted_status" = 201 ] && [ -z "$token" ]; then\n', '    if false; then\n', ("tests.test_tools.ReachScript.test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told",)),
+     '    if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', '    if false; then\n', ("tests.test_tools.ReachScript.test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told",)),
     ("P-39's trial of reach leaves a token found in a mint's answer it cannot read unrevoked", "tools/trial_p39_reach.sh",
-     '        token=$(token_in "$minted")\n        minted=""\n        if [ -n "$token" ]; then\n',
+     '        [ -n "$token" ] || token=$(token_in "$minted")\n        minted=""\n        if [ -n "$token" ]; then\n',
      '        token=""\n        minted=""\n        if [ -n "$token" ]; then\n', ("tests.test_tools.ReachScript.test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told",)),
     ("P-39's trial of reach drops a token a refused mint held", "tools/trial_p39_reach.sh",
      '            minted=""\n            echo "trial_p39_reach: $slug: the mint answered', '            token=""\n            minted=""\n            echo "trial_p39_reach: $slug: the mint answered',
      ("tests.test_tools.ReachScript.test_a_refused_mint_is_shown_redacted_and_a_token_it_holds_is_revoked",)),
     ("P-8's trial reads a 201 it cannot read as no token minted", "tools/trial_p8_cost.sh",
-     'if [ "$minted_status" = 201 ] && [ -z "$token" ]; then\n', 'if false; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
+     'if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', 'if false; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
     ("P-8's trial leaves a token found in a mint's answer it cannot read unrevoked", "tools/trial_p8_cost.sh",
-     '    token=$(token_in "$minted")\n    minted=""\n    if [ -n "$token" ]; then\n',
+     '    [ -n "$token" ] || token=$(token_in "$minted")\n    minted=""\n    if [ -n "$token" ]; then\n',
      '    token=""\n    minted=""\n    if [ -n "$token" ]; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
     ("P-8's trial drops a token a refused mint held", "tools/trial_p8_cost.sh",
      '    minted=""\n    echo "trial_p8_cost: $slug: the mint answered', '    token=""\n    minted=""\n    echo "trial_p8_cost: $slug: the mint answered',
@@ -821,7 +841,7 @@ MUTANTS = [
     ("P-54's token reaches every repo", "tools/trial_p54_issue_lookup.sh", '"{\\"repositories\\":[\\"$name\\"],', '"{', ("tests.test_tools.IssueLookupTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-54 mints for another App's installation", "tools/trial_p54_issue_lookup.sh", '["apps"]["controller"]', '["apps"]["reader"]', ("tests.test_tools.IssueLookupTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-54 keeps a read without its redaction", "tools/trial_p54_issue_lookup.sh",
-     '    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', ("tests.test_tools.IssueLookupTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-54 may ask the Factory's own repo", "tools/trial_p54_issue_lookup.sh", ' or sys.argv[1] == "combsmith/software-factory":', ":", ("tests.test_tools.IssueLookupTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-54 takes an issue of any shape", "tools/trial_p54_issue_lookup.sh", '    ""|0*|*[!0-9]*) echo', '    "") echo', ("tests.test_tools.IssueLookupTrial.test_each_refusal_comes_before_anything_is_minted",)),
@@ -864,7 +884,7 @@ MUTANTS = [
     ("P-12's token reaches every repo", "tools/trial_p12_status.sh", '"{\\"repositories\\":[\\"$name\\"],', '"{', ("tests.test_tools.StatusTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-12 mints for another App's installation", "tools/trial_p12_status.sh", '["apps"]["controller"]', '["apps"]["reader"]', ("tests.test_tools.StatusTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-12 keeps a read without its redaction", "tools/trial_p12_status.sh",
-     '    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', ("tests.test_tools.StatusTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-12 may ask the Factory's own repo", "tools/trial_p12_status.sh", ' or sys.argv[1] == "combsmith/software-factory":', ":", ("tests.test_tools.StatusTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-12 takes a commit of any shape", "tools/trial_p12_status.sh", '    *[!0-9a-f]*|"") echo', '    "") echo', ("tests.test_tools.StatusTrial.test_each_refusal_comes_before_anything_is_minted",)),
@@ -964,7 +984,7 @@ MUTANTS = [
     ("P-58 sends a variable its query does not declare", "tools/trial_p58_edits.sh", '"variables": {"owner": owner, "name": name, "number": int(sys.argv[2])}', '"variables": {"owner": owner, "name": name, "number": int(sys.argv[2]), "text": sys.argv[2]}', ("tests.test_tools.EditsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-58 sends no query", "tools/trial_p58_edits.sh", '-d @"$out/query.json" "$API/graphql"', '"$API/graphql"', ("tests.test_tools.EditsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-58 keeps a read without its redaction", "tools/trial_p58_edits.sh",
-     '    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', ("tests.test_tools.EditsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-58 asks no edit's editor", "tools/trial_p58_edits.sh", 'deletedAt editor{__typename login ... on User', 'deletedAt editor{... on User', ("tests.test_tools.EditsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-58 asks the repo by its name as its owner", "tools/trial_p58_edits.sh", 'repository(owner:$owner,name:$name)', 'repository(owner:$name,name:$owner)', ("tests.test_tools.EditsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
@@ -1011,7 +1031,7 @@ MUTANTS = [
     ("P-58 keeps the first head's status", "tools/trial_p58_edits.sh", 'head && $0 != ""', 'NR == 1 && $0 != ""', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     ("P-56 mints for another App's installation", "tools/trial_p56_comments.sh", '["apps"]["controller"]', '["apps"]["reader"]', ("tests.test_tools.CommentsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-56 keeps a read without its redaction", "tools/trial_p56_comments.sh",
-     '    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', ("tests.test_tools.CommentsReadTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept",)),
     ("P-56 may ask the Factory's own repo", "tools/trial_p56_comments.sh", ' or sys.argv[1] == "combsmith/software-factory":', ":", ("tests.test_tools.CommentsReadTrial.test_each_refusal_comes_before_anything_is_minted",)),
     ("P-56 takes a number of any shape", "tools/trial_p56_comments.sh", '    ""|0*|*[!0-9]*) echo', '    "") echo', ("tests.test_tools.CommentsReadTrial.test_each_refusal_comes_before_anything_is_minted",)),
@@ -1157,6 +1177,39 @@ MUTANTS = [
     ('the ended trial never tells it to keep trying', 'tools/trial_p13_ended.sh',
      'ask retries "$TURNS" "$PERSIST"\nask turns 1 "$PERSIST"\n',
      'ask retries "$TURNS" "$TASK"\nask turns 1 "$TASK"\n', ('tests.test_tools.EndedTrial',)),
+    # Trial P-84 (issue 1095): its own; issue 1215's come from ACL_SCRIPTS and FAMILY_1215.
+    ("P-84's token reaches every repo", P84, '"{\\"repositories\\":[\\"$name\\"],', '"{', (P84_EACH,)),
+    ("P-84's token is not narrowed", P84, '\\"permissions\\":{$2}}', '\\"permissions\\":{}}', (P84_EACH,)),
+    ("P-84's token is narrowed to metadata alone", P84, """'"issues":"read","metadata":"read"'""", """'"metadata":"read"'""",
+     (P84_EACH,)),
+    ('P-84 keeps a read without its redaction', P84,
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', (P84_EACH,)),
+    ('P-84 follows a redirect', P84, '--max-redirs 0 "$API/$2"', '-L "$API/$2"', (P84_EACH,)),
+    ('P-84 sends its token across a redirect', P84, '--max-redirs 0 "$API/$2"', '--location-trusted "$API/$2"', (P84_EACH,)),
+    ('P-84 sets no bound on redirects', P84, '--max-redirs 0 "$API/$2"', '"$API/$2"', (P84_EACH,)),
+    ("P-84 reads no canary before the issues", P84, '    read_one "$1" "repos/$repo" canary\n    issue_reads', '    issue_reads',
+     (P84_EACH,)),
+    ("P-84 reads no canary after the issues", P84, '"$converted"\n    read_one "$1" "repos/$repo" canary\n', '"$converted"\n',
+     (P84_EACH,)),
+    ("P-84 reads the transferred issue for the converted one", P84, 'issue_reads "$1" converted "$converted"',
+     'issue_reads "$1" converted "$moved"', (P84_EACH,)),
+    ("P-84 reads a timeline without its page size", P84, 'timeline?per_page=100" "$2"', 'timeline" "$2"', (P84_EACH,)),
+    ("P-84 reads the comments without their page size", P84, 'comments?per_page=100" "$2"', 'comments" "$2"', (P84_EACH,)),
+    ("P-84 keeps no issue's way of leaving with a read", P84, '\\"of\\": \\"$3\\", ', '', (P84_EACH,)),
+    ("P-84's curl reads the Maintainer's configuration", P84, 'curl -q -sS -i -H @-', 'curl -sS -i -H @-',
+     ("tests.test_tools.LeftIssuesTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
+    ("P-84's raw answers may be kept inside the repo", P84, 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)',
+     ("tests.test_tools.LeftIssuesTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
+    ('P-84 takes any count of words', P84, 'if [ "$#" -ne 5 ]; then', 'if [ "$#" -lt 5 ]; then', (P84_REFUSED,)),
+    ('P-84 takes a number of any shape', P84, 'if not re.fullmatch(r"[1-9][0-9]{0,8}", name):', 'if not name:', (P84_REFUSED,)),
+    ("P-84 takes a number of any length", P84, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]*"', (P84_REFUSED,)),
+    ("P-84 refuses an issue of one digit", P84, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{1,8}"',
+     ("tests.test_tools.LeftIssuesTrial.test_an_issue_of_one_digit_or_of_nine_is_taken_and_read",)),
+    ("P-84 refuses an issue of nine digits", P84, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{0,7}"',
+     ("tests.test_tools.LeftIssuesTrial.test_an_issue_of_one_digit_or_of_nine_is_taken_and_read",)),
+    ("P-84 holds the first number's shape alone", P84, 'for name in names:\n', 'for name in names[:1]:\n', (P84_REFUSED,)),
+    ('P-84 takes an issue named twice', P84, 'if names[0] == names[1]:', 'if False:', (P84_REFUSED,)),
     # Trial P-80 (issue 1075): its own, and P-54's that hold its tokens; the ACL family comes from ACL_SCRIPTS.
     ('P-80 loses a token still in the answer it holds when stopped', 'tools/trial_p80_branch_reads.sh',
      'if [ -z "$token" ] && [ -n "${minted:-}" ]; then',
@@ -1165,7 +1218,7 @@ MUTANTS = [
      '"{\\"repositories\\":[\\"$name\\"],',
      '"{', ('tests.test_tools.BranchReadsTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept',)),
     ('P-80 keeps a read without its redaction', 'tools/trial_p80_branch_reads.sh',
-     '    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', ('tests.test_tools.BranchReadsTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept',)),
     ('P-80 leaves its token live on a signal', 'tools/trial_p80_branch_reads.sh',
      "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n",
@@ -1234,7 +1287,7 @@ MUTANTS = [
      '\\"permissions\\":{$2}}',
      '\\"permissions\\":{}}', (P81_EACH,)),
     ('P-81 keeps a call without its redaction', P81,
-     '    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
      '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', (P81_EACH,)),
     ('P-81 leaves its token live on a signal', P81,
      'trap "trap \'\' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE\n',
@@ -1455,9 +1508,71 @@ MUTANTS = [
     # And the note comes before the terminal's line, so a terminal gone loses nothing.
     *[("%s tells the terminal before it notes" % script, "tools/" + script, 'live() { note "$*"; echo "$*" >&2; }',
        'live() { echo "$*" >&2; note "$*"; }', (NOTED,)) for script in SCRIPTS_1215],
+    # Issue 1338: a revocation that succeeds after one noted as failed is noted too, and a 201 cut before its token is
+    # told the advice that works.
+    *[("%s leaves a revocation made after a failure out of its note" % script, "tools/" + script, "    failed=1\n", "",
+       revoked_1338(script)) for script in SCRIPTS_1215],
+    *[("%s notes a revocation as made %s" % (script, why), "tools/" + script, RETRIED_1338, RETRIED_1338.replace(cut, ""),
+       (NOTED,) + tests) for script in SCRIPTS_1215
+      for why, cut, tests in (("though it failed again", '[ "$last" = 204 ] && ', REVOKED_1245.get(script, ())),
+                              ("with no failure before it", ' && [ -n "$failed" ]', ()))],
+    *[("%s tells a 201 cut before its token to revoke it by hand" % script, "tools/" + script, CUT_1338,
+       "token may be live for up to an hour, and the Maintainer must revoke it by hand; to end it sooner", (MINT_REFUSED,)) for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+    # Issue 1399: a failed revocation is told the advice that works, and a cut answer's token keeps the second try.
+    *[("%s asks for a revocation by hand" % script, "tools/" + script, *WORD_1399,
+       (NARROWED + "test_a_revocation_that_is_not_204_is_told_and_fails",) if script == "trial_p4_narrow.sh" else TESTS_1399)
+      for script in SCRIPTS_1215],
+    *[("%s gives a cut answer's token no second try" % script, "tools/" + script, *SECOND_1399, TESTS_1399)
+      for script in SCRIPTS_1215 if script != "trial_p4_narrow.sh"],
+    # Issue 1303: P-39 and P-8 read with no token from a mint curl says failed, and keep a last line that is no status.
+    *[("%s reads on from a mint curl says failed" % script, "tools/" + script, *FAILED_1303, TESTS_1303)
+      for script in ("trial_p39_reach.sh", "trial_p8_cost.sh")],
+    *[("%s drops a last line that is no status" % script, "tools/" + script, *KEPT_1303, TESTS_1303)
+      for script in ("trial_p39_reach.sh", "trial_p8_cost.sh")],
+    # Issue 1303: P-4's mint as the family's: a mint curl says failed, or cut before its trailer, has its token revoked
+    # at once, tried once more by the trap; and a 4xx is told as no token minted.
+    *[("P-4 %s" % name, "tools/trial_p4_narrow.sh", old, mutated, (NARROWED + test,)) for name, old, mutated, test in (
+        ("reads on from a mint curl says failed", ' || [ "$minted_exit" != 0 ] || [ -z "$token" ]; then', ' || [ -z "$token" ]; then', CUT_1303),
+        ("drops a last line that is no status", *KEPT_1303, CUT_1303),
+        ("keeps a mint status that is not three digits", DIGITS_1245, "", CUT_1303),
+        ("takes a mint status that only begins with three digits", DIGITS_1245, DIGITS_1245.replace("[0-9]) ;;", "[0-9]*) ;;"), CUT_1303),
+        ("finds no token in a mint's answer it cannot read", '    [ -n "$token" ] || token=$(token_in "$minted")\n', "", CUT_1303),
+        ("revokes a token it revoked at once again", '            token=""\n            echo "trial_p4_narrow: the mint', '            echo "trial_p4_narrow: the mint', CUT_1303),
+        ("drops a token whose revocation at once failed", '            unrevoked "$revoked"\n        fi\n        minting=""\n',
+         '            token=""; unrevoked "$revoked"\n        fi\n        minting=""\n', "test_a_token_revoked_at_once_whose_revocation_fails_is_tried_once_more"),
+        ("notes a 4xx refusal as a token that may be live", 'case "$minted_exit $minted_status" in "0 "4??)', 'case "$minted_exit $minted_status" in "0 "4??x)',
+         "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted"),
+        # The readers' points (Astra, Muse, Carbon).
+        ("tells a failed transfer as a refusal", 'case "$minted_exit $minted_status" in "0 "4??)', 'case "$minted_status" in 4??)',
+         "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted"),
+        ("tells only a 401 as a refusal", 'case "$minted_exit $minted_status" in "0 "4??)', 'case "$minted_exit $minted_status" in "0 "401)',
+         "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted"),
+        ("looks for a token in an answer only when curl failed", '    [ -n "$token" ] || token=$(token_in "$minted")\n',
+         '    [ -n "$token" ] || [ "$minted_exit" = 0 ] || token=$(token_in "$minted")\n', CUT_1303),
+        ("keeps an answer that repeats its token", "(token and token in kept or re.search(", "(re.search(",
+         "test_an_answer_that_holds_its_token_elsewhere_too_is_not_kept_even_in_scratch"),
+        ("keeps an answer that holds a token field deeper down", ' or re.search(r"\\"token\\"\\s*:", kept)):', "):",
+         "test_an_answer_that_holds_its_token_elsewhere_too_is_not_kept_even_in_scratch"),
+        ("takes a token that is no string", 'token = token if isinstance(token, str) else ""\n', "",
+         "test_an_answer_that_holds_its_token_elsewhere_too_is_not_kept_even_in_scratch"),
+        ("reads with a whole answer that is no 201", 'if [ "$minted_status" != 201 ] || [ "$minted_exit" != 0 ] || [ -z "$token" ]; then',
+         'if [ "$minted_exit" != 0 ] || [ -z "$token" ]; then', CUT_1303),
+        ("takes any three characters for a mint status", DIGITS_1245, DIGITS_1245.replace("[0-9][0-9][0-9]) ;;", "???) ;;"), CUT_1303),
+        ("revokes with no header read from stdin", "-o /dev/null -w '%{http_code}' -X DELETE -H @- \\\n",
+         "-o /dev/null -w '%{http_code}' -X DELETE \\\n", CUT_1303),
+        ("revokes with the JWT it cleared", "printf 'Authorization: Bearer %s\\n' \"$token\" | curl -q --max-time 30",
+         "printf 'Authorization: Bearer %s\\n' \"$jwt\" | curl -q --max-time 30", CUT_1303))],
+    ("P-4 tells a 201 cut before its token no advice", "tools/trial_p4_narrow.sh",
+     '"revoked, and expires within an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends" \\\n'
+     '        "the App\'s installation. GitHub', '"revoked, and expires within an hour. GitHub',
+     (NARROWED + "test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted",)),
     # Issue 1300: every redaction runs as a file under -I and -S.
     *[(name % script, "tools/" + script, ISOLATED + after, call + after, ISOLATED_TEST)
-      for script, after in (("trial_p13_cli.sh", ' < "$1"'), ("trial_p26_sandbox.sh", ' < "$1"'), ("trial_p61_timeline.sh", ' < "$dir/raw"'))
+      for script, after in [(s, ' < "$scratch/raw-$n"') for s in SCRIPTS_1215]
+      + [("trial_p13_cli.sh", ' < "$1"'), ("trial_p26_sandbox.sh", ' < "$1"'), ("trial_p61_timeline.sh", ' < "$dir/raw"')]
       for name, call in (("%s runs a redaction the shell's modules can steer", UNISOLATED),
                          ("%s runs a redaction that reads site-packages", WITH_SITE))],
+    # Issue 1373: and its read of what a mint answered runs under -S too.
+    *[("%s reads its mint's answer with site-packages" % script, "tools/" + script, MINTED_READ_1373,
+       MINTED_READ_1373.replace(" -S", ""), ISOLATED_1373) for script in SCRIPTS_1215],
 ]

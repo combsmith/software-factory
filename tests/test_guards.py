@@ -13,7 +13,7 @@ import tempfile
 import unicodedata
 import unittest
 
-from guards import opening, patch, push, workflows
+from guards import judged as judging, opening, patch, push, workflows
 
 FILE = "100644"
 OLD = b"a\nb\nc\nd\ne\nf\ng\nh\n"
@@ -798,6 +798,17 @@ class Patch(unittest.TestCase):
 
 
     def test_what_a_port_did_not_read_is_refused_under_its_own_code(self):
+        def applied(*told):
+            # A tree or contents in no shape is refused, never raised on (issue 1478): a raise fails the test as an
+            # assertion, with its cause kept.
+            try:
+                return patch.applied(*told)
+            except Exception as err:
+                raise self.failureException("applied raised on %r" % (told[1:],)) from err
+
+        def landed(data, tree=None, held=None):     # the module's, through the helper above
+            return applied(data, TREE if tree is None else tree, HELD if held is None else held)
+
         # A tree or contents in no shape a port gives is a person's, whatever the patch is: a path is text.
         for tree, held in ((None, HELD), (TREE, None), ([], HELD), (TREE, []), ({**TREE, b"f": FILE}, HELD),
                            ({**TREE, None: FILE}, HELD), ({1: FILE}, HELD), ({**TREE, "unread": None}, HELD),
@@ -826,8 +837,8 @@ class Patch(unittest.TestCase):
                            ({**TREE, "./x": FILE}, HELD), ({**TREE, "x/..": FILE}, HELD), ({**TREE, ".": FILE}, HELD),
                            (TREE, {**HELD, b"other": b""}), (TREE, {**HELD, "tests/t.py": None}),
                            (TREE, {**HELD, "tests/t.py": "text"})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
-            self.assertEqual(patch.applied(b"no patch\n", tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(b"no patch\n", tree, held), (None, patch.TREE_UNREAD))
         # Each is of its type exactly: a subclass of dict, str or bytes would be read by its own methods.
         class Map(dict):
             pass
@@ -840,10 +851,10 @@ class Patch(unittest.TestCase):
         for tree, held in ((Map(TREE), HELD), (TREE, Map(HELD)), ({**TREE, Text("n"): FILE}, HELD),
                            ({**TREE, "n": Text(FILE)}, HELD), (TREE, {"docs/a.md": OLD, Text("run.sh"): b""}),
                            (TREE, {**HELD, "run.sh": Said(b"")})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
         # A path of more parts than DEEPEST has characters is in no tree a port gives; one of as many parts is.
         # A path whose part holds .git but is not it is a name; a link's bytes may be handed over.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, ".github/x": FILE, "x.git": FILE, "git~1/x": FILE, ".git.": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, ".github/x": FILE, "x.git": FILE, "git~1/x": FILE, ".git.": FILE}, HELD)[1])
         # Refusing reads no key that is not plain text, so no method of one is called: not its hash, nor its equality.
         class Counted(str):
             calls = []
@@ -858,20 +869,20 @@ class Patch(unittest.TestCase):
         for tree, held in (({**TREE, Counted("n"): FILE}, HELD), (TREE, {**HELD, Counted("n"): b""}),
                            ({"d/x": FILE, Counted("d"): FILE}, {})):
             del Counted.calls[:]
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
             self.assertEqual(Counted.calls, [])
         # A character either side of the surrogates is a character of a name.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, "a\ud7ff": FILE, "b\ue000": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, "a\ud7ff": FILE, "b\ue000": FILE}, HELD)[1])
         # A part that begins or ends with dots is a name all the same.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, ".x/...": FILE, "..y": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, ".x/...": FILE, "..y": FILE}, HELD)[1])
         deepest = "/".join(["d"] * len(patch.DEEPEST))
-        self.assertEqual(patch.applied(CHANGE, {**TREE, deepest + "/e": FILE}, HELD), (None, patch.TREE_UNREAD))
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, deepest: FILE}, HELD)[1])
+        self.assertEqual(applied(CHANGE, {**TREE, deepest + "/e": FILE}, HELD), (None, patch.TREE_UNREAD))
+        self.assertIsNone(applied(CHANGE, {**TREE, deepest: FILE}, HELD)[1])
         # A mode git does not write, a file listed before the file above it, an absolute path, and bytes for a name
         # the tree does not hold are in no shape a port gives either.
         for tree, held in (({**TREE, "other": "100600"}, HELD), ({**TREE, "z/child": FILE, "z": FILE}, HELD),
                            ({**TREE, "/x": FILE}, HELD), (TREE, {**HELD, "other": b""})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
         # Missing bytes are a person's before any fault of the Role's, in whatever section either stands: beside
         # an old mode that is not the tree's, and after a section whose index mode is not.
         wrong = CHANGE.replace(b"2222222 100644", b"2222222 100755")
@@ -1201,11 +1212,21 @@ class Said(bytes):
 
 class Push(unittest.TestCase):
     def test_a_push_is_told_whole_or_begins_nothing(self):
+        def began(told):
+            # A push told in no shape is refused, never raised on (issue 1478): a raise fails the test as an
+            # assertion, with its cause kept.
+            try:
+                return push.began(told)
+            except Exception as err:
+                raise self.failureException("began raised on %r" % (told,)) from err
+
         for told in (PUSH, MOVE, READING, dict(PUSH, branch="factory-work/issue-1-10"),
                      dict(READING, parent="0123456789abcdef" * 2 + "01234567"), dict(PUSH, repo="Comb_smith9/.github-x")):
-            self.assertEqual(push.began(told)[0]["push"], told)
-            self.assertIsNone(push.began(told)[1])
-        self.assertEqual(push.began(PUSH), ({
+            state, why = began(told)
+            self.assertIsNone(why, told)
+            self.assertIsInstance(state, dict, told)
+            self.assertEqual(state["push"], told)
+        self.assertEqual(began(PUSH), ({
             "push": PUSH, "tree": None, "before": None, "branch_read": False, "blobs_read": (), "made": {}, "new": None, "checked": False,
             "commit": None, "commit_back": False, "moved": False, "landed": False, "stale": False}, None))
         # A push told wrongly is the Factory's own fault in describing it, never the Role's: a person's (issue 838).
@@ -1217,7 +1238,8 @@ class Push(unittest.TestCase):
                 ("a repo of three parts", dict(PUSH, repo=REPO + "/git")), ("no owner", dict(PUSH, repo="/x")),
                 ("no name", dict(PUSH, repo="combsmith/")), ("the directory above", dict(PUSH, repo="combsmith/..")),
                 ("a repo with a query", dict(PUSH, repo=REPO + "?x")), ("an owner that is a dot", dict(PUSH, repo="./x")),
-                ("the default branch", dict(PUSH, branch="main")), ("a tag", dict(PUSH, branch="factory/v0.1.12")),
+                ("the default branch", dict(PUSH, branch="main")), ("a tag", dict(PUSH, branch="factory/v0.1.12")), ("a Channel's name", dict(PUSH, branch="factory/v0-next")),
+                ("a branch under factory/", dict(PUSH, branch="factory/x")),
                 ("a branch that is no text", dict(PUSH, branch=None)),
                 ("a work branch of no issue", dict(PUSH, branch="factory-work/issue--1")),
                 ("a work branch of issue 0", dict(PUSH, branch="factory-work/issue-0-1")),
@@ -1258,12 +1280,12 @@ class Push(unittest.TestCase):
                 ("a last key of the push of another kind, never compared",
                  dict({key: value for key, value in PUSH.items() if key != "blobs"}, **{Raising("blobs"): BLOBS})),
                 ("a blob's path of another kind", dict(PUSH, blobs={Text(path): text for path, text in BLOBS.items()}))):
-            self.assertEqual(push.began(told), NOT_PERMITTED, said)
+            self.assertEqual(began(told), NOT_PERMITTED, said)
         # The state holds a copy: what the caller changes after the push was checked is never what it holds.
         told = {key: value for key, value in PUSH.items()}
         told["changes"] = {"written": dict(WROTE["written"]), "removed": list(WROTE["removed"]), "read": []}
         told["blobs"] = dict(BLOBS)
-        state = push.began(told)[0]
+        state = began(told)[0]
         told["changes"]["written"]["guards/x.py"] = (FILE, b"")
         told["changes"]["removed"].append("x")
         told["changes"]["read"].append("x")
@@ -2087,6 +2109,7 @@ jobs:
 """
 SCAN_AT = ".github/workflows/sonarcloud.yml"
 LISTED = [".github/", "sonar-project.properties"]
+HOME = "combsmith/software-factory"
 SCAN_STEP = "        uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0\n"
 CHECKOUT_WITH = "          persist-credentials: false\n"
 
@@ -2169,25 +2192,25 @@ class Settings(unittest.TestCase):
             "a quote left open": changed("          java-version: '21'\n", "          java-version: '21\n"),
             "a quoted key": changed("    name: SonarCloud\n", "    \"name\": SonarCloud\n"),
             "a key given twice": changed(SCAN_STEP, SCAN_STEP + SCAN_STEP),
-            "a job given twice": SCAN + "  sonarcloud:\n    runs-on: x\n    steps:\n      - name: x\n" + SCAN_STEP,
+            "a job given twice": SCAN + "  sonarcloud:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: x\n" + SCAN_STEP,
             "a dash alone on its line": changed("      - name: SonarCloud Scan\n", "      -\n        name: SonarCloud Scan\n"),
             "a quote inside its quotes": changed("          java-version: '21'\n", "          java-version: '2'1'\n"),
             "a lone quote": changed("          java-version: '21'\n", "          java-version: '\n"),
-            "an item among the jobs": SCAN + "  - runs-on: x\n    steps:\n      - name: x\n" + SCAN_STEP,
+            "an item among the jobs": SCAN + "  - runs-on: ubuntu-24.04\n    steps:\n      - name: x\n" + SCAN_STEP,
             "a checkout of another commit": changed(CHECKOUT_WITH, CHECKOUT_WITH + "          ref: refs/pull/1/head\n"),
             "a key and its colon run together": changed("    name: SonarCloud\n", "    name:SonarCloud\n"),
             "an empty key": changed("    name: SonarCloud\n", "    name: SonarCloud\n    : x\n"),
-            "an empty job key": SCAN + "  :\n    runs-on: x\n    steps:\n      - name: x\n" + SCAN_STEP,
+            "an empty job key": SCAN + "  :\n    runs-on: ubuntu-24.04\n    steps:\n      - name: x\n" + SCAN_STEP,
             "a line of no key": changed("    name: SonarCloud\n", "    name: SonarCloud\n    stray\n"),
             "a kid off its column": changed("      contents: read\n", "      contents: read\n     x: y\n"),
-            "a job named in quotes": SCAN + "  \"other\":\n    runs-on: x\n    steps:\n      - name: x\n" + SCAN_STEP,
+            "a job named in quotes": SCAN + "  \"other\":\n    runs-on: ubuntu-24.04\n    steps:\n      - name: x\n" + SCAN_STEP,
             "a value with kids": changed("    name: SonarCloud\n", "    name: SonarCloud\n      x: y\n"),
             "an item among a job's keys": changed("    timeout-minutes: 15\n", "    - timeout-minutes: 15\n"),
             "a key among the steps": changed("      - name: Checkout repository\n", "      x: y\n      - name: Checkout repository\n"),
             "a step that uses nothing": changed("      - name: SonarCloud Scan\n", "      - name: Nothing\n      - name: SonarCloud Scan\n"),
-            "a job with no steps": SCAN + "  other:\n    runs-on: x\n",
-            "a job whose steps are none": SCAN + "  other:\n    runs-on: x\n    steps:\n",
-            "steps of a mapping": SCAN + "  other:\n    runs-on: x\n    steps:\n      a:\n" + SCAN_STEP,
+            "a job with no steps": SCAN + "  other:\n    runs-on: ubuntu-24.04\n",
+            "a job whose steps are none": SCAN + "  other:\n    runs-on: ubuntu-24.04\n    steps:\n",
+            "steps of a mapping": SCAN + "  other:\n    runs-on: ubuntu-24.04\n    steps:\n      a:\n" + SCAN_STEP,
             "a key given twice where it is not read": changed("      contents: read\n", "      contents: read\n      contents: write\n"),
             "an input from an expression": changed("          java-version: '21'\n",
                                                    "          java-version: ${{ hashFiles('ci/jdk17') != '' && '17' || '21' }}\n"),
@@ -2260,6 +2283,110 @@ class Settings(unittest.TestCase):
         self.assertIsNone(settings(changed(SCAN_STEP, SCAN_STEP + "        env:\n          SONAR_TOKEN: x\n")))
 
 
+CONTRACT_AT = "acceptance/512.json"
+
+
+def contract(**over) -> dict:
+    """The example acceptance contract, as a person approved it, with `over` in place of its fields."""
+    root = pathlib.Path(__file__).resolve().parents[1]
+    said = json.loads((root / "examples" / "acceptance.json").read_text())
+    said.update(over)
+    return said
+
+
+def criterion(kind: str, ref) -> dict:
+    return {"id": "AC-9", "statement": "A criterion of its own kind.", "priority": "P1", "check": {"kind": kind, "ref": ref}}
+
+
+class Judged(unittest.TestCase):
+    def test_what_judges_the_implementing_role_is_added_to_the_list_its_push_may_not_touch(self):
+        from harness import apply
+        self.assertEqual((judging.UNREADABLE, judging.CONSUMER), ("contract_unreadable", "consumer_manifest_unread"))
+        said = contract()
+        patterns, why = judging.paths(said, CONTRACT_AT)
+        self.assertIsNone(why)
+        # The contract's own file, each protected path, and each test's file, once each and in that order.
+        tests = [c["check"]["ref"].partition("::")[0] for c in said["criteria"] if c["check"]["kind"] == "test"]
+        self.assertEqual(patterns[0], CONTRACT_AT)
+        self.assertEqual(set(patterns), {CONTRACT_AT} | set(said["protected_paths"]) | set(tests))
+        self.assertEqual(len(patterns), len(set(patterns)))
+        # In the order the contract gives them, and a file two tests name once.
+        two = [criterion("test", "spec/x_test.py::test_a"), criterion("test", "spec/x_test.py::test_b"), criterion("test", "a.py::t")]
+        self.assertEqual(judging.paths(contract(criteria=two, protected_paths=["b.py", "a.py"]), "acceptance/9.json"),
+                         (["acceptance/9.json", "b.py", "a.py", "spec/x_test.py"], None))
+        # A test the contract names but does not protect is refused, and so is the contract where it was read; a
+        # criterion of another kind names no file. The file is the ref up to its first `::`, or the ref whole.
+        extra = said["criteria"] + [criterion("test", "spec/b_test.py::Case::test_b"), criterion("test", "spec/c_test.py::t"),
+                                    criterion("static", "dependency-diff"), criterion("role", "pr-review")]
+        patterns, _ = judging.paths(contract(criteria=extra, protected_paths=["docs/a.md", "fixtures/"]), "acceptance/9.json")
+        self.assertEqual(patterns, ["acceptance/9.json", "docs/a.md", "fixtures/"] + tests + ["spec/b_test.py", "spec/c_test.py"])
+        # Added to the base's list, push_refusal matches them as it matches the list: a test or the contract the work is
+        # judged by is refused, in another case too, and a file beside it lands.
+        listed = ["guards/", "config/hooks.json"]
+        for path in ("spec/b_test.py", "SPEC/b_test.py", "acceptance/9.json", "docs/a.md", "guards/x.py"):
+            self.assertEqual(apply.push_refusal([path], [None], listed + patterns), "push_protected", path)
+        for path in ("spec/b_test.py", "acceptance/9.json", "docs/a.md"):
+            self.assertIsNone(apply.push_refusal([path], [None], listed), path)
+        for path in ("spec/a_test.py", "spec/b_test.py.orig", "dependency-diff", "pr-review"):
+            self.assertIsNone(apply.push_refusal([path], [None], listed + patterns), path)
+        self.assertEqual(apply.push_refusal(["fixtures/x.json"], [None], listed + patterns), "push_protected")
+
+    def test_a_contract_of_no_shape_read_here_is_unreadable(self):
+        unreadable = (None, judging.UNREADABLE)
+        good = criterion("test", "t.py::test_a")
+        for said, at in ((None, CONTRACT_AT), ([], CONTRACT_AT), (contract(), None), (contract(), ""), (contract(), Odd(CONTRACT_AT)),
+                         (contract(schema="acceptance/2"), CONTRACT_AT), (contract(schema=Odd("acceptance/1")), CONTRACT_AT),
+                         ({k: v for k, v in contract().items() if k != "schema"}, CONTRACT_AT),
+                         (contract(protected_paths=[]), CONTRACT_AT), (contract(protected_paths=None), CONTRACT_AT),
+                         (contract(protected_paths="a.py"), CONTRACT_AT), (contract(protected_paths=["a.py", ""]), CONTRACT_AT),
+                         (contract(protected_paths=["a.py", Odd("b.py")]), CONTRACT_AT),
+                         ({k: v for k, v in contract().items() if k != "protected_paths"}, CONTRACT_AT),
+                         (contract(criteria=[]), CONTRACT_AT), (contract(criteria=None), CONTRACT_AT),
+                         (contract(criteria=good), CONTRACT_AT), (contract(criteria=(good,)), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("static", None)]), CONTRACT_AT),
+                         (contract(protected_paths=("a.py",)), CONTRACT_AT), (contract(criteria=[good, "AC-2"]), CONTRACT_AT),
+                         (contract(criteria=[good, dict(good, check=None)]), CONTRACT_AT),
+                         (contract(criteria=[good, dict(good, check={"kind": "test"})]), CONTRACT_AT),
+                         (contract(criteria=[good, dict(good, check={"ref": "t.py"})]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("", "t.py")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion(Odd("test"), "t.py")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", Odd("t.py"))]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "::test_a")]), CONTRACT_AT),
+                         # A test's ref in any form but path::test names no file this can refuse.
+                         (contract(criteria=[good, criterion("test", "tests.test_guards.Judged.test_x")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "spec/foo_spec.rb:42")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "src/foo.test.ts > suite > it")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "tests/a.py ::t")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "npm test")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "t.py::")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "tests/::t")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("test", "../t.py::t")]), CONTRACT_AT),
+                         # A kind the schema does not name.
+                         (contract(criteria=[good, criterion("Test", "t.py::t")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion(" test", "t.py::t")]), CONTRACT_AT),
+                         (contract(criteria=[good, criterion("tests", "t.py::t")]), CONTRACT_AT),
+                         # A path, the contract's own or a protected one, that is no pattern of the list's syntax.
+                         (contract(), "issue 512"), (contract(), "acceptance/"), (contract(), "a/../b.json"), (contract(), "./a.json"),
+                         (contract(protected_paths=["a/../b.py"]), CONTRACT_AT), (contract(protected_paths=["a b.py"]), CONTRACT_AT),
+                         (contract(protected_paths=["a\\b.py"]), CONTRACT_AT), (contract(protected_paths=["/a.py"]), CONTRACT_AT),
+                         (contract(protected_paths=["a//b.py"]), CONTRACT_AT), (contract(protected_paths=["a/."]), CONTRACT_AT)):
+            self.assertEqual(judging.paths(said, at), unreadable, (said, at))
+        # Another kind's ref names no file to refuse, whatever its form, and is read; so is a name of three dots.
+        for ref in ("::x", "npm test", "spec/foo_spec.rb:42"):
+            self.assertIsNone(judging.paths(contract(criteria=[good, criterion("static", ref)]), CONTRACT_AT)[1], ref)
+        self.assertEqual(judging.paths(contract(protected_paths=[".../a*.py"]), "a/...")[0][:2], ["a/...", ".../a*.py"])
+
+    def test_a_push_to_any_repo_but_the_factorys_own_is_refused_until_a_consumers_manifest_is_read(self):
+        own = "combsmith/software-factory"
+        self.assertIsNone(judging.consumer(own, own))
+        for repo, ours in (("combsmith/markets", own), ("Combsmith/Software-Factory", own), (own + "-canary", own),
+                           ("", ""), (None, None), (own, None), (None, own), (Odd(own), own), (own, Odd(own)), ([own], own),
+                           (" ", " "), ("combsmith", "combsmith"), ("a/b/c", "a/b/c"), ("/b", "/b"), ("a/", "a/"), ("a/..", "a/.."),
+                           ("./b", "./b"), ("a b/c", "a b/c"), ("a/b\n", "a/b\n")):
+            self.assertEqual(judging.consumer(repo, ours), judging.CONSUMER, (repo, ours))
+
+
 TEST_AT = ".github/workflows/test.yml"
 # A job that runs a command and holds no secret: its own permissions let its token write nothing, and it names none.
 TEST = """name: Test
@@ -2279,7 +2406,7 @@ jobs:
 
 def at(test: str = TEST, listed=None, scan: str = SCAN) -> str:
     """refusal_at of the scan beside the test workflow, against `listed` or the scan's own list."""
-    return workflows.refusal_at({SCAN_AT: scan, TEST_AT: test}, LISTED if listed is None else listed, "main")
+    return workflows.refusal_at({SCAN_AT: scan, TEST_AT: test}, LISTED if listed is None else listed, "main", HOME)
 
 
 def tested(old: str, new: str) -> str:
@@ -2324,14 +2451,24 @@ class Secrets(unittest.TestCase):
             "a secret named in its workflow's env": tested("permissions: write-all\n", "permissions: write-all\nenv:\n  X: ${{ secrets.X }}\n"),
             "a secret its workflow is called with": tested("  pull_request:\n", "  workflow_call:\n    secrets:\n      X:\n"),
             "another workflow called": tested("    runs-on: ubuntu-24.04\n", "    uses: o/r/.github/workflows/x.yml@main\n"),
+            # A call with no steps of its own passes the runner rule, so here it is its call that holds it (issue 1380).
+            "another workflow called alone": tested("    runs-on: ubuntu-24.04\n", "    uses: o/r/.github/workflows/x.yml@main\n")
+            .replace("    steps:\n      - name: Test\n        run: make test\n", ""),
             # Actions may read a key in any case: one with a capital is never passed over.
             "its own permissions with a capital": tested("    permissions:\n      contents: read\n", "    Permissions:\n      contents: write\n")
             .replace("permissions: write-all\n", "permissions: read-all\n"),
             "another workflow called with a capital": tested("    runs-on: ubuntu-24.04\n", "    Uses: o/r/.github/workflows/x.yml@main\n"),
             "a key with a capital at the top": tested("permissions: write-all\n", "permissions: write-all\nEnv:\n  X: y\n"),
         }
+        # Each is refused under its exact code: a command where a branch but the default may start it, or what the table
+        # does not read, a quoted `{}`, a name outside `ENV`, a key outside the table or a call among it.
+        unread = {"permissions of the text {} quoted", "permissions of the text {} double-quoted", "a secret named in its env",
+                  "a secret named by a key", "a secret named in its workflow's env", "another workflow called",
+                  "another workflow called alone",
+                  "its own permissions with a capital", "another workflow called with a capital", "a key with a capital at the top"}
+        self.assertLess(unread, set(holds))
         for why, text in holds.items():
-            self.assertIn(at(text), (workflows.UNREADABLE, workflows.STARTED), why)
+            self.assertEqual(at(text), workflows.UNREADABLE if why in unread else workflows.STARTED, why)
         # Read as it holds one, a job is held as `refusal` holds it: the scan beside the test, off the list, is refused.
         self.assertEqual(at(listed=[".github/"]), workflows.UNLISTED)
         self.assertEqual(at(listed=[]), workflows.UNLISTED)
@@ -2339,13 +2476,13 @@ class Secrets(unittest.TestCase):
         kept = tested("        run: make test\n", "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n") \
             .replace("permissions: write-all\n", "").replace(own, "")
         self.assertIsNone(at(kept, listed=LISTED))
-        self.assertEqual(workflows.refusal_at({TEST_AT: kept}, ["sonar-project.properties"], "main"), workflows.UNLISTED)
+        self.assertEqual(workflows.refusal_at({TEST_AT: kept}, ["sonar-project.properties"], "main", HOME), workflows.UNLISTED)
         # A workflow none of whose jobs holds a secret need not be on the list, nor hold to the table's keys.
-        self.assertIsNone(workflows.refusal_at({TEST_AT: tested("permissions: write-all\n", "defaults:\n  run:\n    shell: bash\n")}, [], "main"))
+        self.assertIsNone(workflows.refusal_at({TEST_AT: tested("permissions: write-all\n", "defaults:\n  run:\n    shell: bash\n")}, [], "main", HOME))
         # A secret another job names is that job's: a job of the scan's workflow that names none and may write nothing
         # is not read, though it runs a command.
         beside = SCAN + "  test:\n    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n    steps:\n      - run: make\n"
-        self.assertIsNone(workflows.refusal_at({SCAN_AT: beside}, LISTED, "main"))
+        self.assertIsNone(workflows.refusal_at({SCAN_AT: beside}, LISTED, "main", HOME))
         self.assertEqual(workflows.refusal(SCAN_AT, beside, LISTED), workflows.STARTED)
         # However deep a job that holds none is written, it is read, and not read into.
         deep = "    strategy:\n" + "".join(" " * (6 + n) + "x%d:\n" % n for n in range(600)) + " " * 606 + "y: z\n"
@@ -2356,17 +2493,22 @@ class Secrets(unittest.TestCase):
 
     def test_at_a_commit_every_workflow_is_read_whole_and_the_first_reason_given(self):
         # The test job, with no permissions at it or its workflow, holds a secret, so is read and refused for its command.
-        unread = tested("    permissions:\n      contents: read\n", "").replace("permissions: write-all\n", "")
-        files = {TEST_AT: unread, ".github/workflows/a.yml": SCAN, SCAN_AT: SCAN}
+        begun = tested("    permissions:\n      contents: read\n", "").replace("permissions: write-all\n", "")
+        files = {TEST_AT: begun, ".github/workflows/a.yml": SCAN, SCAN_AT: SCAN}
         # In their paths' order, whatever order they were given in: a.yml is held to the list first.
         self.assertEqual(workflows.refusal_at(files, [".github/workflows/sonarcloud.yml", ".github/workflows/test.yml",
-                                                      "sonar-project.properties"], "main"), workflows.UNLISTED)
-        self.assertEqual(workflows.refusal_at(files, LISTED, "main"), workflows.STARTED)
+                                                      "sonar-project.properties"], "main", HOME), workflows.UNLISTED)
+        self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.STARTED)
         # One refused among those that pass refuses the commit, wherever it stands.
         for path in (".github/workflows/a.yml", ".github/workflows/z.yml"):
-            self.assertEqual(workflows.refusal_at({SCAN_AT: SCAN, TEST_AT: TEST, path: unread}, LISTED, "main"), workflows.STARTED, path)
+            self.assertEqual(workflows.refusal_at({SCAN_AT: SCAN, TEST_AT: TEST, path: begun}, LISTED, "main", HOME), workflows.STARTED, path)
+            # So does one this does not read, a tab in it, whichever reason the others would give after it.
+            tab = begun.replace("        run: make test\n", "        run:\tmake test\n")
+            self.assertEqual(workflows.refusal_at({SCAN_AT: SCAN, TEST_AT: begun, path: tab}, LISTED, "main", HOME),
+                             workflows.UNREADABLE if path < TEST_AT else workflows.STARTED, path)
+            self.assertEqual(workflows.refusal_at({SCAN_AT: SCAN, path: tab}, LISTED, "main", HOME), workflows.UNREADABLE, path)
         # A commit with no workflow refuses nothing.
-        self.assertIsNone(workflows.refusal_at({}, [], "main"))
+        self.assertIsNone(workflows.refusal_at({}, [], "main", HOME))
         # What the narrow form does not read is read nowhere, in a job that holds no secret too: it may name one.
         for why, text in (("a block scalar with an indentation mark", tested("        run: make test\n", "        run: |2\n          echo ${{ secrets.X }}\n")),
                           ("a tab", tested("        run: make test\n", "        run:\tmake test\n")),
@@ -2382,13 +2524,13 @@ class Secrets(unittest.TestCase):
                           ("an item at the top", "- x\n" + TEST),
                           ("no jobs", TEST.split("jobs:\n")[0]),
                           ("jobs of none", TEST.split("jobs:\n")[0] + "jobs:\n")):
-            self.assertEqual(workflows.refusal_at({TEST_AT: text}, LISTED, "main"), workflows.UNREADABLE, why)
+            self.assertEqual(workflows.refusal_at({TEST_AT: text}, LISTED, "main", HOME), workflows.UNREADABLE, why)
         # What is no exact kind reads nothing, with no workflow too.
         for files, listed in ((None, LISTED), ([(TEST_AT, TEST)], LISTED), ({TEST_AT: None}, LISTED), ({TEST_AT: TEST.encode()}, LISTED),
                               ({Odd(TEST_AT): TEST}, LISTED), ({TEST_AT: TEST, None: TEST}, LISTED), ({".github/test.yml": TEST}, LISTED),
                               ({".github/workflows/a/test.yml": TEST}, LISTED), ({TEST_AT: TEST}, tuple(LISTED)),
                               ({}, None), ({}, tuple(LISTED)), ({}, [Odd(".github/")]), ({TEST_AT: TEST}, [None])):
-            self.assertEqual(workflows.refusal_at(files, listed, "main"), workflows.UNREADABLE, (files, listed))
+            self.assertEqual(workflows.refusal_at(files, listed, "main", HOME), workflows.UNREADABLE, (files, listed))
 
 
 RELEASE_AT = ".github/workflows/release.yml"
@@ -2428,7 +2570,7 @@ EVENTS = """on:
 
 
 def released(text: str = RELEASE, listed=None, default="main"):
-    return workflows.refusal_at({RELEASE_AT: text}, LISTED if listed is None else listed, default)
+    return workflows.refusal_at({RELEASE_AT: text}, LISTED if listed is None else listed, default, HOME)
 
 
 def started(on: str) -> str:
@@ -2447,18 +2589,18 @@ class Commands(unittest.TestCase):
                            (">", "${{ secrets.X }}"), ("|-", "${{ secrets.X }}"), (">+", "${{ secrets.X }}")):
             text = TEST.replace("permissions: write-all\n", "").replace("        run: make test\n",
                                                                           "        run: %s\n          make\n\n          %s\n" % (mark, line))
-            self.assertEqual(workflows.refusal_at({TEST_AT: text}, LISTED, "main"), workflows.STARTED, line)
-            self.assertIsNone(workflows.refusal_at({TEST_AT: text.replace(line, "make test")}, LISTED, "main"), line)
+            self.assertEqual(workflows.refusal_at({TEST_AT: text}, LISTED, "main", HOME), workflows.STARTED, line)
+            self.assertIsNone(workflows.refusal_at({TEST_AT: text.replace(line, "make test")}, LISTED, "main", HOME), line)
             self.assertIn(quiet, text)
         # It ends at the first line that stands no further right than its key; that line is read as a key.
         after = TEST.replace("        run: make test\n", "        run: |\n          make\n        env:\n          GITHUB_TOKEN: ${{ secrets.X }}\n")
-        self.assertEqual(workflows.refusal_at({TEST_AT: after}, LISTED, "main"), workflows.STARTED)
+        self.assertEqual(workflows.refusal_at({TEST_AT: after}, LISTED, "main", HOME), workflows.STARTED)
         under = TEST.replace("        run: make test\n", "        run: |\n          make\n      - name: Again\n        run: make\n")
-        self.assertIsNone(workflows.refusal_at({TEST_AT: under}, LISTED, "main"))
+        self.assertIsNone(workflows.refusal_at({TEST_AT: under}, LISTED, "main", HOME))
         self.assertEqual(workflows.refusal(TEST_AT, under, LISTED), workflows.STARTED)
         # A line its key's column holds is not its value: a key given twice there is refused, as anywhere.
         twice = TEST.replace("        run: make test\n", "        run: |\n          make\n        run: make\n")
-        self.assertEqual(workflows.refusal_at({TEST_AT: twice}, LISTED, "main"), workflows.UNREADABLE)
+        self.assertEqual(workflows.refusal_at({TEST_AT: twice}, LISTED, "main", HOME), workflows.UNREADABLE)
         # A line left of the block's first, yet right of its key, is neither its value nor a key: refused.
         self.assertEqual(released(RELEASE.replace("          python3 -m release cut\n", "            true\n          true\n")),
                          workflows.UNREADABLE)
@@ -2467,7 +2609,11 @@ class Commands(unittest.TestCase):
         self.assertIsNone(released(RELEASE.replace("        run: |\n          python3 -m release cut\n",
                                                    "        if: |\n        run: make\n")))
         for text in (RELEASE.replace("        run: |\n", "        run: |1\n"), RELEASE.replace("        run: |\n", "        run: >2-\n"),
-                     RELEASE.replace("      - main\n", "      - |\n        main\n"), RELEASE.replace("        run: |\n", "        run:|\n")):
+                     RELEASE.replace("      - main\n", "      - |\n        main\n"), RELEASE.replace("        run: |\n", "        run:|\n"),
+                     # A header this does not read, with no line after it, is not read as the empty block either.
+                     RELEASE.replace("        run: |\n          python3 -m release cut\n", "        if: >2\n        run: make\n"),
+                     RELEASE.replace("        run: |\n          python3 -m release cut\n", "        if: > # x\n        run: make\n"),
+                     RELEASE.replace("      - main\n", "      - |\n")):
             self.assertEqual(released(text), workflows.UNREADABLE, text)
 
     def test_a_command_beside_a_secret_passes_only_where_the_default_branch_alone_may_start_it(self):
@@ -2507,7 +2653,9 @@ class Commands(unittest.TestCase):
                              workflows.STARTED, default)
         # `refusal` is told no default branch: a command there is always refused.
         self.assertEqual(workflows.refusal(RELEASE_AT, RELEASE, LISTED), workflows.STARTED)
-        # A command beside an action, its inputs, or an `env:` name outside the table is refused wherever it is started.
+        # A command beside an action, its inputs, or an `env:` name outside the table is refused in a workflow off the
+        # list, though no work branch may start it; on the list, the workflow passes whole, its steps unread.
+        off = ["sonar-project.properties"]
         step = "        run: |\n          python3 -m release cut\n"
         for why, new in (("beside an action", step + "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"),
                          ("beside inputs", step + "        with:\n          x: y\n"),
@@ -2517,19 +2665,253 @@ class Commands(unittest.TestCase):
                          ("a command of no value", "        run:\n"), ("a command of a block of no lines", "        run: |\n"),
                          ("a working folder", step + "        working-directory: x\n"),
                          ("a shell", step + "        shell: bash\n")):
-            self.assertEqual(released(RELEASE.replace(step, new)), workflows.UNREADABLE, why)
-        self.assertIsNone(released(RELEASE.replace(step, step + "        env:\n          GITHUB_TOKEN: x\n")))
+            self.assertEqual(released(RELEASE.replace(step, new), listed=off), workflows.UNREADABLE, why)
+            self.assertIsNone(released(RELEASE.replace(step, new)), why)
+        self.assertEqual(released(RELEASE.replace(step, step + "        env:\n          GITHUB_TOKEN: x\n"), listed=off),
+                         workflows.UNLISTED)
         # Once a command is refused, nothing after it is read: the first step that fails gives the reason.
         later = RELEASE.replace(step, step + "      - uses: actions/cache@v4\n")
-        self.assertIsNone(released(later.replace("      - uses: actions/cache@v4\n", "")))
-        self.assertEqual(released(later), workflows.UNREADABLE)
+        self.assertEqual(released(later.replace("      - uses: actions/cache@v4\n", ""), listed=off), workflows.UNLISTED)
+        self.assertEqual(released(later, listed=off), workflows.UNREADABLE)
         self.assertEqual(released(started("on:\n  pull_request:\n").replace(step, step + "      - uses: actions/cache@v4\n")),
                          workflows.STARTED)
         # A job that holds no secret may still run a command on any event; one that holds one beside it is refused.
         quiet = TEST.replace("permissions: write-all\n", "")
-        self.assertIsNone(workflows.refusal_at({TEST_AT: quiet, RELEASE_AT: RELEASE}, LISTED, "main"))
-        self.assertEqual(workflows.refusal_at({TEST_AT: quiet, RELEASE_AT: started("on:\n  pull_request:\n")}, LISTED, "main"),
+        self.assertIsNone(workflows.refusal_at({TEST_AT: quiet, RELEASE_AT: RELEASE}, LISTED, "main", HOME))
+        self.assertEqual(workflows.refusal_at({TEST_AT: quiet, RELEASE_AT: started("on:\n  pull_request:\n")}, LISTED, "main", HOME),
                          workflows.STARTED)
+
+
+CALLED_AT = ".github/workflows/called.yml"
+# A job that holds a secret and runs a command, in a workflow only another may start, by `workflow_call`.
+CALLED = """name: Called
+on:
+  workflow_call:
+jobs:
+  work:
+    runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ secrets.X }}
+    steps:
+      - name: Work
+        run: python3 -m harness.run
+"""
+CALLER_AT = ".github/workflows/zcaller.yml"
+HOME_CALL = HOME + "/.github/workflows/called.yml@factory/v0-next"
+LOCAL_CALL = "./.github/workflows/called.yml"
+POLLER_AT = ".github/workflows/poller.yml"
+LIVE = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
+
+
+def caller(uses: str, on: str = "on:\n  workflow_dispatch:\n", name: str = "lane") -> str:
+    """A workflow of one job that calls `uses` with every secret, started on `on`."""
+    return "name: Caller\n%sjobs:\n  %s:\n    uses: %s\n    secrets: inherit\n" % (on, name, uses)
+
+
+def calling(text: str, uses: str) -> str:
+    """`text` with one more job, which calls `uses`."""
+    return text + "  next:\n    uses: %s\n    secrets: inherit\n" % uses
+
+
+def judged(files: dict, listed=None, home=HOME):
+    return workflows.refusal_at(files, LISTED if listed is None else listed, "main", home)
+
+
+class Gated(unittest.TestCase):
+    def test_a_listed_workflow_no_work_branch_can_start_passes_whole(self):
+        # What the table does not read passes in it: no patch can change it, and no work branch can start it.
+        step = "        run: |\n          python3 -m release cut\n"
+        loose = RELEASE.replace(step, step + "      - uses: actions/cache@v4\n        env:\n          RELEASE: x\n")
+        self.assertIsNone(released(loose))
+        self.assertEqual(released(loose, listed=["sonar-project.properties"]), workflows.UNREADABLE)
+        self.assertEqual(released(loose.replace(EVENTS, "on:\n  pull_request:\n")), workflows.STARTED)
+        # Its lines are still read whole in the narrow form: a tab in it is refused.
+        self.assertEqual(released(loose.replace("python3 -m release cut", "\tpython3")), workflows.UNREADABLE)
+        # Each job of it that holds a secret and runs steps runs on GitHub's own Linux runner, named word for word.
+        runs = "    runs-on: ubuntu-24.04\n"
+        hosted = ("ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04", "ubuntu-24.04-arm", "ubuntu-22.04-arm")
+        self.assertEqual(workflows.HOSTED, hosted)
+        for label in hosted:
+            self.assertIsNone(released(RELEASE.replace(runs, "    runs-on: %s\n" % label)), label)
+        for given in ("    runs-on: self-hosted\n", "    runs-on:\n      - self-hosted\n", "    runs-on: ${{ matrix.os }}\n",
+                      "    runs-on: windows-latest\n", "    runs-on: Ubuntu-24.04\n", "    runs-on: 'ubuntu-24.04 '\n", ""):
+            self.assertEqual(released(RELEASE.replace(runs, given)), workflows.UNREADABLE, given)
+        # Every job of it that holds a secret is held so, one beside another in the same workflow.
+        other = "  other:\n    runs-on: self-hosted\n    steps:\n      - run: make\n"
+        self.assertEqual(released(RELEASE.replace("jobs:\n", "jobs:\n" + other) + other.replace("other", "last")), workflows.UNREADABLE)
+        # Where a work branch may start it too: the runner is read before its command.
+        holding = tested("    permissions:\n      contents: read\n", "")
+        self.assertEqual(at(holding), workflows.STARTED)
+        self.assertEqual(at(holding.replace(runs, "    runs-on: self-hosted\n")), workflows.UNREADABLE)
+        # A job that holds no secret runs on such a label too, beside a secret's job or alone, in any workflow of the
+        # commit, beside a gated one or not, and is refused in each form the secret's job is; one that calls a workflow is read where
+        # that workflow stands (issue 1380).
+        self.assertIsNone(at(TEST))
+        for given in ("    runs-on: self-hosted\n", "    runs-on: [ubuntu-24.04, self-hosted]\n", "    runs-on: [ubuntu-24.04]\n",
+                      "    runs-on:\n      - ubuntu-24.04\n",
+                      "    runs-on:\n      group: larger\n", "    runs-on: ${{ matrix.os }}\n", "    runs-on: macos-latest\n",
+                      "    runs-on: Ubuntu-24.04\n", ""):
+            self.assertEqual(at(TEST.replace(runs, given)), workflows.UNREADABLE, given)
+            for beside in ({}, {SCAN_AT: SCAN}, {POLLER_AT: workflows.SHIM}):
+                files = {TEST_AT: TEST, ".github/workflows/z.yml": TEST.replace(runs, given), **beside}
+                self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, (given, beside))
+        self.assertEqual(at(TEST.replace("    runs-on:", "    Runs-on:")), workflows.UNREADABLE)
+        # Every workflow's runners are held before any is read: a refusal of an earlier one does not hide it (Carbon).
+        holding = tested("    permissions:\n      contents: read\n", "")
+        for name in ("a.yml", "z.yml"):
+            files = {".github/workflows/m.yml": holding, ".github/workflows/" + name: TEST.replace(runs, "    runs-on: self-hosted\n")}
+            self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, name)
+        # A job on GitHub's runner beside one that is not, in the same workflow, refuses it (Astra).
+        both = TEST + TEST[TEST.index("  test:\n"):].replace("  test:\n", "  second:\n").replace(runs, "    runs-on: self-hosted\n")
+        self.assertEqual(at(both), workflows.UNREADABLE)
+        self.assertIsNone(at(TEST + TEST[TEST.index("  test:\n"):].replace("  test:\n", "  second:\n")))
+        # A call that names a runner or steps of its own is no call GitHub runs, and is refused, gated or not (Astra).
+        self.assertIsNone(judged({CALLER_AT: caller(HOME_CALL)}))
+        for extra in ("    runs-on: self-hosted\n", "    runs-on: ubuntu-24.04\n", "    steps:\n      - run: make\n"):
+            self.assertEqual(judged({CALLER_AT: caller(HOME_CALL) + extra}), workflows.UNREADABLE, extra)
+        self.assertIsNone(released(RELEASE))
+        # A workflow read alone holds every job to the runner by the table, and one with no body is refused.
+        self.assertEqual(workflows.refusal(TEST_AT, TEST.replace(runs, "    runs-on: self-hosted\n"), LISTED), workflows.UNREADABLE)
+        self.assertEqual(workflows.refusal(TEST_AT, TEST + "  empty:\n", LISTED), workflows.UNREADABLE)
+        # A gated workflow passes only where each of its secret jobs does: a call to another repo's workflow beside a
+        # job on GitHub's runner refuses it, though the runner rule passes the call.
+        other = "  other:\n    uses: other/repo/.github/workflows/x.yml@main\n"
+        self.assertEqual(released(RELEASE + other), workflows.UNREADABLE)
+        # A job of it that calls another workflow calls one of this folder by its path, or the home repo's at a Release's
+        # or a Channel's tag, word for word; any other call is refused.
+        for uses in (HOME_CALL, HOME_CALL.replace("v0-next", "v0-stable"), HOME_CALL.replace("v0-next", "v12.0.3"),
+                     HOME_CALL.replace("v0-next", "v10-next"), HOME_CALL.replace(".yml@", ".yaml@")):
+            self.assertIsNone(judged({CALLER_AT: caller(uses)}), uses)
+        # A call by its path reaches a workflow the commit holds.
+        self.assertIsNone(judged({CALLER_AT: caller(LOCAL_CALL), CALLED_AT: CALLED}))
+        self.assertEqual(judged({CALLER_AT: caller("./.github/workflows/missing.yml"), CALLED_AT: CALLED}), workflows.STARTED)
+        self.assertEqual(judged({CALLER_AT: caller("./.github/workflows/missing.yml")}), workflows.UNREADABLE)
+        for uses in ("o/r/.github/workflows/called.yml@factory/v0-next", HOME_CALL.replace("factory/v0-next", "main"),
+                     HOME_CALL.replace("factory/v0-next", "a" * 40), HOME_CALL.replace("v0-next", "v1.2"),
+                     HOME_CALL.replace("v0-next", "v1.2.3.4"), HOME_CALL.replace("v0-next", "vx-next"),
+                     HOME_CALL.replace("v0-next", "v0-beta"), HOME_CALL.replace("v0-next", "1.2.3"),
+                     HOME_CALL.replace("v0-next", "v-next"), HOME_CALL.replace("v0-next", "v1..2"),
+                     HOME_CALL.replace("v0-next", "v0-next-x"), HOME_CALL.replace("factory/v0-next", "v0-next"),
+                     HOME_CALL.replace("v0-next", "x0-next"), HOME_CALL.replace("v0-next", "v01.2.3"),
+                     HOME_CALL.replace("v0-next", "v1.02.3"), HOME_CALL.replace("v0-next", "v00-next"),
+                     HOME_CALL.replace("called.yml", "called.txt"), HOME_CALL.replace("called.yml", "a/called.yml"),
+                     HOME_CALL.replace("called.yml", "called yml"), HOME.upper() + HOME_CALL[len(HOME):],
+                     "x" + HOME_CALL, "./.github/workflows/missing.yml", "./called.yml", "./.github/workflows/called.yml@main"):
+            self.assertEqual(judged({CALLER_AT: caller(uses)}), workflows.UNREADABLE, uses)
+        # The home repo is the one the caller names: another, or none, passes no call.
+        for home in ("combsmith/other", "combsmith", "", None, "combsmith/software-factory/x", "a/b c"):
+            self.assertEqual(judged({CALLER_AT: caller(HOME_CALL)}, home=home), workflows.UNREADABLE, home)
+        self.assertEqual(judged({CALLER_AT: caller("a/b/c" + HOME_CALL[len(HOME):])}, home="a/b/c"), workflows.UNREADABLE)
+        # A caller a work branch may start, or one off the list, is read as the table says: its call refuses it.
+        self.assertEqual(judged({CALLER_AT: caller(HOME_CALL, "on:\n  pull_request:\n")}), workflows.UNREADABLE)
+        self.assertEqual(judged({CALLER_AT: caller(HOME_CALL)}, listed=["sonar-project.properties"]), workflows.UNREADABLE)
+
+    def test_a_secret_handed_to_a_called_workflow_is_held(self):
+        # A secret given as an input reaches a called job that names none: every job of a workflow another may call
+        # holds one, so it runs on a hosted label, and its command passes only where its callers pass it.
+        handed = caller(LOCAL_CALL).replace("    secrets: inherit\n", "    with:\n      token: ${{ secrets.DEPLOY }}\n")
+        quiet = CALLED.replace("    env:\n      GITHUB_TOKEN: ${{ secrets.X }}\n", "    permissions: read-all\n")
+        for on in ("on:\n  workflow_call:\n", "on: workflow_call\n", "on:\n  - workflow_call\n", "on:\n  Workflow_Call:\n",
+                   "on:\n  workflow_call:\n  workflow_dispatch:\n"):
+            called = quiet.replace("on:\n  workflow_call:\n", on)
+            passed = on in ("on:\n  workflow_call:\n", "on: workflow_call\n")
+            self.assertEqual(judged({CALLED_AT: called, CALLER_AT: handed}), None if passed else workflows.STARTED, on)
+            self.assertEqual(judged({CALLED_AT: called.replace("ubuntu-24.04", "self-hosted"), CALLER_AT: handed}),
+                             workflows.UNREADABLE, on)
+            # With no caller, its command is refused, however `workflow_call` is given.
+            self.assertEqual(judged({CALLED_AT: called}), workflows.STARTED, on)
+        self.assertIsNone(judged({CALLED_AT: quiet.replace("on:\n  workflow_call:\n", "on:\n  workflow_dispatch:\n")}))
+        # A call by its path reaches a workflow on the list alone.
+        first = ".github/workflows/a.yml"
+        self.assertEqual(judged({first: handed, CALLED_AT: CALLED}, listed=[first]), workflows.UNREADABLE)
+        self.assertIsNone(judged({first: handed, CALLED_AT: CALLED}, listed=[first, CALLED_AT]))
+
+    def test_a_key_with_a_capital_refuses_a_gated_workflow(self):
+        # Actions may read a key in any case, so what a gated workflow's keys say is never passed over unread.
+        self.assertIsNone(released())
+        for old, new in (("on:\n", "ON:\n"), ("jobs:\n", "jobs:\n  other:\n    Runs-On: self-hosted\n    steps:\n      - run: make\n"),
+                         ("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-24.04\n    Runs-On: self-hosted\n")):
+            self.assertEqual(released(RELEASE.replace(old, new, 1)), workflows.UNREADABLE, new)
+        self.assertEqual(released(RELEASE + "Jobs:\n  other:\n    runs-on: self-hosted\n    steps:\n      - run: make\n"),
+                         workflows.UNREADABLE)
+        self.assertEqual(judged({CALLER_AT: caller(HOME_CALL).replace("    uses:", "    Uses:")}), workflows.UNREADABLE)
+
+    def test_a_called_workflow_passes_where_every_job_naming_it_is_gated_or_at_the_home_tag(self):
+        # Every job that names it calls it at the home repo's tag: what runs is the Release's, never this commit's.
+        self.assertIsNone(judged({CALLED_AT: CALLED, CALLER_AT: caller(HOME_CALL)}))
+        self.assertIsNone(judged({CALLED_AT: CALLED, CALLER_AT: caller(HOME_CALL), ".github/workflows/zz.yml": caller(HOME_CALL)}))
+        # A job that calls another file, though its name ends as this one's, does not name it.
+        self.assertIsNone(judged({CALLED_AT: CALLED, CALLER_AT: caller(HOME_CALL), ".github/workflows/zz.yml":
+                                  caller(HOME_CALL.replace("called.yml", "precalled.yml"))}))
+        # Or by its path here, from a workflow itself gated; or both.
+        self.assertIsNone(judged({CALLED_AT: CALLED, CALLER_AT: caller(LOCAL_CALL)}))
+        self.assertIsNone(judged({CALLED_AT: CALLED, CALLER_AT: caller(LOCAL_CALL), ".github/workflows/zz.yml": caller(HOME_CALL)}))
+        # No caller at all: refused, a command beside its secret.
+        self.assertEqual(judged({CALLED_AT: CALLED}), workflows.STARTED)
+        self.assertEqual(judged({CALLED_AT: CALLED, CALLER_AT: caller(HOME_CALL.replace("called", "other"))}), workflows.STARTED)
+        # One job that names it in any other form refuses it, beside callers that would pass. That caller refuses on its
+        # own read too, so this refusal is defence in depth: only the reason shows it.
+        for other in (HOME_CALL.replace("factory/v0-next", "main"), HOME_CALL.replace("factory/v0-next", "a" * 40),
+                      "o/r/.github/workflows/called.yml@factory/v0-next", HOME_CALL.replace("v0-next", "v0-beta"),
+                      LOCAL_CALL + "@main"):
+            files = {CALLED_AT: CALLED, ".github/workflows/zz.yml": caller(other), CALLER_AT: caller(HOME_CALL)}
+            self.assertEqual(judged(files), workflows.STARTED, other)
+        # So does one job of a caller beside another of it that would pass.
+        both = caller(LOCAL_CALL, "on:\n  pull_request:\n").replace("    secrets: inherit\n", "") + "  last:\n    uses: %s\n" % HOME_CALL
+        self.assertEqual(judged({CALLED_AT: CALLED, CALLER_AT: both}), workflows.STARTED)
+        # A caller by its path that a work branch may start refuses it (defence in depth, as above).
+        self.assertEqual(judged({CALLED_AT: CALLED, CALLER_AT: caller(LOCAL_CALL, "on:\n  pull_request:\n")}), workflows.STARTED)
+        # Its one trigger is the call: beside another, or off the list, it is refused, called at the tag or not.
+        beside = CALLED.replace("  workflow_call:\n", "  workflow_call:\n  workflow_dispatch:\n")
+        self.assertEqual(judged({CALLED_AT: beside, CALLER_AT: caller(HOME_CALL)}), workflows.STARTED)
+        self.assertIsNone(judged({CALLED_AT: CALLED.replace("on:\n  workflow_call:\n", "on: workflow_call\n"), CALLER_AT: caller(HOME_CALL)}))
+        self.assertEqual(judged({CALLED_AT: CALLED, CALLER_AT: caller(HOME_CALL)}, listed=[CALLER_AT]), workflows.STARTED)
+        # Callers that come back to it refuse it, and so does a chain past its depth.
+        a, b = ".github/workflows/a.yml", ".github/workflows/b.yml"
+        cycle = {a: calling(CALLED, "./" + b), b: calling(CALLED, "./" + a)}
+        self.assertEqual(judged(cycle), workflows.STARTED)
+        self.assertEqual(judged(dict(cycle, **{CALLER_AT: caller("./" + a)})), workflows.STARTED)
+        chain = {CALLER_AT: caller("./.github/workflows/c1.yml"), ".github/workflows/c1.yml": calling(CALLED, "./.github/workflows/c2.yml"),
+                 ".github/workflows/c2.yml": CALLED}
+        self.assertIsNone(judged(chain))
+        chain[".github/workflows/c2.yml"] = calling(CALLED, "./.github/workflows/c3.yml")
+        chain[".github/workflows/c3.yml"] = CALLED
+        self.assertEqual(len(workflows.DEPTH), len(("c3's caller c2", "c2's caller c1", "c1's caller zcaller")))
+        self.assertIsNone(judged(chain))
+        chain[".github/workflows/c3.yml"] = calling(CALLED, "./.github/workflows/c4.yml")
+        chain[".github/workflows/c4.yml"] = CALLED
+        self.assertEqual(judged(chain), workflows.STARTED)
+
+    def test_the_pollers_shim_passes_word_for_word_on_the_list(self):
+        from tools import check_workflows
+        self.assertEqual(workflows.SHIM, check_workflows.POLLER_SHIM)
+        self.assertIsNone(judged({POLLER_AT: workflows.SHIM}))
+        self.assertIsNone(judged({POLLER_AT: (LIVE / "poller.yml").read_text()}))
+        self.assertIsNone(judged({POLLER_AT: "# a comment\n" + workflows.SHIM.replace("inherit\n", "inherit # all\n")}))
+        # Any change but a comment is a workflow a work branch may start, and its call is read nowhere.
+        for old, new in (('"13 * * * *"', '"14 * * * *"'), ("    secrets: inherit\n", "    secrets: inherit\n    with:\n      x: y\n"),
+                         ("  pass:\n", "  pass:\n    if: github.event.workflow_run.head_branch != ''\n"),
+                         ("@factory/v0-next", "@main"), ("      - ci\n", "      - ci\n      - other\n"),
+                         ("permissions: {}\n", "")):
+            self.assertEqual(judged({POLLER_AT: workflows.SHIM.replace(old, new)}), workflows.UNREADABLE, new)
+        # Off the list, or for another home repo, it is refused too.
+        self.assertEqual(judged({POLLER_AT: workflows.SHIM}, listed=["sonar-project.properties"]), workflows.UNREADABLE)
+        self.assertEqual(judged({POLLER_AT: workflows.SHIM}, home="combsmith/other"), workflows.UNREADABLE)
+        # At another path it is another workflow, which GitHub runs beside the poller: refused.
+        self.assertEqual(judged({".github/workflows/extra.yml": workflows.SHIM}), workflows.UNREADABLE)
+
+    def test_this_repos_own_workflows_pass_against_its_own_list(self):
+        listed = [e["path"] for e in json.loads((LIVE.parent.parent / "config" / "hooks.json").read_text())["protected"]]
+        files = {".github/workflows/" + p.name: p.read_text() for p in sorted(LIVE.iterdir()) if p.suffix in (".yml", ".yaml")}
+        self.assertIn(POLLER_AT, files)
+        self.assertIsNone(workflows.refusal_at(files, listed, "main", HOME))
+        # Each called one passes for its callers alone: without them, it is refused.
+        for path in (".github/workflows/pass.yml", ".github/workflows/run-jobs.yml", ".github/workflows/approve-job.yml",
+                     ".github/workflows/queue-job.yml"):
+            alone = {p: t for p, t in files.items() if p == path or "@factory/" not in t}
+            self.assertIsNotNone(workflows.refusal_at(alone, listed, "main", HOME), path)
+            roots = {p: workflows._root(t) for p, t in alone.items()}
+            self.assertFalse(workflows._gated(path, roots, listed, "main", HOME, ()), path)
 
 
 if __name__ == "__main__":

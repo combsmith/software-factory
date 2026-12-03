@@ -129,7 +129,7 @@ def facts(**over) -> dict:
          "label_events": [], "linked": [], "role_comments": [], "last_writer_action_at": at(0),
          "last_writer_comment_at": None, "acts_since_writer": 0, "branch_head": None, "base_head": BASE,
          "complete": {"timeline": True, "linked": True, "runs": True, "branch": True}, "timeline_bounded": False,
-         "read_at": at(50)}
+         "deferred_since": None, "deferred_passes": 1, "read_at": at(50)}
     f.update(over)
     # A head the case gives is one an earlier opening Run recorded pushing, unless the case says whether it is: the
     # issues port tells it beside the head, and with no branch standing there is nothing to tell.
@@ -331,6 +331,73 @@ class Unreadable(unittest.TestCase):
         self.assertEqual((derive(f)["reason"], derive(f)["evidence"]), ("facts_incomplete", ["timeline"]))
         self.assertEqual(derive(facts(timeline_bounded=None, complete={"timeline": True, "linked": False, "runs": True}))["evidence"],
                          ["linked", "timeline"])
+
+    def test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts(self):  # issue 1313
+        # An issue's deferral on facts read short calls no one while the next pass may read it whole. Past its
+        # Lifecycle's bound, from when the pass records say it began, and over at least its count of passes in a row,
+        # it is a person's, as a pull request's is: same deferral, a reason of its own, which needs them.
+        minutes, least = LIFECYCLE["deferred_after_minutes"], LIFECYCLE["deferred_after_passes"]
+        self.assertEqual((minutes, least), (30, 3))
+        chain = context(passes_since="2026-10-11T10:00:00Z")
+        began, old = "2026-10-11T12:30:00Z", "2026-10-11T11:00:00Z"
+
+        def short(name="timeline", **over):
+            f = facts(**over)
+            f["complete"] = dict(f["complete"], **{name: False})
+            return f
+
+        def reads(f, ctx=chain, cfg=None):
+            d = decide(f, ctx=ctx, cfg=cfg)
+            return d["outcome"], d["reason"], d["state"], d["attention"]
+        waiting = ("defer", "facts_incomplete", None, "none")
+        lasting = ("defer", "facts_incomplete_lasting", None, "needs_you")
+        for name in ("timeline", "linked", "runs"):
+            # Past the bound, over its passes, a person is called, on the evidence it deferred on; at the bound, no one.
+            d = decide(short(name, deferred_since="2026-10-11T12:29:59Z", deferred_passes=least), ctx=chain)
+            self.assertEqual((what(d), d["state"], d["attention"], d["evidence"]),
+                             (("defer", "facts_incomplete_lasting", None), None, "needs_you", [name]), name)
+            self.assertEqual(reads(short(name, deferred_since=began, deferred_passes=least)), waiting, name)
+        # A closed issue's too.
+        self.assertEqual(reads(short(state="closed", deferred_since=old, deferred_passes=least)), lasting)
+        # Fewer passes in a row than the bound call no one, however long; more still call.
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least - 1)), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least + 5)), lasting)
+        # A count of passes that cannot be read, or none given, calls no one, as before this rule.
+        for count in (None, True, 0, "3", 3.0):
+            self.assertEqual(reads(short(deferred_since=old, deferred_passes=count)), waiting, count)
+        missing = short(deferred_since=old)
+        del missing["deferred_passes"]
+        self.assertEqual(reads(missing), waiting)
+        # A start the records cannot give counts from the chain of passes: an issue has no push.
+        for since in (None, "yesterday", "2026-10-11T13:00:01Z"):
+            self.assertEqual(reads(short(deferred_since=since, deferred_passes=least)), lasting, since)
+            self.assertEqual(reads(short(deferred_since=since, deferred_passes=least), ctx=context(passes_since=began)),
+                             waiting, since)
+        # It counts only while passes ran, as a stale wait does.
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), ctx=context(passes_since=began)), waiting)
+        # The bounds are the issue's own Lifecycle's, the Builder's to tune; a pull request's is not read.
+        longer = config()
+        longer["lifecycle"]["deferred_after_minutes"] = 120
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), cfg=longer), waiting)
+        more = config()
+        more["lifecycle"]["deferred_after_passes"] = least + 1
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least), cfg=more), waiting)
+        self.assertEqual(reads(short(deferred_since=old, deferred_passes=least + 1), cfg=more), lasting)
+        theirs = config()
+        theirs["lifecycle"] = copy.deepcopy(CONFIG["lifecycle"])
+        self.assertEqual(reads(short(deferred_since=NOW, deferred_passes=1), cfg=theirs), lasting)
+        # The Lifecycle's schema holds both bounds on the issue's too.
+        schema = json.loads((ROOT / "schemas" / "lifecycle.schema.json").read_text())
+        self.assertEqual(validate(LIFECYCLE, schema), [])
+        # Only a deferral on facts read short: a read cut at its bound keeps its own code, and whole facts are as ever.
+        self.assertEqual(reads(short(timeline_bounded=True, deferred_since=old, deferred_passes=least)),
+                         ("defer", "timeline_bounded", None, "needs_you"))
+        self.assertEqual(decide(facts(deferred_since=old, deferred_passes=least), ctx=chain)["reason"], "acceptance_due")
+        # The facts' schema reads both, as the pass writes them.
+        self.assertEqual(validate(facts(deferred_since=old, deferred_passes=least), SCHEMA), [])
+        self.assertEqual(validate(facts(deferred_since=None, deferred_passes=None), SCHEMA), [])
+        self.assertNotEqual(validate(facts(deferred_passes=0), SCHEMA), [])
+        self.assertNotEqual(validate(facts(deferred_since="yesterday"), SCHEMA), [])
 
     def test_a_chain_of_spans_the_records_broke_defers_on_its_own_code_and_calls_a_person(self):  # issue 849, decision 0253
         # The pass records break the chain of keyword spans while something names the issue: no later pass mends it, so
@@ -1976,6 +2043,15 @@ class Outcomes(unittest.TestCase):
                              ("held", ("hold", "limits_unreadable", None), "needs_you", []), bad)
             # Another Intent's loop never reads the rounds' key, readable or not.
             self.assertEqual(what(decide(TRIAGED, cfg=cfg)), ("admit", "triage", INVESTIGATE), bad)
+            # Nor is it read where no implementing Run would be: with no author Role named, or a failing draft that is not
+            # the Factory's, the issue stays at linked_draft with nothing to do (issue 1140).
+            others = facts(linked=[pr(draft=True, checks="failing")])
+            for ineligible, at_cfg in ((failing, dict(cfg, author_role=None)), (others, cfg)):
+                self.assertEqual(what(decide(ineligible, cfg=at_cfg)), ("nothing", "linked_draft", None), bad)
+            # And another Intent's attempts still hold at max_attempts (Astra).
+            twice = [failed(INVESTIGATE, 1, "f0"), failed(INVESTIGATE, 2, "f1")]
+            d = decide(TRIAGED, twice, cfg=dict(cfg, limits=dict(cfg["limits"], max_attempts=2)))
+            self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["f0", "f1"]), bad)
         # Runs that failed by the item are held at max_attempts, the implementing Run's as every Intent's, never at the
         # lower of the two keys.
         cfg = named(max_implementing_rounds=3, max_attempts=1)
@@ -1985,6 +2061,13 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(what(decide(TRIAGED, [failed(INVESTIGATE, 1, "f0")], cfg=cfg))[:2], ("hold", "attempts_exhausted"))
         cfg = named(max_implementing_rounds=1, max_attempts=3)
         self.assertEqual(what(decide(TRIAGED, [failed(INVESTIGATE, 1, "f0")], cfg=cfg)), ("admit", "triage", INVESTIGATE))
+        # Each implementing Run that failed by the item is an attempt, not the latest alone: at max_attempts 2, under 4
+        # rounds, one admits another and two hold the issue, both named (issue 1140).
+        cfg = named(max_implementing_rounds=4, max_attempts=2)
+        broken = [dict(r, conclusion="failure", outcome="item") for r in rounds(2)]
+        self.assertEqual(what(decide(failing, broken[:1], cfg=cfg)), ("admit", "linked_draft", issue.IMPLEMENT))
+        d = decide(failing, broken, cfg=cfg)
+        self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["m0", "m1"]))
 
     def test_no_author_role_is_named_while_the_implementing_rule_is_owed_its_reads(self):  # issue 825, decision 0217
         # The implementing rule is dormant until the author Role is named, and four things are owed before it is: the
@@ -3098,8 +3181,16 @@ class Apply(unittest.TestCase):
     """`apply` asks again with its own Run left out of the records (I-38), and writes nothing unless the Kernel still
     admits that Run: the same Intent, Role and content, and for the opening Run the same branch head (I-21)."""
 
+    def asked(self, admitted, again):
+        """still_admitted's answer. It refuses and never raises, or apply fails where it should refuse (issue 1142): a
+        raise fails the test as an assertion, with its cause and traceback kept."""
+        try:
+            return issue.still_admitted(admitted, again)
+        except Exception as err:
+            raise self.failureException("still_admitted raised on %r and %r" % (admitted, again)) from err
+
     def assertRefused(self, admitted, f, runs=(), want=False):
-        self.assertEqual(issue.still_admitted(admitted, decide(f, runs)), want, f["label_events"])
+        self.assertIs(self.asked(admitted, decide(f, runs)), want, f["label_events"])
 
     def test_the_opening_run_is_refused_after_a_label_is_removed_a_hold_added_the_content_changed_or_the_head_moved(self):
         f = facts(label_events=READIED_BY_A_PERSON, branch_head=BRANCH_HEAD)
@@ -3128,12 +3219,15 @@ class Apply(unittest.TestCase):
         self.assertRefused(admitted, dict(f, branch_head="c0ffee1000000000000000000000000000000000", branch_pushed=True))
         self.assertRefused(admitted, dict(f, base_head="d00d1e5000000000000000000000000000000000", content_id=OTHER, content_changed_at=at(7)))
         self.assertRefused(admitted, dict(f, base_head="d00d1e5000000000000000000000000000000000", label_events=f["label_events"] + [labelled(HOLD, OTHER_APP, 7)]))
-        # An admission that is no mapping is none, on either side, and never matches itself.
+        # An admission that is no mapping is none, on either side, and never matches itself, nor an empty one: refused,
+        # and never raised on (issue 1142).
         again = decide(f)
-        for broken in ("admit", ["admit"], 1):
-            self.assertFalse(issue.still_admitted({"admit": broken}, again))
-            self.assertFalse(issue.still_admitted(admitted, {"admit": broken}))
-            self.assertFalse(issue.still_admitted({"admit": broken}, {"admit": broken}))
+        for broken in ("admit", ["admit"], 1, None, "", []):
+            for was, now in (({"admit": broken}, again), (admitted, {"admit": broken}), ({"admit": broken}, {"admit": broken}),
+                             ({"admit": {}}, {"admit": broken}), ({"admit": broken}, {"admit": {}})):
+                self.assertIs(self.asked(was, now), False, (was, now))
+        for was, now in (({"admit": {}}, admitted), (admitted, {"admit": {}}), ({"admit": {}}, again), (again, {"admit": {}})):
+            self.assertIs(self.asked(was, now), False, (was, now))
         # The Run's own admission names the base it lands on: one that names none, or no commit's whole name, lands
         # on nothing, and nothing is written.
         own = {part: admitted["admit"][part] for part in admitted["admit"] if part != "base_head"}

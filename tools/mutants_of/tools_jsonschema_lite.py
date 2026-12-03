@@ -1,7 +1,5 @@
 """The mutants of `tools/jsonschema_lite.py`: tools/mutants.py runs them."""
 
-SCHEMA_TESTS = "tests.test_tools.Validator."
-
 TARGETS = ("tools/jsonschema_lite.py",)
 MUTANTS = [
     # Issue 922: a number is finite, whatever bounds the schema gives.
@@ -34,16 +32,16 @@ MUTANTS = [
     # Decision 0038: a Result asks and names no one; what one Run carries holds codes.
     ("a referenced schema is read against the referrer's root", "tools/jsonschema_lite.py",
      "        root = schemas[kind]        # its own references are read in it, not in the referrer\n", "",
-     (SCHEMA_TESTS + "test_a_reference_to_another_schema_is_followed",)),
+     ("tests.test_tools.Validator.test_a_reference_to_another_schema_is_followed",)),
     ("a reference to a schema not given accepts anything", "tools/jsonschema_lite.py",
      '            raise SchemaError("%s refers to a schema that was not given" % ref)\n',
-     "            return {}, root\n", (SCHEMA_TESTS + "test_a_reference_to_a_schema_not_given_is_refused",)),
+     "            return {}, root\n", ("tests.test_tools.Validator.test_a_reference_to_a_schema_not_given_is_refused",)),
     ("a reference that comes round to itself recurses without bound", "tools/jsonschema_lite.py",
      "        if id(target) in chain:\n", "        if False:\n",
-     (SCHEMA_TESTS + "test_a_reference_that_comes_round_to_itself_is_refused",)),
+     ("tests.test_tools.Validator.test_a_reference_that_comes_round_to_itself_is_refused",)),
     ("a keyword beside a reference is read as a promise", "tools/jsonschema_lite.py",
      "        if beside:\n", "        if False:\n",
-     (SCHEMA_TESTS + "test_a_reference_with_keywords_beside_it_is_refused",)),
+     ("tests.test_tools.Validator.test_a_reference_with_keywords_beside_it_is_refused",)),
     # Issue 880: a patch's text is bounded in effect/1, the one place its length is stated.
     ('a text longer than the most is accepted', 'tools/jsonschema_lite.py',
      'len(value) > schema["maxLength"]',

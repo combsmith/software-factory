@@ -7,7 +7,32 @@ WIRE_RUNNING = ("tests.test_adapters.EffectsRecorded.test_a_pass_still_running_i
 WIRE_UNMATCHED = ("tests.test_adapters.EffectsRecorded.test_a_write_by_a_pass_that_failed_and_recorded_nothing_is_unmatched_not_short",)
 
 TARGETS = ("adapters/passes.py",)
+T1368 = ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)
+T_FAILED = ('tests.test_adapters.PassRecords.test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread',)
 MUTANTS = [
+    # Issue 1368: a pass that lists no record within its retention makes the records unread, unless it is a first attempt
+    # whose conclusion says it ran no step or was cancelled.
+    ("a pass that succeeded and lists no record is passed over", 'adapters/passes.py',
+     '            if not isinstance(said, str) or said not in PASSED_OVER:\n                return None\n', '', T1368),
+    ("a pass that names no conclusion and lists no record is passed over", 'adapters/passes.py',
+     'if not isinstance(said, str) or said not in PASSED_OVER:', 'if said not in PASSED_OVER:', T1368),
+    ("a neutral or unknown conclusion that lists no record is passed over", 'adapters/passes.py',
+     'or said not in PASSED_OVER:', 'or said == "success":', T1368),
+    ("a pass that did not succeed and lists no record is unread", 'adapters/passes.py',
+     'if not isinstance(said, str) or said not in PASSED_OVER:', 'if True:', T1368),
+    ("a pass that did not start is not passed over", 'adapters/passes.py',
+     '"startup_failure", ', '', T1368),
+    # A pass that failed or timed out and lists no record is unread too (the Solution Architect, 2026-12-02).
+    ("a failed pass that lists no record is passed over", 'adapters/passes.py',
+     'PASSED_OVER = frozenset({"cancelled", ', 'PASSED_OVER = frozenset({"cancelled", "failure", ', T_FAILED),
+    ("a pass that timed out and lists no record is passed over", 'adapters/passes.py',
+     'PASSED_OVER = frozenset({"cancelled", ', 'PASSED_OVER = frozenset({"cancelled", "timed_out", ', T_FAILED),
+    ("an attempt that cannot be read is taken for a first", 'adapters/passes.py',
+     'if not _id(row.get("run_attempt")) or row["run_attempt"] > 1:', 'if type(row.get("run_attempt")) is not int or row["run_attempt"] > 1:', T1368),
+    ("a re-run's attempt that lists no record is passed over", 'adapters/passes.py',
+     'if not _id(row.get("run_attempt")) or row["run_attempt"] > 1:', 'if not _id(row.get("run_attempt")):', T1368),
+    ("a first attempt is taken for a re-run", 'adapters/passes.py',
+     'or row["run_attempt"] > 1:', 'or row["run_attempt"] > 0:', T1368),
     # The entry's sleep is the one each port waits by, so no test and no pass waits on the clock unasked (issue 709).
     ('a pass read before is read again', 'adapters/passes.py', '        if (row["id"], attempt) in known:\n            continue\n', '', WIRE_PASSES),
     ('a re-run is known by its id', 'adapters/passes.py', 'if (row["id"], attempt) in known:', 'if row["id"] in {k[0] for k in known}:', WIRE_PASSES),

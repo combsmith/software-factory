@@ -72,7 +72,7 @@ REASONS = frozenset({
     "capacity_unreadable", "check_failed", "check_unreadable", "closed", "closes_another_issue", "concurrency",
     "conflict", "contract_changed", "contract_not_approved", "description_edited_after_approval",
     "description_unreadable", "draft", "empty_diff",
-    "environment_ceiling", "facts_incomplete", "findings_open", "gate_open", "github_capacity",
+    "environment_ceiling", "facts_incomplete", "facts_incomplete_lasting", "findings_open", "gate_open", "github_capacity",
     "github_capacity_unreadable", "hands_off", "human_finding",
     "human_hold", "in_merge_queue", "issue_stands_unreadable", "issue_stopped", "label_unreadable",
     "last_pusher_unreadable", "max_rounds", "mergeable_unreadable", "merged", "model_lens_input_needs_person",

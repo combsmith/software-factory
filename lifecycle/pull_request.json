@@ -32,6 +32,8 @@
     "held": 1440,
     "not_served": 1440
   },
+  "deferred_after_minutes": 30,
+  "deferred_after_passes": 3,
   "transitions": [
     {
       "from": "draft",

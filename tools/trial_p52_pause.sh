@@ -30,6 +30,7 @@
 # stops the script with a non-zero exit, and a token that may be live is told to the Maintainer. A mint GitHub answered
 # 201 whose token cannot be read is written nowhere: its token is revoked if it can be found in the answer, and the
 # Maintainer is told it may be live if not.
+# OUT may also hold finish.log, the script's own words alone on a token that may be live (issue 1338).
 set -eu
 # Nothing of the shell's environment steers it: no assignment is exported unasked, and no cd looks along CDPATH
 # (issue 1215).
@@ -118,10 +119,18 @@ revoke() {
     printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -o /dev/null -w '%{http_code}' -X DELETE -H @- \
         -H "$ACCEPT" -H "$VERSION" "$API/installation/token"
 }
+
+failed=""  # a revocation noted as failed, for a later one that succeeds to undo (issue 1399, as 1338 in the others)
+unrevoked() {
+    failed=1
+    live "trial_p52_pause: $1 returned $2, not 204. The token may be live for up to an hour;" \
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
+}
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).
 token_in() {
-    printf '%s\n' "$1" | python3 -I -c '
+    printf '%s\n' "$1" | python3 -I -S -c '
 import re, sys
 found = re.search(r"\"token\"\s*:\s*\"([^\"]+)\"", sys.stdin.buffer.read().decode("utf-8", "replace"))
 print(found.group(1) if found else "")' 2>/dev/null || true
@@ -138,9 +147,12 @@ finish() {
     fi
     if [ -n "$token" ]; then
         last=$(revoke || true)
-        echo "trial_p52_pause: stopped with a token live; revoking it returned $last" >&2
-        if [ "$last" != 204 ]; then
-            live "trial_p52_pause: the token may be live for up to an hour; the Maintainer must revoke it by hand."
+        if [ "$last" = 204 ] && [ -n "$failed" ]; then
+            # A failure noted before is undone in the note too, so OUT asks for no revocation made since.
+            live "trial_p52_pause: stopped with a token live; revoking it returned 204, so it is revoked after all."
+        else
+            echo "trial_p52_pause: stopped with a token live; revoking it returned $last" >&2
+            [ "$last" = 204 ] || unrevoked "revoking the token live when the script stopped" "$last"
         fi
         token=""
     elif [ -n "${minting:-}" ]; then
@@ -158,7 +170,7 @@ b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 # The controller's id and installation, from the data and P-39's first read; the repo it acts in besides this one, and
 # the org, from where config/apps.json says it is installed.
-said=$(cd "$root" && python3 -I -c '
+said=$(cd "$root" && python3 -I -S -c '
 import json
 app = json.load(open("config/apps.json"))["apps"]["controller"]
 fixture = json.load(open("trials/P-39.grants.json"))
@@ -190,29 +202,34 @@ jwt="$header.$claims.$signature"
 # permissions are what the App was granted.
 minting=1
 minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
-    -H "$VERSION" "$API/app/installations/$installation/access_tokens" || true)
+    -H "$VERSION" "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""
-minted_status=$(printf '%s\n' "$minted" | tail -n 1)
-# Three whole digits, or none: a last line curl did not write is the answer's (issue 1245).
-case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+# curl's own exit comes last: a failed transfer is never trusted, however whole its answer reads.
+minted_exit=$(printf '%s\n' "$minted" | tail -n 1)
 minted=$(printf '%s\n' "$minted" | sed '$d')
-token=$(printf '%s\n' "$minted" | python3 -I -c '
+minted_status=$(printf '%s\n' "$minted" | tail -n 1)
+# Three whole digits, or none: a last line curl did not write is the answer's (issue 1245), and is kept, since a
+# token cut short may stand on it (issue 1303).
+case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+[ -z "$minted_status" ] || minted=$(printf '%s\n' "$minted" | sed '$d')
+token=$(printf '%s\n' "$minted" | python3 -I -S -c '
 import json, sys
 answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
-if [ "$minted_status" = 201 ] && [ -z "$token" ]; then
-    # GitHub minted a token and its answer could not be read: the token may be live, and the answer is written
-    # nowhere. The token is revoked if it can be found in the answer, and the Maintainer is told either way.
-    token=$(token_in "$minted")
+if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then
+    # GitHub minted a token and its answer could not be read, or curl said the transfer failed: the token may be
+    # live, and the answer is written nowhere. The token read, or else one found in the answer, is revoked, and the
+    # Maintainer is told either way.
+    [ -n "$token" ] || token=$(token_in "$minted")
     minted=""
     if [ -n "$token" ]; then
         revoked=$(revoke || true)
-        token=""
-        [ "$revoked" = 204 ] || live "trial_p52_pause: revoking it returned $revoked, not 204; the token may be" \
-            "live for up to an hour, and the Maintainer must revoke it by hand."
+        # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+        if [ "$revoked" = 204 ]; then token=""; else unrevoked "revoking the token found in the cut answer" "$revoked"; fi
     else
-        live "trial_p52_pause: $slug: GitHub minted a token for installation $installation and its answer could not" \
-            "be read; the token may be live for up to an hour, and the Maintainer must revoke it by hand."
+        live "trial_p52_pause: $slug: GitHub minted a token for installation $installation and its answer was cut" \
+            "short; the token may be live for up to an hour; no one holds it to revoke, so to end it sooner" \
+            "the Maintainer suspends the App's installation."
     fi
     minting=""
     echo "trial_p52_pause: $slug: nothing read, and nothing of the answer kept." >&2
@@ -241,7 +258,7 @@ if [ "$minted_status" != 201 ]; then
     minting=""
     exit 1
 fi
-printf '%s\n' "$minted" | python3 -I -c '
+printf '%s\n' "$minted" | python3 -I -S -c '
 import json, sys
 answer = json.load(sys.stdin)
 json.dump({"permissions": answer.get("permissions"), "repository_selection": answer.get("repository_selection")},
@@ -260,7 +277,7 @@ for path in "repos/$repo/actions/variables/$NAME" "orgs/$org/actions/variables/$
     rm -f "$scratch/crlf-$n"
     # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
     status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
-    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
     drop "$scratch/raw-$n"
     asked="$asked{\"n\": $n, \"as\": \"$slug\", \"app_id\": $app_id, \"installation\": $installation,"
     asked="$asked \"call\": \"GET /$path\", \"curl_ok\": $read_ok, \"status\": \"${status:-none}\"},"

@@ -26,6 +26,7 @@
 # scratch directory outside the repo, redacted there by tools/redact_trial.py, and deleted; OUT receives only the
 # redacted response (clean-N), what was asked (requests.json and query.json) and when the run started (ran_at). A read
 # GitHub refuses is kept with its status. A session then builds the fixture from OUT alone.
+# OUT may also hold finish.log, the script's own words alone on a token that may be live (issue 1338).
 #
 # A mint that curl fails or GitHub refuses, or a revocation that does not return 204, stops the script with a
 # non-zero exit; a refused mint shows its status and GitHub's answer, redacted, and a token that may be live is told
@@ -131,15 +132,18 @@ revoke() {
         -H "$ACCEPT" -H "$VERSION" "$API/installation/token"
 }
 
+failed=""  # a revocation noted as failed, for a later one that succeeds to undo (issue 1338)
 unrevoked() {
+    failed=1
     live "trial_p58_edits: $1: its revocation returned $2, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand."
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).
 token_in() {
-    printf '%s\n' "$1" | python3 -I -c '
+    printf '%s\n' "$1" | python3 -I -S -c '
 import re, sys
 found = re.search(r"\"token\"\s*:\s*\"([^\"]+)\"", sys.stdin.buffer.read().decode("utf-8", "replace"))
 print(found.group(1) if found else "")' 2>/dev/null || true
@@ -156,8 +160,13 @@ finish() {
     fi
     if [ -n "$token" ]; then
         last=$(revoke || true)
-        echo "trial_p58_edits: stopped with a token live; revoking it returned $last" >&2
-        [ "$last" = 204 ] || unrevoked "the token live when the script stopped" "$last"
+        if [ "$last" = 204 ] && [ -n "$failed" ]; then
+            # A failure noted before is undone in the note too, so OUT asks for no revocation made since.
+            live "trial_p58_edits: stopped with a token live; revoking it returned 204, so it is revoked after all."
+        else
+            echo "trial_p58_edits: stopped with a token live; revoking it returned $last" >&2
+            [ "$last" = 204 ] || unrevoked "the token live when the script stopped" "$last"
+        fi
         token=""
     elif [ -n "${minting:-}" ]; then
         # Stopped while the mint was asked: its answer never came back here, and GitHub may have minted one (issue 1215).
@@ -174,7 +183,7 @@ b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 # The reader's name, id and installation, as the data and P-39's first reads give them; REPO must be one the data
 # installs the reader on, and the Factory's own repo is not asked.
-ids=$(cd "$root" && python3 -I -c '
+ids=$(cd "$root" && python3 -I -S -c '
 import json, sys
 app = json.load(open("config/apps.json"))["apps"]["reader"]
 if sys.argv[1] not in app["installed_on"] or sys.argv[1] == "combsmith/software-factory":
@@ -198,7 +207,7 @@ noted=1
 date -u +%Y-%m-%dT%H:%M:%SZ > "$out/ran_at"
 # QUERY: what the facts port will ask of a pull request's description edits (issue 519), its owner, name and number as
 # variables, so nothing given reaches the query's text. It holds no credential, so OUT keeps it as asked.
-python3 -I -c '
+python3 -I -S -c '
 import json, sys
 query = ("query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
          "lastEditedAt editor{__typename login} userContentEdits(first:100){totalCount pageInfo{hasNextPage endCursor} "
@@ -228,7 +237,7 @@ read_one() {   # NARROWED
         echo "trial_p58_edits: POST /graphql with a token narrowed to $1: $why; nothing of it reaches OUT" >&2
         exit 1
     fi
-    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
     drop "$scratch/raw-$n"
     asked="$asked{\"n\": $n, \"as\": \"${slug}[bot]\", \"narrowed_to\": \"$1: read\", \"call\": \"POST /graphql\","
     asked="$asked \"status\": $status},"
@@ -254,7 +263,7 @@ with_token() {   # PERMISSION
     minted_status=$(printf '%s\n' "$minted" | tail -n 1)
     # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245).
     case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
-    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -c '
+    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -S -c '
 import json, sys
 answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
@@ -266,11 +275,12 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         minted=""
         if [ -n "$token" ]; then
             revoked=$(revoke || true)
-            token=""
-            [ "$revoked" = 204 ] || unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"
+            # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+            if [ "$revoked" = 204 ]; then token=""; else unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"; fi
         else
             live "trial_p58_edits: $slug: GitHub minted a token, narrowed to $1, and its answer was cut short; the" \
-                "token may be live for up to an hour, and the Maintainer must revoke it by hand."
+                "token may be live for up to an hour; no one holds it to revoke, so to end it sooner the" \
+                "Maintainer suspends the App's installation."
         fi
         minting=""
         echo "trial_p58_edits: $slug: nothing read, and nothing of the answer kept." >&2
@@ -297,7 +307,7 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         [ -z "$minting" ] || note "trial_p58_edits: $slug: $refused"
         echo "trial_p58_edits: $slug: $refused;" \
             "GitHub answered, redacted:" >&2
-        if shown=$(printf '%s\n' "$minted" | sed '$d' | (cd "$root" && python3 -m tools.redact_trial) 2>/dev/null); then
+        if shown=$(printf '%s\n' "$minted" | sed '$d' | (cd "$root" && python3 -I -S "$root/tools/redact_trial.py") 2>/dev/null); then
             printf '%s\n' "$shown" >&2
         else
             echo "(an answer the redaction could not read, so it is not shown)" >&2

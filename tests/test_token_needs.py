@@ -62,7 +62,7 @@ RAW = {
     "adapters.records._began": {"actions": R},                         # a run's jobs, for when it began (0193)
     "adapters.records._list": {"actions": R},
     "adapters.rules._file_at": {"contents": R},                        # a file at the base: what a push may not touch
-    "adapters.seen._check_runs": {"pull_requests": R, "checks": R},    # the pull request's head, then its checks
+    "adapters.seen._check_runs": {"pull_requests": R, "checks": R},    # its head, its checks, then its suites' count
     "adapters.seen._page": {"issues": R, "pull_requests": R},         # a timeline's page, read back to since (1009)
     "adapters.seen._threads": {"pull_requests": R},
     "adapters.seen._state": {"issues": R},                            # an issue that left, by its own read (0235)
@@ -124,7 +124,7 @@ SITES = {
     "adapters.records._began": 1,
     "adapters.records._list": 1,
     "adapters.rules._file_at": 1,
-    "adapters.seen._check_runs": 2,
+    "adapters.seen._check_runs": 3,
     "adapters.seen._page": 1,
     "adapters.seen._state": 1,
     "adapters.seen._threads": 1,

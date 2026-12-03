@@ -6,6 +6,7 @@ its arguments, its environment and where it ran. Nothing here reaches the networ
 """
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import json
@@ -29,6 +30,7 @@ RECORD = json.loads((ROOT / "examples" / "pass.json").read_text())
 RUN = "r_01JA7Q"
 SESSION = "7f3a9c2e-5b1d-4e8a-9c6f-2d4b8a1e0f37"
 TOKEN = "a-stand-in-for-the-model-credential"
+API_KEY = "a-stand-in-anthropic-api-key"
 HARNESS = json.loads((ROOT / "config" / "harness.json").read_text())
 PIN = HARNESS["engine"]["version"]
 MODEL = HARNESS["engine"]["model"]
@@ -134,8 +136,8 @@ def sha(data: bytes) -> str:
 
 
 class Done:
-    def __init__(self, stdout="", returncode=0):
-        self.stdout, self.returncode = stdout, returncode
+    def __init__(self, stdout="", returncode=0, stderr=""):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, stderr
 
 
 class CLI:
@@ -170,7 +172,7 @@ class Clock:
 
 
 JOB = {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN, "HOME": "/home/runner", "TMPDIR": "/tmp", "PATH": "/usr/local/bin:/usr/bin",
-       "GITHUB_TOKEN": "a-github-token-not-for-the-model", "ANTHROPIC_API_KEY": "a-metered-key-not-for-the-model",
+       "GITHUB_TOKEN": "a-github-token-not-for-the-model", "OPENAI_API_KEY": "another-vendors-key-not-for-the-model",
        "ACTIONS_RUNTIME_TOKEN": "x", "CLAUDE_CLI": "/opt/claude"}
 
 
@@ -477,15 +479,121 @@ class Engine(unittest.TestCase):
                                                           "TMPDIR", engine.CREDENTIAL_NAME]))
             self.assertEqual((call["env"][engine.SCRUB], call["env"][engine.CREDENTIAL_NAME], call["env"]["PATH"]),
                              ("1", TOKEN, "/usr/bin:/bin"))
-            self.assertFalse(any(v in json.dumps(call) for v in ("a-github-token-not", "a-metered-key-not")))
+            self.assertFalse(any(v in json.dumps(call) for v in ("a-github-token-not", "another-vendors-key-not")))
         self.assertNotIn(TOKEN, json.dumps([c["args"] for c in cli.calls]))
+        both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
+        for job_env in (both, {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}):
+            keyed = CLI()
+            self.assertEqual(engined(keyed, job_env=job_env)["status"], "completed")
+            for call in keyed.calls:
+                self.assertEqual(sorted(call["env"]), sorted(["PATH", "LANG", "DISABLE_UPDATES", "DISABLE_AUTOUPDATER",
+                                                              engine.SCRUB, "HOME", "TMPDIR", engine.API_KEY_NAME]))
+                self.assertEqual((call["env"][engine.API_KEY_NAME], TOKEN in json.dumps(call)), (API_KEY, False))
 
     def test_no_credential_asks_nothing(self):  # issue 287
-        for job_env in ({k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}, dict(JOB, **{engine.CREDENTIAL_NAME: ""}),
-                        dict(JOB, **{engine.CREDENTIAL_NAME: None})):
+        base = {k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}
+        bad = (None, "", 7, ["x"])
+        cases = [dict(base, **{k: v for k, v in ((engine.API_KEY_NAME, a), (engine.CREDENTIAL_NAME, b)) if v != "omit"})
+                 for a in ("omit",) + bad for b in ("omit",) + bad]
+        for job_env in cases:
             cli = CLI()
             r = engined(cli, job_env=job_env)
-            self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []))
+            self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []), job_env)
+
+    def test_api_key_fallback(self):
+        both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
+        api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}
+
+        class Scripted(CLI):
+            def __init__(self, outcomes, versions=(PIN, PIN)):
+                super().__init__(versions=versions)
+                self.outcomes = list(outcomes)
+
+            def __call__(self, args, env, timeout, **given):
+                if args[1:] != ["--version"] and self.outcomes:
+                    out = self.outcomes.pop(0)
+                    self.calls.append({"args": list(args), "env": dict(env), "timeout": timeout})
+                    if isinstance(out, BaseException):
+                        raise out
+                    return out
+                return super().__call__(args, env, timeout, **given)
+
+        envelope = lambda **over: json.dumps(dict(json.loads(answer()), **over))
+        err = lambda **over: Done(envelope(**dict({"is_error": True, "structured_output": None, "modelUsage": {},
+                                                   "num_turns": 0, "total_cost_usd": 0.0, "usage": {}}, **over)), 1)
+
+        ok = Done(answer(), 0)
+        cli = Scripted([ok])
+        r = engined(cli, job_env=both)
+        self.assertEqual((r["status"], len(cli.asked()), cli.asked()[0]["env"].get(engine.API_KEY_NAME),
+                          engine.CREDENTIAL_NAME in cli.asked()[0]["env"]), ("completed", 1, API_KEY, False))
+
+        unusable = [err(api_error_status=401), err(api_error_status="401")] + [err(result=m) for m in (
+            "Credit balance is too low", "Credit balance too low", "Insufficient credit", "Insufficient funds",
+            "Invalid API key", "Invalid x-api-key", "Incorrect API key", "authentication_error",
+        )] + [Done("Credit balance is too low\n", 1), Done("", 1, "Error: Invalid API key")]
+        for first in unusable:
+            cli = Scripted([first, ok])
+            r = engined(cli, job_env=both, clock=Clock(10.0, 11.5, 14.5))
+            self.assertEqual((r["status"], len(cli.asked()), r["usage"]["seconds"]), ("completed", 2, 4.5), first.stdout)
+            c1, c2 = cli.asked()
+            self.assertEqual((c1["env"].get(engine.API_KEY_NAME), engine.CREDENTIAL_NAME in c1["env"],
+                              c2["env"].get(engine.CREDENTIAL_NAME), engine.API_KEY_NAME in c2["env"], c2["timeout"]),
+                             (API_KEY, False, TOKEN, False, 598.5))
+            for c in (c1, c2):
+                self.assertEqual(c["args"][c["args"].index("--max-budget-usd") + 1], "1.0")
+            vc = [c for c in cli.calls if c["args"][1:] == ["--version"]]
+            self.assertEqual((vc[0]["env"][engine.API_KEY_NAME], vc[1]["env"][engine.CREDENTIAL_NAME]), (API_KEY, TOKEN))
+            solo = Scripted([first, ok])
+            r_solo = engined(solo, job_env=api_only)
+            self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())), ("failed", "engine_failed", 1))
+
+        spent = err(result="Credit balance is too low", num_turns=4, total_cost_usd=0.35, modelUsage={MODEL: {}},
+                    usage={"input_tokens": 500, "cache_creation_input_tokens": 100,
+                           "cache_read_input_tokens": 50, "output_tokens": 120})
+        cli = Scripted([spent, ok])
+        r = engined(cli, job_env=both, clock=Clock(10.0, 190.0, 240.0))
+        _, c2 = cli.asked()
+        self.assertEqual((r["status"], c2["timeout"], c2["args"][c2["args"].index("--max-budget-usd") + 1],
+                          c2["args"][c2["args"].index("--max-turns") + 1]), ("completed", 420.0, "0.65", "6"))
+        self.assertEqual(tuple(r["usage"][k] for k in ("seconds", "turns", "cost_usd") + engine.COUNTS),
+                         (230.0, 6, 0.517688, 502, 20575, 50, 314))
+        timed = Scripted([spent, ok])
+        r_timed = engined(timed, job_env=both, clock=Clock(10.0, 610.0, 610.0))
+        self.assertEqual((r_timed["reason"], r_timed["usage"]["cost_usd"], len(timed.asked())), ("engine_timeout", 0.35, 1))
+
+        for outcome, status, reason in (
+                (err(subtype="error_max_budget_usd", result="Credit balance is too low", modelUsage={MODEL: {}}),
+                 "failed", "no_answer"),
+                (err(subtype="error_max_turns", modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(subtype="error_max_structured_output_retries", modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", total_cost_usd=1.0, modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", num_turns=10, modelUsage={MODEL: {}}), "failed", "no_answer"),
+                (err(result="Credit balance is too low", modelUsage={MODEL + "-other": {}}), "failed", "engine_model"),
+                (err(api_error_status=429), "failed", "engine_failed"),
+                (err(api_error_status=529), "failed", "engine_failed"),
+                (err(subtype="error_during_execution"), "failed", "engine_failed"),
+                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout"),
+                (OSError("no such file"), "failed", "engine_failed"),
+                (Done(envelope(modelUsage={MODEL + "-other": {}}), 0), "failed", "engine_model"),
+                (Done(answer(judged(status="maybe")), 0), "failed", "result_invalid"),
+                (Done(envelope(result="Credit balance is too low"), 0, "Credit balance is too low"), "completed", None)):
+            cli = Scripted([outcome, ok])
+            r = engined(cli, job_env=both)
+            self.assertEqual((r["status"], r["reason"], len(cli.asked())), (status, reason, 1), outcome)
+
+        api_401 = err(api_error_status=401, total_cost_usd=0.01, num_turns=1,
+                      usage={"input_tokens": 9}, modelUsage={MODEL: {}})
+        for sub_out, status, reason, model_seen, cost_seen, turns_seen in (
+                (err(api_error_status=401), "failed", "engine_failed", None, 0.01, 1),
+                (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None, 0.01, 1),
+                (err(subtype="error_max_budget_usd", total_cost_usd=0.99, num_turns=2, modelUsage={MODEL: {}}),
+                 "failed", "no_answer", MODEL, 1.0, 3)):
+            cli = Scripted([api_401, sub_out])
+            r = engined(cli, job_env=both, clock=Clock(10.0, 11.0, 13.0))
+            self.assertEqual((r["status"], r["reason"], r["usage"]["answering_model"], r["usage"]["cost_usd"],
+                              r["usage"]["turns"], r["usage"]["input_tokens"], len(cli.asked())),
+                             (status, reason, model_seen, cost_seen, turns_seen, 9, 2), sub_out)
 
     def test_a_review_reads_its_head_with_the_read_tools_alone_held_to_it(self):  # decision 0138, P-59
         # Where the head is asked for, the CLI is given Read, Grep and Glob alone, named as the allowed tools since the
@@ -1559,6 +1667,23 @@ class Job(unittest.TestCase):
                 run.job(changed, JOB, run.configuration(), call=CLI(), clock=Clock(), session=SESSION, base=where)
             self.assertFalse((where / "target").exists())
 
+    def test_a_folder_moved_while_the_cli_runs_moves_no_result(self):  # issue 1409
+        # OUT is made and held before the CLI starts: a workspace swapped for a link while it runs takes no file.
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as victim:
+            where = pathlib.Path(d) / "ws"
+            where.mkdir()
+            paths = self.files(where, [text()])
+
+            class Swapping(CLI):
+                def __call__(self, args, env, timeout, **given):
+                    if args[1:] != ["--version"] and where.is_dir() and not where.is_symlink():
+                        where.rename(pathlib.Path(d) / "moved")
+                        where.symlink_to(victim)
+                    return super().__call__(args, env, timeout, **given)
+            run.job(paths, JOB, run.configuration(), call=Swapping(), clock=Clock(), session=SESSION, base=where)
+            self.assertEqual(os.listdir(victim), [])
+            self.assertEqual(sorted(os.listdir(pathlib.Path(d) / "moved" / "out")), ["result.json", "result.sha256"])
+
     def test_the_job_hands_over_the_patch(self):  # issue 880, decision 0219
         # For a Result that pushes, the job writes a third file, the patch's text as UTF-8 and nothing else, whose digest
         # is the one the Result's bundle names; and the Result it writes, and digests, holds no patch.
@@ -1978,6 +2103,222 @@ class Head(unittest.TestCase):
                     self.assertIsInstance(err, head.Refused)
                 else:
                     self.fail("read, not refused")
+
+
+
+PUSH_TRIAL = json.loads((ROOT / "trials" / "P-71.json").read_text())
+PUSH_REPO, PUSH_BRANCH = PUSH_TRIAL["repo"], "factory-work/issue-9971-1"
+PUSH_A = PUSH_TRIAL["exchanges"]
+PUSH_B = json.loads((ROOT / "trials" / "P-71.moved.json").read_text())["exchanges"]
+
+
+def push_request(exchange: dict) -> dict:
+    """The request the push port builds for one of P-71's exchanges, read from the call recorded: the port must build
+    that path itself for the replay to answer it."""
+    from adapters import push as port
+    method, path = exchange["request"]["call"].split()[:2]
+    body, (kind, _, name) = exchange["request"]["body"], path.split("/git/", 1)[1].partition("/")
+    if method == "GET" and kind == "ref":
+        return port.read_branch(PUSH_REPO, name[len("heads/"):])
+    if method == "GET":
+        return {"commits": port.read_commit, "trees": port.read_tree, "blobs": port.read_blob}[kind](PUSH_REPO, name.split("?")[0])
+    if method == "PATCH":
+        return port.move_branch(PUSH_REPO, name[len("heads/"):], body["sha"])
+    if kind == "blobs":
+        return port.make_blob(PUSH_REPO, body["content"])
+    if kind == "trees":
+        return port.make_tree(PUSH_REPO, body["base_tree"], body["tree"])
+    if kind == "commits":
+        return port.make_commit(PUSH_REPO, body["message"], body["tree"], body["parents"][0])
+    return port.make_branch(PUSH_REPO, body["ref"][len("refs/heads/"):], body["sha"])
+
+
+def push_a() -> dict:
+    """P-71's push A as `apply` tells it: the branch absent, two files written and one removed on the admitted commit."""
+    blobs = [exchange["request"]["body"]["content"] for exchange in PUSH_A[5:7]]
+    return {"repo": PUSH_REPO, "branch": PUSH_BRANCH, "parent": PUSH_A[0]["response"]["body"]["sha"], "head": None,
+            "message": PUSH_A[9]["request"]["body"]["message"],
+            "blobs": {"docs/written.md": blobs[0], "bin/tool.sh": blobs[1]},
+            "changes": {"written": {"docs/written.md": ("100644", base64.b64decode(blobs[0])),
+                                    "bin/tool.sh": ("100755", base64.b64decode(blobs[1]))},
+                        "removed": ["gone.txt"], "read": []}}
+
+
+def push_b() -> dict:
+    """P-71's push B: the branch at the commit push A made, one file written on it."""
+    at, content = PUSH_A[10]["response"]["body"]["sha"], PUSH_B[0]["request"]["body"]["content"]
+    return {"repo": PUSH_REPO, "branch": PUSH_BRANCH, "parent": at, "head": at,
+            "message": PUSH_B[3]["request"]["body"]["message"], "blobs": {"docs/notes.md": content},
+            "changes": {"written": {"docs/notes.md": ("100644", base64.b64decode(content))}, "removed": [], "read": []}}
+
+
+class PushLoop(unittest.TestCase):
+    """The push loop's own pieces (issue 838; the Solution Architect's ruling 2 of 2026-11-28): one request asked,
+    sent and seen; a branch's write and the read after it; and the order of the checks before the first write."""
+
+    class Recording:
+        """A transport that answers as it is told, and records what it was asked."""
+        def __init__(self, *answers):
+            self.sent, self.answers = [], list(answers)
+
+        def send(self, req):
+            self.sent.append(req)
+            return self.answers.pop(0)
+
+    def through(self, push: dict, before: list, write: dict, after: list):
+        """`push` begun and walked through `step`, each of `before` sent by the push's own sender on a replay of them
+        and of `after`, then `write` landed by `land`: what `land` gives, and what was left unasked."""
+        from adapters import github, push as port
+        from guards import push as guard
+        from harness import push_loop
+        replay = github.Replay(copy.deepcopy(before + [write] + after))
+        sender = port.transport(replay, PUSH_REPO, PUSH_BRANCH)
+        state = guard.began(push)[0]
+        for exchange in before:
+            state, why = push_loop.step(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(exchange))
+            self.assertIsNone(why, exchange["request"]["call"])
+        return push_loop.land(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(write)), replay
+
+    def test_both_of_p71s_pushes_land_through_send_into_seen(self):
+        from guards import push as guard
+        # Push A, the branch read first, as the guard holds it: absent, then made at C1 and read there, landed.
+        reads_a = [PUSH_A[i] for i in (4, 0, 1, 5, 6, 7, 8, 9, 10)]
+        (state, why), replay = self.through(push_a(), reads_a, PUSH_A[11], PUSH_A[13:14])
+        self.assertIsNone(why)
+        self.assertEqual(guard.landed(state), (PUSH_A[10]["response"]["body"]["sha"], PUSH_BRANCH))
+        self.assertEqual(replay._left, [])
+        # Push B, on the branch at C1: moved forward to C2, read there, landed.
+        reads_b = [PUSH_A[13], PUSH_A[10], PUSH_A[8]] + PUSH_B[0:5]
+        (state, why), replay = self.through(push_b(), reads_b, PUSH_B[5], PUSH_B[9:10])
+        self.assertIsNone(why)
+        self.assertEqual(guard.landed(state), (PUSH_B[4]["response"]["body"]["sha"], PUSH_BRANCH))
+        self.assertEqual(replay._left, [])
+
+    def test_a_branch_write_is_followed_by_one_read_that_says_whose_a_422_is(self):
+        from guards import push as guard
+        reads_a = [PUSH_A[i] for i in (4, 0, 1, 5, 6, 7, 8, 9, 10)]
+        reads_b = [PUSH_A[13], PUSH_A[10], PUSH_A[8]] + PUSH_B[0:5]
+        refused = dict(PUSH_B[5], response=PUSH_B[6]["response"])
+        self.assertEqual(refused["response"]["status"], 422)
+        # A 422, and the branch then read where the Decision admitted none: someone else made it, moved. It is read once.
+        (state, why), replay = self.through(push_a(), reads_a, PUSH_A[12], PUSH_A[13:14] * 2)
+        self.assertEqual((state, why), (None, guard.BRANCH_MOVED))
+        self.assertEqual(len(replay._left), 1)
+        # A 422, and the branch then read where the Decision admitted it: refused by a rule, a person's.
+        (state, why), replay = self.through(push_b(), reads_b, refused, PUSH_A[13:14])
+        self.assertEqual((state, why), (None, guard.ANSWER_REFUSED))
+        self.assertEqual(replay._left, [])
+        # A 422, and the read after it unanswered: the port's, never overtaken.
+        (state, why), _ = self.through(push_b(), reads_b, refused, [])
+        self.assertEqual((state, why), (None, guard.UNANSWERED))
+        # A write answered as GitHub's limit is the write's own code, and nothing is read after it.
+        limited = dict(PUSH_B[5], response={"status": 429, "headers": {}, "body": {"message": "API rate limit exceeded"}})
+        (state, why), replay = self.through(push_b(), reads_b, limited, PUSH_A[13:14])
+        self.assertEqual((state, why), (None, guard.RATE_LIMITED))
+        self.assertEqual(len(replay._left), 1)
+
+    def test_a_request_leaves_only_as_the_guard_permits_it_by_the_pushs_own_sender(self):
+        from adapters import push as port
+        from guards import push as guard
+        from harness import push_loop
+        branch = port.read_branch(PUSH_REPO, PUSH_BRANCH)
+        absent = {"status": 404, "headers": {}, "body": {"message": "Not Found"}}
+        # The first read is the branch, as the guard holds it: the commit asked first leaves nothing.
+        for req in (push_request(PUSH_A[0]), None, {}, dict(branch, method=None), dict(branch, path=None),
+                    {k: v for k, v in branch.items() if k != "body"}):
+            transport = self.Recording(absent)
+            sender = port.transport(transport, PUSH_REPO, PUSH_BRANCH)
+            self.assertEqual(push_loop.step(guard.began(push_a())[0], sender, PUSH_REPO, PUSH_BRANCH, req),
+                             (None, guard.NOT_PERMITTED), req)
+            self.assertEqual(transport.sent, [], req)
+        # The branch read leaves by the push's own sender, unchanged, and its 404 is the branch admitted none of.
+        transport = self.Recording(absent)
+        state, why = push_loop.step(guard.began(push_a())[0], port.transport(transport, PUSH_REPO, PUSH_BRANCH),
+                                    PUSH_REPO, PUSH_BRANCH, branch)
+        self.assertIsNone(why)
+        self.assertTrue(state["branch_read"])
+        self.assertEqual([(r["method"], r["path"], r["body"]) for r in transport.sent], [(branch["method"], branch["path"], None)])
+        # A write out of turn leaves nothing, nor a request with a key the port never builds, nor one for another branch.
+        other = "factory-work/issue-9972-1"
+        for at, req, on in ((None, push_request(PUSH_A[11]), PUSH_BRANCH), (None, dict(branch, note="x"), PUSH_BRANCH),
+                            (state, push_request(PUSH_A[0]), other)):
+            transport = self.Recording(absent)
+            self.assertEqual(push_loop.step(at or guard.began(push_a())[0], port.transport(transport, PUSH_REPO, on), PUSH_REPO,
+                                            on, req), (None, guard.NOT_PERMITTED), req)
+            self.assertEqual(transport.sent, [], req)
+        self.assertTrue(guard.permits(state, "GET", push_request(PUSH_A[0])["path"], None))
+        # A repo named as a tree's path is read as no tree: its branch read's 404 is the branch absent.
+        named = dict(push_a(), repo="git/trees")
+        transport = self.Recording(absent)
+        state, why = push_loop.step(guard.began(named)[0], port.transport(transport, "git/trees", PUSH_BRANCH), "git/trees",
+                                    PUSH_BRANCH, port.read_branch("git/trees", PUSH_BRANCH))
+        self.assertIsNone(why)
+        # A bare transport is no push's sender: nothing is sent, and the read is unanswered.
+        transport = self.Recording(absent)
+        self.assertEqual(push_loop.step(guard.began(push_a())[0], transport, PUSH_REPO, PUSH_BRANCH, branch),
+                         (None, guard.UNANSWERED))
+        self.assertEqual(transport.sent, [])
+
+    def test_a_trees_answer_is_the_ports_listing_or_its_code(self):
+        from adapters import github, push as port
+        from guards import patch, push as guard
+        from harness import push_loop
+        reads = [PUSH_A[i] for i in (4, 0)]
+        tree = PUSH_A[1]
+        for answer, code in (({"status": 200, "headers": {}, "body": dict(tree["response"]["body"], truncated=True)}, patch.TREE_UNREAD),
+                             ({"status": 502, "headers": {}, "body": {}}, port.TREE_UNFETCHED),
+                             (None, port.TREE_UNFETCHED), (tree["response"], None)):
+            found = reads + ([dict(tree, response=answer)] if answer is not None else [])
+            sender = port.transport(github.Replay(copy.deepcopy(found)), PUSH_REPO, PUSH_BRANCH)
+            state = guard.began(push_a())[0]
+            for exchange in reads:
+                state = push_loop.step(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(exchange))[0]
+            state, why = push_loop.step(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(tree))
+            self.assertEqual(why, code, answer)
+            self.assertEqual(state is None, code is not None)
+
+    def test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped(self):
+        from guards import push as guard
+        from harness import push_loop
+        self.assertEqual(push_loop.ORDER, ("consumer", "listed", "base", "workflows"))
+        asked = []
+
+        def check(name, said=None):
+            return name, lambda: asked.append(name) or said
+        # Each is asked once, in order, and all passing pass.
+        self.assertIsNone(push_loop.first([check(name) for name in push_loop.ORDER]))
+        self.assertEqual(asked, list(push_loop.ORDER))
+        # The first that refuses gives its code, and none after it is asked.
+        for at, name in enumerate(push_loop.ORDER):
+            del asked[:]
+            checks = [check(other, "refused_" + other if other == name else None) for other in push_loop.ORDER]
+            self.assertEqual(push_loop.first(tuple(checks) if at % 2 else checks), "refused_" + name)
+            self.assertEqual(asked, list(push_loop.ORDER[:at + 1]))
+        # Checks in another order, one missing, one more, or in no shape: none is asked, and the push is not permitted.
+        names = list(push_loop.ORDER)
+        for given in (names[::-1], names[1:], names[:-1], names + ["extra"], names[:2] + names[3:] + names[2:3]):
+            del asked[:]
+            self.assertEqual(push_loop.first([check(name) for name in given]), guard.NOT_PERMITTED, given)
+            self.assertEqual(asked, [], given)
+        for checks in (None, {}, "consumer", [check(name) + (1,) for name in names], [list(check(name)) for name in names],
+                       iter([check(name) for name in names])):
+            self.assertEqual(push_loop.first(checks), guard.NOT_PERMITTED)
+            self.assertEqual(asked, [])
+        # A list changed while it is asked asks nothing less: it was read once. A check that cannot be called asks none.
+        del asked[:]
+        live = [check(name) for name in names]
+        live[0] = ("consumer", lambda: live.clear())
+        self.assertIsNone(push_loop.first(live))
+        self.assertEqual(asked, names[1:])
+        del asked[:]
+        self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", None) for name in names]), guard.NOT_PERMITTED)
+        self.assertEqual(asked, [])
+        # A check that gives anything but None or a code is no pass: a sentence is no reason.
+        for said in (False, 0, "", ["x"], b"x", "could not read main", "Refused", "a__b", "_a"):
+            del asked[:]
+            self.assertEqual(push_loop.first([check(name, said if name == "base" else None) for name in names]),
+                             guard.NOT_PERMITTED, said)
+            self.assertEqual(asked, names[:3])
 
 
 if __name__ == "__main__":

@@ -9,9 +9,10 @@ the schema, which cannot express it: `tools/redact_trial.py` applies the same ru
 before anyone reads it.
 
 Each rule the fake GitHub applies is listed in `sim/grounding.py` and marked where a world under
-`sim/` applies it. A trial a rule names has a row in section 6 of the design whose question asks it,
-in the words the rule quotes (issue 265). A fixture named there must exist and be valid. A rule with
-no fixture is unverified, and `verify` prints it.
+`sim/` applies it. A trial a rule names has a page in `docs/architecture/trials/` whose question asks
+it, in the words the rule quotes (issue 265); section 6 of the design holds no row for a trial. A
+fixture named there must exist and be valid. A rule with no fixture is unverified, and `verify`
+prints it.
 
 Nothing in this repo reads the canary at run time: a fixture arrives by pull request. So nothing
 names the canary but a document, a fixture and the fixture's schema, and the declaration of where
@@ -98,16 +99,19 @@ TRIAL = re.compile(r"^P-[1-9][0-9]*$")
 CODE = re.compile(r"^[a-z_]+$")
 # What a rule no trial can ask says, before its reason (issue 190).
 ASSUMED = "assumed, no trial can ask it: "
-# Where section 6's trials are, one row each: a trial a rule names must be one of them.
+# Section 6 of the design, which holds the batches of 6.1 and no trial's row: each trial has a page (decision 0249).
 DESIGN = "docs/architecture/software-factory-design.md"
 WORD = re.compile(r"[A-Za-z]{2,}")
 SECOND = re.compile(r"[.!?]\s+\S")       # a sentence that ends before the reason does
-ROW = re.compile(r"^\| (P-[1-9][0-9]*) \|", re.M)
-# A row's question is its second cell. A rule a row asks quotes the words of that question that ask it (issue 265): at
-# least this many, so that a quote names a question and not a word every row has. The question is its cell alone: a
-# cell whose close lacks its space does not run on into the next, nor past its line, and a pipe escaped is the cell's
-# own (the second-family read of #357).
-QUESTION = re.compile(r"^\| (P-[1-9][0-9]*) \| ((?:[^\\|\n]|\\[^\n])*?) \| ", re.M)
+# A trial's row in section 6, written any way a renderer shows one: indented three blanks at most, with or without its
+# outer pipe, its number padded with blanks or tabs, led by zeros, set in bold, italics or code (the readers of #1104,
+# part 7), or a link's text of any form, the rest of its cell read as the link (the readers of part 8). A row in a
+# block quote is read once its quote's markers go.
+ROW = re.compile(r"^ {0,3}(?:\|[ \t]*)?(?:[*_`]{1,3})?\[?(P-0*[1-9][0-9]*)(?:\][^|\n]*)?(?:[*_`]{1,3})?[ \t]*\|", re.M)
+# A block quote's markers, each line's run of them. Nothing follows the run, so it is read once, never backtracked.
+QUOTED = re.compile(r"^(?: {0,3}>[ \t]?)+", re.M)
+# A rule a page asks quotes the words of its question that ask it (issue 265): at least this many, so that a quote
+# names a question and not a word every page has.
 QUOTED_WORDS = 4
 # A fenced block holds no row, nor does a block fenced with tildes or an HTML comment (the review of #265). They are
 # read in one pass from the top, as a renderer reads them, so that a fence inside a comment, or a comment's close inside
@@ -115,7 +119,7 @@ QUOTED_WORDS = 4
 # most, and only a line of the same mark, at least as long, closes it.
 HIDDEN = re.compile(r"(?:^ {0,3}(`{3,})[^\n]*\n.*?^ {0,3}\1`*[ \t]*$)|(?:^ {0,3}(~{3,})[^\n]*\n.*?^ {0,3}\2~*[ \t]*$)"
                     r"|(?:<!--.*?-->)", re.M | re.S)
-# An opener with no close hides the rest, as a renderer reads it: no row after it is a trial.
+# An opener with no close hides the rest, as a renderer reads it: no row after it is read.
 OPENED = re.compile(r"(?:^ {0,3}(?:```|~~~))|(?:<!--)", re.M)
 # A line that opens with a link's label and a colon is a link reference definition, which a renderer shows as nothing,
 # in a block quote or a list item too (issue 1179). The line is indented three blanks at most, and each marker takes
@@ -124,17 +128,14 @@ OPENED = re.compile(r"(?:^ {0,3}(?:```|~~~))|(?:<!--)", re.M)
 # with no link after its colon is shown, and is refused too: a page has no use for either.
 DEFINED = re.compile(r"^[ \t]{0,3}(?:>[ \t]{0,4}|(?:[-*+]|[0-9]{1,9}[.)])[ \t]{1,4})*\[[ \t]*(?:\\.|[^\\\[\] \t\n])"
                      r"(?:\\.|[^\\\[\]\n])*\]:", re.M)
-# A trial's page, in place of its row in section 6, so that two pull requests that each add a trial touch no line in
-# common (decision 0249). PAGES holds nothing else: no index, and no file not named for its trial. A page holds the
-# trial as its heading, its batch of section 6.1, and its question and its pass, each the text its row's cell would
-# hold, on one line, a pipe escaped, so that its row is written from it byte for byte and a quote reads it as a row's.
+# A trial's page, never a row in section 6, so that two pull requests that each add a trial touch no line in common
+# (decision 0249). PAGES holds nothing else: no index, and no file not named for its trial. A page holds the trial as
+# its heading, its batch of section 6.1, and its question and its pass, each a table's cell, on one line, a pipe
+# escaped, so that the table writes its row from it byte for byte.
 PAGES = "docs/architecture/trials"
-# The last trial section 6 holds a row for: every trial after it has a page, and never a row.
-LAST_ROW = 78
 PAGE_NAME = re.compile(r"^(P-[1-9][0-9]*)\.md$")
 CELL = r"(?:\\[^\n]|[^\\|\n])+"
 PAGE = re.compile(r"# (P-[1-9][0-9]*)\n\nBatch: ([1-4]|none)\n\n## Question\n\n(%s)\n\n## Pass\n\n(%s)\n" % (CELL, CELL))
-WHOLE_ROW = re.compile(r"^\| (P-[1-9][0-9]*) \| %s \| %s \|$" % (CELL, CELL), re.M)
 # A batch of section 6.1 and the trials its row names, until each has a page that names its batch.
 BATCH = re.compile(r"^\| \*\*([1-4])\. [^|\n]*\| ([^|\n]*) \|", re.M)
 MARK = re.compile(r"^\s*# GitHub: (\S+)\s*$", re.M)
@@ -145,13 +146,23 @@ KEY_PARTS = ("token", "secret", "password", "credential", "jit_config", "otp", "
              "authentication", "passwd", "passcode", "bearer", "access_key", "accesskey", "encryption_key", "signing_key",
              "master_key", "auth_key", "authkey", "pwd", "encryptionkey", "signingkey", "masterkey")
 KEY_WHOLE = {"auth", "jwt"}
-KEY_HARMLESS = {"token_type", "input_tokens", "output_tokens", "total_tokens", "cache_creation_input_tokens",
-                "cache_read_input_tokens",
-                # The vendor's CLI counts tokens in camelCase under modelUsage, and in nested fields under usage
-                # (issue 178); compared after lower(), so inputTokens is input_tokens here.
-                "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",
-                "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens",
-                "output_tokens_details"}
+KEY_HARMLESS = {"token_type"}
+# What a model's usage counts: the Azure Responses and Chat Completions APIs' cap a request asked for and its answer's
+# usage (issue 1156), the totals they share with the vendor's CLI, and the CLI's own counts (issue 1450). Harmless only
+# as a whole number, or as null for a cap no one set: such a name elsewhere may hold a credential.
+KEY_COUNTS = {"max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens", "audio_prompt_tokens",
+              "cached_tokens", "reasoning_tokens", "audio_tokens", "accepted_prediction_tokens",
+              "rejected_prediction_tokens", "text_tokens", "image_tokens", "input_tokens", "output_tokens",
+              "total_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
+              # The vendor's CLI counts tokens in camelCase under modelUsage, and in nested fields under usage
+              # (issue 178); compared after lower(), so inputTokens is inputtokens here.
+              "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",
+              "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}
+KEY_CAPS = {"max_output_tokens", "max_completion_tokens"}
+# The details under such a usage: harmless only as an object, whose own fields are read in their turn.
+KEY_DETAILS = {"input_tokens_details", "output_tokens_details", "prompt_tokens_details", "completion_tokens_details"}
+# The value of a name read where none is known, as in a line of text.
+UNREAD = object()
 # The headers a fixture may keep, compared in lower case. Any other is left out: allow what is named.
 # age and if-none-match: the records port keeps a read's age, and may ask by its etag (decision 0036, ruling 4).
 # x-oauth-scopes is not among them: it names what the token that asked may do, the Maintainer's admin scopes among
@@ -210,8 +221,14 @@ def hidden(text: str) -> str:
     return text if not shaped(plain) else "a message that holds something shaped like a credential, hidden whole"
 
 
-def refused_key(key: str) -> bool:
+def refused_key(key: str, value=UNREAD) -> bool:
+    """Whether `key`, holding `value`, names a credential. A name of KEY_COUNTS or KEY_DETAILS is let through only by
+    its value, so one read where no value is known, as in a line of text, is refused."""
     name = key.strip().lower().replace("-", "_")
+    if name in KEY_DETAILS:
+        return not isinstance(value, dict)
+    if name in KEY_COUNTS:
+        return not ((type(value) is int and value >= 0) or (value is None and name in KEY_CAPS))
     return name not in KEY_HARMLESS and (name in KEY_WHOLE or any(part in name for part in KEY_PARTS))
 
 
@@ -259,7 +276,7 @@ def _credentials(value, where: str) -> list:
             key_is_shaped = shaped(key)
             shown = KEY_SHAPED if key_is_shaped else key     # a place is never named by a credential
             here = "%s.%s" % (where, shown) if where else shown
-            if refused_key(key):
+            if refused_key(key, item):
                 out.append((here, "is a field for a credential; leave it out, and list where in removed"))
             elif key_is_shaped:
                 out.append((here, "is a key shaped like a credential; leave it out, and list where in removed"))
@@ -275,7 +292,7 @@ def _credentials(value, where: str) -> list:
 def _askers(data) -> list:
     """(path, what is wrong) for who asked, and of what, beyond what the schema can say (decisions 0033, 0035).
 
-    A trial of a vendor's CLI ran in no repo: `repo` is null exactly when every request is made as
+    A trial of a vendor's CLI or API ran in no repo: `repo` is null exactly when every request is made as
     `subscription`. A trial about the org and its Apps records the org: `repo` is `combsmith` exactly
     when every call is of an App, the org or an installation. And an asker is named in words, never by
     an address, which could tie the fixture to an account at a vendor.
@@ -297,12 +314,12 @@ def _askers(data) -> list:
             for i, kind in enumerate(kinds):
                 if kind != "subscription":
                     out.append(("exchanges[%d].request.as.kind" % i, "is %s, and repo is null; only a trial of a "
-                                "vendor's CLI, every request of it made as subscription, records no repo" % kind))
+                                "vendor's CLI or API, every request of it made as subscription, records no repo" % kind))
         else:
             for i, kind in enumerate(kinds):
                 if kind == "subscription":
                     out.append(("exchanges[%d].request.as.kind" % i, "is subscription, and repo is %s; a trial of a "
-                                "vendor's CLI ran in no repo, so its repo is null" % data["repo"]))
+                                "vendor's CLI or API ran in no repo, so its repo is null" % data["repo"]))
             out += _org(data["repo"], exchanges)
     return out
 
@@ -927,8 +944,8 @@ def _examples(root: pathlib.Path) -> list:
 
 
 def _section_6(root: pathlib.Path):
-    """Section 6 of the design with its fenced blocks taken out, or None when the design cannot be read. A row
-    anywhere else in the design, or in a fenced block, is no trial."""
+    """Section 6 of the design with its fenced blocks taken out, or None when the design cannot be read. A row there
+    is refused; one anywhere else in the design, or in a fenced block, is not read."""
     try:
         text = (root / DESIGN).read_text(encoding="utf-8")
     except (OSError, ValueError):
@@ -936,9 +953,17 @@ def _section_6(root: pathlib.Path):
     start = text.find("\n## 6. ")
     end = text.find("\n## ", start + 1) if start >= 0 else -1
     section = text[start:end if end >= 0 else len(text)] if start >= 0 else ""
-    section = HIDDEN.sub("", section)
-    opened = OPENED.search(section)
-    return section[:opened.start()] if opened else section
+    # Section 6 is read two ways, and a row either shows is refused: with the quotes' markers taken off first, so that
+    # a fence in a quote is code; and with its fences and comments taken out first, so that a fence a quote ends early,
+    # or a quote's marker inside a fence, hides nothing after it. The check reads no container's end: where the two
+    # disagree it refuses, and a row written as a fenced example in a quote is refused too (the readers of part 8).
+    return "\n".join((_shown(HIDDEN.sub("", QUOTED.sub("", section))), QUOTED.sub("", _shown(HIDDEN.sub("", section)))))
+
+
+def _shown(text: str) -> str:
+    """`text` up to an opener with no close, which hides the rest as a renderer reads it."""
+    opened = OPENED.search(text)
+    return text[:opened.start()] if opened else text
 
 
 def pages(root: pathlib.Path) -> tuple:
@@ -973,9 +998,8 @@ def pages(root: pathlib.Path) -> tuple:
 
 
 def section_6(root: pathlib.Path) -> set:
-    """The trials section 6 of the design has a row for, or a page in PAGES, or None when the design cannot be read."""
-    section = _section_6(root)
-    return None if section is None else set(ROW.findall(section)) | set(pages(root)[0])
+    """The trials of section 6, each with a page in PAGES, or None when the design cannot be read."""
+    return None if _section_6(root) is None else set(pages(root)[0])
 
 
 def _quoted(quote: str, question: str) -> bool:
@@ -984,9 +1008,8 @@ def _quoted(quote: str, question: str) -> bool:
 
 
 def questions(root: pathlib.Path) -> dict:
-    """What each trial's row in section 6 asks, its second cell, or None when the design cannot be read."""
-    section = _section_6(root)
-    return None if section is None else dict(QUESTION.findall(section), **{t: p[1] for t, p in pages(root)[0].items()})
+    """What each trial's page asks, its question, or None when the design cannot be read."""
+    return None if _section_6(root) is None else {t: p[1] for t, p in pages(root)[0].items()}
 
 
 def _batch_rows(root: pathlib.Path) -> tuple:
@@ -1006,48 +1029,32 @@ def _batch_rows(root: pathlib.Path) -> tuple:
 
 
 def table(root: pathlib.Path = ROOT) -> str:
-    """Section 6 and the batches of 6.1 as every row and page give them, in the order of the trials' numbers: a row as
-    section 6 holds it, and a page as its row would be written. Committed nowhere: any shared list would be a line two
-    pull requests each add to. Raises ValueError when the design cannot be read."""
-    section = _section_6(root)
-    if section is None:
+    """Every trial's page as a row of one table, in the order of the trials' numbers, and the batches the pages name.
+    Committed nowhere: any shared list would be a line two pull requests each add to. Raises ValueError when the design
+    cannot be read."""
+    if _section_6(root) is None:
         raise ValueError("%s cannot be read" % DESIGN)
     if catalog(root):
         raise ValueError("the trials are refused as they stand; python3 -m tools.check_trials says why")
-    rows = {m.group(1): m.group(0) for m in WHOLE_ROW.finditer(section)}
     paged = pages(root)[0]
-    batch = {t: b for b, t in _batch_rows(root)[0]}
-    for trial, (said, question, passed) in paged.items():
-        rows[trial], batch[trial] = "| %s | %s | %s |" % (trial, question, passed), said
-    order = sorted(rows, key=lambda trial: int(trial[2:]))
-    out = ["| # | Question | Pass |", "|---|---|---|"] + [rows[t] for t in order] + ["", "| Batch | Trials |", "|---|---|"]
+    order = sorted(paged, key=lambda trial: int(trial[2:]))
+    out = ["| # | Question | Pass |", "|---|---|---|"] + ["| %s | %s | %s |" % (t, paged[t][1], paged[t][2]) for t in order]
+    out += ["", "| Batch | Trials |", "|---|---|"]
     for name in ("1", "2", "3", "4", "none"):
-        out.append("| %s | %s |" % (name, ", ".join(t for t in order if batch.get(t, "none") == name)))
+        out.append("| %s | %s |" % (name, ", ".join(t for t in order if paged[t][0] == name)))
     return "\n".join(out) + "\n"
 
 
 def catalog(root: pathlib.Path) -> list:
-    """What is wrong with section 6's rows, the pages and 6.1's batches, as the check and the table both read them: a
-    table is printed only for a catalog the check passes (decision 0249)."""
+    """What is wrong with section 6, the pages and 6.1's batches, as the check and the table both read them: a table is
+    printed only for a catalog the check passes (decision 0249)."""
     problems = []
     if _section_6(root) is not None:
-        # A trial has one row: a second could answer a quote the first no longer does (the security pass on #265).
-        listed_rows = ROW.findall(_section_6(root))
-        for trial in sorted({t for t in listed_rows if listed_rows.count(t) > 1}):
-            problems.append("%s: section 6 has more than one row for %s; a trial has one" % (DESIGN, trial))
-        # Nor a page and a row: which of the two a quote reads could not be told (decision 0249).
         paged, wrong = pages(root)
         problems += wrong
-        for trial in sorted(set(listed_rows) & set(paged)):
-            problems.append("%s: %s has a page in %s and a row in section 6; a trial has one, so take the row out"
-                            % (DESIGN, trial, PAGES))
-        # A row the table cannot write as it stands would leave the table unchanged were it dropped (decision 0249).
-        whole = set(WHOLE_ROW.findall(_section_6(root)))
-        for trial in sorted(set(listed_rows) - whole):
-            problems.append("%s: %s's row in section 6 is not '| %s | question | pass |'; write it so" % (DESIGN, trial, trial))
-        for trial in sorted({t for t in listed_rows if int(t[2:]) > LAST_ROW}, key=lambda t: int(t[2:])):
-            problems.append("%s: %s has a row in section 6; a trial after P-%d has a page in %s instead"
-                            % (DESIGN, trial, LAST_ROW, PAGES))
+        # A trial has a page, never a row: a row would be a second question, which a reader could take for the page's.
+        for trial in sorted(set(ROW.findall(_section_6(root))), key=lambda t: (len(t), t)):
+            problems.append("%s: %s has a row in section 6; a trial has a page in %s, never a row" % (DESIGN, trial, PAGES))
         # 6.1 names each trial in one batch at most, and all four batches can be read: else a trial in none could not
         # be told from one unread, and the table would mislead.
         pairs, batches = _batch_rows(root)
@@ -1069,9 +1076,9 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
     except ValueError as err:
         problems.append("sim/grounding.py: %s" % err)
         return
-    rows, asked = section_6(root), questions(root)
-    if rows is None:
-        problems.append("%s cannot be read, so no trial a rule names can be found in section 6" % DESIGN)
+    paged, asked = section_6(root), questions(root)
+    if paged is None:
+        problems.append("%s cannot be read, so no trial a rule names can be found" % DESIGN)
     else:
         problems += catalog(root)
     try:
@@ -1091,28 +1098,28 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
         if not isinstance(rule, str) or not rule:
             problems.append("sim/grounding.py: %s states no rule" % code)
         if not isinstance(trials, tuple) or not all(isinstance(t, str) and TRIAL.match(t) for t in trials):
-            problems.append("sim/grounding.py: %s: %r is not a tuple of trials of section 6" % (code, trials))
+            problems.append("sim/grounding.py: %s: %r is not a tuple of trials" % (code, trials))
             continue
         named[code] = trials
-        for trial in trials if rows is not None else ():
-            if trial not in rows:
-                problems.append("sim/grounding.py: %s: %s has no row in section 6; add the trial there first"
-                                % (code, trial))
+        for trial in trials if paged is not None else ():
+            if trial not in paged:
+                problems.append("sim/grounding.py: %s: %s has no page in %s; add its page there first"
+                                % (code, trial, PAGES))
                 continue
-            # A trial a rule names asks it in its row: the rule quotes the words of the row's question that do, so a
-            # row that never asked it, or stops asking it, refuses the rule (issue 265).
+            # A trial a rule names asks it on its page: the rule quotes the words of the page's question that do, so a
+            # page that never asked it, or stops asking it, refuses the rule (issue 265).
             quote = (quoted.get(code) or {}).get(trial) if quoted is not None else None
             if quoted is not None and asked is not None and not (
                     isinstance(quote, str) and len(WORD.findall(quote)) >= QUOTED_WORDS and _quoted(quote, asked.get(trial, ""))):
-                problems.append("sim/grounding.py: %s: %s's row in section 6 does not ask it; quote in ASKS the words "
-                                "of its question that do, at least %d, or name the trial whose row does"
+                problems.append("sim/grounding.py: %s: %s's page does not ask it; quote in ASKS the words "
+                                "of its question that do, at least %d, or name the trial whose page does"
                                 % (code, trial, QUOTED_WORDS))
         # A rule no trial asks names the trial that will, or says in one sentence why none can (issue 190); a rule a
         # trial asks, or a fixture grounds, says nothing more.
         if not trials and fixture is None:
             if not (isinstance(note, str) and note.startswith(ASSUMED) and WORD.search(note[len(ASSUMED):])
                     and not SECOND.search(note[len(ASSUMED):])):
-                problems.append("sim/grounding.py: %s: no trial asks this; name the trial of section 6 that will, "
+                problems.append("sim/grounding.py: %s: no trial asks this; name the trial whose page will, "
                                 "or say in one sentence why none can, '%s...'" % (code, ASSUMED))
         elif note is not None:
             problems.append("sim/grounding.py: %s: a trial asks this, or a fixture grounds it, so it says nothing of "
@@ -1131,7 +1138,7 @@ def _grounding(root: pathlib.Path, valid: dict, problems: list) -> None:
             elif one not in valid:
                 problems.append("sim/grounding.py: %s: %s is not a valid fixture" % (code, one))
             elif not trials:
-                problems.append("sim/grounding.py: %s: no trial asks this; add one to section 6 first" % code)
+                problems.append("sim/grounding.py: %s: no trial asks this; add its page to %s first" % (code, PAGES))
             elif valid[one]["trial"] not in trials:
                 problems.append("sim/grounding.py: %s: %s records %s, and %s asks this"
                                 % (code, one, valid[one]["trial"], " or ".join(trials)))
@@ -1207,7 +1214,7 @@ def main(root: pathlib.Path = ROOT) -> int:
 
 
 def front(argv: list, root: pathlib.Path = ROOT) -> int:
-    """`python3 -m tools.check_trials`: the check alone; with --table, section 6 and 6.1 as `table` gives them."""
+    """`python3 -m tools.check_trials`: the check alone; with --table, the pages and their batches as `table` gives them."""
     if argv == ["--table"]:
         try:
             sys.stdout.write(table(root))
