@@ -2048,15 +2048,18 @@ class Head(unittest.TestCase):
         os.symlink(elsewhere, into)
         head.remove("head", fd)
         self.assertEqual((os.listdir(d), os.listdir(elsewhere)), ([], ["kept.md"]))
-        # A folder listed, then swapped for a link before it is opened, is not gone into (Kimi and Muse).
+        # A folder listed, then swapped for a link before it is opened, is not gone into (Kimi and Muse). Its kind is
+        # read before the swap, as the walk reads it, so a file system that leaves the kind out of a listing still
+        # takes the open (Neon's read of #1473).
         os.makedirs(os.path.join(into, "a"))
         kind = head._a_folder
 
         def swapping(entry):
+            found = kind(entry)
             if entry.name == "a":
                 os.rename(os.path.join(into, "a"), os.path.join(d, "moved"))
                 os.symlink(elsewhere, os.path.join(into, "a"))
-            return kind(entry)
+            return found
         with unittest.mock.patch.object(head, "_a_folder", swapping):
             head.remove("head", fd)
         self.assertEqual((os.listdir(d), os.listdir(elsewhere)), (["moved"], ["kept.md"]))
