@@ -8788,7 +8788,7 @@ class Trials(unittest.TestCase):
         crossed = design.replace("\n## 7. ", "\nsee `x\n## 7. A\n%s\nb`\n\n## 7. " % row, 1)
         self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: crossed})), [])
         # Nor past a blank line, nor past a quote's marker: either starts a block, and a comment after it hides the row.
-        for ended in ("`a\n\nsee <!--\n%s\n-->\n` b", "`a\n> ```\n> x\n> ```\nsee <!--\n%s\n-->` z"):
+        for ended in ("`a\n\n<!--\n%s\n-->\n` b", "`a\n> ```\n> x\n> ```\n<!--\n%s\n-->\n` z"):
             with self.subTest(ended=ended):
                 planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (ended % row), 1)})
                 self.assertEqual(check_trials.catalog(planted), [])
@@ -8809,6 +8809,97 @@ class Trials(unittest.TestCase):
                 batched = design.replace("\n| Batch | Trials |", "\n%s\n\n| Batch | Trials |" % before, 1)
                 self.assertNotEqual(batched, design)
                 self.assertEqual(check_trials.table(clone({check_trials.DESIGN: batched})), check_trials.table(ROOT))
+
+    def test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does(self):  # issue 1514
+        # Each case was read unlike a renderer before: a row a reader sees went unread. One copy of the repo, its
+        # design written for each case, since the catalog reads the design and the pages alone.
+        design = (ROOT / check_trials.DESIGN).read_text()
+        row = "| P-41 | Is it asked? | Yes |"
+        made = clone({})
+
+        def found(shown, before="\n## 7. "):
+            planted = design.replace(before, "\n\n%s\n%s" % (shown.replace("%s", row), before), 1)
+            self.assertNotEqual(planted, design)
+            (made / check_trials.DESIGN).write_text(planted)
+            return check_trials.catalog(made)
+        # A line of HTML opens a block a renderer shows as HTML, a heading in it too, so the check cannot tell where
+        # section 6 ends. A comment's line is no HTML, closed or left open: the check reads it.
+        for shown in ("<pre>\n## x\n</pre>\n\n%s", "<div>\n## x\n</div>\n\n%s", "> <script>\n> ## x\n\n%s",
+                      "<?a@b>\n## x\n?>\n\n%s", "<![CDATA[@b>\n## x\n]]>\n\n%s",
+                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s", "- <pre>\n## x\n</pre>\n\n%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "section 6 holds a line of HTML"))
+        for shown in ("<!--\n%s\n-->", "<!--\n%s"):
+            self.assertEqual(found(shown), [], shown)
+        # An autolink is no HTML: the row after it is read (Astra).
+        self.assertEqual(found("<https://example.org/trials>\n\n%s"), found("%s"))
+        self.assertTrue(caught(found("%s"), "P-41 has a row in section 6"))
+        # A comment's opener indented four blanks may be code, closed or not, in a quote too.
+        for shown in ("    <!--\n\n%s\n\n    -->", "    <!--\n\n%s", "\t<!--\n\n%s\n\n-->", ">     <!--\n>\n> %s\n> -->",
+                      "-     <!--\n%s\n-->", "1.     <!--\n%s\n-->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "a comment's opener indented four blanks"))
+        # A comment that opens inside a line may end with its paragraph, its heading or its table's cell, or not be
+        # read as one at all, so one that runs past its line, or is never closed, is refused; a row starts its line, so
+        # a comment closed on its line hides none (the readers, Kimi, Muse).
+        for shown in ("a <!-- x\n\n%s\n\n-->", "a <!--\n```\nx\n```\n%s\n-->", "> a <!-- x\n>\n> %s\n> -->",
+                      "a <!-- x\n\n%s", "a <!-- x\n%s\n|---|---|---|\n-->", "a <!-- x\n%s\n:--|--:\n-->",
+                      "a <!-- x\n> quoted\n%s\n-->", "a <!-- x\n%s\n-->", "### Later <!-- x\n%s\n-->",
+                      "| note <!-- | x |\n%s\n| --> | z |", "see [a](<!-- x>) y\n%s\nz -->", "x <!-- a\n%s\nb --->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "a comment that opens inside a line and runs past it"))
+        self.assertEqual(found("a <!-- x --> b\n\n%s"), found("%s"))
+        # A renderer closes a comment at --!> too (the Claude review, the security read).
+        for shown in ("<!--\nx --!>\n%s\n-->", "<!-- a --!> b\n\n%s\n\n-->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "holds --!>"))
+        # A renderer closes <!--> and <!---> where they open, so neither hides what follows (Kimi).
+        for shown in ("<!-->\n\n%s", "<!--->\n\n%s\n\n-->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "written as <!--> or <!--->"))
+        # A comment opened in a quote ends with the quote: one left open there, or that runs past it, is refused. One
+        # closed in the quote, over a quote's blank line too, hides what it holds.
+        for shown in ("> <!--\n\n%s\n\n-->", "> <!--\n\n%s", "> a\n> <!--\nb\n\n%s\n\n-->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "a comment that opens in a quote and runs past it"))
+        self.assertEqual(found("> <!--\n>\n> %s\n> -->"), [])
+        # So may a comment that opens an item of a list (the security read): one that runs past its line is refused, and
+        # one closed on it hides what it holds.
+        for shown in ("- <!--\n%s\n-->", "* <!--\n%s", "+ <!--\n%s", "1. <!--\n%s", "2) <!-- a\nb -->\n\n%s",
+                      "x <!-- a -->\n- <!--\n%s\n-->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "opens an item of a list and runs past its line"))
+        self.assertEqual(found("- <!-- a -->\n\n%s"), found("%s"))
+        # A list's marker and a quote's take a blank of their own, so four after one is no code (the Claude review).
+        for shown in ("-    <!-- a -->\n\n%s", ">    <!-- a -->\n\n%s"):
+            self.assertEqual(found(shown), found("%s"), shown)
+        # An item of a list ends a code span's paragraph, so a backtick in the item pairs with none before it; and a
+        # comment taken out joins nothing to make an opener. A row after each is read.
+        for marker in ("-", "+", "*", "1.", "1)"):
+            with self.subTest(marker=marker):
+                self.assertTrue(caught(found("see `a\n%s `b <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
+        # So is text that a renderer shows after a comment opening its line, where it would start the line (the readers).
+        for shown in ("<<!-- x -->!-- y\n\n%s", "``<!-- x -->`\n\n%s", "~<!-- x -->~~\n\n%s", "###<!-- x -->  y\n\n%s",
+                      "<!-<!-- x -->- y\n\n%s", "#<!-- x -->\n\n%s", "<!-- a -->    %s", "<!-- a -->\t%s",
+                      "  <!-- a -->  %s", "<!-- -->~~~\n\n%s", "  <!-- -->```\n\n%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "taken out, leaves a mark"))
+        # A comment taken out leaves no blank: a trial's id it splits is read whole, and a row after comments at the
+        # start of its line keeps its indent (the security read, the Claude review).
+        for shown in ("| P-4<!-- -->1 | Is it asked? | Yes |", "   <!-- a -->%s", "<!-- a --><!-- b --><!-- c --><!-- d -->%s"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "P-41 has a row in section 6"))
+        # A tilde fence's marks are all its own, so a shorter line closes none, and one left open hides 6.1.
+        self.assertTrue(caught(found("~~~~~\n~~~", "\n### 6.1 "), "6.1's four batches cannot all be read"))
+        # 6.1's rows end at the next heading of its rank, so a row under 6.2 is none of its.
+        self.assertEqual(found("### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
+        self.assertEqual(check_trials.table(made), check_trials.table(ROOT))
+        # A run of more than 32 backticks or tildes is refused, since a code span is read in time that grows with the
+        # lengths of runs left open; 32 is read.
+        for run in ("`" * 33, "~" * 33):
+            self.assertTrue(caught(found(run + "\n\n%s"), "a run of more than 32 backticks or tildes"), run)
+        for run in ("`" * 32, "~" * 32):
+            self.assertFalse(caught(found(run + "\n\n%s"), "a run of more than 32"), run)
 
     def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
         # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.
