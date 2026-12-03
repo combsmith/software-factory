@@ -111,18 +111,21 @@ class Transport(unittest.TestCase):
         self.addCleanup(held.stop)
 
     def test_the_azure_transport_asks_four_requests_and_no_other(self):
-        # The four requests of the two APIs, and no other. A caller names an act, never a method or a path: the
-        # transport alone writes those.
-        self.assertEqual([azure.wire(r) for r in (azure.create(ASKED), azure.chat(ASKED), azure.read(ID), azure.cancel(ID))],
+        # The five requests of the two APIs, and no other. A caller names an act, never a method or a path: the
+        # transport alone writes those. A stored response is deleted by its id alone (issue 1051).
+        self.assertEqual([azure.wire(r) for r in (azure.create(ASKED), azure.chat(ASKED), azure.read(ID), azure.cancel(ID),
+                                                  azure.delete(ID))],
                          [("POST", "/openai/v1/responses", ASKED), ("POST", "/openai/v1/chat/completions", ASKED),
-                          ("GET", "/openai/v1/responses/" + ID, None), ("POST", "/openai/v1/responses/%s/cancel" % ID, {})])
+                          ("GET", "/openai/v1/responses/" + ID, None), ("POST", "/openai/v1/responses/%s/cancel" % ID, {}),
+                          ("DELETE", "/openai/v1/responses/" + ID, None)])
+        self.assertEqual(azure.delete(ID), {"act": "delete", "id": ID, "body": None})
         self.assertEqual(azure.read(ID), {"act": "read", "id": ID, "body": None})
-        refused = [("delete", ID, None), ("list", None, None), ("create", None, None), ("create", None, {}),
+        refused = [("delete", ID, {}), ("delete", None, None), ("delete", None, ASKED), ("list", None, None), ("list", ID, None), ("create", None, None), ("create", None, {}),
                    ("create", None, []), ("chat", None, "text"), ("create", ID, ASKED), ("chat", ID, ASKED),
                    ("read", ID, {}), ("read", ID, ASKED), ("cancel", ID, {}), ("read", None, None), ("cancel", None, None),
                    (None, None, ASKED), (["create"], None, ASKED), ("POST", None, ASKED)]
         for ident in ("", "..", "a/b", "a b", "a?b", "a#b", "a%2Fb", ID + "\n", ID + "/cancel", "a" * 201, 7, b"resp_1"):
-            refused += [("read", ident, None), ("cancel", ident, None)]
+            refused += [("read", ident, None), ("cancel", ident, None), ("delete", ident, None)]
         for act, ident, body in refused:
             with self.assertRaises(azure.Unanswered, msg=(act, ident, body)):
                 azure.request(act, ident, body)
@@ -140,6 +143,8 @@ class Transport(unittest.TestCase):
         with self.assertRaises(azure.Unanswered):
             azure.request(Any("delete"), None, ASKED)
         with self.assertRaises(azure.Unanswered):
+            azure.request(Any("delete"), ID, None)
+        with self.assertRaises(azure.Unanswered):
             azure.read(Text(ID))
 
         class Lying(dict):      # a kind of dict that says it is not empty, and one that says it is
@@ -154,7 +159,8 @@ class Transport(unittest.TestCase):
                 azure.request(act, ID if body is None else None, body)
         # Each named request is held as `request` holds one, and a request built by hand with a part too few is refused.
         for made, given in ((azure.create, {}), (azure.chat, {}), (azure.create, Lying()), (azure.read, "../x"),
-                            (azure.cancel, "../x"), (azure.cancel, Text(ID))):
+                            (azure.cancel, "../x"), (azure.cancel, Text(ID)), (azure.delete, "../x"),
+                            (azure.delete, Text(ID)), (azure.delete, None)):
             with self.assertRaises(azure.Unanswered, msg=(made.__name__, given)):
                 made(given)
         with self.assertRaises(azure.Unanswered):
@@ -202,18 +208,20 @@ class Transport(unittest.TestCase):
                          ("https://%s/openai/v1/responses" % HOST, "POST", KEY, 30))
         self.assertEqual((azure.json.loads(sent.data), sent.get_header("Content-type")), (ASKED, "application/json"))
         self.assertIsNone(sent.get_header("Authorization"))
-        # Each of the four is sent with its method, its path and its body, and a cancel's empty object is a body.
+        # Each of the five is sent with its method, its path and its body, and a cancel's empty object is a body.
         opener = Capture()
-        for req in (azure.chat(ASKED), azure.read(ID), azure.cancel(ID)):
+        for req in (azure.chat(ASKED), azure.read(ID), azure.cancel(ID), azure.delete(ID)):
             live(opener).send(req)
         self.assertEqual([(s.get_method(), s.full_url, s.data, s.get_header("Content-type"), s.get_header("Api-key"))
                           for s, _ in opener.sent],
                          [("POST", "https://%s/openai/v1/chat/completions" % HOST, azure.json.dumps(ASKED).encode(),
                            "application/json", KEY), ("GET", "https://%s/openai/v1/responses/%s" % (HOST, ID), None, None, KEY),
-                          ("POST", "https://%s/openai/v1/responses/%s/cancel" % (HOST, ID), b"{}", "application/json", KEY)])
+                          ("POST", "https://%s/openai/v1/responses/%s/cancel" % (HOST, ID), b"{}", "application/json", KEY),
+                          ("DELETE", "https://%s/openai/v1/responses/%s" % (HOST, ID), None, None, KEY)])
         # A request built by hand is held to the same rules before anything is opened.
         opener = Capture()
         for req in ({"act": "read", "id": "../files", "body": None}, {"act": "upload", "id": None, "body": ASKED},
+                    {"act": "delete", "id": ID, "body": {}}, {"act": "delete", "id": "../files", "body": None},
                     {"act": "create", "id": None, "body": ASKED, "path": "/openai/v1/files"},
                     {"act": "create", "id": None, "body": ASKED, "host": "example.com"},
                     {"method": "POST", "path": "/openai/v1/files", "body": ASKED, "accept": "x"}, None):

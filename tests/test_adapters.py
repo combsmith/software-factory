@@ -654,6 +654,77 @@ class Transport(unittest.TestCase):
         finally:
             github.LARGEST = largest
 
+    def test_a_refused_redirect_keeps_its_status_and_whether_it_names_a_transfer_never_its_address(self):
+        # Issue 1095: a transfer's 301 names the issue's new address by its repo's id. Both transports raise
+        # `RedirectRefused`, an Unanswered, with the status and that shape alone, and never the address.
+        moved = "https://api.github.com/repositories/77/issues/12"
+        self.assertTrue(issubclass(github.RedirectRefused, github.Unanswered))
+        self.assertTrue(github.transfer(moved))
+        # Each number is a whole one of one to nineteen digits, GitHub's ids.
+        self.assertTrue(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("9" * 19, "9" * 19)))
+        self.assertTrue(github.transfer("https://api.github.com/repositories/1/issues/1"))
+        for url in (None, 7, "https://api.github.com/repos/o/r/issues/12", "http://api.github.com/repositories/77/issues/12",
+                    "https://evil.example/repositories/77/issues/12", "https://api.github.com:8443/repositories/77/issues/12",
+                    "https://api.github.com.evil.example/repositories/77/issues/12", moved + "?x=1", moved + "#c",
+                    moved + "\n", moved + "/comments", "https://api.github.com/repositories/077/issues/12",
+                    "https://api.github.com/repositories/77/issues/0", "https://api.github.com/repositories/77/pulls/12",
+                    "https://API.github.com/repositories/77/issues/12", "https://api.github.com/repositories/x/issues/12",
+                    "https://api-github-com/repositories/77/issues/12", "https://api.github.com/repositories/77/issues/",
+                    "https://api.github.com/repositories/%s/issues/12" % ("1" * 20),
+                    "https://api.github.com/repositories/77/issues/%s" % ("1" * 20)):
+            self.assertFalse(github.transfer(url), url)
+        path = "/repos/o/r/issues/12"
+        # The fixture transport, a relative address joined to the address asked, as the live one joins it.
+        for status, location, transferred in ((301, moved, True), (301, "/repositories/77/issues/12", True),
+                                              (302, moved, True), (301, "https://api.github.com/repos/o/s/issues/12", False),
+                                              (307, None, False), (301, "repositories/77/issues/12", False)):
+            exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
+                        "response": {"status": status, "headers": {} if location is None else {"Location": location},
+                                     "body": None}}
+            with self.assertRaises(github.RedirectRefused) as refused:
+                github.Replay([exchange]).send(github.request("GET", path))
+            self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
+        # Headers a fixture holds as no object name no address, and are refused alike.
+        exchange["response"]["headers"] = [["Location", moved]]
+        with self.assertRaises(github.RedirectRefused) as refused:
+            github.Replay([exchange]).send(github.request("GET", path))
+        self.assertFalse(refused.exception.transferred)
+        # The live transport, at each way a redirect reaches it: the handler's, and a 308 handed on as an error.
+        asked = github.urllib.request.Request("https://api.github.com" + path)
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().http_error_302(asked, None, 301, "Moved", {"Location": "/repositories/77/issues/12"})
+        self.assertEqual((caught.exception.code, caught.exception.location), (301, moved))
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().http_error_302(asked, None, 307, "Temporary", {"Location": "repositories/77/issues/12"})
+        self.assertEqual((caught.exception.code, caught.exception.location),
+                         (307, "https://api.github.com/repos/o/r/issues/repositories/77/issues/12"))
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().redirect_request(asked, None, 302, "Found", {}, moved)
+        self.assertEqual(caught.exception.code, 302)
+        live = github.Live("t")
+
+        class Opener:
+            def __init__(self, raised):
+                self.raised = raised
+
+            def open(self, req, timeout=None):
+                raise self.raised(req)
+        for raised, status, transferred in (
+                (lambda req: github.Redirected(302, moved), 302, True),
+                (lambda req: github.Redirected(301, "https://api.github.com/repos/o/s/issues/12"), 301, False),
+                (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
+                                                           {"Location": "/repositories/77/issues/12"}, io.BytesIO()),
+                 308, True),
+                (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
+                                                           {"Location": "repositories/77/issues/12"}, io.BytesIO()),
+                 308, False)):
+            live.opener = Opener(raised)
+            with self.assertRaises(github.RedirectRefused) as refused:
+                live.send(github.request("GET", path))
+            self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
+
     def test_a_header_sent_on_two_lines_is_read_as_both(self):  # issue 1218
         # GitHub may send a notice's Link on a line of its own beside the one that pages a list: both are read, joined
         # as RFC 9110 joins a list's lines, in the order sent, so a read never loses its next page to the other.
@@ -8716,6 +8787,28 @@ class Linked(unittest.TestCase):
         for updated in ("2026-10-11T11:00:01Z", "2026-10-11T10:59:59Z"):
             with self.assertRaises(facts.Moved, msg=updated):
                 self.listed([answer(updated=updated)])
+
+    def test_a_pull_request_is_read_though_another_is_read_short(self):  # issue 1243, decision 1239
+        # 5's timeline is read short on its first page, a page that is no list, far from its bound: 7 is still read and
+        # listed, and the list is not whole but not cut, as a read short is never a bound (Astra on #1239).
+        # 7's own timeline is read too, so its close is in its entry and every answer is asked (Astra).
+        failed = rest_answer("/repos/o/r/issues/5/timeline?per_page=100", {"message": "not a list"})
+        replay = github.Replay([linked_read(ref(5, 7)), pull_read(5), failed, pull_read(7),
+                                pull_timeline(7, [issue_event("closed", 4)])])
+        router = Router(replay, {"don-petry": "admin"})
+        got = linked.listing(router, "o/r", 41, UPDATED, CREATED, IDENTITIES, self.accounts(router), {})
+        self.assertEqual(([e["number"] for e in got[0]], got[1], got[3]), ([5, 7], False, False))
+        self.assertEqual(([e["at"] for e in got[0][1]["close_events"]], replay._left), ([minute(4)], []))
+        # Beside a cut one, a short one is read on too, and the list is cut: the cut is 5's, never the short read's.
+        cut_pages = [pull_timeline(5, [issue_event("commented", 1)], more=True)] + [
+            rest_answer("/repos/o/r/issues/5/timeline?per_page=100&page=%d" % n, [issue_event("commented", n)],
+                        '<https://x>; rel="next"') for n in range(2, 11)]
+        short = rest_answer("/repos/o/r/issues/7/timeline?per_page=100", {"message": "not a list"})
+        replay = github.Replay([linked_read(ref(5, 7, 9)), pull_read(5)] + cut_pages + [pull_read(7), short, pull_read(9),
+                                                                                        pull_timeline(9)])
+        router = Router(replay, {"don-petry": "admin"})
+        got = linked.listing(router, "o/r", 41, UPDATED, CREATED, IDENTITIES, self.accounts(router), {})
+        self.assertEqual(([e["number"] for e in got[0]], got[1], got[3], replay._left), ([5, 7, 9], False, True, []))
 
 
 def seen_by(at: int, pulls=(), linked_whole=True, repo="o/r", number=41, **more) -> dict:

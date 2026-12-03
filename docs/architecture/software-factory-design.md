@@ -2234,13 +2234,8 @@ the check.
 None of these can be modelled. Each is one trial on a canary repo. Each leaves the real response
 it observed as a recorded fixture, which is what the simulator's fake GitHub is grounded in (§4.5).
 
-A trial added from decision 0249 on has a page of its own in `docs/architecture/trials/`, not a row
-here, and the rows below move there in turn; `python3 -m tools.check_trials --table` prints every
-row and page as one table, with the batches of 6.1.
-
-| # | Question | Pass |
-|---|---|---|
-| P-41 | Under the ruleset that dismisses stale approvals on a push: does a request for changes survive the push; can an App with `pull_requests: write` dismiss a person's review, and a person with write access the machine user's approval, the timeline naming who dismissed and the review's earlier state; and can the Controller's App add and remove a control label on a pull request, the event naming the App? Is every actor named on a review, a dismissal, a thread and a label event read with its account type, a User or a Bot? | Yes to each. If a request for changes does not survive a push, the Kernel reads it from the timeline's record of it; if an App cannot dismiss a review, decision 0025 reads the approval only at the commit it approved. **Passed** on 2026-10-28 and 2026-10-29 (`trials/P-41.json`), in the canary: a person's request for changes stood after an App's push until the pr-review App dismissed it, the timeline naming the App and `changes_requested`; the Maintainer dismissed the machine user's approval, the timeline naming him and `approved`; the controller added and removed a label on a pull request four times, each event naming it, a Bot, with `pull_requests: write` alone, and was refused with `issues: write` and `pull_requests: read`. Every actor was read with its type, a User or a Bot. A thread's actors, read on 2026-11-03 (`trials/P-41.threads.json`), on canary threads a person, the trial-author App, CodeRabbit and Codex opened and the queue App resolved: each comment's author was typed by GraphQL, and each resolver by the permission read of its login, which answered Bot where `resolvedBy` typed the App a User (decision 0067), and User for the Maintainer, who resolved one |
+Each trial has a page of its own in `docs/architecture/trials/`, never a row here (decision 0249);
+`python3 -m tools.check_trials --table` prints every page as one table, with the batches of 6.1.
 
 ### 6.1 The order to run them in
 
