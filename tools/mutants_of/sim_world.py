@@ -406,6 +406,19 @@ MUTANTS = [
     ("the world takes a Run in the approval's own second as after it", 'sim/world.py',
      '        return at if any(r.get("began_at") is not None and r["started_at"] <= r["began_at"] <= at for r in self.runs) else ""\n', '        return at if any(r.get("began_at") is not None and r["started_at"] <= r["began_at"] < at for r in self.runs) else ""\n',
      ('tests.test_simulator.Simulation.test_the_worlds_reading_of_an_edit_after_the_approval_is_the_kernels',)),
+    # Issue 1503: a run of forty seeds, as the mutation check's, still asks for a push that deletes the contract.
+    ("a push never deletes the contract", 'sim/world.py',
+     '            if self.judge.random() < 0.2:\n                self.head = None\n',
+     '            if self.judge.random() < 0.0:\n                self.head = None\n',
+     ("tests.test_simulator.Simulation.test_the_seeds_serve_items_with_an_acceptance_contract_and_without",)),
+    ("a push that deletes the contract leaves its head", 'sim/world.py',
+     '                self.head = None\n                self.note("the push deleted the contract")\n',
+     '                self.note("the push deleted the contract")\n',
+     ("tests.test_simulator.Simulation.test_the_seeds_serve_items_with_an_acceptance_contract_and_without",)),
+    ("a push deletes a contract that is not there", 'sim/world.py',
+     '        if self.head is not None and self.faults and self.judge.random() < 0.15:\n',
+     '        if self.faults and self.judge.random() < 0.15:\n',
+     ("tests.test_simulator.Simulation.test_the_seeds_serve_items_with_an_acceptance_contract_and_without",)),
     # Issue 1457: the pull request world carries a deferral's start and count as the pass does, and calls a person
     # exactly where it lasted.
     ("the pull request world carries no deferral", 'sim/world.py',
