@@ -1428,6 +1428,9 @@ MUTANTS = [
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-84 has curl write a proxy's head", P84, "-i --suppress-connect-headers -H", "-i -H",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    # Issue 1494: the answer's carriage returns are dropped by the one shared copy.
+    ("P-54 drops carriage returns with its own tr", "tools/trial_p54_issue_lookup.sh", 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
+     ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
     *[(name % script, "tools/" + script, old, new, (TRIALS_KEEP,) + run_1215(script, "test_keep_raw_keeps_the_raw_answers_private_and_says_where"))

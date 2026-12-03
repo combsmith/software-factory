@@ -17465,6 +17465,32 @@ sys.exit(0 if killed == len(MUTANTS) else 1)
 SIGNAL_SHELL = shutil.which("dash") or "sh"
 
 
+class TokenTrialShell(unittest.TestCase):
+    """`tools/token_trial.sh`, the shell the token trials share (issue 1494): each trial sources it and holds no copy of
+    it, and each function runs here alone, under sh, against stand-ins."""
+
+    def test_each_token_trial_sources_the_one_copy(self):
+        # A copy left in a script would miss a fix made in the shared file.
+        for name in list(OutputMadeAlone.SCRIPTS) + ["trial_as_app.sh"]:
+            text = (ROOT / "tools" / name).read_text()
+            lines = text.splitlines()
+            at = next(n for n, line in enumerate(lines) if line.startswith("root="))
+            self.assertEqual(lines[at + 2], '. "$root/tools/token_trial.sh"', name)
+            self.assertIn("crlf_off", text, name)
+            self.assertNotIn("tr -d '\\r'", text, name)
+
+    def test_carriage_returns_are_dropped_byte_by_byte(self):
+        # Under a UTF-8 locale a BSD tr stops at a byte that is no character, as this stand-in does under any locale but C.
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        (folder / "tr").write_text('#!/bin/sh\n[ "${LC_ALL:-}" = C ] || { echo "tr: Illegal byte sequence" >&2; exit 1; }\n'
+                                   'exec /usr/bin/tr "$@"\n')
+        (folder / "tr").chmod(0o755)
+        done = subprocess.run(["sh", "-c", '. "$1" && crlf_off', "sh", str(ROOT / "tools" / "token_trial.sh")],
+                              input=b"HTTP/2 200\r\n\r\n\xff\xfe\r\n", capture_output=True, timeout=10,
+                              env={"PATH": "%s:%s" % (folder, os.environ["PATH"]), "LC_ALL": "en_US.UTF-8"})
+        self.assertEqual((done.returncode, done.stdout), (0, b"HTTP/2 200\n\n\xff\xfe\n"), done.stderr)
+
+
 class SignalTraps(unittest.TestCase):
     def test_the_signal_tests_shell_leaves_an_exit_trap_unrun(self):  # issue 458
         if shutil.which("dash") is None:
@@ -17496,7 +17522,8 @@ class SignalTraps(unittest.TestCase):
             "trial_reader_reads.sh", "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
             "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p39_reach.sh", "trial_p4_narrow.sh",
             "trial_p52_pause.sh", "trial_p8_cost.sh")})
-        scripts = sorted((ROOT / "tools").glob("*.sh"))
+        # tools/token_trial.sh only defines functions for the token trials to source, and is never run (issue 1494).
+        scripts = sorted(set((ROOT / "tools").glob("*.sh")) - {ROOT / "tools" / "token_trial.sh"})
         self.assertGreaterEqual(len(scripts), 17)
         for script in scripts:
             lines = script.read_text().splitlines()
