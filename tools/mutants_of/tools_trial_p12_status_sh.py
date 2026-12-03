@@ -31,7 +31,7 @@ ACL_SCRIPTS = ("trial_p4_narrow", "trial_p39_reach", "trial_p8_cost", "trial_rea
 ACL_RIGHTS = "(add_file|add_subdirectory|delete|write|chown)"
 ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_word_for_word_as_the_others_do",
              "tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused")
-# Issue 1281: the flag each family's read sets once its curl succeeded.
+# Issue 1281: the flag each family's read sets once its curl succeeded. Its trials and classes are FAMILIES_1215's.
 READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p54_issue_lookup", "IssueLookupTrial", "read_ok"),
               ("trial_p12_status", "StatusTrial", "call_ok"), ("trial_p56_comments", "CommentsReadTrial", "read_ok"),
               ("trial_p80_branch_reads", "BranchReadsTrial", "read_ok"), ("trial_p58_edits", "EditsReadTrial", "read_ok"),
@@ -41,7 +41,8 @@ READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p5
 TRIALS_DEAF = "tests.test_tools.SignalTraps.test_every_token_script_is_deaf_in_its_clean_up_and_bounds_its_revocation"
 TRIALS_TRAP = "tests.test_tools.SignalTraps.test_every_script_turns_a_signal_into_its_exit"
 # The trials of a family, each named without its .sh, with the class that runs them; the three of no family; all eleven;
-# and the ten but P-4, whose mint is its own.
+# and the ten but P-4, whose mint and status reads are its own. A comprehension cannot take a column of a table, so the
+# family's trials are written out again: keep FAMILY_TRIALS_1215 and READS_1281 in step with FAMILIES_1215.
 FAMILIES_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
                  ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
                  ("trial_p80_branch_reads", "BranchReadsTrial"), ("trial_p58_edits", "EditsReadTrial"),
@@ -65,7 +66,7 @@ MORE_1215 = ("trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "trial_p61
 SANDBOXES_1215 = ("trial_p50_linux_sandbox", "trial_p51_sandbox_writes")
 ROOTS_1215 = TRIALS_1215 + MORE_1215
 EVERY_1215 = ROOTS_1215 + SANDBOXES_1215
-# And those of each of no family, as a comprehension runs over one name.
+# The same without the families, each one name: a comprehension runs over one name, never a sum.
 ROOTS_ALONE_1215 = ALONE_1215 + MORE_1215
 EVERY_ALONE_1215 = ROOTS_ALONE_1215 + SANDBOXES_1215
 
