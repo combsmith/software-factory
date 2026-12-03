@@ -114,8 +114,8 @@ class GitFailed(subprocess.CalledProcessError):
     """A case's git step that failed, told with what git printed, so that a log names the cause (issue 1508)."""
 
     def __str__(self) -> str:
-        said = (self.stderr + self.stdout).decode(errors="replace").strip()
-        return "%s git printed: %s" % (super().__str__(), said)
+        said = [part.decode(errors="replace").strip() for part in (self.stderr, self.stdout)]
+        return "%s git printed: %s" % (super().__str__(), "\n".join(part for part in said if part) or "nothing")
 
 
 def git(where: pathlib.Path, *args: str, **extra: str) -> None:
@@ -354,11 +354,19 @@ class Identity(unittest.TestCase):
             git(where, "clone", "-q", str(where / "absent"), str(where / "copy"))
         self.assertEqual(failed.exception.returncode, 128)
         self.assertIn("git printed: fatal: repository", str(failed.exception))
-        # What git wrote to its output is told too, after what it wrote to its errors.
+        # Its errors, then its output, each on lines of its own; a byte that is not UTF-8 is told replaced.
         with self.assertRaises(subprocess.CalledProcessError) as failed:
-            git(self.here, "rev-parse", "HEAD", "absent")
-        self.assertIn("git printed: fatal: ambiguous argument 'absent'", str(failed.exception))
-        self.assertRegex(str(failed.exception), r"\n[0-9a-f]{40,64}\nabsent\Z")
+            git(self.here, "rev-parse", "HEAD", os.fsdecode(b"absent\xff"))
+        said = [part.decode(errors="replace").strip() for part in (failed.exception.stderr, failed.exception.stdout)]
+        self.assertTrue(all(said), said)
+        self.assertTrue(str(failed.exception).startswith("Command '['git', 'rev-parse', 'HEAD', "))
+        self.assertTrue(str(failed.exception).endswith("exit status 128. git printed: %s\n%s" % tuple(said)))
+        self.assertIn("fatal: ambiguous argument 'absent\ufffd'", said[0])
+        # A step that fails printing nothing is told so, by its command and status.
+        with self.assertRaises(subprocess.CalledProcessError) as failed:
+            git(self.here, "config", "--get", "factory.missing")
+        self.assertEqual(str(failed.exception), "Command '['git', 'config', '--get', 'factory.missing']' returned "
+                                                "non-zero exit status 1. git printed: nothing")
         git(self.here, "rev-parse", "HEAD")     # a step that works raises nothing
 
 
