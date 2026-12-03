@@ -8810,6 +8810,12 @@ class Trials(unittest.TestCase):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "a comment that opens inside a line and is not closed"))
         self.assertEqual(found("a <!-- x\n%s\n-->"), [])
+        # A comment opened in a quote ends with the quote: one left open there, or that runs past it, is refused. One
+        # closed in the quote, over a quote's blank line too, hides what it holds.
+        for shown in ("> <!--\n\n%s\n\n-->", "> <!--\n\n%s", "> a\n> <!--\nb\n\n%s\n\n-->"):
+            with self.subTest(shown=shown):
+                self.assertTrue(caught(found(shown), "a comment that opens in a quote and runs past it"))
+        self.assertEqual(found("> <!--\n>\n> %s\n> -->"), [])
         # An item of a list ends a code span's paragraph, so a backtick in the item pairs with none before it; and a
         # comment taken out joins nothing to make an opener. A row after each is read.
         for shown in ("see `a\n- `b <!--` c\n\n%s\n\n-->", "see `a\n1. `b <!--` c\n\n%s\n\n-->", "<<!-- x -->!-- y\n\n%s"):

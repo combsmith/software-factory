@@ -707,4 +707,6 @@ MUTANTS = [
      '    if first and LONG.search(text, first.start()):\n', '    if False:\n', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
     ('a run of 32 backticks is refused', 'tools/check_trials.py',
      'LONG = re.compile(r"`{33,}|~{33,}")', 'LONG = re.compile(r"`{32,}|~{32,}")', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    ("a comment opened in a quote may run past it", 'tools/check_trials.py',
+     '        elif ">" in line and (found.group(6) or OUTSIDE.search(found.group())):\n', '        elif False:\n', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
 ]

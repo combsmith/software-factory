@@ -158,6 +158,9 @@ INDENTED = re.compile(r"(?:[ \t]*>)*(?: {4}|[ \t]*\t)")
 # fence, a quote, HTML, a list or a rule, but the comment's own close. A comment that opens inside a line ends with its
 # paragraph, as a renderer reads it, so one that runs past such a line is refused.
 BROKEN = re.compile(r"\n(?:[ \t>]*\n| {0,3}(?:[#`~<>=_*+]|-(?!->)|[0-9]{1,9}[.)]))")
+# A line out of a quote. A comment opened in a quote ends with it, so one left open there, or that holds such a line,
+# is refused.
+OUTSIDE = re.compile(r"\n(?! {0,3}>)")
 # A run of backticks or tildes longer than any the design needs. A code span or a fence is read in time that grows
 # with the paragraph or the text times the number of lengths of runs left open, so a bound on the length keeps it
 # linear (issue 1514).
@@ -1034,6 +1037,9 @@ def _unread(part: str) -> list:
         elif line.strip(" \t>") and (found.group(6) or BROKEN.search(found.group())):
             problems.append("section 6 holds a comment that opens inside a line and is not closed in its paragraph, "
                             "which a renderer shows as text; close it on its line")
+        elif ">" in line and (found.group(6) or OUTSIDE.search(found.group())):
+            problems.append("section 6 holds a comment that opens in a quote and runs past it, which a renderer ends "
+                            "with the quote; close it in the quote")
     return sorted(set(problems))
 
 
