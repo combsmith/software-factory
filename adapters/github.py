@@ -19,7 +19,7 @@ whole body, a GraphQL query's variables among it, and refuses anything else: it 
 exchange recorded next: the storage's, or codeload's, which a trial records as its command line (P-60). A body a trial
 kept as `{"base64": ...}`, since a fixture is JSON and an archive is not text, is answered as `Live` answers those bytes.
 A redirect GitHub answers to a request that follows none raises `RedirectRefused`, alike from both: its status, and
-whether its address has the shape of an issue's transfer, and never the address itself (issue 1095). A redirect off the
+the repo id its address names where it has the shape of an issue's transfer, never the address itself (issue 1095). A redirect off the
 storage or codeload, a second hop, is refused as plain `Unanswered`.
 """
 from __future__ import annotations

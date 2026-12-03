@@ -664,6 +664,8 @@ class Transport(unittest.TestCase):
         # Each number is a whole one of one to nineteen digits, GitHub's ids.
         self.assertEqual(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("9" * 19, "8" * 19)),
                          int("9" * 19))
+        self.assertEqual(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("8" * 19, "9" * 19)),
+                         int("8" * 19))
         self.assertEqual(github.transfer("https://api.github.com/repositories/1/issues/2"), 1)
         for url in (None, 7, "https://api.github.com/repos/o/r/issues/12", "http://api.github.com/repositories/77/issues/12",
                     "https://evil.example/repositories/77/issues/12", "https://api.github.com:8443/repositories/77/issues/12",
@@ -679,7 +681,9 @@ class Transport(unittest.TestCase):
         # The fixture transport, a relative address joined to the address asked, as the live one joins it.
         for status, location, repo_id in ((301, moved, 77), (301, "/repositories/77/issues/12", 77), (302, moved, 77),
                                           (301, "https://api.github.com/repos/o/s/issues/12", None), (307, None, None),
-                                          (301, "repositories/77/issues/12", None)):
+                                          (301, "repositories/77/issues/12", None),
+                                          (301, "https://other.example/repositories/77/issues/12", None),
+                                          (301, "/repositories/9007199254740993/issues/12", 9007199254740993)):
             exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
                         "response": {"status": status, "headers": {} if location is None else {"Location": location},
                                      "body": None}}
@@ -687,6 +691,7 @@ class Transport(unittest.TestCase):
                 github.Replay([exchange]).send(github.request("GET", path))
             self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
                              (status, repo_id, repo_id is not None))
+            self.assertIs(type(refused.exception.repo_id), type(repo_id))
             self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
         # Headers a fixture holds as no object name no address, and are refused alike.
         exchange["response"]["headers"] = [["Location", moved]]
@@ -716,6 +721,9 @@ class Transport(unittest.TestCase):
         for raised, status, repo_id in (
                 (lambda req: github.Redirected(302, moved), 302, 77),
                 (lambda req: github.Redirected(301, "https://api.github.com/repos/o/s/issues/12"), 301, None),
+                (lambda req: github.Redirected(301, "https://other.example/repositories/77/issues/12"), 301, None),
+                (lambda req: github.Redirected(301, "https://api.github.com/repositories/9007199254740993/issues/12"),
+                 301, 9007199254740993),
                 (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
                                                            {"Location": "/repositories/77/issues/12"}, io.BytesIO()),
                  308, 77),
@@ -727,6 +735,7 @@ class Transport(unittest.TestCase):
                 live.send(github.request("GET", path))
             self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
                              (status, repo_id, repo_id is not None))
+            self.assertIs(type(refused.exception.repo_id), type(repo_id))
             self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
 
     def test_a_header_sent_on_two_lines_is_read_as_both(self):  # issue 1218
