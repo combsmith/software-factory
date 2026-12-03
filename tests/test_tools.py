@@ -10622,16 +10622,18 @@ class OutputMadeAlone(unittest.TestCase):
 
     def test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path(self):  # issue 1494
         # A cd or a basename handed OUT, or its parent, with no -- before it reads a leading - as an option, and OUT is
-        # refused as having no parent. Each script gets as far as with any other OUT, as in the test above.
+        # refused as having no parent; and cd reads a parent named - alone as the last directory, -- or not. Each script
+        # gets as far as with any other OUT, as in the test above.
         for script in list(self.SCRIPTS) + list(self.SANDBOX) + list(self.OTHERS) + list(self.LATER):
-            with self.subTest(script=script):
-                folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
-                (folder / "-o").mkdir(mode=0o700)
-                code, told = self.run_out(script, folder, "-o/-out")
-                self.assertNotIn("does not exist", told)
-                self.assertEqual((folder / "-o" / "-out").is_dir(), script not in self.OTHERS, told)
-                if script in self.OTHERS:
-                    self.assertIn(self.PAST, told)
+            for parent in ("-o", "-"):
+                with self.subTest(script=script, parent=parent):
+                    folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+                    (folder / parent).mkdir(mode=0o700)
+                    code, told = self.run_out(script, folder, parent + "/-out")
+                    self.assertNotIn("does not exist", told)
+                    self.assertEqual((folder / parent / "-out").is_dir(), script not in self.OTHERS, told)
+                    if script in self.OTHERS:
+                        self.assertIn(self.PAST, told)
 
     def test_an_acl_that_lets_another_add_or_delete_above_out_is_refused(self):
         # Issue 424: find -perm does not see an ACL. A stand-in ls answers, since one cannot be set alike on every system:
