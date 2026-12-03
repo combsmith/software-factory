@@ -344,6 +344,13 @@ class Fixture(unittest.TestCase):
     LATER = {ELEVENTH_CUT: FIRST_ROLLBACK}
     # The last cut that read next's whole list of Deployments: every cut after it reads a page (issue 792).
     WHOLE_LIST = TWELFTH_CUT
+    # The cuts made with no fixture, by version: the Deployment `next` recorded for each and its commit, as GitHub lists
+    # them. Each stands in the chain of earlier cuts in its place by version (issue 1496).
+    UNRECORDED = {"factory/v0.1.14": (7943054321, "279271913ec4d542ea4eaf8bf3dcd55ce4ba959f"),
+                  "factory/v0.1.15": (7946923532, "457a1e421ff0f6419591934731213e7e9d34f828"),
+                  "factory/v0.1.16": (7948297339, "d53baceb7319c32272e387a3e3bd540383430a1f"),
+                  "factory/v0.1.17": (7949916159, "a67841fb12f84ebb88e90f914de7bc9bfe624ef3"),
+                  "factory/v0.1.18": (7954889451, "576cdbd53a674428e5cefe82c96685f9b9a04a5d")}
     EVENT = ROOT / "release" / "fixtures" / "event.slice-1.json"
 
     def item(self, fixture, name):
@@ -513,13 +520,19 @@ class Fixture(unittest.TestCase):
         for tag in (fixture["version"], channel):
             with self.subTest(tag=tag):
                 self.assertEqual(body("/repos/%s/git/ref/tags/%s" % (REPO, tag))["object"]["sha"], commit)
-        cuts = [self.item(f, "cut_and_move_of_next") for f in before]
-        self.assertEqual(body("/repos/%s/git/ref/tags/%s" % (REPO, before[0]["version"]))["object"]["sha"],
-                         cuts[0]["asked"]["cut_commit"])
+        # The cuts before it, newest first: each fixture's, with the Deployments recorded after it, and each cut named
+        # in `UNRECORDED` below this one's version, in its place (issue 1496).
+        chain = [(current.version(f["version"]), self.deployments_after(p) + [
+                     (c["printed"]["deployments"][0], c["asked"]["cut_commit"], f["version"])])
+                 for p, f in zip(earlier, before) for c in [self.item(f, "cut_and_move_of_next")]]
+        chain += [(current.version(version), [(ident, sha, version)]) for version, (ident, sha) in self.UNRECORDED.items()
+                  if current.version(version) < current.version(fixture["version"])]
+        chain.sort(key=lambda link: link[0], reverse=True)
+        previous = chain[0][1][-1]
+        self.assertEqual(body("/repos/%s/git/ref/tags/%s" % (REPO, previous[2]))["object"]["sha"], previous[1])
         deployed, size = self.deployments_read(made)
         since, own = self.deployments_after(path), made["printed"]["deployments"][0]
-        below = [entry for p, c, f in zip(earlier, cuts, before)
-                 for entry in self.deployments_after(p) + [(c["printed"]["deployments"][0], c["asked"]["cut_commit"], f["version"])]]
+        below = [entry for _, entries in chain for entry in entries]
         expected = since + [(own, commit, fixture["version"])] + below
         if size is not None:
             # A page holds what stands above the cut's own Deployment, that Deployment and the one `next` moved off, in
@@ -556,7 +569,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual((moved["status"], moved["conclusion"]), ("completed", "success"))
         self.assertEqual((ran["status"], ran["head_branch"]), ("completed", "main"))
         self.assertEqual(listed["workflow_runs"], [ran])
-        for tag in (fixture["version"], channel, before[0]["version"]):
+        for tag in (fixture["version"], channel, previous[2]):
             read = body("/repos/%s/git/ref/tags/%s" % (REPO, tag))
             self.assertEqual((read["ref"], read["object"]["type"]), ("refs/tags/" + tag, "commit"), tag)
         self.assertEqual({(d["environment"], d["task"], d["ref"] == d["sha"]) for d in deployed},
@@ -577,6 +590,8 @@ class Fixture(unittest.TestCase):
         found = sorted((folder or self.CUT.parent).glob("cut.v*.json"),
                        key=lambda p: current.version(json.loads(p.read_text())["version"]))
         self.assertEqual(found[0].name, self.CUT.name)
+        named = [p.name for p in found if json.loads(p.read_text())["version"] in self.UNRECORDED]
+        self.assertEqual(named, [], "a cut named as made with no fixture has none")
         return found
 
     def each_cut_moved_next_on(self, folder=None, apart=True, whole=None):
@@ -622,6 +637,33 @@ class Fixture(unittest.TestCase):
                                       self.TWELFTH_CUT])
         self.assertEqual(self.eval_run(self.item(json.loads(self.NEXT_CUT.read_text()), "cut_and_move_of_next")), 42694638100)
         self.each_cut_moved_next_on()
+
+    def test_a_cut_made_with_no_fixture_is_named_and_none_named_has_one(self):  # issue 1496
+        # factory/v0.1.14 to factory/v0.1.18 were cut with no fixture, so factory/v0.1.19's reads v0.1.18 as the Release
+        # before it, and its page lists v0.1.18, v0.1.17 and v0.1.16 below its own Deployment. Held with the five named;
+        # refused with one of them left out, or named at another Deployment; and a fixture of a named cut is refused.
+        newest = ROOT / "release" / "fixtures" / "cut.v0-1-19.json"
+        made = self.item(json.loads(newest.read_text()), "cut_and_move_of_next")
+        earlier = list(reversed(self.cuts()[:self.cuts().index(newest)]))
+        self.a_later_cut_moved_next_on(newest, self.eval_run(made), earlier)
+        named = dict(self.UNRECORDED)
+        swapped = dict(named, **{"factory/v0.1.16": (named["factory/v0.1.17"][0], named["factory/v0.1.16"][1])})
+        for why, unrecorded in (("none named", {}), ("the Release before it left out", dict(list(named.items())[:-1])),
+                                ("one below it left out", {v: d for v, d in named.items() if v != "factory/v0.1.17"}),
+                                ("one at another Deployment", swapped)):
+            self.UNRECORDED = unrecorded
+            with self.subTest(why=why), self.assertRaises(AssertionError):
+                self.a_later_cut_moved_next_on(newest, self.eval_run(made), earlier)
+        self.UNRECORDED = named
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for path in self.cuts():
+            (pathlib.Path(folder.name) / path.name).write_text(path.read_text())
+        fixture = json.loads(newest.read_text())
+        fixture["version"] = "factory/v0.1.18"
+        (pathlib.Path(folder.name) / "cut.v0-1-18.json").write_text(json.dumps(fixture))
+        with self.assertRaisesRegex(AssertionError, "a cut named as made with no fixture has none"):
+            self.cuts(pathlib.Path(folder.name))
 
     def test_a_cut_added_later_is_held_as_every_cut_is(self):  # issue 792
         # A cut's fixture added under release/fixtures/ is read with the rest, in its place by version, and held: here a
