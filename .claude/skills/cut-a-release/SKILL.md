@@ -95,17 +95,22 @@ FR-49's 15 minutes.
 ## Release notes
 
 Once a cut's read-back is done, the session hands the Maintainer one more line, for the repo's main checkout after
-`git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release:
+`git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release, with the index of the decision
+records as they stood at the cut attached as the file decision-records.md, as issue 1173 asks
+("release: a Release carries no index of the decision records"):
 
 ```
-SCRATCH="$(mktemp -d)" && test "$(git rev-parse --is-shallow-repository)" = false && git log --reverse --format=%s factory/vPREVIOUS..factory/vNEW > "$SCRATCH/subjects" && python3 -m release.notes factory/vNEW factory/vPREVIOUS < "$SCRATCH/subjects" > "$SCRATCH/notes.md" && gh release create factory/vNEW --repo combsmith/software-factory --verify-tag --title factory/vNEW --notes-file "$SCRATCH/notes.md"
+SCRATCH="$(mktemp -d)" && test "$(git rev-parse --is-shallow-repository)" = false && git log --reverse --format=%s factory/vPREVIOUS..factory/vNEW > "$SCRATCH/subjects" && python3 -m release.notes factory/vNEW factory/vPREVIOUS < "$SCRATCH/subjects" > "$SCRATCH/notes.md" && mkdir "$SCRATCH/tree" && git archive -o "$SCRATCH/tree.tar" factory/vNEW && tar -x -f "$SCRATCH/tree.tar" -C "$SCRATCH/tree" && (cd "$SCRATCH/tree" && python3 -m tools.records) > "$SCRATCH/decision-records.md" && gh release create factory/vNEW --repo combsmith/software-factory --verify-tag --title factory/vNEW --notes-file "$SCRATCH/notes.md" "$SCRATCH/decision-records.md"
 ```
 
 Each step runs only if the one before succeeded: a shallow clone, a range git cannot read, or no subjects at all
 publishes nothing (`release/notes.py` refuses an empty history and says why on stderr). `--verify-tag` refuses
 unless the tag is already there, and it is what keeps the line from minting a tag: the Maintainer's login may bypass
 the tag ruleset. The notes list each squash subject under its area, any subject not in the plain form as it is, and
-show every subject literally. A rollback publishes nothing.
+show every subject literally. The index is what the tag's own `tools/records.py` prints from a copy of the tag's
+tree, never from the checkout, which may be ahead of the tag. With a file to attach, gh makes a draft Release, uploads
+the file, then publishes: if the upload fails, a draft is left, and the Maintainer deletes it before he runs the line
+again. A rollback publishes nothing.
 
 ## When the workflow cannot run
 
