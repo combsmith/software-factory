@@ -17790,6 +17790,9 @@ class TokenTrialShell(unittest.TestCase):
                               (ReachScript.OPENSSL.replace('else "signature"', 'else sys.exit(1)'), False)):
             (folder / "openssl").write_text(openssl)
             (folder / "openssl").chmod(0o755)
+            # A stand-in date gives the time, so no clock is read here.
+            (folder / "date").write_text("#!/bin/sh\necho 1700000000\n")
+            (folder / "date").chmod(0o755)
             done = subprocess.run(["sh", "-c", '. "$1" && app_jwt 42 key', "sh", str(ROOT / "tools" / "token_trial.sh")], capture_output=True,
                                   timeout=10, env={"PATH": "%s:%s" % (folder, os.environ["PATH"])})
             if not made:
@@ -17798,8 +17801,8 @@ class TokenTrialShell(unittest.TestCase):
                 continue
             header, claims, signature = done.stdout.decode().split(".")
             decoded = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
-            self.assertEqual((decoded["iss"], decoded["exp"] - decoded["iat"]), (42, 600))
-            self.assertLess(abs(decoded["iat"] - (time.time() - 60)), 30)     # from a minute ago, as GitHub's clock may lag
+            # From a minute ago, as GitHub's clock may lag, for ten minutes.
+            self.assertEqual(decoded, {"iat": 1700000000 - 60, "exp": 1700000000 + 540, "iss": 42})
             self.assertEqual(base64.urlsafe_b64decode(header + "=" * (-len(header) % 4)), b'{"alg":"RS256","typ":"JWT"}')
             self.assertEqual(signature, base64.urlsafe_b64encode(b"\xfb\xff" + ("%s.%s" % (header, claims)).encode()).decode().rstrip("="))
 
