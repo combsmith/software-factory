@@ -9188,7 +9188,8 @@ class Trials(unittest.TestCase):
             self.assertEqual(check_trials.run(clone({check_trials.DESIGN: veiled})), [], hidden)
         # An opener left unclosed hides every row after it, as a renderer reads it; a block that is closed hides only
         # itself, and a row after it is refused.
-        for opener in ("<!--", "~~~", "```", "   ```"):
+        # A fence of backticks pairs with a later one, as a renderer pairs it, so the last is a run nothing closes.
+        for opener in ("<!--", "~~~", "```", "   ```", "   " + "`" * 20):
             unclosed = design.replace("\n## 7. ", "\n%s\n%s\n\n## 7. " % (opener, row), 1)
             self.assertEqual(check_trials.run(clone({check_trials.DESIGN: unclosed})), [], opener)
         for block in ("```\nx\n```", "~~~\nx\n~~~", "<!-- x -->", "   ```\nx\n   ```", "````\n```\n````"):
