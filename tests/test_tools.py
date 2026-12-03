@@ -8648,7 +8648,8 @@ class Trials(unittest.TestCase):
                       "`a `` <!-- b`\n\n%s", "`a ``` <!-- b`\n\n%s", "`a\n```\nb`\n```\n\n%s", "note `x\n~~~ `\ncode\n~~~\n\n%s",
                       "A literal \\` and `<!--`.\n\n%s", "```example```\n\n%s", "> `a\n> ```\n> b`\n> ```\n\n%s",
                       "\\``<!--`\n\n%s", "see `x\n<b> <!-- y` more\n\n%s", "`open\n<3 a <!--\nend`\n%s\n-->",
-                      "`` x `<!--`\n\n%s", "`x\n``` <!-- `\n\n%s", "\\<!-- x\n\n%s\n\n<!-- y -->"):
+                      "`` x `<!--`\n\n%s", "`x\n``` <!-- `\n\n%s", "\\<!-- x\n\n%s\n\n<!-- y -->",
+                      "\\\\`<!--`\n\n%s"):
             with self.subTest(shown=shown):
                 planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (shown % row), 1)})
                 self.assertTrue(caught(check_trials.run(planted), "P-41 has a row in section 6"))

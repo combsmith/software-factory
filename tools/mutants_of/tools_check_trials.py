@@ -658,6 +658,8 @@ MUTANTS = [
      '{t: p[1] for t, p in read[1][0].items()}', '{}', ('tests.test_tools.Trials.test_a_rule_names_only_a_trial_whose_row_asks_it',)),
     ('an escaped backtick opens a code span', 'tools/check_trials.py',
      'SPAN = r"|(\\\\[^\\n])|', 'SPAN = r"|(\\\\[^\\n](?!))|', ('tests.test_tools.Trials.test_section_6_ends_at_a_heading_a_renderer_shows',)),
+    ('an escaped backslash escapes the backtick after it', 'tools/check_trials.py',
+     'SPAN = r"|(\\\\[^\\n])|', 'SPAN = r"|(\\\\[^\\n\\\\])|', ('tests.test_tools.Trials.test_section_6_ends_at_a_heading_a_renderer_shows',)),
     ("a fence's opening line may hold another backtick", 'tools/check_trials.py',
      '(`{3,})[^`\\n]*\\n', '(`{3,})[^\\n]*\\n', ('tests.test_tools.Trials.test_section_6_ends_at_a_heading_a_renderer_shows',)),
     ("an unclosed fence's line may hold another backtick", 'tools/check_trials.py',
