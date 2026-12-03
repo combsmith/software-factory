@@ -2059,8 +2059,8 @@ class Head(unittest.TestCase):
             return kind(entry)
         with unittest.mock.patch.object(head, "_a_folder", swapping):
             head.remove("head", fd)
-        self.assertEqual((os.listdir(into), os.listdir(elsewhere)), (["a"], ["kept.md"]))
-        shutil.rmtree(into)
+        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), (["moved"], ["kept.md"]))
+        os.rmdir(os.path.join(d, "moved"))
         os.symlink(elsewhere, into)
         # Named by more than one name, through a link in the held folder, a head is neither removed nor written there.
         os.mkdir(os.path.join(elsewhere, "victim"))
@@ -2118,6 +2118,13 @@ class Head(unittest.TestCase):
         with self.assertRaises(head.Refused) as refused:
             head._held_file("c", "c", at, {"c": empty})
         self.assertIn("cannot be read", str(refused.exception))
+        # Nor a folder put in a file's place after the listing: refused, and its descriptor closed (Astra's read).
+        os.mkdir(os.path.join(d, "f"))
+        before = len(os.listdir("/dev/fd"))
+        with self.assertRaises(head.Refused) as refused:
+            head._held_file("f", "f", at, {"f": empty})
+        self.assertIn("not a regular file", str(refused.exception))
+        self.assertEqual(len(os.listdir("/dev/fd")), before)
 
     def test_the_head_of_p60_is_held_to_its_commits_tree(self):
         # The tree the API gave for the canary's commit (trials/P-60.tree.json), and the archive codeload served for it

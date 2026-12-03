@@ -410,7 +410,13 @@ def _held_file(path: str, name: str, at: int, wanted: dict) -> None:
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=at)
     except OSError:
         raise Refused("a file of the head cannot be read") from None
-    with open(fd, "rb") as f:
+    try:
+        f = open(fd, "rb")
+    except OSError:
+        # A folder put in the file's place after it was listed opens, and is no file to read (Astra's read).
+        os.close(fd)
+        raise Refused("the head holds what is not a regular file") from None
+    with f:
         # A FIFO or a device put in the file's place after it was listed: opened, never read.
         if not os.path.isfile(f.fileno()):
             raise Refused("the head holds what is not a regular file")
@@ -460,7 +466,12 @@ def remove(into: str, dir_fd: int) -> None:
                 try:
                     going.append((entry.name, os.open(entry.name, FOLDER, dir_fd=at), None))
                 except OSError:
-                    pass        # a folder that cannot be opened is left, and so is the one that holds it
+                    # A folder swapped for a link after it was listed is unlinked as one (Astra's read); a folder that
+                    # cannot be opened is left, as unlink refuses it, and so is the one that holds it.
+                    try:
+                        os.unlink(entry.name, dir_fd=at)
+                    except OSError:
+                        pass
             else:
                 try:
                     os.unlink(entry.name, dir_fd=at)    # a link among them, to a folder or not: unlinked, never followed
