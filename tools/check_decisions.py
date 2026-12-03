@@ -227,12 +227,12 @@ def _changed(old: list, new: list) -> list:
 # in which alone a text written out is formatted with %s. common.py imports nothing.
 COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
-# The most operators and keywords a file may hold, each a token that can nest one expression in another; a bracket or a
-# comma is not one, and the tokenizer refuses 200 brackets open at once. Python 3.9.6's ast.parse has no bound on depth
-# and crashes the process on a chain of about 40,000 `lambda a=`, or 262,000 `+`, well inside DATA_BYTES (issue 1522).
-# The largest file holds about 600. Counted from tokenize before ast.parse, in the main thread, whose stack it assumes.
-DATA_NESTING = 5000
-FLAT = ("(", ")", "[", "]", "{", "}", ",")
+# The most operators and keywords a file may hold, each a token that can nest one expression in another: an opening
+# bracket counts, since a chain of calls or subscripts nests as deep as a chain of +. Python 3.9.6's ast.parse has no
+# bound on depth and crashes the process at about 116,000 such tokens (`**` chained), well inside DATA_BYTES (issue
+# 1522). The largest file holds about 2,300. Counted from tokenize before ast.parse, in the main thread.
+DATA_OPERATORS = 10000
+FLAT = (")", "]", "}", ",")
 DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
 # The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
@@ -247,9 +247,9 @@ class NotData(ValueError):
 
 def data(raw: bytes, common: dict = None) -> dict:
     """{name: value} that `raw`, the bytes of a file of mutants `_bytes` bounded, binds, read through ast and never run;
-    from its bytes, so that a coding it declares is read as an import reads it. `common` is what common.py binds; None
-    where the file is common.py, which imports nothing. What it builds is bounded in items and in the bytes of the file
-    and of each text it formats, as it is built. Raises NotData."""
+    from its bytes, so that a coding it declares is read as an import reads it, and refused unless UTF-8. `common` is
+    what common.py binds; None where the file is common.py, which imports nothing. What it builds is bounded in items
+    and in the bytes of the file and of each text it formats, as it is built. Raises NotData."""
     try:
         _shallow(raw)
         body = ast.parse(raw).body
@@ -271,28 +271,34 @@ def data(raw: bytes, common: dict = None) -> dict:
         return names
     except NotData:
         raise
-    except (SyntaxError, ValueError, TypeError, LookupError, RecursionError, MemoryError) as err:
+    except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError) as err:
         raise NotData("it cannot be read as data (%s)" % type(err).__name__)
 
 
 def _shallow(raw: bytes) -> None:
-    """Refuse `raw` when it holds more than DATA_NESTING operators and keywords, or an f-string, whose inner text
-    ast.parse parses as code though tokenize reads it as one token (issue 1522). The text is decoded as ast.parse decodes
-    it, with each \\r read as a line's end, and the count stops at the first token past the bound. A TokenError ends
-    the tokens where the parser's own reading ends too, every token before it counted, so ast.parse is left to say what
-    is wrong. Raises NotData, or what decoding raises on text that is no Python."""
-    count = 0
-    text = raw.decode(tokenize.detect_encoding(io.BytesIO(raw).readline)[0]).replace("\r\n", "\n").replace("\r", "\n")
+    """Refuse `raw` when it declares a coding other than UTF-8, holds an f-string, whose inner text ast.parse parses as
+    code though tokenize on Python 3.9 reads it as one token, or holds more than DATA_OPERATORS operators and keywords,
+    so that ast.parse never sees a file deep enough to crash it (issue 1522). A line ends at \\n, \\r\\n or \\r, as
+    ast.parse reads one, and the count stops at the first token past the bound, or at the first that is no Python. A
+    TokenError ends the tokens where the parser's own reading ends too, every token before it counted, so ast.parse is
+    left to say what is wrong. Raises NotData, or SyntaxError."""
+    lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    coding = tokenize.detect_encoding(io.BytesIO(lines).readline)[0]
+    if coding not in ("utf-8", "utf-8-sig"):
+        raise NotData("it declares a coding other than UTF-8")
+    count, starts = 0, (tokenize.STRING, getattr(tokenize, "FSTRING_START", tokenize.STRING))
     try:
-        for token in tokenize.generate_tokens(io.StringIO(text).readline):
-            if token.type == tokenize.STRING and "f" in token.string[:token.string.index(token.string[-1])].lower():
+        for token in tokenize.generate_tokens(io.StringIO(lines.decode(coding)).readline):
+            if token.type == tokenize.ERRORTOKEN:         # which ast.parse refuses too, and tokenize may read slowly on
+                raise SyntaxError("line %d" % token.start[0])     # Python 3.9, a quote unclosed at a time
+            if token.type in starts and "f" in token.string[:token.string.find(token.string[-1])].lower():
                 raise NotData("line %d: JoinedStr is not data" % token.start[0])
             if token.type == tokenize.OP and token.string not in FLAT \
                     or token.type == tokenize.NAME and keyword.iskeyword(token.string):
                 count += 1
-                if count > DATA_NESTING:
+                if count > DATA_OPERATORS:
                     raise NotData("it holds more than %d operators and keywords, so ast.parse could crash on it"
-                                  % DATA_NESTING)
+                                  % DATA_OPERATORS)
     except tokenize.TokenError:
         return
 

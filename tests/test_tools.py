@@ -7890,7 +7890,9 @@ class Decisions(unittest.TestCase):
         }
         # A coding the file declares is read as an import reads it, so text that is code in UTF-7 is code here too.
         coded = "# coding: utf-7\n" + self.DATA.replace(self.BOUND, 'X = "+ACIAOwBwAHIAaQBuAHQAKAAiAFIAQQBOACIAKQA7ACI-"\nU = T\n')
-        shapes["a coding that makes a text code"] = (coded, "line 6: Expr is not data")
+        shapes["a coding that makes a text code"] = (coded, "it declares a coding other than UTF-8")
+        # UTF-8 with a byte order mark is read as an import reads it (issue 1522, the record this pull request adds).
+        self.assertEqual(said({"tools/mutants_of/x.py": "\ufeff" + self.DATA}), [])
         cases = dict({k: (self.DATA.replace(self.BOUND, v), w) for k, (v, w) in bound.items()},
                      **{k: (self.DATA.replace(self.IMPORT, v), w) for k, (v, w) in imports.items()}, **shapes)
         for name, (text, words) in cases.items():
@@ -7995,30 +7997,44 @@ class Decisions(unittest.TestCase):
                                "tools/mutants_of/x.py: is not data"))
 
     def test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed(self):  # issue 1522
-        # Python 3.9.6's ast.parse crashes the process on a sum of about 262,000 terms, inside DATA_BYTES, so a file's
+        # Python 3.9.6's ast.parse crashes the process on a chain about 116,000 deep, inside DATA_BYTES, so a file's
         # operators and keywords are counted from its tokens first: at the bound it is read, past it refused.
-        words = "it holds more than %d operators and keywords" % check_decisions.DATA_NESTING
-        at = "X = []" + " + []" * (check_decisions.DATA_NESTING - 1) + "\n"     # = and each + count, [] does not
-        self.assertEqual(check_decisions.data(at.encode()), {"X": []})
-        self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, at.replace("\n", " + []\n").encode())
-        # A keyword counts, and any operator, as + does; a bracket and a comma do not.
-        with mock.patch.object(check_decisions, "DATA_NESTING", 3):
-            self.assertEqual(check_decisions.data(b'X = [(1, 2), {"a": 1}]\nY = 2\n'), {"X": [(1, 2), {"a": 1}], "Y": 2})
-            for text in (b'X = [(1, 2), {"a": 1}]\nY = 2\nZ = 3\n', b"X = [not lambda: 1]\n", b"X = None if 1 else 2\n"):
+        bound = check_decisions.DATA_OPERATORS
+        words = "it holds more than %d operators and keywords" % bound
+        at = "".join("A%d = 1\n" % n for n in range(bound))        # each = counts
+        self.assertEqual(len(check_decisions.data(at.encode())), bound)
+        self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, (at + "B = 1\n").encode())
+        # Any operator counts, an opening bracket and a keyword; a closing bracket and a comma do not. The count stops at
+        # the first token past the bound, before the rest is read.
+        with mock.patch.object(check_decisions, "DATA_OPERATORS", 3):
+            self.assertEqual(check_decisions.data(b'X = [(1, 2)]\n'), {"X": [(1, 2)]})
+            for text in (b'X = [(1, 2), {"a": 1}]\n', b"X = ---1\n", b"X = [not lambda: 1]\n", b"X = None if 1 else 2\n",
+                         b"X = a()()()\n", b"X = a[0][0][0]\n", b"X = (a(\n)(\n))\n", b'X = 1+1+1+1\nY = """\n'):
                 with self.subTest(text):
                     self.assertRaisesRegex(check_decisions.NotData, "more than 3 operators", check_decisions.data, text)
-        # The check gives its verdict on a sum deep enough to crash ast.parse, and never hands it to ast.parse; nor a
-        # sum after a comment that ends at a lone carriage return, as ast.parse reads one, nor one inside an f-string,
-        # which ast.parse parses as code though tokenize on Python 3.9 reads it as one token.
+        # The check gives its verdict on a chain deep enough to crash ast.parse, and never hands it to ast.parse: a sum,
+        # chained calls and subscripts, a sum after a comment that ends at a lone carriage return, as ast.parse reads
+        # one, and a sum inside an f-string, which ast.parse parses as code though tokenize on Python 3.9 reads it as
+        # one token. A coding other than UTF-8, which the count could read otherwise than ast.parse, is refused.
         deep = "X = 1" + "+1" * 330000 + "\n"
         self.assertLess(len(deep), check_decisions.DATA_BYTES)
         with mock.patch.object(check_decisions.ast, "parse", side_effect=AssertionError("parsed")):
             self.assertTrue(caught(check_decisions.conforming(tree({"tools/mutants_of/x.py": deep}))[1],
                                    "tools/mutants_of/x.py: is not data: " + words))
-            self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, ("#\r" + at).replace("\n", "+[]\n").encode())
-            self.assertRaises(check_decisions.NotData, check_decisions.data, ('X = f"{' + "1+" * 330000 + '1}"\n').encode())
-        self.assertRaisesRegex(check_decisions.NotData, "line 2: JoinedStr is not data", check_decisions.data, b'"""D."""\nX = f"{1}"\n')
+            for text in ("X = a" + "()" * 330000, "X = a" + "[0]" * 330000, "#\r" + deep):
+                self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, text.encode())
+            for text in ('X = f"{' + "1+" * 330000 + '1}"\n', '"""D."""\nX = f"{1}"\n', 'X = Rf"{1}"\n'):
+                self.assertRaisesRegex(check_decisions.NotData, "line [12]: JoinedStr is not data", check_decisions.data,
+                                       text.encode())
+            for coding in ("latin-1", "utf-7", "unicode_escape"):
+                self.assertRaisesRegex(check_decisions.NotData, "it declares a coding other than UTF-8",
+                                       check_decisions.data, ("# coding: %s\nX = 1\n" % coding).encode())
         self.assertEqual(check_decisions.data(b'X = "f{1}"\nY = r"{1}"\n'), {"X": "f{1}", "Y": "{1}"})
+        # Text that is no Python is refused at its first bad token, as ast.parse refuses it, before tokenize on Python
+        # 3.9 reads the rest of the line once for each unclosed quote (security).
+        self.assertRaisesRegex(check_decisions.NotData, r"it cannot be read as data \(SyntaxError\)", check_decisions.data,
+                               ("X = 1 " + "'\\" * 2000 + "x\n").encode())
+        self.assertEqual(check_decisions.data(b'# coding: utf-8\nX = 1\r\nY = 2\rZ = 3\n'), {"X": 1, "Y": 2, "Z": 3})
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
         # Until the runner reads them so too, what the reader builds of each file of data is what importing it builds.
