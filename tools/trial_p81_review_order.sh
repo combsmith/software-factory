@@ -178,8 +178,6 @@ finish() {
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 # The pr-review App's name, id and installation, as the data and P-39's first reads give them; REPO must be one the data
 # installs it on, and the Factory's own repo is not asked. Checked once the exit trap stands: python3 may write to
 # TMPDIR as it starts.
@@ -295,11 +293,10 @@ BODIES
 
 # The token, its mint and each call of the run in order, then its revocation.
 with_token() {   # NARROWED PERMISSIONS
-    now=$(date +%s)
-    header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-    claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-    signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-    jwt="$header.$claims.$signature"
+    if ! jwt=$(app_jwt "$app_id" "$key"); then
+        echo "trial_p81_review_order: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+        exit 1
+    fi
     # GitHub's answer and its status are held in a variable, never a file, since a minted token is in the answer.
     # curl's own exit code comes last: a transfer that failed is never trusted, however whole its answer reads.
     minting=1

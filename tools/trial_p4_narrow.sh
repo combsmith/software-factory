@@ -177,8 +177,6 @@ finish() {
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 # The App's id, from the data the trial-author App is not: the id P-1's and P-7's fixtures record for it.
 app_id=$(cd "$root" && python3 -I -S -c '
 import json
@@ -228,11 +226,10 @@ with_token() {   # METHOD PATH [BODY_FILE]
 }
 
 # The JWT, ten minutes at most, signed by openssl from the key's path; the installation of OWNER/REPO read with it.
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-jwt="$header.$claims.$signature"
+if ! jwt=$(app_jwt "$app_id" "$key"); then
+    echo "trial_p4_narrow: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+    exit 1
+fi
 n=1
 printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" \
     "$API/repos/$repo/installation" | crlf_off > "$scratch/raw-1"

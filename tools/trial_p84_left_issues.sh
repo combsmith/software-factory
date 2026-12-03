@@ -190,8 +190,6 @@ if names[0] == names[1]:
     exit 2
 fi
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 # The Controller's name, id and installation, as the data and P-39's first reads give them; REPO must be one the data
 # installs the Controller on, and the Factory's own repo is not asked.
 ids=$(cd "$root" && python3 -I -S -c '
@@ -256,11 +254,10 @@ issue_reads() {   # NARROWED OF NUMBER
 # A token for the Controller's installation narrowed to NARROWED, its permissions PERMISSIONS as the mint takes them,
 # each read of the run made with it in turn, then revoked.
 with_token() {   # NARROWED PERMISSIONS
-    now=$(date +%s)
-    header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-    claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-    signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-    jwt="$header.$claims.$signature"
+    if ! jwt=$(app_jwt "$app_id" "$key"); then
+        echo "trial_p84_left_issues: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+        exit 1
+    fi
     # GitHub's answer and its status are held in a variable, never a file, since a minted token is in the answer.
     # curl's own exit code comes last: a transfer that failed is never trusted, however whole its answer reads.
     minting=1
