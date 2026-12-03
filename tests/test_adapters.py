@@ -7591,12 +7591,21 @@ class Issues(unittest.TestCase):
     def test_the_default_branchs_head_is_read_by_its_ref_and_given_to_the_facts_or_left_out(self):  # decision 0242
         # The repo names its default branch; that branch's ref, never a name a tag could share, gives its head, a
         # commit's whole name. Anything else is none, and the issue's facts leave `base_head` out (decision 0226).
+        def asked(exchanges):
+            # An answer in no shape is none, never a raise out of the port (issue 1478): a raise fails the test as
+            # an assertion, with its cause kept.
+            transport = github.Replay(exchanges)
+            try:
+                return issues.default_head(transport, "o/r")
+            except Exception as err:
+                raise self.failureException("default_head raised on %r" % (exchanges,)) from err
+
         def head(repo, ref=None, branch="main", status=200, first=200):
             exchanges = [rest_answer("/repos/o/r", repo)] + ([rest_answer("/repos/o/r/git/ref/heads/" + branch, ref)]
                                                               if ref is not None else [])
             exchanges[-1]["response"]["status"] = status if ref is not None else 200
             exchanges[0]["response"]["status"] = first
-            return issues.default_head(github.Replay(exchanges), "o/r")
+            return asked(exchanges)
 
         def ref(name="refs/heads/main", kind="commit", sha=self.HEAD):
             return {"ref": name, "object": {"type": kind, "sha": sha}}
@@ -7616,12 +7625,17 @@ class Issues(unittest.TestCase):
         # that leaves the issue unread: the repo's, or the ref's after it.
         self.assertIsNone(head(main, ref(), status=206))
         self.assertIsNone(head(main, ref(), first=206))
-        self.assertIsNone(issues.default_head(github.Replay([]), "o/r"))
-        self.assertIsNone(issues.default_head(github.Replay([rest_answer("/repos/o/r", main)]), "o/r"))
+        self.assertIsNone(asked([]))
+        self.assertIsNone(asked([rest_answer("/repos/o/r", main)]))
         # The issue's facts carry what the pass read, and leave it out where it read none.
-        self.assertEqual(self.read(issue_read())["base_head"], self.HEAD)
+        def facts():
+            try:
+                return self.read(issue_read())
+            except Exception as err:
+                raise self.failureException("the issue's read raised with the base %r" % (self.HEAD,)) from err
+        self.assertEqual(facts().get("base_head"), self.HEAD)
         self.HEAD = None
-        self.assertNotIn("base_head", self.read(issue_read()))
+        self.assertNotIn("base_head", facts())
 
     def read(self, exchanges, clock=None, transport=None, earlier=()):
         router = transport or Router(github.Replay(exchanges), {"don-petry": "admin", "stranger": "read"})
