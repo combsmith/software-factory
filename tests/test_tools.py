@@ -15649,6 +15649,7 @@ class Verify(unittest.TestCase):
                 return run(argv, **kw)
             started.append((argv, {name: kw["env"].get(name) for name in verify.AS_THE_SHARDS}))
             self.assertFalse(out.held, "what the leg printed goes out before the second run prints (Carbon)")
+            self.assertEqual(len(seen), len(started), "the first run ends before the second starts (Astra)")
             self.assertEqual(kw["env"], dict(os.environ, **verify.AS_THE_SHARDS))   # the rest of the environment too
             return subprocess.CompletedProcess(argv, exits.pop(0))
         whole = verify._tests(verify.suite(False))
@@ -15669,7 +15670,9 @@ class Verify(unittest.TestCase):
         out = Out()
         both = unittest.TestResult()     # and where the first run fails, the leg fails, whatever the second's
         both.failures.append((self, "a failure"))
-        firsts = [unittest.TestResult()] * 5 + [both, both]
+        erred = unittest.TestResult()   # a first run whose test erred, and failed none, fails the leg too (Astra)
+        erred.errors.append((self, "an error"))
+        firsts = [unittest.TestResult()] * 5 + [both, erred]
         with mock.patch.object(verify.unittest, "TextTestRunner", Runner), contextlib.redirect_stdout(out), \
                 mock.patch.object(verify.subprocess, "run", side_effect=child), \
                 mock.patch.dict(os.environ, SIM_SEEDS="300", MUTATING=""):
