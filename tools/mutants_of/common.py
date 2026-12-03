@@ -33,8 +33,6 @@ NAMED_MUTANTS = ("tests.test_tools.Decisions.test_a_new_or_changed_row_names_the
 MAIN_ROWS = ("tests.test_tools.Decisions.test_a_row_main_holds_names_no_mutant_until_its_check_changes",)
 OPENER_TESTS = ("tests.test_tools.Workflows.test_a_pull_request_is_opened_from_this_repo_by_an_account_the_configuration_allows",)
 NEEDED = ("tests.test_tools.Workflows.test_each_step_limit_holds_what_its_step_needs",)
-P50_TESTS = "tests.test_tools.LinuxSandboxTrial."
-P59_TESTS = "tests.test_tools.ReadConfinementTrial."
 HOOK_TESTS = "tests.test_hooks.ProtectedPaths."
 SESSION_TESTS = ("tests.test_hooks.ProtectedPaths.test_a_command_that_runs_claude_code_with_no_one_asked_asks",
                  "tests.test_hooks.ProtectedPaths.test_claude_code_given_what_the_hook_cannot_read_asks")
