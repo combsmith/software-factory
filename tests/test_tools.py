@@ -8645,10 +8645,10 @@ class Trials(unittest.TestCase):
         for shown in ("```\n## x\n```\n\n%s", "~~~\n## x\n~~~\n\n%s", "<!--\n## x\n-->\n\n%s", "`<!--`\n\n%s",
                       "`<!--` and ``<!--``\n\n%s", "`<!--` x\n\n%s\n\n`-->`", "`` ` <!-- ``\n\n%s",
                       "Some `code`.\n<!--\n## x\n-->\n\n%s", "`` ` ``\n\n%s", "a ` alone\n\n%s", "`a` and ` b\n\n%s",
-                      "`a `` <!-- b`\n\n%s", "`a\n```\nb`\n```\n\n%s", "note `x\n~~~ `\ncode\n~~~\n\n%s",
+                      "`a `` <!-- b`\n\n%s", "`a ``` <!-- b`\n\n%s", "`a\n```\nb`\n```\n\n%s", "note `x\n~~~ `\ncode\n~~~\n\n%s",
                       "A literal \\` and `<!--`.\n\n%s", "```example```\n\n%s", "> `a\n> ```\n> b`\n> ```\n\n%s",
                       "\\``<!--`\n\n%s", "see `x\n<b> <!-- y` more\n\n%s", "`open\n<3 a <!--\nend`\n%s\n-->",
-                      "`` x `<!--`\n\n%s"):
+                      "`` x `<!--`\n\n%s", "`x\n``` <!-- `\n\n%s"):
             with self.subTest(shown=shown):
                 planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (shown % row), 1)})
                 self.assertTrue(caught(check_trials.run(planted), "P-41 has a row in section 6"))
@@ -8670,7 +8670,9 @@ class Trials(unittest.TestCase):
         self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: indented})), "P-41 has a row in section 6"))
         for heads, headed in ((0, design.replace("\n## 6. ", "\n## Six. ", 1)), (0, design.replace("\n## 6. ", "\n\n    ## 6. ", 1)),
                               (2, design.replace("\n## 6. ", "\n```\n## 6. An example\n```\n\n## 6. ", 1)),
-                              (2, design.replace("\n## 6. ", "\n<!--\n## 6. An example\n-->\n\n## 6. ", 1))):
+                              (2, design.replace("\n## 6. ", "\n<!--\n## 6. An example\n-->\n\n## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n##  6. An example\n\n## 6. ", 1)),
+                              (2, design.replace("\n## 6. ", "\n##\t6.\tAn example\n\n## 6. ", 1))):
             with self.subTest(headed=headed[headed.index("## 6") - 20:][:60] if "## 6" in headed else "none"):
                 self.assertTrue(caught(check_trials.catalog(clone({check_trials.DESIGN: headed})),
                                        "%d lines head section 6" % heads))

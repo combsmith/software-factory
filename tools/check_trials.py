@@ -130,7 +130,7 @@ OPENED = re.compile(r"(?:^ {0,3}(?:`{3,}[^`\n]*$|~~~))|(?:<!--)", re.M)
 # close to be read as an opener that hides the rest. A character escaped by a backslash is read first, as itself, so an
 # escaped backtick opens no span and an escaped opener opens no comment; a run of backticks that opens no span is read
 # whole, as text. `%d` is the number of the span's group; the escape's is the one before it, the run's the one after.
-SPAN = r"|(\\[^\n])|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n| {0,3}(?:`{3,}|~{3,}|>|#{1,6}(?:[ \t]|\n))))*?(?<!`)\%d(?!`)|(`+)"
+SPAN = r"|(\\[^\n])|(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n| {0,3}(?:`{3,}[^`\n]*$|~{3,}|>|#{1,6}(?:[ \t]|\n))))*?(?<!`)\%d(?!`)|(`+)"
 # The fenced blocks and comments a renderer hides, and the code spans it shows, read in one pass from the top.
 SEEN = re.compile(HIDDEN.pattern + SPAN % 4, re.M | re.S)
 # An opener with no close, outside a code span.
@@ -141,9 +141,9 @@ UNCLOSED = re.compile(OPENED.pattern + SPAN % 2, re.M)
 LINKED = re.compile(r"<|\]\(")
 # A heading of rank two outside a fenced block, a comment and a code span, where section 6 ends.
 HEADED = re.compile(HIDDEN.pattern + SPAN % 4 + r"|(\n## )", re.M | re.S)
-# The line that heads section 6, indented three blanks at most. Exactly one line of the design holds it, wherever it is,
+# The line that heads section 6, indented three blanks at most, with any blanks a renderer allows. Exactly one line of the design holds it, wherever it is,
 # so a heading in a block or a comment is refused, never read as the start (the readers of issue 1462).
-SIXTH = re.compile(r"\n {0,3}## 6\. ")
+SIXTH = re.compile(r"\n {0,3}##[ \t]+6\.[ \t]")
 # A line that opens with a link's label and a colon is a link reference definition, which a renderer shows as nothing,
 # in a block quote or a list item too (issue 1179). The line is indented three blanks at most, and each marker takes
 # the blanks after it, up to four, one of its own and three of indent, so no blank is read two ways; a list's marker
