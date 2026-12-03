@@ -225,11 +225,11 @@ def _changed(old: list, new: list) -> list:
 COMMON = "tools.mutants_of.common"
 AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
 DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
-DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
+DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time; the trials' file builds
+#                             about 39,100, so it has little room left, and a file past the bound fails closed
 # The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
 # a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
-NOT_DATA = ("__init__.py",
-            "tools_trial_p12_status_sh.py")
+NOT_DATA = ("__init__.py",)
 
 
 class NotData(ValueError):
