@@ -7109,15 +7109,30 @@ class PassRecords(unittest.TestCase):
 
     def test_the_last_two_records_are_found_behind_twenty_cancelled_passes(self):  # issue 1491
         last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+
+        def hundred(rows, total=None):      # the page asked of a hundred runs, written out, not read from PAGE
+            listed = passes_listed(rows, total)
+            listed["request"]["call"] = listed["request"]["call"].replace("per_page=%d" % passes.PAGE, "per_page=100")
+            return listed
         cancelled = [a_pass(200 - i, conclusion="cancelled") for i in range(20)]
-        got = self.read(passes_listed(cancelled + [a_pass(20), a_pass(10)]), *[pass_stored(r["id"], None) for r in cancelled],
-                        pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before)))
+        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=101),
+                        *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
+                        pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before, last])
-        # A hundred runs are read, one page: one that holds no two records while GitHub counts more is unread, never a guess.
-        self.assertEqual(passes.PAGE, 100)
-        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(passes.PAGE - 1)]
-        self.assertIsNone(self.read(passes_listed(cancelled + [a_pass(20)], total=passes.PAGE + 1),
-                                    *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last))))
+        # The hundredth run counts: 98 cancelled passes, then the two records, while GitHub counts more.
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(98)]
+        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=150),
+                        *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
+                        pass_stored(10, pass_zip(before)))
+        self.assertEqual(got, [before, last])
+        # A page that holds fewer than two records while GitHub counts more is unread, never a guess.
+        self.assertIsNone(self.read(hundred(cancelled + [a_pass(30, conclusion="cancelled"), a_pass(20)], total=150),
+                                    *[pass_stored(r["id"], None) for r in cancelled], pass_stored(30, None),
+                                    pass_stored(20, pass_zip(last))))
+        # A timed-out pass that lists no record is still unread in front of them (record 1453): this page fixes the
+        # cancelled passes alone.
+        self.assertIsNone(self.read(hundred([a_pass(30, conclusion="timed_out")] + cancelled[:3] + [a_pass(20), a_pass(10)]),
+                                    pass_stored(30, None)))
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))

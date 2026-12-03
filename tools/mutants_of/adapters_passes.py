@@ -13,6 +13,8 @@ T_FAILED = ('tests.test_adapters.PassRecords.test_a_pass_that_failed_or_timed_ou
 MUTANTS = [
     # Issue 1491: a hundred runs are read to find the last two records, past the cancelled passes that list none.
     ('a pass reads twenty runs to find the last two records', 'adapters/passes.py', 'PAGE = 100\n', 'PAGE = 20\n', T1491),
+    ('a Run reads a hundred runs to find its pass', 'adapters/passes.py', '(repo, poller, branch, FOUND_PAGE),', '(repo, poller, branch, PAGE),',
+     ('tests.test_steps.PassFound.test_a_runs_record_is_found',)),
     # Issue 1368: a pass that lists no record within its retention makes the records unread, unless it is a first attempt
     # whose conclusion says it ran no step or was cancelled.
     ("a pass that succeeded and lists no record is passed over", 'adapters/passes.py',
