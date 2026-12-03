@@ -34,19 +34,31 @@ ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_wo
 # Issue 1215: the tests that hold every trial to the shared words, and each family's run of them, by the class that runs it.
 TRIALS_DEAF = "tests.test_tools.SignalTraps.test_every_token_script_is_deaf_in_its_clean_up_and_bounds_its_revocation"
 TRIALS_TRAP = "tests.test_tools.SignalTraps.test_every_script_turns_a_signal_into_its_exit"
-FAMILY_1215 = {"trial_reader_reads.sh": "ReaderTrialScript", "trial_p54_issue_lookup.sh": "IssueLookupTrial",
-               "trial_p12_status.sh": "StatusTrial", "trial_p56_comments.sh": "CommentsReadTrial",
-               "trial_p80_branch_reads.sh": "BranchReadsTrial", "trial_p58_edits.sh": "EditsReadTrial",
-               "trial_p81_review_order.sh": "ReviewOrderTrial", "trial_p84_left_issues.sh": "LeftIssuesTrial"}
-SCRIPTS_1215 = tuple(FAMILY_1215) + ("trial_p39_reach.sh", "trial_p4_narrow.sh", "trial_p8_cost.sh")
+# The trials of a family, each named without its .sh, with the class that runs them; the three of no family; all eleven;
+# and the ten but P-4, whose mint is its own.
+FAMILIES_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
+                 ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
+                 ("trial_p80_branch_reads", "BranchReadsTrial"), ("trial_p58_edits", "EditsReadTrial"),
+                 ("trial_p81_review_order", "ReviewOrderTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+FAMILY_TRIALS_1215 = ("trial_reader_reads", "trial_p54_issue_lookup", "trial_p12_status", "trial_p56_comments",
+                      "trial_p80_branch_reads", "trial_p58_edits", "trial_p81_review_order", "trial_p84_left_issues")
+ALONE_1215 = ("trial_p39_reach", "trial_p4_narrow", "trial_p8_cost")
+TRIALS_1215 = FAMILY_TRIALS_1215 + ALONE_1215
+BUT_P4_1215 = FAMILY_TRIALS_1215 + ("trial_p39_reach", "trial_p8_cost")
+# What the mint's rows below read until they are written as data too (issue 1388).
+FAMILY_1215 = {script + ".sh": family for script, family in FAMILIES_1215}
+SCRIPTS_1215 = tuple(script + ".sh" for script in TRIALS_1215)
 TRIALS_ENV = "tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment"
 TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does"
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
 TRIALS_KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 STATUS_DIGITS = "tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head"
-ROOTS_1215 = SCRIPTS_1215 + ("trial_p13_cli.sh", "trial_p13_ended.sh", "trial_p26_sandbox.sh", "trial_p61_timeline.sh")
-# Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
-EVERY_1215 = ROOTS_1215 + ("trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh")
+# Four more trials that find their root as the eleven do, and the two sandbox trials, which take nothing of the shell
+# either. Not P-59's: trials/P-59.json holds the canary to have run that file as it is in tools/, byte for byte.
+MORE_1215 = ("trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "trial_p61_timeline")
+SANDBOXES_1215 = ("trial_p50_linux_sandbox", "trial_p51_sandbox_writes")
+ROOTS_1215 = TRIALS_1215 + MORE_1215
+EVERY_1215 = ROOTS_1215 + SANDBOXES_1215
 
 MINT_MARK = "tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint"
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
@@ -1177,7 +1189,7 @@ MUTANTS = [
     ('the ended trial never tells it to keep trying', 'tools/trial_p13_ended.sh',
      'ask retries "$TURNS" "$PERSIST"\nask turns 1 "$PERSIST"\n',
      'ask retries "$TURNS" "$TASK"\nask turns 1 "$TASK"\n', ('tests.test_tools.EndedTrial',)),
-    # Trial P-84 (issue 1095): its own; issue 1215's come from ACL_SCRIPTS and FAMILY_1215.
+    # Trial P-84 (issue 1095): its own; issue 1215's come from ACL_SCRIPTS and FAMILIES_1215.
     ("P-84's token reaches every repo", P84, '"{\\"repositories\\":[\\"$name\\"],', '"{', (P84_EACH,)),
     ("P-84's token is not narrowed", P84, '\\"permissions\\":{$2}}', '\\"permissions\\":{}}', (P84_EACH,)),
     ("P-84's token is narrowed to metadata alone", P84, """'"issues":"read","metadata":"read"'""", """'"metadata":"read"'""",
@@ -1279,7 +1291,7 @@ MUTANTS = [
     ("P-80 takes a first attempt alone", 'tools/trial_p80_branch_reads.sh', 'factory-work/issue-[1-9][0-9]*-[1-9][0-9]*", name', 'factory-work/issue-[1-9][0-9]*-1", name',
      ("tests.test_tools.BranchReadsTrial.test_a_later_attempts_branch_is_taken_and_read",)),
     # Trial P-81 (issue 1219): its own, P-54's that hold its token, and P-12's on its writes; the ACL family and
-    # issue 1215's come from ACL_SCRIPTS and FAMILY_1215.
+    # issue 1215's come from ACL_SCRIPTS and FAMILIES_1215.
     ("P-81's token reaches every repo", P81,
      '"{\\"repositories\\":[\\"$name\\"],',
      '"{', (P81_EACH,)),
@@ -1364,28 +1376,32 @@ MUTANTS = [
      '        break\n', (P81_EACH,)),
     # Issue 1215: what the trials share. Each sh script that mints stops at its first signal, and its clean-up is deaf to
     # the next and bounds its revocation. The test that holds every script to the same words comes first, then a family's.
-    *[("%s's clean-up stops at a second signal" % script, "tools/" + script, "    trap '' HUP INT TERM QUIT PIPE\n", "",
-       (TRIALS_DEAF,) + run_1215(script, "test_a_second_signal_does_not_cut_the_revocation_short"))
-      for script in SCRIPTS_1215],
-    *[("%s's clean-up stops at a reader gone" % script, "tools/" + script, "    trap '' HUP INT TERM QUIT PIPE\n",
-       "    trap '' HUP INT TERM\n", (TRIALS_DEAF,)) for script in SCRIPTS_1215],
-    *[("%s's clean-up stops at a failed write" % script, "tools/" + script, "    trap '' HUP INT TERM QUIT PIPE\n    set +e\n",
-       "    trap '' HUP INT TERM QUIT PIPE\n", (TRIALS_DEAF,)) for script in SCRIPTS_1215],
-    *[("%s hears a second signal before its clean-up" % script, "tools/" + script,
-       "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", "trap 'exit 1' HUP INT TERM\n", (TRIALS_TRAP,))
-      for script in SCRIPTS_1215],
-    *[("%s lets a quit or a broken pipe end it with a token live" % script, "tools/" + script,
-       "exit 1\" HUP INT TERM QUIT PIPE\n", "exit 1\" HUP INT TERM\n", (TRIALS_TRAP,)) for script in SCRIPTS_1215],
-    *[("%s's revocation may hang" % script, "tools/" + script, "curl -q --max-time 30 -sS -o /dev/null", "curl -q -sS -o /dev/null",
-       (TRIALS_DEAF,)) for script in SCRIPTS_1215],
+] + [("%s.sh's clean-up stops at a second signal" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n", "",
+      (TRIALS_DEAF, "tests.test_tools.%s.test_a_second_signal_does_not_cut_the_revocation_short" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh's clean-up stops at a second signal" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n", "",
+      (TRIALS_DEAF,)) for script in ALONE_1215
+] + [("%s.sh's clean-up stops at a reader gone" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n", "    trap '' HUP INT TERM\n",
+      (TRIALS_DEAF,)) for script in TRIALS_1215
+] + [("%s.sh's clean-up stops at a failed write" % script, "tools/%s.sh" % script, "    trap '' HUP INT TERM QUIT PIPE\n    set +e\n", "    trap '' HUP INT TERM QUIT PIPE\n",
+      (TRIALS_DEAF,)) for script in TRIALS_1215
+] + [("%s.sh hears a second signal before its clean-up" % script, "tools/%s.sh" % script, "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", "trap 'exit 1' HUP INT TERM\n",
+      (TRIALS_TRAP,)) for script in TRIALS_1215
+] + [("%s.sh lets a quit or a broken pipe end it with a token live" % script, "tools/%s.sh" % script, "exit 1\" HUP INT TERM QUIT PIPE\n", "exit 1\" HUP INT TERM\n",
+      (TRIALS_TRAP,)) for script in TRIALS_1215
+] + [("%s.sh's revocation may hang" % script, "tools/%s.sh" % script, "curl -q --max-time 30 -sS -o /dev/null", "curl -q -sS -o /dev/null",
+      (TRIALS_DEAF,)) for script in TRIALS_1215
     # Issue 1215: and each trial takes nothing of the Maintainer's environment: no credential's name, key log, export
     # of every assignment, .curlrc or CDPATH, and its root is found physically.
-    *[("%s takes credentials from the environment" % script, "tools/" + script,
-       "unset SSLKEYLOGFILE token jwt signature minted minting\n", "",
-       (TRIALS_ENV,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in SCRIPTS_1215],
+] + [("%s.sh takes credentials from the environment" % script, "tools/%s.sh" % script, "unset SSLKEYLOGFILE token jwt signature minted minting\n", "",
+      (TRIALS_ENV, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh takes credentials from the environment" % script, "tools/%s.sh" % script, "unset SSLKEYLOGFILE token jwt signature minted minting\n", "",
+      (TRIALS_ENV,)) for script in ALONE_1215
     # Issue 1288: nor a proxy or a certificate authority the shell names.
-    *[("%s takes a proxy from the shell" % script, "tools/" + script, UNPROXIED, "",
-       (TRIALS_ENV,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in SCRIPTS_1215],
+] + [("%s.sh takes a proxy from the shell" % script, "tools/%s.sh" % script, UNPROXIED, "",
+      (TRIALS_ENV, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh takes a proxy from the shell" % script, "tools/%s.sh" % script, UNPROXIED, "",
+      (TRIALS_ENV,)) for script in ALONE_1215
+] + [
     # Issue 1300: nor P-61's gh, which reads with the Maintainer's own login.
     ("P-61's gh takes a proxy from the shell", "tools/trial_p61_timeline.sh", UNPROXIED, "", (TRIALS_ENV,)),
     ("P-61's gh logs the headers it sends", "tools/trial_p61_timeline.sh", "unset GH_DEBUG DEBUG CURL_HOME GODEBUG\n", "",
@@ -1400,14 +1416,19 @@ MUTANTS = [
      "unset http_proxy HTTP_PROXY ", ("tests.test_tools.TimelineTrial.test_gh_takes_nothing_of_the_shells_but_the_maintainers_login",)),
     ("P-61's gh logs headers by its older DEBUG", "tools/trial_p61_timeline.sh", "unset GH_DEBUG DEBUG CURL_HOME", "unset GH_DEBUG CURL_HOME",
      ("tests.test_tools.TimelineTrial.test_gh_takes_nothing_of_the_shells_but_the_maintainers_login",)),
-    *[("%s's root follows CDPATH" % script, "tools/" + script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
-       (TRIALS_ROOT,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in ROOTS_1215],
-    *[("%s's root is found logically" % script, "tools/" + script, "root=$(CDPATH= cd -P -- ", "root=$(CDPATH= cd -- ",
-       (TRIALS_ROOT,)) for script in ROOTS_1215],
-    *[("%s exports what its environment says to" % script, "tools/" + script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
-       (TRIALS_SHELL,) + run_1215(script, "test_the_maintainers_environment_steers_nothing")) for script in EVERY_1215],
-    *[("%s looks along CDPATH" % script, "tools/" + script, "set +a\nunset CDPATH\n", "set +a\n", (TRIALS_SHELL,))
-      for script in EVERY_1215],
+] + [("%s.sh's root follows CDPATH" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
+      (TRIALS_ROOT, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh's root follows CDPATH" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ",
+      (TRIALS_ROOT,)) for script in ALONE_1215 + MORE_1215
+] + [("%s.sh's root is found logically" % script, "tools/%s.sh" % script, "root=$(CDPATH= cd -P -- ", "root=$(CDPATH= cd -- ",
+      (TRIALS_ROOT,)) for script in ROOTS_1215
+] + [("%s.sh exports what its environment says to" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
+      (TRIALS_SHELL, "tests.test_tools.%s.test_the_maintainers_environment_steers_nothing" % family)) for script, family in FAMILIES_1215
+] + [("%s.sh exports what its environment says to" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "unset CDPATH\n",
+      (TRIALS_SHELL,)) for script in ALONE_1215 + MORE_1215 + SANDBOXES_1215
+] + [("%s.sh looks along CDPATH" % script, "tools/%s.sh" % script, "set +a\nunset CDPATH\n", "set +a\n",
+      (TRIALS_SHELL,)) for script in EVERY_1215
+] + [
     ("P-26's reach reads a .curlrc", "tools/trial_p26_sandbox.sh", "status=$(curl -q -sS -m 20", "status=$(curl -sS -m 20",
      (TRIALS_ENV,)),
     ("P-39's read reads a .curlrc", "tools/trial_p39_reach.sh", '"$token" | curl -q -sS -i -H @-', '"$token" | curl -sS -i -H @-',
