@@ -18575,11 +18575,12 @@ elif "/issues/" in url:""", 1)
         ran = self.run_script()
         self.assertEqual(ran.returncode, 0, ran.stderr + ran.stdout)
         calls = self.calls()
-        self.assertEqual([c["method"] for c in calls], ["POST"] + ["GET"] * 7 + ["DELETE"])
+        self.assertEqual([c["method"] for c in calls], ["POST"] + ["GET"] * 8 + ["DELETE"])
         self.assertEqual(calls[0]["url"].split("/app/")[1], "installations/%d/access_tokens" % installation)
         self.assertEqual(json.loads(calls[0]["body"]), {"repositories": [self.CANARY.split("/")[1]],
                                                         "permissions": {"issues": "read", "metadata": "read"}})
-        # The canary's read is the port's own, as are the page sizes; then each issue, its timeline and its comments.
+        # The canary's read is the port's own, as are the page sizes; then each issue, its timeline and its comments,
+        # then the canary again, as the port reads it before and after the issues that left.
         sent = []
 
         class Transport:
@@ -18591,16 +18592,17 @@ elif "/issues/" in url:""", 1)
         self.assertEqual(seen.PAGE, 100)
         issue = "/repos/%s/issues/" % self.CANARY
         paths = sent + [issue + "%d%s" % (n, part) for n in (8401, 8402)
-                        for part in ("", "/timeline?per_page=100", "/comments?per_page=100")]
+                        for part in ("", "/timeline?per_page=100", "/comments?per_page=100")] + sent
         self.assertEqual([c["url"] for c in calls if c["method"] == "GET"], ["https://api.github.com" + p for p in paths])
         self.assertTrue(all(c["credential"] for c in calls), "every call carries its credential on stdin")
         texts = {p.name: p.read_text() for p in self.out.iterdir()}
-        self.assertEqual(sorted(texts), sorted(["ran_at", "requests.json"] + ["%s-%d" % (kind, n) for n in range(1, 8)
+        self.assertEqual(sorted(texts), sorted(["ran_at", "requests.json"] + ["%s-%d" % (kind, n) for n in range(1, 9)
                                                                               for kind in ("clean", "redacted")]))
         asked = json.loads(texts["requests.json"])
         self.assertEqual([(a["narrowed_to"], a["of"], a["call"], a["status"]) for a in asked if "call" in a],
                          [(self.FIRST, of, "GET " + path, status) for of, path, status in
-                          zip(["canary"] + ["transferred"] * 3 + ["converted"] * 3, paths, [200] + [301] * 3 + [410, 404, 200])])
+                          zip(["canary"] + ["transferred"] * 3 + ["converted"] * 3 + ["canary"], paths,
+                              [200] + [301] * 3 + [410, 404, 200, 200])])
         self.assertEqual([a for a in asked if "call" not in a], [{"revoked": self.FIRST, "status": 204}])
         # A redirect is kept as it came, its Location whole, and never followed.
         self.assertIn("location: %s\n" % self.MOVED, texts["clean-2"])
@@ -18611,14 +18613,15 @@ elif "/issues/" in url:""", 1)
         self.assertIn('"message": "Converted"', texts["clean-5"])
         self.assertIn('"id": 3', texts["clean-7"])
         self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
-        self.assertTrue(all(texts["redacted-%d" % n].strip() for n in range(1, 8)))
+        self.assertTrue(all(texts["redacted-%d" % n].strip() for n in range(1, 9)))
 
     def test_an_issue_of_one_digit_or_of_nine_is_taken_and_read(self):
         # The bounds the refusals hold from outside, held from inside: each number is read as given.
         ran = self.run_script(self.CANARY, "1", "123456789")
         self.assertEqual(ran.returncode, 0, ran.stderr)
         reads = [c["url"] for c in self.calls() if c["method"] == "GET"]
-        self.assertEqual([sum("/issues/%s" % n in u for u in reads) for n in ("1/", "1?", "123456789")], [2, 0, 3])
+        self.assertEqual([sum(u.endswith("/issues/1") for u in reads), sum("/issues/1/" in u for u in reads),
+                          sum("/issues/123456789" in u for u in reads)], [1, 2, 3])
 
     def test_the_status_kept_is_the_last_heads(self):
         # A proxy's block comes first, 200, and GitHub's answer after it is the read's: a 301 or a 4xx stays so.
@@ -18626,7 +18629,7 @@ elif "/issues/" in url:""", 1)
         ran = self.run_script()
         self.assertEqual(ran.returncode, 0, ran.stderr)
         asked = json.loads((self.out / "requests.json").read_text())
-        self.assertEqual([a["status"] for a in asked if "call" in a], [200, 301, 301, 301, 410, 404, 200])
+        self.assertEqual([a["status"] for a in asked if "call" in a], [200, 301, 301, 301, 410, 404, 200, 200])
 
     def test_each_refusal_comes_before_anything_is_minted(self):
         self.out.parent.mkdir(parents=True, exist_ok=True)

@@ -15,11 +15,11 @@
 # installed; turns on Discussions in REPO; and converts CONVERTED to a discussion there.
 #
 # The pass condition, written before the run, is the trial's page, docs/architecture/trials/P-84.md: the canary's own
-# read in the same pass is 200, and the transferred issue's read is a 404 or a 301 naming another repo's id.
+# reads before and after are 200, and the transferred issue's read is a 404 or a 301 naming another repo's id.
 #
 # One token for the Controller's installation that P-39 found, on REPO alone, narrowed to issues and metadata reads,
-# minted, used and revoked: it reads REPO itself, as the port does in the same pass, then each issue, its timeline and
-# its comments, in that order. No redirect is followed: a 301 is the answer kept, with its Location. A token or JWT
+# minted, used and revoked: it reads REPO itself, then each issue, its timeline and its comments, then REPO again, as
+# the port reads the repo before and after the issues that left (decision 1145). No redirect is followed: a 301 is the answer kept, with its Location. A token or JWT
 # lives in a shell variable only and reaches curl on its standard input. Each answer is redacted by
 # tools/redact_trial.py in a scratch directory outside the repo; OUT gets only the clean answers (clean-N), what was
 # asked (requests.json) and when the run began (ran_at). A refused mint, a failed read or a revocation not answered 204
@@ -327,6 +327,7 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
     read_one "$1" "repos/$repo" canary
     issue_reads "$1" transferred "$moved"
     issue_reads "$1" converted "$converted"
+    read_one "$1" "repos/$repo" canary
     revoked=$(revoke || true)
     if [ "$revoked" != 204 ]; then
         # The token stays set, so the exit trap tries once more to revoke it.
