@@ -879,12 +879,15 @@ class Pages(GitHub):
         return {"status": 200, "headers": {"link": ", ".join(link)}, "body": copy.deepcopy(items)}
 
 
+# The head's check suites, counted one to a page (issue 1464).
+SUITES = ("GET", "/repos/%s/commits/%s/check-suites?per_page=1" % (ITEM["repo"], "c0ffee" + "0" * 34))
 # What an item that left answers beyond its timeline: no reviews, threads or check runs.
-LEFT_ANSWERS = {("GET", PULL + "/reviews?per_page=100"): [],
+LEFT_ANSWERS = {SUITES: {"total_count": 1, "check_suites": [{"id": 1}]},
+                ("GET", PULL + "/reviews?per_page=100"): [],
                 ("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                     "totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}},
                 ("GET", PULL): {"head": {"sha": "c0ffee" + "0" * 34}},
-                ("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
+                ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
                     "total_count": 0, "check_runs": []}}
 
 
@@ -926,6 +929,93 @@ class SeenPort(unittest.TestCase):
             github = Pages({ISSUE + "/timeline?per_page=100": [close], reviews: [[] for _ in range(count)]}, answers)
             self.assertIs(seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], whole, count)
             self.assertEqual(len([path for _, path in github.asked if "/reviews?" in path]), 10, count)
+
+    def test_a_left_items_check_runs_are_read_to_ten_pages(self):  # issue 1440, decision 1444
+        # The check runs on the head of a pull request that left are read a hundred to a page, to ten pages: 99, 100,
+        # 101 and a thousand are whole, each run seen and no page asked past the count. Past a thousand what was seen
+        # is short, and the eleventh page is never asked.
+        close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
+        path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        run = lambda n: {"node_id": "CR_%d" % n, "started_at": AT, "app": {"id": 5364130}}
+
+        def read(count, change=None):
+            made = [run(n) for n in range(count)]
+            pages = {path if n == 1 else "%s&page=%d" % (path, n): {"total_count": count,
+                                                                    "check_runs": made[100 * (n - 1):100 * n]}
+                     for n in range(1, 12)}
+            pages.update(change or {})
+            github = GitHub({**LEFT_ANSWERS, **close, **{("GET", k): v for k, v in pages.items()}})
+            writes, _, whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
+            asked = [p for _, p in github.asked if "/check-runs" in p]
+            return whole, len(asked), len([w for w in writes if w["kind"] == "check_run"])
+        for count, outcome in ((99, (True, 1, 99)), (100, (True, 1, 100)), (101, (True, 2, 101)),
+                               (1000, (True, 10, 1000)), (1001, (False, 10, 1000)), (0, (True, 1, 0))):
+            self.assertEqual(read(count), outcome, count)
+        # A count that moved between pages, even to what was read, a run given twice, under any fields, a run with no id,
+        # a page short of the count or of a full page, or one not answered, is short. A count that cannot be read is no
+        # count, though Python takes true for 1 and false for 0. What was read before it, or on its page, is still seen.
+        second = path + "&page=2"
+        rest = [run(n) for n in range(100, 102)]
+        for change, outcome in (({second: {"total_count": 102, "check_runs": [run(100)]}}, (False, 3, 101)),
+                                ({second: {"total_count": 102, "check_runs": rest}}, (False, 2, 102)),
+                                ({second: {"total_count": 101, "check_runs": [dict(run(0), started_at=EARLY)]}},
+                                 (False, 2, 100)),
+                                ({second: {"total_count": 101, "check_runs": [dict(run(100), node_id=None)]}},
+                                 (False, 2, 101)),
+                                ({second: {"total_count": 101, "check_runs": [dict(run(100), node_id=["CR_100"])]}},
+                                 (False, 2, 101)),
+                                ({second: {"total_count": 101, "check_runs": []}}, (False, 2, 100)),
+                                ({second: {"status": 502, "body": {}}}, (False, 2, 100)), ({second: None}, (False, 2, 100)),
+                                ({second: {"total_count": "101", "check_runs": [run(100)]}}, (False, 2, 101))):
+            self.assertEqual(read(101, change), outcome, change)
+        for total, listed in ((True, [run(0)]), (False, [])):
+            self.assertEqual(read(1, {path: {"total_count": total, "check_runs": listed}})[0], False, total)
+        # Pages that add up to the count are whole only as GitHub pages it, a hundred to each but the last.
+        for first, then in ((99, 2), (101, 0)):
+            made = [run(n) for n in range(101)]
+            pages = {path: {"total_count": 101, "check_runs": made[:first]},
+                     second: {"total_count": 101, "check_runs": made[first:first + then]}}
+            self.assertEqual(read(101, pages)[0], False, first)
+
+    def test_a_left_items_check_runs_are_short_past_a_thousand_suites(self):  # issue 1464
+        # GitHub lists the runs of a head's latest 1,000 check suites alone, under a count that matches them. The head's
+        # suites are counted after its runs, on one page or two: at 1,000 the read is whole, at 1,001 short, with runs
+        # listed or none, and what was listed is seen. A count of no suite beside a listed run, below none, not answered,
+        # refused, or not a number, though Python takes true for 1, is short too.
+        close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
+        path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        run = lambda n: {"node_id": "CR_%d" % n, "started_at": AT, "app": {"id": 5364130}}
+        count = lambda n: {"total_count": n, "check_suites": [{"id": 1}] if n else []}
+        for runs, suites, whole in ((1, count(1000), True), (1, count(1001), False), (0, count(0), True),
+                                    (0, count(1001), False), (101, count(1000), True), (101, count(1001), False),
+                                    (1, count(1), True), (1, count(0), False), (0, count(-1), False), (1, None, False),
+                                    (1, {"status": 502, "body": {"total_count": 1}}, False), (1, count("1000"), False),
+                                    (1, count(True), False), (1, {"check_suites": []}, False)):
+            made = [run(n) for n in range(runs)]
+            pages = {("GET", path): {"total_count": runs, "check_runs": made[:100]},
+                     ("GET", path + "&page=2"): {"total_count": runs, "check_runs": made[100:]}}
+            github = GitHub({**LEFT_ANSWERS, **close, **pages, SUITES: suites})
+            writes, _, read_whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
+            self.assertEqual((len([w for w in writes if w["kind"] == "check_run"]), read_whole), (runs, whole),
+                             (runs, suites))
+            asked = [p for _, p in github.asked if "/check-" in p]
+            self.assertEqual((asked[-1], len(asked)), (SUITES[1], 2 + (runs > 100)), (runs, suites))
+
+    def test_a_left_items_replaced_check_run_is_seen_inside_the_window_alone(self):  # issue 1443
+        # The controller's App made two runs of one name on the head of a pull request that left; GitHub's default list
+        # gives the later alone, and `filter=all` both. The earlier is a write since `since` where it started inside the
+        # window, and is left out, still whole, where it started before it; the later is seen either way.
+        close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
+        head = "/repos/%s/commits/%s/check-runs?" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        run = lambda key, at: {"node_id": key, "name": "factory", "started_at": at, "app": {"id": 5364130}}
+        for earlier, seen in ((AT, ["CR_earlier", "CR_later"]), (SINCE, ["CR_earlier", "CR_later"]),
+                              (EARLY, ["CR_later"]), ("2026-10-10T23:59:59Z", ["CR_later"])):
+            runs = [run("CR_later", AT), run("CR_earlier", earlier)]
+            github = GitHub({**LEFT_ANSWERS, **close,
+                             ("GET", head + "per_page=100"): {"total_count": 1, "check_runs": runs[:1]},
+                             ("GET", head + "filter=all&per_page=100"): {"total_count": 2, "check_runs": runs}})
+            writes, _, whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
+            self.assertEqual((sorted(w["key"] for w in writes if w["kind"] == "check_run"), whole), (seen, True), earlier)
 
     def test_a_long_timeline_is_read_from_its_end_back_to_since(self):  # issue 1009, decision 0234, P-43
         # An item that left with a timeline of thirty pages: its close and the writes since `since` are on its last
@@ -1489,8 +1579,9 @@ class SeenPort(unittest.TestCase):
                    ("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                        "totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}},
                    ("GET", PULL): {"head": {"sha": "c0ffee" + "0" * 34}},
-                   ("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
-                       "total_count": 0, "check_runs": []}}
+                   ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)): {
+                       "total_count": 0, "check_runs": []},
+                   SUITES: {"total_count": 0, "check_suites": []}}
         writes, _, whole = seen_.read(GitHub(answers), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)
         self.assertEqual(([(w["by"], w["kind"], w["key"]) for w in writes], whole), ([("approver", "approval", "PRR_g")], True))
         self.assertIs(seen_.read(GitHub(answers), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False)
@@ -1579,8 +1670,9 @@ class SeenPort(unittest.TestCase):
                        "totalCount": 1, "pageInfo": {"hasNextPage": False},
                        "nodes": [{"id": "PRRT_l", "isResolved": True, "resolvedBy": None}]}}}}},
                    ("GET", PULL): {"head": {"sha": head}},
-                   ("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
-                       "total_count": 1, "check_runs": [{"node_id": "CR_l", "started_at": AT, "app": {"id": 5364130}}]}}
+                   ("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
+                       "total_count": 1, "check_runs": [{"node_id": "CR_l", "started_at": AT, "app": {"id": 5364130}}]},
+                   SUITES: {"total_count": 1, "check_suites": [{"id": 1}]}}
         github = GitHub(answers)
         writes, merged, whole = seen_.read(github, ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)
         self.assertEqual(([(w["by"], w["kind"], w["key"]) for w in writes], merged, whole),
@@ -1606,21 +1698,23 @@ class SeenPort(unittest.TestCase):
         for change in ({("POST", "/graphql"): threads_more},
                        {("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                            "totalCount": 2, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}}},
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 2, "check_runs": []}},
                        # A check run whose App GitHub gives no id for, null or absent (decision 0181).
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT, "app": None}]}},
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT}]}},
-                       {("GET", "/repos/%s/commits/%s/check-runs?per_page=100" % (ITEM["repo"], head)): {
+                       {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT, "app": {"id": False}}]}},
                        {("POST", "/graphql"): {"data": {"repository": {"pullRequest": {"reviewThreads": {
                            "totalCount": 1, "pageInfo": {"hasNextPage": True},
                            "nodes": [{"id": "PRRT_l", "isResolved": False}]}}}}}},
                        {("GET", PULL): {"head": {"sha": "abc"}},
-                        ("GET", "/repos/%s/commits/abc/check-runs?per_page=100" % ITEM["repo"]): {
-                            "total_count": 0, "check_runs": []}}):
+                        ("GET", "/repos/%s/commits/abc/check-runs?filter=all&per_page=100" % ITEM["repo"]): {
+                            "total_count": 0, "check_runs": []},
+                        ("GET", "/repos/%s/commits/abc/check-suites?per_page=1" % ITEM["repo"]): {
+                            "total_count": 0, "check_suites": []}}):
             self.assertIs(seen_.read(GitHub({**answers, **change}), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False,
                           change)
 

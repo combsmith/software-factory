@@ -654,6 +654,94 @@ class Transport(unittest.TestCase):
         finally:
             github.LARGEST = largest
 
+    def test_a_refused_redirect_keeps_its_status_and_whether_it_names_a_transfer_never_its_address(self):
+        # Issue 1095: a transfer's 301 names the issue's new address by its repo's id. Both transports raise
+        # `RedirectRefused`, an Unanswered, with the status and the repo id of that shape alone, never the address nor
+        # the issue's new number. A repo renamed answers the same shape with its own id, which its reader compares.
+        moved = "https://api.github.com/repositories/77/issues/12"
+        self.assertTrue(issubclass(github.RedirectRefused, github.Unanswered))
+        self.assertEqual(github.transfer(moved), 77)
+        # Each number is a whole one of one to nineteen digits, GitHub's ids.
+        self.assertEqual(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("9" * 19, "8" * 19)),
+                         int("9" * 19))
+        self.assertEqual(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("8" * 19, "9" * 19)),
+                         int("8" * 19))
+        self.assertEqual(github.transfer("https://api.github.com/repositories/1/issues/2"), 1)
+        for url in (None, 7, "https://api.github.com/repos/o/r/issues/12", "http://api.github.com/repositories/77/issues/12",
+                    "https://evil.example/repositories/77/issues/12", "https://api.github.com:8443/repositories/77/issues/12",
+                    "https://api.github.com.evil.example/repositories/77/issues/12", moved + "?x=1", moved + "#c",
+                    moved + "\n", moved + "/comments", "https://api.github.com/repositories/077/issues/12",
+                    "https://api.github.com/repositories/77/issues/0", "https://api.github.com/repositories/77/pulls/12",
+                    "https://API.github.com/repositories/77/issues/12", "https://api.github.com/repositories/x/issues/12",
+                    "https://api-github-com/repositories/77/issues/12", "https://api.github.com/repositories/77/issues/",
+                    "https://api.github.com/repositories/%s/issues/12" % ("1" * 20),
+                    "https://api.github.com/repositories/77/issues/%s" % ("1" * 20)):
+            self.assertIsNone(github.transfer(url), url)
+        path = "/repos/o/r/issues/12"
+        # The fixture transport, a relative address joined to the address asked, as the live one joins it.
+        for status, location, repo_id in ((301, moved, 77), (301, "/repositories/77/issues/12", 77), (302, moved, 77),
+                                          (301, "https://api.github.com/repos/o/s/issues/12", None), (307, None, None),
+                                          (301, "repositories/77/issues/12", None),
+                                          (301, "https://other.example/repositories/77/issues/12", None),
+                                          (301, "/repositories/9007199254740993/issues/12", 9007199254740993)):
+            exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
+                        "response": {"status": status, "headers": {} if location is None else {"Location": location},
+                                     "body": None}}
+            with self.assertRaises(github.RedirectRefused) as refused:
+                github.Replay([exchange]).send(github.request("GET", path))
+            self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
+                             (status, repo_id, repo_id is not None))
+            self.assertIs(type(refused.exception.repo_id), type(repo_id))
+            # The message says the status alone: never the id, which only the attribute carries.
+            self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
+        # Headers a fixture holds as no object name no address, and are refused alike.
+        exchange["response"]["headers"] = [["Location", moved]]
+        with self.assertRaises(github.RedirectRefused) as refused:
+            github.Replay([exchange]).send(github.request("GET", path))
+        self.assertEqual((refused.exception.repo_id, refused.exception.transferred), (None, False))
+        # The live transport, at each way a redirect reaches it: the handler's, and a 308 handed on as an error.
+        asked = github.urllib.request.Request("https://api.github.com" + path)
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().http_error_302(asked, None, 301, "Moved", {"Location": "/repositories/77/issues/12"})
+        self.assertEqual((caught.exception.code, caught.exception.location), (301, moved))
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().http_error_302(asked, None, 307, "Temporary", {"Location": "repositories/77/issues/12"})
+        self.assertEqual((caught.exception.code, caught.exception.location),
+                         (307, "https://api.github.com/repos/o/r/issues/repositories/77/issues/12"))
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().redirect_request(asked, None, 302, "Found", {}, moved)
+        self.assertEqual(caught.exception.code, 302)
+        live = github.Live("t")
+
+        class Opener:
+            def __init__(self, raised):
+                self.raised = raised
+
+            def open(self, req, timeout=None):
+                raise self.raised(req)
+        for raised, status, repo_id in (
+                (lambda req: github.Redirected(302, moved), 302, 77),
+                (lambda req: github.Redirected(301, "https://api.github.com/repos/o/s/issues/12"), 301, None),
+                (lambda req: github.Redirected(301, "https://other.example/repositories/77/issues/12"), 301, None),
+                (lambda req: github.Redirected(301, "https://api.github.com/repositories/9007199254740993/issues/12"),
+                 301, 9007199254740993),
+                (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
+                                                           {"Location": "/repositories/77/issues/12"}, io.BytesIO()),
+                 308, 77),
+                (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
+                                                           {"Location": "repositories/77/issues/12"}, io.BytesIO()),
+                 308, None)):
+            live.opener = Opener(raised)
+            with self.assertRaises(github.RedirectRefused) as refused:
+                live.send(github.request("GET", path))
+            self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
+                             (status, repo_id, repo_id is not None))
+            self.assertIs(type(refused.exception.repo_id), type(repo_id))
+            # The message says the status alone: never the id, which only the attribute carries.
+            self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
+
     def test_a_header_sent_on_two_lines_is_read_as_both(self):  # issue 1218
         # GitHub may send a notice's Link on a line of its own beside the one that pages a list: both are read, joined
         # as RFC 9110 joins a list's lines, in the order sent, so a read never loses its next page to the other.
@@ -5913,6 +6001,18 @@ class Contract(unittest.TestCase):
         """P-42.rollup: the ids of the check runs of `name` its rollup read at exchange `at` held."""
         return {n["databaseId"] for n in rollup("P-42.rollup", at) if n.get("name") == name}
 
+    def test_the_facts_port_keeps_the_latest_run_of_a_name_in_each_suite(self):  # issue 1443
+        # P-42.rollup: the re-run of p42 / timed-out in pull request 92's pull_request suite replaced that suite's run,
+        # and the push suite's stayed. The checks port keeps both that stand, each with its own workflow run, and never
+        # the one replaced: that run is not the head's outcome. The seen port reads it, for a pull request that left.
+        self.assertEqual(self.p42_rollup_ids(7, "p42 / timed-out"), {125717225206, 125709927768})
+        # Each check the port gives is told by the node it read, its id, its workflow run and when it completed.
+        read, nodes = self.p42_port(92)
+        runs = sorted((n["databaseId"], c["run_id"], c["completed_at"]) for n, c in zip(nodes, read["checks"])
+                      if c["name"] == "p42 / timed-out")
+        self.assertEqual((runs, read["complete"]), ([(125709927768, 41572974588, "2026-11-03T03:45:56Z"),
+                                                     (125717225206, 41572979188, "2026-11-03T04:00:14Z")], True))
+
     def posted_under_a_name_read(self) -> bool:
         """P-42: the pr-review App posted under the required check's name, p2-queue-check, beside an Actions job. P-42.port:
         a fortnight on, pull request 65's head still holds the name twice, from its own workflow's run and as a job of
@@ -6957,7 +7057,8 @@ class PassRecords(unittest.TestCase):
 
     def test_the_last_two_pass_records_are_read(self):
         last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
-        rows = [a_pass(self.OWN), a_pass(30), a_pass(20, conclusion="failure"), a_pass(10), a_pass(5)]
+        rows = [a_pass(self.OWN), a_pass(30, conclusion="cancelled"), a_pass(20, conclusion="failure"), a_pass(10),
+                a_pass(5)]
         got = self.read(passes_listed(rows), pass_stored(30, None), pass_stored(20, pass_zip(last)),
                         pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before, last])
@@ -6972,6 +7073,56 @@ class PassRecords(unittest.TestCase):
         self.assertEqual(self.read(passes_listed([a_pass(self.OWN)])), [])
         self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)),
                          [])
+
+    def test_a_pass_that_succeeded_and_lists_no_record_is_unread(self):  # issue 1368
+        # A pass that succeeded uploaded its record before it wrote, so one it does not list, failed to upload or not
+        # shown yet, is unread, never passed over for an older one; past its retention it ends the reading. One that ran
+        # no step or was cancelled, and lists none, is passed over.
+        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+        for first in (0, 1):
+            rows = [a_pass(30), a_pass(20), a_pass(10)]
+            stored_ = [pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before))]
+            self.assertIsNone(self.read(passes_listed(rows[first:]), *stored_[first:]), first)
+        self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)), [])
+        # The last pass listed, as much as one with older ones behind it (Astra).
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, None)))
+        # One that names no conclusion, or one that is not passed over, is unread too (Muse, Astra, Carbon).
+        for said in (None, 1, ["failure"], {"cancelled": 1}, "", "neutral", "success", "Cancelled", "a_new_one"):
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=said), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+            self.assertIsNone(got, said)
+        for conclusion in ("cancelled", "skipped", "startup_failure", "stale", "action_required"):
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+            self.assertEqual(got, [before, last], conclusion)
+            # A re-run's attempt, or one whose attempt cannot be read, may hide a first that recorded: it is unread.
+            for attempt in (2, 0, -1, None, True, "1"):
+                got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion, run_attempt=attempt), a_pass(10)]),
+                                pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+                self.assertIsNone(got, (conclusion, attempt))
+
+    def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
+        # A pass that failed or timed out ran steps, and may have told a yes before it stopped: one that lists no record is
+        # unread, never passed over (the Solution Architect, 2026-12-02). Only two later passes that record leave it
+        # behind, since the read stops at two records, so it holds the records unread for those two passes alone.
+        last, before, older = (a_record("2026-10-11T12:%d:00Z" % m) for m in (57, 54, 51))
+        for conclusion in ("failure", "timed_out"):
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
+            self.assertIsNone(got, conclusion)
+            self.assertIsNone(self.read(passes_listed([a_pass(20, conclusion=conclusion), a_pass(10)]),
+                                        pass_stored(20, None), pass_stored(10, pass_zip(before))), conclusion)
+            got = self.read(passes_listed([a_pass(40), a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(40, pass_zip(last)), pass_stored(30, pass_zip(before)))
+            self.assertEqual(got, [before, last], conclusion)
+            # One that lists its record is read as any other (Astra).
+            got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
+                            pass_stored(30, pass_zip(last)), pass_stored(20, pass_zip(before)))
+            self.assertEqual(got, [before, last], conclusion)
+        # Cancelled, the other side, is passed over still.
+        got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion="cancelled"), a_pass(10)]),
+                        pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(older)))
+        self.assertEqual(got, [older, last])
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))
@@ -7457,12 +7608,21 @@ class Issues(unittest.TestCase):
     def test_the_default_branchs_head_is_read_by_its_ref_and_given_to_the_facts_or_left_out(self):  # decision 0242
         # The repo names its default branch; that branch's ref, never a name a tag could share, gives its head, a
         # commit's whole name. Anything else is none, and the issue's facts leave `base_head` out (decision 0226).
+        def asked(exchanges):
+            # An answer in no shape is none, never a raise out of the port (issue 1478): a raise fails the test as
+            # an assertion, with its cause kept.
+            transport = github.Replay(exchanges)
+            try:
+                return issues.default_head(transport, "o/r")
+            except Exception as err:
+                raise self.failureException("default_head raised on %r" % (exchanges,)) from err
+
         def head(repo, ref=None, branch="main", status=200, first=200):
             exchanges = [rest_answer("/repos/o/r", repo)] + ([rest_answer("/repos/o/r/git/ref/heads/" + branch, ref)]
                                                               if ref is not None else [])
             exchanges[-1]["response"]["status"] = status if ref is not None else 200
             exchanges[0]["response"]["status"] = first
-            return issues.default_head(github.Replay(exchanges), "o/r")
+            return asked(exchanges)
 
         def ref(name="refs/heads/main", kind="commit", sha=self.HEAD):
             return {"ref": name, "object": {"type": kind, "sha": sha}}
@@ -7482,12 +7642,17 @@ class Issues(unittest.TestCase):
         # that leaves the issue unread: the repo's, or the ref's after it.
         self.assertIsNone(head(main, ref(), status=206))
         self.assertIsNone(head(main, ref(), first=206))
-        self.assertIsNone(issues.default_head(github.Replay([]), "o/r"))
-        self.assertIsNone(issues.default_head(github.Replay([rest_answer("/repos/o/r", main)]), "o/r"))
+        self.assertIsNone(asked([]))
+        self.assertIsNone(asked([rest_answer("/repos/o/r", main)]))
         # The issue's facts carry what the pass read, and leave it out where it read none.
-        self.assertEqual(self.read(issue_read())["base_head"], self.HEAD)
+        def facts():
+            try:
+                return self.read(issue_read())
+            except Exception as err:
+                raise self.failureException("the issue's read raised with the base %r" % (self.HEAD,)) from err
+        self.assertEqual(facts().get("base_head"), self.HEAD)
         self.HEAD = None
-        self.assertNotIn("base_head", self.read(issue_read()))
+        self.assertNotIn("base_head", facts())
 
     def read(self, exchanges, clock=None, transport=None, earlier=()):
         router = transport or Router(github.Replay(exchanges), {"don-petry": "admin", "stranger": "read"})
@@ -7523,6 +7688,28 @@ class Issues(unittest.TestCase):
         self.assertEqual(machine["label_events"][0]["by"]["kind"], "machine_user")
         # A timeline whose next page cannot be read is not whole, so `stands` reads the labels as unread.
         self.assertFalse(stood(more=True)["complete"]["timeline"])
+        # Anyone can comment, so the timeline is read to ten pages, as `read` reads it (issue 1132). Ten that end there
+        # are whole; a tenth that names an eleventh is not, and the eleventh is never asked: every request is kept, and
+        # none names it (Astra).
+        asked = []
+
+        class Kept(github.Replay):
+            def send(self, req):
+                asked.append(req["path"])
+                return super().send(req)
+
+        def paged(last_more):
+            read = issue_read([issue_event("commented", 1)], more=True)
+            later = [rest_answer("/repos/o/r/issues/41/timeline?per_page=100&page=%d" % n,
+                                 [issue_event("labeled", n, label={"name": "factory:hold"})] if n == 10 else [],
+                                 '<https://x>; rel="next"' if n < 10 or last_more else "") for n in range(2, 11)]
+            router = Router(Kept(read[:2] + later + [read[-1]]), {"don-petry": "admin"})
+            return issues.stood(router, "o/r", 41, timeline.Accounts(router, "o/r", MACHINE, {}))
+        whole, cut = paged(False), paged(True)
+        self.assertEqual([p for p in asked if "/timeline" in p][-1], "/repos/o/r/issues/41/timeline?per_page=100&page=10")
+        self.assertFalse([p for p in asked if p.endswith("page=11")])
+        self.assertEqual((whole["complete"]["timeline"], [e["at"] for e in whole["label_events"]]), (True, [minute(10)]))
+        self.assertEqual((cut["complete"]["timeline"], [e["at"] for e in cut["label_events"]]), (False, [minute(10)]))
         # A state GitHub does not give is refused; so is an issue that moved while it was read.
         with self.assertRaises(github.Unanswered):
             stood(state="Closed")
@@ -8631,6 +8818,28 @@ class Linked(unittest.TestCase):
         for updated in ("2026-10-11T11:00:01Z", "2026-10-11T10:59:59Z"):
             with self.assertRaises(facts.Moved, msg=updated):
                 self.listed([answer(updated=updated)])
+
+    def test_a_pull_request_is_read_though_another_is_read_short(self):  # issue 1243, decision 1239
+        # 5's timeline is read short on its first page, a page that is no list, far from its bound: 7 is still read and
+        # listed, and the list is not whole but not cut, as a read short is never a bound (Astra on #1239).
+        # 7's own timeline is read too, so its close is in its entry and every answer is asked (Astra).
+        failed = rest_answer("/repos/o/r/issues/5/timeline?per_page=100", {"message": "not a list"})
+        replay = github.Replay([linked_read(ref(5, 7)), pull_read(5), failed, pull_read(7),
+                                pull_timeline(7, [issue_event("closed", 4)])])
+        router = Router(replay, {"don-petry": "admin"})
+        got = linked.listing(router, "o/r", 41, UPDATED, CREATED, IDENTITIES, self.accounts(router), {})
+        self.assertEqual(([e["number"] for e in got[0]], got[1], got[3]), ([5, 7], False, False))
+        self.assertEqual(([e["at"] for e in got[0][1]["close_events"]], replay._left), ([minute(4)], []))
+        # Beside a cut one, a short one is read on too, and the list is cut: the cut is 5's, never the short read's.
+        cut_pages = [pull_timeline(5, [issue_event("commented", 1)], more=True)] + [
+            rest_answer("/repos/o/r/issues/5/timeline?per_page=100&page=%d" % n, [issue_event("commented", n)],
+                        '<https://x>; rel="next"') for n in range(2, 11)]
+        short = rest_answer("/repos/o/r/issues/7/timeline?per_page=100", {"message": "not a list"})
+        replay = github.Replay([linked_read(ref(5, 7, 9)), pull_read(5)] + cut_pages + [pull_read(7), short, pull_read(9),
+                                                                                        pull_timeline(9)])
+        router = Router(replay, {"don-petry": "admin"})
+        got = linked.listing(router, "o/r", 41, UPDATED, CREATED, IDENTITIES, self.accounts(router), {})
+        self.assertEqual(([e["number"] for e in got[0]], got[1], got[3], replay._left), ([5, 7, 9], False, True, []))
 
 
 def seen_by(at: int, pulls=(), linked_whole=True, repo="o/r", number=41, **more) -> dict:

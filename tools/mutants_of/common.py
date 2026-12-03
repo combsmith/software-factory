@@ -36,28 +36,27 @@ NEEDED = ("tests.test_tools.Workflows.test_each_step_limit_holds_what_its_step_n
 P50_TESTS = "tests.test_tools.LinuxSandboxTrial."
 P59_TESTS = "tests.test_tools.ReadConfinementTrial."
 HOOK_TESTS = "tests.test_hooks.ProtectedPaths."
-SESSION_TESTS = (HOOK_TESTS + "test_a_command_that_runs_claude_code_with_no_one_asked_asks",
-                 HOOK_TESTS + "test_claude_code_given_what_the_hook_cannot_read_asks")
-IDENTITY_TESTS = "tests.test_hooks.Identity."
+SESSION_TESTS = ("tests.test_hooks.ProtectedPaths.test_a_command_that_runs_claude_code_with_no_one_asked_asks",
+                 "tests.test_hooks.ProtectedPaths.test_claude_code_given_what_the_hook_cannot_read_asks")
 PROTECTED_NEST = "tests.test_hooks.MergesAndSettings.test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level"
 PROTECTED_NESTED_IN_ONE = ("tests.test_hooks.MergesAndSettings."
                            "test_a_double_quoted_substitution_in_a_double_quoted_one_hides_no_command_after_it")
-REDEFINE_TESTS = (IDENTITY_TESTS + "test_a_git_the_command_may_redefine_is_refused",)
-ALIAS_TESTS = (IDENTITY_TESTS + "test_an_alias_whose_value_runs_git_or_gh_is_refused",)
+REDEFINE_TESTS = ("tests.test_hooks.Identity.test_a_git_the_command_may_redefine_is_refused",)
+ALIAS_TESTS = ("tests.test_hooks.Identity.test_an_alias_whose_value_runs_git_or_gh_is_refused",)
 BEGAN = ("tests.test_adapters.Records.test_a_run_began_when_a_job_of_it_did",)
 SENTENCE_TESTS = ("tests.test_tools.Examples.test_every_reason_a_pull_request_carries_has_one_plain_sentence",)
-LOOP_TESTS = (IDENTITY_TESTS + "test_a_loops_word_list_is_data_and_its_body_is_read",)
-PATTERN_TESTS = (IDENTITY_TESTS + "test_a_substitution_in_a_case_pattern_runs_where_the_pattern_stands",)
-ALIASED_TESTS = (IDENTITY_TESTS + "test_an_alias_for_a_feeder_a_shell_source_or_eval_is_read_as_its_value",)
-QUOTED_TESTS = (IDENTITY_TESTS + "test_a_substitution_in_double_quotes_is_read_with_quotes_of_its_own",)
-COMMENT_TESTS = (IDENTITY_TESTS + "test_a_comment_or_a_parameter_expansion_in_a_substitution_does_not_end_it",)
-SPLIT_TESTS = (IDENTITY_TESTS + "test_a_command_that_cannot_be_split_is_refused_whatever_it_names",)
-FOUR_MORE_TESTS = (IDENTITY_TESTS + "test_four_more_ways_to_redefine_git_are_refused",)
+LOOP_TESTS = ("tests.test_hooks.Identity.test_a_loops_word_list_is_data_and_its_body_is_read",)
+PATTERN_TESTS = ("tests.test_hooks.Identity.test_a_substitution_in_a_case_pattern_runs_where_the_pattern_stands",)
+ALIASED_TESTS = ("tests.test_hooks.Identity.test_an_alias_for_a_feeder_a_shell_source_or_eval_is_read_as_its_value",)
+QUOTED_TESTS = ("tests.test_hooks.Identity.test_a_substitution_in_double_quotes_is_read_with_quotes_of_its_own",)
+COMMENT_TESTS = ("tests.test_hooks.Identity.test_a_comment_or_a_parameter_expansion_in_a_substitution_does_not_end_it",)
+SPLIT_TESTS = ("tests.test_hooks.Identity.test_a_command_that_cannot_be_split_is_refused_whatever_it_names",)
+FOUR_MORE_TESTS = ("tests.test_hooks.Identity.test_four_more_ways_to_redefine_git_are_refused",)
 # Decision 0040: where the shell may stand, and a program the hook does not read.
-PLACED_TESTS = (IDENTITY_TESTS + "test_a_cd_the_hook_cannot_place_exactly_loses_the_directory",)
-OWN_CD_TESTS = (IDENTITY_TESTS + "test_a_subshells_cd_is_its_own",)
-EXPANSION_TESTS = (IDENTITY_TESTS + "test_a_variable_in_an_expansion_the_hook_does_not_read_may_be_anything",)
-BACKSLASH_TESTS = (IDENTITY_TESTS + "test_a_backslash_in_double_quotes_is_read_as_the_shell_reads_it",)
+PLACED_TESTS = ("tests.test_hooks.Identity.test_a_cd_the_hook_cannot_place_exactly_loses_the_directory",)
+OWN_CD_TESTS = ("tests.test_hooks.Identity.test_a_subshells_cd_is_its_own",)
+EXPANSION_TESTS = ("tests.test_hooks.Identity.test_a_variable_in_an_expansion_the_hook_does_not_read_may_be_anything",)
+BACKSLASH_TESTS = ("tests.test_hooks.Identity.test_a_backslash_in_double_quotes_is_read_as_the_shell_reads_it",)
 RUNNER = "tests.test_tools.Mutants."
 # Each of the SA's ruling of 2026-11-26 on the raw answers' directory, as (name, old, new), for every token script
 # (tools_trial_p12_status_sh.py and tools_trial_p52_pause_sh.py both read it).
@@ -82,8 +81,22 @@ ISOLATED = 'python3 -I -S "$root/tools/redact_trial.py"'
 UNISOLATED = "python3 -m tools.redact_trial"
 WITH_SITE = 'python3 -I "$root/tools/redact_trial.py"'
 ISOLATED_TEST = ("tests.test_tools.SignalTraps.test_every_redaction_reads_no_module_the_shell_names",)
+# Issue 1373, widened to the eleven token trials: every other Python call of those and the drift scripts runs under -I -S.
+ISOLATED_1373 = ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)
+MINTED_READ_1373 = "printf '%s\\n' \"$1\" | python3 -I -S -c '"
 
 
+# Issue 1303: a mint curl says failed is never read with, and a last line that is no status is kept, in P-39, P-8 and
+# P-52 as in the family of P-54.
+FAILED_1303 = ('{ [ -z "$token" ] || [ "$minted_exit" != 0 ]; }', '[ -z "$token" ]')
+KEPT_1303 = ('[ -z "$minted_status" ] || minted=$(printf', 'minted=$(printf')
+TESTS_1303 = ("tests.test_tools.ReachScript.test_a_mint_curl_says_failed_is_never_read_with_and_a_token_on_its_unfinished_last_line_is_revoked",)
+# Issue 1399: a token that could not be revoked is told the advice that works, since no one holds it to revoke by
+# hand, and a token found in a cut answer keeps the exit trap's second try.
+WORD_1399 = ('"no one holds it to revoke, so to end it sooner the Maintainer suspends the App\'s installation, or it" \\\n'
+             '        "lapses on its own within the hour."', '"the Maintainer must revoke it by hand."')
+SECOND_1399 = ('; else unrevoked', '; else token=""; unrevoked')
+TESTS_1399 = ("tests.test_tools.ReachScript.test_a_token_found_in_a_cut_answer_whose_revocation_fails_is_tried_once_more_and_told_what_works",)
 # common.py holds no mutants. Its MUTANTS is empty so that a loader that read it as a file of them would still import,
 # and the loader's test would tell the mistake as a failure, not an import's AttributeError (#1153's merge group).
 MUTANTS = ()

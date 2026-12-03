@@ -47,8 +47,9 @@ The whole design, on one page, is section 0 of `docs/architecture/software-facto
   The `next` Channel serves this repo (`release/rings.json`). The skill
   `.claude/skills/cut-a-release/SKILL.md` says how to cut one.
 - Built ahead of the Roles that will use them: a Run's hand-over of code as a patch, by its digest
-  (decision 0219), and the first guard, `guards/patch.py`. The push itself (`harness/push.py`) is
-  not built, and no guard is called yet.
+  (decision 0219), the push port (`adapters/push.py`), and the guards in `guards/` that bound what
+  a Role's own write may land. The Harness's push step that would drive them (`harness/push.py`) is
+  not built, and no running Role writes code, so none of these is used.
 - Not built yet: every Role but `pr-review`, and a page that shows the Controller's view to people.
   Each directory's `AGENTS.md` names its parts still to come.
 
@@ -83,7 +84,7 @@ frozen shim that does no more than call its jobs at the Channel.
 | `controller/` | The Controller: one pass as a function of what it read, which reads no clock and writes nothing itself, and the entry the pass job runs |
 | `adapters/` | The ports: all of the Factory's I/O. Only `adapters/github.py` and `adapters/azure.py` reach the network |
 | `harness/` | A Run's jobs (building the Task, running the model, applying the Result), the jobs of the approve and queue acts, and `harness/eval/`, the eval job |
-| `guards/` | Pure functions that bound what a Role's own push may land |
+| `guards/` | Pure functions that bound what a Role's own write may land |
 | `roles/` | The Role manifests and the review Role's prompt |
 | `release/` | How the Factory ships itself: the Channels and the rules that cut a Release and move or roll back a Channel |
 | `evals/` | One manifest for each held-out eval set, whose cases live in a private repo, never here; and the context's own test, `evals/context/task.json` |
@@ -94,11 +95,11 @@ frozen shim that does no more than call its jobs at the Channel.
 | `docs/` | The standards, the decision records, the lessons, the glossary, and the design as it was written |
 | `.github/` | The workflows, the code owners and the pull request template |
 | `.claude/` | The session hooks' settings and the skills a task loads |
+| `.gemini/` | The settings of Gemini Code Assist, one of the outside reviewers |
 
-Every top-level directory but `.github/` and `.claude/` has its own `AGENTS.md`, with the rules of
-that place. At the top level,
-`Makefile` runs the checks, and `sonar-project.properties`, `.coderabbit.yaml` and the
-`.gitleaks` files configure outside reviewers and the secret scan.
+Every top-level directory but `.github/`, `.claude/` and `.gemini/` has its own `AGENTS.md`, with
+the rules of that place. At the top level, `Makefile` runs the checks, and `sonar-project.properties`,
+`.coderabbit.yaml` and the `.gitleaks` files configure outside reviewers and the secret scan.
 
 ## Working on it
 
@@ -112,8 +113,9 @@ python3 -m tools.mutants PATH... # the mutants of the files a change touches
 
 Run those two before a change is finished, as the Verify block of `AGENTS.md` says, which also says
 when to run every mutant of a file. The tests themselves run in CI: the required check,
-`factory / verify` (`.github/workflows/verify.yml`), runs `make checks` then `make tests` in three legs on every pull
-request and merge group, and the mutation check in shards on the merge group alone. Its verdict
+`factory / verify` (`.github/workflows/verify.yml`), runs `make checks-first`, `make checks`, then
+`make tests` in six legs on every pull request and merge group, and the mutation check in shards on
+the merge group alone. Its verdict
 job and its `commits` job run the base's tools, never the head's, so a change cannot write its own
 verdict (decision 0023). The checks and tests themselves run from the head, which is why a change to
 them is a Lens input in `config/hooks.json`.

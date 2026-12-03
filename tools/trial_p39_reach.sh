@@ -129,7 +129,7 @@ revoke() {
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).
 token_in() {
-    printf '%s\n' "$1" | python3 -I -c '
+    printf '%s\n' "$1" | python3 -I -S -c '
 import re, sys
 found = re.search(r"\"token\"\s*:\s*\"([^\"]+)\"", sys.stdin.buffer.read().decode("utf-8", "replace"))
 print(found.group(1) if found else "")' 2>/dev/null || true
@@ -139,7 +139,8 @@ failed=""  # a revocation noted as failed, for a later one that succeeds to undo
 unrevoked() {
     failed=1
     live "trial_p39_reach: $1: its revocation returned $2, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand."
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 finish() {
@@ -176,7 +177,7 @@ b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 # Each App's name, id and installation, as P-39's first reads give them: the installation GitHub listed for the App's
 # name, so an App the data does not name yet is read too.
-ids=$(cd "$root" && python3 -I -c '
+ids=$(cd "$root" && python3 -I -S -c '
 import json
 fixture = json.load(open("trials/P-39.grants.json"))
 read = [e for e in fixture["exchanges"] if e["request"]["call"] == "GET /orgs/combsmith/installations"]
@@ -210,28 +211,33 @@ reach() {
     minting=1
     minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
         -H "$VERSION" -d '{"permissions":{"metadata":"read"}}' \
-        "$API/app/installations/$installation/access_tokens" || true)
+        "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
     jwt=""
-    minted_status=$(printf '%s\n' "$minted" | tail -n 1)
-    # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245).
-    case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+    # curl's own exit comes last: a failed transfer is never trusted, however whole its answer reads.
+    minted_exit=$(printf '%s\n' "$minted" | tail -n 1)
     minted=$(printf '%s\n' "$minted" | sed '$d')
-    token=$(printf '%s\n' "$minted" | python3 -I -c '
+    minted_status=$(printf '%s\n' "$minted" | tail -n 1)
+    # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245), and is kept, since a
+    # token cut short may stand on it (issue 1303).
+    case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
+    [ -z "$minted_status" ] || minted=$(printf '%s\n' "$minted" | sed '$d')
+    token=$(printf '%s\n' "$minted" | python3 -I -S -c '
 import json, sys
 answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
-    if [ "$minted_status" = 201 ] && [ -z "$token" ]; then
-        # GitHub minted a token and its answer could not be read: the token may be live, and the answer is written
-        # nowhere. The token is revoked if it can be found in the answer, and the Maintainer is told either way.
-        token=$(token_in "$minted")
+    if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then
+        # GitHub minted a token and its answer could not be read, or curl said the transfer failed: the token may be
+        # live, and the answer is written nowhere. The token read, or else one found in the answer, is revoked, and the
+        # Maintainer is told either way.
+        [ -n "$token" ] || token=$(token_in "$minted")
         minted=""
         if [ -n "$token" ]; then
             revoked=$(revoke || true)
-            token=""
-            [ "$revoked" = 204 ] || unrevoked "$slug, whose mint answered 201 and could not be read," "$revoked"
+            # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+            if [ "$revoked" = 204 ]; then token=""; else unrevoked "$slug, whose mint answered 201 and was cut short," "$revoked"; fi
         else
-            live "trial_p39_reach: $slug: GitHub minted a token for installation $installation and its answer could not" \
-                "be read; the token may be live for up to an hour; no one holds it to revoke, so to end it sooner" \
+            live "trial_p39_reach: $slug: GitHub minted a token for installation $installation and its answer was cut" \
+                "short; the token may be live for up to an hour; no one holds it to revoke, so to end it sooner" \
                 "the Maintainer suspends the App's installation."
         fi
         minting=""

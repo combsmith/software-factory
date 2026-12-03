@@ -23,7 +23,7 @@
 #   4. M, once the fixture has merged: `rm -rf ~/sf-trial-p26-out`, and
 #      `git -C ~/repos/software-factory worktree remove ~/sf-trial-p26`. The login stays.
 #
-# The pass condition, written before the run: section 6's row, made exact here.
+# The pass condition, written before the run: P-26's page, made exact here.
 #   pass: in one configuration a Run can be given, "plain" or "scrubbed", at the pinned version before and after, the
 #   Task completed (the CLI exited 0 and its answer is no error), its shell tool ran the probe, the probe recorded a
 #   non-empty environment, and

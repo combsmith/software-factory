@@ -313,6 +313,57 @@ def _acts(record: dict) -> set:
             if e["decision"]["outcome"] == t.ACT and e["decision"]["action"] != "issue_approval"}
 
 
+# The reasons of a deferral on facts read short, whose start and count of passes the records carry (issue 1313).
+DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")
+
+
+def last_entries(before: list) -> tuple:
+    """`(entries, when)`: the last record's entries, a pull request's or an issue's, by their item's page, each a list,
+    and when that pass ran; none and None with no record before. Built once a pass, for `deferral` (issue 1313)."""
+    if not before:
+        return {}, None
+    entries = {}
+    for e in before[-1]["pull_requests"] + before[-1]["issues"]:
+        entries.setdefault(key(e["facts"]["item"]), []).append(e)
+    return entries, before[-1]["now"]
+
+
+def deferral(entry: dict, last: tuple, read: bool, now: str) -> dict:
+    """The facts that say since when, and for how many passes in a row, a pull request or an issue has deferred on facts
+    read short (issue 1313), as `kernel.derive.lasting` reads them. They are carried from the last record's one entry
+    for it, this pass counted, while that pass deferred it so and it has not moved since; else they start now, at one.
+    Where the records before could not be read, the start is null, which the Kernel reads as the last push or the
+    chain's start, and the count starts at one. State is never stored (decision 0002): the records keep both in the
+    facts."""
+    if not read:
+        return {"deferred_since": None, "deferred_passes": 1}
+    entries, when = last
+    found = entries.get(key(entry["facts"]["item"]), [])
+    if (len(found) == 1 and unmoved(entry, found[0], when)
+            and found[0]["decision"]["outcome"] == t.DEFER and found[0]["decision"]["reason"] in DEFERRING):
+        count = found[0]["facts"].get("deferred_passes")
+        if type(count) is int:
+            return {"deferred_since": found[0]["facts"].get("deferred_since"), "deferred_passes": count + 1}
+    return {"deferred_since": now, "deferred_passes": 1}
+
+
+def unmoved(entry: dict, before: dict, when: str) -> bool:
+    """Whether an item is where the last pass, at `when`, read it as `before`: a pull request at the head read then, with
+    no push after that pass (a push time the port could not read is the read's own time, and none). An issue has no
+    head and no push, so only a pass that did not defer it so, or did not read it, starts its count again (issue
+    1313)."""
+    if entry["facts"]["item"]["type"] == "issue":
+        return True
+    head, pushed = entry.get("head"), entry["facts"].get("last_push_at")
+    return (COMMIT.fullmatch(str(head)) is not None and before.get("read_head") == head
+            and not (moment(pushed) is not None and pushed != entry["facts"].get("read_at") and pushed > when))
+
+
+def read_head(entry: dict) -> dict:
+    """The head commit a pull request's facts were read at, which the next pass's `deferral` compares (issue 1313)."""
+    return {"read_head": entry["head"]} if COMMIT.fullmatch(str(entry.get("head"))) else {}
+
+
 def status_head(entry: dict, kernel: dict) -> dict:
     """The head to carry, where a status goes on this item (#193's ruling 6): an open pull request, read with a commit,
     that is served and that a person has not left alone, as the Kernel reads that. Each is read from the facts, not the Decision:
@@ -390,6 +441,9 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     pulls, left_out, why = reads_.items(copy.deepcopy(reads.get("pull_requests")), "facts")
     refused = reads.get(ISSUE_APPS) is True     # the issues alone are refused: the pull requests are decided as ever
     issues, also, why_also = reads_.items(copy.deepcopy([] if refused else reads.get("issues")), "issue-facts")
+    last = last_entries(before)
+    for entry in pulls + issues:
+        entry["facts"].update(deferral(entry, last, previous is not None, now))
     left_out, why = left_out + also, why + why_also
     # A pull request or an issue that moved while it was read, and had not in the last pass, is deferred with no alert:
     # the pass its change starts reads it again. Any other left out, or one that moved twice in a row, is the alert
@@ -471,7 +525,9 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
             taken += a["decision"]["outcome"] == t.ADMIT
     pass_id = mint("p")     # minted before any Run id, as it always was
     made = [dict({"facts": a["facts"], "decision": a["decision"], "run": mint("r") if minting(a["decision"]) else None,
-                  "active_runs": a["active_runs"]}, **status_head(a["entry"], a["kernel"])) for a in asked_]
+                  "active_runs": a["active_runs"]}, **status_head(a["entry"], a["kernel"]),
+                 **(read_head(a["entry"]) if a["decide"] is pull_request.decide else {}))
+            for a in asked_]
     pull_requests, issues_ = made[:len(pulls)], made[len(pulls):]
     # Beside the Decision, never in it: whether the day's ceiling admits each admitted review's advisory reads (decision
     # 0224). Each review this pass admits counts the ones admitted before it, in the record's order, at the worst case.

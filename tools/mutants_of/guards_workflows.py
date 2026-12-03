@@ -16,6 +16,22 @@ CAPITAL = ('tests.test_guards.Gated.test_a_key_with_a_capital_refuses_a_gated_wo
 
 TARGETS = ("guards/workflows.py",)
 MUTANTS = [
+    # Issue 1380: at a commit, a job that holds no secret runs on GitHub's own runner too, or calls a workflow.
+    ("a job that holds no secret runs anywhere at a commit", 'guards/workflows.py',
+     '    if not all(_runner(job) for root in roots.values() if root is not None for job in _jobs(root)):\n        return UNREADABLE\n',
+     '', ('tests.test_guards.Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole',)),
+    ("a job that calls a workflow is held to a runner", 'guards/workflows.py',
+     '    if "uses" in keys:\n        return "runs-on" not in keys and "steps" not in keys\n',
+     '', ('tests.test_guards.Gated.test_this_repos_own_workflows_pass_against_its_own_list',)),
+    ("one job on GitHub's runner holds its workflow", 'guards/workflows.py',
+     'if not all(_runner(job) for root in roots.values()', 'if not any(_runner(job) for root in roots.values()',
+     ('tests.test_guards.Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole',)),
+    ("a call that names a runner of its own passes", 'guards/workflows.py',
+     'return "runs-on" not in keys and "steps" not in keys', 'return "steps" not in keys',
+     ('tests.test_guards.Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole',)),
+    ("a call with steps of its own passes", 'guards/workflows.py',
+     'return "runs-on" not in keys and "steps" not in keys', 'return "runs-on" not in keys',
+     ('tests.test_guards.Gated.test_a_listed_workflow_no_work_branch_can_start_passes_whole',)),
     # guards/workflows.py: a job takes its settings only from files on the base's list (issue 1177).
     ("a job's settings off the base's list pass", 'guards/workflows.py',
      '    return None if all(_listed(name, listed) for name in files) else UNLISTED\n',
@@ -248,7 +264,7 @@ MUTANTS = [
      '    for job in jobs["kids"]:\n', HOLDS),
     ("a job of no body is read", 'guards/workflows.py',
      ' or job["value"] or not job["kids"] for job in jobs["kids"]):\n',
-     ' or job["value"] for job in jobs["kids"]):\n', WHOLE),
+     ' or job["value"] for job in jobs["kids"]):\n', GATED),
     ("a quoted {} is the empty mapping", 'guards/workflows.py',
      ' and inner != "{}" else None\n',
      ' else None\n', HOLDS),
@@ -345,9 +361,6 @@ MUTANTS = [
     ("a secret job a work branch may start runs anywhere", 'guards/workflows.py',
      ' or not _env(keys.get("env")) or not _hosted(node) \\\n',
      ' or not _env(keys.get("env")) \\\n', GATED),
-    ("a gated job of no call runs anywhere", 'guards/workflows.py',
-     '        return not _capital(job["kids"]) and _hosted(job)\n',
-     '        return not _capital(job["kids"])\n', GATED),
     ("a call at the home repo is not passed", 'guards/workflows.py',
      '    return bool(_home(value, home)) or local in roots',
      '    return local in roots', GATED),
@@ -401,8 +414,8 @@ MUTANTS = [
      '        return None if not _capital(root["kids"]) and all(',
      '        return None if all(', CAPITAL),
     ("a capital key in a gated job passes", 'guards/workflows.py',
-     '    if _capital(job["kids"]) or not uses:\n        return not _capital(job["kids"]) and _hosted(job)\n',
-     '    if not uses:\n        return _hosted(job)\n', CAPITAL),
+     '    if _capital(job["kids"]) or not uses:\n        return not _capital(job["kids"])        #',
+     '    if not uses:\n        return True        #', CAPITAL),
     # A workflow only another starts passes where every job naming it calls it at the home tag or from a gated workflow.
     ("a called workflow with no caller passes", 'guards/workflows.py',
      '    return bool(naming) and all(',

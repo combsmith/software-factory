@@ -12,7 +12,7 @@ TARGETS = ("adapters/azure.py",)
 MUTANTS = [
     # Decision 0224: the second transport, what an advisory Lens's reader is asked through.
     ('the Azure transport sends whatever it is asked', AZURE,
-     '    if not (made or named):\n        raise Unanswered("the transport sends a response\'s create, read and cancel and a chat completion\'s create alone")\n',
+     '    if not (made or named):\n        raise Unanswered("the transport sends a response\'s create, read, cancel and delete and a chat completion\'s create alone")\n',
      '', AZURE_ASKS),
     ('the Azure transport creates with no body', AZURE,
      ' and type(body) is dict and len(body) > 0\n',
@@ -291,4 +291,14 @@ MUTANTS = [
     ("a body's count is one short", AZURE, '_named(body, [WALK])', '_named(body, [WALK - 1])', AZURE_BOUND),
     ("a type of a suffix and no slash is read as JSON", AZURE, r'*/[a-z0-9][a-z0-9.!#$&^_+-]*\+json")',
      r'*/?[a-z0-9][a-z0-9.!#$&^_+-]*\+json")', AZURE_BOUND),
+    # Issue 1051: a stored response is deleted by its id, so Azure does not keep it 30 days.
+    ('a stored response is deleted by a read', AZURE,
+     '        return "DELETE", "%s/%s" % (RESPONSES, req["id"]), None\n',
+     '        return "GET", "%s/%s" % (RESPONSES, req["id"]), None\n', AZURE_ASKS),
+    ('a delete is refused', AZURE,
+     'act in ("read", "cancel", "delete") and type(ident)',
+     'act in ("read", "cancel") and type(ident)', AZURE_ASKS),
+    ('a delete is sent to the path of its cancel', AZURE,
+     '        return "DELETE", "%s/%s" % (RESPONSES, req["id"]), None\n',
+     '        return "DELETE", "%s/%s/cancel" % (RESPONSES, req["id"]), None\n', AZURE_ONE),
 ]

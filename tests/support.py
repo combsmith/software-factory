@@ -260,6 +260,8 @@ def facts(armed=True, **over) -> dict:
         "label_events": [],
         "last_push_at": "2026-10-11T12:00:00Z",
         "last_reopened_at": None,
+        "deferred_since": None,
+        "deferred_passes": 1,
         "description_edited_at": None,
         "expired_reviews": [],
         "last_writer_action_at": "2026-10-11T12:00:00Z", "reviews": [], "threads": [],

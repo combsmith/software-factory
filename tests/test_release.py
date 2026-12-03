@@ -1439,10 +1439,12 @@ class Skill(unittest.TestCase):
                         self.assertTrue(current.version(fields[name]) or re.fullmatch(r"factory/v0\.X\.Y", fields[name]),
                                         fields[name])
         # A cut's notes (issue 1093): one line, each step only after the one before succeeded: a full clone, the squash
-        # subjects since the Release before, release.notes, then the GitHub Release of a tag that is already there, so
-        # that the line creates no tag and moves none, and publishes nothing from a history it could not read.
+        # subjects since the Release before, release.notes, the index of the decision records printed by the tag's own
+        # tools.records from a copy of the tag's tree (issue 1173), then the GitHub Release of a tag that is already
+        # there with the index attached, so that the line creates no tag and moves none, and publishes nothing from a
+        # history it could not read.
         made = [c for c in commands if "release.notes" in c]
-        self.assertEqual(made, ['SCRATCH="$(mktemp -d)" && test "$(git rev-parse --is-shallow-repository)" = false && git log --reverse --format=%s factory/vPREVIOUS..factory/vNEW > "$SCRATCH/subjects" && python3 -m release.notes factory/vNEW factory/vPREVIOUS < "$SCRATCH/subjects" > "$SCRATCH/notes.md" && gh release create factory/vNEW --repo combsmith/software-factory --verify-tag --title factory/vNEW --notes-file "$SCRATCH/notes.md"'])
+        self.assertEqual(made, ['SCRATCH="$(mktemp -d)" && test "$(git rev-parse --is-shallow-repository)" = false && git log --reverse --format=%s factory/vPREVIOUS..factory/vNEW > "$SCRATCH/subjects" && python3 -m release.notes factory/vNEW factory/vPREVIOUS < "$SCRATCH/subjects" > "$SCRATCH/notes.md" && mkdir "$SCRATCH/tree" && git archive -o "$SCRATCH/tree.tar" factory/vNEW && tar -x -f "$SCRATCH/tree.tar" -C "$SCRATCH/tree" && (cd "$SCRATCH/tree" && python3 -m tools.records) > "$SCRATCH/decision-records.md" && gh release create factory/vNEW --repo combsmith/software-factory --verify-tag --title factory/vNEW --notes-file "$SCRATCH/notes.md" "$SCRATCH/decision-records.md"'])
         # Nothing else is printed to run: no write but the dispatch and that Release, and nothing that mints or shows a
         # credential.
         self.assertEqual(sorted(commands), sorted(plans + dispatches + made))

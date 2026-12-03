@@ -138,13 +138,14 @@ failed=""  # a revocation noted as failed, for a later one that succeeds to undo
 unrevoked() {
     failed=1
     live "trial_p54_issue_lookup: $1: its revocation returned $2, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand."
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).
 token_in() {
-    printf '%s\n' "$1" | python3 -I -c '
+    printf '%s\n' "$1" | python3 -I -S -c '
 import re, sys
 found = re.search(r"\"token\"\s*:\s*\"([^\"]+)\"", sys.stdin.buffer.read().decode("utf-8", "replace"))
 print(found.group(1) if found else "")' 2>/dev/null || true
@@ -184,7 +185,7 @@ b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 # The Controller's name, id and installation, as the data and P-39's first reads give them; REPO must be one the data
 # installs the Controller on, and the Factory's own repo is not asked.
-ids=$(cd "$root" && python3 -I -c '
+ids=$(cd "$root" && python3 -I -S -c '
 import json, sys
 app = json.load(open("config/apps.json"))["apps"]["controller"]
 if sys.argv[1] not in app["installed_on"] or sys.argv[1] == "combsmith/software-factory":
@@ -254,7 +255,7 @@ with_token() {   # PERMISSION
     minted_status=$(printf '%s\n' "$minted" | tail -n 1)
     # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245).
     case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
-    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -c '
+    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -S -c '
 import json, sys
 answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
@@ -266,8 +267,8 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         minted=""
         if [ -n "$token" ]; then
             revoked=$(revoke || true)
-            token=""
-            [ "$revoked" = 204 ] || unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"
+            # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+            if [ "$revoked" = 204 ]; then token=""; else unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"; fi
         else
             live "trial_p54_issue_lookup: $slug: GitHub minted a token, narrowed to $1, and its answer was cut short; the" \
                 "token may be live for up to an hour; no one holds it to revoke, so to end it sooner the" \

@@ -1,7 +1,9 @@
 """The mutants of `tools/trial_p52_pause.sh`: tools/mutants.py runs them."""
 
 TARGETS = ("tools/trial_p52_pause.sh",)
-from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, ISOLATED, ISOLATED_TEST, KEEP_1215, UNISOLATED, UNPROXIED, WITH_SITE  # noqa: E402
+from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, ISOLATED, ISOLATED_1373, ISOLATED_TEST, KEEP_1215, MINTED_READ_1373, UNISOLATED, UNPROXIED, WITH_SITE  # noqa: E402
+from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303  # noqa: E402
+from tools.mutants_of.common import SECOND_1399, TESTS_1399, WORD_1399  # noqa: E402
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
 KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 NOTED = "tests.test_tools.SignalTraps.test_every_token_script_tells_a_token_that_may_be_live_in_out_too"
@@ -72,9 +74,9 @@ MUTANTS = [
      '    above=$(dirname -- "$above")\n', '    break\n', ("tests.test_tools.OutputMadeAlone.test_an_output_directory_under_one_others_can_write_to_is_refused_unless_it_is_sticky",)),
     # Issue 406: a mint answered 201 whose token cannot be read is written nowhere, and its token revoked or told.
     ("P-52's trial reads a 201 it cannot read as no token minted", "tools/trial_p52_pause.sh",
-     'if [ "$minted_status" = 201 ] && [ -z "$token" ]; then\n', 'if false; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
+     'if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', 'if false; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
     ("P-52's trial leaves a token found in a mint's answer it cannot read unrevoked", "tools/trial_p52_pause.sh",
-     '    token=$(token_in "$minted")\n    minted=""\n    if [ -n "$token" ]; then\n',
+     '    [ -n "$token" ] || token=$(token_in "$minted")\n    minted=""\n    if [ -n "$token" ]; then\n',
      '    token=""\n    minted=""\n    if [ -n "$token" ]; then\n', ("tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused",)),
     ("P-52's trial drops a token a refused mint held", "tools/trial_p52_pause.sh",
      '    minted=""\n    echo "trial_p52_pause: $slug: the mint answered', '    token=""\n    minted=""\n    echo "trial_p52_pause: $slug: the mint answered',
@@ -145,10 +147,8 @@ MUTANTS = [
      'note() { [ -z "$noted" ] || printf \'%s\\n\' "$*" >> "$out/finish.log" || true; }', "note() { :; }", (MINT_REFUSED,)),
     ("P-52 tells a stop mid-mint on the terminal alone", "tools/trial_p52_pause.sh", 'live "trial_p52_pause: stopped while',
      'echo >&2 "trial_p52_pause: stopped while', (NOTED,)),
-    ("P-52 tells a token it could not revoke on the terminal alone", "tools/trial_p52_pause.sh", 'live "trial_p52_pause: the token may be live',
-     'echo >&2 "trial_p52_pause: the token may be live', (NOTED, "tests.test_tools.PauseReadTrial.test_a_revocation_refused_stops_it_and_says_so")),
-    ("P-52 tells a token found in a cut answer and not revoked on the terminal alone", "tools/trial_p52_pause.sh",
-     '|| live "trial_p52_pause: revoking it returned', '|| echo >&2 "trial_p52_pause: revoking it returned', (NOTED,)),
+    ("P-52 tells a token it could not revoke on the terminal alone", "tools/trial_p52_pause.sh", 'live "trial_p52_pause: $1 returned',
+     'echo >&2 "trial_p52_pause: $1 returned', (NOTED, "tests.test_tools.PauseReadTrial.test_a_revocation_refused_stops_it_and_says_so")),
     ("P-52 tells a 201 cut short on the terminal alone", "tools/trial_p52_pause.sh", 'live "trial_p52_pause: $slug: GitHub minted a token',
      'echo >&2 "trial_p52_pause: $slug: GitHub minted a token', (MINT_REFUSED,)),
     ("P-52 notes no answer with no token", "tools/trial_p52_pause.sh", '[ -z "$minting" ] || note "trial_p52_pause: $slug: $refused"\n', "",
@@ -166,7 +166,19 @@ MUTANTS = [
      ISOLATED_TEST),
     ("trial_p52_pause.sh runs a redaction that reads site-packages", "tools/trial_p52_pause.sh", ISOLATED + ' < "$scratch/raw-$n"', WITH_SITE + ' < "$scratch/raw-$n"',
      ISOLATED_TEST),
+    # Issue 1303: P-52 reads with no token from a mint curl says failed, and keeps a last line that is no status.
+    ("P-52 reads on from a mint curl says failed", "tools/trial_p52_pause.sh", *FAILED_1303, TESTS_1303),
+    ("P-52 drops a last line that is no status", "tools/trial_p52_pause.sh", *KEPT_1303, TESTS_1303),
+    # Issue 1399: a failed revocation is told the advice that works, a cut answer's token keeps the second try, and the
+    # second try that revokes it says so in OUT's note.
+    ("P-52 asks for a revocation by hand", "tools/trial_p52_pause.sh", *WORD_1399, TESTS_1399),
+    ("P-52 gives a cut answer's token no second try", "tools/trial_p52_pause.sh", *SECOND_1399, TESTS_1399),
+    ("P-52 notes a second try that revoked the token as a failure", "tools/trial_p52_pause.sh",
+     '        if [ "$last" = 204 ] && [ -n "$failed" ]; then\n', '        if false; then\n', TESTS_1399),
     # Issue 1338: a 201 cut before its token is told the advice that works.
     ("P-52 tells a 201 cut before its token to revoke it by hand", "tools/trial_p52_pause.sh",
      "token may be live for up to an hour; no one holds it to revoke, so to end it sooner", "token may be live for up to an hour, and the Maintainer must revoke it by hand; to end it sooner", (MINT_REFUSED,)),
+    # Issue 1373: its read of what a mint answered runs under -S too.
+    ("P-52 reads its mint's answer with site-packages", "tools/trial_p52_pause.sh", MINTED_READ_1373, MINTED_READ_1373.replace(" -S", ""),
+     ISOLATED_1373),
 ]
