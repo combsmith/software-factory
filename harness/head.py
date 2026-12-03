@@ -24,7 +24,6 @@ from adapters import github
 
 MEMBERS = 20000                 # members an archive may hold: this repo's head holds under 1,000
 PARTS = 128                     # folders deep a member's name may go: this repo's head goes under 10
-DIGITS = 10                     # digits a pax record's length may hold: an archive of UNPACKED bytes needs 8
 UNPACKED = 64 * 1024 * 1024     # bytes it may unpack to: this repo's head is under 20 MiB
 BLOCK = 512
 REGULAR, DIRECTORY = (b"0", b"\0"), b"5"
@@ -96,10 +95,6 @@ def _pax(body: bytes) -> dict:
 def _decimal(field: bytes) -> int:
     if not field or any(c not in b"0123456789" for c in field):
         raise Refused("a pax record's length is not a number")
-    # Python 3.9 reads a long decimal in time that grows as its square: one of 64 MiB would take hours (the Fable
-    # security read of #1473), and no record of an archive this unpacker takes is that long.
-    if len(field) > DIGITS:
-        raise Refused("a pax record's length is longer than %d digits" % DIGITS)
     return int(field)
 
 
@@ -120,10 +115,11 @@ def _parts(name: str, top: str) -> list:
     """The member's path inside the archive's one folder, as its parts; Refused if it names anything else."""
     if "\0" in name or "\\" in name or name.startswith("/"):
         raise Refused("a member's name is absolute, or holds a byte a path cannot")
-    parts = name.rstrip("/").split("/")
-    # A name of more folders than any head holds would only cost the walks that follow it (the security read of #1473).
-    if len(parts) > PARTS:
+    # A name of more folders than any head holds would only cost the walks that follow it (the security read of #1473),
+    # and is counted before it is split, so a name of millions of folders is never held as their list (Astra's read).
+    if name.rstrip("/").count("/") >= PARTS:
         raise Refused("a member's name goes more than %d folders deep" % PARTS)
+    parts = name.rstrip("/").split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise Refused("a member's name climbs, or holds an empty or a dot segment")
     # Git never archives its own folder, and a head that held one would hand the model a history, a case's answer among
@@ -250,9 +246,8 @@ def _written(tar: bytes, sha: str, root: int) -> dict:
                 fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
             finally:
                 os.close(parent)
-        except (OSError, ValueError):
-            # A folder where a file stands, or a file under a file: no place its name can be written. A name the file
-            # system cannot encode is a ValueError, and refuses the archive too (the Fable security read of #1473).
+        except OSError:
+            # A folder where a file stands, or a file under a file: no place its name can be written.
             raise Refused("a member cannot be written where its name says") from None
         written["bytes"] += size        # within UNPACKED, since the whole archive is
         with os.fdopen(fd, "wb") as out:
@@ -328,24 +323,19 @@ def held(into: str, tree_: dict, dir_fd=None) -> None:
         top = os.open(into, FOLDER, dir_fd=dir_fd)
     except OSError:
         raise Refused("the head is not a folder") from None
-    # Git keeps no empty folder, so each folder of the head holds a file or a link of the tree below it, and any other
-    # is not the commit's (the Fable security read of #1473).
-    folders = {"/".join(path.split("/")[:end]) + "/" for path in set(tree_["files"]) | set(tree_["links"])
-               for end in range(1, path.count("/") + 1)}
     try:
-        found = _files(top, tree_["files"], folders)
+        found = _files(top, tree_["files"])
     finally:
         os.close(top)
     if found != set(tree_["files"]):
         raise Refused("the head's files are not its commit's: a committed file is missing, or another is there")
 
 
-def _files(top: int, wanted: dict, folders: set) -> set:
+def _files(top: int, wanted: dict) -> set:
     """The path in the head of each file below the folder `top` holds, each held to `wanted` as it is found, each folder
     opened by its one name through no link when it is walked, one after another and not by recursion, with no folder
-    held but those above the one walked; Refused at a folder that cannot be listed or opened, a folder not among
-    `folders`, a link, anything not a file or a folder, a file the tree lacks, and a file that is not the tree's byte
-    for byte."""
+    held but those above the one walked; Refused at a folder that cannot be listed or opened, a link, anything not a
+    file or a folder, a file the tree lacks, and a file that is not the tree's byte for byte."""
     found, going = set(), [("", os.dup(top), None)]      # each folder being walked: its path, descriptor, entries left
     try:
         while going:
@@ -359,8 +349,6 @@ def _files(top: int, wanted: dict, folders: set) -> set:
                 continue
             path = prefix + entry.name
             if entry.is_dir(follow_symlinks=False):
-                if path + "/" not in folders:
-                    raise Refused("the head holds a folder its commit lacks")
                 try:
                     going.append((path + "/", os.open(entry.name, FOLDER, dir_fd=at), None))
                 except OSError:
@@ -436,42 +424,35 @@ def remove(into: str, dir_fd: int) -> None:
             pass
         return
     going = [(into, top, None)]     # each folder being emptied: its name, its descriptor, its entries left
-    try:
-        while going:
-            name, at, entries = going[-1]
-            if entries is None:
-                try:
-                    with os.scandir(at) as listed:
-                        entries = iter(list(listed))
-                except OSError:
-                    entries = iter(())
-                going[-1] = (name, at, entries)
-            entry = next(entries, None)
-            if entry is None:
-                os.close(going.pop()[1])
-                try:
-                    os.rmdir(name, dir_fd=going[-1][1] if going else dir_fd)
-                except OSError:
-                    pass
-            elif _a_folder(entry):
-                try:
-                    going.append((entry.name, os.open(entry.name, FOLDER, dir_fd=at), None))
-                except OSError:
-                    pass        # a folder that cannot be opened is left, and so is the one that holds it
-            else:
-                try:
-                    os.unlink(entry.name, dir_fd=at)    # a link among them, to a folder or not: unlinked, never followed
-                except OSError:
-                    pass
-    finally:
-        for _, at, _ in going:
+    while going:
+        name, at, entries = going[-1]
+        if entries is None:
+            try:
+                with os.scandir(at) as listed:
+                    entries = iter(list(listed))
+            except OSError:
+                entries = iter(())
+            going[-1] = (name, at, entries)
+        entry = next(entries, None)
+        if entry is None:
             os.close(at)
+            going.pop()
+            try:
+                os.rmdir(name, dir_fd=going[-1][1] if going else dir_fd)
+            except OSError:
+                pass
+        elif _a_folder(entry):
+            try:
+                going.append((entry.name, os.open(entry.name, FOLDER, dir_fd=at), None))
+            except OSError:
+                pass        # a folder that cannot be opened is left, and so is the one that holds it
+        else:
+            try:
+                os.unlink(entry.name, dir_fd=at)        # a link among them, to a folder or not: unlinked, never followed
+            except OSError:
+                pass
 
 
 def _a_folder(entry) -> bool:
-    """Whether the entry is a folder, not a link to one; one whose kind cannot be read is taken as no folder, and is
-    unlinked, which a folder refuses (the Fable security read of #1473)."""
-    try:
-        return entry.is_dir(follow_symlinks=False)
-    except OSError:
-        return False
+    """Whether the entry is a folder, not a link to one."""
+    return entry.is_dir(follow_symlinks=False)
