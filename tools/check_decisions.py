@@ -228,8 +228,7 @@ DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time: eight times the most yet
 # The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
 # a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
-NOT_DATA = ("__init__.py",
-            "tools_trial_p12_status_sh.py")
+NOT_DATA = ("__init__.py",)
 
 
 class NotData(ValueError):

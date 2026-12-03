@@ -57,7 +57,7 @@ EXPANSION_TESTS = ("tests.test_hooks.Identity.test_a_variable_in_an_expansion_th
 BACKSLASH_TESTS = ("tests.test_hooks.Identity.test_a_backslash_in_double_quotes_is_read_as_the_shell_reads_it",)
 RUNNER = "tests.test_tools.Mutants."
 # Each of the SA's ruling of 2026-11-26 on the raw answers' directory, as (name, old, new), for every token script
-# (tools_trial_p12_status_sh.py and tools_trial_p52_pause_sh.py both read it).
+# (no file of mutants reads it now, since each writes its rows out; a test of tools/check_decisions.py does).
 KEEP_1215 = (
     ("%s keeps its raw answers without --keep-raw", '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf'),
     ("%s deletes its raw answers though --keep-raw asked", "{ keep=1; shift; }", "{ shift; }"),

@@ -1399,8 +1399,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-39's mint reads a .curlrc", "tools/trial_p39_reach.sh", "| curl -q --max-time 30 -sS -w '\\n%{http_code}' -X POST",
      "| curl --max-time 30 -sS -w '\\n%{http_code}' -X POST", (TRIALS_ENV,)),
     # Issue 1494: each mint and read has a deadline, so a stalled answer ends in the trial's own failure.
-    *[("%s mints with no deadline" % script, "tools/" + script, "curl -q --max-time 30 -sS -w", "curl -q -sS -w",
-       ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)) for script in SCRIPTS_1215],
+] + [("%s.sh mints with no deadline" % script, "tools/%s.sh" % script, "curl -q --max-time 30 -sS -w", "curl -q -sS -w",
+      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)) for script in TRIALS_1215
+] + [
     ("P-54 reads with no deadline", "tools/trial_p54_issue_lookup.sh", "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-54 has curl write a proxy's head", "tools/trial_p54_issue_lookup.sh", "-i --suppress-connect-headers -H", "-i -H",
