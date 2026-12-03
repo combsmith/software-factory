@@ -7932,6 +7932,36 @@ class Decisions(unittest.TestCase):
         with mock.patch.object(check_decisions, "DATA_ITEMS", 10):
             self.assertTrue(caught(said({"tools/mutants_of/x.py": doubled}), "x.py: is not data: it builds more than 10 items"))
         self.assertEqual(said({"tools/mutants_of/x.py": doubled}), [])
+        # A sum of lists is read whole, its own stack walked: each list it adds counted as built, two items here, then
+        # what it makes once, by its items, so a long one costs what it shows (issue 1388, the record this pull request
+        # adds). Lists doubled by a name are still refused, as each use of a name counts it whole.
+        chain = "L = " + " + ".join('["x%d"]' % n for n in range(1500)) + "\n"
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 2 * 1500 + 1501):
+            self.assertEqual(check_decisions.data(chain.encode())["L"], ["x%d" % n for n in range(1500)])
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 2 * 1500 + 1500):
+            self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, chain.encode())
+        twice = "A0 = ['x', 'x']\n" + "".join("A%d = A%d + A%d\n" % (n, n - 1, n - 1) for n in range(1, 14))
+        self.assertEqual(len(check_decisions.data(twice.rsplit("A13", 1)[0].encode())["A12"]), 2 ** 13)    # as on main,
+        self.assertRaisesRegex(check_decisions.NotData, "it builds more than 50000 items",          # the 14th line
+                               check_decisions.data, twice.encode())
+        # Exactly, at each bound: a sum written to the right as to the left, a list of rows by each item of each row, a
+        # name by each use, and a sum of tuples at each + the source writes (Astra, Kimi).
+        for text, needs, value in (("L = ['a'] + (['b'] + ['c'])\n", 10, ["a", "b", "c"]),
+                                   ("L = [('x', 'y')] + []\n", 12, [("x", "y")]),
+                                   ("A = ['x']\nL = A + A\n", 9, ["x", "x"]),
+                                   ("L = () + (() + ('x',))\n", 11, ("x",)),
+                                   ("L = () + () + ('x',)\n", 10, ("x",))):
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs):
+                self.assertEqual(check_decisions.data(text.encode())["L"], value)
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs - 1):
+                self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, text.encode())
+        # A sum of tuples stops at the join that passes the bound, before it reads on, the first join as a later one
+        # (Kimi, Astra): the two joins of three tuples need 12 and then 24 items.
+        for bound, text in ((11, b"L = ('x', 'x') + ('x', 'x') + MISSING\n"),
+                            (23, b"L = ('x', 'x') + ('x', 'x') + ('x', 'x') + MISSING\n")):
+            with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", bound):
+                self.assertRaisesRegex(check_decisions.NotData, "it builds more than %d items" % bound,
+                                       check_decisions.data, text)
         # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
         nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
         self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),
@@ -8047,7 +8077,8 @@ class Decisions(unittest.TestCase):
         # And each mutant a file of data declares is one the runner runs, as run took it to be.
         read = decisions_later._mutants(ROOT)
         held = check_decisions.conforming(ROOT)[0]
-        self.assertEqual({name: read.get(name) for name in held}, held)
+        # By name, so that a runner missing them fails in a second: a diff of two dicts this size takes minutes.
+        self.assertEqual(sorted(name for name, mutant in held.items() if read.get(name) != mutant), [])
 
     def test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone(self):  # issue 1242
         # A row of three mutants, held on main in a live record and in one replaced by another, names each: any one taken
@@ -17779,6 +17810,34 @@ sys.exit(0 if killed == len(MUTANTS) else 1)
 SIGNAL_SHELL = shutil.which("dash") or "sh"
 
 
+class TokenTrialShell(unittest.TestCase):
+    """`tools/token_trial.sh`, the shell the token trials share (issue 1494): each trial sources it and holds no copy of
+    it, and each function runs here alone, under sh, against stand-ins."""
+
+    def test_each_token_trial_sources_the_one_copy(self):
+        # A copy left in a script would miss a fix made in the shared file. Each sources it right after it finds its
+        # root, and the App's trial once it has found the root to be a checkout.
+        for name in list(OutputMadeAlone.SCRIPTS) + ["trial_as_app.sh"]:
+            text = (ROOT / "tools" / name).read_text()
+            lines = text.splitlines()
+            at = next(n for n, line in enumerate(lines) if line.startswith("root=")) + (name == "trial_as_app.sh")
+            self.assertEqual(lines[at + 2], '. "$root/tools/token_trial.sh"', name)
+            self.assertIn("crlf_off", text, name)
+            self.assertNotIn("tr -d '\\r'", text, name)
+
+    def test_carriage_returns_are_dropped_byte_by_byte(self):
+        # Under a UTF-8 locale a BSD tr stops at a byte that is no character, as this stand-in does under any locale but C.
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        (folder / "tr").write_text('#!/bin/sh\n[ "${LC_ALL:-}" = C ] || { echo "tr: Illegal byte sequence" >&2; exit 1; }\n'
+                                   'exec %s "$@"\n' % shutil.which("tr"))
+        (folder / "tr").chmod(0o755)
+        every = bytes(range(256)) + b"\r\n"     # each byte is kept, but the carriage returns
+        done = subprocess.run(["sh", "-c", '. "$1" && crlf_off', "sh", str(ROOT / "tools" / "token_trial.sh")],
+                              input=every, capture_output=True, timeout=10,
+                              env={"PATH": "%s:%s" % (folder, os.environ["PATH"]), "LC_ALL": "en_US.UTF-8"})
+        self.assertEqual((done.returncode, done.stdout), (0, every.replace(b"\r", b"")), done.stderr)
+
+
 class SignalTraps(unittest.TestCase):
     def test_the_signal_tests_shell_leaves_an_exit_trap_unrun(self):  # issue 458
         if shutil.which("dash") is None:
@@ -17810,7 +17869,8 @@ class SignalTraps(unittest.TestCase):
             "trial_reader_reads.sh", "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
             "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p39_reach.sh", "trial_p4_narrow.sh",
             "trial_p52_pause.sh", "trial_p8_cost.sh")})
-        scripts = sorted((ROOT / "tools").glob("*.sh"))
+        # tools/token_trial.sh only defines functions for the token trials to source, and is never run (issue 1494).
+        scripts = sorted(set((ROOT / "tools").glob("*.sh")) - {ROOT / "tools" / "token_trial.sh"})
         self.assertGreaterEqual(len(scripts), 17)
         for script in scripts:
             lines = script.read_text().splitlines()
