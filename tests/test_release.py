@@ -345,7 +345,7 @@ class Fixture(unittest.TestCase):
     # The last cut that read next's whole list of Deployments: every cut after it reads a page (issue 792).
     WHOLE_LIST = TWELFTH_CUT
     # The cuts made with no fixture, by version: the Deployment `next` recorded for each and its commit, as GitHub lists
-    # them. Each stands in the chain of earlier cuts in its place by version (issue 1496).
+    # them. Each stands in the chain of earlier cuts in its place by version, with no rollback after it (issue 1496).
     UNRECORDED = {"factory/v0.1.14": (7943054321, "279271913ec4d542ea4eaf8bf3dcd55ce4ba959f"),
                   "factory/v0.1.15": (7946923532, "457a1e421ff0f6419591934731213e7e9d34f828"),
                   "factory/v0.1.16": (7948297339, "d53baceb7319c32272e387a3e3bd540383430a1f"),
@@ -490,8 +490,8 @@ class Fixture(unittest.TestCase):
     def a_later_cut_moved_next_on(self, path, eval_run, earlier):
         """The cut `path` records, at the commit eval run `eval_run` had passed, the eval job's own dispatch and its one
         run on that commit, ended before the cut; `next` moved to it with a Deployment of its own, the newest, before
-        those of `earlier`, the cuts before it, newest first; the Release before it stayed where its cut left it, and
-        the Deployment `next` moved off went inactive. Where a rollback and a move forward again followed a cut, their
+        those of `earlier`, the cuts before it, newest first, and of the cuts `UNRECORDED` names below it; the Release
+        before it stayed where its cut left it, and the Deployment `next` moved off went inactive. Where a rollback and a move forward again followed a cut, their
         two Deployments stand above that cut's (`deployments_after`): a cut read after its own reads its Deployment
         inactive above its success, `next` having moved off it since."""
         fixture, before = json.loads(path.read_text()), [json.loads(p.read_text()) for p in earlier]
@@ -655,6 +655,23 @@ class Fixture(unittest.TestCase):
             with self.subTest(why=why), self.assertRaises(AssertionError):
                 self.a_later_cut_moved_next_on(newest, self.eval_run(made), earlier)
         self.UNRECORDED = named
+        # The page reaches only the newest three of the five. Each is held to its place all the same: the fixtures and
+        # the cuts named fill every version from the first cut to the last, and their Deployments rise with them. One
+        # left out, or named at a Deployment out of order or at no commit, is refused.
+        def in_place(unrecorded):
+            own = {json.loads(p.read_text())["version"]: self.item(json.loads(p.read_text()), "cut_and_move_of_next")
+                   ["printed"]["deployments"][0] for p in self.cuts()}
+            own.update({version: ident for version, (ident, sha) in unrecorded.items()})
+            ordered = sorted(own, key=current.version)
+            self.assertEqual([current.version(v) for v in ordered], [(0, 1, patch) for patch in range(len(ordered))])
+            self.assertEqual([own[v] for v in ordered], sorted(set(own.values())), "Deployments rise with the versions")
+            self.assertTrue(all(re.fullmatch("[0-9a-f]{40}", sha) for _, sha in unrecorded.values()))
+        in_place(named)
+        for why, unrecorded in (("one below the page left out", {v: d for v, d in named.items() if v != "factory/v0.1.15"}),
+                                ("one at a Deployment out of order", dict(named, **{"factory/v0.1.14": (1, named["factory/v0.1.14"][1])})),
+                                ("one at no commit", dict(named, **{"factory/v0.1.14": (named["factory/v0.1.14"][0], "")}))):
+            with self.subTest(why=why), self.assertRaises(AssertionError):
+                in_place(unrecorded)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for path in self.cuts():

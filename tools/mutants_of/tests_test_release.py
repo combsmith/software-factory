@@ -60,4 +60,11 @@ MUTANTS = [
      'self.assertEqual(named, [], "a cut named as made with no fixture has none")',
      'self.assertEqual(named, named, "a cut named as made with no fixture has none")',
      ("tests.test_release.Fixture.test_a_cut_made_with_no_fixture_is_named_and_none_named_has_one",)),
+    ("the cuts named may leave a version out", 'tests/test_release.py',
+     '[(0, 1, patch) for patch in range(len(ordered))])', '[current.version(v) for v in ordered])',
+     ("tests.test_release.Fixture.test_a_cut_made_with_no_fixture_is_named_and_none_named_has_one",)),
+    ("the Deployments of the cuts named need not rise with their versions", 'tests/test_release.py',
+     'self.assertEqual([own[v] for v in ordered], sorted(set(own.values())), "Deployments rise with the versions")',
+     'self.assertEqual(len(ordered), len(own), "Deployments rise with the versions")',
+     ("tests.test_release.Fixture.test_a_cut_made_with_no_fixture_is_named_and_none_named_has_one",)),
 ]
