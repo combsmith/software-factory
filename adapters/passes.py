@@ -134,6 +134,45 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
     return list(reversed(found))
 
 
+def behind(transport, repo: str, branch: str, poller: str, own: int) -> list:
+    """The newest records behind passes that list none, oldest first, two at most, as their JSON, for the Runs cache
+    alone when `records` cannot be read (issue 1491, part 2). The same page is read, and any pass that lists no record is
+    passed over, whatever its conclusion or attempt. What cannot be read ends the reading and keeps what was found before
+    it, so the answer is a list, and empty at worst: what it lacks is read afresh. It is never the records the read gap,
+    the yeses or the doubts are told from: `controller/__main__.read` hands it to the Runs cache alone."""
+    try:
+        answer = transport.send(request(
+            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&per_page=%d"
+            % (repo, poller, branch, PAGE), headers={"Cache-Control": "no-cache"}))
+    except Unanswered:
+        return []
+    body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
+    listed = body.get("workflow_runs")
+    found = []
+    for row in listed if isinstance(listed, list) else []:
+        if not isinstance(row, dict) or not _id(row.get("id")):
+            break
+        if not _is_pass(row, repo, branch, poller, own):
+            continue
+        seen = []
+        try:
+            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER,
+                                         zipped_most=PASSED, held_most=HELD)
+        except Unanswered:
+            break
+        if not whole or (held is None and _expired(seen)):
+            break
+        if held is None:
+            continue
+        try:
+            found.append(json.loads(held.decode("utf-8")))
+        except (ValueError, RecursionError):
+            break
+        if len(found) == WANTED:
+            break
+    return list(reversed(found))
+
+
 def _recorded(transport, repo: str, row: dict) -> tuple:
     """One look at what a pass recorded of its writes: `(its written/1 or None, whether the look read it, whether the
     record is past its retention)`. One that succeeded and lists none, a list or a record that cannot be read, and a

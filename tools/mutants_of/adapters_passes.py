@@ -9,12 +9,23 @@ WIRE_UNMATCHED = ("tests.test_adapters.EffectsRecorded.test_a_write_by_a_pass_th
 TARGETS = ("adapters/passes.py",)
 T1368 = ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)
 T1491 = ('tests.test_adapters.PassRecords.test_the_last_two_records_are_found_behind_twenty_cancelled_passes',)
+T_BEHIND = ('tests.test_adapters.PassRecords.test_the_records_behind_a_pass_that_lists_none_are_read_for_the_cache',)
 T_FAILED = ('tests.test_adapters.PassRecords.test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread',)
 MUTANTS = [
     # Issue 1491: a hundred runs are read to find the last two records, past the cancelled passes that list none.
     ('a pass reads twenty runs to find the last two records', 'adapters/passes.py', 'PAGE = 100\n', 'PAGE = 20\n', T1491),
     ('a Run reads a hundred runs to find its pass', 'adapters/passes.py', '(repo, poller, branch, FOUND_PAGE),', '(repo, poller, branch, PAGE),',
      ('tests.test_steps.PassFound.test_a_runs_record_is_found',)),
+    # Issue 1491, part 2: behind passes over any pass that lists no record, and stops at what it cannot read.
+    ('the records behind a pass that lists none are not read', 'adapters/passes.py',
+     '        if held is None:\n            continue\n        try:\n            found.append(',
+     '        if held is None:\n            break\n        try:\n            found.append(', T_BEHIND),
+    ('the records behind are read past what cannot be read', 'adapters/passes.py',
+     '        if not whole or (held is None and _expired(seen)):\n            break\n',
+     '        if not whole or (held is None and _expired(seen)):\n            continue\n', T_BEHIND),
+    ('the records behind are read past the last two', 'adapters/passes.py',
+     '        if len(found) == WANTED:\n            break\n    return list(reversed(found))\n',
+     '    return list(reversed(found))\n', T_BEHIND),
     # Issue 1368: a pass that lists no record within its retention makes the records unread, unless it is a first attempt
     # whose conclusion says it ran no step or was cancelled.
     ("a pass that succeeded and lists no record is passed over", 'adapters/passes.py',
