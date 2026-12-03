@@ -7807,7 +7807,12 @@ class Decisions(unittest.TestCase):
             "a second for": ("U = [t for t in T for u in T]\n", "line 5: a comprehension takes one for and no if"),
             "an if clause": ("U = [t for t in T if t]\n", "line 5: a comprehension takes one for and no if"),
             "a comprehension over a list": ("U = [t for t in [1]]\n", "line 5: a comprehension runs over a tuple or"),
-            "a comprehension over a call": ("U = [t for t in range(2)]\n", "line 5: a comprehension runs over a tuple or"),
+            "a comprehension over a name bound to a list": ("L = [1]\nU = [t for t in L]\n", "line 6: a comprehension runs over"),
+            "a comprehension over a call": ("U = [t for t in range(2)]\n", "line 5: Call is not data"),
+            "an async for": ("U = [t async for t in T]\n", "line 5: a comprehension takes one for and no if"),
+            "a call no item reaches": ("U = [f() for t in ()]\n", "line 5: Call is not data"),
+            "a text formatted in the tuple run over": ('U = [t for t in ("%s" % "a",)]\n', "line 5: Mod is not data"),
+            "a name Python gives a meaning bound": ("U = [0 for __debug__ in T]\n", "line 5: a comprehension binds a name or"),
             "a call inside": ("U = [str(t) for t in T]\n", "line 5: Call is not data"),
             "a starred name bound": ("U = [t for *t, in T]\n", "line 5: a comprehension binds a name or a tuple of"),
             "an item that does not unpack": ("U = [a for a, b in T]\n", "line 5: an item does not unpack into"),
@@ -7816,7 +7821,8 @@ class Decisions(unittest.TestCase):
             "a text not written out": ('U = [t % "a" for t in T]\n', "line 5: % formats only a text written out that"),
             "a right side that is no constant": ('U = ["%s" % T for t in T]\n', "line 5: % formats only the comprehension's"),
             "a right side that is built": ('U = ["%s" % (t + t,) for t in T]\n', "line 5: % formats only the comprehension"),
-            "a value that is no constant": ('U = ["%s" % t for t in ((1, 2),)]\n', "line 5: % formats as many constants"),
+            "a value that is no constant": ('U = ["%s" % (t,) for t in ((1, 2),)]\n', "line 5: % formats as many constants"),
+            "a number past 64 bits": ('U = ["%s" % t for t in (18446744073709551616,)]\n', "line 5: % formats as many"),
             "fewer values than %s": ('U = ["%s %s" % t for t in T]\n', "line 5: % formats as many constants as its text"),
             "a text formatted outside": ('U = ("%s" % "a",)\n', "line 5: BinOp is not data"),
             "texts joined inside": ('U = [t + "a" for t in T]\n', "line 5: + joins only two tuples or two lists"),
@@ -7886,12 +7892,13 @@ class Decisions(unittest.TestCase):
             ("x is undone", "tools/check_x.py", "a", "b", ("t", "tests.test_x.T.test_z"))])
         # A comprehension is counted as it is built: each item, and each text it formats with the file's own bytes.
         many = self.DATA.replace(self.BOUND, 'U = T\nW = [(t, t) for t in (1, 2, 3, 4, 5, 6)]\n')
-        with mock.patch.object(check_decisions, "DATA_ITEMS", 20):
-            self.assertTrue(caught(said({"tools/mutants_of/x.py": many}), "x.py: is not data: it builds more than 20 items"))
-        wide = self.DATA.replace(self.BOUND, 'U = T\nW = ["%s%s" % (t, t) for t in ("abcdefghij",)]\n')
-        with mock.patch.object(check_decisions, "DATA_BYTES", len(wide.encode()) + 19):
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 70):    # the file needs 21 without W, 77 with it
+            self.assertEqual(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, "U = T\n")}), [])
+            self.assertTrue(caught(said({"tools/mutants_of/x.py": many}), "x.py: is not data: it builds more than 70 items"))
+        wide = self.DATA.replace(self.BOUND, 'U = T\nW = ["%s%s" % (t, t) for t in ("abcdefghi\u00e9",)]\n')
+        with mock.patch.object(check_decisions, "DATA_BYTES", len(wide.encode()) + 21):     # bytes, not characters
             self.assertTrue(caught(said({"tools/mutants_of/x.py": wide}), "x.py: is not data: it holds and formats more than"))
-        with mock.patch.object(check_decisions, "DATA_BYTES", len(wide.encode()) + 20):
+        with mock.patch.object(check_decisions, "DATA_BYTES", len(wide.encode()) + 22):
             self.assertEqual(said({"tools/mutants_of/x.py": wide}), [])
         # A dict is read key to value.
         self.assertEqual(check_decisions.data(b'K = {"a": 1, "b": ("c",)}\n'), {"K": {"a": 1, "b": ("c",)}})
@@ -7960,7 +7967,8 @@ class Decisions(unittest.TestCase):
                   'MUTANTS = [("x keeps", "tools/x.py", "a", "b", ())] + [\n'
                   '    ("x %s is %s" % (w, n), "tools/x.py", "%s" % w, "%s%s" % (n, w), (w,)) for w, n in T] + [\n'
                   '    (name, "tools/x.py", old, new, ("%s" % 1,)) for name, old, new in KEEP_1215]\n'
-                  'NAMES = ["%s=%s" % pair for pair in T] + [w for w in ("d", 2, False)]\n')
+                  'NAMES = ["%s=%s" % pair for pair in T] + [w for w in ("d", 2, False)]\n'
+                  'w = "module"\nSHADOWED = [w for w in ("loop",)] + [w]\n')
         with tempfile.TemporaryDirectory() as folder:
             (pathlib.Path(folder) / "formed.py").write_text(formed)
             module = type(imported)("formed")
