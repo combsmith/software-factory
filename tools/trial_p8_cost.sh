@@ -181,8 +181,6 @@ finish() {
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 repos=$*
 
 # The reader App's id and installation, as the data and P-39's first reads give them.
@@ -340,8 +338,8 @@ json.dump({"query": sys.stdin.read(), "variables": json.loads(sys.argv[1])}, ope
         --data-binary "@$scratch/body-$n" "$API/graphql" > "$scratch/crlf-$n" || read_ok=0
     crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n" "$scratch/body-$n"
-    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
-    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
+    # The last head's status: an interim answer comes first and is no answer to this read.
+    status=$(head_status "$scratch/raw-$n")
     if [ "$read_ok" = 0 ] || [ "$status" != 200 ]; then
         drop "$scratch/raw-$n"
         echo "trial_p8_cost: read $n ($3) failed (curl ok: $read_ok, status: ${status:-none}); nothing of it reaches OUT." >&2
@@ -363,11 +361,10 @@ sys.exit(1 if not isinstance(answer, dict) or "errors" in answer or not answer.g
 }
 
 # The token, minted and held in a variable only.
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-jwt="$header.$claims.$signature"
+if ! jwt=$(app_jwt "$app_id" "$key"); then
+    echo "trial_p8_cost: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+    exit 1
+fi
 minting=1
 minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
     -H "$VERSION" -d '{"permissions":{"metadata":"read","pull_requests":"read","issues":"read","checks":"read"}}' \

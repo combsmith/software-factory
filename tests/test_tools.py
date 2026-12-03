@@ -7890,7 +7890,9 @@ class Decisions(unittest.TestCase):
         }
         # A coding the file declares is read as an import reads it, so text that is code in UTF-7 is code here too.
         coded = "# coding: utf-7\n" + self.DATA.replace(self.BOUND, 'X = "+ACIAOwBwAHIAaQBuAHQAKAAiAFIAQQBOACIAKQA7ACI-"\nU = T\n')
-        shapes["a coding that makes a text code"] = (coded, "line 6: Expr is not data")
+        shapes["a coding that makes a text code"] = (coded, "it declares a coding other than UTF-8")
+        # UTF-8 with a byte order mark is read as an import reads it (issue 1522, the record this pull request adds).
+        self.assertEqual(said({"tools/mutants_of/x.py": "\ufeff" + self.DATA}), [])
         cases = dict({k: (self.DATA.replace(self.BOUND, v), w) for k, (v, w) in bound.items()},
                      **{k: (self.DATA.replace(self.IMPORT, v), w) for k, (v, w) in imports.items()}, **shapes)
         for name, (text, words) in cases.items():
@@ -7993,6 +7995,55 @@ class Decisions(unittest.TestCase):
         # The check says each of these.
         self.assertTrue(caught(check_decisions.run(edited(history(), {"tools/mutants_of/x.py": late})),
                                "tools/mutants_of/x.py: is not data"))
+
+    def test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed(self):  # issue 1522
+        # Python 3.9.6's ast.parse crashes the process on a chain about 116,000 deep, inside DATA_BYTES, so a file's
+        # operators and keywords are counted from its tokens first: at the bound it is read, past it refused.
+        bound = check_decisions.DATA_OPERATORS
+        self.assertEqual(bound, 10000)
+        words = "it holds more than %d operators and keywords" % bound
+        at = "".join("A%d = 1\n" % n for n in range(bound))        # each = counts
+        self.assertEqual(len(check_decisions.data(at.encode())), bound)
+        self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, (at + "B = 1\n").encode())
+        # Any operator counts, an opening bracket and a keyword; a closing bracket and a comma do not. The count stops at
+        # the first token past the bound, before the rest is read.
+        with mock.patch.object(check_decisions, "DATA_OPERATORS", 3):
+            self.assertEqual(check_decisions.data(b'X = [(1, 2)]\n'), {"X": [(1, 2)]})
+            for text in (b'X = [(1, 2), {"a": 1}]\n', b"X = ---1\n", b"X = [not lambda: 1]\n", b"X = None if 1 else 2\n",
+                         b"X = [{}, {}]\n", b"X = a()()()\n", b"X = a[0][0][0]\n", b"X = (a(\n)(\n))\n", b'X = 1+1+1+1\nY = """\n'):
+                with self.subTest(text):
+                    self.assertRaisesRegex(check_decisions.NotData, "more than 3 operators", check_decisions.data, text)
+        # The check gives its verdict on a chain deep enough to crash ast.parse, and never hands it to ast.parse: a sum,
+        # chained calls and subscripts, a sum after a comment that ends at a lone carriage return, as ast.parse reads
+        # one, and a sum inside an f-string, which ast.parse parses as code though tokenize on Python 3.9 reads it as
+        # one token. A coding other than UTF-8, which the count could read otherwise than ast.parse, is refused.
+        deep = "X = 1" + "+1" * 330000 + "\n"
+        self.assertLess(len(deep), check_decisions.DATA_BYTES)
+        with mock.patch.object(check_decisions.ast, "parse", side_effect=AssertionError("parsed")):
+            self.assertTrue(caught(check_decisions.conforming(tree({"tools/mutants_of/x.py": deep}))[1],
+                                   "tools/mutants_of/x.py: is not data: " + words))
+            for text in ("X = a" + "()" * 330000, "X = a" + "[0]" * 330000, "#\r" + deep):
+                self.assertRaisesRegex(check_decisions.NotData, words, check_decisions.data, text.encode())
+            for text in ('X = f"{' + "1+" * 330000 + '1}"\n', '"""D."""\nX = f"{1}"\n', 'X = RF"{1}"\n',
+                         'X = Rf"{1}"\n'):
+                self.assertRaisesRegex(check_decisions.NotData, "line [12]: JoinedStr is not data", check_decisions.data,
+                                       text.encode())
+            for coding in ("latin-1", "utf-7", "unicode_escape"):
+                self.assertRaisesRegex(check_decisions.NotData, "it declares a coding other than UTF-8",
+                                       check_decisions.data, ("# coding: %s\nX = 1\n" % coding).encode())
+            # Its first two lines are read with each \r a line's end and without, since ast.parse may read either.
+            for text in (b"\r# coding: latin-1\rX = 1\n", b"# first\n# second\r# coding: latin-1\nX = 1\n"):
+                self.assertRaisesRegex(check_decisions.NotData, "it declares a coding other than UTF-8",
+                                       check_decisions.data, text)
+            # Text that is no Python is refused at its first bad token, as ast.parse refuses it, before tokenize on
+            # Python 3.9 reads the rest of the line once for each unclosed quote (security).
+            for text in ("X = 1 " + "'\\" * 2000 + "x\n", "U = (\n", 'X = """open\n'):
+                self.assertRaisesRegex(check_decisions.NotData, r"it cannot be read as data \(SyntaxError\)",
+                                       check_decisions.data, text.encode())
+        self.assertEqual(check_decisions.data(b'X = "f{1}"\nY = r"{1}"\n'), {"X": "f{1}", "Y": "{1}"})
+        self.assertEqual(check_decisions.data(b"# coding: UTF8\nX = 1\n"), {"X": 1})
+        self.assertEqual(check_decisions.data(b"\xef\xbb\xbfX = 1\n"), {"X": 1})
+        self.assertEqual(check_decisions.data(b'# coding: utf-8\nX = 1\r\nY = 2\rZ = 3\n'), {"X": 1, "Y": 2, "Z": 3})
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
         # Until the runner reads them so too, what the reader builds of each file of data is what importing it builds.
@@ -11316,6 +11367,19 @@ else:
     def revoked(self, calls):
         return [c["auth"] for c in calls if c["method"] == "DELETE"]
 
+    def test_a_jwt_openssl_could_not_sign_asks_nothing(self):  # issue 1494
+        # openssl's failure is lost in the pipe into b64url, and an empty signature would make a JWT GitHub refuses: each
+        # trial stops before it asks anything, and says why.
+        for name, args in OutputMadeAlone.SCRIPTS.items():
+            with self.subTest(script=name):
+                self.setUp()
+                (self.folder / "bin" / "openssl").write_text(self.OPENSSL.replace('else "signature"', 'else sys.exit(1)'))
+                argv = [a.replace("KEY", self.key_file) for a in args]
+                code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}},
+                                                          script=ROOT / "tools" / name, args=argv)
+                self.assertEqual((code, calls), (1, []), told)
+                self.assertIn("openssl could not sign a JWT with the key given; no token was asked for with it", told)
+
     def test_only_the_apps_named_are_read_and_each_refusal_comes_before_anything_is_minted(self):
         # One App's key alone reads that App's reach, for the installation P-39 found, and nothing else is asked.
         (self.folder / "release").write_text("not a key\n")
@@ -11570,30 +11634,11 @@ sys.exit(subprocess.run([%r] + sys.argv[1:], input=said).returncode)
         # opens no head, and an HTTP line after it is the body's (Argon). Issue 1494: nor does the blank line that ends a
         # final answer's head, so a body that starts with an HTTP line is the body's too. curl writes no proxy's answer
         # to CONNECT (ReaderTrialScript.test_the_status_kept_is_the_last_heads).
-        own_awk = ("trial_reader_reads.sh", "trial_p39_reach.sh", "trial_p8_cost.sh", "trial_p52_pause.sh", "trial_p4_narrow.sh")
         for name in OutputMadeAlone.SCRIPTS:
             text = (ROOT / "tools" / name).read_text()
             self.assertNotIn("sed -n '1s/^HTTP", text, name)
-            if name in own_awk:
-                continue
             self.assertNotIn("awk 'BEGIN { head", text, name)
             self.assertIn("status=$(head_status ", text, name)
-        # The trials that still read a head's status with their own awk, which keeps the last head after a proxy's block.
-        for name in own_awk:
-            programs = re.findall(r"awk '(BEGIN \{ head = 1 \}[^']+)'", (ROOT / "tools" / name).read_text())
-            self.assertTrue(programs, name)
-            for program in programs:
-                for said, status in (("HTTP/1.1 200 Connection established\n\nHTTP/2 403\nx: y\n\n{}\n", "403"),
-                                     ("HTTP/1.1 200 Connection established\n\n\nHTTP/2 403\n\n{}\n", "403"),
-                                     ("HTTP/2 200\nx: y\n\nBody\n\nHTTP/1.1 404 Not Found\n", "200"),
-                                     ("no head\n", ""),
-                                     ("HTTP/2 200x\n\n{}\n", ""), ("HTTP/1.1 2000 OK\n\n{}\n", ""),
-                                     ("HTTP/2 20 OK\n\n{}\n", ""), ("HTTP/1.1 404 Not Found\n\n{}\n", "404"),
-                                     ("HTTP/2 2a0\n\n{}\n", ""), ("HTTP/2 20x\n\n{}\n", ""), ("HTTP/2 x00\n\n{}\n", ""),
-                                     ("HTTP/1.1 200 Connection established\n\nHTTP/2 200x\n\n{}\n", "")):
-                    for spelt in (said, said.replace("\n", "\r\n")):
-                        done = subprocess.run(["awk", program], input=spelt.encode(), capture_output=True, timeout=10)
-                        self.assertEqual(done.stdout, status.encode() + b"\n", (name, spelt))
         for said, status in (("HTTP/1.1 100 Continue\n\nHTTP/2 403\nx: y\n\n{}\n", "403"),
                              ("HTTP/1.1 103 Early Hints\nlink: x\n\nHTTP/2 404\n\n{}\n", "404"),
                              ("HTTP/2 404\ncontent-type: text/plain\n\nHTTP/1.1 200 OK\n", "404"),
@@ -12068,6 +12113,13 @@ esac
         reads = [c for c in calls if any(a.endswith("/pulls/7") for a in c["argv"]) and "GET" in c["argv"]]
         self.assertEqual(len(reads), 5)
         self.assertIn("the push made " + "b" * 40 + ", and the pull request still read " + "c" * 40, ran.stderr)
+
+    def test_a_jwt_openssl_could_not_sign_asks_nothing(self):  # issue 1494
+        self.OPENSSL = AppThreads.OPENSSL.replace("printf 'signature'", "exit 1")
+        bin_, ran = self.run_threads()
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertIn("openssl could not sign a JWT with the key given; no token was asked for with it", ran.stderr)
+        self.assertFalse((bin_ / "calls").exists())
 
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub
@@ -17920,7 +17972,35 @@ class TokenTrialShell(unittest.TestCase):
             at = next(n for n, line in enumerate(lines) if line.startswith("root=")) + (name == "trial_as_app.sh")
             self.assertEqual(lines[at + 2], '. "$root/tools/token_trial.sh"', name)
             self.assertIn("crlf_off", text, name)
-            self.assertNotIn("tr -d '\\r'", text, name)
+            self.assertIn("jwt=$(app_jwt ", text, name)
+            for copy in ("tr -d '\\r'", "b64url()", "openssl dgst", '"$header.$claims'):
+                self.assertNotIn(copy, text, name)
+
+    def test_a_jwt_is_made_only_with_its_signature(self):
+        # The stand-in signs, as asked with SHA-256 and the key, by writing two bytes base64 and base64url spell apart,
+        # then what it was asked to sign.
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        signs = ('sys.exit(1) if sys.argv[1:] != ["dgst", "-sha256", "-sign", "key", "-binary"] else '
+                 'sys.stdout.buffer.write(b"\\xfb\\xff" + data)')
+        for openssl, made in ((ReachScript.OPENSSL.replace('else "signature"', 'else exec(%r)' % signs), True),
+                              (ReachScript.OPENSSL.replace('else "signature"', 'else sys.exit(1)'), False)):
+            (folder / "openssl").write_text(openssl)
+            (folder / "openssl").chmod(0o755)
+            # A stand-in date gives the time, so no clock is read here.
+            (folder / "date").write_text("#!/bin/sh\necho 1700000000\n")
+            (folder / "date").chmod(0o755)
+            done = subprocess.run(["sh", "-c", '. "$1" && app_jwt 42 key', "sh", str(ROOT / "tools" / "token_trial.sh")], capture_output=True,
+                                  timeout=10, env={"PATH": "%s:%s" % (folder, os.environ["PATH"])})
+            if not made:
+                # openssl fails and writes nothing: the pipe into b64url hides its exit, and the empty signature fails the call.
+                self.assertEqual((done.returncode, done.stdout), (1, b""), done.stderr)
+                continue
+            header, claims, signature = done.stdout.decode().split(".")
+            decoded = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
+            # From a minute ago, as GitHub's clock may lag, for ten minutes.
+            self.assertEqual(decoded, {"iat": 1700000000 - 60, "exp": 1700000000 + 540, "iss": 42})
+            self.assertEqual(base64.urlsafe_b64decode(header + "=" * (-len(header) % 4)), b'{"alg":"RS256","typ":"JWT"}')
+            self.assertEqual(signature, base64.urlsafe_b64encode(b"\xfb\xff" + ("%s.%s" % (header, claims)).encode()).decode().rstrip("="))
 
     def test_carriage_returns_are_dropped_byte_by_byte(self):
         # Under a UTF-8 locale a BSD tr stops at a byte that is no character, as this stand-in does under any locale but C.

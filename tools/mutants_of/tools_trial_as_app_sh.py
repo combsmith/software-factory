@@ -113,6 +113,8 @@ MUTANTS = [
     # Issue 1494: the App's mint has a deadline, so a stalled answer ends in the trial's own failure.
     ("the App's mint has no deadline", "tools/trial_as_app.sh", "-i --suppress-connect-headers --max-time 30 --fail-with-body -X POST", "-i --suppress-connect-headers --fail-with-body -X POST",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("the App asks with a JWT openssl could not sign", "tools/trial_as_app.sh", 'if ! jwt=$(app_jwt "$APP_ID" "$key"); then',
+     'if ! jwt=$(app_jwt "$APP_ID" "$key" || :); then', ("tests.test_tools.AppThreads.test_a_jwt_openssl_could_not_sign_asks_nothing",)),
     ("the App's mint reads a .curlrc", "tools/trial_as_app.sh", '    curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST',
      '    curl -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     # Issue 1300: gh reads no configuration the shell names, nor openssl a relative include the shell points.
