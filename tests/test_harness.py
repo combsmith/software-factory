@@ -2256,6 +2256,7 @@ class Head(unittest.TestCase):
                 ("no blob sha", body(dict(empty, sha=None))),
                 ("a size not a count", body(dict(empty, size=True))),
                 ("a size below zero", body(dict(empty, size=-1))),
+                ("a size past what an archive unpacks to", body(dict(empty, size=head.UNPACKED + 1))),
                 ("a mode git does not write", body(dict(empty, mode="100664"))),
                 ("a tree by another mode", body(dict(empty, type="tree")))):
             # Refused, and by nothing else: an error that escapes the port is no refusal (issue 559).

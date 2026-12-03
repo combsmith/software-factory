@@ -303,7 +303,8 @@ def tree(transport, repo: str, sha: str) -> dict:
             continue
         blob, size = entry.get("sha"), entry.get("size")
         if kind == "blob" and mode in ("100644", "100755") and isinstance(blob, str) and BLOB.fullmatch(blob) \
-                and type(size) is int and size >= 0:
+                and type(size) is int and 0 <= size <= UNPACKED:
+            # A size past what an archive unpacks to is no file's, and would size the read that holds it (Astra, Muse).
             files[path] = (blob, size)
             continue
         raise Refused("the commit's tree holds an entry this check does not read: a submodule, or another kind")
