@@ -110,9 +110,19 @@ CONFIG = """[core]
 MADE = []   # the one repo every case clones
 
 
+class GitFailed(subprocess.CalledProcessError):
+    """A case's git step that failed, told with what git printed, so that a log names the cause (issue 1508)."""
+
+    def __str__(self) -> str:
+        said = (self.stderr + self.stdout).decode(errors="replace").strip()
+        return "%s git printed: %s" % (super().__str__(), said)
+
+
 def git(where: pathlib.Path, *args: str, **extra: str) -> None:
-    subprocess.run(["git"] + list(args), cwd=where, env=environment(programs("git"), **extra), check=True,
-                   capture_output=True)
+    done = subprocess.run(["git"] + list(args), cwd=where, env=environment(programs("git"), **extra),
+                          capture_output=True)
+    if done.returncode != 0:
+        raise GitFailed(done.returncode, done.args, done.stdout, done.stderr)
 
 
 REPOS = {}  # one of each configuration, for the cases that only read it
@@ -336,6 +346,20 @@ class Identity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.here, cls.bad, cls.path = repo(), repo(name="Someone Else", email="someone@example.com"), programs("git", "gh")
+
+    def test_a_git_step_that_fails_is_told_with_what_git_printed(self):
+        # Issue 1508: a clone that failed in a merge group said only its exit status, so its cause could not be read.
+        where = folder()
+        with self.assertRaises(subprocess.CalledProcessError) as failed:
+            git(where, "clone", "-q", str(where / "absent"), str(where / "copy"))
+        self.assertEqual(failed.exception.returncode, 128)
+        self.assertIn("git printed: fatal: repository", str(failed.exception))
+        # What git wrote to its output is told too, after what it wrote to its errors.
+        with self.assertRaises(subprocess.CalledProcessError) as failed:
+            git(self.here, "rev-parse", "HEAD", "absent")
+        self.assertIn("git printed: fatal: ambiguous argument 'absent'", str(failed.exception))
+        self.assertRegex(str(failed.exception), r"\n[0-9a-f]{40}\nabsent$")
+        git(self.here, "rev-parse", "HEAD")     # a step that works raises nothing
 
 
     @wall_clock
