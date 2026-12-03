@@ -10482,7 +10482,8 @@ class OutputMadeAlone(unittest.TestCase):
                "trial_p56_comments.sh": ("KEY", CONTROLLER, "42"),
                "trial_p58_edits.sh": ("KEY", READER, "96"),
                "trial_p80_branch_reads.sh": ("KEY", CONTROLLER) + tuple("factory-work/issue-%d-1" % (8001 + i) for i in range(5)),
-               "trial_p81_review_order.sh": ("KEY", CONTROLLER, "42", "trial-notes/p-81.md")}
+               "trial_p81_review_order.sh": ("KEY", CONTROLLER, "42", "trial-notes/p-81.md"),
+               "trial_p84_left_issues.sh": ("KEY", CONTROLLER, "8401", "8402")}
     # These read more before they mint or ask, so OUT is not made here; the check on its parent comes first of all.
     OTHERS = {"trial_p13_cli.sh": ("config",), "trial_p13_ended.sh": ("config",), "trial_p26_sandbox.sh": ("config",),
               "context_eval.sh": ("config", "repo", "a" * 40, "sentence", "held")}
@@ -10804,7 +10805,7 @@ fi
                        "trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh", "trial_p54_issue_lookup.sh",
                        "trial_p12_status.sh",
                        "trial_p56_comments.sh", "trial_p58_edits.sh", "trial_p80_branch_reads.sh",
-                       "trial_p81_review_order.sh", "trial_reader_reads.sh"):
+                       "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_reader_reads.sh"):
             self.assertNotIn('cd "$(mktemp', (ROOT / "tools" / script).read_text(), script)
 
     def test_the_sandbox_trials_refuse_an_output_that_ends_in_a_dot(self):
@@ -11152,7 +11153,7 @@ else:
     def test_no_token_trial_asks_for_a_revocation_by_hand(self):  # issue 1399
         # A token trial clears its token and never prints it, so no one holds it to revoke by hand.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
-        self.assertEqual(len(scripts), 12)
+        self.assertEqual(len(scripts), 13)
         for script in scripts:
             self.assertNotIn("by hand", re.sub(r'"\s*\\\n\s*"', " ", script.read_text()), script.name)
 
@@ -11191,7 +11192,7 @@ sys.exit(subprocess.run([%r] + sys.argv[1:], input=said).returncode)
         # A blank line in a body opens no head, and an HTTP line after it is the body's (Argon).
         for name in ("trial_reader_reads.sh", "trial_p39_reach.sh", "trial_p8_cost.sh", "trial_p52_pause.sh", "trial_p4_narrow.sh",
                      "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
-                     "trial_p80_branch_reads.sh", "trial_p81_review_order.sh"):
+                     "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh"):
             text = (ROOT / "tools" / name).read_text()
             self.assertNotIn("sed -n '1s/^HTTP", text, name)
             programs = re.findall(r"awk '(BEGIN \{ head = 1 \}[^']+)'", text)
@@ -17384,8 +17385,8 @@ class SignalTraps(unittest.TestCase):
         # Each sh script that mints is deaf from its first signal on, so a second finds the clean-up deaf at once (issue 1215).
         own_line.update({script: "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE" for script in (
             "trial_reader_reads.sh", "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
-            "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p39_reach.sh", "trial_p4_narrow.sh", "trial_p52_pause.sh",
-            "trial_p8_cost.sh")})
+            "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p39_reach.sh", "trial_p4_narrow.sh",
+            "trial_p52_pause.sh", "trial_p8_cost.sh")})
         scripts = sorted((ROOT / "tools").glob("*.sh"))
         self.assertGreaterEqual(len(scripts), 17)
         for script in scripts:
@@ -17402,7 +17403,7 @@ class SignalTraps(unittest.TestCase):
         # reader's tests run one such stop; this holds every script to the same words.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 11)
+        self.assertEqual(len(scripts), 12)
         for script in scripts:
             text = script.read_text()
             body = [line for line in text.split("\nfinish() {\n", 1)[1].splitlines() if not line.lstrip().startswith("#")]
@@ -17418,7 +17419,7 @@ class SignalTraps(unittest.TestCase):
         # the run says where.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 11)
+        self.assertEqual(len(scripts), 12)
         for script in scripts:
             text, name = script.read_text(), script.stem
             lines = text.splitlines()
@@ -17452,7 +17453,7 @@ class SignalTraps(unittest.TestCase):
         # nothing clears it before the answer's token is read.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 11)
+        self.assertEqual(len(scripts), 12)
         for script in scripts:
             lines = [line.strip() for line in script.read_text().splitlines()]
             mint = next(n for n, line in enumerate(lines) if line.startswith("minted=$(") and '"$jwt" | curl' in line)
@@ -17476,7 +17477,7 @@ class SignalTraps(unittest.TestCase):
         # while the mark stands, so a 4xx, which cleared it, is not.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 11)
+        self.assertEqual(len(scripts), 12)
         for script in scripts:
             text = script.read_text()
             self.assertEqual(text.count(NOTED), 1, script.name)
@@ -17525,7 +17526,7 @@ class SignalTraps(unittest.TestCase):
                 signs = [n for n, line in enumerate(lines) if not line.lstrip().startswith("#")
                          and re.search(r"(?:^|\||\$\(|&&|;)\s*openssl\s", line)]
                 self.assertLess(lines.index(unproxied), min(calls[:1] + signs[:1]), script.name)
-        self.assertEqual(minting, 12)
+        self.assertEqual(minting, 13)
         # P-61 mints nothing, but its gh reads with the Maintainer's own login: the same line, before its first gh (issue
         # 1300).
         p61 = (ROOT / "tools" / "trial_p61_timeline.sh").read_text().splitlines()
@@ -17555,7 +17556,7 @@ class SignalTraps(unittest.TestCase):
             for line in calls:
                 self.assertEqual(re.findall(r"python3[^|;()<>]*redact_trial[^\s)]*", line), ['python3 -I -S "$root/tools/redact_trial.py"'],
                                  (script.name, line))
-        self.assertEqual(len(scripts), 18)
+        self.assertEqual(len(scripts), 19)
 
     def test_every_token_trial_and_drift_script_runs_its_python_isolated(self):  # issue 1373
         # Issue 1373 asked for the three drift scripts. The Factory Builder widened it on 2026-11-28 to the eleven token
@@ -17567,7 +17568,7 @@ class SignalTraps(unittest.TestCase):
         # mints is held, whatever its shell: the App trial is bash (issue 1418). A check that python3 is there is no call.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
         drifts = sorted((ROOT / "tools").glob("*_drift.sh"))
-        self.assertEqual((len(scripts), len(drifts)), (12, 3))
+        self.assertEqual((len(scripts), len(drifts)), (13, 3))
         probe = ['    command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }', "done"]
         for script in scripts + drifts:
             lines = script.read_text().splitlines()
@@ -17589,7 +17590,7 @@ class SignalTraps(unittest.TestCase):
                 self.assertEqual(len(roots), 1, script.name)
                 self.assertRegex(roots[0], r'^root=\$\(CDPATH= cd -P -- "\$\(dirname -- "\$(0|\{BASH_SOURCE\[0\]\})"\)/\.\." && pwd -P\)$',
                                  script.name)
-        self.assertEqual(found, 16)
+        self.assertEqual(found, 17)
 
     def test_every_trial_is_steered_by_nothing_of_the_shells_environment(self):  # issue 1215
         # SHELLOPTS=allexport would export each credential as it is set, and CDPATH steer every other cd: each trial turns
@@ -18598,6 +18599,142 @@ elif "/issues/" in url:""", 1)
         self.assertNotEqual(ran.returncode, 0)
         self.assertIn("cannot read the key file", ran.stderr)
         self.assertEqual(self.calls(), [])
+
+class LeftIssuesTrial(IssueLookupTrial):
+    """`tools/trial_p84_left_issues.sh` against the same stand-ins (issue 1095): P-54's script with one token, narrowed to
+    the reads `adapters/seen.py` makes of an issue that left, so P-54's tests that are not about what is asked run over it
+    too. The stand-in answers issue 8401 as one transferred, a 301 to another repo's id, unless curl is told to follow
+    it; issue 8402, converted to a discussion, 410, its timeline 404 and its comments 200; and the canary itself 200."""
+
+    SCRIPT = ROOT / "tools" / "trial_p84_left_issues.sh"
+    GIVEN = (IssueLookupTrial.CANARY, "8401", "8402")
+    FIRST = "issues: read and metadata: read"
+    NOT_A_NUMBER = "is not an issue's number"
+    MOVED = "https://api.github.com/repositories/2002/issues/5"
+    CURL = IssueLookupTrial.CURL.replace('elif "/issues/" in url:', """elif url.split("/repos/", 1)[-1].count("/") == 1 or "/issues/" in url:
+    if os.path.exists(os.path.join(here, "read.broke")):
+        sys.stdout.write("HTTP/2 200\\r\\n\\r\\n{")
+        sys.exit(18)
+    if os.path.exists(os.path.join(here, "read.cut")):
+        sys.stdout.write("HTTP/2 200\\r\\ncontent-type: application/json\\r\\n\\r\\n{\\"cut")
+        sys.exit(0)
+    # Any follow flag, a short group holding L among them, or a read with no bound of nought, is taken to follow.
+    bound = args[args.index("--max-redirs") + 1] if "--max-redirs" in args else None
+    followed = bound != "0" or any(a.startswith("--location") or (a[:1] == "-" and a[1:2] != "-" and "L" in a) for a in args)
+    if "/issues/8401" in url and not followed:
+        if os.path.exists(os.path.join(here, "proxied")):
+            sys.stdout.write("HTTP/1.1 200 Connection established\\r\\n\\r\\n")
+        moved = "https://api.github.com/repositories/2002/issues/5" + url.split("/issues/8401", 1)[1]
+        sys.stdout.write("HTTP/2 301\\r\\nlocation: %s\\r\\ncontent-type: application/json\\r\\n\\r\\n%s" % (
+            moved, json.dumps({"message": "Moved Permanently", "url": moved, "leak": "gh" + "s_" + "L" * 36})))
+        sys.exit(0)
+    elif "/issues/8401" in url:
+        status, answer = 200, {"number": 5, "title": "followed"}
+    elif "/issues/8402/comments" in url:
+        status, answer = 200, [{"id": 3, "leak": "gh" + "s_" + "L" * 36}]
+    elif "/issues/8402/timeline" in url:
+        status, answer = 404, {"message": "Not Found"}
+    elif "/issues/8402" in url:
+        status, answer = 410, {"message": "Converted"}
+    elif "/issues/" in url:
+        status, answer = 200, []
+    else:
+        status, answer = 200, {"id": 1001, "full_name": url.split("/repos/", 1)[1], "has_issues": True}
+elif "/issues/" in url:""", 1)
+
+    def test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept(self):
+        grants = json.loads((ROOT / "trials" / "P-39.grants.json").read_text())
+        listed = [e for e in grants["exchanges"] if e["request"]["call"] == "GET /orgs/combsmith/installations"][0]
+        app = json.loads((ROOT / "config" / "apps.json").read_text())["apps"]["controller"]
+        installation = [i["id"] for i in listed["response"]["body"]["installations"] if i["app_id"] == app["app_id"]][0]
+        ran = self.run_script()
+        self.assertEqual(ran.returncode, 0, ran.stderr + ran.stdout)
+        calls = self.calls()
+        self.assertEqual([c["method"] for c in calls], ["POST"] + ["GET"] * 8 + ["DELETE"])
+        self.assertEqual(calls[0]["url"].split("/app/")[1], "installations/%d/access_tokens" % installation)
+        self.assertEqual(json.loads(calls[0]["body"]), {"repositories": [self.CANARY.split("/")[1]],
+                                                        "permissions": {"issues": "read", "metadata": "read"}})
+        # The canary's read is the port's own, as are the page sizes; then each issue, its timeline and its comments,
+        # then the canary again, as the port reads it before and after the issues that left.
+        sent = []
+
+        class Transport:
+            def send(self, asked):
+                sent.append(asked["path"])
+                return {"status": 404, "body": {}, "headers": {}}
+        from adapters import seen
+        seen.repo_read(Transport(), self.CANARY)
+        self.assertEqual(seen.PAGE, 100)
+        issue = "/repos/%s/issues/" % self.CANARY
+        paths = sent + [issue + "%d%s" % (n, part) for n in (8401, 8402)
+                        for part in ("", "/timeline?per_page=100", "/comments?per_page=100")] + sent
+        self.assertEqual([c["url"] for c in calls if c["method"] == "GET"], ["https://api.github.com" + p for p in paths])
+        self.assertTrue(all(c["credential"] for c in calls), "every call carries its credential on stdin")
+        texts = {p.name: p.read_text() for p in self.out.iterdir()}
+        self.assertEqual(sorted(texts), sorted(["ran_at", "requests.json"] + ["%s-%d" % (kind, n) for n in range(1, 9)
+                                                                              for kind in ("clean", "redacted")]))
+        asked = json.loads(texts["requests.json"])
+        self.assertEqual([(a["narrowed_to"], a["of"], a["call"], a["status"]) for a in asked if "call" in a],
+                         [(self.FIRST, of, "GET " + path, status) for of, path, status in
+                          zip(["canary"] + ["transferred"] * 3 + ["converted"] * 3 + ["canary"], paths,
+                              [200] + [301] * 3 + [410, 404, 200, 200])])
+        self.assertEqual([a for a in asked if "call" not in a], [{"revoked": self.FIRST, "status": 204}])
+        # A redirect is kept as it came, its Location whole, and never followed.
+        self.assertIn("location: %s\n" % self.MOVED, texts["clean-2"])
+        self.assertIn("location: %s/timeline?per_page=100\n" % self.MOVED, texts["clean-3"])
+        for kept in ('"id": 1001', '"has_issues": true', '"full_name": "%s"' % self.CANARY):
+            self.assertIn(kept, texts["clean-1"])
+        # Each read keeps its own answer, in the order asked.
+        self.assertIn('"message": "Converted"', texts["clean-5"])
+        self.assertIn('"id": 3', texts["clean-7"])
+        self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
+        self.assertTrue(all(texts["redacted-%d" % n].strip() for n in range(1, 9)))
+
+    def test_an_issue_of_one_digit_or_of_nine_is_taken_and_read(self):
+        # The bounds the refusals hold from outside, held from inside: each number is read as given.
+        ran = self.run_script(self.CANARY, "1", "123456789")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        reads = [c["url"] for c in self.calls() if c["method"] == "GET"]
+        self.assertEqual([sum(u.endswith("/issues/1") for u in reads), sum("/issues/1/" in u for u in reads),
+                          sum("/issues/123456789" in u for u in reads)], [1, 2, 3])
+
+    def test_the_status_kept_is_the_last_heads(self):
+        # A proxy's block comes first, 200, and GitHub's answer after it is the read's: a 301 or a 4xx stays so.
+        (self.stand_in / "proxied").write_text("")
+        ran = self.run_script()
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        asked = json.loads((self.out / "requests.json").read_text())
+        self.assertEqual([a["status"] for a in asked if "call" in a], [200, 301, 301, 301, 410, 404, 200, 200])
+
+    def test_each_refusal_comes_before_anything_is_minted(self):
+        self.out.parent.mkdir(parents=True, exist_ok=True)
+        elsewhere = "is not the canary the Controller is installed on"
+        for given, out, said in (((self.CANARY, "8401", "8402"), self.out.parent, "exists"),
+                                 ((self.CANARY, "8401", "8402"), ROOT / self.INSIDE[0], "inside the repo"),
+                                 (("combsmith/software-factory", "8401", "8402"), None, elsewhere),
+                                 (("combsmith/elsewhere", "8401", "8402"), None, elsewhere),
+                                 (("combsmith", "8401", "8402"), None, "is not owner/name"),
+                                 ((self.CANARY, "0", "8402"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "08401", "8402"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "-1", "8402"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "1/../2", "8402"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "8401\n", "8402"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "1234567890", "8402"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "", "8402"), None, self.NOT_A_NUMBER),
+                                 # Each place is held, not the first alone.
+                                 ((self.CANARY, "8401", "84a"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "8401", "8401"), None, "is named twice"),
+                                 ((self.CANARY, "8401"), None, "usage:"), ((self.CANARY, "8401", "8402", "8403"), None, "usage:")):
+            ran = self.run_script(*given, out=out)
+            self.assertNotEqual(ran.returncode, 0, given)
+            self.assertIn(said, ran.stderr, given)
+            self.assertEqual(self.calls(), [], given)
+        self.key.unlink()
+        ran = self.run_script()
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("cannot read the key file", ran.stderr)
+        self.assertEqual(self.calls(), [])
+
 
 class ReviewOrderTrial(IssueLookupTrial):
     """`tools/trial_p81_review_order.sh` against the same stand-ins (issue 1219): P-12's shape, one token with writes among
