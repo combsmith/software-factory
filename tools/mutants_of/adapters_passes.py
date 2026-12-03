@@ -8,8 +8,11 @@ WIRE_UNMATCHED = ("tests.test_adapters.EffectsRecorded.test_a_write_by_a_pass_th
 
 TARGETS = ("adapters/passes.py",)
 T1368 = ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)
+T1491 = ('tests.test_adapters.PassRecords.test_the_last_two_records_are_found_behind_twenty_cancelled_passes',)
 T_FAILED = ('tests.test_adapters.PassRecords.test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread',)
 MUTANTS = [
+    # Issue 1491: a hundred runs are read to find the last two records, past the cancelled passes that list none.
+    ('a pass reads twenty runs to find the last two records', 'adapters/passes.py', 'PAGE = 100\n', 'PAGE = 20\n', T1491),
     # Issue 1368: a pass that lists no record within its retention makes the records unread, unless it is a first attempt
     # whose conclusion says it ran no step or was cancelled.
     ("a pass that succeeded and lists no record is passed over", 'adapters/passes.py',

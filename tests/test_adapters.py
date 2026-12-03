@@ -7107,6 +7107,18 @@ class PassRecords(unittest.TestCase):
                         pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(older)))
         self.assertEqual(got, [older, last])
 
+    def test_the_last_two_records_are_found_behind_twenty_cancelled_passes(self):  # issue 1491
+        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+        cancelled = [a_pass(200 - i, conclusion="cancelled") for i in range(20)]
+        got = self.read(passes_listed(cancelled + [a_pass(20), a_pass(10)]), *[pass_stored(r["id"], None) for r in cancelled],
+                        pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before)))
+        self.assertEqual(got, [before, last])
+        # A hundred runs are read, one page: one that holds no two records while GitHub counts more is unread, never a guess.
+        self.assertEqual(passes.PAGE, 100)
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(passes.PAGE - 1)]
+        self.assertIsNone(self.read(passes_listed(cancelled + [a_pass(20)], total=passes.PAGE + 1),
+                                    *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last))))
+
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, last, size_in_bytes=len(last) + 1)))
