@@ -1,4 +1,4 @@
-# 0000. A sum of lists in a file of mutants is counted once, by its items
+# 1520. A sum of lists in a file of mutants is counted once, by its items
 
 Status: accepted. 2026-12-03, the Solution Architect; issue 1388. Extends record 1495, whose bound on items it amends.
 
