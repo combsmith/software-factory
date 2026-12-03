@@ -8589,8 +8589,9 @@ class Trials(unittest.TestCase):
             self.assertTrue(caught(check_trials.run(quoted), "%s has a row in section 6" % trial), shown)
         # A fence left open outside a quote hides the rest of the section, read either way.
         end = design.find("\n## ", design.find("\n## 6. ") + 1)
-        unclosed = clone({check_trials.DESIGN: design[:end] + "\n\n```\n| P-41 | Is it asked? | Yes |\n" + design[end:]})
-        self.assertFalse(caught(check_trials.run(unclosed), "has a row in section 6"))
+        for opener in ("```", "~" * 20):        # the second, one that nothing after it closes
+            unclosed = clone({check_trials.DESIGN: design[:end] + "\n\n%s\n| P-41 | Is it asked? | Yes |\n" % opener + design[end:]})
+            self.assertFalse(caught(check_trials.run(unclosed), "has a row in section 6"), opener)
         # A page's batch is the one 6.1 names it in, while 6.1 does, and the table refuses a page 6.1 contradicts.
         other = clone({check_trials.PAGES + "/P-41.md": page.replace("Batch: 2", "Batch: 4")})
         self.assertTrue(caught(check_trials.run(other), "P-41's page says Batch: 4, and 6.1 names it in batch 2"))
@@ -8644,10 +8645,27 @@ class Trials(unittest.TestCase):
         for shown in ("```\n## x\n```\n\n%s", "~~~\n## x\n~~~\n\n%s", "<!--\n## x\n-->\n\n%s", "`<!--`\n\n%s",
                       "`<!--` and ``<!--``\n\n%s", "`<!--` x\n\n%s\n\n`-->`", "`` ` <!-- ``\n\n%s",
                       "Some `code`.\n<!--\n## x\n-->\n\n%s", "`` ` ``\n\n%s", "a ` alone\n\n%s", "`a` and ` b\n\n%s",
-                      "`a `` <!-- b`\n\n%s"):
+                      "`a `` <!-- b`\n\n%s", "`a\n```\nb`\n```\n\n%s", "note `x\n~~~ `\ncode\n~~~\n\n%s",
+                      "A literal \\` and `<!--`.\n\n%s", "```example```\n\n%s", "> `a\n> ```\n> b`\n> ```\n\n%s"):
             with self.subTest(shown=shown):
                 planted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % (shown % row), 1)})
                 self.assertTrue(caught(check_trials.run(planted), "P-41 has a row in section 6"))
+        # A row after 6.1, at the end of section 6, is refused too.
+        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: design.replace("\n## 7. ", "\n\n%s\n\n## 7. " % row, 1)})),
+                               "P-41 has a row in section 6"))
+        # Nothing before the heading of section 6 hides it: a code span or a comment that a heading would end, an
+        # opener escaped, or the heading's own code span (the readers of issue 1462).
+        for before, after in (("see `x", "y`"), ("see <!-- x", "-->"), ("\\<!-- x\n", "<!-- y -->"), ("a ` alone", ""),
+                              ("\n    <!--\n", "-->")):
+            with self.subTest(before=before):
+                headed = design.replace("\n## 6. ", "\n%s\n## 6. `x` " % before, 1)
+                headed = headed.replace("\n### 6.1 ", "\n%s\n\n%s\n\n### 6.1 " % (row, after), 1)
+                self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: headed})), "P-41 has a row in section 6"))
+        # A heading indented three blanks heads section 6 as well, and a design with no heading of it is refused.
+        indented = design.replace("\n## 6. ", "\n   ## 6. ", 1).replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)
+        self.assertTrue(caught(check_trials.run(clone({check_trials.DESIGN: indented})), "P-41 has a row in section 6"))
+        headless = design.replace("\n## 6. ", "\n## Six. ", 1)
+        self.assertTrue(caught(check_trials.catalog(clone({check_trials.DESIGN: headless})), "no line heads section 6"))
         # A heading of section 6 in a fenced block before it starts nothing: the section is the one a reader sees.
         fenced = design.replace("\n## 6. ", "\n```\n## 6. An example\n```\n\n## 6. ", 1)
         fenced = fenced.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)
@@ -8655,9 +8673,19 @@ class Trials(unittest.TestCase):
         # A comment's opener in a code span hides no heading after it, so a row in section 7 is no row of section 6.
         spanned = design.replace("\n### 6.1 ", "\n`<!--`\n\n### 6.1 ", 1).replace("\n## 7. ", "\n## 7. A\n\n%s\n\n`-->`\n\n## 7. " % row, 1)
         self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: spanned})), [])
+        # Nor does a code span run past a heading, so the heading still ends section 6.
+        crossed = design.replace("\n## 7. ", "\nsee `x\n## 7. A\n\n%s\n\nb`\n\n## 7. " % row, 1)
+        self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: crossed})), [])
         # A code span ends with its paragraph: one left open there hides no comment's opener after it.
-        opened = design.replace("\n### 6.1 ", "\n`a\n\n<!--\n%s\n\n### 6.1 " % row, 1)
+        opened = design.replace("\n### 6.1 ", "\n`a\n\n<!--\n%s\n-->\n\n### 6.1 " % row, 1)
         self.assertEqual(check_trials.catalog(clone({check_trials.DESIGN: opened})), [])
+        # 6.1 is read in section 6 as a reader sees it: an opener left open before it hides its batches, and so does
+        # moving it out of section 6 (the readers of issue 1462).
+        before = design.replace("\n### 6.1 ", "\n<!--\n\n### 6.1 ", 1)
+        start = design.index("\n### 6.1 ")
+        moved = design[:start] + design[design.index("\n## 7. "):] + design[start:design.index("\n## 7. ")]
+        for unseen in (before, moved):
+            self.assertTrue(caught(check_trials.catalog(clone({check_trials.DESIGN: unseen})), "6.1's four batches cannot all be read"))
         # 6.1 is read to the end a reader sees, so a heading in its comment, or an opener in its code span, leaves its
         # batches read and the table as it was.
         for before in ("<!--\n## x\n-->", "`<!--`", "```\n## x\n```"):
