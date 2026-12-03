@@ -1,23 +1,6 @@
 """The mutants of `adapters/facts.py`: tools/mutants.py runs them."""
 
-import pathlib
-
 from tools.mutants_of.common import F901_ROLE, S3_NAMED, S3_PORT
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent.parent      # the tree, above tools/mutants_of/
-
-
-def moved_before(rel: str, block: str, anchor: str) -> tuple:
-    """(old, new) for a mutant that moves `block` up to just before the `anchor` that comes ahead of it in `rel`;
-    STALE, as `moved_after`, if either is not found."""
-    text = (ROOT / rel).read_text()
-    end = text.find(block)
-    start = text.rfind(anchor, 0, end) if end >= 0 else -1
-    if start < 0:
-        return anchor + block, block + anchor
-    middle = text[start:end]
-    return middle + block, block + middle
-
 
 TARGETS = ("adapters/facts.py",)
 MUTANTS = [
@@ -84,7 +67,8 @@ MUTANTS = [
      '        "last_push_at": pushed_at or now,\n',
      '        "last_push_at": pushed_at or "1970-01-01T00:00:00Z",\n', ('tests.test_adapters',)),
     ("the snapshot's time is taken before its reads", 'adapters/facts.py',
-     *moved_before("adapters/facts.py", "    now = clock()\n", "    first = pull.read(transport, repo, number)\n"),
+     '    first = pull.read(transport, repo, number)\n',
+     '    stamp = clock()\n    clock = lambda: stamp\n    first = pull.read(transport, repo, number)\n',
      ('tests.test_adapters',)),
     ('a snapshot outside facts/1 is kept', 'adapters/facts.py',
      '    if problems:\n',
