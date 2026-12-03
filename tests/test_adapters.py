@@ -8792,6 +8792,28 @@ class Linked(unittest.TestCase):
             with self.assertRaises(facts.Moved, msg=updated):
                 self.listed([answer(updated=updated)])
 
+    def test_a_pull_request_is_read_though_another_is_read_short(self):  # issue 1243, decision 1239
+        # 5's timeline is read short on its first page, a page that is no list, far from its bound: 7 is still read and
+        # listed, and the list is not whole but not cut, as a read short is never a bound (Astra on #1239).
+        # 7's own timeline is read too, so its close is in its entry and every answer is asked (Astra).
+        failed = rest_answer("/repos/o/r/issues/5/timeline?per_page=100", {"message": "not a list"})
+        replay = github.Replay([linked_read(ref(5, 7)), pull_read(5), failed, pull_read(7),
+                                pull_timeline(7, [issue_event("closed", 4)])])
+        router = Router(replay, {"don-petry": "admin"})
+        got = linked.listing(router, "o/r", 41, UPDATED, CREATED, IDENTITIES, self.accounts(router), {})
+        self.assertEqual(([e["number"] for e in got[0]], got[1], got[3]), ([5, 7], False, False))
+        self.assertEqual(([e["at"] for e in got[0][1]["close_events"]], replay._left), ([minute(4)], []))
+        # Beside a cut one, a short one is read on too, and the list is cut: the cut is 5's, never the short read's.
+        cut_pages = [pull_timeline(5, [issue_event("commented", 1)], more=True)] + [
+            rest_answer("/repos/o/r/issues/5/timeline?per_page=100&page=%d" % n, [issue_event("commented", n)],
+                        '<https://x>; rel="next"') for n in range(2, 11)]
+        short = rest_answer("/repos/o/r/issues/7/timeline?per_page=100", {"message": "not a list"})
+        replay = github.Replay([linked_read(ref(5, 7, 9)), pull_read(5)] + cut_pages + [pull_read(7), short, pull_read(9),
+                                                                                        pull_timeline(9)])
+        router = Router(replay, {"don-petry": "admin"})
+        got = linked.listing(router, "o/r", 41, UPDATED, CREATED, IDENTITIES, self.accounts(router), {})
+        self.assertEqual(([e["number"] for e in got[0]], got[1], got[3], replay._left), ([5, 7, 9], False, True, []))
+
 
 def seen_by(at: int, pulls=(), linked_whole=True, repo="o/r", number=41, **more) -> dict:
     """A pass record as far as the spans' reader reads one: the facts of issue `number`, read at minute `at`, each of its

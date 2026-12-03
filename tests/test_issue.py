@@ -3165,8 +3165,16 @@ class Apply(unittest.TestCase):
     """`apply` asks again with its own Run left out of the records (I-38), and writes nothing unless the Kernel still
     admits that Run: the same Intent, Role and content, and for the opening Run the same branch head (I-21)."""
 
+    def asked(self, admitted, again):
+        """still_admitted's answer. It refuses and never raises, or apply fails where it should refuse (issue 1142): a
+        raise fails the test as an assertion, with its cause and traceback kept."""
+        try:
+            return issue.still_admitted(admitted, again)
+        except Exception as err:
+            raise self.failureException("still_admitted raised on %r and %r" % (admitted, again)) from err
+
     def assertRefused(self, admitted, f, runs=(), want=False):
-        self.assertEqual(issue.still_admitted(admitted, decide(f, runs)), want, f["label_events"])
+        self.assertIs(self.asked(admitted, decide(f, runs)), want, f["label_events"])
 
     def test_the_opening_run_is_refused_after_a_label_is_removed_a_hold_added_the_content_changed_or_the_head_moved(self):
         f = facts(label_events=READIED_BY_A_PERSON, branch_head=BRANCH_HEAD)
@@ -3195,12 +3203,15 @@ class Apply(unittest.TestCase):
         self.assertRefused(admitted, dict(f, branch_head="c0ffee1000000000000000000000000000000000", branch_pushed=True))
         self.assertRefused(admitted, dict(f, base_head="d00d1e5000000000000000000000000000000000", content_id=OTHER, content_changed_at=at(7)))
         self.assertRefused(admitted, dict(f, base_head="d00d1e5000000000000000000000000000000000", label_events=f["label_events"] + [labelled(HOLD, OTHER_APP, 7)]))
-        # An admission that is no mapping is none, on either side, and never matches itself.
+        # An admission that is no mapping is none, on either side, and never matches itself, nor an empty one: refused,
+        # and never raised on (issue 1142).
         again = decide(f)
-        for broken in ("admit", ["admit"], 1):
-            self.assertFalse(issue.still_admitted({"admit": broken}, again))
-            self.assertFalse(issue.still_admitted(admitted, {"admit": broken}))
-            self.assertFalse(issue.still_admitted({"admit": broken}, {"admit": broken}))
+        for broken in ("admit", ["admit"], 1, None, "", []):
+            for was, now in (({"admit": broken}, again), (admitted, {"admit": broken}), ({"admit": broken}, {"admit": broken}),
+                             ({"admit": {}}, {"admit": broken}), ({"admit": broken}, {"admit": {}})):
+                self.assertIs(self.asked(was, now), False, (was, now))
+        for was, now in (({"admit": {}}, admitted), (admitted, {"admit": {}}), ({"admit": {}}, again), (again, {"admit": {}})):
+            self.assertIs(self.asked(was, now), False, (was, now))
         # The Run's own admission names the base it lands on: one that names none, or no commit's whole name, lands
         # on nothing, and nothing is written.
         own = {part: admitted["admit"][part] for part in admitted["admit"] if part != "base_head"}

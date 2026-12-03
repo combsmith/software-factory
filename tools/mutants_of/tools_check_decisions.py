@@ -232,4 +232,15 @@ MUTANTS = [
      '        return [] if held is not None else ["%s: names no test', '        return [] if held is None else ["%s: names no test', PHASED),
     ('later reads the child for a waiting row', 'tools/check_decisions.py',
      '            if mutants is None and not _exempt(row[1], root) and any(', '            if mutants is None and any(', PHASED),
+    # Issue 1243: a replaced record's rows are read as a live one's, so the mutants they name still run.
+    ("a replaced record's rows are not judged", 'tools/check_decisions.py',
+     '    for rel, text in sorted(texts.items()):\n        rows = boundaries(text)\n',
+     '    for rel, text in sorted(texts.items()):\n        if "\\nStatus: replaced by" in text:\n            continue\n'
+     '        rows = boundaries(text)\n',
+     ("tests.test_tools.Decisions.test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone",)),
+    ("a replaced record's mutants are not held to their own tests", 'tools/check_decisions.py',
+     '    return {name for path in sorted((root / FOLDER).glob("*.md"))\n',
+     '    return {name for path in sorted((root / FOLDER).glob("*.md"))\n'
+     '            if "\\nStatus: replaced by" not in path.read_text(encoding="utf-8", errors="replace")\n',
+     ("tests.test_tools.Decisions.test_a_replaced_records_rows_hold_their_mutants_to_their_own_tests",)),
 ]
