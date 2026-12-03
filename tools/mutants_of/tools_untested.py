@@ -1,6 +1,6 @@
 """The mutants of `.github/workflows/untested.yml`, `.github/workflows/verify.yml`, `tools/untested.py`: tools/mutants.py runs them."""
 
-UNTESTED_DATA = ("Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)
+UNTESTED_DATA = ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
@@ -73,11 +73,11 @@ MUTANTS = [
      ("tests.test_untested.Reverts.test_a_path_a_pull_request_names_is_read_only_in_plain_characters",)),
     ("a hunk that touches a line of code in the mutant lists is read as data", "tools/untested.py",
      "    return bool(new | old) and new <= head_lines and old <= base_lines\n", "    return bool(new | old)\n",
-     ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     UNTESTED_DATA),
     ("an entry of the mutant lists that decides is data", "tools/untested.py",
      "                if isinstance(inner, (ast.List, ast.Tuple)) and child in inner.elts and _literal(child, bound):\n",
      "                if isinstance(inner, (ast.List, ast.Tuple)) and child in inner.elts:\n",
-     ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     UNTESTED_DATA),
     # Muse's read of #634: a call in the mutant lists is data only of the module's own helpers, or a text's replace.
     ("a call of a builtin or another module's function in the mutant lists is data", "tools/untested.py",
      '                 and bound.get(func.id) in ("helper", "text helper")) or (',
@@ -197,7 +197,7 @@ MUTANTS = [
      ("tests.test_untested.Reverts.test_the_change_is_read_from_the_merge_base_and_not_from_main_as_it_moved_on",)),
     ("a line of code beside an entry of the mutant lists is data", "tools/untested.py",
      "    return found - code\n", "    return found\n",
-     ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     UNTESTED_DATA),
     ("a fallback is counted only when it gave the outcome", "tools/untested.py",
      '            "fallback_file": len([h for h in every if "file" in h.get("tried", ())]),\n',
      '            "fallback_file": len([h for h in every if h.get("by") == "file"]),\n',
@@ -284,21 +284,21 @@ MUTANTS = [
      ("tests.test_untested.Trailers.test_a_trailers_span_is_never_read_line_by_line",)),
     # Issue 1101: the lists of a file of tools/mutants_of/ are data, as tools/mutants.py's are.
     ("a file of tools/mutants_of is read as code", "tools/untested.py",
-     'else DATA_FOLDER[1] if rel.startswith(DATA_FOLDER[0]) and plain else ()', 'else ()', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     'else DATA_FOLDER[1] if rel.startswith(DATA_FOLDER[0]) and plain else ()', 'else ()', UNTESTED_DATA),
     ("a file whose path starts as tools/mutants_of does is data", "tools/untested.py",
-     'DATA_FOLDER = ("tools/mutants_of/",', 'DATA_FOLDER = ("tools/mutants_of",', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     'DATA_FOLDER = ("tools/mutants_of/",', 'DATA_FOLDER = ("tools/mutants_of",', UNTESTED_DATA),
     ("an ISSUE of a file of tools/mutants_of is data", "tools/untested.py",
-     'DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))', 'DATA_FOLDER = ("tools/mutants_of/", ("ISSUE", "MUTANTS"))', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     'DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))', 'DATA_FOLDER = ("tools/mutants_of/", ("ISSUE", "MUTANTS"))', UNTESTED_DATA),
     ("the lists of common.py of the mutants are data", "tools/untested.py",
-     '    plain = rel[len(DATA_FOLDER[0]):] not in ("common.py", "__init__.py") and re.fullmatch(\n', '    plain = True or re.fullmatch(\n', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     '    plain = rel[len(DATA_FOLDER[0]):] not in ("common.py", "__init__.py") and re.fullmatch(\n', '    plain = True or re.fullmatch(\n', UNTESTED_DATA),
     ("a file of tools/mutants_of named as no module holds data", "tools/untested.py",
-     ' and re.fullmatch(\n        r"[a-z_][a-z0-9_]*\\.py", rel[len(DATA_FOLDER[0]):]) is not None', ' and "/" not in rel[len(DATA_FOLDER[0]):]', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     ' and re.fullmatch(\n        r"[a-z_][a-z0-9_]*\\.py", rel[len(DATA_FOLDER[0]):]) is not None', ' and "/" not in rel[len(DATA_FOLDER[0]):]', UNTESTED_DATA),
     ("a file of tools/mutants_of named with a leading digit holds data", "tools/untested.py",
-     'r"[a-z_][a-z0-9_]*\\.py", rel[len(DATA_FOLDER[0]):])', 'r"[a-z0-9_]+\\.py", rel[len(DATA_FOLDER[0]):])', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     'r"[a-z_][a-z0-9_]*\\.py", rel[len(DATA_FOLDER[0]):])', 'r"[a-z0-9_]+\\.py", rel[len(DATA_FOLDER[0]):])', UNTESTED_DATA),
     ("a file in a folder below tools/mutants_of holds data", "tools/untested.py",
-     ' and re.fullmatch(\n        r"[a-z_][a-z0-9_]*\\.py", rel[len(DATA_FOLDER[0]):]) is not None', ' and True', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     ' and re.fullmatch(\n        r"[a-z_][a-z0-9_]*\\.py", rel[len(DATA_FOLDER[0]):]) is not None', ' and True', UNTESTED_DATA),
     ("a mutants' file is read as code wherever it is", "tools/untested.py",
-     '            names = holds_data(rel)\n', '            names = holds_data(rel) if rel == DATA[0] else ()\n', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     '            names = holds_data(rel)\n', '            names = holds_data(rel) if rel == DATA[0] else ()\n', UNTESTED_DATA),
     ("every file's lists are read by the names of tools/mutants.py's", "tools/untested.py",
-     'isinstance(target, ast.Name) and target.id in names', 'isinstance(target, ast.Name) and target.id in DATA[1]', ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)),
+     'isinstance(target, ast.Name) and target.id in names', 'isinstance(target, ast.Name) and target.id in DATA[1]', UNTESTED_DATA),
 ]
