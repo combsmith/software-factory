@@ -545,6 +545,7 @@ def quiet(stream) -> None:
 
 def _alone(args: list, env: dict) -> int:
     """The exit of this file run with `args` in a process of its own, isolated as this one is, with `env`."""
+    sys.stdout.flush()      # what this process printed goes out before what that one prints, on a pipe too
     return subprocess.run([sys.executable, "-I", "-S", str(ROOT / "tools" / "verify.py")] + args,
                           cwd=str(ROOT), env=env, check=False).returncode
 
