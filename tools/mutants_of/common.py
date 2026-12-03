@@ -57,7 +57,7 @@ EXPANSION_TESTS = ("tests.test_hooks.Identity.test_a_variable_in_an_expansion_th
 BACKSLASH_TESTS = ("tests.test_hooks.Identity.test_a_backslash_in_double_quotes_is_read_as_the_shell_reads_it",)
 RUNNER = "tests.test_tools.Mutants."
 # Each of the SA's ruling of 2026-11-26 on the raw answers' directory, as (name, old, new), for every token script
-# (tools_trial_p12_status_sh.py and tools_trial_p52_pause_sh.py both read it).
+# (no file of mutants reads it now, since each writes its rows out; a test of tools/check_decisions.py does).
 KEEP_1215 = (
     ("%s keeps its raw answers without --keep-raw", '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf'),
     ("%s deletes its raw answers though --keep-raw asked", "{ keep=1; shift; }", "{ shift; }"),
@@ -70,11 +70,7 @@ KEEP_1215 = (
 # Issue 1288: the line each token script unsets the proxy, TLS and openssl variables curl and openssl read with.
 UNPROXIED = "unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES\n"
 # Issue 1300: each script runs the redaction as a file under -I, which reads no PYTHONPATH and no module of the working
-# directory, and -S, which reads no site-packages and runs no .pth file there; the test that holds every script to it,
-# and the mutants that put back the -m it ran with before, or drop -S.
-ISOLATED = 'python3 -I -S "$root/tools/redact_trial.py"'
-UNISOLATED = "python3 -m tools.redact_trial"
-WITH_SITE = 'python3 -I "$root/tools/redact_trial.py"'
+# directory, and -S, which reads no site-packages and runs no .pth file there; the test that holds every script to it.
 ISOLATED_TEST = ("tests.test_tools.SignalTraps.test_every_redaction_reads_no_module_the_shell_names",)
 # Issue 1373, widened to the eleven token trials: every other Python call of those and the drift scripts runs under -I -S.
 ISOLATED_1373 = ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)
@@ -83,14 +79,9 @@ MINTED_READ_1373 = "printf '%s\\n' \"$1\" | python3 -I -S -c '"
 
 # Issue 1303: a mint curl says failed is never read with, and a last line that is no status is kept, in P-39, P-8 and
 # P-52 as in the family of P-54.
-FAILED_1303 = ('{ [ -z "$token" ] || [ "$minted_exit" != 0 ]; }', '[ -z "$token" ]')
-KEPT_1303 = ('[ -z "$minted_status" ] || minted=$(printf', 'minted=$(printf')
 TESTS_1303 = ("tests.test_tools.ReachScript.test_a_mint_curl_says_failed_is_never_read_with_and_a_token_on_its_unfinished_last_line_is_revoked",)
 # Issue 1399: a token that could not be revoked is told the advice that works, since no one holds it to revoke by
 # hand, and a token found in a cut answer keeps the exit trap's second try.
-WORD_1399 = ('"no one holds it to revoke, so to end it sooner the Maintainer suspends the App\'s installation, or it" \\\n'
-             '        "lapses on its own within the hour."', '"the Maintainer must revoke it by hand."')
-SECOND_1399 = ('; else unrevoked', '; else token=""; unrevoked')
 TESTS_1399 = ("tests.test_tools.ReachScript.test_a_token_found_in_a_cut_answer_whose_revocation_fails_is_tried_once_more_and_told_what_works",)
 # common.py holds no mutants. Its MUTANTS is empty so that a loader that read it as a file of them would still import,
 # and the loader's test would tell the mistake as a failure, not an import's AttributeError (#1153's merge group).
