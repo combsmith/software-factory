@@ -1200,8 +1200,10 @@ ISSUE = [
      '    if again.get("reason") == "base_unreadable":\n        return True\n    was, now = admitted.get("admit"), again.get("admit")\n',
      ("tests.test_issue.Apply.test_the_default_branch_moving_does_not_stop_the_opening_run_and_a_branch_made_does",)),
     ("the default branch moving stops the opening Run", ISSUE_PY,
-     "    return _but_base(now) == _but_base(was)\n", "    return now == was\n",
+     "    return whole and same == _but_base(was)\n", "    return whole and now == was\n",
      ("tests.test_issue.Apply.test_the_default_branch_moving_does_not_stop_the_opening_run_and_a_branch_made_does",)),
+    ("an admission named in part is still admitted", ISSUE_PY, "    return whole and same ==", "    return same ==",
+     ("tests.test_issue.Apply.test_an_admission_named_in_part_is_none",)),
     ("the branch head is left out with the base", ISSUE_PY,
      'for part in admit if part != "base_head"}', 'for part in admit if part not in ("base_head", "branch_head")}',
      ("tests.test_issue.Apply.test_the_default_branch_moving_does_not_stop_the_opening_run_and_a_branch_made_does",)),
@@ -1298,7 +1300,7 @@ ISSUE = [
      ' and r["content_id"] == facts["content_id"] for r in kept):', " for r in kept):", ISSUE_TESTS),
     # What apply re-asks (I-21, I-38).
     ("apply writes whatever Run the Kernel admits now", ISSUE_PY,
-     '    return _but_base(now) == _but_base(was)\n', '    return True\n', ISSUE_TESTS),
+     '    return whole and same == _but_base(was)\n', '    return True\n', ISSUE_TESTS),
     ("apply writes when nothing is admitted", ISSUE_PY,
      '    if not isinstance(was, dict) or not isinstance(now, dict):\n        return False\n',
      '    if not isinstance(was, dict) or not isinstance(now, dict):\n        return now == was\n', ISSUE_TESTS),
@@ -4116,6 +4118,32 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    failed = _attempts(since, t.ENQUEUE_MERGE)\n',
      '    if type(limits.get("max_implementing_rounds")) is not int:\n        return _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n    failed = _attempts(since, t.ENQUEUE_MERGE)\n',
      ROUNDS_APART),
+    # Issue 1140: the attempts brake holds with the rounds' key missing, the limit waits on the eligibility guards, and
+    # every failed attempt counts.
+    ("the approval loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
+     '    failed = _attempts(since, intent)\n    if len(failed) >= limits["max_attempts"]:',
+     '    failed = _attempts(since, intent)\n    if "max_implementing_rounds" in limits and len(failed) >= limits["max_attempts"]:',
+     ROUNDS_APART),
+    ("the enqueue loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
+     '    failed = _attempts(since, t.ENQUEUE_MERGE)\n    if len(failed) >= limits["max_attempts"]:',
+     '    failed = _attempts(since, t.ENQUEUE_MERGE)\n    if "max_implementing_rounds" in limits and len(failed) >= limits["max_attempts"]:',
+     ROUNDS_APART),
+    ("the implementing rounds limit is read before the author Role", ISSUE_PY,
+     '    if config["author_role"] is None or draft["class"] != "agent":\n',
+     '    if brakes.implementing_rounds(_decision, facts, [], config["limits"], True) is True:\n'
+     '        return _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n'
+     '    if config["author_role"] is None or draft["class"] != "agent":\n', ROUNDS_OWN),
+    ("only the latest failed attempt counts", "kernel/brakes.py",
+     '    attempts = _attempts(recent, intent)\n', '    attempts = _attempts(recent, intent)[-1:]\n', ROUNDS_OWN),
+    ("another loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
+     '    attempts = _attempts(recent, intent)\n',
+     '    attempts = _attempts(recent, intent) if "max_implementing_rounds" in limits else []\n', ROUNDS_OWN),
+    ("the implementing rounds limit is read before a draft not the Factory's", ISSUE_PY,
+     '    if config["author_role"] is None or draft["class"] != "agent":\n',
+     '    if config["author_role"] is None:\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n'
+     '    if brakes.implementing_rounds(_decision, facts, [], config["limits"], True) is True:\n'
+     '        return _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n'
+     '    if draft["class"] != "agent":\n', ROUNDS_OWN),
 ]
 
 

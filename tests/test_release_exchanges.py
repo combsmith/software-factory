@@ -168,12 +168,25 @@ class Kept(unittest.TestCase):
         # time: importing writes no bytecode, whose temporary files are named X.pyc.N. random first: it seeds itself
         # when imported, and the desk's Mac (Command Line Tools Python 3.9) reads /dev/urandom to do so, where Linux
         # asks getrandom(), unaudited.
+        # Nor does it fork, make a socket, look up a host, or make, move, remove or change a file (issue 1456). The
+        # hook raises on each, and on an open that is not a module's, so that nothing it refuses is done, by a
+        # BaseException no `except Exception` at import can swallow; it prints the events' names alone, never their
+        # arguments. shutil.move is not named: it moves by os.rename, or by a copy that opens a file to write.
+        # Limits: os.mkfifo and os.mknod are not audited, so a node they make is not seen.
+        refused = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty",
+                   "socket.connect", "socket.__new__", "socket.getaddrinfo", "socket.gethostbyname",
+                   "socket.gethostbyaddr", "socket.getnameinfo", "os.mkdir", "os.rename", "os.remove", "os.rmdir",
+                   "os.link", "os.symlink", "os.truncate", "os.chmod", "os.chown", "os.utime", "os.chflags",
+                   "os.setxattr", "os.removexattr", "shutil.rmtree", "shutil.copyfile", "shutil.copytree")
         probe = ("import random, sys\nseen = []\n"
-                 "sys.addaudithook(lambda event, args: seen.append((event,) + tuple(args[:2])))\n"
-                 "import release.exchanges\n"
-                 "bad = [e for e in seen if e[0] in ('subprocess.Popen', 'os.system', 'os.exec', 'socket.connect',"
-                 " 'os.spawn', 'os.posix_spawn') or (e[0] == 'open' and not (isinstance(e[1], str)"
-                 " and e[1].endswith(('.py', '.pyc')) and e[2] in ('r', 'rb')))]\nprint(bad)\n")
+                 "class Refused(BaseException):\n    pass\n"
+                 "def heard(event, args):\n"
+                 "    if event in %r or (event == 'open' and not (isinstance(args[0], str)"
+                 " and args[0].endswith(('.py', '.pyc')) and args[1] in ('r', 'rb'))):\n"
+                 "        seen.append(event)\n        raise Refused(event)\n"
+                 "sys.addaudithook(heard)\n"
+                 "try:\n    import release.exchanges\nexcept Refused:\n    pass\n"
+                 "print(seen)\n" % (refused,))
         with tempfile.TemporaryDirectory() as cache:
             done = subprocess.run([sys.executable, "-B", "-c", probe], cwd=str(ROOT), capture_output=True, text=True,
                                   timeout=60, env=dict(os.environ, PYTHONPYCACHEPREFIX=cache))
