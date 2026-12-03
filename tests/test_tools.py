@@ -11475,31 +11475,59 @@ sys.exit(subprocess.run([%r] + sys.argv[1:], input=said).returncode)
                 self.assertNotIn("ghs_", said + told)
 
     def test_a_head_ends_where_the_next_line_is_no_head(self):
-        # Issue 424: each trial keeps the last head's status, since a proxy's block, or an interim answer, comes first.
-        # A blank line in a body opens no head, and an HTTP line after it is the body's (Argon).
-        for name in ("trial_reader_reads.sh", "trial_p39_reach.sh", "trial_p8_cost.sh", "trial_p52_pause.sh", "trial_p4_narrow.sh",
-                     "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
-                     "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh"):
+        # Issue 424: each trial keeps the last head's status, since an interim answer comes first. A blank line in a body
+        # opens no head, and an HTTP line after it is the body's (Argon). Issue 1494: nor does the blank line that ends a
+        # final answer's head, so a body that starts with an HTTP line is the body's too. curl writes no proxy's answer
+        # to CONNECT (ReaderTrialScript.test_the_status_kept_is_the_last_heads).
+        own_awk = ("trial_reader_reads.sh", "trial_p39_reach.sh", "trial_p8_cost.sh", "trial_p52_pause.sh", "trial_p4_narrow.sh")
+        for name in OutputMadeAlone.SCRIPTS:
             text = (ROOT / "tools" / name).read_text()
             self.assertNotIn("sed -n '1s/^HTTP", text, name)
-            programs = re.findall(r"awk '(BEGIN \{ head = 1 \}[^']+)'", text)
+            if name in own_awk:
+                continue
+            self.assertNotIn("awk 'BEGIN { head", text, name)
+            self.assertIn("status=$(head_status ", text, name)
+        # The trials that still read a head's status with their own awk, which keeps the last head after a proxy's block.
+        for name in own_awk:
+            programs = re.findall(r"awk '(BEGIN \{ head = 1 \}[^']+)'", (ROOT / "tools" / name).read_text())
             self.assertTrue(programs, name)
             for program in programs:
                 for said, status in (("HTTP/1.1 200 Connection established\n\nHTTP/2 403\nx: y\n\n{}\n", "403"),
                                      ("HTTP/1.1 200 Connection established\n\n\nHTTP/2 403\n\n{}\n", "403"),
                                      ("HTTP/2 200\nx: y\n\nBody\n\nHTTP/1.1 404 Not Found\n", "200"),
                                      ("no head\n", ""),
-                                     # A status is three digits, whole, or none (issue 1215): nothing else of the line
-                                     # reaches requests.json or the terminal.
                                      ("HTTP/2 200x\n\n{}\n", ""), ("HTTP/1.1 2000 OK\n\n{}\n", ""),
                                      ("HTTP/2 20 OK\n\n{}\n", ""), ("HTTP/1.1 404 Not Found\n\n{}\n", "404"),
                                      ("HTTP/2 2a0\n\n{}\n", ""), ("HTTP/2 20x\n\n{}\n", ""), ("HTTP/2 x00\n\n{}\n", ""),
                                      ("HTTP/1.1 200 Connection established\n\nHTTP/2 200x\n\n{}\n", "")):
-                    # Each as it is, and as curl -i writes it, each line ending in CRLF (issue 502, Argon). What awk says
-                    # is read as bytes, as $(...) keeps them: a carriage return left in the status is not stripped here.
                     for spelt in (said, said.replace("\n", "\r\n")):
                         done = subprocess.run(["awk", program], input=spelt.encode(), capture_output=True, timeout=10)
                         self.assertEqual(done.stdout, status.encode() + b"\n", (name, spelt))
+        for said, status in (("HTTP/1.1 100 Continue\n\nHTTP/2 403\nx: y\n\n{}\n", "403"),
+                             ("HTTP/1.1 103 Early Hints\nlink: x\n\nHTTP/2 404\n\n{}\n", "404"),
+                             ("HTTP/2 404\ncontent-type: text/plain\n\nHTTP/1.1 200 OK\n", "404"),
+                             ("HTTP/1.1 100 Continue\n\n", ""), ("HTTP/1.1 100 Continue\n\n\nHTTP/2 403\n", ""),
+                             ("HTTP/2 200\nx: y\n\nBody\n\nHTTP/1.1 404 Not Found\n", "200"),
+                             ("no head\n", ""),
+                             # A status is three digits, whole, or none (issue 1215): nothing else of the line reaches
+                             # requests.json or the terminal.
+                             ("HTTP/2 200x\n\n{}\n", ""), ("HTTP/1.1 2000 OK\n\n{}\n", ""),
+                             ("HTTP/2 20 OK\n\n{}\n", ""), ("HTTP/1.1 404 Not Found\n\n{}\n", "404"),
+                             ("HTTP/2 2a0\n\n{}\n", ""), ("HTTP/2 20x\n\n{}\n", ""), ("HTTP/2 x00\n\n{}\n", ""),
+                             ("HTTP/1.1 100 Continue\n\nHTTP/2 200x\n\n{}\n", ""),
+                             # Astra: two interim answers, a status line inside a line, and a version with no digit.
+                             ("HTTP/1.1 103 Early Hints\n\nHTTP/1.1 100 Continue\n\nHTTP/2 201\n\n{}\n", "201"),
+                             ("junk HTTP/2 200 OK\n\n{}\n", ""), ("HTTP/... 200 OK\n\n{}\n", ""),
+                             # Muse: a final status with a 1 not first, and a version with a letter after its digit.
+                             ("HTTP/2 410\n\nHTTP/1.1 200 OK\n", "410"), ("HTTP/2x 200 OK\n\n{}\n", "")):
+            # Each as it is, and as curl -i writes it, each line ending in CRLF (issue 502, Argon). What awk says is read
+            # as bytes, as $(...) keeps them: a carriage return left in the status is not stripped here.
+            for spelt in (said, said.replace("\n", "\r\n")):
+                answer = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "answer"
+                answer.write_bytes(spelt.encode())
+                done = subprocess.run(["sh", "-c", '. "$1" && head_status "$2"', "sh", str(ROOT / "tools" / "token_trial.sh"),
+                                       str(answer)], capture_output=True, timeout=10)
+                self.assertEqual(done.stdout, status.encode() + b"\n", spelt)
 
     def test_a_stop_with_a_token_live_revokes_it(self):
         code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}, "hang": True}, stop=True)
@@ -17799,6 +17827,19 @@ class TokenTrialShell(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (0, every.replace(b"\r", b"")), done.stderr)
 
 
+    def test_a_status_is_read_byte_by_byte(self):
+        # A head may hold bytes that are no character; under a UTF-8 locale macOS's awk stops at them, as this stand-in
+        # does under any locale but C, and the status would be lost.
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        (folder / "awk").write_text('#!/bin/sh\n[ "${LC_ALL:-}" = C ] || { echo "awk: towc: multibyte conversion failure" >&2; exit 2; }\n'
+                                    'exec /usr/bin/awk "$@"\n')
+        (folder / "awk").chmod(0o755)
+        (folder / "answer").write_bytes(b"HTTP/2 200\r\nx: \xff\xfe\r\n\r\n{}")
+        done = subprocess.run(["sh", "-c", '. "$1" && head_status "$2"', "sh", str(ROOT / "tools" / "token_trial.sh"), str(folder / "answer")],
+                              capture_output=True, timeout=10, env={"PATH": "%s:%s" % (folder, os.environ["PATH"]), "LC_ALL": "en_US.UTF-8"})
+        self.assertEqual(done.stdout, b"200\n", done.stderr)
+
+
 class SignalTraps(unittest.TestCase):
     def test_the_signal_tests_shell_leaves_an_exit_trap_unrun(self):  # issue 458
         if shutil.which("dash") is None:
@@ -18199,8 +18240,8 @@ else:
 # Every answer carries a credential-shaped string, as an answer may: the redaction must take it out before OUT.
 if isinstance(answer, dict):
     answer["leak"] = "gh" + "s_" + "L" * 36
-# A file beside it puts a proxy's block before the answer.
-if os.path.exists(os.path.join(here, "proxied")):
+# A file beside it puts a proxy's block before the answer, as curl writes it unless told to suppress it (issue 1494).
+if os.path.exists(os.path.join(here, "proxied")) and "--suppress-connect-headers" not in args:
     sys.stdout.write("HTTP/1.1 200 Connection established\r\n\r\n")
 sys.stdout.write("HTTP/2 %d\r\ncontent-type: application/json\r\n\r\n%s" % (status, json.dumps(answer)))
 '''
@@ -19079,7 +19120,8 @@ class LeftIssuesTrial(IssueLookupTrial):
     bound = args[args.index("--max-redirs") + 1] if "--max-redirs" in args else None
     followed = bound != "0" or any(a.startswith("--location") or (a[:1] == "-" and a[1:2] != "-" and "L" in a) for a in args)
     if "/issues/8401" in url and not followed:
-        if os.path.exists(os.path.join(here, "proxied")):
+        # A proxy's block, as curl writes it unless told to suppress it (issue 1494).
+        if os.path.exists(os.path.join(here, "proxied")) and "--suppress-connect-headers" not in args:
             sys.stdout.write("HTTP/1.1 200 Connection established\\r\\n\\r\\n")
         moved = "https://api.github.com/repositories/2002/issues/5" + url.split("/issues/8401", 1)[1]
         sys.stdout.write("HTTP/2 301\\r\\nlocation: %s\\r\\ncontent-type: application/json\\r\\n\\r\\n%s" % (
@@ -19156,7 +19198,7 @@ elif "/issues/" in url:""", 1)
                           sum("/issues/123456789" in u for u in reads)], [1, 2, 3])
 
     def test_the_status_kept_is_the_last_heads(self):
-        # A proxy's block comes first, 200, and GitHub's answer after it is the read's: a 301 or a 4xx stays so.
+        # A proxy's block, which curl drops as it is told to, hides no answer of GitHub's: a 301 or a 4xx stays so.
         (self.stand_in / "proxied").write_text("")
         ran = self.run_script()
         self.assertEqual(ran.returncode, 0, ran.stderr)
