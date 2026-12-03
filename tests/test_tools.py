@@ -8046,7 +8046,8 @@ class Decisions(unittest.TestCase):
         # And each mutant a file of data declares is one the runner runs, as run took it to be.
         read = decisions_later._mutants(ROOT)
         held = check_decisions.conforming(ROOT)[0]
-        self.assertEqual({name: read.get(name) for name in held}, held)
+        # By name, so that a runner missing them fails in a second: a diff of two dicts this size takes minutes.
+        self.assertEqual(sorted(name for name, mutant in held.items() if read.get(name) != mutant), [])
 
     def test_a_row_main_holds_fails_when_any_mutant_it_names_is_gone(self):  # issue 1242
         # A row of three mutants, held on main in a live record and in one replaced by another, names each: any one taken
