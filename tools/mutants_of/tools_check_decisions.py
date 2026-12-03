@@ -254,6 +254,8 @@ MUTANTS = [
      '    if not each:    #', '    if False:    #', AS_DATA),
     ('+ never joins two lists', 'tools/check_decisions.py',
      'kind_l in (tuple, list))', 'kind_l in (tuple,))', AS_DATA),
+    ('a sum of tuples reads on past the bound', 'tools/check_decisions.py',
+     '            if built[0] > DATA_ITEMS:       # at each join', '            if False:       # at each join', AS_DATA),
     ('a sum of lists is counted at each +', 'tools/check_decisions.py',
      '            done.append((list, (left[0], right[1]), one + two - 1))\n',
      '            built[0] += one + two - 1\n            done.append((list, (left[0], right[1]), one + two - 1))\n', AS_DATA),

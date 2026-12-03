@@ -7948,11 +7948,16 @@ class Decisions(unittest.TestCase):
         for text, needs, value in (("L = ['a'] + (['b'] + ['c'])\n", 10, ["a", "b", "c"]),
                                    ("L = [('x', 'y')] + []\n", 12, [("x", "y")]),
                                    ("A = ['x']\nL = A + A\n", 9, ["x", "x"]),
-                                   ("L = () + (() + ('x',))\n", 11, ("x",))):
+                                   ("L = () + (() + ('x',))\n", 11, ("x",)),
+                                   ("L = () + () + ('x',)\n", 10, ("x",))):
             with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs):
                 self.assertEqual(check_decisions.data(text.encode())["L"], value)
             with self.subTest(text), mock.patch.object(check_decisions, "DATA_ITEMS", needs - 1):
                 self.assertRaisesRegex(check_decisions.NotData, "it builds more than", check_decisions.data, text.encode())
+        # A sum of tuples stops at the join that passes the bound, before it reads on (Kimi).
+        with mock.patch.object(check_decisions, "DATA_ITEMS", 11):
+            self.assertRaisesRegex(check_decisions.NotData, "it builds more than 11 items", check_decisions.data,
+                                   b"L = ('x', 'x') + ('x', 'x') + MISSING\n")
         # A name is counted whole each time it is used, so a tuple that holds itself twice, line on line, is bounded.
         nested = "A0 = ('x', 'x')\n" + "".join("A%d = (A%d, A%d)\n" % (i, i - 1, i - 1) for i in range(1, 20)) + "D = {A19: 1}\n"
         self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),

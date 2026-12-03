@@ -15,7 +15,7 @@ Status: accepted. 2026-12-03, the Solution Architect; issue 1388. Extends record
 
 Limits:
 - There is no second adjustment. A file still refused is over the bound, and is split or written smaller.
-- A sum longer than Python itself compiles (some thousands of values on Python 3.9) reads as data, but its import fails, and so does the check that the reader builds what the import builds.
+- A sum that parses but is longer than Python compiles (some thousands of values on Python 3.9) reads as data, but its import fails, and so does the check that the reader builds what the import builds.
 
 ## Why
 
