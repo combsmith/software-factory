@@ -648,7 +648,8 @@ class Fixture(unittest.TestCase):
         self.a_later_cut_moved_next_on(newest, self.eval_run(made), earlier)
         named = dict(self.UNRECORDED)
         swapped = dict(named, **{"factory/v0.1.16": (named["factory/v0.1.17"][0], named["factory/v0.1.16"][1])})
-        for why, unrecorded in (("none named", {}), ("the Release before it left out", dict(list(named.items())[:-1])),
+        for why, unrecorded in (("none named", {}),
+                                ("the Release before it left out", {v: d for v, d in named.items() if v != "factory/v0.1.18"}),
                                 ("one below it left out", {v: d for v, d in named.items() if v != "factory/v0.1.17"}),
                                 ("one at another Deployment", swapped)):
             self.UNRECORDED = unrecorded
