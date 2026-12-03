@@ -267,15 +267,11 @@ json.dump({"exchanges": exchanges}, open(str(out / "exchanges.unchecked.json"), 
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; trap - EXIT; finish 130" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '=\n'; }
-
 # The App's JWT, ten minutes at most, signed by openssl from the key's path.
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claims=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' "$((now - 60))" "$((now + 540))" "$APP_ID" | b64url)
-signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-jwt="$header.$claims.$signature"
-unset header claims signature
+if ! jwt=$(app_jwt "$APP_ID" "$key"); then
+    echo "trial_as_app: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+    exit 1
+fi
 
 as_app GET "repos/$repo/installation"
 installation=$(value "$out/$id.clean" id)

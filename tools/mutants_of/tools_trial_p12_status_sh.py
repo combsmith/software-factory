@@ -1758,6 +1758,11 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-4 tells a 201 cut before its token no advice", "tools/trial_p4_narrow.sh",
      '"revoked, and expires within an hour; no one holds it to revoke, so to end it sooner the Maintainer suspends" \\\n        "the App\'s installation. GitHub', '"revoked, and expires within an hour. GitHub',
      ("tests.test_tools.NarrowedToken.test_a_refused_mint_stops_with_nothing_read_and_the_answer_redacted",)),
+    # Issue 1494: no JWT openssl could not sign is sent.
+] + [("%s.sh asks with a JWT openssl could not sign" % script, "tools/%s.sh" % script, 'if ! jwt=$(app_jwt "$app_id" "$key"); then',
+      'if ! jwt=$(app_jwt "$app_id" "$key" || :); then', ("tests.test_tools.ReachScript.test_a_jwt_openssl_could_not_sign_asks_nothing",))
+     for script in TRIALS_1215
+] + [
     # Issue 1300: every redaction runs as a file under -I and -S.
 ] + [("%s.sh runs a redaction the shell's modules can steer" % script, "tools/%s.sh" % script, 'python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n"', 'python3 -m tools.redact_trial < "$scratch/raw-$n"',
       ISOLATED_TEST) for script in TRIALS_1215

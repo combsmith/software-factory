@@ -11367,6 +11367,19 @@ else:
     def revoked(self, calls):
         return [c["auth"] for c in calls if c["method"] == "DELETE"]
 
+    def test_a_jwt_openssl_could_not_sign_asks_nothing(self):  # issue 1494
+        # openssl's failure is lost in the pipe into b64url, and an empty signature would make a JWT GitHub refuses: each
+        # trial stops before it asks anything, and says why.
+        for name, args in OutputMadeAlone.SCRIPTS.items():
+            with self.subTest(script=name):
+                self.setUp()
+                (self.folder / "bin" / "openssl").write_text(self.OPENSSL.replace('else "signature"', 'else sys.exit(1)'))
+                argv = [a.replace("KEY", self.key_file) for a in args]
+                code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}},
+                                                          script=ROOT / "tools" / name, args=argv)
+                self.assertEqual((code, calls), (1, []), told)
+                self.assertIn("openssl could not sign a JWT with the key given; no token was asked for with it", told)
+
     def test_only_the_apps_named_are_read_and_each_refusal_comes_before_anything_is_minted(self):
         # One App's key alone reads that App's reach, for the installation P-39 found, and nothing else is asked.
         (self.folder / "release").write_text("not a key\n")
@@ -12119,6 +12132,13 @@ esac
         reads = [c for c in calls if any(a.endswith("/pulls/7") for a in c["argv"]) and "GET" in c["argv"]]
         self.assertEqual(len(reads), 5)
         self.assertIn("the push made " + "b" * 40 + ", and the pull request still read " + "c" * 40, ran.stderr)
+
+    def test_a_jwt_openssl_could_not_sign_asks_nothing(self):  # issue 1494
+        self.OPENSSL = AppThreads.OPENSSL.replace("printf 'signature'", "exit 1")
+        bin_, ran = self.run_threads()
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertIn("openssl could not sign a JWT with the key given; no token was asked for with it", ran.stderr)
+        self.assertFalse((bin_ / "calls").exists())
 
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub
@@ -17954,7 +17974,35 @@ class TokenTrialShell(unittest.TestCase):
             at = next(n for n, line in enumerate(lines) if line.startswith("root=")) + (name == "trial_as_app.sh")
             self.assertEqual(lines[at + 2], '. "$root/tools/token_trial.sh"', name)
             self.assertIn("crlf_off", text, name)
-            self.assertNotIn("tr -d '\\r'", text, name)
+            self.assertIn("jwt=$(app_jwt ", text, name)
+            for copy in ("tr -d '\\r'", "b64url()", "openssl dgst", '"$header.$claims'):
+                self.assertNotIn(copy, text, name)
+
+    def test_a_jwt_is_made_only_with_its_signature(self):
+        # The stand-in signs, as asked with SHA-256 and the key, by writing two bytes base64 and base64url spell apart,
+        # then what it was asked to sign.
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        signs = ('sys.exit(1) if sys.argv[1:] != ["dgst", "-sha256", "-sign", "key", "-binary"] else '
+                 'sys.stdout.buffer.write(b"\\xfb\\xff" + data)')
+        for openssl, made in ((ReachScript.OPENSSL.replace('else "signature"', 'else exec(%r)' % signs), True),
+                              (ReachScript.OPENSSL.replace('else "signature"', 'else sys.exit(1)'), False)):
+            (folder / "openssl").write_text(openssl)
+            (folder / "openssl").chmod(0o755)
+            # A stand-in date gives the time, so no clock is read here.
+            (folder / "date").write_text("#!/bin/sh\necho 1700000000\n")
+            (folder / "date").chmod(0o755)
+            done = subprocess.run(["sh", "-c", '. "$1" && app_jwt 42 key', "sh", str(ROOT / "tools" / "token_trial.sh")], capture_output=True,
+                                  timeout=10, env={"PATH": "%s:%s" % (folder, os.environ["PATH"])})
+            if not made:
+                # openssl fails and writes nothing: the pipe into b64url hides its exit, and the empty signature fails the call.
+                self.assertEqual((done.returncode, done.stdout), (1, b""), done.stderr)
+                continue
+            header, claims, signature = done.stdout.decode().split(".")
+            decoded = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
+            # From a minute ago, as GitHub's clock may lag, for ten minutes.
+            self.assertEqual(decoded, {"iat": 1700000000 - 60, "exp": 1700000000 + 540, "iss": 42})
+            self.assertEqual(base64.urlsafe_b64decode(header + "=" * (-len(header) % 4)), b'{"alg":"RS256","typ":"JWT"}')
+            self.assertEqual(signature, base64.urlsafe_b64encode(b"\xfb\xff" + ("%s.%s" % (header, claims)).encode()).decode().rstrip("="))
 
     def test_carriage_returns_are_dropped_byte_by_byte(self):
         # Under a UTF-8 locale a BSD tr stops at a byte that is no character, as this stand-in does under any locale but C.

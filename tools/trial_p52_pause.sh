@@ -168,8 +168,6 @@ finish() {
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 # The controller's id and installation, from the data and P-39's first read; the repo it acts in besides this one, and
 # the org, from where config/apps.json says it is installed.
 said=$(cd "$root" && python3 -I -S -c '
@@ -195,11 +193,10 @@ fi
 noted=1
 date -u +%Y-%m-%dT%H:%M:%SZ > "$out/ran_at"
 
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-jwt="$header.$claims.$signature"
+if ! jwt=$(app_jwt "$app_id" "$key"); then
+    echo "trial_p52_pause: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+    exit 1
+fi
 # The answer is held in a variable, never a file, since the token is in it. Nothing narrows the token, so its
 # permissions are what the App was granted.
 minting=1

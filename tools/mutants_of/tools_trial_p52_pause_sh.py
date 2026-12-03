@@ -113,6 +113,8 @@ MUTANTS = [
      ("tests.test_tools.OutputMadeAlone.test_an_output_path_with_a_link_then_dotdot_is_read_as_the_file_system_does",)),
     ("P-52 mints with no deadline", "tools/trial_p52_pause.sh", "curl -q --max-time 30 -sS -w", "curl -q -sS -w",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-52 asks with a JWT openssl could not sign", "tools/trial_p52_pause.sh", 'if ! jwt=$(app_jwt "$app_id" "$key"); then',
+     'if ! jwt=$(app_jwt "$app_id" "$key" || :); then', ("tests.test_tools.ReachScript.test_a_jwt_openssl_could_not_sign_asks_nothing",)),
     ("P-52's mint reads a .curlrc", "tools/trial_p52_pause.sh", "| curl -q --max-time 30 -sS -w '\\n%{http_code}' -X POST", "| curl --max-time 30 -sS -w '\\n%{http_code}' -X POST",
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     ("P-52's root follows CDPATH", "tools/trial_p52_pause.sh", "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ", ("tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does",)),
