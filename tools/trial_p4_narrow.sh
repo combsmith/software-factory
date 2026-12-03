@@ -48,7 +48,7 @@ if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p4_narrow: $1 exists; name a new directory" >&2
     exit 2
 fi
-if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
+if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then
     echo "trial_p4_narrow: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi
