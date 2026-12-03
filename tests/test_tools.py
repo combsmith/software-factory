@@ -17886,6 +17886,36 @@ class SignalTraps(unittest.TestCase):
                 if " -i " in call:
                     self.assertIn(" --suppress-connect-headers ", call, name)
 
+    def test_each_gh_call_of_the_apps_trial_has_a_deadline(self):  # issue 1501
+        # gh has no deadline option, so the App's trial runs each gh call under bounded, which kills one that runs past
+        # 30 seconds. A call is read whole, its continued lines joined.
+        text = re.sub(r"\\\n\s*", " ", (ROOT / "tools" / "trial_as_app.sh").read_text())
+        calls = [line for line in text.splitlines() if re.search(r"(?<!\()\bgh api ", line)]  # not a record's words
+        self.assertEqual(len(calls), 4)
+        for call in calls:
+            self.assertIn('GH_TOKEN="$token" bounded gh api ', call)
+        self.assertIn("timeout=30)", text)
+
+    def test_a_gh_call_past_its_deadline_is_killed_and_fails(self):  # issue 1501
+        # bounded, as the App's trial writes it, with its deadline cut to one second: a call that never answers ends at
+        # the deadline and fails, saying so; a call that ends in time keeps its status, its input and its output.
+        text = (ROOT / "tools" / "trial_as_app.sh").read_text()
+        bounded = re.search(r"^bounded\(\) \{.*?^\}\n", text, re.S | re.M).group(0)
+        self.assertEqual(bounded.count("timeout=30)"), 1)
+        bounded = bounded.replace("timeout=30)", "timeout=1)")
+
+        def run(call, given=""):
+            return subprocess.run(["bash", "-c", bounded + call], input=given, capture_output=True, text=True, timeout=20)
+
+        started = time.monotonic()
+        stalled = run("bounded sleep 15")
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertNotEqual(stalled.returncode, 0)
+        self.assertIn("trial_as_app: sleep ran past its deadline", stalled.stderr)
+        self.assertEqual(run("bounded sh -c 'exit 3'").returncode, 3)
+        ended = run("bounded cat", given="an answer")
+        self.assertEqual((ended.returncode, ended.stdout), (0, "an answer"))
+
     def test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes(self):  # issue 1215
         # The SA's ruling of 2026-11-26: the raw answers stand in a directory the run makes with mktemp, this user's alone,
         # where TMPDIR says and never inside the repo, removing only what mktemp made if it is. The exit trap deletes it
@@ -18011,7 +18041,7 @@ class SignalTraps(unittest.TestCase):
             self.assertEqual(p61.count(line), 1, line)
             self.assertLess(p61.index(line), reads[0], line)
         self.assertEqual(app.count(GH_UNSTEERED), 1)
-        gh = [n for n, line in enumerate(app) if not line.lstrip().startswith("#") and re.search(r'GH_TOKEN="\$token" gh\s', line)]
+        gh = [n for n, line in enumerate(app) if not line.lstrip().startswith("#") and re.search(r'GH_TOKEN="\$token" (?:bounded )?gh\s', line)]
         self.assertEqual(app.count("unset GH_DEBUG DEBUG CURL_HOME GODEBUG"), 1)
         self.assertLess(app.index("unset GH_DEBUG DEBUG CURL_HOME GODEBUG"), gh[0])
         self.assertLess(app.index(GH_UNSTEERED), gh[0])
