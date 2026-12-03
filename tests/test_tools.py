@@ -7977,6 +7977,27 @@ class Decisions(unittest.TestCase):
                     self.assertTrue(caught(judged(root), '%s, boundary 1: names mutant "%s", which tools/mutants.py '
                                                                        'does not hold' % (FIRST, gone)))
 
+    def test_a_replaced_records_rows_hold_their_mutants_to_their_own_tests(self):  # issue 1243
+        # A record replaced by another keeps its rows, so each mutant they name still runs against its own tests alone,
+        # as a live record's does: tools/untested.py's run, the one that is not alone, reads the rows to tell.
+        calls = []
+
+        def run(work, **given):
+            calls.append(given)
+            return (0, "OK\n")
+        row = ('| One thing | `tools/check_x.py`, `tests/test_x.py::test_y`, `tests/test_x.py::test_z`, mutant: "one thing is '
+               'undone", mutant: "another thing is undone" |')
+        named = (("one thing is undone", "tools/check_x.py", "rule\n", "x\n", ("tests.test_x.T.test_y",)),
+                 ("another thing is undone", "tools/check_x.py", "rule\n", "x\n", ("tests.test_x.T.test_z",)))
+        later = REPLACING.replace("one thing is undone", "kept")
+        for files in ({FIRST: RECORD.replace(ONE_ROW, row)}, {FIRST: REPLACED.replace(ONE_ROW, row), LATER: later}):
+            with self.subTest(files=sorted(files)):
+                root = tree(dict(files, **{"tools/check_x.py": "rule\n"}))
+                self.assertLessEqual({"one thing is undone", "another thing is undone"}, check_decisions.held_by_rows(root))
+                del calls[:]
+                self.assertEqual([mutants.attempt(mutant, root, run)[0] for mutant in named], ["SURVIVED"] * 2)
+                self.assertEqual(calls, [{"only": ("tests.test_x.T.test_y",)}, {"only": ("tests.test_x.T.test_z",)}])
+
     def test_a_row_main_holds_names_no_mutant_until_its_check_changes(self):  # issue 590
         # A row main holds that names a mutant of data is read again by run, whatever else changed (issue 1388).
         data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
@@ -16065,6 +16086,61 @@ class Mutants(unittest.TestCase):
         for target, name in (("adapters/pull.py", "adapters_pull"), (".github/workflows/verify.yml", "github_workflows_verify_yml"),
                              ("controller/__main__.py", "controller_main"), ("Makefile", "makefile"), ("3d/x.py", "_3d_x")):
             self.assertEqual(mutants_of.named(target), name)
+
+    def test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name(self):
+        # Issue 1113 (Astra on #1111): each file's TARGETS are exactly the paths its mutants break, so none names a path
+        # it holds no mutant of; and no target is named as a file the loader passes over, nor as another target is.
+        from tools import mutants_of
+        self.assertEqual(mutants_of.misfiled({area.__name__.rpartition(".")[2]: (area.TARGETS, area.MUTANTS)
+                                              for area in mutants.AREAS}), [])
+
+        def file(*targets, broken=None) -> tuple:
+            return targets, [("m%d" % at, rel, "a", "b", ("tests.test_x.T.test_y",))
+                             for at, rel in enumerate(targets if broken is None else broken)]
+        self.assertEqual(mutants_of.misfiled({"real": file("real.py"), "tools_a": file("tools/a.py", "tools/b.py")}), [])
+        for files, said in (
+                ({"real": file("unrelated.py", "real.py", broken=["real.py"])},
+                 ["real: names unrelated.py, which none of its mutants breaks"]),
+                ({"real": file("real.py", broken=["real.py", "other.py"])},
+                 ["real: breaks other.py, which its TARGETS do not name"]),
+                ({"real": file("real.py", "claimed.py", broken=["real.py", "actual.py"])},       # as many, not the same
+                 ["real: names claimed.py, which none of its mutants breaks", "real: breaks actual.py, which its TARGETS "
+                                                                               "do not name"]),
+                ({"real": file("real.py", "common.py")}, ["real: common.py is named 'common', which no file of mutants may be"]),
+                ({"common": file("Common.py")}, ["common: Common.py is named 'common', which no file of mutants may be"]),
+                ({"re": file("re.py")}, ["re: re.py is named 're', which no file of mutants may be"]),
+                ({"real": file("real.py", "_common_.py")}, ["real: _common_.py is named 'common', which no file of mutants "
+                                                            "may be"]),
+                ({"real": file("real.py", ".py")}, ["real: .py is named '', which no file of mutants may be"]),
+                ({"tools_a_b": file("tools/a-b.py", "tools/a_b.py")}, ["tools_a_b: tools/a_b.py is named tools_a_b, as "
+                                                                       "tools/a-b.py of tools_a_b is"]),
+                ({"tools_a_b": file("tools/a-b.py"), "tools_x": file("tools/x.py", "tools/a_b.py")},
+                 ["tools_x: tools/a_b.py is named tools_a_b, as tools/a-b.py of tools_a_b is"]),
+                ({"tools_x": file("tools/x.py", "tools/a_b.py"), "tools_a_b": file("tools/a-b.py")},   # in either order
+                 ["tools_x: tools/a_b.py is named tools_a_b, as tools/a-b.py of tools_a_b is"]),
+                ({"real": file("real.py", "z.py", "a.py", broken=["real.py", "y.py", "b.py"])},  # each in order (Muse)
+                 ["real: names a.py, which none of its mutants breaks", "real: names z.py, which none of its mutants "
+                  "breaks", "real: breaks b.py, which its TARGETS do not name", "real: breaks y.py, which its TARGETS do "
+                  "not name"]),
+                ({"left": file("left.py", "a-b.py"), "right": file("right.py", "a_b.py")},    # neither the file's own name
+                 ["right: a_b.py is named a_b, as a-b.py of left is"]),
+                ({"tools_a": file("tools/a.py"), "tools_b": file("tools/b.py", "tools/a.py")},
+                 ["tools_b: tools/a.py is named tools_a, as tools/a.py of tools_a is"]),
+                ({"other": file("real.py")}, ["other: is named for none of its targets"])):
+            with self.subTest(files=files):
+                self.assertEqual(mutants_of.misfiled(files), said)
+        # Reserved: each name the package binds that `named` could give, since loading a file of that name replaces it
+        # (Claude), and common, whose mutants would never be loaded, so it holds none. `named` never gives __init__.
+        source = ast.parse((ROOT / "tools" / "mutants_of" / "__init__.py").read_text(encoding="utf-8"))
+        bound = {getattr(node, "name", None) for node in source.body} | {
+            alias.asname or alias.name for node in source.body if isinstance(node, ast.Import) for alias in node.names} | {
+            t.id for node in source.body if isinstance(node, ast.Assign) for t in node.targets}
+        self.assertLessEqual({name for name in bound if name and name == mutants_of.named(name + ".py")},
+                             set(mutants_of.RESERVED))
+        self.assertIn("common", mutants_of.RESERVED)
+        common = importlib.import_module("tools.mutants_of.common")
+        self.assertEqual((hasattr(common, "TARGETS"), getattr(common, "MUTANTS", ())), (False, ()))
+        self.assertEqual([mutants_of.named(t) for t in ("__init__.py", "tools/__init__.py")], ["init", "tools_init"])
 
     def test_every_mutant_finds_its_text_once_in_its_target(self):
         # Issue 1101: a mutant whose text is not in its target exactly once is STALE, which only a run of the mutants

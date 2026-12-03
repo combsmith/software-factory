@@ -18,6 +18,9 @@ whole body, a GraphQL query's variables among it, and refuses anything else: it 
 (L-51). It refuses a redirect as `Live` does, and follows an artifact's download or a tarball as `Live` does, to the
 exchange recorded next: the storage's, or codeload's, which a trial records as its command line (P-60). A body a trial
 kept as `{"base64": ...}`, since a fixture is JSON and an archive is not text, is answered as `Live` answers those bytes.
+A redirect GitHub answers to a request that follows none raises `RedirectRefused`, alike from both: its status, and
+whether its address has the shape of an issue's transfer, and never the address itself (issue 1095). A redirect off the
+storage or codeload, a second hop, is refused as plain `Unanswered`.
 """
 from __future__ import annotations
 
@@ -54,6 +57,8 @@ TREE = re.compile(r"/repos/((?!\.{1,2}/)[A-Za-z0-9_.-]{1,100})/((?!\.{1,2}/)[A-Z
 CODELOAD = "codeload.github.com"
 TARRED = 32 * 1024 * 1024       # bytes a tarball may hold, gzipped: this repo's head is under 5 MiB
 REDIRECTS = {301, 302, 303, 307, 308}
+# An issue's address by its repo's id, and nothing more: the shape a transfer's 301 names (issue 1095).
+TRANSFERRED = re.compile(r"https://api\.github\.com/repositories/[1-9][0-9]{0,18}/issues/[1-9][0-9]{0,18}")
 
 
 class Unanswered(Exception):
@@ -62,11 +67,29 @@ class Unanswered(Exception):
 
 class Redirected(Unanswered):
     """A redirect GitHub answered, raised by the opener and caught at once by `Live._open`, which keeps only the
-    address: no error the transport raises holds the address, or is chained to one that does."""
+    address and the status: no error the transport raises holds the address, or is chained to one that does."""
 
     def __init__(self, code: int, location):
         super().__init__("GitHub answered %d, a redirect; the transport follows none" % code)
+        self.code = code
         self.location = location
+
+
+class RedirectRefused(Unanswered):
+    """A redirect GitHub answered to a request that follows none, raised alike by `Live` and `Replay`: its status, and
+    whether its address has the shape of an issue's transfer (`transfer`). It never holds the address (issue 1095)."""
+
+    def __init__(self, status: int, transferred: bool):
+        super().__init__("GitHub answered %d, a redirect; the transport follows none" % status)
+        self.status = status
+        self.transferred = transferred
+
+
+def transfer(location) -> bool:
+    """Whether a redirect's address, read against the address asked, is an issue's by its repo's id on the API,
+    `https://api.github.com/repositories/{id}/issues/{n}`, and nothing more: the shape a transfer's 301 names. A repo
+    renamed answers the same shape, so this never tells the two apart; its reader does (issue 1095)."""
+    return isinstance(location, str) and TRANSFERRED.fullmatch(location) is not None
 
 
 # The only headers a caller may add: a read of the run records keeps no cache (decision 0036, ruling 4).
@@ -266,35 +289,35 @@ class Live:
         if data is not None:
             headers["Content-Type"] = "application/json"
         sent = urllib.request.Request(url, data=data, headers=headers, method=req["method"])
-        answer, moved = self._open(sent, req["bound"] if req.get("follow") else LARGEST)
+        answer, moved, code = self._open(sent, req["bound"] if req.get("follow") else LARGEST)
         if answer is not None:
             return answer
         if not req.get("follow"):
-            raise Unanswered("GitHub answered a redirect; the transport follows none")
+            raise RedirectRefused(code, transfer(moved))
         # The artifact at the storage address, or the tarball at codeload's: no token, no header of the API's, no
         # second redirect, its bound at most.
         fetched = urllib.request.Request(onward(req["path"], moved), headers={"User-Agent": "software-factory"}, method="GET")
-        answer, moved = self._open(fetched, req["bound"])
+        answer, moved, code = self._open(fetched, req["bound"])
         if answer is None:
             raise Unanswered("the address redirected to answered a redirect; the transport follows no second")
         return answer
 
     def _open(self, sent, largest: int) -> tuple:
-        """`(answer, None)`, or `(None, the address redirected to)`; a connection that fails, or an answer cut short
-        while it is read, a body or an error's, is refused. A 308, which Python before 3.11 hands on as an error, is a
-        redirect too, and its address is never kept in an answer. A refusal is raised only once every handler has
-        ended, so that it is chained to no error of urllib's, whose `filename` is the address asked."""
+        """`(answer, None, None)`, or `(None, the address redirected to, its status)`; a connection that fails, or an
+        answer cut short while it is read, a body or an error's, is refused. A 308, which Python before 3.11 hands on
+        as an error, is a redirect too, and its address is never kept in an answer. A refusal is raised only once
+        every handler has ended, so that it is chained to no error of urllib's, whose `filename` is the address asked."""
         try:
             try:
                 with self.opener.open(sent, timeout=self._timeout) as got:
-                    return _answer(got.status, got.headers, _bounded(got, largest)), None
+                    return _answer(got.status, got.headers, _bounded(got, largest)), None, None
             except urllib.error.HTTPError as err:
                 with err:
                     if err.code in REDIRECTS:
-                        return None, _moved(sent.full_url, err.headers.get("Location"))
-                    return _answer(err.code, err.headers, _bounded(err, largest)), None
+                        return None, _moved(sent.full_url, err.headers.get("Location")), err.code
+                    return _answer(err.code, err.headers, _bounded(err, largest)), None, None
             except Redirected as err:
-                return None, err.location
+                return None, err.location, err.code
         except Unanswered as err:
             refused = str(err)
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as err:
@@ -355,9 +378,12 @@ class Replay:
         if self._left and self._left[0][0] == want:
             asked, answer = self._left.pop(0)
             if answer["status"] in REDIRECTS:
+                given = answer.get("headers") or {}
+                location = ({str(k).lower(): v for k, v in given.items()}.get("location")
+                            if isinstance(given, dict) else None)
                 if not req.get("follow"):
-                    raise Unanswered("GitHub answered a redirect; the transport follows none")
-                location = {str(k).lower(): v for k, v in (answer.get("headers") or {}).items()}.get("location")
+                    raise RedirectRefused(answer["status"],
+                                          transfer(_moved("https://%s%s" % (HOST, req["path"]), location)))
                 stored = ("GET", onward(req["path"], _moved("https://%s%s" % (HOST, req["path"]), location)), None,
                           _body(None))
                 if not self._left or self._left[0][0] != stored:
