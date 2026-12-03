@@ -1426,6 +1426,8 @@ MUTANTS = [
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-84 reads with no deadline", P84, "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-84 has curl write a proxy's head", P84, "-i --suppress-connect-headers -H", "-i -H",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
     *[(name % script, "tools/" + script, old, new, (TRIALS_KEEP,) + run_1215(script, "test_keep_raw_keeps_the_raw_answers_private_and_says_where"))
