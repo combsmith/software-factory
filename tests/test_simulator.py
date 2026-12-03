@@ -814,6 +814,16 @@ class Simulation(unittest.TestCase):
                     w.step()
                 self.assertEqual(any(said in line for line in w.trace), seed % 13 == 9 and seed not in rerun,
                                  (module.__name__, seed))
+        # Seed 35 still starts a re-run of an earlier run, and the next seed both constants choose, 87, has no span
+        # either, while 61, which RERUNS does not name, has one.
+        w = World(35)
+        for _ in range(250):
+            w.step()
+        self.assertTrue(any(re.search(r"and a re-run of run \d+ started run", line) for line in w.trace))
+        for seed, span in ((87, False), (61, True)):
+            w = World(seed)
+            w.minute = world.LASTING_FROM
+            self.assertEqual(w.lasting(), span, seed)
 
     def test_the_worlds_count_of_a_lasting_deferral_is_the_lifecycles(self):  # issue 1457
         # A deferral has lasted at three passes and more than thirty minutes since the latest of its start, the last push
