@@ -34,11 +34,13 @@ AGAIN_SEED, DROPPED_SEED = 261, 46
 # The first seed on which a push deletes the contract, past a run of forty seeds such as the mutation check's
 # (test_the_seeds_serve_items_with_an_acceptance_contract_and_without).
 DELETED_SEED = 47
-# For each case of that test that falls on only one or two seeds in 1 to 40, a seed past 40 that serves it. A run of forty
-# seeds then has a second one, and the test holds each to its case, so a world change that moves it fails at 300 too
-# (issue 1505).
+# For each case of that test that falls on three seeds or fewer in 1 to 40, a seed past 40 that serves it. A run of
+# forty seeds then has one more, and the test holds each to its case, so a world change that moves it fails at 300 too
+# (issue 1505). The test finds the thin cases itself, so a case that grows thin needs a witness here.
 WITNESSES = {"acceptance_evidence_missing": 45, "acceptance_failed": 91, "contract_changed": 63,
-             "the push changed the contract": DELETED_SEED, "another workflow gave a result": 45}
+             "the push changed the contract": DELETED_SEED, "the push deleted the contract": DELETED_SEED,
+             "another workflow gave a result": 45, "another App gave a result": 59,
+             "the reporter's check gave a result": 42}
 # Seeds on which the item is a dependency update with no acceptance contract: to a workflow's pin, and to neither list.
 DEPENDENCY_ON_THE_LIST, DEPENDENCY_OFF_THE_LIST = 4, 34
 
@@ -1239,7 +1241,7 @@ class Simulation(unittest.TestCase):
                     "the reporter's check gave a result")
         # A push that says it deleted the contract took a contract head away in that step. A short run still asks for
         # one: the first seed it happens on is run as well, and must. So is each witness, and it must serve its case.
-        deleted, witnessed = False, set()
+        deleted, witnessed, short = False, set(), []
         for seed in sorted(set(SEEDS) | {DELETED_SEED} | set(WITNESSES.values())):
             w = World(seed)
             for _ in range(250):
@@ -1254,12 +1256,15 @@ class Simulation(unittest.TestCase):
             served |= {n for line in w.trace for n in happened if n in line}
             notes |= served - set(held)
             witnessed |= {case for case, at in WITNESSES.items() if at == seed and case in served}
+            short += sorted(served) if seed <= 40 else []
             behind = behind or any(ev["content_id"] != w.cid() for ev in w.results)
             if w.criteria is not None and not merged:
                 w.settle()
                 merged = w.pr_state == "merged"
         self.assertTrue(deleted, DELETED_SEED)
         self.assertEqual(witnessed, set(WITNESSES))
+        if 40 in SEEDS:
+            self.assertLessEqual({case for case in held + happened if short.count(case) <= 3}, set(WITNESSES))
         self.assertEqual(contracts, {True, False})
         self.assertEqual(reasons, set(held))
         self.assertEqual(notes, set(happened))
