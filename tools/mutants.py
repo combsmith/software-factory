@@ -529,9 +529,8 @@ ISSUE = [
      '    if not (type(lag) is int and 1 <= lag):\n        return False\n    merged = entry["merged_at"]\n',
      '    lag = lag if type(lag) is int and 1 <= lag else 1\n    merged = entry["merged_at"]\n',
      ('tests.test_issue.Done.test_a_persons_close_of_the_rival_after_the_merge_releases_the_hold',)),
-    # Issue 681: a stopped run's checks give no verdict where another run of the Lens on the head did not stop; every
-    # run stopped, the Lens is unreadable; a failing check in a suite not concluded is a wait; a check without both
-    # fields reads as before.
+    # Issue 681: a failing check whose suite has not concluded is a wait for an item not queued, and a failure for a
+    # queued item, which reads past waits.
     ("a queued item reads past a failure whose suite has not concluded", 'kernel/derive.py',
      '(failed if "awaiting_checks" in past else waiting).append', 'waiting.append', ('tests.test_decide.Content.test_a_cancelled_runs_checks_are_superseded_by_another_run_of_the_lens_on_the_head',)),
     ("a failure whose suite has not concluded fails an item not queued", 'kernel/derive.py',

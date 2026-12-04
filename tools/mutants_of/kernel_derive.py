@@ -314,8 +314,10 @@ MUTANTS = [
      "            if not from_its_app(c, lens):\n", "            if from_its_workflow(c, lens):\n",
      ("tests.test_decide.Content",)),
     # Every check from a Lens's own App and file is read: a failing one fails it, one with no verdict leaves it
-    # unreadable, one running waits; a stopped run is passed over beside a run that did not stop, and a failing check in
-    # a suite not concluded is a wait (issues 681 and 749, trials/P-65.json).
+    # unreadable, one running waits, and with none the Lens is pending. A check of its App and file under another name
+    # whose run is in another form, or a run given two suite conclusions, leaves it unreadable. A stopped run is passed
+    # over beside a run that did not stop, and a failing check in a suite not concluded is a wait (issues 681 and 749,
+    # trials/P-65.json).
     ("a stopped run is never passed over", 'kernel/derive.py',
      ' if not (r is not None and r[1] in t.STOPPED_SUITES and going)]', ']', ('tests.test_decide.Content.test_a_cancelled_runs_checks_are_superseded_by_another_run_of_the_lens_on_the_head',)),
     ("a stopped run is passed over for another stopped run", 'kernel/derive.py',
@@ -371,8 +373,8 @@ MUTANTS = [
      'and r[1] in t.STOPPED_SUITES and going)]', 'and r[1] in t.STOPPED_SUITES and going and False)]', ("tests.test_simulator.Simulation.test_the_seeds_start_another_run_of_a_lens_on_the_head",)),
     ("every run is passed over beside a run that did not stop", 'kernel/derive.py',
      'if not (r is not None and r[1] in t.STOPPED_SUITES and going)]', 'if not (r is not None and going)]', ("tests.test_simulator.Simulation.test_invariants_hold_under_faults", "tests.test_simulator.Simulation.test_the_seeds_start_another_run_of_a_lens_on_the_head")),
-    # A check's run and its suite's conclusion are read in their own forms; either in another form leaves the Lens
-    # unreadable (issue 681).
+    # A check's run and its suite's conclusion are read in their own forms, and either in another form leaves the Lens
+    # unreadable; a check no workflow ran, or one lacking either field, carries no run and reads as before (issue 681).
     ("a check no workflow ran is read as a run", 'kernel/derive.py',
      ' or check["run_id"] is None:\n        return None', ':\n        return None', ('tests.test_decide.Content.test_a_cancelled_runs_checks_are_superseded_by_another_run_of_the_lens_on_the_head',)),
     ("a check lacking its suite is read as a run", 'kernel/derive.py',
@@ -384,8 +386,9 @@ MUTANTS = [
     ("a run of 0 is read", 'kernel/derive.py', 'type(check["run_id"]) is int and check["run_id"] >= 1', 'type(check["run_id"]) is int and check["run_id"] >= 0', ('tests.test_decide.Content.test_a_cancelled_runs_checks_are_superseded_by_another_run_of_the_lens_on_the_head',)),
     ("a run of any type is read", 'kernel/derive.py', 'type(check["run_id"]) is int and check["run_id"] >= 1', 'isinstance(check["run_id"], int) and check["run_id"] >= 1', ('tests.test_decide.Content.test_a_cancelled_runs_checks_are_superseded_by_another_run_of_the_lens_on_the_head',)),
     ("a suite word GitHub does not give is read", 'kernel/derive.py', 'check["suite_conclusion"] in t.SUITE_CONCLUSIONS', 'isinstance(check["suite_conclusion"], str)', ('tests.test_decide.Content.test_a_cancelled_runs_checks_are_superseded_by_another_run_of_the_lens_on_the_head',)),
-    # A change to the Factory's own rules or a Lens's input is reviewed by every model Lens (decision 0020, I-45). Each
-    # path a pull request changes is read whole, as a path from the top of the repo, and so is its path before a rename.
+    # A change to the Factory's own rules or a Lens's input is reviewed by every model Lens (decision 0020, I-45). The
+    # paths a pull request changes are read whole: one record for each file of the diff, no path twice, each a path from
+    # the top of the repo, and so is its path before a rename.
     ("a path that is not text is read", "kernel/derive.py",
      "    return isinstance(path, str) and not any(", "    return not any(",
      ("tests.test_decide.TheFactorysOwnRules",)),
@@ -411,7 +414,8 @@ MUTANTS = [
      ' + [entry["previous"] for entry in changed if entry["previous"] is not None]', "",
      ("tests.test_decide.TheFactorysOwnRules",)),
     # The lists the paths are matched against are read whole, each pattern in config/hooks.json's shape: the protected
-    # paths, a model Lens's inputs (issue 140), and the paths only a person decides (issue 746, decision 0207).
+    # paths and a model Lens's inputs (issue 140) name at least one pattern each, and the paths only a person decides
+    # (issue 746, decision 0207) may name none but must be there.
     ("a pattern's final separator is read as a name", "kernel/derive.py",
      "    return readable_name(pattern[:-1] if pattern.endswith(t.SEPARATOR) else pattern)\n",
      "    return readable_name(pattern)\n", ("tests.test_decide.Readability",)),
