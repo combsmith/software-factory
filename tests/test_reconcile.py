@@ -1225,10 +1225,11 @@ class SeenPort(unittest.TestCase):
         with Spent() as spent:
             self.assertEqual(seen_._links(link, "100"), {"next": 2})
         self.assertLess(spent.cpu, 1.0)
-        # Blanks of every kind `str.isspace` names end a header as ever; any other character is an entry read in part.
-        self.assertEqual(seen_._links(last + "\x1c\x85\xa0\u2028\u3000", "100"), {"next": 2})
+        # Blanks of every kind `str.isspace` names, after a last comma, end a header as ever; any other character there
+        # is an entry read in part (Claude, Astra).
+        self.assertEqual(seen_._links(last + ",\x1c\x85\xa0\u2028\u3000", "100"), {"next": 2})
         self.assertEqual(seen_._links(" \n", "100"), {})
-        for end in ("\u200b", ", x"):
+        for end in (",\u200b", ", x"):
             with self.assertRaises(ValueError):
                 seen_._links(last + end, "100")
 

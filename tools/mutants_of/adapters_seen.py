@@ -641,4 +641,7 @@ MUTANTS = [
     ("the rest of a link header is copied for each entry", 'adapters/seen.py',
      '    while BLANKS.fullmatch(link, at) is None:\n', '    while link[at:].strip():\n',
      ('tests.test_reconcile.SeenPort.test_a_link_header_of_many_entries_is_read_in_linear_time',)),
+    ("a link header's last blanks are told by ASCII alone", 'adapters/seen.py',
+     'BLANKS = re.compile(r"\\s*")', 'BLANKS = re.compile(r"[ \\t\\n]*")',
+     ('tests.test_reconcile.SeenPort.test_a_link_header_of_many_entries_is_read_in_linear_time',)),
 ]
