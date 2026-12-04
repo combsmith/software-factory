@@ -502,7 +502,7 @@ MUTANTS = [
     # Issue 140: a change to a model Lens's own inputs is judged only by a person's approval of this head that stands:
     # the person's latest verdict, read in verdict order, from someone other than the author and the last pusher. A
     # comment does not supersede it, a request for changes does; a person's dismissal ends it, an App's does not. The
-    # machine user's approval, or an App's with write, never counts (decision 0106, issue 366).
+    # machine user's approval, or an App's with write, never counts (the Maintainer, 2026-10-22; issue 366).
     ("an approval of an earlier head is a person's judgment", 'kernel/derive.py',
      ' and standing and rv["content_id"] == facts["content_id"]:',
      ' and standing:', ('tests.test_decide.TheFactorysOwnRules.test_a_persons_approval_of_the_current_head_lets_it_converge',)),
@@ -550,9 +550,9 @@ MUTANTS = [
     # A thread is read whole or it is unreadable: who opened it; whether it is resolved, a true or false; who resolved
     # a resolved one, and no one for an open one; its ruling, a Kernel word or null; dropped, a yes or no (decision
     # 0212); and, on a required model Lens's thread that is not closed, a category and a severity in the Kernel's
-    # words. An expired Run's thread needs no category while open or resolved by the queue App, but one anyone else
-    # resolved does (issue 420). A Lens that is not required need write neither, and a model Lens's thread is read
-    # whatever the class.
+    # words. An expired Run's thread needs neither a category nor a severity while open or resolved by the queue App,
+    # but one anyone else resolved does (issue 420). A Lens that is not required need write neither, and a model
+    # Lens's thread is read whatever the class.
     ('a ruling no Kernel word is read', 'kernel/derive.py',
      '    if "ruling" not in th or (th["ruling"] is not None and th["ruling"] not in t.RULINGS):\n        return True\n',
      '', ('tests.test_decide.OnlyAPersonEnds',)),
@@ -602,10 +602,10 @@ MUTANTS = [
      "1 <= day <= days_in(year, month)", "1 <= day", ("tests.test_decide.OnlyAPersonEnds",)),
     ("an hour past the day is a moment", "kernel/derive.py",
      "            and hour < t.HOURS_PER_DAY and minute", "            and minute", ("tests.test_decide.Staleness",)),
-    # Issue 173, decision 0002: an item last moved at the newest real moment, no later than now, of a push, a writer's
-    # action, a required check's completion from its Lens's own App and workflow file, a review or a thread by a
-    # person, a Lens's App or the machine user, and a Run on this item. No other App moves it, and a now that is no
-    # moment gives no time and raises nothing.
+    # Issue 173, decision 0002, I-28: an item last moved at the newest real moment, no later than now, of a push, a
+    # writer's action, a required check's completion from its Lens's own App and workflow file, a review or a thread
+    # by a person, a Lens's App or the machine user, and a Run on this item. No other App moves it, and a now that is
+    # no moment gives no time and raises nothing.
     ("an App that is no Lens's moves an item", "kernel/derive.py",
      'actor.get("kind") in ("lens", t.MACHINE_USER)', 'actor.get("kind") in ("lens", t.MACHINE_USER, t.APP)',
      ("tests.test_decide.Staleness",)),
