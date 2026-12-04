@@ -282,7 +282,7 @@ MUTANTS = [
     ("a deferred dequeue is not the Maintainer's to see", "kernel/decide.py",
      ", attention=t.NEEDS_YOU)", ")", ("tests.test_decide.Queue",)),
     ("a dequeue is held to the act ceiling", "kernel/decide.py",
-     DEQUEUE,
+     DEQUEUE,  # the replacement ends with DEQUEUE, spelled out, as data joins no strings: keep the two equal
      '        if facts.get("acts_since_writer") is None or facts["acts_since_writer"] >= config["limits"]["max_acts_per_item"]:\n            return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n        return _decision(facts, state, reason, evidence, t.ACT, action="dequeue", content_id=facts["content_id"])\n',
      ("tests.test_decide.Queue",)),
     ("a Run in progress keeps a pull request in the queue", "kernel/decide.py",
@@ -308,7 +308,7 @@ MUTANTS = [
      '        held = brakes.dequeue_ceiling(_decision, facts, since_writer(mine, facts), config["limits"])\n        if held:\n            return held\n',
      '', ('tests.test_decide.Ceilings.test_a_queue_job_spends_no_run_when_it_lands_and_is_held_by_its_own_when_it_does_not',)),
     # A State that admits nothing, a draft or a queued item is left alone, and a Hold is given with derive's reason,
-    # before a Pause or a Run in progress is read.
+    # never one no facts give, before a Pause or a Run in progress is read.
     ("a Run in progress on a pull request that is not served is shown as working", "kernel/decide.py",
      "    if state in t.ADMITS_NOTHING or state in (t.DRAFT, t.QUEUED):\n",
      "    if state in (t.MERGED, t.CLOSED) or state in (t.DRAFT, t.QUEUED):\n", ("tests.test_decide.Classes",)),
