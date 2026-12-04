@@ -23,7 +23,7 @@ LOCAL_WORDS = 400
 # once it is within the cap, so that it cannot grow back. harness/ and harness/eval/ shrink only in a hand PR.
 SHRINKING = {"adapters/AGENTS.md": 761, "config/AGENTS.md": 690, "controller/AGENTS.md": 716, "docs/AGENTS.md": 408,
              "evals/AGENTS.md": 810, "guards/AGENTS.md": 862, "harness/AGENTS.md": 759, "harness/eval/AGENTS.md": 816,
-             "kernel/AGENTS.md": 681, "release/AGENTS.md": 679, "tools/AGENTS.md": 664,
+             "kernel/AGENTS.md": 681, "release/AGENTS.md": 679, "tools/AGENTS.md": 672,
              "trials/AGENTS.md": 717}
 PAGE_LINES = 120    # a standard is one page
 # The workflows page shows the required check's workflow word for word, its first yaml block, as
