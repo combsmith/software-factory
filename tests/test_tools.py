@@ -16642,7 +16642,9 @@ class Mutants(unittest.TestCase):
         start, end = len(mutants.ISSUE), len(mutants.ISSUE) + len(mutants.OUTSIDE)
         self.assertEqual(mutants.MUTANTS[start:end], mutants.OUTSIDE)
         own = mutants.MUTANTS[:start] + mutants.MUTANTS[end:]
-        self.assertEqual([m[0] for m in own if m[1] in held], [])
+        self.assertEqual([m[0] for m in own if m[1] in held and m[1] not in mutants.SPLIT], [])
+        # A target split across parts (issue 1388) is in both places until its last part, which deletes it from SPLIT.
+        self.assertEqual([rel for rel in mutants.SPLIT if rel not in held or rel not in {m[1] for m in own}], [])
         self.assertEqual([m[0] for m in own if not m[1].startswith("kernel/")], [], "tools/mutants.py holds the Kernel's alone")
         # The runner's list is the one assignment that reads them, right after ISSUE.
         made = [n.value for n in ast.parse((ROOT / "tools" / "mutants.py").read_text(encoding="utf-8")).body
@@ -16656,12 +16658,12 @@ class Mutants(unittest.TestCase):
 
     def test_the_kernels_mutants_moved_to_data_leave_the_runners_list_as_it_was(self):
         # Issue 1388: the Kernel's mutants leave tools/mutants.py for files of data, a target's file at a time, each
-        # row as it was. The test above holds that a moved target keeps no mutant in the runner. Here each moved file
-        # holds at least as many mutants of each target as it had when it moved, even where one file holds two targets,
-        # so a row dropped on the way is caught; and what the reader reads of it, never running it, is what the runner
-        # runs.
+        # row as it was. The test above holds that a moved target keeps no mutant in the runner, unless it is SPLIT.
+        # Here each moved file holds at least as many mutants of each target as it had when it moved, even where one
+        # file holds two targets, so a row dropped on the way is caught; and what the reader reads of it, never running
+        # it, is what the runner runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/coverage.py": 26, "kernel/gate.py": 32}
+        at_least = {"kernel/brakes.py": 48, "kernel/coverage.py": 26, "kernel/gate.py": 32}
         self.assertLessEqual(set(at_least), set(moved))
         folder = ROOT / "tools" / "mutants_of"
         common = check_decisions.data((folder / "common.py").read_bytes())
