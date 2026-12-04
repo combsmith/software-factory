@@ -1229,16 +1229,19 @@ def _run(root: pathlib.Path) -> list:
             problems += ["%s:%d names gh or git as a command, which may write to GitHub past adapters/; a write is an "
                          "adapter's, and Python that runs either to read is named in tools/check_writes.py's RUNNERS"
                          % (mod.rel, line) for line in _commands(mod) if line not in data]
+        read = {}       # a group of aliases shares one list of nodes: what it sends is read once, not once a name (issue 1551)
         for qual, nodes in mod.units.items():
-            for call, which in ([] if (mod.name, qual) in TRANSPORT else reading.sends(mod, nodes)):
+            if id(nodes) not in read:
+                read[id(nodes)] = [(call, which, None if which is None else _kind(mods, mod, call, which, nodes),
+                                    [] if which is None or mod.name == GITHUB else _changed(mod, nodes, call))
+                                   for call, which in reading.sends(mod, nodes)]
+            for call, which, kind, changed in ([] if (mod.name, qual) in TRANSPORT else read[id(nodes)]):
                 if which is None:
                     if mod.name != GITHUB:
                         problems.append("%s:%d names adapters/github.py's request without calling it, so what it "
                                         "sends cannot be read" % (mod.rel, call.lineno))
                     continue
-                kind = _kind(mods, mod, call, which, nodes)
-                if mod.name != GITHUB:
-                    problems += _changed(mod, nodes, call)
+                problems += changed
                 if kind == "write" and _adapter(mod):
                     writers.add((mod.name, qual))
                 elif kind == "write" or (kind not in ("read", "credential") and not _adapter(mod)):

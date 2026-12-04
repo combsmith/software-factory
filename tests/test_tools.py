@@ -14400,6 +14400,16 @@ class Writes(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 10)
         self.assertIs(module.units["S0"], module.units["S1000"])
 
+    def test_what_a_group_of_aliases_sends_is_read_once(self):  # issue 1551
+        # 200 aliases of S0, which 200 requests fill: each request was once read again for each alias, about 25 s.
+        source = ("from adapters.github import request\n\nS0 = []\n" + "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 200))
+                  + 'S0.append(request("GET", "/x"))\n' * 200)
+        root = tree({"adapters/__init__.py": "", "x.py": source,
+                     "adapters/github.py": "def request(method, path, token=None, body=None):\n    return None\n"})
+        with mock.patch.object(check_writes, "_changed", wraps=check_writes._changed) as changed:
+            check_writes.run(root)
+        self.assertEqual(changed.call_count, 200)
+
     def test_a_new_caller_of_a_writer_fails_until_it_is_listed(self):
         self.unlisted(check_writes.run(clone({"harness/sneak.py": self.SNEAK})), "harness/sneak.py")
 
