@@ -1,7 +1,7 @@
 # kernel/
 
 Every decision the Factory makes, as pure functions; each module's docstring says what it holds. `derive.py` tries a pull request's
-States in order; the first that applies wins. `config/hooks.json` names which files are protected or reported at a stop.
+States in order; the first that applies wins. `config/hooks.json` names the files protected or reported at a stop.
 
 | Rule | Held by |
 |---|---|
@@ -20,15 +20,15 @@ States in order; the first that applies wins. `config/hooks.json` names which fi
 
 ## Adding a rule: copy this one
 
-First seek an `@pending` test in `tests/test_decide.py` stating your rule: unmark it, move it out of `NotYetHeld`,
+First seek an `@pending` test in `tests/test_decide.py` for your rule: unmark it, move it out of `NotYetHeld`,
 and drop "not held yet" where `make verify` names it.
 
 "An empty diff never converges" has three parts; write each twin.
 1. The boundary case, first, asserting both sides: `tests/test_decide.py::test_empty_diff_never_converges`.
-2. The rule: the line of `derive.py` returning `empty_diff`.
-3. The mutant "an empty diff converges", placed as `docs/standards/tests.md` says; add one for each place a rule acts, and one
-   putting back a changed line.
+2. The rule: `derive.py`'s line returning `empty_diff`.
+3. The mutant "an empty diff converges", placed as `docs/standards/tests.md` says, one more per place a rule acts, and one
+   restoring a changed line.
 
-As needed: a reason or a `complete` flag, `terms.py`; a reason a person acts on, a limit, `docs/standards/code.md`;
+As needed: a reason or a `complete` flag, `terms.py`; a brake, `brakes.py`; what gates, `gate.py`; a reason a person acts on, a limit, `docs/standards/code.md`;
 a fact, `docs/standards/tests.md`; a staleness limit or a transition, `lifecycle/`; a new reason's facts,
 `tests/test_transitions.py`; a record's boundary, a row in `docs/decisions/` naming your test.
