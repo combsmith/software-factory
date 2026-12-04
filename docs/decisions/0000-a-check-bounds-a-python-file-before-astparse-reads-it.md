@@ -4,7 +4,7 @@ Status: accepted. 2026-12-03, the Factory Builder; issue 1537. Extends record 15
 
 ## Decision
 
-`parse` in `tools/walk.py` is how `tools/check_repo.py`, `tools/check_purity.py`, `tools/untested.py` and `tools/verify.py` read a Python file through ast. A refusal is a `SyntaxError`, so each check reports the file as one it cannot read.
+`parse` in `tools/walk.py` is how `tools/check_repo.py`, `tools/check_purity.py`, `tools/untested.py` and `tools/verify.py` read Python. A refusal is a `SyntaxError`, which each check reports.
 
 | Refused | When |
 |---|---|
@@ -18,12 +18,12 @@ A check that dumps or writes a tree also catches `RecursionError`: a deep head i
 
 Limits:
 - Other readers still call `ast.parse` directly: `tools/check_writes.py`, `tools/check_trials.py`, `tools/check_authority.py`, `tools/check_release.py` and `tools/context_eval.py` (issue 1544).
-- On Python 3.9 an f-string is one token, so its inner text is counted by its characters. That errs toward refusing. The count, the error token for a name and the stop at the first bad token run on 3.9 alone, so no mutant holds them.
-- Verify imports `tools/walk.py` before it reads that file's closure. The file is protected, so what it imports is a protected edit.
+- On Python 3.9 an f-string is one token, so its characters are counted, erring toward refusing. That count, the error token for a name and the stop at a bad token run on 3.9 alone: no mutant holds them.
+- Verify imports `tools/walk.py` before reading its closure; the file is protected.
 
 ## Why
 
-On Python 3.9.6, `ast.parse` crashes the process on a chain of about 116,000 `**` or 150,000 `elif`, so the checks died with no verdict. On 3.12 it raises errors the checks did not catch. A tree of about 950 levels broke the checks' own recursive walks, and one of 250 broke `ast.dump`. A bound over the whole file, as record 1534 sets, was rejected: real files hold far more operators than one line does. The longest line here counts about 2,000, the deepest tree 107.
+On Python 3.9.6, `ast.parse` crashes the process on a chain of about 116,000 `**` or 150,000 `elif`, so the checks died with no verdict. On 3.12 it raises errors the checks did not catch. A tree of about 950 levels broke the checks' own recursive walks, and one of 250 broke `ast.dump`. A bound over the whole file, as record 1534 sets, was rejected: real files hold far more operators. The longest line here counts about 2,000, the deepest tree 107.
 
 ## Boundaries
 
