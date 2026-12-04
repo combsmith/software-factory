@@ -1167,9 +1167,10 @@ def run(root: pathlib.Path = ROOT) -> list:
     try:
         return _run(root)
     except RecursionError:      # class A1(A0), class A2(A1), ...: a chain of names longer than the stack (issue 1551)
-        deep = ("a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, "
-                "so what the repo writes cannot be told; shorten it")
-        return ["%s cannot be read: %s" % (_AT[0], deep) if _AT else deep]
+        why = "a class's bases or what a name is bound to, runs deeper than this check can follow, so what %s cannot be told"
+        if _AT:
+            return ["%s cannot be read: a chain of names met in reading it, %s; shorten it" % (_AT[0], why % "it writes")]
+        return ["a chain of names, %s; shorten it" % (why % "the repo writes")]
 
 
 def _run(root: pathlib.Path) -> list:

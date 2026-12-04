@@ -14388,12 +14388,29 @@ class Writes(unittest.TestCase):
         limit = sys.getrecursionlimit()
         sys.setrecursionlimit(1000)     # Python's default, which a chain of 2,000 classes outruns (Astra)
         self.addCleanup(sys.setrecursionlimit, limit)
-        deep = ("a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, so "
-                "what the repo writes cannot be told; shorten it")
         # The problem names the file the chain began in; one met past every file's reading names none (Lens).
-        self.assertEqual(check_writes.run(tree({"a.py": chain})), ["a.py cannot be read: " + deep])
+        self.assertEqual(check_writes.run(tree({"a.py": chain})), [
+            "a.py cannot be read: a chain of names met in reading it, a class's bases or what a name is bound to, runs "
+            "deeper than this check can follow, so what it writes cannot be told; shorten it"])
         with mock.patch.object(check_writes, "reaching", side_effect=RecursionError):
-            self.assertEqual(check_writes.run(tree({"a.py": "x = 1\n"})), [deep])
+            self.assertEqual(check_writes.run(tree({"a.py": "x = 1\n"})), [
+                "a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, "
+                "so what the repo writes cannot be told; shorten it"])
+
+    def test_a_chain_of_imports_too_long_to_follow_names_the_file_it_began_in(self):  # issue 1551
+        def chain(name, first, last):     # p/m1.py imports `name` from p/m0.py, ..., and b.py from p/m1199.py
+            files = {"p/__init__.py": "", "p/m0.py": first, "b.py": "from p.m1199 import %s\n\n\n%s" % (name, last)}
+            files.update({"p/m%d.py" % i: "from p.m%d import %s\n" % (i - 1, name) for i in range(1, 1200)})
+            return tree(files)
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(1000)
+        self.addCleanup(sys.setrecursionlimit, limit)
+        deep = ("b.py cannot be read: a chain of names met in reading it, a class's bases or what a name is bound to, runs "
+                "deeper than this check can follow, so what it writes cannot be told; shorten it")
+        # f() is followed back through each import as the repo's code is read (Builder) ...
+        self.assertEqual(check_writes.run(chain("f", "def f():\n    pass\n", "def h():\n    f()\n")), [deep])
+        # ... and sys, once each file is checked on its own, to tell a loader.
+        self.assertEqual(check_writes.run(chain("sys", "import sys\n", "sys.modules = {}\n")), [deep])
 
     def test_a_long_chain_of_aliases_is_one_container_read_in_one_pass(self):  # issue 1551
         # S0 = [], S1 = S0, ..., S300 = S299, then S300 filled: S0 holds the writer. The links were once joined one a pass.
