@@ -55,10 +55,7 @@ PATHS_GUARD = ('    if not readable_paths(facts.get("changed_paths"), facts["dif
                '        return {"state": None, "reason": "paths_unreadable", "evidence": []}\n')
 STAYS = '    if d["reason"] == "approved":\n'
 LEFT_ALONE = '    if d["state"] in t.ADMITS_NOTHING or not facts["queue"] or hands_off(facts, config):\n'
-DEQUEUE_IF = '    if d.get("dequeue"):\n'
 CONTRACT_GUARD = "    stop = contract_reading(facts, config)\n    if stop is not None:\n        return stop\n"
-DEQUEUE = ('        return _decision(facts, state, reason, evidence, t.ACT, action="dequeue",'
-           ' content_id=facts["content_id"])\n')
 
 # Decision 0232's tests: a pull request stands with its issue, and how the issue stands.
 STOOD = common.STOOD
@@ -71,7 +68,6 @@ PERSON_BLOCK = ("    # The author Role's last Run ended on a code only a person 
                 '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n')
 PERSON_RUN = common.PERSON_RUN
 ISSUE_PERSON_RUN = ('tests.test_issue.Investigation.test_an_issues_run_that_ended_person_holds_the_issue_and_calls_a_person_and_spends_no_attempt',)
-PERSON_IN_FLIGHT = ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_while_another_run_is_in_flight',)
 ISSUE_PERSON_IN_FLIGHT = ('tests.test_issue.Investigation.test_an_issues_run_that_ended_person_holds_the_issue_while_another_run_is_in_flight',)
 HOLD_BEFORE_LABEL = ('tests.test_issue.WhatARunWrites.test_an_issues_hold_is_read_before_an_uncounted_label_is_removed',)
 CEILING_LABEL = ('tests.test_issue.RemoveLabel.test_an_uncounted_label_waits_at_the_act_ceiling',)
@@ -1439,10 +1435,6 @@ def areas(root: pathlib.Path, load=importlib.import_module) -> tuple:
 
 AREAS = areas(ROOT)
 OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]
-# Issue 1388: a Kernel file whose mutants move to their file over more than one pull request, with the most of its
-# mutants left here. Until the last part moves the rest and deletes it, its mutants are both here and in its file,
-# and those here may fall in number but not rise.
-SPLIT = {"kernel/decide.py": 37}
 # Shared with tools/mutants_of/, and bound here so that an entry below may name them.
 RESULT_PORT = common.RESULT_PORT
 
@@ -1623,9 +1615,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a person's thread is resolved by the act", 'kernel/derive.py',
      'if th["opened_by"]["kind"] == "lens" and not th["resolved"]\n',
      'if not th["resolved"]\n', ('tests.test_decide.OnlyAPersonEnds',)),
-    ('a resolve act is never made', 'kernel/decide.py',
-     '    if state == t.CONVERGED or reason == "resolve_due":',
-     '    if state == t.CONVERGED:', ('tests.test_decide.OnlyAPersonEnds',)),
     ("a thread's opener is not read", "kernel/derive.py",
      'if not readable_actor(th.get("opened_by"), facts, config) or ', "if ", ("tests.test_decide.OnlyAPersonEnds",)),
     ("whether a thread is resolved is read loosely", "kernel/derive.py",
@@ -1658,10 +1647,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("an empty diff converges", "kernel/derive.py",
      'if facts["diff"]["files"] == 0:', "if False:", ("tests.test_decide.HumanControl",)),
     # Issue 1313: a deferral on facts read short that has lasted past its Lifecycle's bound calls a person.
-    ("a lasting deferral on facts read short calls no one", "kernel/decide.py",
-     'if reason == "facts_incomplete" and lasting(', 'if False and lasting(', LASTING),
-    ("any deferral with no State lasts", "kernel/decide.py",
-     'if reason == "facts_incomplete" and lasting(', "if lasting(", LASTING),
     ("a count of passes that cannot be read calls a person", "kernel/derive.py",
      "    if type(count) is not int or count < 1:\n        return False\n",
      "    if type(count) is not int or count < 1:\n        return True\n", LASTING),
@@ -2102,9 +2087,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a pull request that is not served is dequeued", "kernel/derive.py",
      LEFT_ALONE, LEFT_ALONE.replace("d[\"state\"] in t.ADMITS_NOTHING", "d[\"state\"] in (t.MERGED, t.CLOSED)"),
      ("tests.test_decide.Queue",)),
-    ("a Run in progress on a pull request that is not served is shown as working", "kernel/decide.py",
-     "    if state in t.ADMITS_NOTHING or state in (t.DRAFT, t.QUEUED):\n",
-     "    if state in (t.MERGED, t.CLOSED) or state in (t.DRAFT, t.QUEUED):\n", ("tests.test_decide.Classes",)),
     ("a State the Lifecycle does not know is given", "kernel/derive.py",
      '        return {"state": t.DRAFT, "reason": "draft", "evidence": []}\n',
      '        return {"state": t.DRAFT, "reason": "draft", "evidence": []}\n'
@@ -2114,11 +2096,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '        return {"state": t.DRAFT, "reason": "draft", "evidence": []}\n',
      '        why = "draft"\n        return {"state": t.DRAFT, "reason": why, "evidence": []}\n',
      ("tests.test_transitions.Transitions.test_every_state_and_reason_the_kernel_gives_has_facts",)),
-    ("a reason beside derive's State that no facts give", "kernel/decide.py",
-     "    if state == t.HELD:\n        return _decision(facts, state, reason, evidence, t.HOLD)\n",
-     '    if facts.get("frozen"):\n        return _decision(facts, state, "untested_reason", evidence, t.HOLD)\n'
-     "    if state == t.HELD:\n        return _decision(facts, state, reason, evidence, t.HOLD)\n",
-     ("tests.test_transitions.Transitions.test_every_state_and_reason_the_kernel_gives_has_facts",)),
     ("a person's Finding is read as a Lens's", "kernel/derive.py",
      '            if any(g["by"]["kind"] == "human" for g in open_gates if g["id"] in for_author):\n',
      "            if False:\n", ("tests.test_decide.HumanControl",)),
@@ -2127,30 +2104,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '        for_author = [gid for gid, who in turns.items() if who == "author"]\n',
      '        for_author = [gid for gid in set(turns) if turns[gid] == "author"]\n',
      ("tests.test_decide.Derived.test_the_same_inputs_give_the_same_decision_under_another_hash_seed",)),
-    ("a pause lets a dequeue through", "kernel/decide.py",
-     "        if pause:\n", "        if False:\n", ("tests.test_decide.Queue",)),
-    ("a deferred dequeue is not the Maintainer's to see", "kernel/decide.py",
-     ", attention=t.NEEDS_YOU)", ")", ("tests.test_decide.Queue",)),
-    ("a dequeue is held to the act ceiling", "kernel/decide.py",
-     DEQUEUE,
-     '        if facts.get("acts_since_writer") is None or facts["acts_since_writer"] >= config["limits"]["max_acts_per_item"]:\n'
-     '            return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n' + DEQUEUE,
-     ("tests.test_decide.Queue",)),
-    ("a Run in progress keeps a pull request in the queue", "kernel/decide.py",
-     DEQUEUE_IF,
-     "    if in_progress(runs_on(runs, facts)):\n"
-     "        return _decision(facts, state, reason, evidence, t.NOTHING, working=True)\n" + DEQUEUE_IF,
-     ("tests.test_decide.Classes",)),
-    ("a draft or a queued item is left alone before the dequeue is read", "kernel/decide.py",
-     DEQUEUE_IF,
-     "    if state in t.ADMITS_NOTHING or state in (t.DRAFT, t.QUEUED):\n"
-     "        return _decision(facts, state, reason, evidence, t.NOTHING)\n" + DEQUEUE_IF,
-     ("tests.test_decide.Queue",)),
-    ("a read that fails defers before the dequeue is read", "kernel/decide.py",
-     DEQUEUE_IF,
-     "    if state is None:\n"
-     "        return _decision(facts, None, reason, evidence, t.DEFER)\n" + DEQUEUE_IF,
-     ("tests.test_decide.OnlyAPersonEnds",)),
     ("an unreadable review is read before what needs no review", "kernel/derive.py",
      '    if facts["state"] == "merged":\n', REVIEW_GUARD + '    if facts["state"] == "merged":\n',
      ("tests.test_decide.HumanControl",)),
@@ -2178,10 +2131,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a review's time in another format is read", "kernel/derive.py",
      'if not is_time(rv.get("submitted_at")):', 'if not isinstance(rv.get("submitted_at"), str):',
      ("tests.test_decide.HumanControl",)),
-    ("a check with no verdict does not defer", "kernel/decide.py",
-     '    if reason == "check_unreadable":\n', "    if False:\n", ("tests.test_decide.Content",)),
-    ("two Runs on one item", "kernel/decide.py",
-     "    if in_progress(mine):\n", "    if False:\n", ("tests.test_decide.Classes",)),
     ("the approver may be the author", "kernel/derive.py",
      'if config["approver"] in (facts["author"], facts["last_pusher"]):', "if False:",
      ("tests.test_decide.HumanControl",)),
@@ -2191,13 +2140,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      PUSHER_TESTS),
     ("an empty last pusher is read", "kernel/derive.py",
      ' or facts["last_pusher"] == "":\n', ":\n", PUSHER_TESTS),
-    ("a pause hides the approver Hold", "kernel/decide.py",
-     "    if state == t.HELD:\n        return _decision(facts, state, reason, evidence, t.HOLD)\n",
-     '    if state == t.HELD and reason == "approver_is_author_or_last_pusher" and brakes.paused(_decision, facts,'
-     ' state, evidence, context):\n'
-     "        return brakes.paused(_decision, facts, state, evidence, context)\n"
-     "    if state == t.HELD:\n        return _decision(facts, state, reason, evidence, t.HOLD)\n",
-     ("tests.test_decide.HumanControl",)),
     ("the approver is read before the gates", "kernel/derive.py",
      "    # Every gate before the approval: a standing approval never passes over a person's objection.\n",
      '    if config["approver"] in (facts["author"], facts["last_pusher"]):\n'
@@ -2302,9 +2244,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      ' and "/" in repo\n', '\n', (GITHUB + "test_a_wait_or_a_list_of_pushers_that_cannot_be_read_defers_a_pushing_role_alone",)),
     ("a now that is no moment is compared with GitHub's waits", "kernel/derive.py",
      '            and is_time(now)):\n', '            ):\n', (GITHUB + "test_a_wait_or_a_list_of_pushers_that_cannot_be_read_defers_a_pushing_role_alone",)),
-    ("a pull request's Run is given no Role that pushes", "kernel/decide.py",
-     'limits, role, config.get("pushers"))', "limits, role, [])",
-     (GITHUB + "test_a_pushing_roles_run_waits_in_its_installation_until_the_reset",)),
     ("an issue's Run is given no Role that pushes", ISSUE_PY,
      'limits, role, config.get("pushers"))', "limits, role, [])",
      ("tests.test_issue.Investigation.test_the_pause_capacity_and_concurrency_defer_a_run",)),
@@ -2606,19 +2545,12 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a queued change to the list is read past its missing review", "kernel/derive.py",
      '("awaiting_review" not in past or rules)', '"awaiting_review" not in past',
      ("tests.test_decide.TheFactorysOwnRules",)),
-    ("the brakes are not asked about a Run", "kernel/decide.py",
-     "    brake = brakes.on_run(", "    brake = None and brakes.on_run(", ("tests.test_decide.Readability",)),
     # Issue 757: a Role's Run that ended environment or never started is counted apart from the Run ceiling.
     # Issue 962: a conflict the base's next move clears at once, and the platform's ending of a ceiling Hold.
     ("with no writer's action, no Run counts toward a ceiling", "kernel/derive.py",
      "    if mark is None:\n        return runs\n    return [r for r in runs if r[\"started_at\"] > mark]",
      "    if mark is None:\n        return []\n    return [r for r in runs if r[\"started_at\"] > mark]",
      ("tests.test_decide.Ceilings",)),
-    ("the act ceiling stops a Run", "kernel/decide.py",
-     "    wanted = _wanted_run(facts, state, reason, config, evidence)\n",
-     '    if facts.get("acts_since_writer") is None or facts["acts_since_writer"] >= config["limits"]["max_acts_per_item"]:\n'
-     '        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n'
-     "    wanted = _wanted_run(facts, state, reason, config, evidence)\n", ("tests.test_decide.Classes",)),
     # Issue 270: an unidentified Run past max_unnamed_run_seconds defers nothing and is one alert, by its run id.
     ("a Run unnamed past the window still defers", "kernel/derive.py",
      '            if unnamed_age(entry, now) < window or entry["status"] != t.RUN_COMPLETED]',
@@ -2666,9 +2598,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    if past and len(past) > limits["max_unnamed_runs"]:\n', "    if False:\n", (UNIDENTIFIED + "test_past_max_unnamed_runs_every_run_defers",)),
     ("as many Runs unnamed past the window as the bound defer", "kernel/derive.py",
      'if past and len(past) > limits["max_unnamed_runs"]', 'if past and len(past) >= limits["max_unnamed_runs"]', (UNIDENTIFIED + "test_past_max_unnamed_runs_every_run_defers",)),
-    ("an unidentified Run hides a Hold", "kernel/decide.py",
-     *moved_after("kernel/decide.py", RUN_BRAKES, DEFERRAL_CALL),
-     (UNIDENTIFIED + "test_an_unidentified_run_is_asked_after_the_brakes",)),
     ("a wait is stale at its limit, not past it", "kernel/derive.py",
      "    return waited > lifecycle", "    return waited >= lifecycle", ("tests.test_decide.Staleness",)),
     ("a wait counts while no passes ran", "kernel/derive.py",
@@ -2721,41 +2650,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      "            and hour < t.HOURS_PER_DAY and minute", "            and minute", ("tests.test_decide.Staleness",)),
     ("every hundredth year is a leap year", "kernel/derive.py",
      "(year % unless != 0 or year % still == 0)", "True", ("tests.test_decide.Staleness",)),
-    ("a spent count waits behind a Run in flight", "kernel/decide.py",
-     '        if held:\n            return held\n        return _decision(facts, state, reason, evidence, t.NOTHING, working=True)', '        return _decision(facts, state, reason, evidence, t.NOTHING, working=True)', ("tests.test_decide.Ceilings",)),
-    ("a Run in flight counts toward the ceiling", "kernel/decide.py",
-     'done = [r for r in since_writer(mine, facts) if r["status"] == "completed"]', "done = since_writer(mine, facts)",
-     ("tests.test_decide.Ceilings",)),
-    ("a converged item's spent approvals wait behind a Run in flight", "kernel/decide.py",
-     '        if state == t.CONVERGED and _action(reason) == "issue_approval":\n', "        if False:\n",
-     ("tests.test_decide.Ceilings",)),
-    ("a spent count of the wanted Run waits behind a Run in flight", "kernel/decide.py",
-     "        elif wanted is not None:\n", "        elif False:\n", ("tests.test_decide.Ceilings",)),
-    ("failed approvals hold an approved item while a Run waits", "kernel/decide.py",
-     ' and _action(reason) == "issue_approval":\n', ":\n", ("tests.test_decide.Ceilings",)),
-    ("a deferral hides a spent approval count while a Run waits", "kernel/decide.py",
-     "held = brakes.approval_ceilings(_decision, facts, done, config[\"limits\"], t.ISSUE_APPROVAL)",
-     "held = brakes.on_act(_decision, facts, state, evidence, context, _action(reason), done, config[\"limits\"])",
-     ("tests.test_decide.Ceilings",)),
-    ("spent rounds wait behind a Run in flight", "kernel/decide.py",
-     'wanted[1], done, config["limits"])', 'wanted[1], done, dict(config["limits"], max_rounds=len(done) + 1))',
-     ("tests.test_decide.Ceilings",)),
-    ("a deferral hides a spent count of Runs while a Run waits", "kernel/decide.py",
-     "held = brakes.run_ceilings(_decision, facts, evidence, wanted[1], done, config[\"limits\"])",
-     "held = brakes.on_run(_decision, facts, state, evidence, context, wanted[1], done, config[\"limits\"])",
-     ("tests.test_decide.Ceilings",)),
-    ("the Run ceiling holds an item that wants no Run", "kernel/decide.py",
-     '    if reason == "check_unreadable":\n',
-     '    if reason == "check_unreadable":\n'
-     '        return brakes.run_ceilings(_decision, facts, evidence, "", since_writer(mine, facts), config["limits"]) or'
-     " _decision(facts, state, reason, evidence, t.DEFER)\n"
-     "    if False:\n", ("tests.test_decide.Ceilings",)),
-    ("the Run ceiling holds an item that wants no Run while a Run waits", "kernel/decide.py",
-     "        elif wanted is not None:\n"
-     '            held = brakes.run_ceilings(_decision, facts, evidence, wanted[1], done, config["limits"])\n',
-     "        else:\n"
-     '            held = brakes.run_ceilings(_decision, facts, evidence, wanted[1] if wanted else "", done,'
-     ' config["limits"])\n', ("tests.test_decide.Ceilings",)),
     # Issue 140: a change to a model Lens's own inputs needs a person.
     ("a change to a model Lens's input waits for nobody", 'kernel/derive.py',
      '    if own and not judged_by_a_person(facts):\n',
@@ -2865,9 +2759,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '        and isinstance(persons, list) and len(persons) > 0 and all(readable_pattern(p) for p in persons)\n',
      ('tests.test_decide.TheFactorysOwnRules.test_an_unreadable_list_of_person_only_paths_defers_for_the_maintainer',)),
     # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
-    ("a Run that ended person is run again", 'kernel/decide.py',
-     '    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n', '',
-     PERSON_RUN),
     ("an issue's Run that ended person is run again", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), role)\n    if ended:\n'
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n', '',
@@ -2876,23 +2767,8 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n'
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable', '    unreadable',
      ISSUE_PERSON_RUN),
-    ("a Run that ended person is read before a writer acted", 'kernel/decide.py',
-     'ended = needs_person(since_writer(mine, facts), role)', 'ended = needs_person(mine, role)', PERSON_RUN),
     ("an issue's Run that ended person is read before a writer acted", 'kernel/issue.py',
      'ended = needs_person(since_writer(mine, facts), role)', 'ended = needs_person(mine, role)', ISSUE_PERSON_RUN),
-    ("a Run that ended person is read after the brakes", 'kernel/decide.py',
-     '    ended = needs_person(since_writer(mine, facts), role)\n    if ended:\n'
-     '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n\n'
-     '    # The brakes on a Run, in kernel/brakes.py: the Pause, the loop counts and the Run ceiling. The Pause stops an act\n'
-     '    # above, too.\n    limits = config["limits"]\n'
-     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
-     '    if brake:\n        return brake\n',
-     '    limits = config["limits"]\n'
-     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
-     '    if brake:\n        return brake\n'
-     '    ended = needs_person(since_writer(mine, facts), role)\n    if ended:\n'
-     '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n',
-     PERSON_RUN),
     ("an issue's Run that ended person is read after the brakes", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), role)\n    if ended:\n'
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n\n'
@@ -2905,24 +2781,13 @@ MUTANTS = ISSUE + OUTSIDE + [
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n',
      ISSUE_PERSON_RUN),
     # Issue 1223: the Hold stands beside a Run a pass that read the list late admitted, before the ceilings.
-    ("a Run that ended person is run again beside a Run in flight", 'kernel/decide.py',
-     '        ended = needs_person(since_writer(mine, facts), wanted[0]) if wanted is not None else []\n',
-     '        ended = []\n', PERSON_IN_FLIGHT),
     ("an issue's Run that ended person is run again beside a Run in flight", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), wanted[0]) if flight and isinstance(wanted, tuple) else []\n',
      '    ended = []\n', ISSUE_PERSON_IN_FLIGHT),
-    ("a Run that ended person beside a Run in flight is read before a writer acted", 'kernel/decide.py',
-     '        ended = needs_person(since_writer(mine, facts), wanted[0]) if wanted is not None else []\n',
-     '        ended = needs_person(mine, wanted[0]) if wanted is not None else []\n', PERSON_IN_FLIGHT),
     ("an issue's Run that ended person beside a Run in flight is read before a writer acted", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), wanted[0]) if flight and isinstance(wanted, tuple) else []\n',
      '    ended = needs_person(mine, wanted[0]) if flight and isinstance(wanted, tuple) else []\n',
      ISSUE_PERSON_IN_FLIGHT),
-    ("a Run that ended person beside a Run in flight is read after the ceilings", 'kernel/decide.py',
-     '        ended = needs_person(since_writer(mine, facts), wanted[0]) if wanted is not None else []\n',
-     '        ended = needs_person(since_writer(mine, facts), wanted[0]) if wanted is not None and not '
-     'brakes.run_ceilings(_decision, facts, evidence, wanted[1], done, config["limits"]) else []\n',
-     PERSON_IN_FLIGHT),
     ("an issue's Run that ended person beside a Run in flight is read after the ceilings", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), wanted[0]) if flight and isinstance(wanted, tuple) else []\n',
      '    ended = needs_person(since_writer(mine, facts), wanted[0]) if flight and isinstance(wanted, tuple) and not '
@@ -3194,16 +3059,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a resolution in the writer's own second is no act", 'kernel/derive.py',
      '    return [r for r in runs if r["started_at"] >= mark]\n\n\ndef in_progress',
      '    return [r for r in runs if r["started_at"] > mark]\n\n\ndef in_progress', ('tests.test_decide.Ceilings.test_each_landed_resolution_counts_toward_the_act_ceiling',)),
-    # Issue 381, the queue step's first part: each queue act a dispatched Run of the queue workflow once it is named.
-    ('a dequeue is sent again beside its own in flight', 'kernel/decide.py',
-     '        if any(r["intent"] == t.DEQUEUE_MERGE for r in in_progress(mine)):\n            return _decision(facts, state, reason, evidence, t.NOTHING)\n',
-     '', ('tests.test_decide.Ceilings.test_a_queue_job_spends_no_run_when_it_lands_and_is_held_by_its_own_when_it_does_not',)),
-    ('another Run in flight holds a dequeue', 'kernel/decide.py',
-     '        if any(r["intent"] == t.DEQUEUE_MERGE for r in in_progress(mine)):',
-     '        if in_progress(mine):', ('tests.test_decide.Ceilings.test_a_queue_job_spends_no_run_when_it_lands_and_is_held_by_its_own_when_it_does_not',)),
-    ('a dequeue that keeps failing is sent for ever', 'kernel/decide.py',
-     '        held = brakes.dequeue_ceiling(_decision, facts, since_writer(mine, facts), config["limits"])\n        if held:\n            return held\n',
-     '', ('tests.test_decide.Ceilings.test_a_queue_job_spends_no_run_when_it_lands_and_is_held_by_its_own_when_it_does_not',)),
     # Issue 195: a machine user's approval is measured from the act's Run that read the description, not its landing.
     ("an act's approval is anchored at the approval", 'kernel/derive.py',
      '    if acts:\n        return max(acts)\n', '    if False:\n        return max(acts)\n', ('tests.test_decide.Convergence.test_an_approval_is_anchored_at_the_act_that_read_the_description',)),
