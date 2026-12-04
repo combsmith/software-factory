@@ -456,12 +456,13 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
         records, unnamed, again, whole, failed, ids, ran = read()
         reads += again
     # What was kept is not asked again, and does not count: of the rest, the newest are asked, in the list's order.
-    fresh = {n for n, (record, _, keyed) in enumerate(failed)
-             if not (keyed and (record["run"], record["started_at"]) in kept)}
+    held = {n: kept[(record["run"], record["started_at"])] for n, (record, _, keyed) in enumerate(failed)
+            if keyed and (record["run"], record["started_at"]) in kept}
+    fresh = [n for n in range(len(failed)) if n not in held]
     asking = set(sorted(fresh, key=lambda n: (failed[n][0]["started_at"], -n), reverse=True)[:OUTCOMES])
     for n, (record, github_id, keyed) in enumerate(failed):
-        if n not in fresh:
-            record["outcome"] = kept[(record["run"], record["started_at"])]
+        if n in held:
+            record["outcome"] = held[n]
             record.update(engines.get((record["run"], record["started_at"]), {}))
             if record["outcome"] is None:
                 record[READ] = True
