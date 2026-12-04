@@ -1500,7 +1500,8 @@ class Records(unittest.TestCase):
         slept = []
         got = records.runs(github.Replay(list(found)), canary(), "main", [WORKFLOW], kw.get("dispatcher", DISPATCHER),
                            per_page=kw.get("per_page", 10), sleep=slept.append, kept=kw.get("kept"),
-                           began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"))
+                           began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"),
+                           most=kw.get("most"))
         return got, slept
 
     def test_a_run_listed_under_its_workflows_name_is_unidentified_after_one_more_read(self):
@@ -1987,16 +1988,23 @@ class Records(unittest.TestCase):
         def record(got):
             return {"runs": got["runs"], "context": {"active_runs": 0 if got["complete"] else None}}
         self.assertEqual(records.OUTCOMES, 100)
-        with mock.patch.object(records, "OUTCOMES", 3):
-            every, _ = self.read(rows, *none(0, 1, 2))
+        every, _ = self.read(rows, *none(0, 1, 2), most=3)
         self.assertEqual(said(every), ([(None, True)] * 3, True))
+        # The Harness asks with no bound and reads every one, since its Runs keep nothing to work a cap off.
         with mock.patch.object(records, "OUTCOMES", 2):
-            capped, _ = self.read(rows, *none(1, 2))
-            # What was kept is not asked and does not count, and a none kept is marked.
-            kept, _ = self.read(rows, *none(0, 1), kept={keys[2]: None})
-            # Three passes work the list off: the newest twice, until two records mark them, then the oldest.
-            again, _ = self.read(rows, *none(1, 2), kept=records.known([record(capped)]))
-            third, _ = self.read(rows, *none(0), kept=records.known([record(capped), record(again)]))
+            unbounded, _ = self.read(rows, *none(0, 1, 2))
+        self.assertEqual(said(unbounded), ([(None, True)] * 3, True))
+        capped, _ = self.read(rows, *none(1, 2), most=2)
+        # What was kept is not asked and does not count, and a none kept is marked.
+        kept, _ = self.read(rows, *none(0, 1), kept={keys[2]: None}, most=2)
+        # Three passes work the list off: the newest twice, until two records mark them, then the oldest.
+        again, _ = self.read(rows, *none(1, 2), kept=records.known([record(capped)]), most=2)
+        third, _ = self.read(rows, *none(0), kept=records.known([record(capped), record(again)]), most=2)
+        # Two that start at once: the one listed first is read.
+        tied = copy.deepcopy(rows)
+        tied["response"]["body"]["workflow_runs"][1]["run_started_at"] = "2026-10-21T02:00:00Z"
+        first, _ = self.read(tied, *none(1), most=1)
+        self.assertEqual(said(first), ([(None, None), (None, True), (None, None)], False))
         self.assertEqual(said(capped), ([(None, None), (None, True), (None, True)], False))
         self.assertEqual(len([r for r in capped["reads"] if r["read"] == "outcome"]), 2)
         self.assertEqual(said(kept), ([(None, True)] * 3, True))

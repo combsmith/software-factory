@@ -2288,6 +2288,7 @@ class Entry(unittest.TestCase):
 
         def runs(*args, **kw):
             efforts["began"], efforts["engines"], efforts["of"] = kw["began"], kw["engines"], kw["of"]
+            efforts["most"] = kw.get("most")
             efforts["sleeps"] = efforts.get("sleeps", []) + [kw["sleep"]]
             return listed(*args, **kw)
         before["reconciled"] = {"runs": [{"id": "r_01JA00", "at": "2026-10-12T11:00:00Z"}],
@@ -2322,6 +2323,8 @@ class Entry(unittest.TestCase):
         self.assertEqual(efforts["engines"], {("r_01JA6Z", "2026-10-11T12:05:00Z"): {"engine_started": False}})
         # The port asks when a Run began only of the open pull requests' Runs, which are listed first (decision 0196).
         self.assertEqual(efforts["of"], [{"repo": self.HOME, "type": "pull_request", "number": n} for n in (7, 8)])
+        # The pass reads at most so many failed Runs' outcomes (issue 1492).
+        self.assertEqual(efforts["most"], entry.records.OUTCOMES)
         since = "2026-10-11T06:00:00Z"
         item = lambda n: {"repo": self.HOME, "type": "pull_request", "number": n}
         identities, apps = spied[0][2], spied[0][3]
