@@ -16661,7 +16661,7 @@ class Mutants(unittest.TestCase):
         # so a row dropped on the way is caught; and what the reader reads of it, never running it, is what the runner
         # runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/coverage.py": 26, "kernel/gate.py": 32}
+        at_least = {"kernel/coverage.py": 26, "kernel/gate.py": 32, "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
         folder = ROOT / "tools" / "mutants_of"
         common = check_decisions.data((folder / "common.py").read_bytes())
