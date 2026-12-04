@@ -15572,8 +15572,13 @@ class Verify(unittest.TestCase):
         self.assertEqual((walk.DEEPEST, walk.DEPTH), (10000, 250))     # as the record states them (Astra)
         # Python 3.9's tokenize gives an error token for a part of a name it does not know, which ast.parse reads (the
         # Claude review, Astra); and names itself, not the file, for a line indented wrong (Astra).
-        for name in ("a\u00b7b", "e\u0301", "\u2118", "x = \u2118 + a\nb"):
+        for name in ("a\u00b7b", "e\u0301", "\u2118", "x = \u2118 + a\nb", "x =" + " " * 16 + "\u2118"):
             self.assertIsInstance(walk.parse("%s = 1\n" % name, "a.py"), ast.Module, name)
+        # Python 3.9 rereads the rest of the line for each blank before such a part of a name, so a long run of them is
+        # refused there (the Claude review); Python 3.12 reads it.
+        if sys.version_info < (3, 12):
+            with self.assertRaisesRegex(SyntaxError, "a run of blanks"):
+                walk.parse("x =%s\u2118 = 1\n" % (" " * 17), "a.py")
         with self.assertRaisesRegex(IndentationError, r"\(a\.py, line 3\)"):
             walk.parse("if a:\n    pass\n  pass\n", "a.py")
         self.assertEqual(walk.parse("x = 1\n", "a.py", feature_version=(3, 9)).body[0].lineno, 1)
@@ -15595,6 +15600,16 @@ class Verify(unittest.TestCase):
               "a sum": lambda n: "def f(y):\n    return sorted(y, key=" + "y+" * n + "y)\n",
               "attributes": lambda n: "def f(y):\n    return sorted(y, key=y" + ".a" * n + ")\n",
               "lambda defaults": lambda n: "x = " + "lambda a=" * n + "0" + ": a" * n + "\n"}
+
+    @support.wall_clock
+    def test_a_long_run_of_blanks_is_read_in_time(self):  # issue 1537
+        # Else Python 3.9 takes time that grows with the square of the run: 4,000 blanks took 4 s (the Claude review).
+        started = time.monotonic()
+        try:
+            walk.parse("x =%s\u2118 = 1\n" % (" " * 40000), "a.py")
+        except SyntaxError:
+            pass
+        self.assertLess(time.monotonic() - started, 1)
 
     def test_a_tree_at_the_bound_on_depth_is_dumped_and_written(self):  # issue 1537
         from tools import untested     # tests/test_untested.py holds its own tests

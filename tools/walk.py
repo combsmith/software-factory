@@ -48,9 +48,11 @@ FLAT = (")", "]", "}", ",")
 INNER = re.compile(r"[^\w\s'\")\]},]|%s" % "|".join(keyword.kwlist))
 # The deepest tree `parse` gives, a node below its parent one deeper, two in a list, and the module 1, so that no check's
 # own walk of it reaches Python's bound of 1,000 frames: ast.dump and ast.unparse spend a frame or two on each node and
-# list, and the checks' walks fail at about 950 levels. The deepest file here is 107. A check that dumps or writes a
-# tree also catches RecursionError (issue 1537).
+# list, and the checks' own walks up to three on Python 3.9, so 250 levels leave about 250 frames for the callers'. The
+# deepest file here is 107. A check that dumps or writes a tree also catches RecursionError (issue 1537).
 DEPTH = 250
+# The most blanks in a row that Python 3.9's tokenize may read as error tokens, before a part of a name.
+BLANKS = 16
 
 
 class TooDeep(SyntaxError):
@@ -85,13 +87,19 @@ def shallow(text: str, filename: str = "<unknown>") -> None:
     one before; and SyntaxError at the first token that is no Python, or where tokenize cannot finish, which ast.parse
     refuses too. On Python 3.9 tokenize rereads a line once for each quote left open, so it stops at the first. A line
     ends at \\n, \\r\\n or \\r, as ast.parse reads one. Each error names `filename` and the line, as ast.parse's do."""
-    count, elifs = 0, 0
+    count, elifs, blanks = 0, 0, 0
     lines = io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n")).readline
     try:
         for token in tokenize.generate_tokens(lines):
             at = (filename, token.start[0], token.start[1] + 1, None)
-            if token.type == tokenize.ERRORTOKEN and not ("a" + token.string).isidentifier() \
-                    and not token.string.isspace():     # Python 3.9 gives one for a part of a name, and a blank before it
+            # Python 3.9 gives an error token for a part of a name, and one for each blank before it, rereading the rest
+            # of the line for each: so a run of more than BLANKS of them is refused, else it takes time that grows with
+            # the square of its length.
+            blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()
+            blanks = blanks + 1 if blank else 0
+            if blanks > BLANKS:
+                raise SyntaxError("a run of blanks tokenize cannot read", at)
+            if token.type == tokenize.ERRORTOKEN and not ("a" + token.string).isidentifier() and not blank:
                 raise SyntaxError("a token that is no Python", at)
             if token.type == tokenize.NEWLINE:
                 count = 0
