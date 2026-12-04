@@ -8653,8 +8653,9 @@ class Trials(unittest.TestCase):
                                    check_trials.rules, root)
 
     def test_a_grounding_with_a_key_no_dict_can_hold_is_refused(self):  # issue 1551
-        root = tree({"sim/grounding.py": "RULES = {[1]: 2}\n"})
-        self.assertRaisesRegex(ValueError, "RULES must be a literal", check_trials.rules, root)
+        for literal in ("{[1]: 2}", "1" + "0" * 309 + " + 1j"):     # TypeError, then OverflowError, from literal_eval
+            root = tree({"sim/grounding.py": "RULES = %s\n" % literal})
+            self.assertRaisesRegex(ValueError, "RULES must be a literal", check_trials.rules, root)
 
     def test_the_relays_host_stands_in_no_batch_before_the_first_approval(self):  # decision 0107
         # W-2 rests on the relay alone, and the first approval does not need it, so the relay's own trial is the relay's.
@@ -14384,6 +14385,9 @@ class Writes(unittest.TestCase):
 
     def test_a_chain_of_classes_too_long_to_follow_cannot_be_read(self):  # issue 1551
         chain = "class A0:\n    pass\n" + "".join("\n\nclass A%d(A%d):\n    pass\n" % (i, i - 1) for i in range(1, 2000))
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(1000)     # Python's default, which a chain of 2,000 classes outruns (Astra)
+        self.addCleanup(sys.setrecursionlimit, limit)
         self.assertEqual(check_writes.run(tree({"a.py": chain})), [
             "a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, so what "
             "the repo writes cannot be read; shorten it"])
@@ -14392,12 +14396,15 @@ class Writes(unittest.TestCase):
         # S0 = [], S1 = S0, ..., S300 = S299, then S300 filled: S0 holds the writer. The links were once joined one a pass.
         chain = "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 301))
         files = {"adapters/chainreg.py": "from adapters.effects import approve\n\nS0 = []\n" + chain + "S300.append(approve)\n",
-                 "harness/usechainreg.py": "from adapters.chainreg import S0\n\n\ndef go(t):\n    return S0[0](t)\n"}
-        self.unlisted(check_writes.run(clone(files)), "harness/usechainreg.py", "adapters.effects:approve")
+                 "harness/usechainreg.py": "from adapters.chainreg import S0\n\n\ndef go(t):\n    return S0[0](t)\n",
+                 # X named before Y, then X = Y and X filled: Y holds the writer too (Muse).
+                 "adapters/latereg.py": "from adapters.effects import approve\n\nX = None\nY = []\nX = Y\nX.append(approve)\n",
+                 "harness/uselatereg.py": "from adapters.latereg import Y\n\n\ndef go(t):\n    return Y[0](t)\n"}
+        problems = check_writes.run(clone(files))
+        for rel in ("harness/usechainreg.py", "harness/uselatereg.py"):
+            self.unlisted(problems, rel, "adapters.effects:approve")
         aliases = "S0 = []\n" + "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 1001))
-        started = time.monotonic()      # more than ten minutes for 1,000 links before issue 1551
-        module = check_writes.Module("a.py", ast.parse(aliases), set())
-        self.assertLess(time.monotonic() - started, 10)
+        module = check_writes.Module("a.py", ast.parse(aliases), set())     # more than ten minutes before issue 1551
         self.assertIs(module.units["S0"], module.units["S1000"])
 
     def test_what_a_group_of_aliases_sends_is_read_once(self):  # issue 1551

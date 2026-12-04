@@ -229,8 +229,8 @@ class Module:
             for other in {v.id for v in values if isinstance(v, ast.Name) and v.id in self.values and v.id != name}:
                 links[name].add(other)
                 links[other].add(name)
-        while links:
-            group, todo = [], [next(iter(links))]
+        for seed in self.values:
+            group, todo = [], [seed]       # a seed already joined is no longer in links: its group is empty
             while todo:
                 name = todo.pop()
                 if name in links:
@@ -239,7 +239,7 @@ class Module:
             union = list({id(n): n for name in group for n in self.units[name]}.values())
             for name in group:
                 self.units[name] = union
-        held = {id(n) for nodes in self.units.values() for n in nodes} | inside
+        held = {id(n) for nodes in {id(u): u for u in self.units.values()}.values() for n in nodes} | inside   # each list once
         self.units["<module>"] = [n for n in self.nodes if id(n) not in held]
         # A name both defined here and imported, or defined twice: which one a function means cannot be told by the syntax.
         self.conflicts |= set(self.bindings) & (set(self.functions) | set(self.classes) | set(self.values))

@@ -10,7 +10,7 @@ A crafted file within the bound of `tools/walk.py` no longer crashes or stalls a
 |---|---|
 | `check_writes` | A chain of names deeper than the stack, `class A1(A0)` and on, is named as a problem: what the repo writes cannot be read. |
 | `check_writes` | A group of names that are one another, `S1 = S0` and on, is joined once, not one link a pass. What the group sends is read once, not once for each name. |
-| `check_trials` | A grounding whose literal holds a key no dict can hold is one whose rules cannot be read. |
+| `check_trials` | A grounding whose literal holds a key no dict can hold, or a sum no float can hold, is one whose rules cannot be read. |
 
 Limits:
 - `check_writes` still walks a group's nodes once for each of its N names: N aliases filled by M lines cost about N·(N+M). 800 of each, 35 KB, take about 12 seconds. A crafted file can make it slow, never pass.

@@ -795,6 +795,6 @@ MUTANTS = [
      ('tests.test_tools.Trials.test_a_grounding_too_deep_for_ast_parse_cannot_be_read',)),
     # Issue 1551: a grounding whose dict has a key no dict can hold is refused, not a traceback.
     ("an unhashable key in the grounding crashes the check", 'tools/check_trials.py',
-     '            except (ValueError, TypeError):', '            except ValueError:',
+     '            except (ValueError, TypeError, OverflowError):', '            except ValueError:',
      ('tests.test_tools.Trials.test_a_grounding_with_a_key_no_dict_can_hold_is_refused',)),
 ]

@@ -917,4 +917,7 @@ MUTANTS = [
     ("what a group of aliases sends is read once a name", 'tools/check_writes.py',
      '            if id(nodes) not in read:\n', '            if True:\n',
      ('tests.test_tools.Writes.test_what_a_group_of_aliases_sends_is_read_once',)),
+    ("an alias links only to the name it is assigned from", 'tools/check_writes.py',
+     '                links[name].add(other)\n', '',
+     ('tests.test_tools.Writes.test_a_long_chain_of_aliases_is_one_container_read_in_one_pass',)),
 ]
