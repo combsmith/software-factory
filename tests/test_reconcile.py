@@ -11,7 +11,7 @@ from adapters import seen as seen_
 from adapters.github import Unanswered
 from controller import reconcile
 from controller.shared import SCHEMAS
-from tests.support import ROOT, run
+from tests.support import ROOT, Spent, run
 from tools.jsonschema_lite import validate
 
 SINCE = "2026-10-11T00:00:00Z"
@@ -1193,6 +1193,29 @@ class SeenPort(unittest.TestCase):
         github = Pages({path: [first, old + close]}, LEFT_ANSWERS, again={1: (old, True)})
         self.assertIs(left(github)[2], False)
         self.assertIs(left(Pages({path: [first, old + close]}, LEFT_ANSWERS))[2], True)
+
+    def test_a_links_parameter_is_matched_from_its_semicolon_alone(self):  # issue 1196
+        # A parameter is never matched from a blank before its `;`, so a run of blanks by the ten thousand with no
+        # parameter after it reads in linear time; padded with such runs, parameters and a header read as unpadded.
+        blanks = " " * 40000
+        with Spent() as spent:
+            self.assertEqual(seen_.PARAM.findall(blanks) + seen_.PARAM.findall(blanks + "x"), [])
+            self.assertEqual(seen_.PARAM.findall(blanks + '; rel="next"' + blanks + '; x-note="b"'),
+                             [("rel", "next"), ("x-note", "b")])
+        self.assertLess(spent.cpu, 0.25)
+
+        def entry(page, rel, gap=""):
+            return '<https://api.github.com%s/timeline?per_page=100&page=%d>%s; rel="%s"' % (ISSUE, page, gap, rel)
+        short = entry(2, "next") + ", " + entry(3, "last")
+        long = (blanks + entry(2, "next", blanks) + '; a="b"' * 5000 + blanks + ", " + blanks + entry(3, "last")
+                + blanks)
+        self.assertEqual(seen_._links(short, "100"), {"next": 2, "last": 3})
+        self.assertEqual(seen_._links(long, "100"), {"next": 2, "last": 3})
+
+    def test_a_links_parameters_are_read_after_its_address_alone(self):  # issue 1196
+        # An address may hold what reads as a parameter: only what follows the address is one.
+        link = '<https://api.github.com/x;rel="next"%s/timeline?per_page=100&page=3>; rel="last"' % ISSUE
+        self.assertEqual(seen_._links(link, "100"), {"last": 3})
 
     def test_a_read_from_the_end_trusts_no_answer_that_contradicts_itself(self):  # issue 1206
         # GitHub's answers can be malformed, or contradict each other between reads: each such read is short.

@@ -630,4 +630,11 @@ MUTANTS = [
     ('a first page that names a first beside its next is trusted', 'adapters/seen.py',
      'not {"prev", "first"} & set(named)', '"prev" not in named',
      ('tests.test_reconcile.SeenPort.test_a_read_from_the_end_trusts_no_answer_that_contradicts_itself',)),
+    # Issue 1196: a parameter is matched from its `;` alone, and only in what follows an entry's address.
+    ("a link's parameter is matched from the blanks before it", 'adapters/seen.py',
+     """PARAM = re.compile(r';\\s*""", """PARAM = re.compile(r'\\s*;\\s*""",
+     ('tests.test_reconcile.SeenPort.test_a_links_parameter_is_matched_from_its_semicolon_alone',)),
+    ("a link's address is read for parameters", 'adapters/seen.py',
+     'PARAM.findall(one.group(2))', 'PARAM.findall(one.group(0))',
+     ('tests.test_reconcile.SeenPort.test_a_links_parameters_are_read_after_its_address_alone',)),
 ]
