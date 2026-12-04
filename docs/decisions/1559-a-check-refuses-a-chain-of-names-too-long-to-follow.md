@@ -16,6 +16,7 @@ Limits:
 - `check_writes` still walks a group's nodes once for each of its N names: N aliases filled by M lines cost about N·(N+M). 800 of each, 35 KB, take about 12 seconds. A crafted file can make it slow, never pass.
 - `_changed` in `check_writes` follows `alias = req` one link a pass: 2,000 links take about 3 seconds.
 - A chain of imports among the mutants' data files makes `_inert` recurse inside `_texting`, outside every file's read, so that problem names no file.
+- The file named is the one whose read ran out of stack. It may only import the chain, so the chain to shorten may be in another file.
 
 ## Why
 
