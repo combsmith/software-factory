@@ -395,8 +395,8 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     `outcome` is the fault a completed Run that did not succeed names in its artifact, and null on every other record
     and on one that left none. `kept` is what `known` read from the pass records before: an outcome held there is not
     read again, for a row that names when its attempt started, and once in this list, whatever its status. Of the
-    rest, `most`, the pass's `OUTCOMES`, are read, the newest by their start, the earlier listed first where two
-    start at once; any older has a null outcome, no `outcome_read`, and leaves the list not whole, so a pass with no
+    rest, `most`, the pass's `OUTCOMES`, are read, the newest by their start, the higher GitHub id first where two
+    start at once, and a Run `kept` could never hold last; any older has a null outcome, no `outcome_read`, and leaves the list not whole, so a pass with no
     record before it works the list off over a few passes. None reads all of them, as the Harness reads its item's
     Runs: a Run there keeps nothing from one read to the next, so a cap would never be worked off. `outcome_read` marks
     a none read whole or kept, for `known` to keep it although the list was not whole. Each outcome read is stamped
@@ -458,11 +458,14 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
         sleep(WAIT)
         records, unnamed, again, whole, failed, ids, ran = read()
         reads += again
-    # What was kept is not asked again, and does not count: of the rest, the newest are asked, in the list's order.
+    # What was kept is not asked again, and does not count: of the rest, the newest are asked, in the list's order. A
+    # Run that can never be kept, its start unnamed or its key listed twice, is asked after the rest, so that it never
+    # holds the cap from a Run that can.
     held = {n: kept[(record["run"], record["started_at"])] for n, (record, _, keyed) in enumerate(failed)
             if keyed and (record["run"], record["started_at"]) in kept}
     fresh = [n for n in range(len(failed)) if n not in held]
-    asking = set(sorted(fresh, key=lambda n: (failed[n][0]["started_at"], -n), reverse=True)[:most])
+    asking = set(sorted(fresh, key=lambda n: (failed[n][2], failed[n][0]["started_at"], failed[n][1]),
+                        reverse=True)[:most])
     for n, (record, github_id, keyed) in enumerate(failed):
         if n in held:
             record["outcome"] = held[n]

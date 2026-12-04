@@ -2000,11 +2000,24 @@ class Records(unittest.TestCase):
         # Three passes work the list off: the newest twice, until two records mark them, then the oldest.
         again, _ = self.read(rows, *none(1, 2), kept=records.known([record(capped)]), most=2)
         third, _ = self.read(rows, *none(0), kept=records.known([record(capped), record(again)]), most=2)
-        # Two that start at once: the one listed first is read.
+        # Two that start at once: the higher GitHub id is read, however they are listed.
         tied = copy.deepcopy(rows)
         tied["response"]["body"]["workflow_runs"][1]["run_started_at"] = "2026-10-21T02:00:00Z"
-        first, _ = self.read(tied, *none(1), most=1)
+        first, _ = self.read(tied, *none(2), most=1)
+        self.assertEqual(said(first), ([(None, None), (None, None), (None, True)], False))
+        tied["response"]["body"]["workflow_runs"][1:] = tied["response"]["body"]["workflow_runs"][:0:-1]
+        first, _ = self.read(tied, *none(2), most=1)
         self.assertEqual(said(first), ([(None, None), (None, True), (None, None)], False))
+        # A Run that can never be kept, its start unnamed, is asked after one that can, however new.
+        untimed = copy.deepcopy(rows)
+        untimed["response"]["body"]["workflow_runs"][2].update(run_started_at=None, created_at="2026-10-21T09:00:00Z")
+        later, _ = self.read(untimed, *none(1), most=1)
+        self.assertEqual(said(later), ([(None, None), (None, True), (None, None)], False))
+        # A none whose list of artifacts was read short is not marked.
+        short = none(2)
+        short[0]["response"]["body"]["total_count"] = 2
+        lost, _ = self.read(rows, *none(1), *short, most=2)
+        self.assertEqual(said(lost), ([(None, None), (None, True), (None, None)], False))
         self.assertEqual(said(capped), ([(None, None), (None, True), (None, True)], False))
         self.assertEqual(len([r for r in capped["reads"] if r["read"] == "outcome"]), 2)
         self.assertEqual(said(kept), ([(None, True)] * 3, True))

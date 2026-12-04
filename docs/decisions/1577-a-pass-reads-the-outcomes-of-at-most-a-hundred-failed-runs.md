@@ -4,7 +4,7 @@ Status: accepted. 2026-12-04, the Solution Architect; issue 1492. Extends record
 
 ## Decision
 
-One read of the records reads at most `OUTCOMES`, 100, failed Runs' outcomes, the newest first by their start. An outcome kept from the pass records before is not read and does not count. `runs` in `adapters/records.py` holds the cap, which `controller/__main__.py` passes as `most`.
+One read of the records reads at most `OUTCOMES`, 100, failed Runs' outcomes, the newest first by their start, then by GitHub id. A Run that can never be kept is read last. An outcome kept from the pass records before is not read and does not count. `runs` in `adapters/records.py` holds the cap, which `controller/__main__.py` passes as `most`.
 
 A failed Run past the cap has a null outcome, no mark, and leaves the list not whole, so the pass defers its acts.
 
