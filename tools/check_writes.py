@@ -119,6 +119,8 @@ CLASS_PARTS = ("__class__", "__mro__", "__bases__", "__base__")
 # What `_given` and `_scoped` have read of each function, in this run, keyed on the node itself, never its id, which a
 # tree dropped in the run could hand to another (issue 655).
 _READ = {}
+# The file being read, so that a chain of names deeper than the stack names the file it began in (issue 1551).
+_AT = []
 # What opens a scope of its own inside a function; and what does so for a walrus too, which a comprehension does not.
 OWN_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.ClassDef)
@@ -412,13 +414,16 @@ class Reading:
         self.mods, self.graph, self.problems, self.handed = mods, {}, [], []
         self.below = {}     # (module, class) -> the classes that have it among their bases, at any depth
         for mod in mods.values():
+            _AT[:] = [mod.rel]
             for name in mod.classes:
                 for base in _methods(mods, mod.name, name, set()):
                     if "." not in base[1] and base != (mod.name, name):
                         self.below.setdefault(base, set()).add((mod.name, name))
         for mod in mods.values():
+            _AT[:] = [mod.rel]
             for qual, nodes in mod.units.items():
                 self.graph[(mod.name, qual)] = self._edges(mod, qual, nodes)
+        _AT.clear()
 
     def _edges(self, mod: Module, qual: str, nodes: list) -> list:
         cls = qual.split(".")[0] if "." in qual and qual.split(".")[0] in mod.classes else None
@@ -1158,11 +1163,13 @@ def _texting(mods: dict, known: dict) -> set:
 
 
 def run(root: pathlib.Path = ROOT) -> list:
+    _AT.clear()
     try:
         return _run(root)
     except RecursionError:      # class A1(A0), class A2(A1), ...: a chain of names longer than the stack (issue 1551)
-        return ["a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, "
-                "so what the repo writes cannot be read; shorten it"]
+        deep = ("a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, "
+                "so what the repo writes cannot be told; shorten it")
+        return ["%s cannot be read: %s" % (_AT[0], deep) if _AT else deep]
 
 
 def _run(root: pathlib.Path) -> list:
@@ -1194,6 +1201,7 @@ def _run(root: pathlib.Path) -> list:
     loaders = _loading(mods)
     writers, commanding, patching = set(), set(), set()
     for mod in mods.values():
+        _AT[:] = [mod.rel]
         if mod.name != GITHUB:
             problems += _by_hand(mod) + _edited(mod)
         if _adapter(mod):
@@ -1254,6 +1262,7 @@ def _run(root: pathlib.Path) -> list:
             problems += ["%s:%d holds a write verb; a write to GitHub is an adapter's, and Python that only reads "
                          "a command's verb is named in tools/check_writes.py's VERB_HOLDERS" % (mod.rel, line)
                          for line in _verbs(mod)]
+    _AT.clear()
     reach = reaching(reading.graph, writers)
     writing = {name for (name, _), found in reach.items() if found}
     for mod, line, module in reading.handed:

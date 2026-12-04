@@ -14388,9 +14388,12 @@ class Writes(unittest.TestCase):
         limit = sys.getrecursionlimit()
         sys.setrecursionlimit(1000)     # Python's default, which a chain of 2,000 classes outruns (Astra)
         self.addCleanup(sys.setrecursionlimit, limit)
-        self.assertEqual(check_writes.run(tree({"a.py": chain})), [
-            "a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, so what "
-            "the repo writes cannot be read; shorten it"])
+        deep = ("a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, so "
+                "what the repo writes cannot be told; shorten it")
+        # The problem names the file the chain began in; one met past every file's reading names none (Lens).
+        self.assertEqual(check_writes.run(tree({"a.py": chain})), ["a.py cannot be read: " + deep])
+        with mock.patch.object(check_writes, "reaching", side_effect=RecursionError):
+            self.assertEqual(check_writes.run(tree({"a.py": "x = 1\n"})), [deep])
 
     def test_a_long_chain_of_aliases_is_one_container_read_in_one_pass(self):  # issue 1551
         # S0 = [], S1 = S0, ..., S300 = S299, then S300 filled: S0 holds the writer. The links were once joined one a pass.
