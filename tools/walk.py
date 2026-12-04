@@ -37,8 +37,7 @@ GITLINK = 0o160000      # the mode git's index gives a submodule
 # one expression, or one `if`, in another, an opening bracket too, since a chain of calls nests as deep as a chain of +.
 # Python 3.9.6's ast.parse has no bound on depth and crashes the process at about 116,000 `**` chained in one line
 # (record 1534) or 150,000 `elif`. A statement nests in another only by its indent, which ast.parse bounds at 100. The
-# longest line here holds about 2,000 such tokens, the most `elif` in a file about 70. tools/check_decisions.py holds a
-# file of mutants to the same number, counted over the whole file.
+# longest line here holds about 2,000 such tokens, the most `elif` in a file about 70.
 DEEPEST = 10000
 FLAT = (")", "]", "}", ",")
 # What may nest within an f-string, which tokenize on Python 3.9 reads as one token though ast.parse parses its inner
@@ -46,10 +45,9 @@ FLAT = (")", "]", "}", ",")
 # more than its expressions hold, so that the count refuses, never misses: a keyword is counted inside any word, since
 # Python 3.9 reads `1if` as a number and a keyword.
 INNER = re.compile(r"[^\w\s'\")\]},]|%s" % "|".join(keyword.kwlist))
-# The deepest tree `parse` gives, a node below its parent one deeper, two in a list, and the module 1, so that no check's
-# own walk of it reaches Python's bound of 1,000 frames: ast.dump and ast.unparse spend a frame or two on each node and
-# list, and the checks' own walks up to three on Python 3.9, so 250 levels leave about 250 frames for the callers'. The
-# deepest file here is 107. A check that dumps or writes a tree also catches RecursionError (issue 1537).
+# The deepest tree `parse` gives, a node one below its parent, two in a list, so that no check's walk of it reaches
+# Python's bound of 1,000 frames: each spends up to three a level on Python 3.9. The deepest file here is 107. A check
+# that dumps or writes a tree also catches RecursionError (issue 1537).
 DEPTH = 250
 # The most blanks in a row that Python 3.9's tokenize may read as error tokens, before a part of a name.
 BLANKS = 16

@@ -306,10 +306,7 @@ MUTANTS = [
      'isinstance(target, ast.Name) and target.id in names', 'isinstance(target, ast.Name) and target.id in DATA[1]', UNTESTED_DATA),
     # Issue 1537: each text is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
     ("a text's shape is read unbounded", "tools/untested.py",
-     '    """What Python sees of `text`: its tree, without docstrings, and without annotations where the module puts off\n'
-     '    their evaluation, as every module here does. Raises SyntaxError where it does not parse."""\n    tree = walk.parse(text)\n',
-     '    """What Python sees of `text`: its tree, without docstrings, and without annotations where the module puts off\n'
-     '    their evaluation, as every module here does. Raises SyntaxError where it does not parse."""\n    tree = ast.parse(text)\n',
+     '    tree = walk.parse(text)\n    later = ', '    tree = ast.parse(text)\n    later = ',
      DEEP_EDIT),
     ("a file's data lines are read unbounded", "tools/untested.py",
      '    try:\n        tree = walk.parse(text)\n    except SyntaxError:\n        return set()\n',

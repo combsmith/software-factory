@@ -15519,42 +15519,30 @@ class Verify(unittest.TestCase):
                                  "glob.glob('x', recursive=False)\nast.walk(tree)\n"), [])
 
     def test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed(self):  # issue 1537
-        # ast.parse on Python 3.9.6 crashes the process on a text deep enough, so the walk bounds each logical line's
-        # operators and keywords, and a text's elif, before it is given one. The mock stands in for the crash.
+        # The mock stands in for ast.parse's crash on Python 3.9.6.
         most = walk.DEEPEST
-        at = {"x = " + "a + " * (most - 1) + "a\n": "+",            # `=` is counted too
-              "x = " + "a ** " * (most - 1) + "a\n": "**",
-              "x = " + "-" * (most - 1) + "a\n": "unary -",
-              "x = " + "not " * (most - 1) + "a\n": "a keyword",
-              "x = " + "lambda: " * ((most - 1) // 2) + "a\n": "lambda, its colon counted",
-              "x = f" + "()" * (most - 1) + "\n": "a chain of calls, its opening bracket counted",
-              "x = a" + "[0]" * (most - 1) + "\n": "subscripts",
-              "x = a" + ".b" * (most - 1) + "\n": "attributes",
-              "x = (" + "a +\n" * (most - 2) + "a)\n": "one logical line over many",
-              "x = " + "a + \\\n" * (most - 1) + "a\n": "a line continued by \\",
-              ("x = " + "a + " * (most - 1) + "a\n") * 2: "each logical line counted apart",
-              ("x = " + "a + " * (most - 1) + "a\r") * 2: "a line ended by \\r",
-              ("x = " + "a + " * (most - 1) + "a\r\n") * 2: "a line ended by \\r\\n",
-              "if a:\n    pass\n" + "elif a:\n    pass\n" * most: "elif",
-              "x = f'{a + b!r:>{w}} and {not c}'\n": "an f-string",
-              "x = (" + "a, " * most + ")\n": "commas and a closing bracket, which nest nothing (Astra, Muse)",
-              "x = [" + "a, " * most + "]\n": "a list's",
-              "x = {" + "a, " * most + "}\n": "a set's"}
-        past = {"x = " + "a + " * most + "a\n": "+",
-                "x = " + "a ** " * most + "a\n": "**",
-                "x = " + "-" * most + "a\n": "unary -",
-                "x = " + "not " * most + "a\n": "a keyword",
-                "x = " + "lambda: " * (most // 2) + "a\n": "lambda, its colon counted",
-                "x = f" + "()" * most + "\n": "a chain of calls, its opening bracket counted",
-                "x = a" + "[0]" * most + "\n": "subscripts",
-                "x = a" + ".b" * most + "\n": "attributes",
-                "x = (" + "a +\n" * (most - 1) + "a)\n": "one logical line over many",
-                "x = " + "a + \\\n" * most + "a\n": "a line continued by \\",
-                "if a:\n    pass\n" + "elif a:\n    pass\n" * (most + 1): "elif, over many lines",
-                "x = f'{" + "a + " * most + "a}'\n": "an f-string, which Python 3.9 reads as one token",
-                "x = F'{" + "a ** " * most + "a}'\n": "an f-string's ** (Kimi)",
-                "x = rf'{" + "not " * most + "a}'\n": "an f-string's keywords (Muse)",
-                ("if a:\n    pass\n" + "elif a:\n    pass\n" * (most // 2 + 1)) * 2: "elif, over two ladders (Astra)"}
+        chains = {"+": lambda n: "x = " + "a + " * n + "a\n",         # `=` is counted too
+                  "**": lambda n: "x = " + "a ** " * n + "a\n",
+                  "unary -": lambda n: "x = " + "-" * n + "a\n",
+                  "a keyword": lambda n: "x = " + "not " * n + "a\n",
+                  "lambda, its colon counted": lambda n: "x = " + "lambda: " * (n // 2) + "a\n",
+                  "a chain of calls, its opening bracket counted": lambda n: "x = f" + "()" * n + "\n",
+                  "subscripts": lambda n: "x = a" + "[0]" * n + "\n",
+                  "attributes": lambda n: "x = a" + ".b" * n + "\n",
+                  "one logical line over many": lambda n: "x = (" + "a +\n" * (n - 1) + "a)\n",
+                  "a line continued by \\": lambda n: "x = " + "a + \\\n" * n + "a\n",
+                  "elif, over many lines": lambda n: "if a:\n    pass\n" + "elif a:\n    pass\n" * (n + 1)}
+        line = chains["+"](most - 1)
+        at = dict({chain(most - 1): what for what, chain in chains.items()}, **{
+            line * 2: "each logical line counted apart", line.replace("\n", "\r") * 2: "a line ended by \\r",
+            line.replace("\n", "\r\n") * 2: "a line ended by \\r\\n", "x = f'{a + b!r:>{w}} and {not c}'\n": "an f-string",
+            "x = (" + "a, " * most + ")\n": "commas and a closing bracket, which nest nothing (Astra, Muse)",
+            "x = [" + "a, " * most + "]\n": "a list's", "x = {" + "a, " * most + "}\n": "a set's"})
+        past = dict({chain(most): what for what, chain in chains.items()}, **{
+            "x = f'{" + "a + " * most + "a}'\n": "an f-string, which Python 3.9 reads as one token",
+            "x = F'{" + "a ** " * most + "a}'\n": "an f-string's ** (Kimi)",
+            "x = rf'{" + "not " * most + "a}'\n": "an f-string's keywords (Muse)",
+            ("if a:\n    pass\n" + "elif a:\n    pass\n" * (most // 2 + 1)) * 2: "elif, over two ladders (Astra)"})
         # Text that tokenize cannot read is refused too, at its first bad token, and not read past it: on Python 3.9
         # tokenize rereads a line once for each quote left open.
         unread = {"x = 'a\n" + "y = '\n" * 10: "a quote left open", "x = (\n": "a bracket left open"}
@@ -15594,13 +15582,6 @@ class Verify(unittest.TestCase):
         with self.assertRaisesRegex(walk.TooDeep, r"more than %d deep.* \(a\.py, line 2\)" % walk.DEPTH):
             walk.parse(chain(walk.DEPTH - 4), "a.py")
 
-    # The reviewers' texts of issue 1537, each a chain `n` long: ast.dump and ast.unparse spend up to 3 frames on each
-    # level of a tree, so a tree 500 deep crashed untested.shape, check_purity and verify itself.
-    CHAINS = {"elif": lambda n: "if a:\n    pass\n" + "elif a:\n    pass\n" * n,
-              "a sum": lambda n: "def f(y):\n    return sorted(y, key=" + "y+" * n + "y)\n",
-              "attributes": lambda n: "def f(y):\n    return sorted(y, key=y" + ".a" * n + ")\n",
-              "lambda defaults": lambda n: "x = " + "lambda a=" * n + "0" + ": a" * n + "\n"}
-
     @support.wall_clock
     def test_a_long_run_of_blanks_is_read_in_time(self):  # issue 1537
         # Else Python 3.9 takes time that grows with the square of the run: 4,000 blanks took 4 s (the Claude review).
@@ -15611,20 +15592,19 @@ class Verify(unittest.TestCase):
             pass
         self.assertLess(time.monotonic() - started, 1)
 
+    # The reviewers' texts of issue 1537, each a chain `n` long: ast.dump and ast.unparse spend up to 3 frames on each
+    # level of a tree, so a tree 500 deep crashed untested.shape, check_purity and verify itself.
+    CHAINS = {"elif": lambda n: "if a:\n    pass\n" + "elif a:\n    pass\n" * n,
+              "a sum": lambda n: "def f(y):\n    return sorted(y, key=" + "y+" * n + "y)\n",
+              "attributes": lambda n: "def f(y):\n    return sorted(y, key=y" + ".a" * n + ")\n",
+              "lambda defaults": lambda n: "x = " + "lambda a=" * n + "0" + ": a" * n + "\n"}
+
     def test_a_tree_at_the_bound_on_depth_is_dumped_and_written(self):  # issue 1537
         from tools import untested     # tests/test_untested.py holds its own tests
         for what, chain in self.CHAINS.items():
+            low = {"elif": 122, "a sum": 240, "attributes": 240, "lambda defaults": 82}[what]     # the longest let through
             with self.subTest(chain=what):
-                self.assertRaises(walk.TooDeep, walk.parse, chain({"elif": 247, "a sum": 329, "attributes": 493,
-                                                                   "lambda defaults": 246}[what]))
-                low, high = 1, 1000         # the longest chain the bound lets through
-                while low < high:
-                    middle = (low + high + 1) // 2
-                    try:
-                        walk.parse(chain(middle))
-                        low = middle
-                    except walk.TooDeep:
-                        high = middle - 1
+                self.assertRaises(walk.TooDeep, walk.parse, chain(low + 1))
                 tree = walk.parse(chain(low))
                 self.assertTrue(ast.dump(tree) and ast.unparse(tree) and untested.shape(chain(low)))
         # verify dumps the value a name that runs a program is bound to.

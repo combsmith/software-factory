@@ -29,9 +29,7 @@ On Python 3.9.6, `ast.parse` crashes the process on a chain of about 116,000 `**
 
 | Boundary | Check |
 |---|---|
-| A line past the bound is refused before it is parsed, and one at the bound is read | `tests/test_tools.py::Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed`, `tools/walk.py`, mutant: "a text is parsed however deep its lines" |
-| A file holding more `elif` than the bound is refused before it is parsed | `tests/test_tools.py::Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed`, `tools/walk.py`, mutant: "a text's elif are not counted" |
-| A tree deeper than the bound is refused after it is parsed | `tests/test_tools.py::Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed`, `tools/walk.py`, mutant: "a tree is given however deep" |
+| A line, a file of `elif` or a tree past its bound is refused, and one at the bound is read | `tests/test_tools.py::Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed`, `tools/walk.py`, mutant: "a text is parsed however deep its lines" |
 | The check of the repo refuses a file too deep for `ast.parse` | `tests/test_tools.py::Repo.test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed`, `tools/check_repo.py`, mutant: "a file is handed to ast.parse unbounded" |
 | The check of purity refuses a file of the Kernel or the guards too deep for `ast.parse` | `tests/test_tools.py::Purity.test_the_guards_are_the_package_python_imports_and_read_nothing_off_a_value`, `tools/check_purity.py`, mutant: "a file of the Kernel is handed to ast.parse unbounded" |
 | Verify reads a protected file too deep for `ast.parse` as one it cannot read | `tests/test_tools.py::Verify.test_a_protected_file_too_deep_for_ast_parse_cannot_be_read`, `tools/verify.py`, mutant: "a file of a closure is handed to ast.parse unbounded" |
