@@ -21,7 +21,7 @@ ROOT_WORDS = 800    # nor are wide lines a way round it: words, counted as a rec
 LOCAL_WORDS = 400
 # A file over its cap when the cap came in may shrink but never grow past the words it held then. It leaves this list
 # once it is within the cap, so that it cannot grow back. harness/ and harness/eval/ shrink only in a hand PR.
-SHRINKING = {"adapters/AGENTS.md": 761, "config/AGENTS.md": 690, "controller/AGENTS.md": 716, "docs/AGENTS.md": 408,
+SHRINKING = {"adapters/AGENTS.md": 691, "config/AGENTS.md": 690, "controller/AGENTS.md": 716, "docs/AGENTS.md": 408,
              "evals/AGENTS.md": 810, "guards/AGENTS.md": 862, "harness/AGENTS.md": 759, "harness/eval/AGENTS.md": 816,
              "release/AGENTS.md": 679, "tools/AGENTS.md": 669, "trials/AGENTS.md": 717}
 PAGE_LINES = 120    # a standard is one page
