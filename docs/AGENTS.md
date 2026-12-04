@@ -2,7 +2,7 @@
 
 What an author reads when a task calls for it, opened only then; the root `AGENTS.md` points here by task.
 `prd/`, `architecture/` and `research/` hold the design as it was written elsewhere: read, never edited to fit the rules
-below nor held to them. Build from the sections its section 1.2 calls rules, never from the review.
+below nor held to them. Build from the sections the design's section 1.2 calls rules, never from the review.
 
 | Rule | Held by |
 |---|---|

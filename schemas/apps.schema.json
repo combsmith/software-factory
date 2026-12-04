@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "The least permissions each of the Factory's GitHub Apps holds, each with what needs it. Until a Consumer repo is served (slice 3), each App is installed on named repos only; from then, as decided at that cutover, against UJ-6.",
+  "title": "The least permissions each of the Factory's GitHub Apps holds, each with what needs it, which the Maintainer registers each App from. Until a Consumer repo is served (slice 3), each App is installed on named repos only; from then, as decided at that cutover, against UJ-6.",
   "type": "object",
   "additionalProperties": false,
   "required": [
