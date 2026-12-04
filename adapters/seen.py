@@ -85,9 +85,8 @@ ENDED = (404, 410)
 # NOSONAR below: a false positive, confirmed (issue 1196). Each parameter starts at its own `;` and `_links` anchors each
 # match where the last ended, so the read is linear: 8,000 parameters ending in no comma take about a millisecond.
 ENTRY = re.compile(r'\s*<([^<>\s]*)>((?:\s*;\s*[a-z-]+="(?:[^"\\]|\\.)*")+)\s*(?:,|$)')  # NOSONAR
-# NOSONAR below too, a false positive, confirmed (issue 1196): on a run of blanks with no `;` it is quadratic, but it is
-# given only the parameters ENTRY matched whole, so each match starts where the last ended: 40,000 blanks take a ms.
-PARAM = re.compile(r'\s*;\s*([a-z-]+)="((?:[^"\\]|\\.)*)"')  # NOSONAR
+# A parameter starts at its `;`, never at a blank before it, so no run of blanks is read again (issue 1196).
+PARAM = re.compile(r';\s*([a-z-]+)="((?:[^"\\]|\\.)*)"')
 PAGING = ("next", "last", "prev", "first")
 PAGE_NUMBER = re.compile(r"[0-9]{1,9}")
 KIND = re.compile(r"[a-z][a-z0-9_-]*")      # an event's kind as GitHub names one, `added_to_project_v2` among them
