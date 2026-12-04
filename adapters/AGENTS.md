@@ -1,7 +1,7 @@
 # adapters/
-
-All the Factory's I/O, one port to a module; each module's docstring says what it reads or writes, and through which transport.
-A port decides nothing and hands the Kernel no text. Not built yet, by their stories: contract.py, binding.py, settings.py, usage.py and consumer.py.
+All the Factory's I/O; each module's docstring says what it reads or writes.
+`facts.py` puts `facts/1` together from the parts it imports. A port decides nothing and hands the Kernel no text.
+Not built yet, by their stories: contract.py, binding.py, settings.py, usage.py and consumer.py.
 
 | Rule | Held by |
 |---|---|
