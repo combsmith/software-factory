@@ -7047,6 +7047,27 @@ class Context(unittest.TestCase):
         self.assertTrue(caught(problems, "AGENTS.md is 61 lines; the limit is 60"))
         self.assertTrue(caught(problems, "kernel/AGENTS.md has a line over"))
 
+    def test_an_agents_file_is_held_to_its_words_and_a_listed_one_only_shrinks(self):  # issue 1553
+        cap, top = check_context.LOCAL_WORDS, check_context.ROOT_WORDS
+        files = {"AGENTS.md": "w " * top, "a/AGENTS.md": "w " * cap, "b/AGENTS.md": "w | " * (cap + 1),
+                 "c/AGENTS.md": "w " * 500, "d/AGENTS.md": "w " * 501, "e/AGENTS.md": "w " * cap,
+                 "f/AGENTS.md": "w " * (cap - 1), "g/AGENTS.md": "w " * (cap + 1)}
+        with mock.patch.object(check_context, "SHRINKING", {"c/AGENTS.md": 500, "d/AGENTS.md": 500,
+                                                            "e/AGENTS.md": 500, "f/AGENTS.md": 500}):
+            problems = check_context._agents_files(tree(files))
+        # The root holds its own cap, a directory its own; a pipe is no word, so a table cannot hide one.
+        self.assertFalse(caught(problems, "AGENTS.md is 800 words"))
+        self.assertFalse(caught(problems, "a/AGENTS.md is"))
+        self.assertTrue(caught(problems, "b/AGENTS.md is 401 words; the limit is 400"))
+        self.assertTrue(caught(problems, "g/AGENTS.md is 401 words; the limit is 400"))
+        # A listed file may stay at its count, never pass it, and must leave the list once within the cap.
+        self.assertFalse(caught(problems, "c/AGENTS.md is"))
+        self.assertTrue(caught(problems, "d/AGENTS.md is 501 words; the limit is 500"))
+        self.assertTrue(caught(problems, "e/AGENTS.md is 400 words, within its cap of 400: take it off SHRINKING"))
+        self.assertTrue(caught(problems, "f/AGENTS.md is 399 words, within its cap of 400"))
+        problems = check_context._agents_files(tree({"AGENTS.md": "w " * (top + 1)}))
+        self.assertTrue(caught(problems, "AGENTS.md is 801 words; the limit is 800"))
+
     def test_a_rule_in_any_agents_file_must_name_its_check(self):
         root = tree({"AGENTS.md": "| Rule | Held by |\n|---|---|\n| Be kind | `tools/x.py` |\n", "tools/x.py": "",
                      "tools/AGENTS.md": "| Rule | Held by |\n|---|---|\n| Be careful | reviewers |\n",
