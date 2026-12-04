@@ -7,6 +7,7 @@ import re
 import pathlib
 
 from kernel import terms
+from tools import walk
 from tools.jsonschema_lite import validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -50,7 +51,7 @@ def manifests(root: pathlib.Path = ROOT) -> dict:
 def _parsed(path: pathlib.Path):
     """A Python file's syntax, or None where it cannot be read."""
     try:
-        return ast.parse(path.read_text(encoding="utf-8"), str(path))
+        return walk.parse(path.read_text(encoding="utf-8"), str(path))
     except (OSError, SyntaxError, ValueError, UnicodeDecodeError):
         return None
 

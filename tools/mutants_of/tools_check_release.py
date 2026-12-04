@@ -231,4 +231,8 @@ MUTANTS = [
     # Muse's second-family reads of #340, #354 and #358 (decision 0080).
     ('one repo in two cases is two', 'tools/check_release.py',
      'repo.casefold() if isinstance(repo, str) else repo', 'repo', ('tests.test_release.Rings.test_no_repo_and_family_is_served_by_two_channels_and_both_are_of_one_major',)),
+    # Issue 1544: a rule is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
+    ("a rule is handed to ast.parse unbounded", 'tools/check_release.py',
+     '        tree = walk.parse(path.read_text(), filename=rel)\n', '        tree = ast.parse(path.read_text(), filename=rel)\n',
+     ('tests.test_release.Points.test_a_rule_too_deep_for_ast_parse_cannot_be_read',)),
 ]

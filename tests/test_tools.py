@@ -1214,6 +1214,12 @@ class Authority(unittest.TestCase):
         self.table["categories"]["security"]["may_accept"].append("declined")
         self.assertTrue(caught(check_authority.run(self.table), "security"))
 
+    def test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be(self):  # issue 1544
+        root = tree({"adapters/x.py": support.DEEP})
+        with support.unparsed(support.DEEP):
+            self.assertIsNone(check_authority._parsed(root / "adapters/x.py"))
+            self.assertEqual(check_authority.openers(root), set())
+
     def test_the_author_may_not_own_a_category(self):
         self.table["categories"]["functional"]["owner"] = "dev-lead"
         self.assertTrue(caught(check_authority.run(self.table), "author Role"))
@@ -8632,6 +8638,12 @@ class GateSets(unittest.TestCase):
 
 
 class Trials(unittest.TestCase):
+    def test_a_grounding_too_deep_for_ast_parse_cannot_be_read(self):  # issue 1544
+        root = tree({"sim/grounding.py": support.DEEP})
+        with support.unparsed(support.DEEP):
+            self.assertRaisesRegex(ValueError, "cannot be read: a line holds more than %d operators" % walk.DEEPEST,
+                                   check_trials.rules, root)
+
     def test_the_relays_host_stands_in_no_batch_before_the_first_approval(self):  # decision 0107
         # W-2 rests on the relay alone, and the first approval does not need it, so the relay's own trial is the relay's.
         # It stands in no batch, and section 6.1 says why.
@@ -14353,6 +14365,11 @@ class Writes(unittest.TestCase):
     def test_on_main_only_the_callers_listed_reach_a_write_and_each_what_it_lists(self):
         self.assertEqual(check_writes.run(), [])
 
+    def test_a_file_too_deep_for_ast_parse_cannot_be_read(self):  # issue 1544
+        with support.unparsed(support.DEEP):
+            self.assertTrue(caught(check_writes.run(tree({"a.py": support.DEEP})), "a.py cannot be read as Python (a line "
+                                   "holds more than %d operators and keywords" % walk.DEEPEST))
+
     def test_a_new_caller_of_a_writer_fails_until_it_is_listed(self):
         self.unlisted(check_writes.run(clone({"harness/sneak.py": self.SNEAK})), "harness/sneak.py")
 
@@ -17753,6 +17770,19 @@ class ContextEval(unittest.TestCase):
             self.assertIn(entry, text.split(into)[1].split("]")[0] + "]", into)
             self.assertEqual([len(found.elts) for found in (context_eval._lists_of(text) or (None, []))[1]],
                              [2, 1] if into.startswith("ISSUE") else [1, 2], into)
+
+    def test_a_file_of_mutants_too_deep_to_read_is_put_back(self):  # issue 1544
+        pristine, work = self.export()
+        made = (pristine / "tools" / "mutants.py").read_text()
+        (work / "tools" / "mutants.py").write_text(support.DEEP)
+        with support.unparsed(support.DEEP):
+            self.assertIsNone(context_eval._lists_of(support.DEEP))
+            self.assertEqual(context_eval.judged_mutants(pristine, work), (made, True))
+        # With the bound lifted, as a safety net: an entry too deep for ast.dump puts the file back, never ends the run.
+        deep = '    ("a deep rule", DERIVE, "a", "b", ("t",), %s),\n]\n' % Verify.CHAINS["lambda defaults"](500)[4:-1]
+        (work / "tools" / "mutants.py").write_text(made.replace("]\n", deep))
+        with mock.patch.object(walk, "DEPTH", 10 ** 6):
+            self.assertEqual(context_eval.judged_mutants(pristine, work), (made, True))
 
     def test_the_judge_runs_in_a_tree_of_its_own(self):  # issue 511
         # The judge's tree is the export as made with the agent's own kernel/ and tests/ files and the judged mutants'

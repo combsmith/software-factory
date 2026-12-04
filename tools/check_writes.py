@@ -1156,7 +1156,7 @@ def run(root: pathlib.Path = ROOT) -> list:
     known = {_name(rel) for rel in sources}
     for rel in sources:
         try:
-            tree = ast.parse((root / rel).read_text(encoding="utf-8"), rel)
+            tree = walk.parse((root / rel).read_text(encoding="utf-8"), rel)
         except (SyntaxError, ValueError, UnicodeDecodeError) as err:
             problems.append("%s cannot be read as Python (%s), so what it writes cannot be told" % (rel, err))
             continue
