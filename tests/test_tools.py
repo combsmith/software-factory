@@ -8682,6 +8682,11 @@ class Trials(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "cannot be read: a line holds more than %d operators" % walk.DEEPEST,
                                    check_trials.rules, root)
 
+    def test_a_grounding_with_a_key_no_dict_can_hold_is_refused(self):  # issue 1551
+        for literal in ("{[1]: 2}", "1" + "0" * 309 + " + 1j"):     # TypeError, then OverflowError, from literal_eval
+            root = tree({"sim/grounding.py": "RULES = %s\n" % literal})
+            self.assertRaisesRegex(ValueError, "RULES must be a literal", check_trials.rules, root)
+
     def test_the_relays_host_stands_in_no_batch_before_the_first_approval(self):  # decision 0107
         # W-2 rests on the relay alone, and the first approval does not need it, so the relay's own trial is the relay's.
         # It stands in no batch, and section 6.1 says why.
@@ -14407,6 +14412,60 @@ class Writes(unittest.TestCase):
         with support.unparsed(support.DEEP):
             self.assertTrue(caught(check_writes.run(tree({"a.py": support.DEEP})), "a.py cannot be read as Python (a line "
                                    "holds more than %d operators and keywords" % walk.DEEPEST))
+
+    def test_a_chain_of_classes_too_long_to_follow_cannot_be_read(self):  # issue 1551
+        chain = "class A0:\n    pass\n" + "".join("\n\nclass A%d(A%d):\n    pass\n" % (i, i - 1) for i in range(1, 2000))
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(1000)     # Python's default, which a chain of 2,000 classes outruns (Astra)
+        self.addCleanup(sys.setrecursionlimit, limit)
+        # The problem names the file the chain began in; one met past every file's reading names none (Lens).
+        self.assertEqual(check_writes.run(tree({"a.py": chain})), [
+            "a.py cannot be read: a chain of names met in reading it, a class's bases or what a name is bound to, runs "
+            "deeper than this check can follow, so what it writes cannot be told; shorten it"])
+        with mock.patch.object(check_writes, "reaching", side_effect=RecursionError):
+            self.assertEqual(check_writes.run(tree({"a.py": "x = 1\n"})), [
+                "a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, "
+                "so what the repo writes cannot be told; shorten it"])
+
+    def test_a_chain_of_imports_too_long_to_follow_names_the_file_it_began_in(self):  # issue 1551
+        def chain(name, first, last):     # p/m1.py imports `name` from p/m0.py, ..., and b.py from p/m1199.py
+            files = {"p/__init__.py": "", "p/m0.py": first, "b.py": "from p.m1199 import %s\n\n\n%s" % (name, last)}
+            files.update({"p/m%d.py" % i: "from p.m%d import %s\n" % (i - 1, name) for i in range(1, 1200)})
+            return tree(files)
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(1000)
+        self.addCleanup(sys.setrecursionlimit, limit)
+        deep = ("b.py cannot be read: a chain of names met in reading it, a class's bases or what a name is bound to, runs "
+                "deeper than this check can follow, so what it writes cannot be told; shorten it")
+        # f() is followed back through each import as the repo's code is read (Builder) ...
+        self.assertEqual(check_writes.run(chain("f", "def f():\n    pass\n", "def h():\n    f()\n")), [deep])
+        # ... and sys, once each file is checked on its own, to tell a loader.
+        self.assertEqual(check_writes.run(chain("sys", "import sys\n", "sys.modules = {}\n")), [deep])
+
+    def test_a_long_chain_of_aliases_is_one_container_read_in_one_pass(self):  # issue 1551
+        # S0 = [], S1 = S0, ..., S300 = S299, then S300 filled: S0 holds the writer. The links were once joined one a pass.
+        chain = "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 301))
+        files = {"adapters/chainreg.py": "from adapters.effects import approve\n\nS0 = []\n" + chain + "S300.append(approve)\n",
+                 "harness/usechainreg.py": "from adapters.chainreg import S0\n\n\ndef go(t):\n    return S0[0](t)\n",
+                 # X named before Y, then X = Y and X filled: Y holds the writer too (Muse).
+                 "adapters/latereg.py": "from adapters.effects import approve\n\nX = None\nY = []\nX = Y\nX.append(approve)\n",
+                 "harness/uselatereg.py": "from adapters.latereg import Y\n\n\ndef go(t):\n    return Y[0](t)\n"}
+        problems = check_writes.run(clone(files))
+        for rel in ("harness/usechainreg.py", "harness/uselatereg.py"):
+            self.unlisted(problems, rel, "adapters.effects:approve")
+        aliases = "S0 = []\n" + "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 1001))
+        module = check_writes.Module("a.py", ast.parse(aliases), set())     # more than ten minutes before issue 1551
+        self.assertIs(module.units["S0"], module.units["S1000"])
+
+    def test_what_a_group_of_aliases_sends_is_read_once(self):  # issue 1551
+        # 200 aliases of S0, which 200 requests fill: each request was once read again for each alias, about 25 s.
+        source = ("from adapters.github import request\n\nS0 = []\n" + "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 200))
+                  + 'S0.append(request("GET", "/x"))\n' * 200)
+        root = tree({"adapters/__init__.py": "", "x.py": source,
+                     "adapters/github.py": "def request(method, path, token=None, body=None):\n    return None\n"})
+        with mock.patch.object(check_writes, "_changed", wraps=check_writes._changed) as changed:
+            check_writes.run(root)
+        self.assertEqual(changed.call_count, 200)
 
     def test_a_new_caller_of_a_writer_fails_until_it_is_listed(self):
         self.unlisted(check_writes.run(clone({"harness/sneak.py": self.SNEAK})), "harness/sneak.py")

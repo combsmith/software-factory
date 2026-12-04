@@ -918,7 +918,7 @@ def _literal(root: pathlib.Path, name: str):
         if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == [name]:
             try:
                 return ast.literal_eval(node.value)
-            except ValueError:
+            except (ValueError, TypeError, OverflowError):     # {[1]: 2}, a key no dict holds; 10**309 + 1j, no float
                 raise ValueError("%s must be a literal, so that a check can read it" % name)
     raise ValueError("holds no %s" % name)
 
