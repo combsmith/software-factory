@@ -482,4 +482,9 @@ MUTANTS = [
     ('apply imports the push before its dispatch lands', 'harness/apply.py',
      'from harness import engine, shared\n', 'from harness import engine, push, shared\n',
      ('tests.test_harness.Push.test_nothing_calls_the_push_until_apply_dispatches_it',)),
+    # Issue 838: an opening's draft is held before any token is minted, as the Role's attempt, and only an issue's.
+    ("an opening's draft is not held", 'harness/apply.py',
+     '        if why:\n            return why\n    # A review is recovered', '    # A review is recovered', ('tests.test_apply.Job.test_a_refused_draft_mints_nothing',)),
+    ("a pull request's Run opens a draft", 'harness/apply.py',
+     'if item["type"] == "issue" else "opening_not_on_issue"', 'if item else "opening_not_on_issue"', ('tests.test_apply.Opening.test_a_refused_draft_is_the_roles_attempt_and_its_run_was_told_the_rule',)),
 ]

@@ -27,9 +27,12 @@ MUTANTS = [
      'tempfile.TemporaryDirectory() as unpacked:', 'tempfile.TemporaryDirectory(dir=scratch) as unpacked:', CANARY_APART),
     # Decision 0106: a fault of the Engine or the Factory is never the reviewer's.
     ('the canary prints the credential', 'harness/eval/canary.py',
-     'done.stderr.replace(env[engine.CREDENTIAL_NAME], "***")', 'done.stderr', ("tests.test_evals.EvalJob.test_the_canary_is_red_unless_the_cli_answered",)),
+     '_redacted(done.stderr, env)', 'done.stderr', ("tests.test_evals.EvalJob.test_the_canary_is_red_unless_the_cli_answered",)),
     ('the canary slices before it takes the credential out', 'harness/eval/canary.py',
-     """said = done.stderr.replace(env[engine.CREDENTIAL_NAME], "***")\n            print("the CLI exited %d: %s" % (done.returncode, said[-TAIL:]))""",
-     """said = done.stderr[-TAIL:].replace(env[engine.CREDENTIAL_NAME], "***")\n            print("the CLI exited %d: %s" % (done.returncode, said))""",
+     """said = _redacted(done.stderr, env)\n            print("the CLI exited %d: %s" % (done.returncode, said[-TAIL:]))""",
+     """said = _redacted(done.stderr[-TAIL:], env)\n            print("the CLI exited %d: %s" % (done.returncode, said))""",
+     ("tests.test_evals.EvalJob.test_the_canary_is_red_unless_the_cli_answered",)),
+    ('canary redacts only subscription', 'harness/eval/canary.py',
+     'for name in engine.CREDENTIALS:', 'for name in (engine.CREDENTIAL_NAME,):',
      ("tests.test_evals.EvalJob.test_the_canary_is_red_unless_the_cli_answered",)),
 ]

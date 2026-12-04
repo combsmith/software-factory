@@ -20,8 +20,8 @@ MUTANTS = [
      "            shown = KEY_SHAPED if shaped(name.strip()) else name.strip()    # a place is never named by a credential\n",
      "            shown = name.strip()\n", ("tests.test_tools.Redaction.test_a_header_named_by_a_credential_is_reported_without_it",)),
     ("the redaction keeps a key shaped like a credential", "tools/redact_trial.py",
-     "            if refused_key(key) or _held(key) or (isinstance(item, str) and _held(item)):\n",
-     "            if refused_key(key) or (isinstance(item, str) and _held(item)):\n",
+     "            if refused_key(key, item) or _held(key) or (isinstance(item, str) and _held(item)):\n",
+     "            if refused_key(key, item) or (isinstance(item, str) and _held(item)):\n",
      ("tests.test_tools.Redaction.test_a_drafted_fixture_comes_out_with_no_credential",)),
     # The apply job and the identity port (issue 194, PR 2).
     ("a status line's spaces may be read in time in their square", 'tools/redact_trial.py',
@@ -35,7 +35,7 @@ MUTANTS = [
      ('tests.test_tools.Redaction.test_a_status_line_of_spaces_is_read_in_time_and_reads_as_before',)),
     # Issue 406: a mint answered 201 whose token cannot be read is written nowhere, and its token revoked or told.
     ("a key of JSON is judged by its shape alone", "tools/redact_trial.py",
-     '            if refused_key(key) or _held(key) or', '            if refused_key(key) or shaped(key) or', ('tests.test_tools.Redaction.test_a_string_is_judged_as_a_line_is_and_what_is_not_a_head_or_json_is_refused',)),
+     '            if refused_key(key, item) or _held(key) or', '            if refused_key(key, item) or shaped(key) or', ('tests.test_tools.Redaction.test_a_string_is_judged_as_a_line_is_and_what_is_not_a_head_or_json_is_refused',)),
     ("a key held for what it holds is named by it", "tools/redact_trial.py",
      '            shown = KEY_SHAPED if _held(key) else key', '            shown = KEY_SHAPED if shaped(key) else key', ('tests.test_tools.Redaction.test_a_string_is_judged_as_a_line_is_and_what_is_not_a_head_or_json_is_refused',)),
     ("a field's name in quotes escaped once is not read", "tools/redact_trial.py",
@@ -121,4 +121,8 @@ MUTANTS = [
      '        if n == first and shaped(line):\n', '        if False:\n', ('tests.test_tools.Redaction.test_a_string_is_judged_as_a_line_is_and_what_is_not_a_head_or_json_is_refused',)),
     ('text with no status line is read as heads', "tools/redact_trial.py",
      '    if STATUS.match(raw):\n', '    if "\\n\\n" in raw or STATUS.match(raw):\n', ('tests.test_tools.Redaction.test_every_head_is_read_as_a_head_and_a_body_that_should_be_json_and_is_not_is_refused',)),
+    # Issue 1156: an Azure count is kept by its value.
+    ("the redaction judges an Azure count with no value", "tools/redact_trial.py",
+     "            if refused_key(key, item) or _held(key)", "            if refused_key(key) or _held(key)",
+     ("tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept",)),
 ]

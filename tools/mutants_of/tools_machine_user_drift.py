@@ -47,4 +47,7 @@ MUTANTS = [
      '    for at, row in enumerate(held["repos"]):\n', '    for at, row in enumerate(held["repos"][:1]):\n', ('tests.test_tools.Apps.test_the_machine_users_live_role_is_compared_whole',)),
     ("any team's permission is the code owners'", 'tools/machine_user_drift.py',
      ' and t.get("slug") == team]', ']', ('tests.test_tools.Apps.test_the_machine_users_live_role_is_compared_whole',)),
+    # Issue 1373: run as a file under -I and -S, it finds the repo's modules by its own place.
+    ("machine_user_drift.py run as a file cannot find the repo's modules", 'tools/machine_user_drift.py',
+     'sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))\n', '', ('tests.test_tools.EnvironmentsDrift.test_both_drift_modules_run_as_files_under_isolation_and_take_no_module_the_shell_names',)),
 ]

@@ -1,25 +1,24 @@
 """The mutants of `tools/hooks/identity.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import ALIASED_TESTS, ALIAS_TESTS, BACKSLASH_TESTS, COMMENT_TESTS, EXPANSION_TESTS, FOUR_MORE_TESTS, IDENTITY_TESTS, LOOP_TESTS, OWN_CD_TESTS, PATTERN_TESTS, PLACED_TESTS, PROTECTED_NEST, PROTECTED_NESTED_IN_ONE, QUOTED_TESTS, REDEFINE_TESTS, SPLIT_TESTS
+from tools.mutants_of.common import ALIASED_TESTS, ALIAS_TESTS, BACKSLASH_TESTS, COMMENT_TESTS, EXPANSION_TESTS, FOUR_MORE_TESTS, LOOP_TESTS, OWN_CD_TESTS, PATTERN_TESTS, PLACED_TESTS, PROTECTED_NEST, PROTECTED_NESTED_IN_ONE, QUOTED_TESTS, REDEFINE_TESTS, SPLIT_TESTS
 
-NO_REFSPEC_TESTS = (IDENTITY_TESTS + "test_a_push_with_no_refspec_reads_what_git_would_push",)
-READINGS_TESTS = (IDENTITY_TESTS + "test_the_readings_sonarcloud_flagged_read_what_their_regexes_read",)
-PUSH_SETTING_TESTS = (IDENTITY_TESTS + "test_push_settings_given_in_the_command_are_refused",)
-FEEDER_TESTS = (IDENTITY_TESTS + "test_a_git_fed_its_command_by_xargs_is_refused",)
-GIT_DIRECTORY_TESTS = (IDENTITY_TESTS + "test_a_write_into_gits_directory_is_refused_where_the_command_commits_or_pushes",)
+NO_REFSPEC_TESTS = ("tests.test_hooks.Identity.test_a_push_with_no_refspec_reads_what_git_would_push",)
+READINGS_TESTS = ("tests.test_hooks.Identity.test_the_readings_sonarcloud_flagged_read_what_their_regexes_read",)
+PUSH_SETTING_TESTS = ("tests.test_hooks.Identity.test_push_settings_given_in_the_command_are_refused",)
+FEEDER_TESTS = ("tests.test_hooks.Identity.test_a_git_fed_its_command_by_xargs_is_refused",)
+GIT_DIRECTORY_TESTS = ("tests.test_hooks.Identity.test_a_write_into_gits_directory_is_refused_where_the_command_commits_or_pushes",)
 # Decision 0032: a write resolved where and when the shell makes it, and a reading cut short refused.
-LONG_LOOP_TESTS = (IDENTITY_TESTS + "test_a_loop_too_long_to_read_that_writes_through_its_variable_is_refused",)
-LOST_TESTS = (IDENTITY_TESTS + "test_a_write_after_the_hook_loses_the_directory_is_read_in_every_directory_the_command_"
-                               "stood_in",)
-STANDS_TESTS = (IDENTITY_TESTS + "test_a_writer_that_names_no_output_writes_where_it_stands",)
-TAR_TESTS = (IDENTITY_TESTS + "test_tars_old_style_bundle_is_read_as_tar_reads_it",)
-BRACKET_TESTS = (IDENTITY_TESTS + "test_a_bracket_expression_is_read_as_the_shell_matches_it",)
-BUDGET_TESTS = (IDENTITY_TESTS + "test_a_reading_that_would_run_on_is_cut_short_and_refused",)
-CD_MINUS_TESTS = (IDENTITY_TESTS + "test_cd_minus_goes_back_to_the_place_before_the_last_cd",)
-UNREAD_TESTS = (IDENTITY_TESTS + "test_a_program_the_hook_does_not_read_may_write_what_it_is_given_and_where_it_stands",)
-ALIAS_TEXT_TESTS = (IDENTITY_TESTS + "test_an_alias_is_read_as_its_text_in_place_of_its_name",)
-WHOLE_TESTS = (IDENTITY_TESTS + "test_a_listed_writer_is_read_whole",)
-LATER_TESTS = (IDENTITY_TESTS + "test_a_substitution_a_quote_holds_is_read_where_a_program_may_run_it_later",)
+LONG_LOOP_TESTS = ("tests.test_hooks.Identity.test_a_loop_too_long_to_read_that_writes_through_its_variable_is_refused",)
+LOST_TESTS = ("tests.test_hooks.Identity.test_a_write_after_the_hook_loses_the_directory_is_read_in_every_directory_the_command_stood_in",)
+STANDS_TESTS = ("tests.test_hooks.Identity.test_a_writer_that_names_no_output_writes_where_it_stands",)
+TAR_TESTS = ("tests.test_hooks.Identity.test_tars_old_style_bundle_is_read_as_tar_reads_it",)
+BRACKET_TESTS = ("tests.test_hooks.Identity.test_a_bracket_expression_is_read_as_the_shell_matches_it",)
+BUDGET_TESTS = ("tests.test_hooks.Identity.test_a_reading_that_would_run_on_is_cut_short_and_refused",)
+CD_MINUS_TESTS = ("tests.test_hooks.Identity.test_cd_minus_goes_back_to_the_place_before_the_last_cd",)
+UNREAD_TESTS = ("tests.test_hooks.Identity.test_a_program_the_hook_does_not_read_may_write_what_it_is_given_and_where_it_stands",)
+ALIAS_TEXT_TESTS = ("tests.test_hooks.Identity.test_an_alias_is_read_as_its_text_in_place_of_its_name",)
+WHOLE_TESTS = ("tests.test_hooks.Identity.test_a_listed_writer_is_read_whole",)
+LATER_TESTS = ("tests.test_hooks.Identity.test_a_substitution_a_quote_holds_is_read_where_a_program_may_run_it_later",)
 
 TARGETS = ("tools/hooks/identity.py",)
 MUTANTS = [
@@ -64,7 +63,7 @@ MUTANTS = [
      '        if local & {"PATH", "path"}:\n', "        if False:\n", REDEFINE_TESTS),
     ("the environment set in the command is read before it is expanded", "tools/hooks/identity.py",
      "% w.split(\"=\")[0]) for w in words if ENVIRONMENT.match(w)]", "% w.split(\"=\")[0]) for w in raw if ENVIRONMENT.match(w)]",
-     (IDENTITY_TESTS + "test_an_identity_set_in_the_command_is_refused",)),
+     ("tests.test_hooks.Identity.test_an_identity_set_in_the_command_is_refused",)),
     ("which, type and whence may be redefined", "tools/hooks/identity.py",
      '{"git", "gh", "builtin", "which", "type", "whence"}', '{"git", "gh", "builtin"}', REDEFINE_TESTS),
     ("a wrapper named by any path is read as the one on PATH", "tools/hooks/identity.py",
@@ -177,7 +176,7 @@ MUTANTS = [
     # outgrew TIMEOUT in a shard of PR 404.
     ("~- and $OLDPWD are read as directories of their own", "tools/hooks/identity.py",
      "    if args[0] in PREVIOUS or re.fullmatch(", "    if re.fullmatch(",
-     (IDENTITY_TESTS + "test_cd_minus_goes_back_to_the_place_before_the_last_cd",) + LOST_TESTS),
+     ("tests.test_hooks.Identity.test_cd_minus_goes_back_to_the_place_before_the_last_cd",) + LOST_TESTS),
     ("cd '' is read as cd ~", "tools/hooks/identity.py",
      '    return args[0] or "."\n', '    return args[0] or "~"\n', LOST_TESTS),
     ("a writer that names no output writes nothing", "tools/hooks/identity.py",
@@ -353,15 +352,15 @@ MUTANTS = [
     # Issue 239: the three readings SonarCloud flagged, as string readings.
     ("an identity git gives is read as nothing", "tools/hooks/identity.py",
      "    return (name, email) if found else None\n", "    return None\n",
-     READINGS_TESTS + (IDENTITY_TESTS + "test_ordinary_session_commands_pass",)),
+     READINGS_TESTS + ("tests.test_hooks.Identity.test_ordinary_session_commands_pass",)),
     ("an identity's name may hold the email", "tools/hooks/identity.py",
      '    name, found, email = head[:-1].rpartition(" <")\n', '    name, found, email = head[:-1].partition(" <")\n', READINGS_TESTS),
     ("a credential after :// is shown", "tools/hooks/identity.py",
      '        if j > at and j < len(text) and text[j] == "@":\n', "        if False:\n",
-     READINGS_TESTS + (IDENTITY_TESTS + "test_a_credential_is_never_shown",)),
+     READINGS_TESTS + ("tests.test_hooks.Identity.test_a_credential_is_never_shown",)),
     ("a :// nested in a run is skipped", "tools/hooks/identity.py",
      "            out.append(text[i:at])\n            i = at\n", "            out.append(text[i:j])\n            i = j\n",
-     READINGS_TESTS + (IDENTITY_TESTS + "test_a_credential_is_never_shown",)),
+     READINGS_TESTS + ("tests.test_hooks.Identity.test_a_credential_is_never_shown",)),
     ("a superscript is a digit", "tools/hooks/identity.py",
      '    if not (stamp.isdecimal() and len(zone) == 5 and zone[0] in "+-" and zone[1:].isdecimal() and head.endswith(">")):\n',
      '    if not (stamp.isdigit() and len(zone) == 5 and zone[0] in "+-" and zone[1:].isdigit() and head.endswith(">")):\n', READINGS_TESTS),
@@ -371,136 +370,136 @@ MUTANTS = [
     ("the identity hook quotes a here-document's script twice", "tools/hooks/identity.py",
      "        commands = shell.commands(_quoted(shell.without_heredocs(read, raw=True)), spend, scopes=True, marked=True)\n",
      "        commands = shell.commands(_quoted(shell.without_heredocs(read)), spend, scopes=True, marked=True)\n",
-     (IDENTITY_TESTS + "test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
+     ("tests.test_hooks.Identity.test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
     # Issue 410, part 1: false refusals sent back to main's reading, two spellings read, and mutants named.
     ("the aliases are read with their quotes escaped twice", "tools/hooks/identity.py",
      "    if shell.aliased(_quoted(shell.without_heredocs(text, raw=True)), REDEFINABLE):",
-     "    if shell.aliased(_quoted(shell.without_heredocs(text)), REDEFINABLE):", (IDENTITY_TESTS + "test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
+     "    if shell.aliased(_quoted(shell.without_heredocs(text)), REDEFINABLE):", ("tests.test_hooks.Identity.test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
     ("the alias values are read with their quotes escaped twice", "tools/hooks/identity.py",
      "        table = shell.alias_values(_quoted(shell.without_heredocs(text, raw=True)), spend)",
-     "        table = shell.alias_values(_quoted(shell.without_heredocs(text)), spend)", (IDENTITY_TESTS + "test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
+     "        table = shell.alias_values(_quoted(shell.without_heredocs(text)), spend)", ("tests.test_hooks.Identity.test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
     ("the redefinitions are read with their quotes escaped twice", "tools/hooks/identity.py",
      "    reasons, quoted = [], _quoted(shell.without_heredocs(text, raw=True))",
-     "    reasons, quoted = [], _quoted(shell.without_heredocs(text))", (IDENTITY_TESTS + "test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
+     "    reasons, quoted = [], _quoted(shell.without_heredocs(text))", ("tests.test_hooks.Identity.test_a_substitution_in_a_redirection_or_an_expanded_here_document_is_read",)),
     # A read beside a script names no write.
     ('a read beside a script names a write', 'tools/hooks/identity.py',
-     '            reading.add(index)\n', '            pass\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '            reading.add(index)\n', '            pass\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a read's own words may name a write", 'tools/hooks/identity.py',
-     'if _only_reads(tool, words) and not WRITE_TEXT.search(" ".join(_bare(w) for i, w in enumerate(marked) if i != at)):', 'if _only_reads(tool, words):', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'if _only_reads(tool, words) and not WRITE_TEXT.search(" ".join(_bare(w) for i, w in enumerate(marked) if i != at)):', 'if _only_reads(tool, words):', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("the tool's name counts toward a read's words", 'tools/hooks/identity.py',
-     'for i, w in enumerate(marked) if i != at)):', 'for i, w in enumerate(marked))):', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'for i, w in enumerate(marked) if i != at)):', 'for i, w in enumerate(marked))):', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('any gh command only reads', 'tools/hooks/identity.py',
-     '    return _positional(words)[:2] in GH_READS\n', '    return True\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '    return _positional(words)[:2] in GH_READS\n', '    return True\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('no gh command but api only reads', 'tools/hooks/identity.py',
-     '    return _positional(words)[:2] in GH_READS\n', '    return False\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '    return _positional(words)[:2] in GH_READS\n', '    return False\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('gh api never only reads', 'tools/hooks/identity.py',
-     '    if words[:1] == ["api"]:\n', '    if False:\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '    if words[:1] == ["api"]:\n', '    if False:\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a gh api with a word unread only reads', 'tools/hooks/identity.py',
-     'return not any("$" in w or w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', 'return not any(w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'return not any("$" in w or w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', 'return not any(w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a gh api with a word the shell would change only reads', 'tools/hooks/identity.py',
-     'return not any("$" in w or w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', 'return not any("$" in w or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'return not any("$" in w or w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', 'return not any("$" in w or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a gh api with any option only reads', 'tools/hooks/identity.py',
-     'return not any("$" in w or w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', 'return not any("$" in w or w.startswith(("`", "{"))', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'return not any("$" in w or w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)', 'return not any("$" in w or w.startswith(("`", "{"))', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('any git command only reads', 'tools/hooks/identity.py',
-     'return words[:1] != [] and words[0] in READS', 'return True', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'return words[:1] != [] and words[0] in READS', 'return True', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a write the hook parsed may stand beside a script', 'tools/hooks/identity.py',
-     'names = writes or WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', 'names = WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'names = writes or WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', 'names = WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a write in another command's words may stand beside a script", 'tools/hooks/identity.py',
-     'names = writes or WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', 'names = writes or WRITE_TEXT.search(_bodies(text))', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'names = writes or WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', 'names = writes or WRITE_TEXT.search(_bodies(text))', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a here-document's text is no write", 'tools/hooks/identity.py',
-     'names = writes or WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', 'names = writes or WRITE_TEXT.search(" ".join(rest))', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'names = writes or WRITE_TEXT.search(" ".join(rest)) or WRITE_TEXT.search(_bodies(text))', 'names = writes or WRITE_TEXT.search(" ".join(rest))', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('any text is a write beside a script', 'tools/hooks/identity.py',
-     'WRITE_TEXT.search(_bodies(text))', 'WRITE_TEXT.search(text)', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'WRITE_TEXT.search(_bodies(text))', 'WRITE_TEXT.search(text)', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a here-string's text is no write", 'tools/hooks/identity.py',
-     'rest += [target for _, target in redirected] + ([] if at in quiet else [_bare(w) for w in marked])', 'rest += [] if at in quiet else [_bare(w) for w in marked]', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'rest += [target for _, target in redirected] + ([] if at in quiet else [_bare(w) for w in marked])', 'rest += [] if at in quiet else [_bare(w) for w in marked]', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a read in a substitution names a write', 'tools/hooks/identity.py',
-     'rest += [target for _, target in redirected] + ([] if at in quiet else [_bare(w) for w in marked])', 'rest += [target for _, target in redirected] + ([] if at in quiet else [shell.unmarked(w) for w in marked])', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'rest += [target for _, target in redirected] + ([] if at in quiet else [_bare(w) for w in marked])', 'rest += [target for _, target in redirected] + ([] if at in quiet else [shell.unmarked(w) for w in marked])', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("every reason goes with the script's", 'tools/hooks/identity.py',
-     'for why in dict.fromkeys(blind) if names or why != UNSEEN_SCRIPT]', 'for why in dict.fromkeys(blind) if names]', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'for why in dict.fromkeys(blind) if names or why != UNSEEN_SCRIPT]', 'for why in dict.fromkeys(blind) if names]', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     # Issue 605: a substitution's own quotes, read as the shell reads them; and a search once a name.
     ("each printer's name is searched for again", 'tools/hooks/identity.py',
-     '    if name not in seen:\n', '    if True:\n', (IDENTITY_TESTS + 'test_whether_a_command_defines_a_printers_name_is_searched_once_a_name',)),
+     '    if name not in seen:\n', '    if True:\n', ("tests.test_hooks.Identity.test_whether_a_command_defines_a_printers_name_is_searched_once_a_name",)),
     ("each command that prints searches the whole text again", 'tools/hooks/identity.py',
-     '_defined(program, text, defines)', '_defined(program, text)', (IDENTITY_TESTS + 'test_whether_a_command_defines_a_printers_name_is_searched_once_a_name',)),
+     '_defined(program, text, defines)', '_defined(program, text)', ("tests.test_hooks.Identity.test_whether_a_command_defines_a_printers_name_is_searched_once_a_name",)),
     # #706's CI: a slow path back in a reading the counted tests hold, each told only by the lines it executes.
     ("a long bundle of options is read again from each of its letters", 'tools/hooks/identity.py',
      '            places += [word[i:] for i in range(2, min(len(word), head)) if word[i] in ".*?[{$"]\n',
      '            places += [word[i:] for i in range(2, min(len(word), head))]\n',
-     (IDENTITY_TESTS + 'test_the_spellings_that_ran_long_are_read_in_linear_time',)),
+     ("tests.test_hooks.Identity.test_the_spellings_that_ran_long_are_read_in_linear_time",)),
     # Issue 605, the rest: a double-quoted substitution in one, as the protected hook reads it; a backtick in double
     # quotes; and a quote past a backtick in a here-document's substitution.
     ("a backtick in double quotes is read flat", 'tools/hooks/identity.py',
      '''        elif quote == '"' and c == "`":''', '        elif False:',
-     (IDENTITY_TESTS + 'test_a_backtick_in_double_quotes_has_quotes_of_its_own', PROTECTED_NESTED_IN_ONE)),
+     ("tests.test_hooks.Identity.test_a_backtick_in_double_quotes_has_quotes_of_its_own", PROTECTED_NESTED_IN_ONE)),
     ("a backtick's escaped double quote in double quotes keeps its backslash", 'tools/hooks/identity.py',
      '''inner = re.sub(r'\\\\([\\\\`$"])', r"\\1", text[i + 1:end])''', '''inner = re.sub(r'\\\\([\\\\`$])', r"\\1", text[i + 1:end])''',
-     (IDENTITY_TESTS + 'test_a_backtick_in_double_quotes_has_quotes_of_its_own',)),
+     ("tests.test_hooks.Identity.test_a_backtick_in_double_quotes_has_quotes_of_its_own",)),
     ("a backtick's escaped dollar in double quotes keeps its backslash", 'tools/hooks/identity.py',
      '''inner = re.sub(r'\\\\([\\\\`$"])', r"\\1", text[i + 1:end])''', '''inner = re.sub(r'\\\\([\\\\`"])', r"\\1", text[i + 1:end])''',
-     (IDENTITY_TESTS + 'test_a_backtick_in_double_quotes_has_quotes_of_its_own',)),
+     ("tests.test_hooks.Identity.test_a_backtick_in_double_quotes_has_quotes_of_its_own",)),
     ("a backtick in double quotes that never closes is spelt", 'tools/hooks/identity.py',
      '            if end < len(text) and shell._left_open(inner) == (False, False):',
-     '            if shell._left_open(inner) == (False, False):', (IDENTITY_TESTS + 'test_a_backtick_in_double_quotes_has_quotes_of_its_own',)),
+     '            if shell._left_open(inner) == (False, False):', ("tests.test_hooks.Identity.test_a_backtick_in_double_quotes_has_quotes_of_its_own",)),
     ("a backtick in double quotes whose quote or comment runs past it is spelt", 'tools/hooks/identity.py',
      '            if end < len(text) and shell._left_open(inner) == (False, False):',
-     '            if end < len(text):', (IDENTITY_TESTS + 'test_a_backtick_in_double_quotes_has_quotes_of_its_own',)),
+     '            if end < len(text):', ("tests.test_hooks.Identity.test_a_backtick_in_double_quotes_has_quotes_of_its_own",)),
     # Issue 410: a backtick glued to a redirection, a nested ${...}, and what only prints beside a script.
     ("a space after a subshell's ( in a process substitution hides its shell", 'tools/hooks/identity.py',
-     '\\(\\s*(?:\\(\\s*)*(?:', '\\(\\s*(?:\\()*(?:', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '\\(\\s*(?:\\(\\s*)*(?:', '\\(\\s*(?:\\()*(?:', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a later command's -c hides a process substitution's shell", 'tools/hooks/identity.py',
-     '(?![^);&|\\n]*\\s-[A-Za-z]*c)', '(?![^)]*\\s-[A-Za-z]*c)', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '(?![^);&|\\n]*\\s-[A-Za-z]*c)', '(?![^)]*\\s-[A-Za-z]*c)', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a nest past Python\'s depth fails the identity hook', 'tools/hooks/identity.py',
-     '    except (ValueError, RecursionError) as err:\n        # The command cannot be split', '    except ValueError as err:\n        # The command cannot be split', (IDENTITY_TESTS + 'test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level',)),
+     '    except (ValueError, RecursionError) as err:\n        # The command cannot be split', '    except ValueError as err:\n        # The command cannot be split', ("tests.test_hooks.Identity.test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level",)),
     ("a backslash hides a process substitution's shell", 'tools/hooks/identity.py',
-     'masked[m.start():].replace("\\\\", ""))', 'masked[m.start():])', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'masked[m.start():].replace("\\\\", ""))', 'masked[m.start():])', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a subshell in a process substitution hides its shell', 'tools/hooks/identity.py',
-     '\\(\\s*(?:\\(\\s*)*(?:', '\\(\\s*(?:', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '\\(\\s*(?:\\(\\s*)*(?:', '\\(\\s*(?:', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a space after a process substitution's ( hides its shell", 'tools/hooks/identity.py',
-     '>\\(\\s*(?:\\(', '>\\((?:\\(', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '>\\(\\s*(?:\\(', '>\\((?:\\(', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a nest past the budget is refused', 'tools/hooks/identity.py',
-     "        return script       # past the budget, main's reading", "        raise       # past the budget, main's reading", (IDENTITY_TESTS + 'test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level', PROTECTED_NEST)),
+     "        return script       # past the budget, main's reading", "        raise       # past the budget, main's reading", ("tests.test_hooks.Identity.test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level", PROTECTED_NEST)),
     ('a shell given -c in a process substitution reads its input', 'tools/hooks/identity.py',
-     '(?![^);&|\\n]*\\s-[A-Za-z]*c)', '', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '(?![^);&|\\n]*\\s-[A-Za-z]*c)', '', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a word's substitution in double quotes is copied as it stands", 'tools/hooks/identity.py',
-     'out.append("$(%s)" % _spelt(text[i + 2:end], room)', 'out.append("$(%s)" % (text[i + 2:end])', (IDENTITY_TESTS + 'test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level', PROTECTED_NEST)),
+     'out.append("$(%s)" % _spelt(text[i + 2:end], room)', 'out.append("$(%s)" % (text[i + 2:end])', ("tests.test_hooks.Identity.test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level", PROTECTED_NEST)),
     ("a word's substitution is copied as it stands", 'tools/hooks/identity.py',
-     'out.append(\'"$(%s)"\' % _spelt(inner, room)', 'out.append(\'"$(%s)"\' % (inner)', (IDENTITY_TESTS + 'test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level', PROTECTED_NEST)),
+     'out.append(\'"$(%s)"\' % _spelt(inner, room)', 'out.append(\'"$(%s)"\' % (inner)', ("tests.test_hooks.Identity.test_a_substitution_in_double_quotes_has_quotes_of_its_own_at_every_level", PROTECTED_NEST)),
     ('a shell a process substitution runs reads nothing', 'tools/hooks/identity.py',
-     "        blind.append(UNSEEN_SCRIPT)     # echo 'git push' > >(bash)", "        pass     # echo 'git push' > >(bash)", (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     "        blind.append(UNSEEN_SCRIPT)     # echo 'git push' > >(bash)", "        pass     # echo 'git push' > >(bash)", ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a quote's process substitution runs a shell", 'tools/hooks/identity.py',
-     '    masked = shell._masked(shell.without_heredocs(text))\n', '    masked = (shell.without_heredocs(text))\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '    masked = shell._masked(shell.without_heredocs(text))\n', '    masked = (shell.without_heredocs(text))\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a here-document's process substitution runs a shell", 'tools/hooks/identity.py',
-     '    masked = shell._masked(shell.without_heredocs(text))\n', '    masked = shell._masked((text))\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '    masked = shell._masked(shell.without_heredocs(text))\n', '    masked = shell._masked((text))\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a shell glued to a redirection in a process substitution reads nothing', 'tools/hooks/identity.py',
-     '(?=[\\s);&|<>]|$)', '(?=[\\s);&|]|$)', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '(?=[\\s);&|<>]|$)', '(?=[\\s);&|]|$)', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a shell a process substitution runs is no pipe', 'tools/hooks/identity.py',
-     ' or "${_" in text or fed\n', ' or "${_" in text\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     ' or "${_" in text or fed\n', ' or "${_" in text\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('$_ carries nothing to what follows', 'tools/hooks/identity.py',
-     ' or "$_" in text or "${_" in text or fed\n', ' or "${_" in text or fed\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     ' or "$_" in text or "${_" in text or fed\n', ' or "${_" in text or fed\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('${_} carries nothing to what follows', 'tools/hooks/identity.py',
-     ' or "$_" in text or "${_" in text or fed\n', ' or "$_" in text or fed\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     ' or "$_" in text or "${_" in text or fed\n', ' or "$_" in text or fed\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('what assigns as it prints only prints', 'tools/hooks/identity.py',
-     ' and not any(\n                "${" in w and "=" in w for w in marked)', '', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     ' and not any(\n                "${" in w and "=" in w for w in marked)', '', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a function that takes a printing command's name only prints", 'tools/hooks/identity.py',
-     ' and not _defined(program, text, defines):\n', ':\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     ' and not _defined(program, text, defines):\n', ':\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a function keyword defines nothing', 'tools/hooks/identity.py',
-     '|\\bfunction\\s+%s\\b', '', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '|\\bfunction\\s+%s\\b', '', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a printf given an option only prints', 'tools/hooks/identity.py',
-     ' and not (\n                program == "printf" and any(w.startswith("-") for w in words[start + 1:]))', '', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     ' and not (\n                program == "printf" and any(w.startswith("-") for w in words[start + 1:]))', '', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a gh option before the verb hides a write', 'tools/hooks/identity.py',
-     '    verb = _positional(words)[:2]\n', '    verb = words[:2]\n', (IDENTITY_TESTS + 'test_a_write_to_github_through_gh_is_made_as_the_maintainer',)),
+     '    verb = _positional(words)[:2]\n', '    verb = words[:2]\n', ("tests.test_hooks.Identity.test_a_write_to_github_through_gh_is_made_as_the_maintainer",)),
     ('what prints into a descriptor of its own is filed', 'tools/hooks/identity.py',
-     'filed = any(t not in PRINTED_TO and not (op.endswith("&") and t in ("1", "2"))', 'filed = any(t not in PRINTED_TO', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     'filed = any(t not in PRINTED_TO and not (op.endswith("&") and t in ("1", "2"))', 'filed = any(t not in PRINTED_TO', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('what prints into a compound\'s redirection is no write', 'tools/hooks/identity.py',
-     '        quiet = reading | (set() if piped or filed else printing)\n', '        quiet = reading | (set() if piped else printing)\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '        quiet = reading | (set() if piped or filed else printing)\n', '        quiet = reading | (set() if piped else printing)\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('what only prints is a write beside a script', 'tools/hooks/identity.py',
-     '            printing.add(index)\n', '            pass\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '            printing.add(index)\n', '            pass\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('what prints into a pipe is no write', 'tools/hooks/identity.py',
-     '        quiet = reading | (set() if piped or filed else printing)\n', '        quiet = reading | (set() if filed else printing)\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '        quiet = reading | (set() if piped or filed else printing)\n', '        quiet = reading | (set() if filed else printing)\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('what prints in a subshell is no write', 'tools/hooks/identity.py',
-     ' and not scoped and not (\n', ' and not (\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     ' and not scoped and not (\n', ' and not (\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ('a gh option before the verb is read as the verb', 'tools/hooks/identity.py',
-     '    return _positional(words)[:2] in GH_READS\n', '    return words[:2] in GH_READS\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '    return _positional(words)[:2] in GH_READS\n', '    return words[:2] in GH_READS\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
     ("a gh option's value is read as the verb", 'tools/hooks/identity.py',
-     '            skip = word in GH_VALUED\n', '            skip = False\n', (IDENTITY_TESTS + 'test_a_read_beside_a_script_names_no_commit_or_push',)),
+     '            skip = word in GH_VALUED\n', '            skip = False\n', ("tests.test_hooks.Identity.test_a_read_beside_a_script_names_no_commit_or_push",)),
 ]

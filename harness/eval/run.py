@@ -62,6 +62,7 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
     network failed is asked again, by `sleep` after RETRY_WAIT, at most RETRIES times, each only with its time left;
     `review.retried` says how many times each case was, by its id (issue 615)."""
     config = dict(live.configuration(), release=release)
+    job_env = env = dict(env)
     with open(os.path.join(str(live.ROOT), "roles", "pr-review.json"), encoding="utf-8") as f:
         manifest = json.load(f)
     deadline = began + BUDGET
@@ -75,6 +76,10 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         the first that did not succeed is the one kept: one that erred, or that gave no answer to hold to a schema, the
         Engine's `no_answer`. An answer that fails its schema or another model's are the Engine's to tell after the
         call, and the watch cannot: `own` leaves the word out where it may be another call's."""
+        if args[1:] != ["--version"] and calls[-1:] == ["C"] and seen.get("erred") is True \
+                and engine.CREDENTIAL_NAME in env:
+            seen.clear()
+            calls.pop()
         calls.append("V" if args[1:] == ["--version"] else "C")
         if args[1:] == ["--version"] or seen.get("erred") is True:
             return asked(args, env=env, timeout=timeout, **given)
@@ -96,6 +101,11 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         seen["api_error_status"] = said.get("api_error_status") if isinstance(said, dict) else None
         seen["erred"] = done.returncode != 0 or not (isinstance(said, dict) and said.get("is_error") is False
                                                      and isinstance(said.get("structured_output"), dict))
+        if len(engine.credentials(job_env)) > 1 and engine.API_KEY_NAME in env \
+                and engine._credential_unusable(done, said) and not (
+                    isinstance(said, dict) and said.get("modelUsage")
+                    and engine.answering(said) != config["harness"]["engine"]["model"]):
+            job_env.pop(engine.API_KEY_NAME, None)
         return done
 
     def own(result: dict) -> dict:

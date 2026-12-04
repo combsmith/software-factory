@@ -798,6 +798,17 @@ class Patch(unittest.TestCase):
 
 
     def test_what_a_port_did_not_read_is_refused_under_its_own_code(self):
+        def applied(*told):
+            # A tree or contents in no shape is refused, never raised on (issue 1478): a raise fails the test as an
+            # assertion, with its cause kept.
+            try:
+                return patch.applied(*told)
+            except Exception as err:
+                raise self.failureException("applied raised on %r" % (told[1:],)) from err
+
+        def landed(data, tree=None, held=None):     # the module's, through the helper above
+            return applied(data, TREE if tree is None else tree, HELD if held is None else held)
+
         # A tree or contents in no shape a port gives is a person's, whatever the patch is: a path is text.
         for tree, held in ((None, HELD), (TREE, None), ([], HELD), (TREE, []), ({**TREE, b"f": FILE}, HELD),
                            ({**TREE, None: FILE}, HELD), ({1: FILE}, HELD), ({**TREE, "unread": None}, HELD),
@@ -826,8 +837,8 @@ class Patch(unittest.TestCase):
                            ({**TREE, "./x": FILE}, HELD), ({**TREE, "x/..": FILE}, HELD), ({**TREE, ".": FILE}, HELD),
                            (TREE, {**HELD, b"other": b""}), (TREE, {**HELD, "tests/t.py": None}),
                            (TREE, {**HELD, "tests/t.py": "text"})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
-            self.assertEqual(patch.applied(b"no patch\n", tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(b"no patch\n", tree, held), (None, patch.TREE_UNREAD))
         # Each is of its type exactly: a subclass of dict, str or bytes would be read by its own methods.
         class Map(dict):
             pass
@@ -840,10 +851,10 @@ class Patch(unittest.TestCase):
         for tree, held in ((Map(TREE), HELD), (TREE, Map(HELD)), ({**TREE, Text("n"): FILE}, HELD),
                            ({**TREE, "n": Text(FILE)}, HELD), (TREE, {"docs/a.md": OLD, Text("run.sh"): b""}),
                            (TREE, {**HELD, "run.sh": Said(b"")})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
         # A path of more parts than DEEPEST has characters is in no tree a port gives; one of as many parts is.
         # A path whose part holds .git but is not it is a name; a link's bytes may be handed over.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, ".github/x": FILE, "x.git": FILE, "git~1/x": FILE, ".git.": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, ".github/x": FILE, "x.git": FILE, "git~1/x": FILE, ".git.": FILE}, HELD)[1])
         # Refusing reads no key that is not plain text, so no method of one is called: not its hash, nor its equality.
         class Counted(str):
             calls = []
@@ -858,20 +869,20 @@ class Patch(unittest.TestCase):
         for tree, held in (({**TREE, Counted("n"): FILE}, HELD), (TREE, {**HELD, Counted("n"): b""}),
                            ({"d/x": FILE, Counted("d"): FILE}, {})):
             del Counted.calls[:]
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD))
             self.assertEqual(Counted.calls, [])
         # A character either side of the surrogates is a character of a name.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, "a\ud7ff": FILE, "b\ue000": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, "a\ud7ff": FILE, "b\ue000": FILE}, HELD)[1])
         # A part that begins or ends with dots is a name all the same.
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, ".x/...": FILE, "..y": FILE}, HELD)[1])
+        self.assertIsNone(applied(CHANGE, {**TREE, ".x/...": FILE, "..y": FILE}, HELD)[1])
         deepest = "/".join(["d"] * len(patch.DEEPEST))
-        self.assertEqual(patch.applied(CHANGE, {**TREE, deepest + "/e": FILE}, HELD), (None, patch.TREE_UNREAD))
-        self.assertIsNone(patch.applied(CHANGE, {**TREE, deepest: FILE}, HELD)[1])
+        self.assertEqual(applied(CHANGE, {**TREE, deepest + "/e": FILE}, HELD), (None, patch.TREE_UNREAD))
+        self.assertIsNone(applied(CHANGE, {**TREE, deepest: FILE}, HELD)[1])
         # A mode git does not write, a file listed before the file above it, an absolute path, and bytes for a name
         # the tree does not hold are in no shape a port gives either.
         for tree, held in (({**TREE, "other": "100600"}, HELD), ({**TREE, "z/child": FILE, "z": FILE}, HELD),
                            ({**TREE, "/x": FILE}, HELD), (TREE, {**HELD, "other": b""})):
-            self.assertEqual(patch.applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
+            self.assertEqual(applied(CHANGE, tree, held), (None, patch.TREE_UNREAD), (tree, held))
         # Missing bytes are a person's before any fault of the Role's, in whatever section either stands: beside
         # an old mode that is not the tree's, and after a section whose index mode is not.
         wrong = CHANGE.replace(b"2222222 100644", b"2222222 100755")
@@ -1201,11 +1212,21 @@ class Said(bytes):
 
 class Push(unittest.TestCase):
     def test_a_push_is_told_whole_or_begins_nothing(self):
+        def began(told):
+            # A push told in no shape is refused, never raised on (issue 1478): a raise fails the test as an
+            # assertion, with its cause kept.
+            try:
+                return push.began(told)
+            except Exception as err:
+                raise self.failureException("began raised on %r" % (told,)) from err
+
         for told in (PUSH, MOVE, READING, dict(PUSH, branch="factory-work/issue-1-10"),
                      dict(READING, parent="0123456789abcdef" * 2 + "01234567"), dict(PUSH, repo="Comb_smith9/.github-x")):
-            self.assertEqual(push.began(told)[0]["push"], told)
-            self.assertIsNone(push.began(told)[1])
-        self.assertEqual(push.began(PUSH), ({
+            state, why = began(told)
+            self.assertIsNone(why, told)
+            self.assertIsInstance(state, dict, told)
+            self.assertEqual(state["push"], told)
+        self.assertEqual(began(PUSH), ({
             "push": PUSH, "tree": None, "before": None, "branch_read": False, "blobs_read": (), "made": {}, "new": None, "checked": False,
             "commit": None, "commit_back": False, "moved": False, "landed": False, "stale": False}, None))
         # A push told wrongly is the Factory's own fault in describing it, never the Role's: a person's (issue 838).
@@ -1259,12 +1280,12 @@ class Push(unittest.TestCase):
                 ("a last key of the push of another kind, never compared",
                  dict({key: value for key, value in PUSH.items() if key != "blobs"}, **{Raising("blobs"): BLOBS})),
                 ("a blob's path of another kind", dict(PUSH, blobs={Text(path): text for path, text in BLOBS.items()}))):
-            self.assertEqual(push.began(told), NOT_PERMITTED, said)
+            self.assertEqual(began(told), NOT_PERMITTED, said)
         # The state holds a copy: what the caller changes after the push was checked is never what it holds.
         told = {key: value for key, value in PUSH.items()}
         told["changes"] = {"written": dict(WROTE["written"]), "removed": list(WROTE["removed"]), "read": []}
         told["blobs"] = dict(BLOBS)
-        state = push.began(told)[0]
+        state = began(told)[0]
         told["changes"]["written"]["guards/x.py"] = (FILE, b"")
         told["changes"]["removed"].append("x")
         told["changes"]["read"].append("x")
@@ -2430,6 +2451,9 @@ class Secrets(unittest.TestCase):
             "a secret named in its workflow's env": tested("permissions: write-all\n", "permissions: write-all\nenv:\n  X: ${{ secrets.X }}\n"),
             "a secret its workflow is called with": tested("  pull_request:\n", "  workflow_call:\n    secrets:\n      X:\n"),
             "another workflow called": tested("    runs-on: ubuntu-24.04\n", "    uses: o/r/.github/workflows/x.yml@main\n"),
+            # A call with no steps of its own passes the runner rule, so here it is its call that holds it (issue 1380).
+            "another workflow called alone": tested("    runs-on: ubuntu-24.04\n", "    uses: o/r/.github/workflows/x.yml@main\n")
+            .replace("    steps:\n      - name: Test\n        run: make test\n", ""),
             # Actions may read a key in any case: one with a capital is never passed over.
             "its own permissions with a capital": tested("    permissions:\n      contents: read\n", "    Permissions:\n      contents: write\n")
             .replace("permissions: write-all\n", "permissions: read-all\n"),
@@ -2440,6 +2464,7 @@ class Secrets(unittest.TestCase):
         # does not read, a quoted `{}`, a name outside `ENV`, a key outside the table or a call among it.
         unread = {"permissions of the text {} quoted", "permissions of the text {} double-quoted", "a secret named in its env",
                   "a secret named by a key", "a secret named in its workflow's env", "another workflow called",
+                  "another workflow called alone",
                   "its own permissions with a capital", "another workflow called with a capital", "a key with a capital at the top"}
         self.assertLess(unread, set(holds))
         for why, text in holds.items():
@@ -2718,8 +2743,40 @@ class Gated(unittest.TestCase):
         holding = tested("    permissions:\n      contents: read\n", "")
         self.assertEqual(at(holding), workflows.STARTED)
         self.assertEqual(at(holding.replace(runs, "    runs-on: self-hosted\n")), workflows.UNREADABLE)
-        # A job that holds no secret may run anywhere (a runner it poisons is issue 1380's).
-        self.assertIsNone(at(TEST.replace(runs, "    runs-on: self-hosted\n")))
+        # A job that holds no secret runs on such a label too, beside a secret's job or alone, in any workflow of the
+        # commit, beside a gated one or not, and is refused in each form the secret's job is; one that calls a workflow is read where
+        # that workflow stands (issue 1380).
+        self.assertIsNone(at(TEST))
+        for given in ("    runs-on: self-hosted\n", "    runs-on: [ubuntu-24.04, self-hosted]\n", "    runs-on: [ubuntu-24.04]\n",
+                      "    runs-on:\n      - ubuntu-24.04\n",
+                      "    runs-on:\n      group: larger\n", "    runs-on: ${{ matrix.os }}\n", "    runs-on: macos-latest\n",
+                      "    runs-on: Ubuntu-24.04\n", ""):
+            self.assertEqual(at(TEST.replace(runs, given)), workflows.UNREADABLE, given)
+            for beside in ({}, {SCAN_AT: SCAN}, {POLLER_AT: workflows.SHIM}):
+                files = {TEST_AT: TEST, ".github/workflows/z.yml": TEST.replace(runs, given), **beside}
+                self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, (given, beside))
+        self.assertEqual(at(TEST.replace("    runs-on:", "    Runs-on:")), workflows.UNREADABLE)
+        # Every workflow's runners are held before any is read: a refusal of an earlier one does not hide it (Carbon).
+        holding = tested("    permissions:\n      contents: read\n", "")
+        for name in ("a.yml", "z.yml"):
+            files = {".github/workflows/m.yml": holding, ".github/workflows/" + name: TEST.replace(runs, "    runs-on: self-hosted\n")}
+            self.assertEqual(workflows.refusal_at(files, LISTED, "main", HOME), workflows.UNREADABLE, name)
+        # A job on GitHub's runner beside one that is not, in the same workflow, refuses it (Astra).
+        both = TEST + TEST[TEST.index("  test:\n"):].replace("  test:\n", "  second:\n").replace(runs, "    runs-on: self-hosted\n")
+        self.assertEqual(at(both), workflows.UNREADABLE)
+        self.assertIsNone(at(TEST + TEST[TEST.index("  test:\n"):].replace("  test:\n", "  second:\n")))
+        # A call that names a runner or steps of its own is no call GitHub runs, and is refused, gated or not (Astra).
+        self.assertIsNone(judged({CALLER_AT: caller(HOME_CALL)}))
+        for extra in ("    runs-on: self-hosted\n", "    runs-on: ubuntu-24.04\n", "    steps:\n      - run: make\n"):
+            self.assertEqual(judged({CALLER_AT: caller(HOME_CALL) + extra}), workflows.UNREADABLE, extra)
+        self.assertIsNone(released(RELEASE))
+        # A workflow read alone holds every job to the runner by the table, and one with no body is refused.
+        self.assertEqual(workflows.refusal(TEST_AT, TEST.replace(runs, "    runs-on: self-hosted\n"), LISTED), workflows.UNREADABLE)
+        self.assertEqual(workflows.refusal(TEST_AT, TEST + "  empty:\n", LISTED), workflows.UNREADABLE)
+        # A gated workflow passes only where each of its secret jobs does: a call to another repo's workflow beside a
+        # job on GitHub's runner refuses it, though the runner rule passes the call.
+        other = "  other:\n    uses: other/repo/.github/workflows/x.yml@main\n"
+        self.assertEqual(released(RELEASE + other), workflows.UNREADABLE)
         # A job of it that calls another workflow calls one of this folder by its path, or the home repo's at a Release's
         # or a Channel's tag, word for word; any other call is refused.
         for uses in (HOME_CALL, HOME_CALL.replace("v0-next", "v0-stable"), HOME_CALL.replace("v0-next", "v12.0.3"),
@@ -2761,6 +2818,8 @@ class Gated(unittest.TestCase):
             self.assertEqual(judged({CALLED_AT: called, CALLER_AT: handed}), None if passed else workflows.STARTED, on)
             self.assertEqual(judged({CALLED_AT: called.replace("ubuntu-24.04", "self-hosted"), CALLER_AT: handed}),
                              workflows.UNREADABLE, on)
+            # With no caller, its command is refused, however `workflow_call` is given.
+            self.assertEqual(judged({CALLED_AT: called}), workflows.STARTED, on)
         self.assertIsNone(judged({CALLED_AT: quiet.replace("on:\n  workflow_call:\n", "on:\n  workflow_dispatch:\n")}))
         # A call by its path reaches a workflow on the list alone.
         first = ".github/workflows/a.yml"

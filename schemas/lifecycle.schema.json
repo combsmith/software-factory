@@ -11,6 +11,8 @@
     "terminal",
     "person_only_exits",
     "stale_after_minutes",
+    "deferred_after_minutes",
+    "deferred_after_passes",
     "transitions"
   ],
   "properties": {
@@ -56,6 +58,16 @@
         "type": "integer",
         "minimum": 1
       }
+    },
+    "deferred_after_minutes": {
+      "description": "How long a deferral on facts read short may last before a person is called, in minutes since the pass records say it began (issue 1313). The Builder's to tune",
+      "type": "integer",
+      "minimum": 1
+    },
+    "deferred_after_passes": {
+      "description": "How many passes in a row a deferral on facts read short must have lasted before a person is called, however long it took: never fewer than three (issue 1313). The Builder's to tune",
+      "type": "integer",
+      "minimum": 3
     },
     "transitions": {
       "type": "array",

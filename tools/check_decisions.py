@@ -17,18 +17,24 @@ CI checks out the whole history for it. With a `.git` here, a directory or a wor
 base to read, a shallow clone, no origin, no git, the check fails: it never passes what it could not
 compare. With no `.git` at all the tree is an export, which has no history, and the comparison is
 skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI cannot skip it.
+
+A row's mutant is judged here only where a file of data in `tools/mutants_of/` holds it, read through ast (issue 1388).
+The rest, the Kernel's in tools/mutants.py and those of the files on NOT_DATA, are read by a child that runs code a push
+can change, so `later` in tools/decisions_later.py, which only the tests import, judges them in the tests step: `make
+checks` no longer judges those rows, and `make tests` and CI do. That set shrinks to nothing as the files are written as
+data and the Kernel's mutants leave.
 """
 from __future__ import annotations
 
-import hashlib
-import json
+import ast
+import io
+import keyword
 import os
 import pathlib
 import re
 import shutil
 import subprocess
-import sys
-import tempfile
+import tokenize
 
 from tools import walk
 from tools.check_context import LINK, PENDING, TOKEN, WAITING, _cells, _is_pending, _rows, _sections
@@ -215,56 +221,302 @@ def _changed(old: list, new: list) -> list:
     return out
 
 
-def _mutants(root: pathlib.Path) -> dict:
-    """{description: (file, the tests that kill it)} of every mutant `tools/mutants.py` holds, read once for each root and
-    each text of the runner and the files of `tools/mutants_of/`. Two that share a description name no one mutant.
-    Raises Unreadable."""
+# A file of tools/mutants_of/ is data, read here through ast and never run (issue 1388). It holds a docstring, at most one
+# `from tools.mutants_of.common import A, B`, and `NAME = value` lines, each name bound once; a value is made of
+# constants, tuples, lists, dicts, names bound above, a sum of tuples or of lists, and one level of list comprehension,
+# in which alone a text written out is formatted with %s. common.py imports nothing.
+COMMON = "tools.mutants_of.common"
+AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the folder's top, as its AREA_NAME reads one
+# The most operators and keywords a file may hold, each a token that can nest one expression in another: an opening
+# bracket counts, since a chain of calls or subscripts nests as deep as a chain of +. Python 3.9.6's ast.parse has no
+# bound on depth and crashes the process at about 116,000 such tokens (`**` chained), well inside DATA_BYTES (issue
+# 1522). The largest file holds about 2,300. Counted from tokenize before ast.parse, in the main thread.
+DATA_OPERATORS = 10000
+FLAT = (")", "]", "}", ",")
+DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
+DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time; the trials' file builds
+#                             about 39,100, so it has little room left, and a file past the bound fails closed
+# The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
+# a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
+NOT_DATA = ("__init__.py",)
+
+
+class NotData(ValueError):
+    """Why a file of mutants is not data."""
+
+
+def data(raw: bytes, common: dict = None) -> dict:
+    """{name: value} that `raw`, the bytes of a file of mutants `_bytes` bounded, binds, read through ast and never run;
+    from its bytes, so that a coding it declares is read as an import reads it, and refused unless UTF-8. `common` is
+    what common.py binds; None where the file is common.py, which imports nothing. What it builds is bounded in items
+    and in the bytes of the file and of each text it formats, as it is built. Raises NotData."""
     try:
-        files = [root / "tools" / "mutants.py"] + [path for path in walk.files(root, "tools/mutants_of")
-                                                   if path.suffix == ".py"]
-        key = (str(root.resolve()),) + tuple((path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in files)
+        _shallow(raw)
+        body = ast.parse(raw).body
+        names, sizes, built, imported = {}, {}, [0, len(raw)], False
+        for at, node in enumerate(body):
+            if at == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) \
+                    and isinstance(node.value.value, str):
+                continue
+            if isinstance(node, ast.ImportFrom) and common is not None and not imported and node.module == COMMON \
+                    and not node.level and all(a.asname is None and a.name in common for a in node.names):
+                imported = True
+                for alias in node.names:
+                    _bind(names, sizes, alias.name, (common[alias.name], _size(common[alias.name])), node)
+                continue
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                _bind(names, sizes, node.targets[0].id, _value(node.value, names, sizes, built), node)
+                continue
+            raise NotData("line %d: %s is not data" % (node.lineno, type(node).__name__))
+        return names
+    except NotData:
+        raise
+    except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError) as err:
+        raise NotData("it cannot be read as data (%s)" % type(err).__name__)
+
+
+def _shallow(raw: bytes) -> None:
+    """Refuse `raw` when it declares a coding other than UTF-8, holds an f-string, whose inner text ast.parse parses as
+    code though tokenize on Python 3.9 reads it as one token, or holds more than DATA_OPERATORS operators and keywords,
+    so that ast.parse never sees a file deep enough to crash it (issue 1522). A line ends at \\n, \\r\\n or \\r, as
+    ast.parse reads one, and the count stops at the first token past the bound, or at the first that is no Python,
+    which ast.parse would refuse too. Raises NotData, SyntaxError, or the UnicodeDecodeError of bytes not UTF-8."""
+    lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    codings = {tokenize.detect_encoding(io.BytesIO(text).readline)[0].lower().replace("_", "-") for text in (raw, lines)}
+    if not codings <= {"utf-8", "utf8", "utf-8-sig"}:       # its first two lines read either way, as ast.parse may
+        raise NotData("it declares a coding other than UTF-8")
+    coding = "utf-8-sig" if "utf-8-sig" in codings else "utf-8"
+    count, starts = 0, (tokenize.STRING, getattr(tokenize, "FSTRING_START", tokenize.STRING))
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(lines.decode(coding)).readline):
+            if token.type == tokenize.ERRORTOKEN:         # which ast.parse refuses too, and tokenize may read slowly on
+                raise SyntaxError("line %d" % token.start[0])     # Python 3.9, a quote unclosed at a time
+            if token.type in starts and "f" in token.string[:token.string.find(token.string[-1])].lower():
+                raise NotData("line %d: JoinedStr is not data" % token.start[0])
+            if token.type == tokenize.OP and token.string not in FLAT \
+                    or token.type == tokenize.NAME and keyword.iskeyword(token.string):
+                count += 1
+                if count > DATA_OPERATORS:
+                    raise NotData("it holds more than %d operators and keywords, so ast.parse could crash on it"
+                                  % DATA_OPERATORS)
+    except tokenize.TokenError as err:
+        raise SyntaxError(str(err))
+
+
+def _bind(names: dict, sizes: dict, name: str, value: tuple, node) -> None:
+    """Bind `name` to `value`, (what it is, how many items it holds at any depth), once alone."""
+    if name in names:
+        raise NotData("line %d: %s is bound twice" % (node.lineno, name))
+    if name.startswith("__"):       # a module's own name, __path__ or __getattr__, changes how it is imported
+        raise NotData("line %d: %s is a name Python gives a meaning" % (node.lineno, name))
+    names[name], sizes[name] = value
+
+
+def _size(value) -> int:
+    """How many items `value`, which common.py's own read bounded, holds at any depth."""
+    if isinstance(value, dict):         # as `_value` counts a dict: each key and value, no pair of its own
+        return 1 + sum(_size(k) + _size(v) for k, v in value.items())
+    return 1 + sum(_size(item) for item in value) if isinstance(value, (tuple, list)) else 1
+
+
+def _value(node, names: dict, sizes: dict, built: list, loop: dict = None) -> tuple:
+    """(what `node` builds, of constants, tuples, lists, dicts, the names in `names`, `+` and one level of comprehension,
+    how many items it holds at any depth). `built` counts every item built, a name's whole size each time it is used, so
+    a doubling is bounded, then the bytes of the file and of each text `%` formats. `loop` is None outside a comprehension,
+    and inside one {name: (value, size)} of the names its `for` binds, the only place a text is formatted."""
+    if isinstance(node, ast.Constant) and type(node.value) in (str, int, bool, type(None)):
+        return node.value, 1
+    if isinstance(node, (ast.Tuple, ast.List)):
+        items = [_value(item, names, sizes, built, loop) for item in node.elts]
+        out = tuple(v for v, _ in items) if isinstance(node, ast.Tuple) else [v for v, _ in items]
+        size = 1 + sum(n for _, n in items)
+    elif isinstance(node, ast.Dict) and None not in node.keys:
+        pairs = [(_value(k, names, sizes, built, loop), _value(v, names, sizes, built, loop))
+                 for k, v in zip(node.keys, node.values)]
+        out, size = {k[0]: v[0] for k, v in pairs}, 1 + sum(k[1] + v[1] for k, v in pairs)
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and loop and node.id in loop:
+        out, size = loop[node.id]
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
+        out, size = names[node.id], sizes[node.id]
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        out, size = _summed(node, names, sizes, built, loop)
+    elif isinstance(node, ast.ListComp):     # never within one: `_plain` refuses it in the element and the tuple
+        out, size = _listed(node, names, sizes, built)
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and loop is not None:
+        out, size = _formatted(node, loop, built), 1
+    else:
+        raise NotData("line %d: %s is not data" % (getattr(node, "lineno", 0), type(node).__name__))
+    built[0] += size
+    if built[0] > DATA_ITEMS:
+        raise NotData("it builds more than %d items" % DATA_ITEMS)
+    return out, size
+
+
+def _summed(node, names: dict, sizes: dict, built: list, loop: dict) -> tuple:
+    """(what the sum at `node` builds, its size), walked with a stack of its own, so a long sum never exhausts Python's,
+    each value read in Python's order. A sum of lists is counted once: each list it adds as it is built, then the list it
+    makes, by its items, where the sum is (issue 1388); its parts are kept as a span of the lists read, never joined
+    until then. A sum of tuples is counted at each `+` the source writes, as before, and bounded at each."""
+    lists, done, stack = [], [], [(node, False)]
+    while stack:
+        each, ready = stack.pop()
+        if not (isinstance(each, ast.BinOp) and isinstance(each.op, ast.Add)):
+            value, size = _value(each, names, sizes, built, loop)
+            kind = type(value)
+            if kind is list:
+                lists.append(value)
+                value = (len(lists) - 1, len(lists))
+            done.append((kind, value, size))
+            continue
+        if not ready:
+            stack += [(each, True), (each.right, False), (each.left, False)]
+            continue
+        (kind_r, right, two), (kind_l, left, one) = done.pop(), done.pop()
+        if not (kind_l is kind_r and kind_l in (tuple, list)):
+            raise NotData("line %d: + joins only two tuples or two lists" % each.lineno)
+        if kind_l is list:
+            done.append((list, (left[0], right[1]), one + two - 1))
+            continue
+        done.append((tuple, left + right, one + two))
+        if each is not node:        # the last `+` is counted where the sum is, as each value is
+            built[0] += one + two
+            if built[0] > DATA_ITEMS:       # at each join, so the work is bounded too
+                raise NotData("it builds more than %d items" % DATA_ITEMS)
+    kind, value, size = done.pop()
+    return ([item for part in lists[value[0]:value[1]] for item in part] if kind is list else value), size
+
+
+# The nodes a comprehension's element may hold, and those of the tuple it runs over: no call, comprehension or other.
+ELEMENT = (ast.Constant, ast.Tuple, ast.List, ast.Dict, ast.Name, ast.Load, ast.BinOp, ast.Add, ast.Mod)
+OVER = (ast.Constant, ast.Tuple, ast.List, ast.Dict, ast.Name, ast.Load, ast.BinOp, ast.Add)
+
+
+def _plain(node, kinds: tuple) -> None:
+    """Refuse `node` unless each node within it is of `kinds`, even one that no item of its comprehension reaches."""
+    for each in ast.walk(node):
+        if not isinstance(each, kinds) or isinstance(each, ast.Dict) and None in each.keys:
+            raise NotData("line %d: %s is not data" % (getattr(each, "lineno", node.lineno), type(each).__name__))
+
+
+def _listed(node, names: dict, sizes: dict, built: list) -> tuple:
+    """(the list that `node`, a comprehension, builds, its size): one `for`, with no `if`, over a tuple written out or a
+    name bound to one, into a name or a tuple of distinct names that each item, a tuple, unpacks into exactly; its
+    element, checked whole first, built once per item."""
+    over, into = node.generators[0].iter, node.generators[0].target
+    if len(node.generators) != 1 or node.generators[0].ifs or node.generators[0].is_async:
+        raise NotData("line %d: a comprehension takes one for and no if" % node.lineno)
+    _plain(over, OVER)
+    _plain(node.elt, ELEMENT)
+    each = _value(over, names, sizes, built, {})[0] if isinstance(over, (ast.Tuple, ast.Name)) else None
+    if not isinstance(each, tuple):
+        raise NotData("line %d: a comprehension runs over a tuple or a name bound to one" % node.lineno)
+    if not each:    # each form the element holds is read on an item, so one with none would pass unread (cubic)
+        raise NotData("line %d: a comprehension runs over one item at least" % node.lineno)
+    unpacks = isinstance(into, ast.Tuple)
+    targets = into.elts if unpacks else [into]
+    if not targets or not all(isinstance(t, ast.Name) and not t.id.startswith("__") for t in targets) \
+            or len({t.id for t in targets}) != len(targets):
+        raise NotData("line %d: a comprehension binds a name or a tuple of names" % node.lineno)
+    items = []
+    for item in each:
+        if unpacks and not (isinstance(item, tuple) and len(item) == len(targets)):
+            raise NotData("line %d: an item does not unpack into the comprehension's names" % node.lineno)
+        bound = {t.id: (v, _size(v)) for t, v in zip(targets, item if unpacks else (item,))}
+        items.append(_value(node.elt, names, sizes, built, bound))
+    return [v for v, _ in items], 1 + sum(n for _, n in items)
+
+
+def _formatted(node, loop: dict, built: list) -> str:
+    """What `"text" % x` builds, where the text holds %s alone and x is a name the loop binds, a constant, or a tuple of
+    those, each a constant, as many as the text's %s; a name bound to a tuple is the tuple of values, as Python reads it.
+    A number is at most 64 bits, so its text is short. Each value is counted in `built`, and the bytes of the text before
+    it is built."""
+    text, right = node.left, node.right
+    if not (isinstance(text, ast.Constant) and type(text.value) is str and "%" not in text.value.replace("%s", "")):
+        raise NotData("line %d: %% formats only a text written out that holds %%s alone" % node.lineno)
+    values = []
+    for part in right.elts if isinstance(right, ast.Tuple) else [right]:
+        if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load) and part.id in loop:
+            values.append(loop[part.id][0])
+        elif isinstance(part, ast.Constant) and type(part.value) in (str, int, bool, type(None)):
+            values.append(part.value)
+        else:
+            raise NotData("line %d: %% formats only the comprehension's names and constants" % node.lineno)
+    if not isinstance(right, ast.Tuple) and isinstance(values[0], tuple):
+        values = list(values[0])
+    if not all(type(v) in (str, bool, type(None)) or type(v) is int and v.bit_length() <= 64 for v in values) \
+            or text.value.count("%s") != len(values):
+        raise NotData("line %d: %% formats as many constants as its text holds %%s" % node.lineno)
+    built[0] += len(values)
+    built[1] += len(text.value.encode()) - 2 * len(values) + sum(len(str(v).encode()) for v in values)
+    if DATA_ITEMS < built[0]:
+        raise NotData("it builds more than %d items" % DATA_ITEMS)
+    if built[1] > DATA_BYTES:
+        raise NotData("it holds and formats more than %d bytes" % DATA_BYTES)
+    return text.value % tuple(values)
+
+
+def _a_file_of_mutants(names: dict) -> bool:
+    """Whether `names` holds TARGETS, a tuple of paths, and MUTANTS, a list of (description, file, old, new, tests)."""
+    mutants, targets = names.get("MUTANTS"), names.get("TARGETS")
+    return isinstance(targets, tuple) and all(isinstance(t, str) for t in targets) and isinstance(mutants, list) and all(
+        isinstance(m, tuple) and len(m) == 5 and all(isinstance(x, str) for x in m[:4]) and isinstance(m[4], tuple)
+        and all(isinstance(test, str) for test in m[4]) for m in mutants)
+
+
+def _bytes(path: pathlib.Path) -> bytes:
+    """What the file at `path` holds, read only when it is a file of its own and within its bound. Raises NotData."""
+    try:
+        if path.is_symlink():
+            raise NotData("it is a link, which the checks never follow")
+        if path.stat().st_size > DATA_BYTES:
+            raise NotData("it holds more than %d bytes" % DATA_BYTES)
+        return path.read_bytes()
     except OSError as err:
-        raise Unreadable("tools/mutants.py cannot be read (%s)" % type(err).__name__)
-    if key not in _READ:
-        read = _listed(root)
-        if len({name for name, _ in read}) != len(read):
-            raise Unreadable("two mutants in tools/mutants.py share a description, so a row cannot name one of them")
-        _READ[key] = dict(read)
-    return _READ[key]
+        raise NotData("it cannot be read (%s)" % type(err).__name__)
 
 
-_READ = {}
-# The runner and its files of mutants are imported in a child of their own, never in the checks' process (issue 1377):
-# a patch to one of them can then misstate the list, but cannot end the checks. What the child prints is untrusted. The
-# tree comes last on the child's path, so a file at its top named as one of Python's own modules is not imported.
-LISTED = ("import json, sys\nsys.path.append(sys.argv[1])\nfrom tools import mutants\n"
-          "print(json.dumps([[m[0], m[1], list(m[4])] for m in mutants.MUTANTS]))\n")
-LISTED_SECONDS = 300
-
-
-def _listed(root: pathlib.Path) -> list:
-    """[(description, (file, tests))] as a child that imports `tools/mutants.py` of `root` prints them on its last line,
-    its bytecode read from an empty folder, never a __pycache__ of the tree.
-    A child that fails, prints no list or prints anything but a list of mutants makes the mutants unreadable."""
-    root, cache = root.resolve(), tempfile.mkdtemp(prefix="mutants-bytecode-")
+def conforming(root: pathlib.Path = ROOT) -> tuple:
+    """({description: (file, tests)} of the mutants in the files of tools/mutants_of/ that are data, why any file is not
+    data and not on NOT_DATA, or is on it and is data, or is gone). Only a file the runner loads is read: one at the
+    folder's top, named as AREA reads one. A tree with no such folder has no file to hold."""
+    folder, held, problems = root / "tools" / "mutants_of", {}, []
+    if not folder.is_dir():
+        return held, problems
     try:
-        done = subprocess.run([sys.executable, "-I", "-S", "-B", "-X", "pycache_prefix=" + cache, "-c", LISTED, str(root)],
-                              cwd=str(root), env={}, stdin=subprocess.DEVNULL, capture_output=True, timeout=LISTED_SECONDS)
-        lines = done.stdout.decode("utf-8").splitlines()
-        listed = json.loads(lines[-1]) if done.returncode == 0 and lines else None
-    except (OSError, subprocess.SubprocessError, UnicodeDecodeError, ValueError, RecursionError, MemoryError) as err:
-        raise Unreadable("tools/mutants.py cannot be read (%s)" % type(err).__name__)
-    finally:
-        shutil.rmtree(cache, ignore_errors=True)
-    if not (isinstance(listed, list) and listed and all(_a_mutant(m) for m in listed)):
-        raise Unreadable("tools/mutants.py cannot be read (its child printed no list of mutants)")
-    return [(m[0], (m[1], tuple(m[2]))) for m in listed]
-
-
-def _a_mutant(item) -> bool:
-    """Whether `item` is [description, file, [test, ...]], each a str, as the child prints a mutant."""
-    return (isinstance(item, list) and len(item) == 3 and isinstance(item[0], str) and isinstance(item[1], str)
-            and isinstance(item[2], list) and all(isinstance(test, str) for test in item[2]))
+        found = {p.name: p for p in walk.files(root, "tools/mutants_of") if p.parent == folder and AREA.fullmatch(p.name)}
+    except OSError as err:
+        return held, ["tools/mutants_of/ cannot be read (%s), so no file of it is data" % type(err).__name__]
+    common = {}
+    if "common.py" in found:
+        try:
+            common = data(_bytes(found["common.py"]))
+        except NotData as err:
+            problems.append("tools/mutants_of/common.py: is not data: %s; it imports nothing (issue 1388)" % err)
+    for name, path in sorted(found.items()):
+        if name == "common.py":
+            continue
+        try:
+            names = data(_bytes(path), common)
+            why = "" if _a_file_of_mutants(names) else "it holds no TARGETS and MUTANTS as tools/mutants.py runs them"
+        except NotData as err:
+            names, why = {}, str(err)
+        if name in NOT_DATA:
+            if not why:
+                problems.append("tools/mutants_of/%s: is data now, so take it off NOT_DATA in tools/check_decisions.py"
+                                % name)
+            continue
+        if why:
+            problems.append("tools/mutants_of/%s: is not data: %s; write it as data, or keep it as it was (issue 1388)"
+                            % (name, why))
+            continue
+        for mutant in names["MUTANTS"]:
+            if mutant[0] in held:
+                problems.append('tools/mutants_of/%s: mutant "%s" shares its description with another' % (name, mutant[0]))
+            held[mutant[0]] = (mutant[1], mutant[4])
+    problems += ["NOT_DATA in tools/check_decisions.py names %s, which tools/mutants_of/ does not hold; take it off"
+                 % name for name in NOT_DATA if name not in found]
+    return held, problems
 
 
 def _is_test(killer: str, module: str, name: str) -> bool:
@@ -291,21 +543,26 @@ def _path(name: str) -> str:
     return "/".join(parts)
 
 
-def _named_mutant(rel: str, at: int, row: tuple, root: pathlib.Path, mutants: dict) -> list:
-    """Why the row at boundary `at` does not name the mutant its test kills, or [] (issue 590)."""
+def _named_mutant(rel: str, at: int, row: tuple, root: pathlib.Path, mutants: dict, held: dict = None) -> list:
+    """Why the row at boundary `at` does not name the mutant its test kills, or [] (issue 590). With `held` None, as
+    `run` judges: `mutants` are those of the files of data, and one none of them holds is left to `later`. Otherwise
+    `mutants` are all the runner runs, and only one `held` lacks is judged, the row as a whole being `run`'s."""
     where, cell = "%s, boundary %d" % (rel, at), row[1]
     if _exempt(cell, root):
         return []
     named = MUTANT.findall(cell)
     if not named:
-        return ['%s: a new or changed row names no mutant; name one as mutant: "<its description in tools/mutants.py>"'
-                % where]
+        return [] if held is not None else [
+            '%s: a new or changed row names no mutant; name one as mutant: "<its description in tools/mutants.py>"' % where]
     tests = _tests(cell)
     if not tests:
-        return ["%s: names no test for its mutant to be killed by; name it as path::name" % where]
+        return [] if held is not None else ["%s: names no test for its mutant to be killed by; name it as path::name"
+                                            % where]
     names = {_path(t.partition("::")[0]) for t in _tokens(" ".join(row[0]) + " " + cell)}
     problems = []
     for name in named:
+        if (name not in mutants) if held is None else (name in held):
+            continue        # `run` leaves it to `later`, and `later` what `run` judged
         if name not in mutants:
             problems.append('%s: names mutant "%s", which tools/mutants.py does not hold' % (where, name))
             continue
@@ -415,27 +672,29 @@ def _linked(root: pathlib.Path) -> list:
             for p in entries if p.is_symlink()]
 
 
-def _mutants_named(root: pathlib.Path, before: dict, texts: dict) -> list:
+def _mutants_named(root: pathlib.Path, before: dict, texts: dict, held: dict, listed=None) -> list:
     """Why each Boundary row new in this change, or whose Check changed, or that names a mutant, does not name the
-    mutant its test kills. Rows main holds that name none are left as they are (issue 590)."""
-    problems, mutants = [], None
+    mutant its test kills. Rows main holds that name none are left as they are (issue 590). `held` are the mutants of
+    the files of data. Given `listed`, a function of the root that reads every mutant the runner runs, this judges the
+    rest, as `later` in tools/decisions_later.py does; this file never starts the child that reads them (issue 1388)."""
+    problems, mutants = [], held if listed is None else None
     for rel, text in sorted(texts.items()):
         rows = boundaries(text)
         fresh = dict(_changed(boundaries(before[rel]), rows) if rel in before else enumerate(rows, 1))
         for at, row in enumerate(rows, 1):
             if at not in fresh and not MUTANT.search(row[1]):
                 continue
-            if mutants is None and not _exempt(row[1], root):
+            if mutants is None and not _exempt(row[1], root) and any(n not in held for n in MUTANT.findall(row[1])):
                 try:
-                    mutants = _mutants(root)
+                    mutants = listed(root)
                 except Unreadable as err:
                     return problems + ["%s, boundary %d: %s, so no mutant it names can be read" % (rel, at, err)]
-            problems += _named_mutant(rel, at, row, root, mutants or {})
+            problems += _named_mutant(rel, at, row, root, mutants or {}, None if listed is None else held)
     return problems
 
 
-def run(root: pathlib.Path = ROOT) -> list:
-    problems = _linked(root)
+def _records(root: pathlib.Path) -> tuple:
+    """({path: text}, {path: the record parsed, or why it cannot be}) of each record of this tree that is a file."""
     folder = root / FOLDER
     current, texts = {}, {}
     for path in sorted(folder.glob("*.md")) if folder.is_dir() and not folder.is_symlink() else []:
@@ -447,8 +706,14 @@ def run(root: pathlib.Path = ROOT) -> list:
             current[rel] = parse(texts[rel])
         except UnicodeDecodeError:
             current[rel] = "it is not UTF-8"
-        if isinstance(current[rel], str):
-            problems.append("%s: %s" % (rel, current[rel]))
+    return texts, current
+
+
+def run(root: pathlib.Path = ROOT) -> list:
+    held, problems = conforming(root)
+    problems = _linked(root) + problems
+    texts, current = _records(root)
+    problems += ["%s: %s" % (rel, why) for rel, why in sorted(current.items()) if isinstance(why, str)]
     try:
         at = base(root)
         before = _recorded(root, at) if at else {}
@@ -460,7 +725,7 @@ def run(root: pathlib.Path = ROOT) -> list:
         if at and rel not in before and isinstance(new, tuple):     # with no base, nothing is known to be new
             problems += ["%s: %s" % (rel, why) for why in _replacing(rel, new[0], before, current)]
     if at:
-        problems += _mutants_named(root, before, texts)
+        problems += _mutants_named(root, before, texts, held)
     for rel, text in sorted(before.items()):
         old, new = parse(text), current.get(rel)
         if new is None:

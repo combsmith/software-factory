@@ -163,4 +163,10 @@ MUTANTS = [
     ("the read asks for no details", "adapters/checks.py", 'startedAt completedAt detailsUrl\n', 'startedAt completedAt\n', JOB_PORT),
     ("the read asks for no run id", "adapters/checks.py", 'workflowRun { databaseId file { path } }', 'workflowRun { file { path } }', JOB_PORT),
     ("the read asks for no check id", "adapters/checks.py", 'id databaseId name conclusion', 'id name conclusion', JOB_PORT),
+    # Issue 1443: the rollup gives the latest run of each name in each suite, and the port keeps each it gives.
+    ("the checks port keeps one run of each name", "adapters/checks.py",
+     '                found.append(check(node))\n                runs.append(node)\n',
+     '                if node.get("name") not in [r.get("name") for r in runs]:\n'
+     '                    found.append(check(node))\n                    runs.append(node)\n',
+     ("tests.test_adapters.Contract.test_the_facts_port_keeps_the_latest_run_of_a_name_in_each_suite",)),
 ]
