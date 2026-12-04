@@ -1,9 +1,7 @@
 # kernel/
 
-Every decision the Factory makes, as pure functions. `derive.py` works out the State of a pull request and answers "where does this item stand": its tests run in order and the first that applies wins.
-A queued item is read as if it were not, and stays only if that reading is approved. `decide.py` answers "what now". `terms.py` holds the codes. `gate.py` holds the gate: which open Findings hold a pull request, and the severities that gate.
-`brakes.py` is the Kernel's half of the brakes (decision 0003): Admission refuses at a ceiling or under a Pause, and `decide.py` asks the brakes before every act and Run. `issue.py` derives an issue's State and decides on it (decisions 0028, 0031, 0034, 0037).
-`coverage.py` says whether a reviewing Result covers its rubric (decision 0029). Brakes, outside `kernel/`, wait on `controller/`. Only `brakes.py`, `gate.py` and `coverage.py` are protected paths; the rest of the Kernel is reported at a stop.
+Every decision the Factory makes, as pure functions; each module's docstring says what it holds. `derive.py` tries a pull request's
+States in order; the first that applies wins. `config/hooks.json` names the files protected or reported at a stop.
 
 | Rule | Held by |
 |---|---|
@@ -22,19 +20,15 @@ A queued item is read as if it were not, and stays only if that reading is appro
 
 ## Adding a rule: copy this one
 
-First look in `tests/test_decide.py` for a test marked `@pending` that states your rule. If there is one, take the mark off, move it out of `NotYetHeld`,
-and take "not held yet" out of the documents `make verify` names. `python3 -m unittest tests.test_decide` runs the boundary cases in a moment.
+First seek an `@pending` test in `tests/test_decide.py` for your rule: unmark it, move it out of `NotYetHeld`,
+and drop "not held yet" where `make verify` names it.
 
-"An empty diff never converges" is a whole rule in three parts. Find each and write its twin.
-1. The boundary case: `tests/test_decide.py::test_empty_diff_never_converges`. Written first. Assert both sides of the boundary.
-2. The rule: the line in `derive.py` that returns the reason `empty_diff`.
-3. The mutant: the entry "an empty diff converges" in `tools/mutants.py`. It names the file, the exact text of the rule, and what to put in its place. The text must appear once in the file.
-   A rule that acts in two places gets a mutant for each; one that changes an existing line gets a mutant that puts the old line back. A file whose mutants moved to `tools/mutants_of/`, as `gate.py`'s did, takes it there.
+"An empty diff never converges" has three parts; write each twin.
+1. The boundary case, first, asserting both sides: `tests/test_decide.py::test_empty_diff_never_converges`.
+2. The rule: `derive.py`'s line returning `empty_diff`.
+3. The mutant "an empty diff converges", placed as `docs/standards/tests.md` says, one more per place a rule acts, and one
+   restoring a changed line.
 
-Then, only if your rule needs it:
-
-- A new reason goes in `REASONS` or `ISSUE_REASONS` in `terms.py`, and in `NEEDS_YOU_REASONS` in `decide.py` if a person must act on it. A new brake goes in `brakes.py`, and what gates in `gate.py`.
-- It reads a new fact: add the field to `schemas/facts.schema.json`, `examples/facts.json`, `facts()` in `tests/support.py` and `sim/world.py`, together; a flag in `complete`, to `terms.py` too.
-- It reads a new limit: add it to `config/defaults.json` and `schemas/config.schema.json`. A staleness limit stays in `lifecycle/`.
-- It makes a new transition between States: declare it in `lifecycle/pull_request.json`, with who makes it. A new reason needs facts in `BASES` in `tests/test_transitions.py`, which asks for them.
-- It is a boundary of a record in `docs/decisions/`: add a row there naming your test.
+As needed: a reason or a `complete` flag, `terms.py`; a brake, `brakes.py`; what gates, `gate.py`; a reason a person acts on, a limit, `docs/standards/code.md`;
+a fact, `docs/standards/tests.md`; a staleness limit or a transition, `lifecycle/`; a new reason's facts,
+`tests/test_transitions.py`; a record's boundary, a row in `docs/decisions/` naming your test.
