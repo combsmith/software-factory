@@ -367,4 +367,7 @@ MUTANTS = [
      '        return walk.parse(path.read_text(encoding="utf-8"), str(path))\n',
      '        return ast.parse(path.read_text(encoding="utf-8"), str(path))\n',
      ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
+    ("an adapter that cannot be read opens nothing", 'tools/check_authority.py',
+     '    if unread:      # what it sends', '    if False:      # what it sends',
+     ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
 ]

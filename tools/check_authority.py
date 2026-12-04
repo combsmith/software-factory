@@ -292,6 +292,10 @@ def opening_problems(config: dict, root: pathlib.Path = None, callers: dict = No
     from tools.check_writes import CALLERS
     root, callers = ROOT if root is None else root, CALLERS if callers is None else callers
     said = "the configuration names a Role to open pull requests, and "
+    unread = [p.name for p in sorted((root / "adapters").glob("*.py")) if _parsed(p) is None]
+    if unread:      # what it sends cannot be told, so nor can whether a step that reaches it records the opening
+        return [said + "adapters/%s cannot be read as Python, so whether it opens one cannot be told (issue 1544)"
+                % ", adapters/".join(unread)]
     found = openers(root)
     if not found:
         return [said + "no adapter sends a write to a repo's pulls; name none until open_pull_request has its writer (issue 342)"]

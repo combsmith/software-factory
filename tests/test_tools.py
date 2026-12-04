@@ -1219,6 +1219,12 @@ class Authority(unittest.TestCase):
         with support.unparsed(support.DEEP):
             self.assertIsNone(check_authority._parsed(root / "adapters/x.py"))
             self.assertEqual(check_authority.openers(root), set())
+            # A Role named to open pull requests waits on an adapter that cannot be read, whatever the others send.
+            named = {"issues": {"intents": {"open-pull-request": {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}}}}
+            (root / "adapters/y.py").write_text("x = 1\n")
+            self.assertEqual(check_authority.opening_problems(named, root, {}), [
+                "the configuration names a Role to open pull requests, and adapters/x.py cannot be read as Python, so "
+                "whether it opens one cannot be told (issue 1544)"])
 
     def test_the_author_may_not_own_a_category(self):
         self.table["categories"]["functional"]["owner"] = "dev-lead"
