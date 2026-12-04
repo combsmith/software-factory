@@ -8,6 +8,7 @@ KEPT_BEGUN = ("tests.test_adapters.Records.test_what_a_pass_record_holds_of_a_be
 BOUNDED = ("tests.test_adapters.Records.test_the_asking_is_bounded_to_the_items_given",)
 COST_READ = ("tests.test_adapters.Records.test_a_finished_review_runs_advisory_cost_is_read_once_for_the_day_and_never_guessed",)
 
+CAPPED = ("tests.test_adapters.Records.test_at_most_a_hundred_failed_runs_outcomes_are_read_newest_first",)
 RESET = ("tests.test_adapters.Records.test_githubs_reset_is_read_with_the_outcome_and_kept_and_a_completed_run_says_when_it_ended",)
 TARGETS = ("adapters/records.py",)
 MUTANTS = [
@@ -581,4 +582,32 @@ MUTANTS = [
     ('an attempt below the first is numbered', 'adapters/records.py',
      '1 <= attempt <= ATTEMPTS',
      'attempt <= ATTEMPTS', ('tests.test_adapters.Records.test_a_finished_review_runs_advisory_cost_is_read_once_for_the_day_and_never_guessed',)),
+    # Issue 1492: at most OUTCOMES failed Runs' outcomes are read in one read, the newest first, and a none is marked.
+    ("every failed Run's outcome is read", "adapters/records.py",
+     'reverse=True)[:OUTCOMES])', 'reverse=True))', CAPPED),
+    ("one more failed Run's outcome is read than the most", "adapters/records.py",
+     'reverse=True)[:OUTCOMES])', 'reverse=True)[:OUTCOMES + 1])', CAPPED),
+    ("one fewer failed Run's outcome is read than the most", "adapters/records.py",
+     'reverse=True)[:OUTCOMES])', 'reverse=True)[:OUTCOMES - 1])', CAPPED),
+    ("the oldest failed Runs' outcomes are read first", "adapters/records.py",
+     '(failed[n][0]["started_at"], -n), reverse=True)', '(failed[n][0]["started_at"], -n))', CAPPED),
+    ("a kept outcome counts toward the most read", "adapters/records.py",
+     '             if not (keyed and (record["run"], record["started_at"]) in kept)}\n    asking = set(sorted(fresh,',
+     '             if not (keyed and (record["run"], record["started_at"]) in kept)}\n    asking = set(sorted(range(len(failed)),',
+     CAPPED),
+    ("a failed Run past the most read leaves the list whole", "adapters/records.py",
+     '        if n not in asking:\n            whole = False\n', '        if n not in asking:\n            pass\n', CAPPED),
+    ("a failed Run past the most read is marked as read", "adapters/records.py",
+     '        if n not in asking:\n            whole = False\n', '        if n not in asking:\n            whole = False\n            record[READ] = True\n',
+     CAPPED),
+    ("a none read is not marked", "adapters/records.py",
+     '        if record["outcome"] is None and read_whole:\n            record[READ] = True\n',
+     '        if record["outcome"] is None and read_whole:\n            pass\n', CAPPED),
+    ("a none kept is not marked", "adapters/records.py",
+     '            if record["outcome"] is None:\n                record[READ] = True\n',
+     '            if record["outcome"] is None:\n                pass\n', CAPPED),
+    ("a known none ignores the mark", "adapters/records.py",
+     'outcome is None and (whole or r.get(READ) is True)', 'outcome is None and whole', CAPPED),
+    ("a known none is taken from a record that does not mark it", "adapters/records.py",
+     'outcome is None and (whole or r.get(READ) is True)', 'outcome is None', CAPPED),
 ]

@@ -91,6 +91,10 @@
       "description": "Present where a Run that ended github_capacity said when GitHub's limit resets, as its outcome/1 gives it (issue 838)",
       "type": "integer"
     },
+    "outcome_read": {
+      "description": "Present on a failed Run whose null outcome was read whole, or kept as none from the pass records before, alone: it left none. Absent, a null outcome may be one not read, as a pass past its most outcomes leaves it (issue 1492)",
+      "const": true
+    },
     "engine_started": {
       "description": "Present where a failed Run's outcome/1 says it: whether the run job's Engine step started. False where GitHub skipped it because a step before it failed, so the Run spent no model; absent where the outcome said neither, and read then as a Run that may have reached the model (issue 757)",
       "type": "boolean"
