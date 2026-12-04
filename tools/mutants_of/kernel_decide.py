@@ -246,7 +246,7 @@ MUTANTS = [
      ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_that_cannot_be_read_defers_and_raises_no_alert',)),
     ("the bound of Runs unnamed comes before an approval's brakes", "kernel/decide.py",
      '    brake = brakes.on_act(_decision, facts, state, evidence, context, action, since, config["limits"],\n                          acted_since_writer(mine, facts))\n    if brake:\n        return brake\n',
-     '    past = unnamed_past(context, now, config["limits"]) if action == "issue_approval" else []\n    if past and len(past) > config["limits"]["max_unnamed_runs"]:\n        return _decision(facts, state, "runs_unnamed", evidence, t.DEFER)\n    brake = brakes.on_act(_decision, facts, state, evidence, context, action, since, config["limits"])\n    if brake:\n        return brake\n',
+     '    past = unnamed_past(context, now, config["limits"]) if action == "issue_approval" else []\n    if past and len(past) > config["limits"]["max_unnamed_runs"]:\n        return _decision(facts, state, "runs_unnamed", evidence, t.DEFER)\n    brake = brakes.on_act(_decision, facts, state, evidence, context, action, since, config["limits"],\n                          acted_since_writer(mine, facts))\n    if brake:\n        return brake\n',
      ('tests.test_decide.UnidentifiedRuns.test_past_max_unnamed_runs_every_run_defers',)),
     ("the scope's reading never defers", "kernel/decide.py",
      '    defers = unnamed_within(context, now, limits) != []\n', '    defers = False\n',
@@ -342,7 +342,8 @@ MUTANTS = [
      ' and _action(reason) == "issue_approval":\n', ":\n", ("tests.test_decide.Ceilings",)),
     ("a deferral hides a spent approval count while a Run waits", "kernel/decide.py",
      "held = brakes.approval_ceilings(_decision, facts, done, config[\"limits\"], t.ISSUE_APPROVAL)",
-     "held = brakes.on_act(_decision, facts, state, evidence, context, _action(reason), done, config[\"limits\"])",
+     "held = brakes.on_act(_decision, facts, state, evidence, context, _action(reason), done, config[\"limits\"],"
+     " acted_since_writer(mine, facts))",
      ("tests.test_decide.Ceilings",)),
     ("spent rounds wait behind a Run in flight", "kernel/decide.py",
      'wanted[1], done, config["limits"])', 'wanted[1], done, dict(config["limits"], max_rounds=len(done) + 1))',
