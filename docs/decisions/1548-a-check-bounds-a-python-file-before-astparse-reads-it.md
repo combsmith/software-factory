@@ -1,4 +1,4 @@
-# 0000. A check bounds a Python file before ast.parse reads it
+# 1548. A check bounds a Python file before ast.parse reads it
 
 Status: accepted. 2026-12-03, the Factory Builder; issue 1537. Extends record 1534, whose second limit it lifts.
 
@@ -35,5 +35,5 @@ On Python 3.9.6, `ast.parse` crashes the process on a chain of about 116,000 `**
 | Verify reads a protected file too deep for `ast.parse` as one it cannot read | `tests/test_tools.py::Verify.test_a_protected_file_too_deep_for_ast_parse_cannot_be_read`, `tools/verify.py`, mutant: "a file of a closure is handed to ast.parse unbounded" |
 | The mutant tool reads no edit too deep for `ast.parse` | `tests/test_untested.py::Reverts.test_an_edit_too_deep_for_ast_parse_is_never_parsed`, `tools/untested.py`, mutant: "an edit is parsed unbounded" |
 | The mutant tool leaves a file of the tree too deep for `ast.parse` unread | `tests/test_untested.py::FirstTests.test_a_file_too_deep_for_ast_parse_is_left_unread`, `tools/untested.py`, mutant: "an importer is read unbounded" |
-| A tree at the bound is dumped and written, and the reviewers' deep chains are refused | `tests/test_tools.py::Verify.test_a_tree_at_the_bound_on_depth_is_dumped_and_written`, `tools/walk.py`, mutant: "a list of nodes is no level of a tree" |
+| A tree at the bound is dumped and written, and the reviewers' deep chains are refused | `tests/test_tools.py::Verify.test_a_tree_at_the_bound_on_depth_is_dumped_and_written`, `tests/test_tools.py::Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed`, `tools/walk.py`, mutant: "a list of nodes is no level of a tree" |
 | A tree too deep to dump or write is refused or told, never a crash | `tests/test_tools.py::Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read`, `tools/untested.py`, mutant: "a tree too deep for ast.dump ends the check" |
