@@ -15572,7 +15572,7 @@ class Verify(unittest.TestCase):
         self.assertEqual((walk.DEEPEST, walk.DEPTH), (10000, 250))     # as the record states them (Astra)
         # Python 3.9's tokenize gives an error token for a part of a name it does not know, which ast.parse reads (the
         # Claude review, Astra); and names itself, not the file, for a line indented wrong (Astra).
-        for name in ("a\u00b7b", "e\u0301", "\u2118"):
+        for name in ("a\u00b7b", "e\u0301", "\u2118", "x = \u2118 + a\nb"):
             self.assertIsInstance(walk.parse("%s = 1\n" % name, "a.py"), ast.Module, name)
         with self.assertRaisesRegex(IndentationError, r"\(a\.py, line 3\)"):
             walk.parse("if a:\n    pass\n  pass\n", "a.py")

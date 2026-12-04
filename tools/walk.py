@@ -90,8 +90,9 @@ def shallow(text: str, filename: str = "<unknown>") -> None:
     try:
         for token in tokenize.generate_tokens(lines):
             at = (filename, token.start[0], token.start[1] + 1, None)
-            if token.type == tokenize.ERRORTOKEN and not ("a" + token.string).isidentifier():
-                raise SyntaxError("a token that is no Python", at)      # Python 3.9 gives one for a part of a name
+            if token.type == tokenize.ERRORTOKEN and not ("a" + token.string).isidentifier() \
+                    and not token.string.isspace():     # Python 3.9 gives one for a part of a name, and a blank before it
+                raise SyntaxError("a token that is no Python", at)
             if token.type == tokenize.NEWLINE:
                 count = 0
             elif token.type == tokenize.OP and token.string not in FLAT \
