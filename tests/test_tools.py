@@ -7051,20 +7051,29 @@ class Context(unittest.TestCase):
         cap, top = check_context.LOCAL_WORDS, check_context.ROOT_WORDS
         files = {"AGENTS.md": "w " * top, "a/AGENTS.md": "w " * cap, "b/AGENTS.md": "w | " * (cap + 1),
                  "c/AGENTS.md": "w " * 500, "d/AGENTS.md": "w " * 501, "e/AGENTS.md": "w " * cap,
-                 "f/AGENTS.md": "w " * (cap - 1), "g/AGENTS.md": "w " * (cap + 1)}
-        with mock.patch.object(check_context, "SHRINKING", {"c/AGENTS.md": 500, "d/AGENTS.md": 500,
-                                                            "e/AGENTS.md": 500, "f/AGENTS.md": 500}):
+                 "f/AGENTS.md": "w " * (cap - 1), "g/AGENTS.md": "w " * (cap + 1), "h/AGENTS.md": "w " * 550,
+                 "i/AGENTS.md": "w " * (cap + 1), "k/AGENTS.md": "w " * cap,
+                 "j/AGENTS.md": "".join("w " * n + "\n" for n in (100, 100, 101, 101))}
+        listed = {"c/AGENTS.md": 500, "d/AGENTS.md": 500, "e/AGENTS.md": 500, "f/AGENTS.md": 500,
+                  "h/AGENTS.md": 600, "i/AGENTS.md": 600, "k/AGENTS.md": cap}
+        with mock.patch.object(check_context, "SHRINKING", listed):
             problems = check_context._agents_files(tree(files))
-        # The root holds its own cap, a directory its own; a pipe is no word, so a table cannot hide one.
+        # The root holds its own cap, a directory its own; a table's pipes are no words, nor is width a way round it.
         self.assertFalse(caught(problems, "AGENTS.md is 800 words"))
         self.assertFalse(caught(problems, "a/AGENTS.md is"))
         self.assertTrue(caught(problems, "b/AGENTS.md is 401 words; the limit is 400"))
         self.assertTrue(caught(problems, "g/AGENTS.md is 401 words; the limit is 400"))
-        # A listed file may stay at its count, never pass it, and must leave the list once within the cap.
+        self.assertTrue(caught(problems, "j/AGENTS.md is 402 words; the limit is 400"))
+        self.assertFalse(caught(problems, "j/AGENTS.md has a line over"))
+        # A listed file is held to its own count: it may stay at it or shrink, still over the cap, but never pass it.
         self.assertFalse(caught(problems, "c/AGENTS.md is"))
         self.assertTrue(caught(problems, "d/AGENTS.md is 501 words; the limit is 500"))
+        self.assertFalse(caught(problems, "h/AGENTS.md is"))
+        self.assertFalse(caught(problems, "i/AGENTS.md is"))
+        # Once within the cap it must leave the list, whatever its entry says.
         self.assertTrue(caught(problems, "e/AGENTS.md is 400 words, within its cap of 400: take it off SHRINKING"))
         self.assertTrue(caught(problems, "f/AGENTS.md is 399 words, within its cap of 400"))
+        self.assertTrue(caught(problems, "k/AGENTS.md is 400 words, within its cap of 400"))
         problems = check_context._agents_files(tree({"AGENTS.md": "w " * (top + 1)}))
         self.assertTrue(caught(problems, "AGENTS.md is 801 words; the limit is 800"))
 

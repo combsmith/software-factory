@@ -314,12 +314,12 @@ def _agents_files(root: pathlib.Path) -> list:
                             % (rel, len(lines), limit))
         if any(len(line) > WIDTH for line in lines):
             problems.append("%s has a line over %d characters; the limit on lines is a limit on words" % (rel, WIDTH))
-        cap = ROOT_WORDS if path.parent == root else LOCAL_WORDS
-        words, ceiling = _words(text), SHRINKING.get(rel.as_posix(), cap)
+        cap, listed = ROOT_WORDS if path.parent == root else LOCAL_WORDS, rel.as_posix()
+        words, ceiling = _words(text), SHRINKING.get(listed, cap)
         if words > ceiling:
             problems.append("%s is %d words; the limit is %d. Move detail to code, a check or docs/"
                             % (rel, words, ceiling))
-        elif ceiling > cap and words <= cap:
+        elif listed in SHRINKING and words <= cap:
             problems.append("%s is %d words, within its cap of %d: take it off SHRINKING" % (rel, words, cap))
         if DATE.search(text):
             problems.append("%s holds a date; what is read on every task does not change with the day" % rel)
