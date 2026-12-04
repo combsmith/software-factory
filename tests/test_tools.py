@@ -8960,6 +8960,17 @@ class Trials(unittest.TestCase):
                 self.assertTrue(caught(found("6.2 Later\n%s\n\n| **4. Later** | P-13 | x |" % underline,
                                              "\nP-31, the relay's host"), "a heading underlined with = or -"))
         self.assertEqual(found("\n---\n\n### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
+        # Under a heading written with #, a line of them is no underline, so a design may follow one with a break; seven
+        # marks, or none with a blank after them, make text that it underlines (the readers of issue 1531).
+        for heading in ("### 6.2 Later", "   # 6.2 Later", "#", "## 6.2 Later ##"):
+            for line in ("---", "===", "  -"):
+                with self.subTest(heading=heading, line=line):
+                    self.assertEqual(found("%s\n%s\n\n| **4. Later** | P-13 | x |" % (heading, line),
+                                           "\nP-31, the relay's host"), [])
+        for heading in ("####### 6.2 Later", "#6.2 Later"):
+            with self.subTest(heading=heading):
+                self.assertTrue(caught(found("%s\n---\n\n| **4. Later** | P-13 | x |" % heading,
+                                             "\nP-31, the relay's host"), "a heading underlined with = or -"))
         # A code span never runs past a thematic break, a heading's underline or an item numbered 1 led by zeros,
         # since each ends its paragraph; an item numbered 2 does not (issue 1531).
         for line in ("***", "** *", "---", "-- -", "___", "_ _ _", "--", "=", "==", "01. b", "001) b"):
