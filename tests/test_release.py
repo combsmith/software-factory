@@ -1446,6 +1446,12 @@ class Points(unittest.TestCase):
                 self.assertEqual(check_release.run(root), [
                     "release/cut.py cannot be read as Python (a line holds more than %d operators and keywords, so "
                     "ast.parse could crash on it (cut.py, line 1)), so what it imports cannot be told" % walk.DEEPEST])
+            # A NUL in a string, which ast.parse refuses by ValueError, and bytes not UTF-8 are named as well.
+            for raw in (b"x = '\0'\n", b"x = '\xff'\n"):
+                with self.subTest(raw=raw):
+                    (root / "release/cut.py").write_bytes(raw)
+                    self.assertEqual([p.split(" (")[0] for p in check_release.run(root)],
+                                     ["release/cut.py cannot be read as Python"])
 
     def test_the_check_reads_the_points_and_the_maintainer_of_the_tree_it_is_given(self):
         with tempfile.TemporaryDirectory() as scratch:

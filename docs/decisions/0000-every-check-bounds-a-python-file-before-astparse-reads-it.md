@@ -9,13 +9,14 @@ Status: accepted. 2026-12-04, the Factory Builder; issue 1544. Extends record 15
 | Reader | A file past the bound |
 |---|---|
 | `check_writes` and `check_release` | Named as a problem: what it writes or imports cannot be told. |
-| `check_authority` | Read as missing, so it opens no pull request and records nothing. |
+| `check_authority` | Read as missing: a deep adapter opens no pull request, and `check_writes` refuses it. |
 | `check_trials` | Its grounding cannot be read, so the rules cannot be. |
 | `context_eval` | The agent's file of mutants is put back, and the change recorded. It does the same where `ast.dump` raises `RecursionError`. |
 
 Limits:
 - `tools/check_decisions.py` keeps its own count before `ast.parse` (record 1534); `tools/verify.py` parses one fixed line.
 - The tests still call `ast.parse` on the repo's own files. A crash there fails the run, so it fails closed.
+- `check_writes` can still recurse too deep, or run for seconds, on a long chain of names in a flat file (issue 1551).
 
 ## Why
 

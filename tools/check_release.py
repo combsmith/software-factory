@@ -154,7 +154,7 @@ def point_problems(value, maintainer) -> list:
 def _impure(path: pathlib.Path, rel: str) -> list:
     try:
         tree = walk.parse(path.read_text(), filename=rel)
-    except SyntaxError as err:      # walk.parse refuses a text too deep for ast.parse as one (issue 1544)
+    except (SyntaxError, ValueError) as err:     # a text that is no Python, or too deep for ast.parse (issue 1544)
         return ["%s cannot be read as Python (%s), so what it imports cannot be told" % (rel, err)]
     problems = []
     for node in ast.walk(tree):

@@ -235,4 +235,7 @@ MUTANTS = [
     ("a rule is handed to ast.parse unbounded", 'tools/check_release.py',
      '        tree = walk.parse(path.read_text(), filename=rel)\n', '        tree = ast.parse(path.read_text(), filename=rel)\n',
      ('tests.test_release.Points.test_a_rule_too_deep_for_ast_parse_cannot_be_read',)),
+    ("a rule not UTF-8 ends the check", 'tools/check_release.py',
+     '    except (SyntaxError, ValueError) as err:     # a text', '    except SyntaxError as err:     # a text',
+     ('tests.test_release.Points.test_a_rule_too_deep_for_ast_parse_cannot_be_read',)),
 ]
