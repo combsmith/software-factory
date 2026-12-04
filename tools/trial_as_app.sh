@@ -134,14 +134,25 @@ as_app() {   # METHOD PATH
     redact "$raw"
 }
 
+# gh has no deadline of its own, so each gh call runs under this one: a call that runs past 30 seconds is killed and
+# fails the run, whose exit trap then revokes the token (issue 1501). Its standard input and output are gh's own.
+bounded() {   # COMMAND...
+    python3 -I -S -c '
+import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[1:], timeout=30).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit("trial_as_app: %s ran past its deadline of 30 seconds" % sys.argv[1])' "$@"
+}
+
 # As the App's installation: gh reads the token from its environment, never from an argument.
 as_installation() {   # METHOD PATH [BODY]
     record "$1 /$2" "${APP}[bot], by an installation token" "${3:-}"
     if [ -n "${3:-}" ]; then
-        printf '%s' "$3" | GH_TOKEN="$token" gh api --include -X "$1" -H "Accept: $ACCEPT" \
+        printf '%s' "$3" | GH_TOKEN="$token" bounded gh api --include -X "$1" -H "Accept: $ACCEPT" \
             -H "X-GitHub-Api-Version: $VERSION" "$2" --input - | crlf_off > "$raw"
     else
-        GH_TOKEN="$token" gh api --include -X "$1" -H "Accept: $ACCEPT" \
+        GH_TOKEN="$token" bounded gh api --include -X "$1" -H "Accept: $ACCEPT" \
             -H "X-GitHub-Api-Version: $VERSION" "$2" | crlf_off > "$raw"
     fi
     redact "$raw"
@@ -154,7 +165,7 @@ read_threads() {   # PR
     local owner=${repo%%/*} name=${repo#*/}
     record "POST /graphql (gh api graphql): the review threads of $repo's pull request $1" "${APP}[bot], by an installation token" \
         "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"owner": sys.argv[2], "name": sys.argv[3], "pr": int(sys.argv[4])}}))' "$THREADS" "$owner" "$name" "$1")" graphql
-    GH_TOKEN="$token" gh api graphql --include -f query="$THREADS" -f owner="$owner" -f name="$name" -F pr="$1" \
+    GH_TOKEN="$token" bounded gh api graphql --include -f query="$THREADS" -f owner="$owner" -f name="$name" -F pr="$1" \
         | crlf_off > "$raw"
     redact "$raw"
 }
@@ -165,7 +176,7 @@ resolve_thread() {   # THREAD_ID PR
     record "POST /graphql (gh api graphql): resolveReviewThread, the App's write, on a thread of $repo's pull request $2" \
         "${APP}[bot], by an installation token" \
         "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"id": sys.argv[2]}}))' "$RESOLVE" "$1")" graphql
-    GH_TOKEN="$token" gh api graphql --include -f query="$RESOLVE" -f id="$1" | crlf_off > "$raw"
+    GH_TOKEN="$token" bounded gh api graphql --include -f query="$RESOLVE" -f id="$1" | crlf_off > "$raw"
     redact "$raw"
 }
 # The node id of the one thread, or the database id of its first comment, whose first comment is the App's own, no
