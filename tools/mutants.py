@@ -78,7 +78,7 @@ CEILING_LABEL = ('tests.test_issue.RemoveLabel.test_an_uncounted_label_waits_at_
 STANDS_UNREAD = ('tests.test_issue.Stands.test_what_cannot_be_read_gives_none',)
 F849_KERNEL = ("tests.test_issue.Unreadable.test_a_timeline_past_the_ports_bound_defers_on_its_own_code_and_calls_a_person",)
 STALE = "tests.test_decide.Staleness."
-LASTING = ("tests.test_decide.Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
+LASTING = common.LASTING
 LASTING_ISSUE = ("tests.test_issue.Unreadable.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
 GITHUB = "tests.test_decide.GitHubsLimit."
 
@@ -86,7 +86,7 @@ GITHUB = "tests.test_decide.GitHubsLimit."
 REPORTED = "tests.test_decide.AReviewThatReported."
 # Where those of decision 0036 are, and the brakes on a pull request's Run, which are asked before them.
 UNIDENTIFIED = "tests.test_decide.UnidentifiedRuns."
-PUSHER_TESTS = ("tests.test_decide.Convergence.test_an_unreadable_last_pusher_lets_nothing_through",)
+PUSHER_TESTS = common.PUSHER_TESTS
 RUN_BRAKES = ("    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts),"
               " limits)\n    if brake:\n        return brake\n")
 ACT_BRAKES = ('    brake = brakes.on_act(_decision, facts, state, evidence, context, action, since, config["limits"],\n'
@@ -1442,6 +1442,10 @@ def areas(root: pathlib.Path, load=importlib.import_module) -> tuple:
 
 AREAS = areas(ROOT)
 OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]
+# Issue 1388: a Kernel file whose mutants move to their file over more than one pull request, with the most of its
+# mutants left here. Until the last part moves the rest and deletes it, its mutants are both here and in its file,
+# and those here may fall in number but not rise.
+SPLIT = {"kernel/decide.py": 77}
 # Shared with tools/mutants_of/, and bound here so that an entry below may name them.
 RESULT_PORT = common.RESULT_PORT
 
@@ -1507,9 +1511,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ('an edit time that cannot be read is taken', 'kernel/derive.py',
      '    if "description_edited_at" not in facts or (edited is not None and not is_time(edited)):\n        return {"state": None, "reason": "description_unreadable", "evidence": []}\n',
      '    if "description_edited_at" not in facts or (edited is not None and not is_time(edited)):\n        edited = None\n', ('tests.test_decide.Convergence.test_a_description_edited_after_the_approval_holds_until_a_person_approves',)),
-    ('description_edited_after_approval calls nobody', 'kernel/decide.py',
-     '    "description_edited_after_approval", "description_unreadable",\n',
-     '    "description_unreadable",\n', ('tests.test_decide.Convergence.test_a_description_edited_after_the_approval_holds_until_a_person_approves',)),
     ("an outsider's edit is measured against the machine approval", 'kernel/derive.py',
      '    if facts["class"] == "outside":\n        seen = [look for look in looks if look <= edited]\n        return max(seen) if seen else None\n',
      '', ('tests.test_decide.Convergence.test_a_description_edited_after_the_approval_holds_until_a_person_approves',)),
@@ -1682,9 +1683,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ('a resolve act is never made', 'kernel/decide.py',
      '    if state == t.CONVERGED or reason == "resolve_due":',
      '    if state == t.CONVERGED:', ('tests.test_decide.OnlyAPersonEnds',)),
-    ('a resolve act is held at the Run ceiling', 'kernel/decide.py',
-     '    if state == t.ADJUDICATING and reason != "resolve_due":',
-     '    if state == t.ADJUDICATING:', ('tests.test_decide.OnlyAPersonEnds',)),
     ("a thread's opener is not read", "kernel/derive.py",
      'if not readable_actor(th.get("opened_by"), facts, config) or ', "if ", ("tests.test_decide.OnlyAPersonEnds",)),
     ("whether a thread is resolved is read loosely", "kernel/derive.py",
@@ -1714,14 +1712,11 @@ MUTANTS = ISSUE + OUTSIDE + [
      ("tests.test_decide.Convergence",)),
     ("an unreadable thread is read after a model review is admitted", "kernel/derive.py",
      *moved_after("kernel/derive.py", THREAD_GUARD, REVIEW_WAIT), ("tests.test_decide.OnlyAPersonEnds",)),
-    ("an unreadable thread is not the Maintainer's to see", "kernel/decide.py",
-     '"review_unreadable", "thread_unreadable",', '"review_unreadable",', ("tests.test_decide.OnlyAPersonEnds",)),
     ("an empty diff converges", "kernel/derive.py",
      'if facts["diff"]["files"] == 0:', "if False:", ("tests.test_decide.HumanControl",)),
     # Issue 1313: a deferral on facts read short that has lasted past its Lifecycle's bound calls a person.
     ("a lasting deferral on facts read short calls no one", "kernel/decide.py",
      'if reason == "facts_incomplete" and lasting(', 'if False and lasting(', LASTING),
-    ("a lasting deferral needs no person", "kernel/decide.py", '    "facts_incomplete_lasting",\n', "", LASTING),
     ("any deferral with no State lasts", "kernel/decide.py",
      'if reason == "facts_incomplete" and lasting(', "if lasting(", LASTING),
     ("a count of passes that cannot be read calls a person", "kernel/derive.py",
@@ -1782,8 +1777,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      *moved_after("kernel/derive.py", LABEL_GUARD,
                   '        return {"state": t.HELD, "reason": "human_hold", "evidence": stops}\n'),
      ("tests.test_decide.OnlyAPersonEnds",)),
-    ("an unreadable label event is not the Maintainer's to see", "kernel/decide.py",
-     '"thread_unreadable", "label_unreadable",', '"thread_unreadable",', ("tests.test_decide.OnlyAPersonEnds",)),
     ("an event whose label cannot be read is passed over", "kernel/derive.py",
      '        if not isinstance(ev, dict) or not isinstance(ev.get("label"), str):\n            return True\n',
      '        if not isinstance(ev, dict) or not isinstance(ev.get("label"), str):\n            continue\n',
@@ -1930,12 +1923,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ('every pull request stands with an issue', 'kernel/derive.py',
      '    if opened_for_an_issue(facts):\n        stands = facts.get("issue_stands")\n',
      '    if True:\n        stands = facts.get("issue_stands")\n', STOOD),
-    ('a pull request held for its issue calls nobody', 'kernel/decide.py',
-     '"human_hold", "issue_stopped", "issue_stands_unreadable",',
-     '"human_hold", "issue_stands_unreadable",', STOOD),
-    ('an issue that was not read calls nobody', 'kernel/decide.py',
-     '"human_hold", "issue_stopped", "issue_stands_unreadable",',
-     '"human_hold", "issue_stopped",', STOOD),
     ("a pull request's issue is read before a person's own Hold on it", 'kernel/derive.py',
      '    if stops:\n        return {"state": t.HELD, "reason": "human_hold", "evidence": stops}\n    # A pull request the Factory opened',
      '    if stops and not (opened_for_an_issue(facts) and facts.get("issue_stands") != t.ISSUE_OPEN):\n        return {"state": t.HELD, "reason": "human_hold", "evidence": stops}\n    # A pull request the Factory opened', STOOD),
@@ -2172,10 +2159,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a pull request that is not served is dequeued", "kernel/derive.py",
      LEFT_ALONE, LEFT_ALONE.replace("d[\"state\"] in t.ADMITS_NOTHING", "d[\"state\"] in (t.MERGED, t.CLOSED)"),
      ("tests.test_decide.Queue",)),
-    ("a pull request that is not served is someone's to see", "kernel/decide.py",
-     '    if state in t.ADMITS_NOTHING or state == t.DRAFT or reason == "hands_off":\n',
-     '    if state in (t.MERGED, t.CLOSED) or state == t.DRAFT or reason == "hands_off":\n',
-     ("tests.test_decide.Classes",)),
     ("a Run in progress on a pull request that is not served is shown as working", "kernel/decide.py",
      "    if state in t.ADMITS_NOTHING or state in (t.DRAFT, t.QUEUED):\n",
      "    if state in (t.MERGED, t.CLOSED) or state in (t.DRAFT, t.QUEUED):\n", ("tests.test_decide.Classes",)),
@@ -2252,11 +2235,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a review's time in another format is read", "kernel/derive.py",
      'if not is_time(rv.get("submitted_at")):', 'if not isinstance(rv.get("submitted_at"), str):',
      ("tests.test_decide.HumanControl",)),
-    ("an unreadable review is not the Maintainer's to see", "kernel/decide.py",
-     '"check_unreadable", "review_unreadable",', '"check_unreadable",', ("tests.test_decide.HumanControl",)),
-    ("an item with no State is never the Maintainer's to see", "kernel/decide.py",
-     "    if state is None and reason not in NEEDS_YOU_REASONS:\n", "    if state is None:\n",
-     ("tests.test_decide.HumanControl",)),
     ("a check with no verdict does not defer", "kernel/decide.py",
      '    if reason == "check_unreadable":\n', "    if False:\n", ("tests.test_decide.Content",)),
     ("two Runs on one item", "kernel/decide.py",
@@ -2270,8 +2248,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      PUSHER_TESTS),
     ("an empty last pusher is read", "kernel/derive.py",
      ' or facts["last_pusher"] == "":\n', ":\n", PUSHER_TESTS),
-    ("an unreadable last pusher calls nobody", "kernel/decide.py",
-     '    "last_pusher_unreadable",\n', "", PUSHER_TESTS),
     ("a pause hides the approver Hold", "kernel/decide.py",
      "    if state == t.HELD:\n        return _decision(facts, state, reason, evidence, t.HOLD)\n",
      '    if state == t.HELD and reason == "approver_is_author_or_last_pusher" and brakes.paused(_decision, facts,'
@@ -2300,8 +2276,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a criterion still waiting is read before a failing one", "kernel/derive.py",
      '    if fails:\n        return "failing", fails\n',
      '    if fails and len(fails) == len(ids):\n        return "failing", fails\n', ("tests.test_decide.Acceptance",)),
-    ("a failed criterion admits no fix Run", "kernel/decide.py",
-     ',\n                                              "acceptance_failed")', ")", ("tests.test_decide.Acceptance",)),
     ("unreadable acceptance is trusted", "kernel/derive.py",
      "    if not readable_contract(contract, facts, config):\n", "    if False:\n", ("tests.test_decide.Acceptance",)),
     ("facts with no acceptance are read as no contract", "kernel/derive.py",
@@ -2453,8 +2427,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      'if ev["criterion"] not in ids or ev.get("result")', 'if ev.get("result")', ("tests.test_decide.Acceptance",)),
     ("a result on this content in a word the Kernel does not know is passed over", "kernel/derive.py",
      ' or ev.get("result") not in t.EVIDENCE_RESULTS:\n', ":\n", ("tests.test_decide.Acceptance",)),
-    ("unreadable acceptance is not the Maintainer's to see", "kernel/decide.py",
-     '    "acceptance_unreadable", "acceptance_bounded",', '    "acceptance_bounded",', ("tests.test_decide.Acceptance",)),
     ("a queued item waiting for its evidence stays in the queue", "kernel/derive.py",
      '    if said == "missing":\n', '    if said == "missing" and "awaiting_review" not in past:\n',
      ("tests.test_decide.Queue",)),
@@ -2551,11 +2523,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("an App's dismissal ends a person's approval of a human criterion", "kernel/derive.py",
      '\n                    or (rv["dismissed_from"] == "approved" and not is_person(rv["dismissed_by"])))', ")",
      ("tests.test_decide.Acceptance",)),
-    ("a contract no person approved is not the Maintainer's to see", "kernel/decide.py",
-     '    "contract_not_approved", "contract_changed",', '    "contract_changed",', ("tests.test_decide.Acceptance",)),
-    ("a contract changed since is not the Maintainer's to see", "kernel/decide.py",
-     '    "contract_not_approved", "contract_changed", "acceptance_reporters_unreadable",\n',
-     '    "contract_not_approved", "acceptance_reporters_unreadable",\n', ("tests.test_decide.Acceptance",)),
     # The fix round on issue 108: the approval is a review GitHub holds, every field of a review read is read whole,
     # the configuration's reporters are read, and a digest is a whole SHA-256.
     ("an approval of the contract with no review behind it is trusted", "kernel/derive.py",
@@ -2588,8 +2555,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a reporter named by anything but a name is read", "kernel/derive.py",
      "all(name is None or isinstance(name, str) for name in reporters.values())", "True",
      ("tests.test_decide.Acceptance",)),
-    ("reporters that cannot be read are not the Maintainer's to see", "kernel/decide.py",
-     ' "acceptance_reporters_unreadable",\n', "\n", ("tests.test_decide.Acceptance",)),
     ("a digest of any length is read", "kernel/derive.py",
      " and len(value) == len(t.DIGEST_SHAPE)", "", ("tests.test_decide.Acceptance",)),
     # A required model Lens has reported only through a review of this content that succeeded, and a Result that
@@ -2599,9 +2564,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '        and r["status"] == "completed"\n        for r in runs\n', (REPORTED + "test_a_review_run_that_failed_has_not_reported",)),
     ("a success with a fault is read as a report", "kernel/derive.py",
      '    if odd:\n        return {"state": None, "reason": "run_unreadable", "evidence": odd}\n', "",
-     (REPORTED + "test_a_review_that_succeeded_with_a_fault_is_unreadable",)),
-    ("a success with a fault is not the Maintainer's to see", "kernel/decide.py",
-     '    "run_unreadable", "model_lens_input_needs_person",\n', '    "model_lens_input_needs_person",\n',
      (REPORTED + "test_a_review_that_succeeded_with_a_fault_is_unreadable",)),
     ("** is read within one name by the Kernel", "kernel/derive.py",
      "        if run == t.ANY_NAMES:\n", "        if False:\n",
@@ -2692,15 +2654,10 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("an empty list of protected paths is read", "kernel/derive.py",
      "isinstance(rules, list) and len(rules) > 0 and all(", "isinstance(rules, list) and all(",
      ("tests.test_decide.TheFactorysOwnRules",)),
-    ("an unreadable list of protected paths is not the Maintainer's to see", "kernel/decide.py",
-     ' "protected_paths_unreadable",\n', "\n", ("tests.test_decide.TheFactorysOwnRules",)),
     ("a list of paths that is no list is read", "kernel/derive.py",
      "    if not (isinstance(changed, list) and all(", "    if not (all(", ("tests.test_decide.TheFactorysOwnRules",)),
     ("a path that is not text is read", "kernel/derive.py",
      "    return isinstance(path, str) and not any(", "    return not any(",
-     ("tests.test_decide.TheFactorysOwnRules",)),
-    ("unreadable paths are not the Maintainer's to see", "kernel/decide.py",
-     ' "paths_unreadable", "protected_paths_unreadable",', ' "protected_paths_unreadable",',
      ("tests.test_decide.TheFactorysOwnRules",)),
     ("unreadable paths are read before what needs no paths", "kernel/derive.py",
      '    if facts["state"] == "merged":\n', PATHS_GUARD + '    if facts["state"] == "merged":\n',
@@ -2717,8 +2674,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("the brakes are not asked about an act", "kernel/decide.py",
      "    brake = brakes.on_act(", "    brake = None and brakes.on_act(", ("tests.test_decide.Readability",)),
     # Issue 757: a Role's Run that ended environment or never started is counted apart from the Run ceiling.
-    ("the bound apart calls nobody", "kernel/decide.py",
-     '"run_ceiling", "environment_ceiling", "max_rounds"', '"run_ceiling", "max_rounds"', ("tests.test_decide.Ceilings.test_a_run_that_spent_no_model_is_counted_apart_from_the_run_ceiling",)),
     # Issue 962: a conflict the base's next move clears at once, and the platform's ending of a ceiling Hold.
     ("with no writer's action, no Run counts toward a ceiling", "kernel/derive.py",
      "    if mark is None:\n        return runs\n    return [r for r in runs if r[\"started_at\"] > mark]",
@@ -2726,19 +2681,11 @@ MUTANTS = ISSUE + OUTSIDE + [
      ("tests.test_decide.Ceilings",)),
     ("a writer's action does not renew an approval's allowance", "kernel/decide.py",
      "    since = since_writer(mine, facts)\n", "    since = mine\n", ("tests.test_decide.Ceilings",)),
-    ("the act ceiling is not the Maintainer's to see", "kernel/decide.py",
-     '"awaiting_human", "act_ceiling",', '"awaiting_human",', ("tests.test_decide.Ceilings",)),
-    ("an unreadable check is not the Maintainer's to see", "kernel/decide.py",
-     '"act_ceiling", "check_unreadable",', '"act_ceiling",', ("tests.test_decide.Content",)),
     ("the act ceiling stops a Run", "kernel/decide.py",
      "    wanted = _wanted_run(facts, state, reason, config, evidence)\n",
      '    if facts.get("acts_since_writer") is None or facts["acts_since_writer"] >= config["limits"]["max_acts_per_item"]:\n'
      '        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n'
      "    wanted = _wanted_run(facts, state, reason, config, evidence)\n", ("tests.test_decide.Classes",)),
-    # Issue 855: with two model Lenses, the one the evidence names is the one admitted.
-    ("the first model Lens is admitted whatever the evidence names", "kernel/decide.py",
-     '        return (evidence[0], "review-change")\n', '        return (config["required_lenses"]["model"][0], "review-change")\n',
-     ("tests.test_decide.OnlyAPersonEnds.test_with_two_model_lenses_the_one_awaited_is_the_one_admitted",)),
     # Decision 0036: a Run listed before its run-name defers every admission, an approval among them, after the brakes.
     ("an unidentified Run lets an approval through", "kernel/decide.py",
      '    if action == "issue_approval" and unnamed_within(context, now, config["limits"]) != []:\n', "    if False:\n",
@@ -2832,10 +2779,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("an unidentified Run hides a Hold", "kernel/decide.py",
      *moved_after("kernel/decide.py", RUN_BRAKES, DEFERRAL_CALL),
      (UNIDENTIFIED + "test_an_unidentified_run_is_asked_after_the_brakes",)),
-    # Decision 0248: every reason is in one of two sets, a pull request's and an issue's own.
-    ("a Kernel module binds the name reason by an import", "kernel/decide.py",
-     "from kernel import brakes\n", "from kernel import brakes\nfrom kernel import gate as reason\n",
-     ("tests.test_reasons.Written.test_every_reason_the_kernel_writes_is_in_its_set",)),
     ("a wait is stale at its limit, not past it", "kernel/derive.py",
      "    return waited > lifecycle", "    return waited >= lifecycle", ("tests.test_decide.Staleness",)),
     ("a wait counts while no passes ran", "kernel/derive.py",
@@ -2971,9 +2914,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("an unreadable list of a model Lens's inputs is read", 'kernel/derive.py',
      'for rules in (config.get("protected_paths"), config.get("model_lens_inputs")))',
      'for rules in (config.get("protected_paths"),))', ('tests.test_decide.TheFactorysOwnRules.test_an_unreadable_list_of_a_model_lenss_inputs_defers_for_the_maintainer',)),
-    ("a change to a model Lens's input is nobody's to see", 'kernel/decide.py',
-     '    "run_unreadable", "model_lens_input_needs_person",\n',
-     '    "run_unreadable",\n', ('tests.test_decide.TheFactorysOwnRules.test_a_change_to_a_model_lenss_own_input_waits_for_a_person',)),
     # A change to a path only a person decides waits under its own code (issue 746, decision 0207).
     ("a change to a person-only path alone is named a model Lens's input", 'kernel/derive.py',
      '        if all(p in alone for p in own):\n',
@@ -3039,10 +2979,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '        and isinstance(persons, list) and all(readable_pattern(p) for p in persons)\n',
      '        and isinstance(persons, list) and len(persons) > 0 and all(readable_pattern(p) for p in persons)\n',
      ('tests.test_decide.TheFactorysOwnRules.test_an_unreadable_list_of_person_only_paths_defers_for_the_maintainer',)),
-    ("a change to a person-only path is nobody's to see", 'kernel/decide.py',
-     '    "path_needs_person",\n',
-     '',
-     ('tests.test_decide.TheFactorysOwnRules.test_a_change_to_a_path_only_a_person_decides_waits_for_a_person',)),
     # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
     ("a Run that ended person is run again", 'kernel/decide.py',
      '    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n', '',
@@ -3175,7 +3111,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '            and not (r.get("outcome") is None and r["conclusion"] == "cancelled")]', ']', PERSON_RUN),
     ("a Run of the Role that died with no outcome is passed over", 'kernel/derive.py',
      'and r["conclusion"] == "cancelled")]', ')]', PERSON_RUN),
-    ("a Run that ended person is nobody's to see", 'kernel/decide.py', '    "run_needs_person",\n', '', PERSON_RUN),
     ("an issue's Run that ended person is nobody's to see", 'kernel/issue.py', '    "run_needs_person",\n', '',
      ISSUE_PERSON_RUN),
     # Issue 749: the fake GitHub starts another run of a Lens on the head, as P-65 recorded, and the Kernel never lets a
@@ -3234,13 +3169,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    if not isinstance(characters, int) or isinstance(characters, bool) \\\n',
      '    if not isinstance(characters, (int, float)) or isinstance(characters, bool) \\\n', ('tests.test_decide.Content.test_a_diff_no_task_can_carry_whole_is_held_and_one_at_the_bound_is_reviewed',)),
     # Decision 0216: the author Role's fix is admitted only on a pull request the Factory opened (issue 823).
-    ("the author's fix is admitted on anyone's pull request", "kernel/decide.py",
-     '        if config["author_role"] is None or not opened_for_an_issue(facts):\n',
-     '        if config["author_role"] is None:\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
-    ("a fix is admitted on the Factory's pull request with no author Role named", "kernel/decide.py",
-     '        if config["author_role"] is None or not opened_for_an_issue(facts):\n',
-     '        if not opened_for_an_issue(facts):\n',
-     ("tests.test_decide.Ceilings.test_no_author_role_means_nobody_is_admitted_to_fix",)),
     ("issue 0 is an issue the Factory opened a pull request for", "kernel/derive.py",
      "    return type(issue) is int and issue >= 1\n", "    return type(issue) is int and issue >= 0\n", ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
     ("a truth value names the issue a pull request was opened for", "kernel/derive.py",
@@ -3255,31 +3183,12 @@ MUTANTS = ISSUE + OUTSIDE + [
      "    return type(issue) is int and issue >= 1\n", "    return issue is not None\n", ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
     ("facts that do not say whose a pull request is are read as the Factory's", "kernel/derive.py",
      '    issue = facts.get("opened_for")\n', '    issue = facts.get("opened_for", 1)\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
-    ("a review is admitted only on a pull request the Factory opened", "kernel/decide.py",
-     '    if state == t.VERIFYING and reason == "awaiting_review":\n',
-     '    if state == t.VERIFYING and reason == "awaiting_review" and opened_for_an_issue(facts):\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
-    ("an adjudication is admitted only on a pull request the Factory opened", "kernel/decide.py",
-     '    if state == t.ADJUDICATING and reason != "resolve_due":\n',
-     '    if state == t.ADJUDICATING and reason != "resolve_due" and opened_for_an_issue(facts):\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
     # Issue 366: an external Lens's approval never counts, in the Kernel or toward the Factory's ruleset.
     ("an external Lens's approval stands", 'kernel/derive.py',
      '            rv["by"]["kind"] == t.MACHINE_USER\n', '            rv["by"]["kind"] in (t.MACHINE_USER, "lens", t.APP)\n', ('tests.test_decide.OnlyAPersonEnds.test_an_external_lenss_approval_never_counts',)),
     ("an App with write judges a change to a model Lens's input", 'kernel/derive.py',
      '        if is_person(rv["by"]) and rv["state"] != "commented" and rv["dismissed_from"] != "commented":\n',
      '        if rv["by"]["can_write"] is True and rv["state"] != "commented" and rv["dismissed_from"] != "commented":\n', ('tests.test_decide.OnlyAPersonEnds.test_an_external_lenss_approval_never_counts',)),
-    # #193's ruling 6: the status on the item, and what a pass carries for it.
-    ('left alone with the timeline not read is not', 'kernel/decide.py',
-     'return timeline_short(facts) or unreadable_labels',
-     'return facts.get("timeline_bounded", False) is not False or unreadable_labels', ('tests.test_decide.HumanControl.test_an_item_is_left_alone_for_a_persons_hands_off_or_labels_that_cannot_be_read',)),
-    ('left alone with a label event not read is not', 'kernel/decide.py',
-     ' or unreadable_labels(facts, config) or hands_off(facts, config)',
-     ' or hands_off(facts, config)', ('tests.test_decide.HumanControl.test_an_item_is_left_alone_for_a_persons_hands_off_or_labels_that_cannot_be_read',)),
-    ("an item whose timeline was cut at its bound is written on", 'kernel/decide.py',
-     'return timeline_short(facts) or unreadable_labels',
-     'return facts["complete"]["timeline"] is not True or unreadable_labels', ('tests.test_decide.HumanControl.test_an_item_is_left_alone_for_a_persons_hands_off_or_labels_that_cannot_be_read',)),
-    ("a person's hands-off leaves nothing alone", 'kernel/decide.py',
-     ' or hands_off(facts, config)\n',
-     '\n', ('tests.test_decide.HumanControl.test_an_item_is_left_alone_for_a_persons_hands_off_or_labels_that_cannot_be_read',)),
     # Issue 833, decision 0212: a push past a Lens's review, and a thread its later review dropped.
     ('a push past a review asks none while its thread gates', 'kernel/derive.py',
      '\n                or pushed_past_review(mine, facts, lens, config, due)) \\\n', ') \\\n', ('tests.test_decide.OnlyAPersonEnds.test_a_push_after_a_lenss_review_while_its_thread_gates_asks_that_review_again',)),
@@ -3495,8 +3404,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    "timeline_bounded",\n    "spans_broken",\n', '    "timeline_bounded",\n', F849_BROKEN + F849_SAID),
     ("a broken chain is read before a cut read", 'kernel/issue.py',
      '    if bounded is True:\n        return out(None, "timeline_bounded", ["timeline"])\n', '    if bounded is True and facts.get("spans_broken") is not True:\n        return out(None, "timeline_bounded", ["timeline"])\n', F849_BROKEN),
-    ('a cut acceptance read calls no one', 'kernel/decide.py',
-     '"acceptance_unreadable", "acceptance_bounded", "timeline_bounded",', '"acceptance_unreadable", "timeline_bounded",', ('tests.test_decide.Acceptance.test_an_acceptance_read_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
     ("a cut acceptance read defers as any read short", 'kernel/derive.py',
      '    if facts.get("acceptance_bounded") is True:\n        return {"state": None, "reason": "acceptance_bounded", "evidence": ["acceptance"]}\n', '', ('tests.test_decide.Acceptance.test_an_acceptance_read_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
     ('a cut acceptance read is read after the lists read short', 'kernel/derive.py',
@@ -3509,8 +3416,6 @@ MUTANTS = ISSUE + OUTSIDE + [
      '    if facts.get("acceptance_bounded", False) is not False and "acceptance" not in gaps:\n        gaps = ["acceptance"] + gaps\n', '', ('tests.test_decide.Acceptance.test_an_acceptance_read_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
     ("an absent cut flag is a gap", 'kernel/derive.py',
      'if facts.get("acceptance_bounded", False) is not False', 'if facts.get("acceptance_bounded") is not False', ('tests.test_decide.Acceptance.test_an_acceptance_read_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
-    ('a cut timeline calls no one', 'kernel/decide.py',
-     '"acceptance_bounded", "timeline_bounded", "paths_unreadable"', '"acceptance_bounded", "paths_unreadable"', ('tests.test_decide.Readability.test_a_timeline_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
     ('a cut timeline defers as any read short', 'kernel/derive.py',
      '    if facts.get("timeline_bounded") is True:\n        return {"state": None, "reason": "timeline_bounded", "evidence": cut_reads(facts)}\n', '', ('tests.test_decide.Readability.test_a_timeline_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
     ('a cut timeline is said before a cut acceptance read', 'kernel/derive.py',
@@ -3547,8 +3452,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a cut flag that is no truth value and falsy is read as not cut", 'kernel/derive.py',
      'if facts.get("acceptance_bounded", False) is not False and', 'if facts.get("acceptance_bounded", False) and', ('tests.test_decide.Acceptance.test_an_acceptance_read_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
     # Issue 1185: a bound pull request whose closing references name another issue calls a person.
-    ('another issue named calls no one', 'kernel/decide.py',
-     '    "closes_another_issue",\n', '', ('tests.test_decide.Acceptance.test_a_bound_pull_request_whose_closing_references_name_another_issue_calls_a_person',)),
     ('another issue named defers as any read short', 'kernel/derive.py',
      '    if facts.get("closes_another_issue") is True:\n        return {"state": None, "reason": "closes_another_issue", "evidence": ["acceptance"]}\n', '', ('tests.test_decide.Acceptance.test_a_bound_pull_request_whose_closing_references_name_another_issue_calls_a_person',)),
     ('another issue named is read after the lists read short', 'kernel/derive.py',
