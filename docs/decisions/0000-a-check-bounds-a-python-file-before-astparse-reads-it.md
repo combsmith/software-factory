@@ -8,11 +8,11 @@ Status: accepted. 2026-12-03, the Factory Builder; issue 1537. Extends record 15
 
 | Refused | When |
 |---|---|
-| A deep line | More than `DEEPEST`, 10,000, operators and keywords in one logical line, counted from its tokens before `ast.parse`. An opening bracket counts; a closing one and a comma do not. |
+| A deep line | More than `DEEPEST`, 10,000, operators and keywords in one logical line, counted from its tokens. An opening bracket counts; a closing one and a comma do not. |
 | Many `elif` | More than `DEEPEST` in one file, since each nests an `if` in the one before. |
 | Python 3.12's refusal | `ast.parse` raises `RecursionError` or `MemoryError`. |
 | A deep tree | More than `DEPTH`, 250, levels, a list of nodes counted as one. `ast.dump` and `ast.unparse` spend a frame or two on each. |
-| Text that is no Python | At its first bad token, or where `tokenize` cannot finish. Python 3.9's error token for a part of a name is read, and up to 16 blank ones before it. |
+| Text that is no Python | At its first bad token, or where `tokenize` cannot finish. Python 3.9's error token for a part of a name is read, after 16 blanks at most. |
 
 A check that dumps or writes a tree also catches `RecursionError`: a deep head is refused, a deep value is told.
 
@@ -23,7 +23,7 @@ Limits:
 
 ## Why
 
-On Python 3.9.6, `ast.parse` crashes the process on a chain of about 116,000 `**` or 150,000 `elif`, so the checks died with no verdict. On 3.12 it raises errors the checks did not catch. A tree of about 950 levels broke the checks' own recursive walks, and one of 250 broke `ast.dump`. A bound over the whole file, as record 1534 sets, was rejected: real files hold far more operators. The longest line here counts about 2,000, the deepest tree 107.
+On Python 3.9.6, `ast.parse` crashes the process on a chain of about 116,000 `**` or 150,000 `elif`, so the checks died with no verdict. On 3.12 it raises errors the checks did not catch. A tree of about 950 levels broke the checks' own recursive walks, and one of 250 broke `ast.dump`. A bound over the whole file, as record 1534 sets, was rejected: real files hold more. The longest line here counts about 2,000, the deepest tree 107.
 
 ## Boundaries
 
