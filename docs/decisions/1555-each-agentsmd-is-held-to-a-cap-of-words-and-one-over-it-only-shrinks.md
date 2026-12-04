@@ -1,4 +1,4 @@
-# 0000. Each AGENTS.md is held to a cap of words, and one over it only shrinks
+# 1555. Each AGENTS.md is held to a cap of words, and one over it only shrinks
 
 Status: accepted. 2026-12-04, the Solution Architect; issue 1553. Extends `docs/decisions/0013-context-is-part-of-the-product.md`.
 
