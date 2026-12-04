@@ -46,7 +46,7 @@ MUTANTS = [
     # Issue 838: the Role's latest completed Run that ended on a code only a person can act on holds the item.
     ("any Run of the Role that ended person holds the item", 'kernel/derive.py',
      'return sorted(r["run"] for r in last if r.get("outcome") == t.ENDED_PERSON)[:1]',
-     'return sorted(r["run"] for r in done if r.get("outcome") == t.ENDED_PERSON)[:1]', ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt', 'tests.test_issue.Investigation.test_an_issues_run_that_ended_person_holds_the_issue_and_calls_a_person_and_spends_no_attempt')),
+     'return sorted(r["run"] for r in done if r.get("outcome") == t.ENDED_PERSON)[:1]', PERSON_RUN + ISSUE_PERSON_RUN),
     ("tied Runs that ended person name the first listed", 'kernel/derive.py',
      'return sorted(r["run"] for r in last if r.get("outcome") == t.ENDED_PERSON)[:1]',
      'return [r["run"] for r in last if r.get("outcome") == t.ENDED_PERSON][:1]', PERSON_RUN),
@@ -66,7 +66,7 @@ MUTANTS = [
      PERSON_RUN),
     ("another Role's Run that ended person holds the item", 'kernel/derive.py',
      'done = [r for r in runs if r["role"] == role and r["status"] == "completed"',
-     'done = [r for r in runs if r["status"] == "completed"', ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt', 'tests.test_issue.Investigation.test_an_issues_run_that_ended_person_holds_the_issue_and_calls_a_person_and_spends_no_attempt')),
+     'done = [r for r in runs if r["status"] == "completed"', PERSON_RUN + ISSUE_PERSON_RUN),
     ("a Run of the Role still in flight lifts the Hold", 'kernel/derive.py',
      'r["role"] == role and r["status"] == "completed" and', 'r["role"] == role and', ISSUE_PERSON_RUN),
     ("a superseded Run of the Role lifts the Hold", 'kernel/derive.py',

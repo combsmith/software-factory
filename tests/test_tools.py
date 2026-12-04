@@ -16920,6 +16920,8 @@ class Mutants(unittest.TestCase):
         self.assertLessEqual(set(at_least), set(moved))
         # A SPLIT target, partly moved, also keeps at least as many mutants in both places together as it had before.
         whole = {"kernel/derive.py": 573}
+        # The most SPLIT leaves in the runner is pinned here too, so that raising it takes a change to this test.
+        self.assertEqual(mutants.SPLIT, {"kernel/derive.py": 523})
         self.assertEqual(set(whole), set(mutants.SPLIT))
         for target, most in whole.items():
             self.assertGreaterEqual(len([m for m in mutants.MUTANTS if m[1] == target]), most, target)
