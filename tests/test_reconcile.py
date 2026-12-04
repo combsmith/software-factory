@@ -1195,8 +1195,8 @@ class SeenPort(unittest.TestCase):
         self.assertIs(left(Pages({path: [first, old + close]}, LEFT_ANSWERS))[2], True)
 
     def test_a_links_parameter_is_matched_from_its_semicolon_alone(self):  # issue 1196
-        # A parameter is never matched from a blank before its `;`, so runs of blanks by the ten thousand, with or
-        # without parameters after them, read in linear time, and a header padded with them reads as its short form.
+        # A parameter is never matched from a blank before its `;`, so a run of blanks by the ten thousand with no
+        # parameter after it reads in linear time; padded with such runs, parameters and a header read as unpadded.
         blanks = " " * 40000
         with Spent() as spent:
             self.assertEqual(seen_.PARAM.findall(blanks) + seen_.PARAM.findall(blanks + "x"), [])
