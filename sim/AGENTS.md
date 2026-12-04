@@ -1,9 +1,9 @@
 # sim/
 
-Fake GitHubs: `world.py` for one pull request, `issues.py` for one issue. Each drives the real Kernel (`kernel/`, `kernel/issue.py`), plays the
-poller, the Controller, the Runs and the people, injects faults, and checks the invariants after every step. It decides nothing; every decision is the Kernel's.
+Fake GitHubs: `world.py` for one pull request, `issues.py` for one issue. Each drives the real Kernel, plays the poller, the Runs and the people
+(`issues.py` the Controller's acts too), injects faults, and checks the invariants after every step. It decides nothing.
 It states each invariant in its own words, as a call to `check()` with its name, so a changed rule may need a changed invariant. Time is the counter `minute`.
-The issue's queue merges nothing while the issue is held or declined: the Controller dequeues the Factory's pull request on a person's hold or close.
+The issue's queue merges only while the issue is in review, and a person merges nothing while it is declined.
 
 | Rule | Held by |
 |---|---|
@@ -18,6 +18,7 @@ The issue's queue merges nothing while the issue is held or declined: the Contro
 | A grounded rule is read as it states, or named with why not; a recorded refusal is no answer | `tests/test_adapters.py::test_the_port_reads_each_grounded_rule_as_the_fake_assumes_it`, `tests/test_adapters.py::test_a_recorded_refusal_is_no_answer` |
 | Only an agent's pull request names its issue; another rests in addressing only while it waits for its author, and gets no fix Run (decision 0216) | `tests/test_simulator.py::test_only_a_pull_request_the_factory_did_not_open_waits_for_its_author` |
 
-What the world serves, and on which seeds, is stated by the `test_the_seeds_*` tests in `tests/test_simulator.py`: read them, not a list here.
+The tests of `tests/test_simulator.py` and `tests/test_issue_simulator.py` state what each seed serves.
+The queue merges on its required checks alone; what it merges over unread is noted, never asserted.
 A rule about anything else is not exercised here, so its boundary cases are all that hold it. When a seed finds a fault, the fix goes in the Kernel with a boundary case in `tests/test_decide.py`.
 An App's write access is the world's own, true, where the port gives a Bot's as false: the Kernel reads an App's only for its type. Known to differ, by `sim/grounding.py`: P-2's queue rules.
