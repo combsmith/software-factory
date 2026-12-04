@@ -8877,7 +8877,8 @@ class Trials(unittest.TestCase):
         # section 6 ends. A comment's line is no HTML, closed or left open: the check reads it.
         for shown in ("<pre>\n## x\n</pre>\n\n%s", "<div>\n## x\n</div>\n\n%s", "> <script>\n> ## x\n\n%s",
                       "<?a@b>\n## x\n?>\n\n%s", "<![CDATA[@b>\n## x\n]]>\n\n%s",
-                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s", "- <pre>\n## x\n</pre>\n\n%s"):
+                      "<?php\n## x\n?>\n\n%s", "<!-- a --><div>\n## x\n</div>\n\n%s", "- <pre>\n## x\n</pre>\n\n%s",
+                      "</div>\n## x\n\n%s"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "section 6 holds a line of HTML"))
         for shown in ("<!--\n%s\n-->", "<!--\n%s"):
@@ -8929,10 +8930,17 @@ class Trials(unittest.TestCase):
         for marker in ("-", "+", "*", "1.", "1)"):
             with self.subTest(marker=marker):
                 self.assertTrue(caught(found("see `a\n%s `b <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
-        # So is text that a renderer shows after a comment opening its line, where it would start the line (the readers).
+        # An item with no text cannot end a paragraph, so a code span runs past it, and the opener it holds hides no
+        # row (issue 1531; "-" alone would underline a heading).
+        for marker in ("*", "+", "1.", "1)", "* ", "1. ", "*  ", "* \t"):
+            with self.subTest(empty=marker):
+                self.assertTrue(caught(found("see `a\n%s\nb <!--` c\n\n%%s\n\n-->" % marker), "P-41 has a row in section 6"))
+        # So is text that a renderer shows after a comment opening its line, where it would start the line (the readers),
+        # after a line's containers and blanks of 16 characters too (issue 1531).
         for shown in ("<<!-- x -->!-- y\n\n%s", "``<!-- x -->`\n\n%s", "~<!-- x -->~~\n\n%s", "###<!-- x -->  y\n\n%s",
                       "<!-<!-- x -->- y\n\n%s", "#<!-- x -->\n\n%s", "<!-- a -->    %s", "<!-- a -->\t%s",
-                      "  <!-- a -->  %s", "<!-- -->~~~\n\n%s", "  <!-- -->```\n\n%s"):
+                      "  <!-- a -->  %s", "<!-- -->~~~\n\n%s", "  <!-- -->```\n\n%s",
+                      "> > > > > > > > <!-- -->~~~\n\n%s"):
             with self.subTest(shown=shown):
                 self.assertTrue(caught(found(shown), "taken out, leaves a mark"))
         # A comment taken out leaves no blank: a trial's id it splits is read whole, and a row after comments at the
@@ -8945,12 +8953,53 @@ class Trials(unittest.TestCase):
         # 6.1's rows end at the next heading of its rank, so a row under 6.2 is none of its.
         self.assertEqual(found("### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
         self.assertEqual(check_trials.table(made), check_trials.table(ROOT))
+        # A heading underlined with = or - ends 6.1 for a renderer, where the check reads none, so it is refused
+        # (issue 1531). A thematic break after a blank line is no underline.
+        for underline in ("=", "===", "-", "---", "   --  "):
+            with self.subTest(underline=underline):
+                self.assertTrue(caught(found("6.2 Later\n%s\n\n| **4. Later** | P-13 | x |" % underline,
+                                             "\nP-31, the relay's host"), "a heading underlined with = or -"))
+        self.assertEqual(found("\n---\n\n### 6.2 Later\n\n| **4. Later** | P-13 | x |", "\nP-31, the relay's host"), [])
+        # A code span never runs past a thematic break, a heading's underline or an item numbered 1 led by zeros,
+        # since each ends its paragraph; an item numbered 2 does not (issue 1531).
+        for line in ("***", "** *", "---", "-- -", "___", "_ _ _", "--", "=", "==", "01. b", "001) b"):
+            with self.subTest(line=line):
+                self.assertTrue(caught(found("see `a\n%s\n`b <!--` c\n\n%%s\n\n-->" % line), "P-41 has a row in section 6"))
+        self.assertFalse(caught(found("see `a\n02. `b <!--` c\n\n%s\n\n-->"), "P-41 has a row in section 6"))
+        # Each opener with no close after it is searched to the end, so more than 32 of a kind are refused; 32 are read
+        # (issue 1531). A shorter line of tildes closes no fence, and a line of tildes alone closes the one before it.
+        falling = "~~~~~~a\n~~~~~\n" * 32
+        for shown in ("<!-- a\n" * 33, "````a\n" * 33, "~~~~~~a\n" * 33, falling):
+            with self.subTest(left_open=shown[:12]):
+                self.assertTrue(caught(found(shown + "%s"), "more than 32 comments or fences of a kind left open"))
+        for shown in ("<!-- a\n" * 32, "~~~~~~a\n" * 32, "~~~~~~\n" * 66, "~~~~~~a\n~~~~~\n" * 31):
+            with self.subTest(read=shown[:12]):
+                self.assertFalse(caught(found(shown + "%s"), "left open"))
         # A run of more than 32 backticks or tildes is refused, since a code span is read in time that grows with the
         # lengths of runs left open; 32 is read.
         for run in ("`" * 33, "~" * 33):
             self.assertTrue(caught(found(run + "\n\n%s"), "a run of more than 32 backticks or tildes"), run)
         for run in ("`" * 32, "~" * 32):
             self.assertFalse(caught(found(run + "\n\n%s"), "a run of more than 32"), run)
+        # Before section 6 such a run is not read for rows, so it is not refused (issue 1531).
+        for run in ("`" * 33, "~" * 33):
+            self.assertEqual(found("see " + run, "\n## 6. "), [], run)
+            # One before section 6 hides none in it (Astra).
+            twice = design.replace("\n## 6. ", "\n\nsee %s\n\n## 6. " % run, 1).replace("\n## 7. ", "\n\nsee %s\n\n## 7. " % run, 1)
+            (made / check_trials.DESIGN).write_text(twice)
+            self.assertTrue(caught(check_trials.catalog(made), "a run of more than 32 backticks or tildes"), run)
+
+    @support.wall_clock
+    def test_a_section_6_of_openers_left_open_is_read_in_time(self):  # issue 1531
+        # About 56 KB of comments or fences left open were read in 12 s, each searched to the end; now in a second.
+        design = (ROOT / check_trials.DESIGN).read_text()
+        made = clone({})
+        for opener in ("<!-- a\n", "~~~~~~a\n", "````a\n"):
+            with self.subTest(opener=opener):
+                (made / check_trials.DESIGN).write_text(design.replace("\n## 7. ", "\n\n%s\n## 7. " % (opener * 8000), 1))
+                started = time.monotonic()
+                self.assertTrue(caught(check_trials.catalog(made), "left open from section 6 on"))
+                self.assertLess(time.monotonic() - started, 1.0)
 
     def test_a_pages_question_holds_no_html_and_no_link(self):  # issue 1462
         # A reader sees no tag, nor a link's address or title, so a quote could read words the page does not show.
