@@ -1217,6 +1217,22 @@ class SeenPort(unittest.TestCase):
         link = '<https://api.github.com/x;rel="next"%s/timeline?per_page=100&page=3>; rel="last"' % ISSUE
         self.assertEqual(seen_._links(link, "100"), {"last": 3})
 
+    def test_a_link_header_of_many_entries_is_read_in_linear_time(self):  # issue 1566
+        # Each entry is read where the last ended, and what is left is tested for blanks in place, never copied: two
+        # megabytes of short entries that page nothing read in well under a second (copied, about four).
+        last = '<https://api.github.com%s/timeline?per_page=100&page=2>; rel="next" \n\t ' % ISSUE
+        link = '<>; rel="x", ' * (2 ** 21 // 13) + last
+        with Spent() as spent:
+            self.assertEqual(seen_._links(link, "100"), {"next": 2})
+        self.assertLess(spent.cpu, 1.0)
+        # Blanks of every kind `str.isspace` names, after a last comma, end a header as ever; any other character there
+        # is an entry read in part (Claude, Astra).
+        self.assertEqual(seen_._links(last + ",\x1c\x85\xa0\u2028\u3000", "100"), {"next": 2})
+        self.assertEqual(seen_._links(" \n", "100"), {})
+        for end in (",\u200b", ", x"):
+            with self.assertRaises(ValueError):
+                seen_._links(last + end, "100")
+
     def test_a_read_from_the_end_trusts_no_answer_that_contradicts_itself(self):  # issue 1206
         # GitHub's answers can be malformed, or contradict each other between reads: each such read is short.
         new = [{"event": "commented", "actor": PERSON, "created_at": AT}]
