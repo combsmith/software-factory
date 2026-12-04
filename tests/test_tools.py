@@ -16915,13 +16915,13 @@ class Mutants(unittest.TestCase):
         # file holds two targets, so a row dropped on the way is caught; and what the reader reads of it, never running
         # it, is what the runner runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 50,
+        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 102,
                     "kernel/gate.py": 32, "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
         # A SPLIT target, partly moved, also keeps at least as many mutants in both places together as it had before.
         whole = {"kernel/derive.py": 573}
         # The most SPLIT leaves in the runner is pinned here too, so that raising it takes a change to this test.
-        self.assertEqual(mutants.SPLIT, {"kernel/derive.py": 523})
+        self.assertEqual(mutants.SPLIT, {"kernel/derive.py": 471})
         self.assertEqual(set(whole), set(mutants.SPLIT))
         for target, most in whole.items():
             self.assertGreaterEqual(len([m for m in mutants.MUTANTS if m[1] == target]), most, target)
