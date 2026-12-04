@@ -16860,7 +16860,7 @@ class Mutants(unittest.TestCase):
         # file holds two targets, so a row dropped on the way is caught; and what the reader reads of it, never running
         # it, is what the runner runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 38, "kernel/gate.py": 32,
+        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 78, "kernel/gate.py": 32,
                     "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
         # A SPLIT target, partly moved, also keeps at least as many mutants in both places together as it had before.
