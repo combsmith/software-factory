@@ -8989,6 +8989,7 @@ class Trials(unittest.TestCase):
             (made / check_trials.DESIGN).write_text(twice)
             self.assertTrue(caught(check_trials.catalog(made), "a run of more than 32 backticks or tildes"), run)
 
+    @support.wall_clock
     def test_a_section_6_of_openers_left_open_is_read_in_time(self):  # issue 1531
         # About 56 KB of comments or fences left open were read in 12 s, each searched to the end; now in a second.
         design = (ROOT / check_trials.DESIGN).read_text()
