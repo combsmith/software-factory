@@ -16668,6 +16668,11 @@ class Mutants(unittest.TestCase):
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
         at_least = {"kernel/brakes.py": 48, "kernel/coverage.py": 26, "kernel/gate.py": 32}
         self.assertLessEqual(set(at_least), set(moved))
+        # A SPLIT target, partly moved, also keeps at least as many mutants in both places together as it had before.
+        whole = {"kernel/brakes.py": 93}
+        self.assertEqual(set(whole), set(mutants.SPLIT))
+        for target, most in whole.items():
+            self.assertGreaterEqual(len([m for m in mutants.MUTANTS if m[1] == target]), most, target)
         folder = ROOT / "tools" / "mutants_of"
         common = check_decisions.data((folder / "common.py").read_bytes())
         for target, area in sorted(moved.items()):
