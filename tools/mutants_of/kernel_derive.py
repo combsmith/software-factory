@@ -252,7 +252,8 @@ MUTANTS = [
      '    return check.get("name") == lens["check"]\n',
      '    return str(check.get("name")).strip().casefold() == lens["check"].casefold()\n',
      ("tests.test_decide.Content",)),
-    # A check reports for a Lens only from the App the configuration names, an id that is a whole number.
+    # A check reports for a Lens only from the App the configuration names, an id that is a whole number; a null
+    # App is never a Lens's (the token sweep after slice 1's third dry run).
     ("a null App is taken for a Lens's", "kernel/derive.py",
      '    return type(app) is int and type(lens["app_id"]) is int and app == lens["app_id"]\n',
      '    return app is None or (type(app) is int and type(lens["app_id"]) is int and app == lens["app_id"])\n',
@@ -294,7 +295,7 @@ MUTANTS = [
      "    return named_for(check, lens) and from_its_app(check, lens) and from_its_workflow(check, lens)\n",
      "    return named_for(check, lens) and from_its_app(check, lens)\n", ("tests.test_decide.Content",)),
     # A check under a Lens's name from another App or workflow file is shown as evidence, and makes its Lens
-    # unreadable (the token sweep after slice 1's third dry run).
+    # unreadable; a check no Lens names is never foreign (the token sweep after slice 1's third dry run).
     ("a check no Lens names is foreign where its App is not shown", "kernel/derive.py",
      '            if not named_for(c, lens) or reports_for(c, lens):\n',
      '            if reports_for(c, lens) or (not named_for(c, lens) and type(c.get("app_id")) is int):\n',
