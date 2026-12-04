@@ -151,20 +151,82 @@ MUTANTS = [
      ("tests.test_decide.Ceilings",)),
     ("a negative count of acts is trusted", "kernel/brakes.py",
      "readable = type(acts) is int and acts >= 0", "readable = type(acts) is int", ("tests.test_decide.Ceilings",)),
+    # The order of the brakes: a spent count and the act ceiling hold before the Pause is read, and an unreadable
+    # count of acts defers after it.
     ("a spent count waits behind the Pause", "kernel/brakes.py",
-     '    held = run_ceilings(_decision, facts, evidence, intent, recent, limits)\n    if held:\n        return held\n    pause = paused(_decision, facts, state, evidence, context)\n    if pause:\n        return pause\n', '    pause = paused(_decision, facts, state, evidence, context)\n    if pause:\n        return pause\n    held = run_ceilings(_decision, facts, evidence, intent, recent, limits)\n    if held:\n        return held\n', ("tests.test_decide.Ceilings",)),
+     '    held = run_ceilings(_decision, facts, evidence, intent, recent, limits)\n'
+     '    if held:\n'
+     '        return held\n'
+     '    pause = paused(_decision, facts, state, evidence, context)\n'
+     '    if pause:\n'
+     '        return pause\n',
+     '    pause = paused(_decision, facts, state, evidence, context)\n'
+     '    if pause:\n'
+     '        return pause\n'
+     '    held = run_ceilings(_decision, facts, evidence, intent, recent, limits)\n'
+     '    if held:\n'
+     '        return held\n', ("tests.test_decide.Ceilings",)),
     ("an approval's spent count waits behind the Pause", "kernel/brakes.py",
-     '    if action in run_acts:\n        held = approval_ceilings(_decision, facts, since, limits, run_acts[action])\n        if held:\n            return held\n    if action == "enqueue":\n        held = enqueue_ceilings(_decision, facts, since, limits)\n        if held:\n            return held\n    acts = facts.get("acts_since_writer")\n    readable = type(acts) is int and acts >= 0\n    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n    stopped = paused(_decision, facts, state, evidence, context)\n    if stopped:\n        return stopped\n', '    if action == "enqueue":\n        held = enqueue_ceilings(_decision, facts, since, limits)\n        if held:\n            return held\n    acts = facts.get("acts_since_writer")\n    readable = type(acts) is int and acts >= 0\n    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n    stopped = paused(_decision, facts, state, evidence, context)\n    if stopped:\n        return stopped\n    if action in run_acts:\n        held = approval_ceilings(_decision, facts, since, limits, run_acts[action])\n        if held:\n            return held\n',
+     '    if action in run_acts:\n'
+     '        held = approval_ceilings(_decision, facts, since, limits, run_acts[action])\n'
+     '        if held:\n'
+     '            return held\n'
+     '    if action == "enqueue":\n'
+     '        held = enqueue_ceilings(_decision, facts, since, limits)\n'
+     '        if held:\n'
+     '            return held\n'
+     '    acts = facts.get("acts_since_writer")\n'
+     '    readable = type(acts) is int and acts >= 0\n'
+     '    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n'
+     '        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n'
+     '    stopped = paused(_decision, facts, state, evidence, context)\n'
+     '    if stopped:\n'
+     '        return stopped\n',
+     '    if action == "enqueue":\n'
+     '        held = enqueue_ceilings(_decision, facts, since, limits)\n'
+     '        if held:\n'
+     '            return held\n'
+     '    acts = facts.get("acts_since_writer")\n'
+     '    readable = type(acts) is int and acts >= 0\n'
+     '    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n'
+     '        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n'
+     '    stopped = paused(_decision, facts, state, evidence, context)\n'
+     '    if stopped:\n'
+     '        return stopped\n'
+     '    if action in run_acts:\n'
+     '        held = approval_ceilings(_decision, facts, since, limits, run_acts[action])\n'
+     '        if held:\n'
+     '            return held\n',
      ("tests.test_decide.Ceilings",)),
     ("the act ceiling waits behind the Pause", "kernel/brakes.py",
-     '    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n    stopped = paused(_decision, facts, state, evidence, context)\n    if stopped:\n        return stopped\n', '    stopped = paused(_decision, facts, state, evidence, context)\n    if stopped:\n        return stopped\n    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n',
+     '    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n'
+     '        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n'
+     '    stopped = paused(_decision, facts, state, evidence, context)\n'
+     '    if stopped:\n'
+     '        return stopped\n',
+     '    stopped = paused(_decision, facts, state, evidence, context)\n'
+     '    if stopped:\n'
+     '        return stopped\n'
+     '    if readable and acts + _landed(acted) >= limits["max_acts_per_item"]:\n'
+     '        return _decision(facts, t.HELD, "act_ceiling", [], t.HOLD)\n',
      ("tests.test_decide.Ceilings",)),
     ("an unreadable count of acts defers before the Pause", "kernel/brakes.py",
-     '    stopped = paused(_decision, facts, state, evidence, context)\n    if stopped:\n        return stopped\n    if not readable:\n        return _decision(facts, state, "acts_unreadable", evidence, t.DEFER)\n', '    if not readable:\n        return _decision(facts, state, "acts_unreadable", evidence, t.DEFER)\n    stopped = paused(_decision, facts, state, evidence, context)\n    if stopped:\n        return stopped\n',
+     '    stopped = paused(_decision, facts, state, evidence, context)\n'
+     '    if stopped:\n'
+     '        return stopped\n'
+     '    if not readable:\n'
+     '        return _decision(facts, state, "acts_unreadable", evidence, t.DEFER)\n',
+     '    if not readable:\n'
+     '        return _decision(facts, state, "acts_unreadable", evidence, t.DEFER)\n'
+     '    stopped = paused(_decision, facts, state, evidence, context)\n'
+     '    if stopped:\n'
+     '        return stopped\n',
      ("tests.test_decide.Ceilings",)),
+    # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
     ("a Run that ended person is an attempt", 'kernel/brakes.py',
      '(r.get("outcome") == "item" or (r.get("outcome") is None', '(r.get("outcome") in ("item", "person") or (r.get("outcome") is None',
      PERSON_RUN),
+    # Issue 381: the queue App's grant, and each resolution it lands counted as an act.
     ('a resolution that keeps failing is decided again', 'kernel/brakes.py',
      '    run_acts = {"issue_approval": t.ISSUE_APPROVAL, "resolve_thread": t.RESOLVE_THREAD}',
      '    run_acts = {"issue_approval": t.ISSUE_APPROVAL}', ('tests.test_decide.Ceilings.test_each_landed_resolution_counts_toward_the_act_ceiling',)),
