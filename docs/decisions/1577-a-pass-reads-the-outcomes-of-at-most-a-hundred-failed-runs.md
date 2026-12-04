@@ -1,4 +1,4 @@
-# 9999. A pass reads the outcomes of at most a hundred failed Runs
+# 1577. A pass reads the outcomes of at most a hundred failed Runs
 
 Status: accepted. 2026-12-04, the Solution Architect; issue 1492. Extends records 0039, 0049 and 1497.
 
