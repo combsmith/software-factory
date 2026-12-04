@@ -185,6 +185,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
     """None when every file of the repo that importing the module `start` runs, at any depth, is held; else why not,
     naming the file. Given `within`, only the files under it are followed, and an import of any other is not read. An
     import made by a name worked out as it runs, relative to its package, or of `*`, cannot be followed: it leaves."""
+    from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
     if len(found) != start.count(".") + 1:
         return "%s cannot be found" % start
@@ -198,7 +199,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
             return "%s imports %s, which is not on the protected list" % (by, rel) if by else \
                 "%s is not on the protected list" % rel
         try:
-            tree = ast.parse((root / rel).read_text(encoding="utf-8-sig"))
+            tree = walk.parse((root / rel).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError, SyntaxError):
             return "%s cannot be read" % rel
         started = _started(tree)
@@ -300,8 +301,11 @@ def _runs_git(call, tree) -> bool:
     if isinstance(scope, ast.ClassDef):
         return False        # a class's names reach its own body, never its methods': not followed
     bound = _binds(scope, first.id)
-    return len(bound) == 1 and isinstance(bound[0], ast.Assign) and len(bound[0].targets) == 1 \
-        and ast.dump(bound[0].value) == ast.dump(ast.parse('shutil.which("git")', mode="eval").body)
+    try:
+        return len(bound) == 1 and isinstance(bound[0], ast.Assign) and len(bound[0].targets) == 1 \
+            and ast.dump(bound[0].value) == ast.dump(ast.parse('shutil.which("git")', mode="eval").body)
+    except RecursionError:      # a value too deep for ast.dump is no `shutil.which("git")` (issue 1537)
+        return False
 
 
 # A match statement's captures, which bind a name by a plain string (Python 3.10 and later).

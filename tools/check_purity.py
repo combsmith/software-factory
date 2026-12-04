@@ -519,7 +519,7 @@ def _calls(name: str, tree, trees: dict, takers: dict, tops: dict) -> list:
         elif isinstance(f, ast.Attribute):
             if module(f.value, chain) and kernel_function(f, chain) is None:
                 problems.append("%s:%d calls %s, which is no function of that module's; a module of the Kernel's is "
-                                "called into only at a function it defines or imports" % (name, line, ast.unparse(f)))
+                                "called into only at a function it defines or imports" % (name, line, _written(f)))
             elif not module(f.value, chain) and f.attr not in BUILTIN_METHODS:
                 problems.append("%s:%d calls the method %s, which is not a built-in type's that BUILTIN_METHODS names; "
                                 "a value's own method may do anything" % (name, line, f.attr))
@@ -538,7 +538,7 @@ def _calls(name: str, tree, trees: dict, takers: dict, tops: dict) -> list:
             if handed(value, chain):
                 problems.append("%s:%d hands %s to be called, which may be a value it was given or binds; what the "
                                 "Kernel hands to be called is a function it defines or imports, a lambda or a method "
-                                "BUILTIN_METHODS names" % (name, line, ast.unparse(value)))
+                                "BUILTIN_METHODS names" % (name, line, _written(value)))
         target = kernel_function(f, chain)
         if target in takers:
             positional, keyword = takers[target]
@@ -557,7 +557,7 @@ def _calls(name: str, tree, trees: dict, takers: dict, tops: dict) -> list:
                 if not own and kernel_function(value, chain) is None:
                     problems.append("%s:%d gives %s as %s, which is not a function of the Kernel's; what fills %s is "
                                     "a function the Kernel defines or imports, or the caller's own %s"
-                                    % (name, line, ast.unparse(value), word, word, word))
+                                    % (name, line, _written(value), word, word, word))
 
     def visit(node, chain):
         if isinstance(node, FUNCTIONS):
@@ -645,7 +645,7 @@ def _calls(name: str, tree, trees: dict, takers: dict, tops: dict) -> list:
         if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load) and id(node) not in bases \
                 and module(node, chain):
             problems.append("%s:%d names the module %s but to read a name of it; a module of the Kernel's is not a "
-                            "value, so that what a call of it reaches is read" % (name, node.lineno, ast.unparse(node)))
+                            "value, so that what a call of it reaches is read" % (name, node.lineno, _written(node)))
         if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load) and id(node) not in callees:
             target = kernel_function(node, chain)
             if target in takers:
@@ -861,6 +861,15 @@ def guards(root: pathlib.Path = ROOT) -> list:
     return run(root, "guards")
 
 
+def _written(node: ast.AST) -> str:
+    """`node` as ast.unparse writes it, which spends frames of its own on each level of a tree; a note where that is
+    too deep for it, so that the problem is still told (issue 1537)."""
+    try:
+        return ast.unparse(node)
+    except RecursionError:
+        return "(an expression too deep to write)"
+
+
 def run(root: pathlib.Path = ROOT, package: str = "kernel") -> list:
     unread, problems = [], []
     files = [p for p in walk.files(root, package) if p.suffix == ".py"]
@@ -870,7 +879,7 @@ def run(root: pathlib.Path = ROOT, package: str = "kernel") -> list:
     for path in files:
         name = path.relative_to(root / package).as_posix()
         try:
-            trees[name] = ast.parse(_source(path), str(path))
+            trees[name] = walk.parse(_source(path), str(path))
         except (SyntaxError, ValueError) as err:
             unread.append("%s cannot be read as Python: %s" % (name, err))
     read = {path.relative_to(root / package).as_posix() for path in files}

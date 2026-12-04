@@ -2876,6 +2876,11 @@ class Purity(unittest.TestCase):
         coded = '# -*- coding: utf-7 -*-\n"""A guard. +ACIAIgAi-\nimport os\nX = os.getcwd()\n+ACIAIgAi- end"""\n'
         self.assertTrue(caught(held({"guards/x.py": coded}), "x.py cannot be read as Python: it declares the encoding utf-7"))
         self.assertTrue(caught(check_purity.run(planted({"kernel/x.py": coded})), "x.py cannot be read as Python: it declares the encoding utf-7"))
+        # Nor is a file too deep for ast.parse, which would crash the process on it (issue 1537).
+        with support.unparsed(support.DEEP):
+            for found in (held({"guards/x.py": support.DEEP}), check_purity.run(planted({"kernel/x.py": support.DEEP}))):
+                self.assertTrue(caught(found, "x.py cannot be read as Python: a line holds more than %d operators"
+                                       % walk.DEEPEST))
         # Nothing is read of a value but by a built-in type's method that is called. A generator's frame is one
         # attribute from any function, and through it every builtin: this guard would open a file as `len`.
         frame = ("def f(path):\n    g = (0 for _ in ())\n    b = g.gi_frame.f_builtins\n"
@@ -3764,6 +3769,12 @@ class Repo(unittest.TestCase):
     def test_syntax_newer_than_the_oldest_python_is_caught(self):
         root = tree({"a.py": "match 1:\n    case 1:\n        pass\n"})
         self.assertTrue(caught(check_repo.run(root), "is not Python 3.9"))
+
+    def test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed(self):  # issue 1537
+        root = tree({"a.py": support.DEEP})
+        with support.unparsed(support.DEEP):
+            self.assertTrue(caught(check_repo.run(root), "a.py:1 is not Python 3.9: a line holds more than %d operators "
+                                                         "and keywords, so ast.parse could crash on it" % walk.DEEPEST))
 
     def test_a_draw_that_differs_between_python_versions_is_caught(self):
         root = tree({"sim/x.py": "import random\n\ndef f(self):\n    return self.rng.choice([1, 2]), self.rng.random()\n",
@@ -15566,6 +15577,129 @@ class Verify(unittest.TestCase):
             self.assertTrue(walkers(source), source)
         self.assertEqual(walkers("from tools import walk\nwalk.files(root)\nroot.glob('*.py')\n"
                                  "glob.glob('x', recursive=False)\nast.walk(tree)\n"), [])
+
+    def test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed(self):  # issue 1537
+        # The mock stands in for ast.parse's crash on Python 3.9.6.
+        most = walk.DEEPEST
+        chains = {"+": lambda n: "x = " + "a + " * n + "a\n",         # `=` is counted too
+                  "**": lambda n: "x = " + "a ** " * n + "a\n",
+                  "unary -": lambda n: "x = " + "-" * n + "a\n",
+                  "a keyword": lambda n: "x = " + "not " * n + "a\n",
+                  "lambda, its colon counted": lambda n: "x = " + "lambda: " * (n // 2) + "a\n",
+                  "a chain of calls, its opening bracket counted": lambda n: "x = f" + "()" * n + "\n",
+                  "subscripts": lambda n: "x = a" + "[0]" * n + "\n",
+                  "attributes": lambda n: "x = a" + ".b" * n + "\n",
+                  "one logical line over many": lambda n: "x = (" + "a +\n" * (n - 1) + "a)\n",
+                  "a line continued by \\": lambda n: "x = " + "a + \\\n" * n + "a\n",
+                  "elif, over many lines": lambda n: "if a:\n    pass\n" + "elif a:\n    pass\n" * (n + 1)}
+        line = chains["+"](most - 1)
+        at = dict({chain(most - 1): what for what, chain in chains.items()}, **{
+            line * 2: "each logical line counted apart", line.replace("\n", "\r") * 2: "a line ended by \\r",
+            line.replace("\n", "\r\n") * 2: "a line ended by \\r\\n", "x = f'{a + b!r:>{w}} and {not c}'\n": "an f-string",
+            "x = (" + "a, " * most + ")\n": "commas and a closing bracket, which nest nothing (Astra, Muse)",
+            "x = [" + "a, " * most + "]\n": "a list's", "x = {" + "a, " * most + "}\n": "a set's"})
+        past = dict({chain(most): what for what, chain in chains.items()}, **{
+            "x = f'{" + "a + " * most + "a}'\n": "an f-string, which Python 3.9 reads as one token",
+            "x = F'{" + "a ** " * most + "a}'\n": "an f-string's ** (Kimi)",
+            "x = rf'{" + "not " * most + "a}'\n": "an f-string's keywords (Muse)",
+            ("if a:\n    pass\n" + "elif a:\n    pass\n" * (most // 2 + 1)) * 2: "elif, over two ladders (Astra)"})
+        # Text that tokenize cannot read is refused too, at its first bad token, and not read past it: on Python 3.9
+        # tokenize rereads a line once for each quote left open.
+        unread = {"x = 'a\n" + "y = '\n" * 10: "a quote left open", "x = (\n": "a bracket left open"}
+        with support.unparsed(*past, *unread):
+            for text, what in at.items():       # at the bound, given to ast.parse, which on 3.12 may refuse it itself
+                with self.subTest(at=what):
+                    self.assertIsNone(walk.shallow(text, "a.py"))
+            for text, what in past.items():
+                with self.subTest(past=what), self.assertRaisesRegex(walk.TooDeep, r"could crash on it \(a\.py, line"):
+                    walk.parse(text, "a.py")
+            for text, what in unread.items():
+                with self.subTest(unread=what), self.assertRaisesRegex(SyntaxError, r"\(a\.py, line [12]\)"):
+                    walk.parse(text, "a.py")
+        self.assertTrue(issubclass(walk.TooDeep, SyntaxError))      # which every check that parses catches
+        self.assertEqual((walk.DEEPEST, walk.DEPTH), (10000, 250))     # as the record states them (Astra)
+        # Python 3.9's tokenize gives an error token for a part of a name it does not know, which ast.parse reads (the
+        # Claude review, Astra); and names itself, not the file, for a line indented wrong (Astra).
+        for name in ("a\u00b7b", "e\u0301", "\u2118", "x = \u2118 + a\nb", "x =" + " " * 16 + "\u2118"):
+            self.assertIsInstance(walk.parse("%s = 1\n" % name, "a.py"), ast.Module, name)
+        # Python 3.9 rereads the rest of the line for each blank before such a part of a name, so a long run of them is
+        # refused there (the Claude review); Python 3.12 reads it.
+        if sys.version_info < (3, 12):
+            with self.assertRaisesRegex(SyntaxError, "a run of blanks"):
+                walk.parse("x =%s\u2118 = 1\n" % (" " * 17), "a.py")
+        with self.assertRaisesRegex(IndentationError, r"\(a\.py, line 3\)"):
+            walk.parse("if a:\n    pass\n  pass\n", "a.py")
+        self.assertEqual(walk.parse("x = 1\n", "a.py", feature_version=(3, 9)).body[0].lineno, 1)
+        # Python 3.12's ast.parse refuses a text too deep for it by RecursionError or MemoryError, which no check catches.
+        for refusal in (RecursionError, MemoryError):
+            with self.subTest(refusal=refusal), mock.patch.object(ast, "parse", side_effect=refusal), \
+                    self.assertRaisesRegex(walk.TooDeep, r"too deep for ast.parse to read \(a\.py, line 1\)"):
+                walk.parse("x = 1\n", "a.py")
+        # Nor is a tree given deeper than a check's own walk of it may go: here the module, its list of statements, the
+        # assignment, each `+`, the last name and its context.
+        chain = lambda pluses: "x = 1\ny = " + "a + " * pluses + "a\n"
+        self.assertIsInstance(walk.parse(chain(walk.DEPTH - 5), "a.py"), ast.Module)
+        with self.assertRaisesRegex(walk.TooDeep, r"more than %d deep.* \(a\.py, line 2\)" % walk.DEPTH):
+            walk.parse(chain(walk.DEPTH - 4), "a.py")
+
+    @support.wall_clock
+    def test_a_long_run_of_blanks_is_read_in_time(self):  # issue 1537
+        # Else Python 3.9 takes time that grows with the square of the run: 4,000 blanks took 4 s (the Claude review).
+        started = time.monotonic()
+        try:
+            walk.parse("x =%s\u2118 = 1\n" % (" " * 40000), "a.py")
+        except SyntaxError:
+            pass
+        self.assertLess(time.monotonic() - started, 1)
+
+    # The reviewers' texts of issue 1537, each a chain `n` long: ast.dump and ast.unparse spend up to 3 frames on each
+    # level of a tree, so a tree 500 deep crashed untested.shape, check_purity and verify itself.
+    CHAINS = {"elif": lambda n: "if a:\n    pass\n" + "elif a:\n    pass\n" * n,
+              "a sum": lambda n: "def f(y):\n    return sorted(y, key=" + "y+" * n + "y)\n",
+              "attributes": lambda n: "def f(y):\n    return sorted(y, key=y" + ".a" * n + ")\n",
+              "lambda defaults": lambda n: "x = " + "lambda a=" * n + "0" + ": a" * n + "\n"}
+
+    def test_a_tree_at_the_bound_on_depth_is_dumped_and_written(self):  # issue 1537
+        from tools import untested     # tests/test_untested.py holds its own tests
+        for what, chain in self.CHAINS.items():
+            low = {"elif": 122, "a sum": 240, "attributes": 240, "lambda defaults": 82}[what]     # the longest let through
+            with self.subTest(chain=what):
+                self.assertRaises(walk.TooDeep, walk.parse, chain(low + 1))
+                tree = walk.parse(chain(low))
+                self.assertTrue(ast.dump(tree) and ast.unparse(tree) and untested.shape(chain(low)))
+        # verify dumps the value a name that runs a program is bound to.
+        called = walk.parse("import subprocess\ng = %s\nsubprocess.run([g])\n" % self.CHAINS["lambda defaults"](low)[4:-1])
+        self.assertFalse(verify._runs_git(called.body[-1].value, called))
+
+    def test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read(self):  # issue 1537
+        from tools import untested     # tests/test_untested.py holds its own tests
+        # With the bound lifted, as a safety net: what ast.dump or ast.unparse cannot reach the end of is refused, or
+        # told, never a RecursionError that ends the check.
+        deep = {what: chain(500) for what, chain in self.CHAINS.items()}     # which Python 3.12's ast.parse still reads
+        with mock.patch.object(walk, "DEPTH", 10 ** 6):
+            for what in ("elif", "lambda defaults"):
+                with self.subTest(shape=what):
+                    self.assertRaisesRegex(walk.TooDeep, "too deep for ast.dump", untested.shape, deep[what])
+                    self.assertEqual(untested.candidates(deep[what], {"new": 1, "new_n": 2}), [])
+            for what in ("a sum", "attributes"):
+                with self.subTest(written=what):
+                    found = check_purity.guards(planted({"guards/__init__.py": "", "guards/x.py": deep[what]}))
+                    self.assertTrue(caught(found, "x.py:2 hands (an expression too deep to write) to be called"), found)
+            called = walk.parse("import subprocess\ng = %s\nsubprocess.run([g])\n" % deep["lambda defaults"][4:-1])
+            self.assertFalse(verify._runs_git(called.body[-1].value, called))
+
+    def test_a_protected_file_too_deep_for_ast_parse_cannot_be_read(self):  # issue 1537
+        entry = ("repo", "check_repo", "run")
+        with tempfile.TemporaryDirectory() as where:
+            root = pathlib.Path(where)
+            for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/walk.py"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / rel, root / rel)
+            self.assertEqual(verify.unclosed([entry], root), [])
+            (root / "tools/walk.py").write_text(support.DEEP)
+            with support.unparsed(support.DEEP):
+                self.assertEqual(verify.unclosed([entry], root), ["tools/walk.py cannot be read"])
+                self.assertEqual(verify.phase_one([entry], root), [])
 
     def test_a_check_that_finds_a_problem_fails_verify(self):
         answer = lambda name, problems: (0, "a line\n%s%s\n" % (verify.ANSWER, json.dumps({"check": name, "problems": problems})), "")
