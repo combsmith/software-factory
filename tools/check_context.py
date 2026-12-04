@@ -17,6 +17,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ROOT_LINES = 60     # the root AGENTS.md is read in full on every task
 LOCAL_LINES = 40    # a directory's AGENTS.md carries that directory's rules only
 WIDTH = 260         # and a line is not a way round the limit
+ROOT_WORDS = 800    # nor are wide lines a way round it: words, counted as a record's budget counts them (issue 1553)
+LOCAL_WORDS = 400
+# A file over its cap when the cap came in may shrink but never grow past the words it held then. It leaves this list
+# once it is within the cap, so that it cannot grow back. harness/ and harness/eval/ shrink only in a hand PR.
+SHRINKING = {"adapters/AGENTS.md": 761, "config/AGENTS.md": 690, "controller/AGENTS.md": 716, "docs/AGENTS.md": 408,
+             "evals/AGENTS.md": 810, "guards/AGENTS.md": 862, "harness/AGENTS.md": 759, "harness/eval/AGENTS.md": 816,
+             "kernel/AGENTS.md": 681, "release/AGENTS.md": 679, "tools/AGENTS.md": 839,
+             "trials/AGENTS.md": 717}
 PAGE_LINES = 120    # a standard is one page
 # The workflows page shows the required check's workflow word for word, its first yaml block, as
 # tools/check_workflows.py holds it, however long that grows. The page's own words are held to one page.
@@ -306,6 +314,13 @@ def _agents_files(root: pathlib.Path) -> list:
                             % (rel, len(lines), limit))
         if any(len(line) > WIDTH for line in lines):
             problems.append("%s has a line over %d characters; the limit on lines is a limit on words" % (rel, WIDTH))
+        cap, listed = ROOT_WORDS if path.parent == root else LOCAL_WORDS, rel.as_posix()
+        words, ceiling = _words(text), SHRINKING.get(listed, cap)
+        if words > ceiling:
+            problems.append("%s is %d words; the limit is %d. Move detail to code, a check or docs/"
+                            % (rel, words, ceiling))
+        elif listed in SHRINKING and words <= cap:
+            problems.append("%s is %d words, within its cap of %d: take it off SHRINKING" % (rel, words, cap))
         if DATE.search(text):
             problems.append("%s holds a date; what is read on every task does not change with the day" % rel)
         held = 0
