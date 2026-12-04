@@ -1,8 +1,8 @@
 # tools/
 
-The checks, `verify.py` which runs them all, and the tools around them: each module's docstring, or a script's opening comment, says what it
-does and where it runs. A check is a `check_*.py` that `verify.py` lists, or a tool a workflow runs as a job; `desk.py`, `eval_result.py`, `context_eval.py`, `context_eval.sh`
-and the drift scripts, run by hand, are not. `make_corpus.py` writes under a directory git ignores, and the required check does not depend on it.
+The checks, `verify.py` which runs them all, and the tools around them: for what each does and where it runs, read its docstring or a script's
+opening comment. A check is a `check_*.py` that `verify.py` lists, or a tool a workflow runs as a job; `desk.py`, `eval_result.py`, `context_eval.py`, `context_eval.sh`
+and the drift scripts are not. `make_corpus.py` writes under a directory git ignores, and the required check does not depend on it.
 `hooks/` holds the session hooks `.claude/settings.json` runs, with their own rules in `hooks/AGENTS.md`.
 
 | Rule | Held by |
