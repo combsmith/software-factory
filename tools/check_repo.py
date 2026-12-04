@@ -231,7 +231,7 @@ def _twice(body: list) -> list:
 def _python(rel: pathlib.PurePath, text: str) -> list:
     problems = []
     try:
-        tree = ast.parse(text, str(rel), feature_version=PYTHON)
+        tree = walk.parse(text, str(rel), feature_version=PYTHON)
     except (SyntaxError, ValueError) as err:
         return ["%s:%s is not Python %d.%d: %s" % (rel, getattr(err, "lineno", 0), PYTHON[0], PYTHON[1], err)]
     for line, name in _twice(tree.body):

@@ -182,8 +182,9 @@ LONG = re.compile(r"`{33,}|~{33,}")
 # opener in a code span or a block is counted too, so a design may name a comment's opener in code a few times.
 FENCED = re.compile(r"^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})", re.M)
 CLOSING = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$", re.M)
-# A heading underlined with = or -, under a line of text, which ends 6.1 where the check does not (issue 1531).
-UNDERLINED = re.compile(r"[^ \t\n][ \t]*\n {0,3}(?:=+|-+)[ \t]*$", re.M)
+# A heading underlined with = or -, under a line of text, which ends 6.1 where the check does not (issue 1531). Under a
+# heading written with #, a line of them is a thematic break, or text, and no underline (the readers of issue 1531).
+UNDERLINED = re.compile(r"^(?! {0,3}#{1,6}(?:[ \t]|$))[^\n]*[^ \t\n][ \t]*\n {0,3}(?:=+|-+)[ \t]*$", re.M)
 # A line that opens with a link's label and a colon is a link reference definition, which a renderer shows as nothing,
 # in a block quote or a list item too (issue 1179). The line is indented three blanks at most, and each marker takes
 # the blanks after it, up to four, one of its own and three of indent, so no blank is read two ways; a list's marker

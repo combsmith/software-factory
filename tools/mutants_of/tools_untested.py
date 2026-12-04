@@ -2,6 +2,9 @@
 
 UNTESTED_DATA = ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data_and_the_runner_below_them_is_read",)
 
+DEEP_EDIT = ("tests.test_untested.Reverts.test_an_edit_too_deep_for_ast_parse_is_never_parsed",)
+DEEP_FILE = ("tests.test_untested.FirstTests.test_a_file_too_deep_for_ast_parse_is_left_unread",)
+
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
     ("a revert a crash alone notices is a kill", "tools/untested.py",
@@ -249,7 +252,7 @@ MUTANTS = [
      "            if not rel or rel.startswith(LEFT_OUT):\n", "            if not rel:\n",
      ("tests.test_untested.Reverts.test_a_small_hunk_no_edit_of_which_runs_is_unchecked_and_a_large_one_gets_mutants",)),
     ("an edit that does not parse is run", "tools/untested.py",
-     "        ast.parse(new_text, rel)\n", "        pass\n",
+     "        walk.parse(new_text, rel)\n", "        pass\n",
      ("tests.test_untested.Reverts.test_an_edit_that_does_not_parse_or_import_is_never_a_kill",)),
     ("an edit whose module will not import is run", "tools/untested.py",
      "            if not importable(work, module_of(rel)):\n", "            if False:\n",
@@ -301,4 +304,30 @@ MUTANTS = [
      '            names = holds_data(rel)\n', '            names = holds_data(rel) if rel == DATA[0] else ()\n', UNTESTED_DATA),
     ("every file's lists are read by the names of tools/mutants.py's", "tools/untested.py",
      'isinstance(target, ast.Name) and target.id in names', 'isinstance(target, ast.Name) and target.id in DATA[1]', UNTESTED_DATA),
+    # Issue 1537: each text is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
+    ("a text's shape is read unbounded", "tools/untested.py",
+     '    tree = walk.parse(text)\n    later = ', '    tree = ast.parse(text)\n    later = ',
+     DEEP_EDIT),
+    ("a file's data lines are read unbounded", "tools/untested.py",
+     '    try:\n        tree = walk.parse(text)\n    except SyntaxError:\n        return set()\n',
+     '    try:\n        tree = ast.parse(text)\n    except SyntaxError:\n        return set()\n', DEEP_EDIT),
+    ("a hunk's candidates are read unbounded", "tools/untested.py",
+     '        tree, head = walk.parse(text), shape(text)\n', '        tree, head = ast.parse(text), shape(text)\n', DEEP_EDIT),
+    ("an edit is parsed unbounded", "tools/untested.py",
+     "        walk.parse(new_text, rel)\n", "        ast.parse(new_text, rel)\n", DEEP_EDIT),
+    ("an importer is read unbounded", "tools/untested.py",
+     "            tree = walk.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
+     "        for named in imports(tree, module_of(name)).values():\n",
+     "            tree = ast.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
+     "        for named in imports(tree, module_of(name)).values():\n", DEEP_FILE),
+    ("a test module is read unbounded", "tools/untested.py",
+     "            tree = walk.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
+     "        names = {bound",
+     "            tree = ast.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
+     "        names = {bound", DEEP_FILE),
+    # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
+    ('a tree too deep for ast.dump ends the check', 'tools/untested.py',
+     '    except RecursionError:      # ast.dump spends', '    except ZeroDivisionError:      # ast.dump spends', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
+    ("a head too deep for ast.dump ends a hunk's candidates", 'tools/untested.py',
+     '        tree, head = walk.parse(text), shape(text)\n    except SyntaxError:\n        return []\n    lines = source_lines(text)\n', '        tree = walk.parse(text)\n    except SyntaxError:\n        return []\n    lines, head = source_lines(text), shape(text)\n', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
 ]

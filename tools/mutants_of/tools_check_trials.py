@@ -785,6 +785,8 @@ MUTANTS = [
      '\\n {0,3}(?:=+|-+)[ \\t]*$", re.M)', '\\n {0,3}(?:=+)[ \\t]*$", re.M)', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
     ('a heading underlined with equals signs is read', 'tools/check_trials.py',
      '\\n {0,3}(?:=+|-+)[ \\t]*$", re.M)', '\\n {0,3}(?:-+)[ \\t]*$", re.M)', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    ('a line of dashes under a heading written with # is read as its underline', 'tools/check_trials.py',
+     '^(?! {0,3}#{1,6}(?:[ \\t]|$))[^\\n]*', '^[^\\n]*', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
     ('32 openers left open of a kind are refused', 'tools/check_trials.py',
      '_left_open(text[first.start():]) > 32', '_left_open(text[first.start():]) > 31', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
 ]
