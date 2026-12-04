@@ -1,4 +1,5 @@
-"""The mutants of `kernel/decide.py`: tools/mutants.py runs them."""
+"""The mutants of `kernel/decide.py`'s module level, left_alone, _attention and _wanted_run: tools/mutants.py runs them.
+Its other mutants are still in tools/mutants.py, which names the file in SPLIT until they move here (issue 1388)."""
 
 from tools.mutants_of.common import LASTING, PERSON_RUN, PUSHER_TESTS, STOOD
 
@@ -16,6 +17,7 @@ MUTANTS = [
      '"review_unreadable", "thread_unreadable",', '"review_unreadable",', ("tests.test_decide.OnlyAPersonEnds",)),
     # Issue 1313: a deferral on facts read short that has lasted past its Lifecycle's bound calls a person.
     ("a lasting deferral needs no person", "kernel/decide.py", '    "facts_incomplete_lasting",\n', "", LASTING),
+    # An unreadable label event is the Maintainer's to see.
     ("an unreadable label event is not the Maintainer's to see", "kernel/decide.py",
      '"thread_unreadable", "label_unreadable",', '"thread_unreadable",', ("tests.test_decide.OnlyAPersonEnds",)),
     # Decision 0232: a pull request the Factory opened stands with its issue, held while a person holds or has closed it.
@@ -25,6 +27,7 @@ MUTANTS = [
     ('an issue that was not read calls nobody', 'kernel/decide.py',
      '"human_hold", "issue_stopped", "issue_stands_unreadable",',
      '"human_hold", "issue_stopped",', STOOD),
+    # Who the status on the item calls (_attention, NEEDS_YOU_REASONS).
     ("a pull request that is not served is someone's to see", "kernel/decide.py",
      '    if state in t.ADMITS_NOTHING or state == t.DRAFT or reason == "hands_off":\n',
      '    if state in (t.MERGED, t.CLOSED) or state == t.DRAFT or reason == "hands_off":\n',
@@ -48,8 +51,7 @@ MUTANTS = [
     ("a contract changed since is not the Maintainer's to see", "kernel/decide.py",
      '    "contract_not_approved", "contract_changed", "acceptance_reporters_unreadable",\n',
      '    "contract_not_approved", "acceptance_reporters_unreadable",\n', ("tests.test_decide.Acceptance",)),
-    # The fix round on issue 108: the approval is a review GitHub holds, every field of a review read is read whole,
-    # the configuration's reporters are read, and a digest is a whole SHA-256.
+    # The fix round on issue 108: the configuration's reporters are read.
     ("reporters that cannot be read are not the Maintainer's to see", "kernel/decide.py",
      ' "acceptance_reporters_unreadable",\n', "\n", ("tests.test_decide.Acceptance",)),
     # A required model Lens has reported only through a review of this content that succeeded, and a Result that
@@ -66,6 +68,7 @@ MUTANTS = [
     # Issue 757: a Role's Run that ended environment or never started is counted apart from the Run ceiling.
     ("the bound apart calls nobody", "kernel/decide.py",
      '"run_ceiling", "environment_ceiling", "max_rounds"', '"run_ceiling", "max_rounds"', ("tests.test_decide.Ceilings.test_a_run_that_spent_no_model_is_counted_apart_from_the_run_ceiling",)),
+    # The act ceiling and an unreadable check call the Maintainer.
     ("the act ceiling is not the Maintainer's to see", "kernel/decide.py",
      '"awaiting_human", "act_ceiling",', '"awaiting_human",', ("tests.test_decide.Ceilings",)),
     ("an unreadable check is not the Maintainer's to see", "kernel/decide.py",
@@ -87,6 +90,7 @@ MUTANTS = [
      '    "path_needs_person",\n',
      '',
      ('tests.test_decide.TheFactorysOwnRules.test_a_change_to_a_path_only_a_person_decides_waits_for_a_person',)),
+    # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
     ("a Run that ended person is nobody's to see", 'kernel/decide.py', '    "run_needs_person",\n', '', PERSON_RUN),
     # Decision 0216: the author Role's fix is admitted only on a pull request the Factory opened (issue 823).
     ("the author's fix is admitted on anyone's pull request", "kernel/decide.py",
@@ -115,6 +119,7 @@ MUTANTS = [
     ("a person's hands-off leaves nothing alone", 'kernel/decide.py',
      ' or hands_off(facts, config)\n',
      '\n', ('tests.test_decide.HumanControl.test_an_item_is_left_alone_for_a_persons_hands_off_or_labels_that_cannot_be_read',)),
+    # Issue 849: a read cut at its bound defers on its own code and calls a person.
     ('a cut acceptance read calls no one', 'kernel/decide.py',
      '"acceptance_unreadable", "acceptance_bounded", "timeline_bounded",', '"acceptance_unreadable", "timeline_bounded",', ('tests.test_decide.Acceptance.test_an_acceptance_read_cut_at_its_bound_defers_on_its_own_code_and_calls_a_person',)),
     ('a cut timeline calls no one', 'kernel/decide.py',

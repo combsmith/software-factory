@@ -2871,7 +2871,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("an unidentified Run hides a Hold", "kernel/decide.py",
      *moved_after("kernel/decide.py", RUN_BRAKES, DEFERRAL_CALL),
      (UNIDENTIFIED + "test_an_unidentified_run_is_asked_after_the_brakes",)),
-    # Decision 0248: every reason is in one of two sets, a pull request's and an issue's own.
     ("a wait is stale at its limit, not past it", "kernel/derive.py",
      "    return waited > lifecycle", "    return waited >= lifecycle", ("tests.test_decide.Staleness",)),
     ("a wait counts while no passes ran", "kernel/derive.py",
