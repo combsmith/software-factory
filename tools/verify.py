@@ -4,7 +4,9 @@
 minute, and is what a session's hooks run after an edit and before a stop (`tools/hooks/after_edit.py`,
 `tools/hooks/before_stop.py`), and what the desk owes with the mutants of the files a change touches; the tests are CI's.
 After the checks it prints one note that fails nothing, `tools/desk.py`'s size (`desk_note`), at a desk alone.
-`make tests` runs the tests alone, and prints first what verify says of the records and of the fake GitHub.
+`make tests` runs the tests alone, and prints first what verify says of the records and of the fake GitHub. Then it runs
+the simulators' tests it held a second time, in a process of their own, at the seeds the merge group's mutant shards run
+them on (`seeded`), so that a case whose only witness lies past those seeds fails at the pull request (issue 1503).
 
 CI runs `make checks-first`, the checks that run no Role code, in a step of its own, then `make checks`, then `make
 tests`, in legs, each told CHECKS_SHARD and CHECKS_SHARDS by its matrix, so that across the legs every test runs once
@@ -88,6 +90,10 @@ CHECK_SECONDS = 180     # for every check of a phase to answer, within the step'
 ANSWER = "verify: the check answers "
 # The test modules `make fast` leaves out, each of which runs the seeded simulation. `make verify` runs them all.
 SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")
+# How the merge group's mutant shards run every test (tools/mutants.py, `_unittest`): on the first 40 seeds, marked as
+# the mutation check. A case of the seeded simulation first met past seed 40 is met there by no seed, and fails every
+# merge group though it passed the pull request's 300 (issue 1503), so `make tests` runs the tests of SLOW again so.
+AS_THE_SHARDS = {"SIM_SEEDS": "40", "MUTATING": "1"}
 
 
 def check(entry: tuple):
@@ -179,6 +185,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
     """None when every file of the repo that importing the module `start` runs, at any depth, is held; else why not,
     naming the file. Given `within`, only the files under it are followed, and an import of any other is not read. An
     import made by a name worked out as it runs, relative to its package, or of `*`, cannot be followed: it leaves."""
+    from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
     if len(found) != start.count(".") + 1:
         return "%s cannot be found" % start
@@ -192,7 +199,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
             return "%s imports %s, which is not on the protected list" % (by, rel) if by else \
                 "%s is not on the protected list" % rel
         try:
-            tree = ast.parse((root / rel).read_text(encoding="utf-8-sig"))
+            tree = walk.parse((root / rel).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError, SyntaxError):
             return "%s cannot be read" % rel
         started = _started(tree)
@@ -294,8 +301,11 @@ def _runs_git(call, tree) -> bool:
     if isinstance(scope, ast.ClassDef):
         return False        # a class's names reach its own body, never its methods': not followed
     bound = _binds(scope, first.id)
-    return len(bound) == 1 and isinstance(bound[0], ast.Assign) and len(bound[0].targets) == 1 \
-        and ast.dump(bound[0].value) == ast.dump(ast.parse('shutil.which("git")', mode="eval").body)
+    try:
+        return len(bound) == 1 and isinstance(bound[0], ast.Assign) and len(bound[0].targets) == 1 \
+            and ast.dump(bound[0].value) == ast.dump(ast.parse('shutil.which("git")', mode="eval").body)
+    except RecursionError:      # a value too deep for ast.dump is no `shutil.which("git")` (issue 1537)
+        return False
 
 
 # A match statement's captures, which bind a name by a plain string (Python 3.10 and later).
@@ -537,19 +547,44 @@ def quiet(stream) -> None:
         pass
 
 
+def _alone(args: list, env: dict) -> int:
+    """The exit of this file run with `args` in a process of its own, isolated as this one is, with `env`."""
+    sys.stdout.flush()      # what this process printed goes out before what that one prints, on a pipe too
+    return subprocess.run([sys.executable, "-I", "-S", str(ROOT / "tools" / "verify.py")] + args,
+                          cwd=str(ROOT), env=env, check=False).returncode
+
+
 def tested(fast: bool, share: tuple = None) -> int:
     """The exit of the tests, run in a process of their own, isolated as this one is, told the leg this one read, or
     none: a test module that ends that process can end only the tests' verdict."""
     env = {k: v for k, v in os.environ.items() if k not in ("CHECKS_SHARD", "CHECKS_SHARDS")}
     if share is not None:
         env.update(CHECKS_SHARD=str(share[0]), CHECKS_SHARDS=str(share[1]))
-    return subprocess.run([sys.executable, "-I", "-S", str(ROOT / "tools" / "verify.py"), "--tests"]
-                          + (["--fast"] if fast else []), cwd=str(ROOT), env=env, check=False).returncode
+    return _alone(["--tests"] + (["--fast"] if fast else []), env)
+
+
+def simulated(tests) -> list:
+    """The ids of the tests of the modules in SLOW among `tests`, in their order: a leg's own, or none when fast."""
+    held = {"tests." + name for name in SLOW}
+    return [test.id() for test in _tests(tests) if type(test).__module__ in held]
+
+
+def seeded(names: list) -> int:
+    """The exit of the tests `names` run again in a process of their own, as the merge group's mutant shards run them,
+    with AS_THE_SHARDS set; 0, and no process, when there are none."""
+    if not names:
+        return 0
+    return _alone(["--as-the-shards"] + names, dict(os.environ, **AS_THE_SHARDS))
 
 
 def main(argv: list, environ=None) -> int:
     if argv[:1] == ["--check"] and len(argv) == 2:      # one check's own process, which `answers` starts
         return answered(argv[1])
+    if argv[:1] == ["--as-the-shards"]:     # the simulators' second run, which `seeded` starts: these tests alone
+        print("%-22s %d tests again on %s seeds, as the mutant shards run them" % ("simulators", len(argv) - 1,
+                                                                               os.environ.get("SIM_SEEDS")), flush=True)
+        again = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromNames(argv[1:]))
+        return int(not again.wasSuccessful())
     try:
         share = None if {"--checks", "--checks-first", "--fast"} & set(argv) else leg(environ or {})
     except ValueError as err:
@@ -562,8 +597,11 @@ def main(argv: list, environ=None) -> int:
         unverified(check_trials.unverified())
         if share is not None:
             print("%-22s leg %d of %d counted from 0" % ("tests", share[0], share[1]))
-        result = unittest.TextTestRunner(verbosity=1).run(suite("--fast" in argv, share))
-        return 0 if result.wasSuccessful() else 1
+        tests = suite("--fast" in argv, share)
+        names = simulated(tests)        # before the run, which empties the suite as it goes
+        result = unittest.TextTestRunner(verbosity=1).run(tests)
+        second = seeded(names)
+        return 0 if result.wasSuccessful() and second == 0 else 1
     if "--checks-first" in argv:    # the checks that run no Role code, alone: CI's own step, by part 3 of issue 1377
         return 1 if led(CHECKS, answers, phase_one) is None else 0
     checks_failed = failed(CHECKS, answers, phase_one)

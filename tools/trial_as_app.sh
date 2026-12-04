@@ -63,6 +63,8 @@ done
 
 root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 [ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 # Its own line: inside the cd, a failed mktemp would be read as the directory this stands in, which the clean-up removes.
 made=$(mktemp -d)
 out=$(cd "$made" && pwd -P)
@@ -127,20 +129,31 @@ redact() {   # RAW
 as_app() {   # METHOD PATH
     record "$1 /$2" "$APP, by its JWT" ""
     printf 'Authorization: Bearer %s\n' "$jwt" |
-        curl -q -sS -i --fail-with-body -X "$1" -H @- -H "Accept: $ACCEPT" \
-            -H "X-GitHub-Api-Version: $VERSION" "$API/$2" | tr -d '\r' > "$raw"
+        curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X "$1" -H @- -H "Accept: $ACCEPT" \
+            -H "X-GitHub-Api-Version: $VERSION" "$API/$2" | crlf_off > "$raw"
     redact "$raw"
+}
+
+# gh has no deadline of its own, so each gh call runs under this one: a call that runs past 30 seconds is killed and
+# fails the run, whose exit trap then revokes the token (issue 1501). Its standard input and output are gh's own.
+bounded() {   # COMMAND...
+    python3 -I -S -c '
+import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[1:], timeout=30).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit("trial_as_app: %s ran past its deadline of 30 seconds" % sys.argv[1])' "$@"
 }
 
 # As the App's installation: gh reads the token from its environment, never from an argument.
 as_installation() {   # METHOD PATH [BODY]
     record "$1 /$2" "${APP}[bot], by an installation token" "${3:-}"
     if [ -n "${3:-}" ]; then
-        printf '%s' "$3" | GH_TOKEN="$token" gh api --include -X "$1" -H "Accept: $ACCEPT" \
-            -H "X-GitHub-Api-Version: $VERSION" "$2" --input - | tr -d '\r' > "$raw"
+        printf '%s' "$3" | GH_TOKEN="$token" bounded gh api --include -X "$1" -H "Accept: $ACCEPT" \
+            -H "X-GitHub-Api-Version: $VERSION" "$2" --input - | crlf_off > "$raw"
     else
-        GH_TOKEN="$token" gh api --include -X "$1" -H "Accept: $ACCEPT" \
-            -H "X-GitHub-Api-Version: $VERSION" "$2" | tr -d '\r' > "$raw"
+        GH_TOKEN="$token" bounded gh api --include -X "$1" -H "Accept: $ACCEPT" \
+            -H "X-GitHub-Api-Version: $VERSION" "$2" | crlf_off > "$raw"
     fi
     redact "$raw"
 }
@@ -152,8 +165,8 @@ read_threads() {   # PR
     local owner=${repo%%/*} name=${repo#*/}
     record "POST /graphql (gh api graphql): the review threads of $repo's pull request $1" "${APP}[bot], by an installation token" \
         "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"owner": sys.argv[2], "name": sys.argv[3], "pr": int(sys.argv[4])}}))' "$THREADS" "$owner" "$name" "$1")" graphql
-    GH_TOKEN="$token" gh api graphql --include -f query="$THREADS" -f owner="$owner" -f name="$name" -F pr="$1" \
-        | tr -d '\r' > "$raw"
+    GH_TOKEN="$token" bounded gh api graphql --include -f query="$THREADS" -f owner="$owner" -f name="$name" -F pr="$1" \
+        | crlf_off > "$raw"
     redact "$raw"
 }
 # Resolve one review thread by its node id: a GraphQL write, recorded as what it was. A fixture holds a GraphQL read
@@ -163,7 +176,7 @@ resolve_thread() {   # THREAD_ID PR
     record "POST /graphql (gh api graphql): resolveReviewThread, the App's write, on a thread of $repo's pull request $2" \
         "${APP}[bot], by an installation token" \
         "$(python3 -I -S -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"id": sys.argv[2]}}))' "$RESOLVE" "$1")" graphql
-    GH_TOKEN="$token" gh api graphql --include -f query="$RESOLVE" -f id="$1" | tr -d '\r' > "$raw"
+    GH_TOKEN="$token" bounded gh api graphql --include -f query="$RESOLVE" -f id="$1" | crlf_off > "$raw"
     redact "$raw"
 }
 # The node id of the one thread, or the database id of its first comment, whose first comment is the App's own, no
@@ -216,7 +229,7 @@ finish() {   # [STATUS]
     if [ -n "$token" ]; then
         record "DELETE /installation/token" "${APP}[bot], by an installation token" ""
         printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i --suppress-connect-headers --max-time 30 -X DELETE -H @- \
-            -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" "$API/installation/token" | tr -d '\r' > "$raw"
+            -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" "$API/installation/token" | crlf_off > "$raw"
         redact "$raw"
         [ "$(sed -n 1p "$out/$id.clean" 2>/dev/null | cut -d' ' -f2)" = 204 ] ||
             { say "THE TOKEN WAS NOT REVOKED: it lapses within the hour; say so to the session"; status=1; }
@@ -265,15 +278,11 @@ json.dump({"exchanges": exchanges}, open(str(out / "exchanges.unchecked.json"), 
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; trap - EXIT; finish 130" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '=\n'; }
-
 # The App's JWT, ten minutes at most, signed by openssl from the key's path.
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claims=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' "$((now - 60))" "$((now + 540))" "$APP_ID" | b64url)
-signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-jwt="$header.$claims.$signature"
-unset header claims signature
+if ! jwt=$(app_jwt "$APP_ID" "$key"); then
+    echo "trial_as_app: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+    exit 1
+fi
 
 as_app GET "repos/$repo/installation"
 installation=$(value "$out/$id.clean" id)
@@ -282,7 +291,7 @@ installation=$(value "$out/$id.clean" id)
 record "POST /app/installations/$installation/access_tokens" "$APP, by its JWT" ""
 minting=1
 token=$(printf 'Authorization: Bearer %s\n' "$jwt" |
-    curl -q -sS -i --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
+    curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
         "$API/app/installations/$installation/access_tokens" |
     python3 -I -S -c '
 import json, re, sys

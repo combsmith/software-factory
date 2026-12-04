@@ -38,8 +38,8 @@ refuse() {
 }
 [[ "$#" -eq 2 || "$#" -eq 3 ]] || refuse "usage: bash tools/trial_p13_ended.sh OUT CONFIG_DIR [CLI]"
 root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-parent=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || refuse "the directory that would hold OUT does not exist"
-out="$parent/$(basename "$1")"
+parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P) || refuse "the directory that would hold OUT does not exist"
+out="$parent/$(basename -- "$1")"
 [[ ! -e "$out" && ! -L "$out" ]] || refuse "OUT exists; name a new directory"
 case "$out/" in "$root"/*) refuse "OUT is inside the repo; name a directory outside it" ;; esac
 # OUT's parent, and each directory above it, is root's or this user's, and no other user can write to it unless it is

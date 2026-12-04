@@ -92,6 +92,15 @@ Read the run's conclusion, the Deployment it recorded on `factory-next`, and the
 the tag and `next` name the commit the plan named. A rollback is timed from the dispatch to its read-back, against
 FR-49's 15 minutes.
 
+Right after a cut's read-back, the session opens the cut's fixture by pull request, in the form of
+`release/fixtures/cut.v0-1-19.json`: the reads made once the run has ended, `next`'s Deployments read as a page of 4,
+and the page's `Link` header taken out and named in `removed`, redacted outside the repo as a trial's is (the paragraph
+under Verify, then hand over). Make the reads before anything moves `next` again, since a read made after that cannot
+show the cut as it stood. A rollback never waits for the reads or the pull request. A cut left with no fixture makes
+the next cut's fixture fail `tests/test_release.py::test_the_next_cut_moved_next_on`, until the cut is named in that
+file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
+"release: five cuts have no fixture, so later cuts fail their test").
+
 ## Release notes
 
 Once a cut's read-back is done, the session hands the Maintainer one more line, for the repo's main checkout after

@@ -42,11 +42,13 @@ if [ "$#" -ne 4 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p4_narrow: $1 exists; name a new directory" >&2
     exit 2
 fi
-if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
+if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then
     echo "trial_p4_narrow: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi
@@ -175,8 +177,6 @@ finish() {
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 # The App's id, from the data the trial-author App is not: the id P-1's and P-7's fixtures record for it.
 app_id=$(cd "$root" && python3 -I -S -c '
 import json
@@ -202,13 +202,13 @@ with_token() {   # METHOD PATH [BODY_FILE]
     n=$((n + 1))
     read_ok=1
     if [ -n "${3:-}" ]; then
-        printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
+        printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
             --data-binary "@$3" "$API/$2" > "$scratch/crlf-$n" || read_ok=0
     else
-        printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
+        printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
             "$API/$2" > "$scratch/crlf-$n" || read_ok=0
     fi
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
     if [ "$read_ok" = 0 ]; then
         drop "$scratch/raw-$n"
@@ -217,8 +217,8 @@ with_token() {   # METHOD PATH [BODY_FILE]
     fi
     (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
     drop "$scratch/raw-$n"
-    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
-    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$out/clean-$n")
+    # The last head's status: an interim answer comes first and is no answer to this read.
+    status=$(head_status "$out/clean-$n")
     body=null
     [ -n "${3:-}" ] && body=$(cat "$3")
     asked="$asked{\"n\": $n, \"call\": \"$1 /$2\", \"body\": $body, \"status\": \"$status\"},"
@@ -226,25 +226,24 @@ with_token() {   # METHOD PATH [BODY_FILE]
 }
 
 # The JWT, ten minutes at most, signed by openssl from the key's path; the installation of OWNER/REPO read with it.
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-jwt="$header.$claims.$signature"
+if ! jwt=$(app_jwt "$app_id" "$key"); then
+    echo "trial_p4_narrow: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+    exit 1
+fi
 n=1
-printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -i -H @- -H "$ACCEPT" -H "$VERSION" \
-    "$API/repos/$repo/installation" | tr -d '\r' > "$scratch/raw-1"
+printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" \
+    "$API/repos/$repo/installation" | crlf_off > "$scratch/raw-1"
 (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-1" > "$out/clean-1") 2> "$out/redacted-1"
 drop "$scratch/raw-1"
 installation=$(sed -n '/^{/,$p' "$out/clean-1" | python3 -I -S -c 'import json, sys; print(json.load(sys.stdin)["id"])')
-asked="{\"n\": 1, \"call\": \"GET /repos/$repo/installation\", \"body\": null, \"status\": \"$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$out/clean-1")\"},"
+asked="{\"n\": 1, \"call\": \"GET /repos/$repo/installation\", \"body\": null, \"status\": \"$(head_status "$out/clean-1")\"},"
 
 # The mint, narrowed: contents read alone, and the one repository. GitHub's answer and its status are held in a
 # variable, never a file, since the minted token is in the answer; python keeps the answer without its token.
 n=2
 printf '{"repositories":["%s"],"permissions":{"contents":"read"}}' "${repo#*/}" > "$scratch/mint.json"
 minting=1
-minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- \
+minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- \
     -H "$ACCEPT" -H "$VERSION" -H "$JSON" --data-binary "@$scratch/mint.json" \
     "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""
@@ -257,7 +256,7 @@ minted_status=$(printf '%s\n' "$minted" | tail -n 1)
 # may stand on it (issue 1303).
 case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
 [ -z "$minted_status" ] || minted=$(printf '%s\n' "$minted" | sed '$d')
-token=$(printf '%s\n' "$minted" | tr -d '\r' | python3 -I -S -c '
+token=$(printf '%s\n' "$minted" | crlf_off | python3 -I -S -c '
 import json, re, sys
 text = sys.stdin.read()
 try:
