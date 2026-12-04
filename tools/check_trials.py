@@ -911,7 +911,7 @@ def _literal(root: pathlib.Path, name: str):
     """The literal `sim/grounding.py` assigns to `name`; a ValueError says why it cannot be read."""
     path = root / "sim" / "grounding.py"
     try:
-        tree = ast.parse(path.read_text(), str(path))
+        tree = walk.parse(path.read_text(), str(path))
     except (OSError, SyntaxError) as err:
         raise ValueError("cannot be read: %s" % err)
     for node in tree.body:

@@ -902,4 +902,9 @@ MUTANTS = [
      '(folder, name.split(".")[0])', '(folder, name.replace(".", "/"))', ('tests.test_tools.Writes.test_a_bare_import_of_a_file_of_its_own_folder_fails',)),
     ('only the first name an import gives is read', 'tools/check_writes.py',
      'names = [a.name for a in n.names] if isinstance(n, ast.Import) else \\\n            [n.module]', 'names = [a.name for a in n.names[:1]] if isinstance(n, ast.Import) else \\\n            [n.module]', ('tests.test_tools.Writes.test_a_bare_import_of_a_file_of_its_own_folder_fails',)),
+    # Issue 1544: every file is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
+    ("a file the check of writes reads is handed to ast.parse unbounded", 'tools/check_writes.py',
+     '            tree = walk.parse((root / rel).read_text(encoding="utf-8"), rel)\n',
+     '            tree = ast.parse((root / rel).read_text(encoding="utf-8"), rel)\n',
+     ('tests.test_tools.Writes.test_a_file_too_deep_for_ast_parse_cannot_be_read',)),
 ]
