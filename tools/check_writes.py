@@ -222,16 +222,23 @@ class Module:
                 if not isinstance(node, (ast.Assign, ast.AnnAssign)) else set()     # rebound under an if or a try
             for name in (_filled_names(node) | stored) & (set(self.values) | set(self.classes)):
                 self.units[name] = self.units[name] + list(ast.walk(node))
-        # A constant that is another, registry = STEPS, is the one container: what fills either fills both.
-        for _ in range(len(self.values)):
-            joined = False
-            for name, values in self.values.items():
-                for other in {v.id for v in values if isinstance(v, ast.Name) and v.id in self.values and v.id != name}:
-                    union = self.units[name] + [n for n in self.units[other] if n not in self.units[name]]
-                    joined = joined or len(union) != len(self.units[name]) or len(union) != len(self.units[other])
-                    self.units[name] = self.units[other] = union
-            if not joined:
-                break
+        # A constant that is another, registry = STEPS, is the one container: what fills either fills both. Each group
+        # of such names is joined once, so a chain A0 = A1, A1 = A2, ... is read in one pass, not one a link (issue 1551).
+        links = {name: set() for name in self.values}
+        for name, values in self.values.items():
+            for other in {v.id for v in values if isinstance(v, ast.Name) and v.id in self.values and v.id != name}:
+                links[name].add(other)
+                links[other].add(name)
+        while links:
+            group, todo = [], [next(iter(links))]
+            while todo:
+                name = todo.pop()
+                if name in links:
+                    group.append(name)
+                    todo += links.pop(name)
+            union = list({id(n): n for name in group for n in self.units[name]}.values())
+            for name in group:
+                self.units[name] = union
         held = {id(n) for nodes in self.units.values() for n in nodes} | inside
         self.units["<module>"] = [n for n in self.nodes if id(n) not in held]
         # A name both defined here and imported, or defined twice: which one a function means cannot be told by the syntax.
@@ -1151,6 +1158,14 @@ def _texting(mods: dict, known: dict) -> set:
 
 
 def run(root: pathlib.Path = ROOT) -> list:
+    try:
+        return _run(root)
+    except RecursionError:      # class A1(A0), class A2(A1), ...: a chain of names longer than the stack (issue 1551)
+        return ["a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, "
+                "so what the repo writes cannot be read; shorten it"]
+
+
+def _run(root: pathlib.Path) -> list:
     _READ.clear()
     problems, mods = [], {}
     sources = [p.relative_to(root).as_posix() for p in walk.files(root) if p.suffix == ".py"]

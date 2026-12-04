@@ -8652,6 +8652,10 @@ class Trials(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "cannot be read: a line holds more than %d operators" % walk.DEEPEST,
                                    check_trials.rules, root)
 
+    def test_a_grounding_with_a_key_no_dict_can_hold_is_refused(self):  # issue 1551
+        root = tree({"sim/grounding.py": "RULES = {[1]: 2}\n"})
+        self.assertRaisesRegex(ValueError, "RULES must be a literal", check_trials.rules, root)
+
     def test_the_relays_host_stands_in_no_batch_before_the_first_approval(self):  # decision 0107
         # W-2 rests on the relay alone, and the first approval does not need it, so the relay's own trial is the relay's.
         # It stands in no batch, and section 6.1 says why.
@@ -14377,6 +14381,24 @@ class Writes(unittest.TestCase):
         with support.unparsed(support.DEEP):
             self.assertTrue(caught(check_writes.run(tree({"a.py": support.DEEP})), "a.py cannot be read as Python (a line "
                                    "holds more than %d operators and keywords" % walk.DEEPEST))
+
+    def test_a_chain_of_classes_too_long_to_follow_cannot_be_read(self):  # issue 1551
+        chain = "class A0:\n    pass\n" + "".join("\n\nclass A%d(A%d):\n    pass\n" % (i, i - 1) for i in range(1, 2000))
+        self.assertEqual(check_writes.run(tree({"a.py": chain})), [
+            "a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, so what "
+            "the repo writes cannot be read; shorten it"])
+
+    def test_a_long_chain_of_aliases_is_one_container_read_in_one_pass(self):  # issue 1551
+        # S0 = [], S1 = S0, ..., S300 = S299, then S300 filled: S0 holds the writer. The links were once joined one a pass.
+        chain = "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 301))
+        files = {"adapters/chainreg.py": "from adapters.effects import approve\n\nS0 = []\n" + chain + "S300.append(approve)\n",
+                 "harness/usechainreg.py": "from adapters.chainreg import S0\n\n\ndef go(t):\n    return S0[0](t)\n"}
+        self.unlisted(check_writes.run(clone(files)), "harness/usechainreg.py", "adapters.effects:approve")
+        aliases = "S0 = []\n" + "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 1001))
+        started = time.monotonic()      # more than ten minutes for 1,000 links before issue 1551
+        module = check_writes.Module("a.py", ast.parse(aliases), set())
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertIs(module.units["S0"], module.units["S1000"])
 
     def test_a_new_caller_of_a_writer_fails_until_it_is_listed(self):
         self.unlisted(check_writes.run(clone({"harness/sneak.py": self.SNEAK})), "harness/sneak.py")

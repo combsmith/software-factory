@@ -865,7 +865,7 @@ MUTANTS = [
     ('a class attribute called through cls is read as nothing', 'tools/check_writes.py',
      '            return ("value",) + held[0] if held else None\n', '            return None\n', ('tests.test_tools.Writes.test_a_writer_is_reached_by_any_name_it_goes_by',)),
     ("a constant's alias is another container", 'tools/check_writes.py',
-     '                    self.units[name] = self.units[other] = union\n', '                    pass\n', ('tests.test_tools.Writes.test_a_writer_is_reached_by_any_name_it_goes_by',)),
+     '                self.units[name] = union\n', '                pass\n', ('tests.test_tools.Writes.test_a_writer_is_reached_by_any_name_it_goes_by',)),
     ("self and cls reach no subclass's override", 'tools/check_writes.py',
      'for m, c in self.below.get((mod.name, cls), ())', 'for m, c in ()', ('tests.test_tools.Writes.test_a_writer_is_reached_by_any_name_it_goes_by',)),
     ("a nested function's import is read as an outer parameter", 'tools/check_writes.py',
@@ -907,4 +907,11 @@ MUTANTS = [
      '            tree = walk.parse((root / rel).read_text(encoding="utf-8"), rel)\n',
      '            tree = ast.parse((root / rel).read_text(encoding="utf-8"), rel)\n',
      ('tests.test_tools.Writes.test_a_file_too_deep_for_ast_parse_cannot_be_read',)),
+    # Issue 1551: a chain of names too long to follow is refused, and a chain of aliases is joined in one pass.
+    ("a chain of names too deep to follow crashes the check", 'tools/check_writes.py',
+     '    except RecursionError:      # class A1(A0)', '    except ArithmeticError:      # class A1(A0)',
+     ('tests.test_tools.Writes.test_a_chain_of_classes_too_long_to_follow_cannot_be_read',)),
+    ("a chain of aliases is joined one link deep", 'tools/check_writes.py',
+     '                    todo += links.pop(name)\n', '                    todo += links.pop(name) if len(group) == 1 else ()\n',
+     ('tests.test_tools.Writes.test_a_long_chain_of_aliases_is_one_container_read_in_one_pass',)),
 ]
