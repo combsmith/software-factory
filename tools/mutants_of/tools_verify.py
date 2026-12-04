@@ -292,7 +292,7 @@ MUTANTS = [
     ("a name bound twice runs git", "tools/verify.py",
      '    return len(bound) == 1 and isinstance(', '    return len(bound) >= 1 and isinstance(', STARTS_GIT),
     ("a name bound to any program runs git", "tools/verify.py",
-     ' \\\n        and ast.dump(bound[0].value) == ast.dump(', ' \\\n        and True or ast.dump(bound[0].value) == ast.dump(', STARTS_GIT),
+     ' \\\n            and ast.dump(bound[0].value) == ast.dump(', ' \\\n            and True or ast.dump(bound[0].value) == ast.dump(', STARTS_GIT),
     ("a name is bound in the file alone", "tools/verify.py",
      '            scope = node        # the innermost', '            pass        # the innermost', STARTS_GIT),
     ("a global binds no name", "tools/verify.py",
@@ -314,4 +314,7 @@ MUTANTS = [
      '            tree = walk.parse((root / rel).read_text(encoding="utf-8-sig"))\n',
      '            tree = ast.parse((root / rel).read_text(encoding="utf-8-sig"))\n',
      ("tests.test_tools.Verify.test_a_protected_file_too_deep_for_ast_parse_cannot_be_read",)),
+    # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
+    ('a value too deep for ast.dump ends verify', 'tools/verify.py',
+     '    except RecursionError:      # a value too deep', '    except ZeroDivisionError:      # a value too deep', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
 ]

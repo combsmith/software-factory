@@ -31,4 +31,11 @@ MUTANTS = [
      "        if depth > DEPTH:\n", "        if False:\n", BOUNDED),
     ("a tree at the bound on depth is refused", "tools/walk.py",
      "        if depth > DEPTH:\n", "        if depth >= DEPTH:\n", BOUNDED),
+    # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
+    ('a list of nodes is no level of a tree', 'tools/walk.py',
+     '[(item, 2) for item in value', '[(item, 1) for item in value', ('tests.test_tools.Verify.test_a_tree_at_the_bound_on_depth_is_dumped_and_written', 'tests.test_tools.Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed')),
+    ('a tree 500 deep is given', 'tools/walk.py',
+     'DEPTH = 250\n', 'DEPTH = 500\n', ('tests.test_tools.Verify.test_a_tree_at_the_bound_on_depth_is_dumped_and_written', 'tests.test_tools.Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed')),
+    ("a line indented wrong is told as tokenize's", 'tools/walk.py',
+     '    except IndentationError as err:     # which tokenize', '    except ZeroDivisionError as err:     # which tokenize', ('tests.test_tools.Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed',)),
 ]

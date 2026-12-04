@@ -43,11 +43,14 @@ DEEPEST = 10000
 FLAT = (")", "]", "}", ",")
 # What may nest within an f-string, which tokenize on Python 3.9 reads as one token though ast.parse parses its inner
 # text as code: each character but a word's, a space, a quote, a closing bracket or a comma, and each keyword. That is
-# more than its expressions hold, so that the count refuses, never misses.
-INNER = re.compile(r"[^\w\s'\")\]},]|\b(?:%s)\b" % "|".join(keyword.kwlist))
-# The deepest tree `parse` gives, a node below its parent one deeper and the module 1, so that no check's own walk of it
-# reaches Python's bound of 1,000 frames: the checks' walks fail at about 950. The deepest file here is about 100.
-DEPTH = 500
+# more than its expressions hold, so that the count refuses, never misses: a keyword is counted inside any word, since
+# Python 3.9 reads `1if` as a number and a keyword.
+INNER = re.compile(r"[^\w\s'\")\]},]|%s" % "|".join(keyword.kwlist))
+# The deepest tree `parse` gives, a node below its parent one deeper, two in a list, and the module 1, so that no check's
+# own walk of it reaches Python's bound of 1,000 frames: ast.dump and ast.unparse spend a frame or two on each node and
+# list, and the checks' walks fail at about 950 levels. The deepest file here is 107. A check that dumps or writes a
+# tree also catches RecursionError (issue 1537).
+DEPTH = 250
 
 
 class TooDeep(SyntaxError):
@@ -69,7 +72,10 @@ def parse(text: str, filename: str = "<unknown>", **given) -> ast.Module:
         if depth > DEPTH:
             raise TooDeep("its tree is more than %d deep, deeper than a check's own walk of it may go" % DEPTH,
                           (filename, line, 1, None))
-        todo.extend((child, depth + 1, getattr(child, "lineno", line)) for child in ast.iter_child_nodes(node))
+        for _, value in ast.iter_fields(node):     # a list of nodes is a level too, as ast.dump reads it
+            for child, deeper in ([(value, 1)] if isinstance(value, ast.AST) else
+                                  [(item, 2) for item in value if isinstance(item, ast.AST)] if isinstance(value, list) else []):
+                todo.append((child, depth + deeper, getattr(child, "lineno", line)))
     return tree
 
 
@@ -84,8 +90,8 @@ def shallow(text: str, filename: str = "<unknown>") -> None:
     try:
         for token in tokenize.generate_tokens(lines):
             at = (filename, token.start[0], token.start[1] + 1, None)
-            if token.type == tokenize.ERRORTOKEN:
-                raise SyntaxError("a token that is no Python", at)
+            if token.type == tokenize.ERRORTOKEN and not ("a" + token.string).isidentifier():
+                raise SyntaxError("a token that is no Python", at)      # Python 3.9 gives one for a part of a name
             if token.type == tokenize.NEWLINE:
                 count = 0
             elif token.type == tokenize.OP and token.string not in FLAT \
@@ -93,12 +99,14 @@ def shallow(text: str, filename: str = "<unknown>") -> None:
                 count += 1
                 elifs += token.string == "elif"
             elif token.type == tokenize.STRING and "f" in token.string[:token.string.find(token.string[-1])].lower():
-                count += len(INNER.findall(token.string))
+                count += sum(1 for _ in INNER.finditer(token.string))
             if count > DEEPEST:
                 raise TooDeep("a line holds more than %d operators and keywords, so ast.parse could crash on it"
                               % DEEPEST, at)
             if elifs > DEEPEST:
                 raise TooDeep("it holds more than %d elif, so ast.parse could crash on it" % DEEPEST, at)
+    except IndentationError as err:     # which tokenize raises naming itself, not the file
+        raise IndentationError(err.msg, (filename, err.lineno, err.offset, err.text)) from None
     except tokenize.TokenError as err:
         raise SyntaxError("tokenize cannot read it to its end: %s" % err.args[0],
                           (filename, err.args[1][0], err.args[1][1] + 1, None)) from None

@@ -148,7 +148,10 @@ def shape(text: str) -> str:
             node.annotation = None
         if later and isinstance(node, ast.AnnAssign):
             node.annotation = ast.Constant(value=None)
-    return ast.dump(tree)
+    try:
+        return ast.dump(tree)
+    except RecursionError:      # ast.dump spends frames of its own on each level (issue 1537)
+        raise walk.TooDeep("its tree nests too deep for ast.dump to write") from None
 
 
 def holds_data(rel: str) -> tuple:
@@ -552,10 +555,10 @@ def candidates(text: str, hunk: dict) -> list:
     that prints or logs, or a raise, is not mutated: its mutants are the commonest equivalent ones; nor is one Python
     would read as the head, as an annotation never evaluated. At most MOST, spread among the lines."""
     try:
-        tree = walk.parse(text)
+        tree, head = walk.parse(text), shape(text)
     except SyntaxError:
         return []
-    lines, head = source_lines(text), shape(text)
+    lines = source_lines(text)
     first, last = hunk["new"], hunk["new"] + hunk["new_n"] - 1
     starts = {}
     for node in ast.walk(tree):

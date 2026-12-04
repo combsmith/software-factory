@@ -301,8 +301,11 @@ def _runs_git(call, tree) -> bool:
     if isinstance(scope, ast.ClassDef):
         return False        # a class's names reach its own body, never its methods': not followed
     bound = _binds(scope, first.id)
-    return len(bound) == 1 and isinstance(bound[0], ast.Assign) and len(bound[0].targets) == 1 \
-        and ast.dump(bound[0].value) == ast.dump(ast.parse('shutil.which("git")', mode="eval").body)
+    try:
+        return len(bound) == 1 and isinstance(bound[0], ast.Assign) and len(bound[0].targets) == 1 \
+            and ast.dump(bound[0].value) == ast.dump(ast.parse('shutil.which("git")', mode="eval").body)
+    except RecursionError:      # a value too deep for ast.dump is no `shutil.which("git")` (issue 1537)
+        return False
 
 
 # A match statement's captures, which bind a name by a plain string (Python 3.10 and later).

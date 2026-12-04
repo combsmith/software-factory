@@ -315,8 +315,7 @@ MUTANTS = [
      '    try:\n        tree = walk.parse(text)\n    except SyntaxError:\n        return set()\n',
      '    try:\n        tree = ast.parse(text)\n    except SyntaxError:\n        return set()\n', DEEP_EDIT),
     ("a hunk's candidates are read unbounded", "tools/untested.py",
-     '    try:\n        tree = walk.parse(text)\n    except SyntaxError:\n        return []\n',
-     '    try:\n        tree = ast.parse(text)\n    except SyntaxError:\n        return []\n', DEEP_EDIT),
+     '        tree, head = walk.parse(text), shape(text)\n', '        tree, head = ast.parse(text), shape(text)\n', DEEP_EDIT),
     ("an edit is parsed unbounded", "tools/untested.py",
      "        walk.parse(new_text, rel)\n", "        ast.parse(new_text, rel)\n", DEEP_EDIT),
     ("an importer is read unbounded", "tools/untested.py",
@@ -329,4 +328,9 @@ MUTANTS = [
      "        names = {bound",
      "            tree = ast.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
      "        names = {bound", DEEP_FILE),
+    # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
+    ('a tree too deep for ast.dump ends the check', 'tools/untested.py',
+     '    except RecursionError:      # ast.dump spends', '    except ZeroDivisionError:      # ast.dump spends', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
+    ("a head too deep for ast.dump ends a hunk's candidates", 'tools/untested.py',
+     '        tree, head = walk.parse(text), shape(text)\n    except SyntaxError:\n        return []\n    lines = source_lines(text)\n', '        tree = walk.parse(text)\n    except SyntaxError:\n        return []\n    lines, head = source_lines(text), shape(text)\n', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
 ]

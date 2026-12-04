@@ -679,4 +679,7 @@ MUTANTS = [
     ("a file of the Kernel is handed to ast.parse unbounded", 'tools/check_purity.py',
      '            trees[name] = walk.parse(_source(path), str(path))\n', '            trees[name] = ast.parse(_source(path), str(path))\n',
      ('tests.test_tools.Purity.test_the_guards_are_the_package_python_imports_and_read_nothing_off_a_value',)),
+    # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
+    ('an expression too deep for ast.unparse ends the check', 'tools/check_purity.py',
+     '    except RecursionError:\n        return "(an expression too deep to write)"\n', '    except ZeroDivisionError:\n        return "(an expression too deep to write)"\n', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
 ]
