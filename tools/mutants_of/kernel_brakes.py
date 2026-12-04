@@ -1,10 +1,12 @@
-"""The mutants of `kernel/brakes.py`: tools/mutants.py runs them."""
+"""The mutants of `kernel/brakes.py`'s ceilings: tools/mutants.py runs them. Its other mutants are still in
+tools/mutants.py, which names the file in SPLIT until they move here (issue 1388)."""
 
 from tools.mutants_of.common import ROUNDS_OWN
 
 ROUNDS_APART = ("tests.test_decide.Ceilings.test_the_approval_and_queue_loops_are_held_at_max_attempts_never_at_the_rounds_key",)
 TARGETS = ("kernel/brakes.py",)
 MUTANTS = [
+    # The implementing Run while the draft the Factory opened fails its checks (slice 2's S9, issue 825, decision 0217).
     ("the implementing rounds are unbounded", "kernel/brakes.py",
      'if len(rounds) >= bound:', 'if False:',
      ("tests.test_issue.Outcomes.test_while_the_factorys_draft_fails_its_checks_another_implementing_run_is_admitted",)),
@@ -26,16 +28,19 @@ MUTANTS = [
     ("the implementing rounds' Hold names no Run", "kernel/brakes.py",
      '"attempts_exhausted", [r["run"] for r in rounds], t.HOLD)', '"attempts_exhausted", [], t.HOLD)',
      ("tests.test_issue.Outcomes.test_while_the_factorys_draft_fails_its_checks_another_implementing_run_is_admitted",)),
+    # The Pause, read where it can be, and the limit on attempts.
     ("an unreadable pause is read as no pause", "kernel/brakes.py",
      'if context.get("paused") is False:', 'if not context.get("paused"):', ("tests.test_decide.Readability",)),
     ("attempts are unlimited", "kernel/brakes.py",
      '    if len(attempts) >= limits["max_attempts"]:\n', "    if False:\n",
      ("tests.test_decide.AReviewThatReported",)),
+    # Issue 595: an approval killed with no outcome counts toward max_attempts, in the Kernel and in the simulator.
     ("rounds are unlimited", "kernel/brakes.py",
      '        if len(rounds) >= limits["max_rounds"]:\n', "        if False:\n", ("tests.test_decide.Ceilings",)),
     ("the run ceiling is ignored", "kernel/brakes.py",
      '    if len(_spent(recent)) >= limits["max_runs_per_item"]:\n', "    if False:\n",
      ("tests.test_decide.AReviewThatReported",)),
+    # Issue 757: a Role's Run that ended environment or never started is counted apart from the Run ceiling.
     ("a Run that ended environment is bound by nothing", "kernel/brakes.py",
      '    if len(_outside(recent)) >= limits["max_environment_runs_per_item"]:\n', "    if False:\n",
      ("tests.test_decide.Ceilings.test_a_run_that_spent_no_model_is_counted_apart_from_the_run_ceiling",)),
@@ -47,6 +52,7 @@ MUTANTS = [
      '    # The Run ceiling is the cost ceiling (FR-39). A landed approval spent no model, and is counted as an act.\n'
      '    if len(_outside(recent)) >= limits["max_environment_runs_per_item"]:\n'
      '        return _decision(facts, t.HELD, "environment_ceiling", [], t.HOLD)\n', ("tests.test_decide.Ceilings.test_a_run_that_spent_no_model_is_counted_apart_from_the_run_ceiling",)),
+    # Issue 962: a conflict the base's next move clears at once, and the platform's ending of a ceiling Hold.
     ("an approval that keeps failing for the environment is issued for ever", "kernel/brakes.py",
      '    if len(_spent(since)) >= limits["max_runs_per_item"]:\n', "    if False:\n", ("tests.test_decide.Ceilings",)),
     ("an approval that does not land is issued for ever", "kernel/brakes.py",

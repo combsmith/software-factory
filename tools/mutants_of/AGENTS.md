@@ -11,6 +11,6 @@ those paths share one file, named for one of them, whose `TARGETS` names them al
 
 | Rule | Held by |
 |---|---|
-| A mutant of a path a file here names in `TARGETS` is in that file and in no other, and the file is named for one of them; each file is found and loaded | `tests/test_tools.py::test_each_file_of_mutants_is_loaded_and_holds_its_targets_alone` |
+| A mutant of a path a file here names in `TARGETS` is in that file and in no other, but for a Kernel file in `SPLIT` in `tools/mutants.py` while its mutants move here; the file is named for one of them; each file is found and loaded | `tests/test_tools.py::test_each_file_of_mutants_is_loaded_and_holds_its_targets_alone` |
 | Every mutant's text, here or in `tools/mutants.py`, is found once in its target, or a test fails on the pull request | `tests/test_tools.py::test_every_mutant_finds_its_text_once_in_its_target` |
 | A file here may name gh or git as text only in a top-level assignment, and only while it imports no module, and imports only from files here that import none either | `tools/check_writes.py` |

@@ -1444,9 +1444,10 @@ def areas(root: pathlib.Path, load=importlib.import_module) -> tuple:
 
 AREAS = areas(ROOT)
 OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]
-# Issue 1388: a Kernel file whose mutants move to their file over more than one pull request. Until the last part
-# moves the rest and deletes it from here, its mutants are both here and in its file.
-SPLIT = ("kernel/brakes.py",)
+# Issue 1388: a Kernel file whose mutants move to their file over more than one pull request, with the most of its
+# mutants left here. Until the last part moves the rest and deletes it, its mutants are both here and in its file,
+# and those here may fall in number but not rise.
+SPLIT = {"kernel/brakes.py": 45}
 # Shared with tools/mutants_of/, and bound here so that an entry below may name them.
 RESULT_PORT = common.RESULT_PORT
 
@@ -2744,7 +2745,6 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("a queued change to the list is read past its missing review", "kernel/derive.py",
      '("awaiting_review" not in past or rules)', '"awaiting_review" not in past',
      ("tests.test_decide.TheFactorysOwnRules",)),
-    # Issue 845: the scan's settings are read from a pull request's head beside SONAR_TOKEN.
     ("the brakes are not asked about a Run", "kernel/decide.py",
      "    brake = brakes.on_run(", "    brake = None and brakes.on_run(", ("tests.test_decide.Readability",)),
     ("the brakes are not asked about an act", "kernel/decide.py",
