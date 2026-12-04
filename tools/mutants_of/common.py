@@ -83,10 +83,17 @@ TESTS_1303 = ("tests.test_tools.ReachScript.test_a_mint_curl_says_failed_is_neve
 # Issue 1399: a token that could not be revoked is told the advice that works, since no one holds it to revoke by
 # hand, and a token found in a cut answer keeps the exit trap's second try.
 TESTS_1399 = ("tests.test_tools.ReachScript.test_a_token_found_in_a_cut_answer_whose_revocation_fails_is_tried_once_more_and_told_what_works",)
-# Decision 0232's tests: a pull request stands with its issue (the runner's and kernel_terms.py's).
+# Decision 0232's tests: a pull request stands with its issue (the runner's, kernel_terms.py's and kernel_decide.py's).
 STOOD = ('tests.test_decide.OnlyAPersonEnds.test_a_pull_request_whose_issue_a_person_held_or_closed_is_held_and_leaves_the_queue',)
 # Decision 0242's test: the implementing rounds have a limit of their own (the runner's and kernel_brakes.py's).
 ROUNDS_OWN = ("tests.test_issue.Outcomes.test_the_implementing_rounds_have_a_limit_of_their_own_read_from_no_other_key",)
+# A Run that ended on a code only a person can act on holds the item and spends no attempt (the runner's and
+# kernel_decide.py's).
+PERSON_RUN = ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt',)
+# A deferral on facts read short calls a person once it lasts (the runner's and kernel_decide.py's).
+LASTING = ("tests.test_decide.Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
+# An unreadable last pusher lets nothing through (the runner's and kernel_decide.py's).
+PUSHER_TESTS = ("tests.test_decide.Convergence.test_an_unreadable_last_pusher_lets_nothing_through",)
 # common.py holds no mutants. Its MUTANTS is empty so that a loader that read it as a file of them would still import,
 # and the loader's test would tell the mistake as a failure, not an import's AttributeError (#1153's merge group).
 MUTANTS = ()
