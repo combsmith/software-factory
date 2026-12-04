@@ -153,7 +153,7 @@ def point_problems(value, maintainer) -> list:
 
 def _impure(path: pathlib.Path, rel: str) -> list:
     try:
-        tree = walk.parse(path.read_text(), filename=rel)
+        tree = walk.parse(path.read_text(encoding="utf-8"), filename=rel)
     except (SyntaxError, ValueError) as err:     # a text that is no Python, or too deep for ast.parse (issue 1544)
         return ["%s cannot be read as Python (%s), so what it imports cannot be told" % (rel, err)]
     problems = []
