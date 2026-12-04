@@ -1221,7 +1221,9 @@ class Authority(unittest.TestCase):
             self.assertEqual(check_authority.openers(root), set())
             # A Role named to open pull requests waits on an adapter that cannot be read, whatever the others send.
             named = {"issues": {"intents": {"open-pull-request": {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}}}}
-            (root / "adapters/y.py").write_text("x = 1\n")
+            (root / "adapters/y.py").write_text("from adapters.github import request\n\ndef open_pull_request(transport, repo):\n"
+                                                "    return request('POST', '/repos/%s/pulls' % repo, body={})\n")
+            self.assertEqual(check_authority.openers(root), {"adapters.y:open_pull_request"})
             self.assertEqual(check_authority.opening_problems(named, root, {}), [
                 "the configuration names a Role to open pull requests, and adapters/x.py cannot be read as Python, so "
                 "whether it opens one cannot be told (issue 1544)"])

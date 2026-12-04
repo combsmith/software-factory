@@ -370,4 +370,7 @@ MUTANTS = [
     ("an adapter that cannot be read opens nothing", 'tools/check_authority.py',
      '    if unread:      # what it sends', '    if False:      # what it sends',
      ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
+    ("an adapter that cannot be read waits only where no other adapter opens", 'tools/check_authority.py',
+     '    if unread:      # what it sends', '    if unread and not openers(root):      # what it sends',
+     ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
 ]
