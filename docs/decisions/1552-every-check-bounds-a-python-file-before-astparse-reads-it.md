@@ -1,4 +1,4 @@
-# 0000. Every check bounds a Python file before ast.parse reads it
+# 1552. Every check bounds a Python file before ast.parse reads it
 
 Status: accepted. 2026-12-04, the Factory Builder; issue 1544. Extends record 1548, whose first limit it lifts.
 
