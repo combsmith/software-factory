@@ -630,4 +630,8 @@ MUTANTS = [
     ('a first page that names a first beside its next is trusted', 'adapters/seen.py',
      'not {"prev", "first"} & set(named)', '"prev" not in named',
      ('tests.test_reconcile.SeenPort.test_a_read_from_the_end_trusts_no_answer_that_contradicts_itself',)),
+    # Issue 1196: the parameters are matched only in what ENTRY matched of them, never from the blanks about an entry.
+    ("a link header's parameters are matched from its blanks", 'adapters/seen.py',
+     'PARAM.findall(one.group(2))', 'PARAM.findall(one.group(0))',
+     ('tests.test_reconcile.SeenPort.test_a_long_link_header_is_read_in_time_and_as_its_short_form',)),
 ]
