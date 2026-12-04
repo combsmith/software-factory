@@ -9,10 +9,11 @@ MUTANTS = [
     ('description_edited_after_approval calls nobody', 'kernel/decide.py',
      '    "description_edited_after_approval", "description_unreadable",\n',
      '    "description_unreadable",\n', ('tests.test_decide.Convergence.test_a_description_edited_after_the_approval_holds_until_a_person_approves',)),
-    # Decision 0037: a person-only State is left by a person, or by a stranger's change left to a person.
+    # Issue 389, decision 0086: a thread its Lens accepted is resolved by the Kernel's act.
     ('a resolve act is held at the Run ceiling', 'kernel/decide.py',
      '    if state == t.ADJUDICATING and reason != "resolve_due":',
      '    if state == t.ADJUDICATING:', ('tests.test_decide.OnlyAPersonEnds',)),
+    # A thread that cannot be read calls the Maintainer.
     ("an unreadable thread is not the Maintainer's to see", "kernel/decide.py",
      '"review_unreadable", "thread_unreadable",', '"review_unreadable",', ("tests.test_decide.OnlyAPersonEnds",)),
     # Issue 1313: a deferral on facts read short that has lasted past its Lifecycle's bound calls a person.
@@ -178,7 +179,7 @@ MUTANTS = [
     ("an approval is still wanted whatever the outcome", "kernel/decide.py",
      '    return (again.get("outcome") == t.ACT and again.get("action") == "issue_approval"\n',
      '    return (again.get("action") == "issue_approval"\n', ("tests.test_decide.StillWanted", "tests.test_decide.TheFactorysOwnRules")),
-    # Decision 0037: a person-only State is left by a person, or by a stranger's change left to a person.
+    # Issue 389, decision 0086: a thread its Lens accepted is resolved by the Kernel's act.
     ('the resolve act is another act', 'kernel/decide.py',
      '    if reason == "resolve_due":\n        return "resolve_thread"\n',
      '', ('tests.test_decide.OnlyAPersonEnds',)),
@@ -202,9 +203,15 @@ MUTANTS = [
      '    if action == "issue_approval" and unnamed_within(context, now, config["limits"]) != []:\n',
      '    if action == "issue_approval" and unnamed_within(context, now, config["limits"]):\n',
      ('tests.test_decide.UnidentifiedRuns.test_a_list_of_unidentified_runs_that_cannot_be_read_defers_an_approval',)),
+    # Written out from moved_after: the brakes' call in _act moved down to just after the deferral of an unidentified
+    # Run. An edit between the two makes it STALE; rebuild it from those two texts in kernel/decide.py.
     ("an unidentified Run hides an approval's Hold", "kernel/decide.py",
      '    brake = brakes.on_act(_decision, facts, state, evidence, context, action, since, config["limits"],\n                          acted_since_writer(mine, facts))\n    if brake:\n        return brake\n    # An approval is a Run, so a Run that cannot be told whose it is defers it. An enqueue admits none (decision 0036);\n    # once it is a Run of the queue App\'s, the queue step reads the item again and sends nothing it finds done (issue 381).\n    if action == "issue_approval" and unnamed_within(context, now, config["limits"]) != []:\n        return _decision(facts, state, "run_unidentified", evidence, t.DEFER)\n', '    # An approval is a Run, so a Run that cannot be told whose it is defers it. An enqueue admits none (decision 0036);\n    # once it is a Run of the queue App\'s, the queue step reads the item again and sends nothing it finds done (issue 381).\n    if action == "issue_approval" and unnamed_within(context, now, config["limits"]) != []:\n        return _decision(facts, state, "run_unidentified", evidence, t.DEFER)\n    brake = brakes.on_act(_decision, facts, state, evidence, context, action, since, config["limits"],\n                          acted_since_writer(mine, facts))\n    if brake:\n        return brake\n',
      ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_defers_an_approval',)),
+    ("an unidentified Run defers an enqueue", "kernel/decide.py",
+     '    if action == "issue_approval" and unnamed_within(context, now, config["limits"]) != []:\n',
+     '    if unnamed_within(context, now, config["limits"]) != []:\n',
+     ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_stops_no_enqueue_and_no_dequeue',)),
     # Issue 270: an unidentified Run past max_unnamed_run_seconds defers nothing and is one alert, by its run id.
     ("an alert of a configuration that is no object raises", "kernel/decide.py",
      '    limits = config.get("limits") if isinstance(config, dict) else None\n', '    limits = config["limits"]\n',
@@ -234,10 +241,6 @@ MUTANTS = [
     ("the bound of Runs unnamed defers an enqueue", "kernel/decide.py",
      '    past = unnamed_past(context, now, config["limits"]) if action == "issue_approval" else []\n',
      '    past = unnamed_past(context, now, config["limits"])\n', ('tests.test_decide.UnidentifiedRuns.test_past_max_unnamed_runs_every_run_defers',)),
-    ("an unidentified Run defers an enqueue", "kernel/decide.py",
-     '    if action == "issue_approval" and unnamed_within(context, now, config["limits"]) != []:\n',
-     '    if unnamed_within(context, now, config["limits"]) != []:\n',
-     ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_stops_no_enqueue_and_no_dequeue',)),
     # A deferral of the whole scope never goes stale, and a stale wait changes only who the status calls.
     ("a deferral of the whole scope goes stale", "kernel/decide.py",
      ' and d["reason"] not in t.SCOPE_DEFERRALS', "", ("tests.test_decide.Staleness",)),

@@ -89,11 +89,8 @@ UNIDENTIFIED = "tests.test_decide.UnidentifiedRuns."
 PUSHER_TESTS = common.PUSHER_TESTS
 RUN_BRAKES = ("    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts),"
               " limits)\n    if brake:\n        return brake\n")
-ACT_BRAKES = ('    brake = brakes.on_act(_decision, facts, state, evidence, context, action, since, config["limits"],\n'
-              "                          acted_since_writer(mine, facts))\n    if brake:\n        return brake\n")
-# The deferral for an unidentified Run in decide.py's _act, the first after the brakes it follows; and the call that
-# reads every deferral of a Run, the first after the brakes in decide.py's _decide and in issue.py's decide.
-UNIDENTIFIED_DEFERS = '        return _decision(facts, state, "run_unidentified", evidence, t.DEFER)\n'
+# The call that reads every deferral of a Run, the first after the brakes in decide.py's _decide and in issue.py's
+# decide.
 DEFERRAL_CALL = ('    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n'
                  "    if stop:\n        return stop\n")
 
