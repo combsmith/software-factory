@@ -342,7 +342,8 @@ MUTANTS = [
      ' and _action(reason) == "issue_approval":\n', ":\n", ("tests.test_decide.Ceilings",)),
     ("a deferral hides a spent approval count while a Run waits", "kernel/decide.py",
      "held = brakes.approval_ceilings(_decision, facts, done, config[\"limits\"], t.ISSUE_APPROVAL)",
-     "held = brakes.on_act(_decision, facts, state, evidence, context, _action(reason), done, config[\"limits\"])",
+     "held = brakes.on_act(_decision, facts, state, evidence, context, _action(reason), done, config[\"limits\"],"
+     " acted_since_writer(mine, facts))",
      ("tests.test_decide.Ceilings",)),
     ("spent rounds wait behind a Run in flight", "kernel/decide.py",
      'wanted[1], done, config["limits"])', 'wanted[1], done, dict(config["limits"], max_rounds=len(done) + 1))',
