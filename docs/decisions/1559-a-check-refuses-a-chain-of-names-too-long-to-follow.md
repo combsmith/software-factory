@@ -1,4 +1,4 @@
-# 0000. A check refuses a chain of names too long to follow
+# 1559. A check refuses a chain of names too long to follow
 
 Status: accepted. 2026-12-04, the Factory Builder; issue 1551. Extends record 1552, whose third limit it lifts.
 
