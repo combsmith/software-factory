@@ -23,12 +23,12 @@ The checks, in `harness/push_loop.py`'s `ORDER`, each only once all before it pa
 
 Then the push of the changes: the branch, the commit and its tree read again, one blob of each written file's bytes
 (files of the same bytes share it, as the guard holds), one tree, read back, one commit, read back, and the branch made
-or moved, then read (`harness/push_loop.py`'s `land`). The
-default branch's head is read again right before the branch's write, and refuses it where it moved, `BASE_MOVED`, so
-no check read another base; and at the first push once more after it, where the admitted commit no longer stands on
-it, `OFF_DEFAULT`, or the head moved, `BASE_MOVED`, with nothing landed (decision 0242). Its limits: the branch it made
-then stays, and no draft is opened from it, which is the dispatch's; a branch moved names no old head to GitHub, which
-takes no such lease, so a branch rewound between the read and the move is seen only by the read after it.
+or moved, then read (`harness/push_loop.py`'s `land`). The default branch's head is read again right before the branch's
+write, and refuses it where it moved, `BASE_MOVED`, so no check read another base; and at the first push once more after
+it, where the admitted commit no longer stands on it, `OFF_DEFAULT`, or the head moved, `BASE_MOVED`, with nothing
+landed (decision 0242). Its limits: the branch it made then stays, and no draft is opened from it, which is the
+dispatch's; a branch moved names no old head to GitHub, which takes no such lease, so a branch rewound between the read
+and the move is seen only by the read after it.
 The patch is taken as told: that it is the bundle's, by its digest, and the token the push is sent by, are the
 dispatch's. FR-14's rule on a test the admitted commit holds (`guards/push.py`'s `existing`) is the fix Intent's.
 """

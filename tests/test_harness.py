@@ -2593,7 +2593,7 @@ class Push(unittest.TestCase):
 
     def twins(self, modes) -> tuple:
         """A push that writes `a.txt` and `b.txt`, in `modes`, of the same bytes on a commit of one file: what it asks
-        of GitHub, one blob made for both, and what `push` is told."""
+        of GitHub, one blob made for both; what `push` is told; and the commit it lands."""
         from adapters import push as port
         data, kept, parent, commit = b"same\n", b"kept\n", "c" * 40, "f" * 40
         blob, other = (hashlib.sha1(b"blob %d\0" % len(said) + said).hexdigest() for said in (data, kept))
