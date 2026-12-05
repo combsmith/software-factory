@@ -2,7 +2,7 @@
 # Its job is verify.yml's mutants job, word for word: fifty-six shards, each told its place and the count by
 # the matrix itself, each running every mutant of its share in full, since the event is a schedule, never a pull request.
 # A mutant that survives fails its shard, and the run goes red on main. It names no secret and is granted no write.
-# tools/check_workflows.py holds its shape (FULL_RUN, full_run_problems).
+# tools/check_workflows.py holds its shape (FULL_RUN, full_run_problems), and its test holds it to verify.yml's job.
 name: sf-mutants-all
 on:
   workflow_call:
