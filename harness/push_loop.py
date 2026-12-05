@@ -6,17 +6,17 @@ Solution Architect's ruling 2 of 2026-11-28). They decide nothing: what may leav
   unchanged by the push's own sender, `adapters/push.py`'s `transport`, and its answer given to `seen`. A tree's answer
   goes through the port's `listed` first, at the tree its path names: no answer there is the port's
   `push_tree_unfetched`. `(state, None)`, or `(None, code)`: `NOT_PERMITTED`, sending nothing, for a request that may
-  not leave, one with a key `request` never gives, or a repo and branch not the push's own; otherwise the guard's or
-  the port's code, `UNANSWERED` among them for what `send` will not send.
+  not leave, one whose keys are not those `request` gives, or a repo and branch not the push's own; otherwise the
+  guard's or the port's code, `UNANSWERED` among them for what `send` will not send.
 - `land(state, sender, repo, branch, write)`: the branch's write, made or moved, then the branch read once more, by
   `step` both. The read says whether the push landed at the commit it made; after a 422 it says whose the refusal was,
   moved or a person's (decision 1253). A write the guard refuses reads nothing.
 - `first(checks)`: the first code of the checks a push passes before its first write, asked in `ORDER` and each only
   once every one before it passed; None where all pass. `checks` is `(name, check)` pairs, read once into a tuple, each
   `check` callable, taking nothing and giving a code or None. Pairs in another order, one missing or one more, or a
-  check that cannot be called, give `NOT_PERMITTED` and ask none: a loop that skipped a check is the Factory's own
-  fault, a person's. A check that gives anything but None or a code, lowercase words joined by `_`, gives
-  `NOT_PERMITTED` too, so no sentence is a reason.
+  check that cannot be called with nothing, give `NOT_PERMITTED` and ask none: a loop that skipped a check is the
+  Factory's own fault, a person's. A check that gives anything but None or a code, lowercase words joined by `_`,
+  gives `NOT_PERMITTED` too, so no sentence is a reason.
 
 Its limits: what each check reads, and which push it refuses, is the check's own; this holds only their order and
 that none is skipped. Which request comes next, the reads and writes of a push in turn, is `harness/push.py`'s, held
@@ -24,6 +24,7 @@ by the guard's `permits`.
 """
 from __future__ import annotations
 
+import inspect
 import re
 
 from adapters import push as port
@@ -40,9 +41,18 @@ CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 
 
 def _request(req) -> bool:
-    """Whether `req` is a request in the shape `adapters/github.py`'s `request` gives: a method, a path and a body."""
-    return type(req) is dict and set(req) <= port.REQUEST and type(req.get("method")) is str \
-        and type(req.get("path")) is str and "body" in req
+    """Whether `req` is a request in the shape `adapters/github.py`'s `request` gives: each of its keys, no other, and a
+    method and a path that are text."""
+    return type(req) is dict and set(req) == port.REQUEST and type(req["method"]) is str and type(req["path"]) is str
+
+
+def _bare(check) -> bool:
+    """Whether `check` can be called with nothing: a check whose signature cannot be read, or asks for more, cannot."""
+    try:
+        inspect.signature(check).bind()
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def step(state, sender, repo, branch, req) -> tuple:
@@ -71,7 +81,7 @@ def first(checks):
     """The first code among `checks`, asked in `ORDER`, each once all before it passed; or None where every one passes."""
     checks = tuple(checks) if type(checks) in (list, tuple) else ()
     if [type(pair) is tuple and len(pair) == 2 and type(pair[0]) is str and pair[0] for pair in checks] != list(ORDER) \
-            or not all(callable(check) for _, check in checks):
+            or not all(_bare(check) for _, check in checks):
         return guard.NOT_PERMITTED
     for _, check in checks:
         why = check()

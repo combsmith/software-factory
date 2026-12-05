@@ -2354,7 +2354,7 @@ class PushLoop(unittest.TestCase):
         absent = {"status": 404, "headers": {}, "body": {"message": "Not Found"}}
         # The first read is the branch, as the guard holds it: the commit asked first leaves nothing.
         for req in (push_request(PUSH_A[0]), None, {}, dict(branch, method=None), dict(branch, path=None),
-                    {k: v for k, v in branch.items() if k != "body"}):
+                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch))):
             transport = self.Recording(absent)
             sender = port.transport(transport, PUSH_REPO, PUSH_BRANCH)
             self.assertEqual(push_loop.step(guard.began(push_a())[0], sender, PUSH_REPO, PUSH_BRANCH, req),
@@ -2442,6 +2442,26 @@ class PushLoop(unittest.TestCase):
         del asked[:]
         self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", None) for name in names]), guard.NOT_PERMITTED)
         self.assertEqual(asked, [])
+
+        class Unread:
+            """A check that could be called with nothing, but whose signature cannot be read."""
+            def __call__(self):
+                return asked.append("unread")
+
+            @property
+            def __signature__(self):
+                raise ValueError("no signature")
+        # A check that cannot be called with nothing, or whose signature cannot be read, asks none.
+        for odd in (lambda name: None, lambda *, name: None, Unread()):
+            del asked[:]
+            self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", odd) for name in names]),
+                             guard.NOT_PERMITTED, odd)
+            self.assertEqual(asked, [], odd)
+        # One that takes nothing it is not given is asked.
+        del asked[:]
+        self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", lambda *more, said=None: said)
+                                           for name in names]))
+        self.assertEqual(asked, ["consumer", "listed", "workflows"])
         # A check that gives anything but None or a code is no pass: a sentence is no reason.
         for said in (False, 0, "", ["x"], b"x", "could not read main", "Refused", "a__b", "_a"):
             del asked[:]
