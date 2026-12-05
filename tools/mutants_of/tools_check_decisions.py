@@ -2,7 +2,7 @@
 
 from tools.mutants_of.common import MAIN_ROWS, NAMED_MUTANTS
 
-AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list",)
+AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data",)
 PHASED = ("tests.test_tools.Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest",)
 READS_AS = ("tests.test_tools.Decisions.test_each_file_of_data_reads_as_the_runner_imports_it",)
 SHALLOW = ("tests.test_tools.Decisions.test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed",)

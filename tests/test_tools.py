@@ -7907,7 +7907,7 @@ class Decisions(unittest.TestCase):
     DATA = ('"""Data."""\n\n' + IMPORT + "\n" + BOUND + 'TARGETS = ("tools/check_x.py",)\n'
             'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", U)]\n')
 
-    def test_a_file_of_mutants_is_data_or_waits_on_the_list(self):  # issue 1388
+    def test_a_file_of_mutants_is_data(self):  # issue 1388
         late = "import os\n\nTARGETS = ()\nMUTANTS = []\n"
 
         def said(files: dict) -> list:
