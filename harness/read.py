@@ -36,7 +36,6 @@ import contextlib
 import hashlib
 import os
 import re
-import shutil
 import sys
 import time
 
@@ -245,11 +244,14 @@ def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
     # The head first, so that a head not unpacked whole, or not its commit's, leaves nothing a run could take for a Task.
     sha, tarred, tree = found["head"]
     try:
-        head_.unpack(tarred, sha, os.path.join(folder, "head"))
-        head_.held(os.path.join(folder, "head"), tree)
+        head_.unpack(tarred, sha, "head", dir_fd=folder.fd)
+        head_.held("head", tree, dir_fd=folder.fd)
     except (head_.Refused, OSError):
-        shutil.rmtree(os.path.join(folder, "head"), ignore_errors=True)
+        head_.remove("head", folder.fd)
         raise Stop("head_unreadable") from None
+    except BaseException:
+        head_.remove("head", folder.fd)     # whatever else stopped the head, no part of it is left for a run
+        raise
     for name_ in FILES:
         steps.write(folder, name_, found[name_])
     return "read %d files and the head for run %s" % (len(FILES), parts["run"])
