@@ -134,7 +134,7 @@ MUTANTS = [
      ('tests.test_controller.Entry.test_no_served_issues_runs_are_asked_when_they_began',)),
     # Issue 1492: the pass reads at most so many failed Runs' outcomes.
     ("the entry reads every failed Run's outcome", 'controller/__main__.py',
-     ' sleep=sleep, most=records.OUTCOMES,\n', ' sleep=sleep,\n', WIRE_ENTRY),
+     '                                most=records.OUTCOMES,\n', '', WIRE_ENTRY),
     ("the entry bounds the asking to issues", 'controller/__main__.py',
      'of=[{"repo": home, "type": "pull_request", "number": number}', 'of=[{"repo": home, "type": "issue", "number": number}', WIRE_ENTRY),
     # Issue 922: a number is finite, whatever bounds the schema gives.
