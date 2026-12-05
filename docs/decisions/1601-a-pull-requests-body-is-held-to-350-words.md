@@ -1,4 +1,4 @@
-# 0000. A pull request's body is held to 350 words
+# 1601. A pull request's body is held to 350 words
 
 Status: accepted. 2026-12-05, the Solution Architect; issue 1600. Extends `docs/decisions/0246-a-pull-requests-body-keeps-the-templates-shape.md`.
 

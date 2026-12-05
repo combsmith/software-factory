@@ -11,7 +11,7 @@ TITLE_LOG = ("tests.test_tools.PullTitle.test_no_title_writes_a_command_into_the
 
 TARGETS = ("tools/pr_title.py",)
 MUTANTS = [
-    # Issue 1600: a body is held to BODY_WORDS words (decision 0000).
+    # Issue 1600: a body is held to BODY_WORDS words (decision 1601).
     ('a body of any length passes', 'tools/pr_title.py', 'if words > BODY_WORDS else []', 'if False else []', BODY_WORDS),
     ('a body at the most refuses', 'tools/pr_title.py', 'if words > BODY_WORDS else []', 'if words >= BODY_WORDS else []', BODY_WORDS),
     ("a comment's words are counted", 'tools/pr_title.py', 'HTML_COMMENT.sub(" ", body).split()', 'body.split()', BODY_WORDS),
