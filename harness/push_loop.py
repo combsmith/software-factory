@@ -18,9 +18,9 @@ Solution Architect's ruling 2 of 2026-11-28). They decide nothing: what may leav
   loop that skipped a check is the Factory's own fault, a person's. A check that gives anything but None or a code,
   lowercase words joined by `_`, gives `NOT_PERMITTED` too, so no sentence is a reason.
 
-Its limits: what each check reads, and which push it refuses, is the check's own; this holds only their order and
-that none is skipped. Which request comes next, the reads and writes of a push in turn, is `harness/push.py`'s, held
-by the guard's `permits`.
+Its limits: what each check reads, and which push it refuses, is the check's own, and so is a check that changes another
+while it runs; this holds only their order and that none is skipped. Which request comes next, the reads and writes of a
+push in turn, is `harness/push.py`'s, held by the guard's `permits`.
 """
 from __future__ import annotations
 
@@ -42,9 +42,9 @@ FUNCTION = type(lambda: None)
 
 def _request(req) -> bool:
     """Whether `req` is a request in the shape `adapters/github.py`'s `request` gives: each of its keys, no other, and a
-    method and a path that are text."""
-    return type(req) is dict and set(req) == port.REQUEST and type(req.get("method")) is str \
-        and type(req.get("path")) is str
+    method and a path that are text. Each key is held to `str` first, so no key's own equality runs."""
+    return type(req) is dict and all(type(key) is str for key in req) and set(req) == port.REQUEST \
+        and type(req.get("method")) is str and type(req.get("path")) is str
 
 
 def _bare(check) -> bool:
@@ -54,8 +54,10 @@ def _bare(check) -> bool:
     if type(check) is not FUNCTION:
         return False
     code, defaults, keywords = check.__code__, check.__defaults__, check.__kwdefaults__
-    # Each is held to its exact type before it is asked anything: a subclass's own length or truth is code of its own.
-    if type(defaults) not in (tuple, type(None)) or type(keywords) not in (dict, type(None)):
+    # Each is held to its exact type, by identity, before it is asked anything, and a keyword default's every name to
+    # `str`: a subclass's own length, truth or equality, or its class's, is code of its own.
+    if not (defaults is None or type(defaults) is tuple) \
+            or not (keywords is None or type(keywords) is dict and all(type(key) is str for key in keywords)):
         return False
     named = code.co_varnames[code.co_argcount:code.co_argcount + code.co_kwonlyargcount]
     return len(defaults or ()) >= code.co_argcount and all(name in (keywords or {}) for name in named)
@@ -85,7 +87,7 @@ def land(state, sender, repo, branch, write) -> tuple:
 
 def first(checks):
     """The first code among `checks`, asked in `ORDER`, each once all before it passed; or None where every one passes."""
-    checks = tuple(checks) if type(checks) in (list, tuple) else ()
+    checks = tuple(checks) if type(checks) is list or type(checks) is tuple else ()
     if [type(pair) is tuple and len(pair) == 2 and type(pair[0]) is str and pair[0] for pair in checks] != list(ORDER) \
             or not all(_bare(check) for _, check in checks):
         return guard.NOT_PERMITTED

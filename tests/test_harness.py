@@ -2418,8 +2418,15 @@ class PushLoop(unittest.TestCase):
         branch = port.read_branch(PUSH_REPO, PUSH_BRANCH)
         absent = {"status": 404, "headers": {}, "body": {"message": "Not Found"}}
         # The first read is the branch, as the guard holds it: the commit asked first leaves nothing.
+        class Shaped(str):
+            """A key spelt as one of the port's, whose own equality must not run."""
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                raise AssertionError("a key's own equality ran")
+        shaped = {(Shaped(k) if k == "body" else k): v for k, v in branch.items()}
         for req in (push_request(PUSH_A[0]), None, {}, dict(branch, method=None), dict(branch, path=None),
-                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch))):
+                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch)), shaped):
             transport = self.Recording(absent)
             sender = port.transport(transport, PUSH_REPO, PUSH_BRANCH)
             self.assertEqual(push_loop.step(guard.began(push_a())[0], sender, PUSH_REPO, PUSH_BRANCH, req),
@@ -2536,7 +2543,21 @@ class PushLoop(unittest.TestCase):
         class Keywords(dict):
             """Defaults for keywords that answer for any name."""
             def __contains__(self, name):
-                return True
+                return asked.append("read") or True
+
+        class Key(str):
+            """A keyword default's name that is read by code of its own."""
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                return asked.append("read") or str.__eq__(self, other)
+
+        class Equal(type):
+            """A class that says it is any class it is compared with."""
+            __hash__ = type.__hash__
+
+            def __eq__(cls, other):
+                return asked.append("read") or True
 
         def tells(*, need):
             return asked.append("tells")
@@ -2545,18 +2566,45 @@ class PushLoop(unittest.TestCase):
         class Defaults(tuple):
             """Defaults that say there are more of them than there are."""
             def __len__(self):
-                return 9
+                return asked.append("read") or 9
+
+        class Posing(tuple, metaclass=Equal):
+            """Defaults whose class says it is `tuple`."""
+            def __len__(self):
+                return asked.append("read") or 9
 
         def counts(need):
             return asked.append("counts")
         counts.__defaults__ = Defaults()
+
+        def poses(need):
+            return asked.append("poses")
+        poses.__defaults__ = Posing()
+
+        def keyed(*, need):
+            return asked.append("keyed")
+        keyed.__kwdefaults__ = {Key("need"): None}
+
+        def others(*, optional=None, need):
+            return asked.append("others")
+        others.__kwdefaults__ = {"optional": None, "other": None}
+
+        def positional(repo, /):
+            return asked.append("positional")
         for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
-                    hides, lies, tells, counts, print, lambda need, said=None: said, lambda *, need, said=None: said):
+                    hides, lies, tells, counts, poses, keyed, others, positional, print, lambda need, said=None: said, lambda *, need, said=None: said):
             for at in names:
                 del asked[:]
                 self.assertEqual(push_loop.first([check(name) if name != at else (at, odd) for name in names]),
                                  guard.NOT_PERMITTED, (odd, at))
                 self.assertEqual(asked, [], (odd, at))
+        # Checks in a list whose class says it is `list` are no list: none is asked, and no class's code runs.
+
+        class Listed(list, metaclass=Equal):
+            """A list of checks whose class says it is `list`."""
+        del asked[:]
+        self.assertEqual(push_loop.first(Listed(check(name) for name in names)), guard.NOT_PERMITTED)
+        self.assertEqual(asked, [])
         # One that takes nothing it is not given is asked, and its code is the push's.
         del asked[:]
 
