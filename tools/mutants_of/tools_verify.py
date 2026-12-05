@@ -16,6 +16,7 @@ FIRST = ("tests.test_tools.Verify.test_the_checks_that_run_no_role_code_answer_f
 BYTECODE = ("tests.test_tools.Verify.test_each_checks_process_keeps_its_bytecode_outside_the_tree_and_is_stopped_when_it_hangs",)
 STARTS_GIT = ("tests.test_tools.Verify.test_a_protected_check_that_starts_a_process_but_git_fails_verify",)
 STOPS = ("tests.test_tools.Verify.test_a_check_that_runs_no_role_code_and_fails_stops_verify_and_its_own_step",)
+RUNNER_CLOSURE = ("tests.test_tools.Verify.test_the_runners_closure_over_tools_is_held_once_the_runner_is_protected",)
 CLOSED = ("tests.test_tools.Verify.test_a_protected_check_whose_closure_leaves_the_list_fails_verify_naming_the_file",)
 BESIDE = ("tests.test_tools.Verify.test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase",)
 
@@ -50,7 +51,8 @@ MUTANTS = [
     ("a standard module's name is looked up in the tree", "tools/verify.py",
      "                if not _standard(parts[0]):\n", "                if True:\n", FIRST),
     ("an import of a worked-out name under another name is read as closed", "tools/verify.py",
-     "                if any(part in DYNAMIC for part in parts) or parts[0] == \"builtins\" and parts[-1] in RUNS_TEXT:", "                if parts[0] in DYNAMIC:",
+     "                if checked and (any(part in DYNAMIC for part in parts) or parts[0] == \"builtins\" and parts[-1] in RUNS_TEXT):",
+     "                if checked and (parts[0] in DYNAMIC):",
      FIRST),
     ("text run as code is read as closed", "tools/verify.py", " or node.id in RUNS_TEXT)", ")", FIRST),
     ("a protected check's closure is not checked before the first phase", "tools/verify.py",
@@ -246,7 +248,7 @@ MUTANTS = [
      ("tests.test_tools.Trials.test_verify_prints_every_rule_no_fixture_grounds",)),
     # Issue 1377: a protected check starts a process only to run git.
     ("a protected check may start any process", "tools/verify.py",
-     "        started = _started(tree)\n", "        started = None\n", STARTS_GIT),
+     "        started = _started(tree) if checked else None\n", "        started = None\n", STARTS_GIT),
     ("sys.executable starts nothing", "tools/verify.py",
      'if name == "sys.executable" or node.value.id in ("os", "posix")', 'if False or node.value.id in ("os", "posix")', STARTS_GIT),
     ("a function of os starts nothing", "tools/verify.py",
@@ -317,4 +319,12 @@ MUTANTS = [
     # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
     ('a value too deep for ast.dump ends verify', 'tools/verify.py',
      '    except RecursionError:      # a value too deep', '    except ZeroDivisionError:      # a value too deep', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
+    # Issue 1388: once protected, the runner's closure over tools/ is held, and only that is asked of it.
+    ("the runner's closure is never asked", "tools/verify.py",
+     '    leaves = _leaves(RUNNER, held, root, "tools/", checked=False) if held(RUNNER_FILE) else None\n', "    leaves = None\n",
+     RUNNER_CLOSURE),
+    ("the runner is asked the checks' rules", "tools/verify.py",
+     ', "tools/", checked=False) if held(RUNNER_FILE)', ', "tools/") if held(RUNNER_FILE)', RUNNER_CLOSURE),
+    ("the runner's closure is asked while it is off the list", "tools/verify.py",
+     ' if held(RUNNER_FILE) else None\n', ' if True else None\n', RUNNER_CLOSURE),
 ]

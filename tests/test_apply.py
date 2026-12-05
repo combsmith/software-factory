@@ -1425,8 +1425,8 @@ class Push(unittest.TestCase):
         checks = ("tools/check_workflows", "tools/commits_are_the_maintainers", "tools/check_writes", "tools/check_repo",
                   "tools/verify", "tools/walk", "tools/needs_passed", "tools/pr_title") + tuple(
             "tools/" + name for name in ("check_apps", "check_authority", "check_context", "check_decisions",
-                                         "check_examples", "check_gate_sets", "check_lifecycle", "check_purity",
-                                         "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
+                                         "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
+                                         "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
                                          "eval_result"))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
         # (Astra's and Carbon's reads).

@@ -19,8 +19,8 @@ compare. With no `.git` at all the tree is an export, which has no history, and 
 skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI cannot skip it.
 
 A row's mutant is judged here only where a file of data in `tools/mutants_of/` holds it, read through ast (issue 1388).
-Every file there is data, __init__.py holding its docstring alone; the runner's own lists are empty. A row that names
-a mutant no file of data holds is judged by `later` in tools/decisions_later.py, which only the tests import,
+Every file there is data, and tools/mutants.py reads them so, never importing one; its own lists are empty. A row that
+names a mutant no file of data holds is judged by `later` in tools/decisions_later.py, which only the tests import,
 since its child runs code a push can change.
 """
 from __future__ import annotations
