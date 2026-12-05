@@ -141,7 +141,8 @@ MUTANTS = [
      ADVISE_TURN),
     # Decision 0224: the readers' order, Kimi's cap, critical files and what the step says when it stops.
     ('the readers are asked in the order they are configured, not as the advisory list names them', 'harness/advise.py',
-     'names = [name for name in config["advisory"] if name in readers]', 'names = list(readers)', ADVISE_EACH),
+     'names = list(dict.fromkeys(name for name in config["advisory"] if name in readers))', 'names = list(readers)',
+     ADVISE_EACH),
     ("Kimi is capped at half its output", 'harness/advise.py',
      '"max_completion_tokens": reader["output_tokens"], "reasoning_effort": effort})',
      '"max_completion_tokens": reader["output_tokens"] // 2, "reasoning_effort": effort})', ADVISE_EACH),
