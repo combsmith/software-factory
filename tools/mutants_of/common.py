@@ -1,4 +1,4 @@
-"""What more than one file of mutants uses: tools/mutants.py and tools/mutants_of/ read it. It imports nothing."""
+"""What more than one file of mutants uses: the files of tools/mutants_of/ read it. It imports nothing."""
 
 ADVICE_RESULT = ("tests.test_advisory.Schemas.test_an_advisory_result_holds_codes_and_findings_that_are_advisory_annotations",)
 RESULT_PORT = ("tests.test_adapters.Contract.test_a_results_check_is_read_as_any_check_and_a_created_one_is_foreign_to_its_reporter",)
@@ -85,12 +85,12 @@ TESTS_1303 = ("tests.test_tools.ReachScript.test_a_mint_curl_says_failed_is_neve
 TESTS_1399 = ("tests.test_tools.ReachScript.test_a_token_found_in_a_cut_answer_whose_revocation_fails_is_tried_once_more_and_told_what_works",)
 # Decision 0232's tests: a pull request stands with its issue (kernel_terms.py's, kernel_decide.py's and kernel_derive.py's).
 STOOD = ('tests.test_decide.OnlyAPersonEnds.test_a_pull_request_whose_issue_a_person_held_or_closed_is_held_and_leaves_the_queue',)
-# Decision 0242's test: the implementing rounds have a limit of their own (the runner's and kernel_brakes.py's).
+# Decision 0242's test: the implementing rounds have a limit of their own (kernel_brakes.py's and kernel_issue.py's).
 ROUNDS_OWN = ("tests.test_issue.Outcomes.test_the_implementing_rounds_have_a_limit_of_their_own_read_from_no_other_key",)
-# A Run that ended on a code only a person can act on holds the item and spends no attempt (the runner's,
-# kernel_brakes.py's, kernel_decide.py's and kernel_derive.py's).
+# A Run that ended on a code only a person can act on holds the item and spends no attempt
+# (kernel_brakes.py's, kernel_decide.py's and kernel_derive.py's).
 PERSON_RUN = ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt',)
-# An issue's Run that ended so holds the issue (the runner's and kernel_derive.py's).
+# An issue's Run that ended so holds the issue (kernel_derive.py's and kernel_issue.py's).
 ISSUE_PERSON_RUN = ('tests.test_issue.Investigation.test_an_issues_run_that_ended_person_holds_the_issue_and_calls_a_person_and_spends_no_attempt',)
 # A deferral on facts read short calls a person once it lasts (kernel_decide.py's and kernel_derive.py's).
 LASTING = ("tests.test_decide.Readability.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)

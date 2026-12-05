@@ -19,10 +19,10 @@ compare. With no `.git` at all the tree is an export, which has no history, and 
 skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI cannot skip it.
 
 A row's mutant is judged here only where a file of data in `tools/mutants_of/` holds it, read through ast (issue 1388).
-The rest, the Kernel's in tools/mutants.py and those of the files on NOT_DATA, are read by a child that runs code a push
-can change, so `later` in tools/decisions_later.py, which only the tests import, judges them in the tests step: `make
-checks` no longer judges those rows, and `make tests` and CI do. That set shrinks to nothing as the files are written as
-data and the Kernel's mutants leave.
+The rest, those of the files on NOT_DATA, are read by a child that runs code a push can change, so `later` in
+tools/decisions_later.py, which only the tests import, judges them in the tests step: `make checks` no longer judges
+those rows, and `make tests` and CI do. The Kernel's mutants have all left tools/mutants.py; that set shrinks to nothing
+as the files on NOT_DATA are written as data.
 """
 from __future__ import annotations
 
