@@ -27,7 +27,7 @@ The whole design, on one page, is section 0 of `docs/architecture/software-facto
 
 ## What runs today
 
-- The **poller** (`.github/workflows/poller.yml`) runs three times an hour, and whenever a run of
+- The **poller** (`.github/workflows/poller.yml`) runs six times an hour, and whenever a run of
   the `factory` or `ci` workflows ends. Each time it calls one **pass** of the Controller.
 - The **pass** reads every open pull request through the ports in `adapters/`, asks the Kernel
   about each one, records what it decided, and then dispatches Runs and acts. The poller, the Run

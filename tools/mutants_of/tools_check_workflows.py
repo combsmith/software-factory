@@ -669,6 +669,8 @@ MUTANTS = [
      '    if _held(text) != _held(POLLER_SHIM):', '    if False:', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),
     ("the poller's template drops a tick", 'tools/check_workflows.py',
      '    - cron: "53 * * * *"\n  workflow_dispatch:\n', '  workflow_dispatch:\n', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),
+    ("the poller's template drops the tick at minute 3", 'tools/check_workflows.py',
+     '    - cron: "3 * * * *"\n', '', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),
     ("the poller's template wakes on a Run's end", 'tools/check_workflows.py',
      '      - ci\n    types:\n      - completed\npermissions: {}\njobs:\n  pass:\n',
      '      - ci\n      - sf-run\n    types:\n      - completed\npermissions: {}\njobs:\n  pass:\n', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),

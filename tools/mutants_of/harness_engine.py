@@ -377,6 +377,14 @@ MUTANTS = [
      'READ_TOOLS = "Read,Grep,Glob"\n', 'READ_TOOLS = "Read,Grep"\n',
      ('tests.test_harness.Engine.test_no_run_is_given_a_tool_that_runs_code_or_writes',)),
     # Issue 589: the advisory check of a changed line of Python that no test notices.
+    # Issue 838: dev-lead's Run pushes nothing itself; given a tool that writes, or a token that pushes, the tests fail.
+    ("dev-lead's Run is given a tool that writes", 'harness/engine.py',
+     'READ_TOOLS = "Read,Grep,Glob"\n', 'READ_TOOLS = "Read,Grep,Glob,Write"\n',
+     ('tests.test_harness.Engine.test_no_run_is_given_a_tool_that_runs_code_or_writes',)),
+    ("dev-lead's Run is given a token that pushes", 'harness/engine.py',
+     '    env[name] = job_env[name]\n',
+     '    env[name] = job_env[name]\n    env["GH_TOKEN"] = job_env.get("GH_TOKEN", "a")\n',
+     ('tests.test_harness.Engine.test_the_cli_is_given_exactly_the_named_environment_and_the_one_credential',)),
     # Issue 838: a Run that opens a draft is told the title's rule and its room, and only an issue's Run.
     ("a Run that opens a draft is not told its title's rule", 'harness/engine.py',
      ' + _draft(task) + instructions', ' + instructions', ('tests.test_apply.Opening.test_a_refused_draft_is_the_roles_attempt_and_its_run_was_told_the_rule',)),

@@ -156,8 +156,11 @@ POLLER = "poller.yml"
 SHIM = """name: sf-poller
 on:
   schedule:
+    - cron: "3 * * * *"
     - cron: "13 * * * *"
+    - cron: "23 * * * *"
     - cron: "33 * * * *"
+    - cron: "43 * * * *"
     - cron: "53 * * * *"
   workflow_dispatch:
   workflow_run:
