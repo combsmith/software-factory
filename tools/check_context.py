@@ -70,6 +70,13 @@ DECISION_ROWS = 8       # the rows of the Decision's tables together
 BEHAVIOUR_WORDS = 30    # a Boundary row's first cell
 # The one form tools/check_decisions.py lets a Status replace records in, which gives the larger budget.
 REPLACING = re.compile(r"\AStatus: accepted\. Replaces `")
+# From this record on, a record's Status names who ruled: the Maintainer or the Solution Architect, never the Factory
+# Builder alone, since a record is for a ruling (decision 1604). It is read in the Status's first paragraph, the one
+# tools/check_decisions.py reads, and words in backticks name no one.
+RULED_FROM = 1604
+RULER = re.compile(r"\b[Tt]he (?:Maintainer|Solution Architect)\b")
+# A record replaced later says only by what, in the form tools/check_decisions.py holds; its ruler is the new one's.
+REPLACED_BY = re.compile(r"\AStatus: replaced by `")
 ROW_MUTANT = re.compile(r'mutant: "[^"\n]+"')
 WAITING = re.compile(r"waiting on `([^`\n]+)`", re.I)
 MODULE = re.compile(r"python3 -m ([\w.]*\w)")
@@ -410,7 +417,7 @@ def _decisions(root: pathlib.Path) -> list:
             problems.append("docs/decisions/%s: a section '%s'; a record has Decision, Why and Boundaries"
                             % (path.name, extra))
         if named and number >= BUDGET_FROM:
-            problems += _budget("docs/decisions/" + path.name, text, _sections(text, "## "))
+            problems += _budget("docs/decisions/" + path.name, text, _sections(text, "## "), number >= RULED_FROM)
         rows = _rows(parts.get("Boundaries", ""))
         if not rows:
             problems.append("docs/decisions/%s: names no boundary a check can assert" % path.name)
@@ -424,12 +431,13 @@ def _words(text: str) -> int:
     return sum(1 for word in text.split() if any(c.isalpha() or c.isdigit() for c in word))
 
 
-def _budget(where: str, text: str, sections: list) -> list:
-    """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants: nothing where it is not. The
-    Status is all that comes before the first section, its lines joined, and it replaces only as its first paragraph
-    says, which is the Status tools/check_decisions.py reads. A section given twice is counted whole, and a heading of
-    one # after the title, which would end a section unread, is refused (issue 1174). The first section is found, and
-    the lines told, as `_sections` and tools/check_decisions.py find and tell them: a fenced line opens none."""
+def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
+    """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants, or, if `ruled`, names no ruler:
+    nothing where it is neither. The Status is all that comes before the first section, its lines joined, and it
+    replaces only as its first paragraph says, which is the Status tools/check_decisions.py reads. A section given
+    twice is counted whole, and a heading of one # after the title, which would end a section unread, is refused
+    (issue 1174). The first section is found, and the lines told, as `_sections` and tools/check_decisions.py find and
+    tell them: a fenced line opens none."""
     lines, fenced, cut = text.splitlines(), False, None
     for at, line in enumerate(lines):
         fenced = fenced != line.startswith("```")
@@ -449,6 +457,9 @@ def _budget(where: str, text: str, sections: list) -> list:
     if said > STATUS_WORDS:
         problems.append("%s: the Status is %d words, and the most is %d, not counting words in backticks"
                         % (where, said, STATUS_WORDS))
+    if ruled and not REPLACED_BY.match(first) and not RULER.search(TOKEN.sub(" ", first)):
+        problems.append("%s: the Status names neither the Maintainer nor the Solution Architect, and from record %d on "
+                        "it names who ruled" % (where, RULED_FROM))
     most = REPLACING_WORDS if REPLACING.match(first) else REASONS_WORDS
     reasons = _words(parts["Decision"]) + _words(parts["Why"])
     if reasons > most:

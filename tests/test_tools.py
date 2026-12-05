@@ -6832,6 +6832,7 @@ class PullBody(unittest.TestCase):
                      "<details>" * 7000, ("```\n" * 16000), "- " * 32000 + "```",
                      "<details>" + "<!---->" * 9000, "`<!--` " * 9300, "## Why\n" + " " * 65000 + "x", "<!---->" * 4000 + "<details " * 4000):
             pr_title.body_problems(long)
+            pr_title.body_words(long)
         self.assertLess(time.monotonic() - started, 5.0)
 
     def test_the_body_is_read_on_both_events_from_its_cutover(self):
@@ -6890,8 +6891,56 @@ class PullBody(unittest.TestCase):
         self.assertTrue(any(p.startswith("title_no_area") for p in both) and any(p.startswith("body_heading_missing")
                                                                                  for p in both))
 
+    def test_a_body_is_held_to_its_words_from_its_cutover(self):
+        self.assertEqual((pr_title.BODY_WORDS, pr_title.WORDS_CUTOVER), (350, "2026-12-08T00:00:00Z"))
+        base = pr_title.body_words(self.body({"Why": ""}))
+        self.assertEqual((base, pr_title.body_words("## Why 12 x-1 ## -- \u732b \u0663")), (27, 5))
+
+        def words(n, around=""):
+            return self.body({"Why": around + " w" * (n - base) + around})
+
+        self.assertEqual(pr_title.body_words(words(350)), 350)
+        self.assertEqual(pr_title.length_problems(words(350)), [])
+        self.assertEqual(pr_title.length_problems(words(351)), ["body_too_long: the body is 351 words, and the most is 350"])
+        # A comment is not counted, nor one left open, nor a run with no letter or digit; a fence and a details block are.
+        self.assertEqual(pr_title.body_words(words(350, "<!-- " + "x " * 99 + "-->")), 350)
+        self.assertEqual(pr_title.body_words(words(350) + "<!-- " + "x " * 99), 350)
+        self.assertEqual(pr_title.body_words(words(350) + "\n<!--\none two\n-->"), 350)
+        # A renderer ends `<!-->` and `<!--->` at once and a comment at `--!>`; an empty one joins what it splits.
+        self.assertEqual(pr_title.body_words(words(346) + "<!--> a <!---> b <!-- x --!> c co<!---->operate"), 350)
+        self.assertEqual(pr_title.body_words(words(350) + " - | --- **"), 350)
+        self.assertEqual(pr_title.body_words(words(345) + "```\nx\n```\n<details> y z </details>"), 350)
+        self.assertEqual(pr_title.body_words(words(350) + "<!-- a -- b <c> -> d -->"), 350)
+        root = tree({})
+        where = root / "event.json"
+        long = dict(number=44, title=PullTitle.GOOD, body=words(351) + "::error::x", created_at=pr_title.WORDS_CUTOVER,
+                    base={"repo": {"full_name": "o/r"}})
+
+        class Answer:
+            def __init__(self, body):
+                self.body = body
+
+            def send(self, asked):
+                return {"status": 200, "body": self.body}
+
+        def checked(answer, event):
+            where.write_text(json.dumps({"pull_request": {"number": 44}, "repository": {"full_name": "o/r"}}
+                                        if event == "pull_request" else
+                                        {"merge_group": {"head_ref": "refs/heads/gh-readonly-queue/main/pr-44-" + "a" * 40},
+                                         "repository": {"full_name": "o/r"}}))
+            return pr_title.check({"EVENT": event, "GITHUB_EVENT_PATH": str(where), "WORKFLOW_TOKEN": "t"}, Answer(answer))
+
+        for event in ("pull_request", "merge_group"):
+            self.assertEqual(checked(long, event), ["body_too_long: the body is 352 words, and the most is 350"])
+            self.assertEqual(checked(dict(long, created_at="2026-12-07T23:59:59Z"), event), [])
+            self.assertEqual(len(checked(dict(long, created_at="2026-12-09T00:00:00Z"), event)), 1)
+            # The cap adds to the shape's problems, and a body that cannot be read is said once.
+            self.assertEqual(len(checked(dict(long, body="w " * 351), event)), 5)
+            self.assertEqual(checked(dict(long, body=None), event), ["body_unreadable: the pull request's body cannot be read"])
+            self.assertEqual(checked(dict(long, body=words(350)), event), [])
+
     def test_the_desk_checks_a_bodys_file(self):
-        root = tree({"good.md": self.body(), "bad.md": "::error::x\n"})
+        root = tree({"good.md": self.body(), "bad.md": "::error::x\n", "long.md": self.body({"Why": "w " * 400})})
         (root / "latin.md").write_bytes(b"## Why\n\xe9\n")
         for name, code, said in (("good.md", 0, "keeps the template's shape"), ("bad.md", 1, "body_heading_missing"),
                                  ("missing.md", 1, "body_unreadable"), ("latin.md", 1, "body_unreadable")):
@@ -6899,6 +6948,12 @@ class PullBody(unittest.TestCase):
                 self.assertEqual(pr_title.main(["--body", str(root / name)]), code)
             self.assertIn(said, printed.getvalue())
             self.assertNotIn("::", printed.getvalue())
+            if name == "good.md":
+                self.assertIn("the body is 30 words, and the most is 350", printed.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(pr_title.main(["--body", str(root / "long.md")]), 1)
+        self.assertEqual(printed.getvalue().splitlines(), ["body_too_long: the body is 427 words, and the most is 350",
+                                                           "the body is 427 words, and the most is 350"])
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(pr_title.main(["--body"]), 2)
             self.assertEqual(pr_title.main(["--body", "a", "b"]), 2)
@@ -7244,7 +7299,7 @@ class Context(unittest.TestCase):
     def test_no_two_records_share_a_number(self):
         # Decision 1121: a record takes the number of the pull request that adds it, so numbers leave gaps. The number
         # is the file's, four digits or more, its title opens with it, and no two records share one, however written.
-        body = "\n\n## Decision\n\nY.\n\n## Why\n\nZ.\n\n## Boundaries\n\n| B | Check |\n|---|---|\n| b | `tools/x.py` |\n"
+        body = "\n\nStatus: the Maintainer.\n\n## Decision\n\nY.\n\n## Why\n\nZ.\n\n## Boundaries\n\n| B | Check |\n|---|---|\n| b | `tools/x.py` |\n"
         files = {"docs/decisions/0001-x.md": "# 0001. X" + body, "docs/decisions/0003-y.md": "# 0003. Y" + body,
                  "docs/decisions/1130-z.md": "# 1130. Z" + body, "docs/decisions/10000-w.md": "# 10000. W" + body,
                  "tools/x.py": ""}
@@ -7263,9 +7318,10 @@ class Context(unittest.TestCase):
                 self.assertEqual(len(problems), 1 if "shares" in said or "title" in said else 2, problems)
 
     @staticmethod
-    def budgeted(status="Status: accepted.", decision="Y.", why="Z.", rows=("| b | `tools/x.py` |",), before=0):
-        """The problems `_decisions` finds in one record numbered at the budget's cutover, less `before`."""
-        number = check_context.BUDGET_FROM - before
+    def budgeted(status="Status: accepted.", decision="Y.", why="Z.", rows=("| b | `tools/x.py` |",), before=0,
+                 cutover=None):
+        """The problems `_decisions` finds in one record numbered at `cutover`, the budget's by default, less `before`."""
+        number = (cutover or check_context.BUDGET_FROM) - before
         text = "# %04d. X\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\n%s\n\n## Boundaries\n\n| B | Check |\n|---|---|\n%s\n" % (
             number, status, decision, why, "\n".join(rows))
         return check_context._decisions(tree({"docs/decisions/%04d-x.md" % number: text, "tools/x.py": ""}))
@@ -7283,6 +7339,30 @@ class Context(unittest.TestCase):
         self.assertTrue(caught(self.budgeted(fenced), "the Status is 42 words"), self.budgeted(fenced))
         self.assertEqual(self.budgeted("Status: " + "w " * 41, before=1), [])
         self.assertTrue(caught(self.budgeted("Status: " + "w " * 41, before=-1), "the Status is 41 words"))
+
+    def test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect(self):
+        self.assertEqual(check_context.RULED_FROM, 1604)
+        def ruled(status, before=0, decision="Y."):
+            return self.budgeted(status, decision=decision, before=before, cutover=check_context.RULED_FROM)
+        for status in ("Status: accepted. 2026-12-05, the Maintainer; issue 1.",
+                       "Status: accepted. 2026-12-05, the Solution Architect's design, adopted by the Factory Builder.",
+                       "Status: accepted.\n2026-12-05, the Solution Architect.",
+                       "Status: accepted. The Maintainer ruled on 2026-12-05.",
+                       "Status: replaced by `docs/decisions/9999-x.md`."):
+            self.assertEqual(ruled(status), [], status)
+        # Only the Status's first paragraph is read, as tools/check_decisions.py reads it, and backticks split words.
+        for status in ("Status: accepted. 2026-12-05, the Factory Builder; issue 1.",
+                       "Status: accepted. 2026-12-05, the maintainer.",
+                       "Status: accepted. Extends `the Maintainer`.",
+                       "Status: accepted. 2026-12-05, the Main`x`tainer.",
+                       "Status: accepted. 2026-12-05, the Solution Architecture team.",
+                       "Status: accepted. 2026-12-05, the Maintainers.",
+                       "Status: accepted. 2026-12-05, the Factory Builder.\n\nAsk the Maintainer."):
+            self.assertTrue(caught(ruled(status), "names neither the Maintainer nor the Solution Architect"), status)
+        self.assertTrue(caught(ruled("Status: accepted. The Factory Builder.", decision="Tell the Maintainer."),
+                               "names neither"))
+        self.assertEqual(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=1), [])
+        self.assertTrue(caught(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=-1), "names neither"))
 
     def test_a_new_records_decision_and_why_are_held_to_their_words(self):
         # Decision 1166: the Decision and the Why are at most 300 words together, or 450 for a record that replaces.

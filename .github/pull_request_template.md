@@ -12,8 +12,4 @@
 ## Record and protected edits
 <!-- The record this pull request adds, or "none". The protected-edit line if any protected path changes. -->
 
-<details><summary>Checks and readers</summary>
-
-<!-- make checks, mutants (killed/total), Claude review, security, Astra, Kimi, Muse, Carbon: findings taken or declined with reasons. -->
-
-</details>
+<!-- Checks and reader results go in one comment on the pull request, not here: make checks, mutants killed of total, and each reader's findings, taken or declined with a reason. -->
