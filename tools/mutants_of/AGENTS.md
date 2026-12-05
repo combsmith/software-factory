@@ -2,7 +2,7 @@
 
 The mutants of every file, the Kernel's among them, one file to a target. `tools/mutants.py` runs them all.
 A file with none yet gets a file of its own here.
-A file here is named for its target by `named` in `__init__.py`: the path in lower case, a .py dropped, other extensions kept,
+A file here is named for its target by `area_named` in `tools/mutants.py`: the path in lower case, a .py dropped, other extensions kept,
 and each run of characters but letters and digits an underscore. The mutants of `adapters/pull.py` are in adapters_pull.py.
 It holds `TARGETS`, the paths its mutants break, and `MUTANTS`. One entry of a list may make mutants of several paths, as a loop over scripts does:
 those paths share one file, named for one of them, whose `TARGETS` names them all.

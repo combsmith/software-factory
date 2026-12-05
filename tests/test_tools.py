@@ -7299,7 +7299,7 @@ class Context(unittest.TestCase):
     def test_no_two_records_share_a_number(self):
         # Decision 1121: a record takes the number of the pull request that adds it, so numbers leave gaps. The number
         # is the file's, four digits or more, its title opens with it, and no two records share one, however written.
-        body = "\n\n## Decision\n\nY.\n\n## Why\n\nZ.\n\n## Boundaries\n\n| B | Check |\n|---|---|\n| b | `tools/x.py` |\n"
+        body = "\n\nStatus: the Maintainer.\n\n## Decision\n\nY.\n\n## Why\n\nZ.\n\n## Boundaries\n\n| B | Check |\n|---|---|\n| b | `tools/x.py` |\n"
         files = {"docs/decisions/0001-x.md": "# 0001. X" + body, "docs/decisions/0003-y.md": "# 0003. Y" + body,
                  "docs/decisions/1130-z.md": "# 1130. Z" + body, "docs/decisions/10000-w.md": "# 10000. W" + body,
                  "tools/x.py": ""}
@@ -7318,9 +7318,10 @@ class Context(unittest.TestCase):
                 self.assertEqual(len(problems), 1 if "shares" in said or "title" in said else 2, problems)
 
     @staticmethod
-    def budgeted(status="Status: accepted.", decision="Y.", why="Z.", rows=("| b | `tools/x.py` |",), before=0):
-        """The problems `_decisions` finds in one record numbered at the budget's cutover, less `before`."""
-        number = check_context.BUDGET_FROM - before
+    def budgeted(status="Status: accepted.", decision="Y.", why="Z.", rows=("| b | `tools/x.py` |",), before=0,
+                 cutover=None):
+        """The problems `_decisions` finds in one record numbered at `cutover`, the budget's by default, less `before`."""
+        number = (cutover or check_context.BUDGET_FROM) - before
         text = "# %04d. X\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\n%s\n\n## Boundaries\n\n| B | Check |\n|---|---|\n%s\n" % (
             number, status, decision, why, "\n".join(rows))
         return check_context._decisions(tree({"docs/decisions/%04d-x.md" % number: text, "tools/x.py": ""}))
@@ -7338,6 +7339,30 @@ class Context(unittest.TestCase):
         self.assertTrue(caught(self.budgeted(fenced), "the Status is 42 words"), self.budgeted(fenced))
         self.assertEqual(self.budgeted("Status: " + "w " * 41, before=1), [])
         self.assertTrue(caught(self.budgeted("Status: " + "w " * 41, before=-1), "the Status is 41 words"))
+
+    def test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect(self):
+        self.assertEqual(check_context.RULED_FROM, 1604)
+        def ruled(status, before=0, decision="Y."):
+            return self.budgeted(status, decision=decision, before=before, cutover=check_context.RULED_FROM)
+        for status in ("Status: accepted. 2026-12-05, the Maintainer; issue 1.",
+                       "Status: accepted. 2026-12-05, the Solution Architect's design, adopted by the Factory Builder.",
+                       "Status: accepted.\n2026-12-05, the Solution Architect.",
+                       "Status: accepted. The Maintainer ruled on 2026-12-05.",
+                       "Status: replaced by `docs/decisions/9999-x.md`."):
+            self.assertEqual(ruled(status), [], status)
+        # Only the Status's first paragraph is read, as tools/check_decisions.py reads it, and backticks split words.
+        for status in ("Status: accepted. 2026-12-05, the Factory Builder; issue 1.",
+                       "Status: accepted. 2026-12-05, the maintainer.",
+                       "Status: accepted. Extends `the Maintainer`.",
+                       "Status: accepted. 2026-12-05, the Main`x`tainer.",
+                       "Status: accepted. 2026-12-05, the Solution Architecture team.",
+                       "Status: accepted. 2026-12-05, the Maintainers.",
+                       "Status: accepted. 2026-12-05, the Factory Builder.\n\nAsk the Maintainer."):
+            self.assertTrue(caught(ruled(status), "names neither the Maintainer nor the Solution Architect"), status)
+        self.assertTrue(caught(ruled("Status: accepted. The Factory Builder.", decision="Tell the Maintainer."),
+                               "names neither"))
+        self.assertEqual(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=1), [])
+        self.assertTrue(caught(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=-1), "names neither"))
 
     def test_a_new_records_decision_and_why_are_held_to_their_words(self):
         # Decision 1166: the Decision and the Why are at most 300 words together, or 450 for a record that replaces.
@@ -7940,19 +7965,19 @@ class Decisions(unittest.TestCase):
         from tools import mutants   # the runner, imported in this test's own process alone, to compare
         self.assertEqual(read, sorted([m[0], [m[1], list(m[4])]] for m in mutants.MUTANTS))
 
-    @mock.patch.object(check_decisions, "NOT_DATA", ("x.py",))     # x.py holds no TARGETS, so it is no data
     def test_a_change_to_a_file_of_mutants_alone_is_read_again(self):  # issue 1377
-        # The runner imports its files of mutants; a change to one of them alone is read again, in the same tree.
+        # A runner here imports a file of tools/mutants_of/ that no check reads, named as no file of data is; a change
+        # to it alone is read again, in the same tree.
         x = '| One thing | `tools/check_x.py`, `tests/test_x.py::test_z`, mutant: "another thing is undone" |'
         listed = RECORD_MUTANTS
-        root = edited(history(), {FIRST: RECORD.replace(ONE_ROW, x), "tools/mutants_of/x.py": listed,
-                                  "tools/mutants.py": "from tools.mutants_of.x import MUTANTS\n"})
+        root = edited(history(), {FIRST: RECORD.replace(ONE_ROW, x), "tools/mutants_of/X.py": listed,
+                                  "tools/mutants.py": "from tools.mutants_of.X import MUTANTS\n"})
         self.assertEqual(judged(root), [])
         # The child is isolated: a file at the top named as one of Python's modules is not imported in its place.
         (root / "json.py").write_text("raise SystemExit(5)\n")
-        (root / "tools/mutants.py").write_text("from tools.mutants_of.x import MUTANTS\n\n")
+        (root / "tools/mutants.py").write_text("from tools.mutants_of.X import MUTANTS\n\n")
         self.assertEqual(judged(root), [])
-        (root / "tools/mutants_of/x.py").write_text(listed.replace('"another thing is undone"', '"another thing is unseen"'))
+        (root / "tools/mutants_of/X.py").write_text(listed.replace('"another thing is undone"', '"another thing is unseen"'))
         self.assertTrue(caught(judged(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
 
     # A file of mutants as data, and the common.py it imports from (issue 1388).
@@ -7962,17 +7987,16 @@ class Decisions(unittest.TestCase):
     DATA = ('"""Data."""\n\n' + IMPORT + "\n" + BOUND + 'TARGETS = ("tools/check_x.py",)\n'
             'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", U)]\n')
 
-    @mock.patch.object(check_decisions, "NOT_DATA", ("late.py",))
-    def test_a_file_of_mutants_is_data_or_waits_on_the_list(self):  # issue 1388
+    def test_a_file_of_mutants_is_data(self):  # issue 1388
         late = "import os\n\nTARGETS = ()\nMUTANTS = []\n"
 
         def said(files: dict) -> list:
             held = dict({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/x.py": self.DATA,
-                         "tools/mutants_of/late.py": late}, **files)
+                         "tools/mutants_of/__init__.py": '"""The package."""\n'}, **files)
             return check_decisions.conforming(tree({k: v for k, v in held.items() if v is not None}))[1]
         # Each case below reads a file the runner loads: at the folder's top, named as the runner reads one.
         root = tree({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/x.py": self.DATA,
-                     "tools/mutants_of/late.py": late})
+                     "tools/mutants_of/__init__.py": "# The package.\n"})
         self.assertEqual(check_decisions.conforming(root), (
             {"x is undone": ("tools/check_x.py", ("tests.test_x.T.test_y", "tests.test_x.T.test_z"))}, []))
         bound = {   # each in the place of BOUND, on line 5
@@ -8134,7 +8158,7 @@ class Decisions(unittest.TestCase):
         self.assertTrue(caught(said({"tools/mutants_of/x.py": self.DATA.replace(self.BOUND, nested + "U = T\n")}),
                                "x.py: is not data: it builds more than"))
         # A link is never followed, and a file is not read past its bound.
-        root = tree({"tools/mutants_of/common.py": self.COMMON, "tools/mutants_of/late.py": late, "elsewhere.py": self.DATA})
+        root = tree({"tools/mutants_of/common.py": self.COMMON, "elsewhere.py": self.DATA})
         (root / "tools/mutants_of/x.py").symlink_to(root / "elsewhere.py")
         self.assertTrue(caught(check_decisions.conforming(root)[1], "x.py: is not data: it is a link"))
         whole = pathlib.Path.read_bytes
@@ -8148,14 +8172,16 @@ class Decisions(unittest.TestCase):
             self.assertEqual(said({}), [])
         # A file the runner never loads, below the top or named as no module, is not read.
         self.assertEqual(said({"tools/mutants_of/deeper/y.py": late, "tools/mutants_of/Y.py": late}), [])
-        # common.py is data that imports nothing; a file not on the list must be data, one on it must not be, and be there.
+        # common.py is data that imports nothing; every other file is data, and __init__.py, which runs before any file
+        # of the package is imported, holds its docstring alone or is gone.
         self.assertTrue(caught(said({"tools/mutants_of/common.py": self.COMMON + self.IMPORT}),
                                "tools/mutants_of/common.py: is not data: line 5: ImportFrom is not data"))
-        self.assertTrue(caught(said({"tools/mutants_of/late.py": self.DATA.replace("x is", "late is")}),
-                               "tools/mutants_of/late.py: is data now, so take it off NOT_DATA"))
-        self.assertTrue(caught(said({"tools/mutants_of/late.py": None}), "NOT_DATA in tools/check_decisions.py names late.py, "
-                                                                         "which tools/mutants_of/ does not hold"))
         self.assertTrue(caught(said({"tools/mutants_of/x.py": late}), "tools/mutants_of/x.py: is not data: line 1: Import"))
+        self.assertEqual(said({"tools/mutants_of/__init__.py": None}), [])
+        for text in ('"""The package."""\nT = 1\n', self.IMPORT, "import os\n", "def f():\n    pass\n"):
+            with self.subTest(text):
+                self.assertEqual(said({"tools/mutants_of/__init__.py": text}),
+                                 ["tools/mutants_of/__init__.py: holds more than its docstring (issue 1388)"])
         self.assertTrue(caught(said({"tools/mutants_of/y.py": self.DATA}), 'y.py: mutant "x is undone" shares its description'))
         # The check says each of these.
         self.assertTrue(caught(check_decisions.run(edited(history(), {"tools/mutants_of/x.py": late})),
@@ -8220,8 +8246,8 @@ class Decisions(unittest.TestCase):
         areas = {area.__name__.rpartition(".")[2] + ".py": area for area in mutants.AREAS}
         # The files the reader reads are the files the runner loads.
         files = [p for p in sorted(folder.iterdir()) if check_decisions.AREA.fullmatch(p.name)
-                 and p.name not in check_decisions.NOT_DATA + ("common.py",)]
-        self.assertEqual({p.name for p in files}, set(areas) - set(check_decisions.NOT_DATA))
+                 and p.name not in ("__init__.py", "common.py")]
+        self.assertEqual({p.name for p in files}, set(areas))
         self.assertGreater(len(files), 150)
         for path in files:
             with self.subTest(path.name):
@@ -8244,7 +8270,6 @@ class Decisions(unittest.TestCase):
         self.assertEqual(repr(check_decisions.data(formed.encode(), common)), repr(built))
         self.assertEqual((len(built["MUTANTS"]), built["NAMES"][1]), (11, "b=True"))
 
-    @mock.patch.object(check_decisions, "NOT_DATA", ())
     def test_run_judges_the_mutants_of_data_and_later_the_rest(self):  # issue 1388
         data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
                 'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", ("tests.test_x.T.test_y",))]\n')
@@ -8287,7 +8312,7 @@ class Decisions(unittest.TestCase):
         self.assertTrue(caught(decisions_later.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
 
     def test_each_row_on_main_names_a_mutant_the_runner_holds(self):  # issue 1388
-        # make checks judges only the mutants of data; the rest, those of the files on NOT_DATA, are
+        # make checks judges only the mutants of data; the rest, those the runner's own lists hold, are
         # judged here, in the tests step, which runs after every check that runs no Role code. It fails on any row.
         self.assertEqual(decisions_later.later(ROOT), [])
         # And each mutant a file of data declares is one the runner runs, as run took it to be.
@@ -8335,10 +8360,9 @@ class Decisions(unittest.TestCase):
         data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
                 'MUTANTS = [("x is undone", "tools/check_x.py", "a", "b", ("tests.test_x.T.test_y",))]\n')
         held = RECORD.replace(ONE_ROW, '| One thing | `tools/check_x.py`, `tests/test_x.py::test_y`, mutant: "x is undone" |')
-        with mock.patch.object(check_decisions, "NOT_DATA", ()):
-            again = edited(history({FIRST: held, "tools/mutants_of/x.py": data}),
-                           {"tools/mutants_of/x.py": data.replace("test_y", "test_z")})
-            self.assertTrue(caught(check_decisions.run(again), 'mutant "x is undone" lists a test this row does not name'))
+        again = edited(history({FIRST: held, "tools/mutants_of/x.py": data}),
+                       {"tools/mutants_of/x.py": data.replace("test_y", "test_z")})
+        self.assertTrue(caught(check_decisions.run(again), 'mutant "x is undone" lists a test this row does not name'))
         plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
         self.assertEqual(judged(history({FIRST: plain})), [])
         # A test file named bare is now named by its test, and that is not a new check.
@@ -17103,7 +17127,6 @@ class Mutants(unittest.TestCase):
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
         # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. Each file of the
         # Kernel is a target here, its mutants moved out of tools/mutants.py (issue 1388).
-        from tools import mutants_of
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
         self.assertEqual([name for name in names if not mutants.AREA_NAME.fullmatch(name)], [])
@@ -17117,7 +17140,7 @@ class Mutants(unittest.TestCase):
         held = {}
         for area in mutants.AREAS:
             self.assertTrue(area.TARGETS and isinstance(area.TARGETS, tuple), area.__name__)
-            self.assertIn(area.__name__.rpartition(".")[2], [mutants_of.named(t) for t in area.TARGETS])
+            self.assertIn(area.__name__.rpartition(".")[2], [mutants.area_named(t) for t in area.TARGETS])
             for target in area.TARGETS:
                 self.assertNotIn(target, held, area.__name__)
                 held[target] = area.__name__
@@ -17137,7 +17160,7 @@ class Mutants(unittest.TestCase):
         # A file is named for one of its targets, so that a mutant's file is found from its target alone.
         for target, name in (("adapters/pull.py", "adapters_pull"), (".github/workflows/verify.yml", "github_workflows_verify_yml"),
                              ("controller/__main__.py", "controller_main"), ("Makefile", "makefile"), ("3d/x.py", "_3d_x")):
-            self.assertEqual(mutants_of.named(target), name)
+            self.assertEqual(mutants.area_named(target), name)
 
     def test_the_kernels_mutants_moved_to_data_leave_the_runners_list_as_it_was(self):
         # Issue 1388: the Kernel's mutants leave tools/mutants.py for files of data, a target's file at a time, each
@@ -17160,14 +17183,14 @@ class Mutants(unittest.TestCase):
     def test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name(self):
         # Issue 1113 (Astra on #1111): each file's TARGETS are exactly the paths its mutants break, so none names a path
         # it holds no mutant of; and no target is named as a file the loader passes over, nor as another target is.
-        from tools import mutants_of
-        self.assertEqual(mutants_of.misfiled({area.__name__.rpartition(".")[2]: (area.TARGETS, area.MUTANTS)
-                                              for area in mutants.AREAS}), [])
+        self.assertEqual(mutants.misfiled({area.__name__.rpartition(".")[2]: (area.TARGETS, area.MUTANTS)
+                                           for area in mutants.AREAS}), [])
 
         def file(*targets, broken=None) -> tuple:
             return targets, [("m%d" % at, rel, "a", "b", ("tests.test_x.T.test_y",))
                              for at, rel in enumerate(targets if broken is None else broken)]
-        self.assertEqual(mutants_of.misfiled({"real": file("real.py"), "tools_a": file("tools/a.py", "tools/b.py")}), [])
+        self.assertEqual(mutants.misfiled({"real": file("real.py"), "tools_a": file("tools/a.py", "tools/b.py")}), [])
+        self.assertEqual(mutants.misfiled({name: file(name + ".py") for name in ("re", "named", "misfiled")}), [])
         for files, said in (
                 ({"real": file("unrelated.py", "real.py", broken=["real.py"])},
                  ["real: names unrelated.py, which none of its mutants breaks"]),
@@ -17178,7 +17201,6 @@ class Mutants(unittest.TestCase):
                                                                                "do not name"]),
                 ({"real": file("real.py", "common.py")}, ["real: common.py is named 'common', which no file of mutants may be"]),
                 ({"common": file("Common.py")}, ["common: Common.py is named 'common', which no file of mutants may be"]),
-                ({"re": file("re.py")}, ["re: re.py is named 're', which no file of mutants may be"]),
                 ({"real": file("real.py", "_common_.py")}, ["real: _common_.py is named 'common', which no file of mutants "
                                                             "may be"]),
                 ({"real": file("real.py", ".py")}, ["real: .py is named '', which no file of mutants may be"]),
@@ -17198,19 +17220,13 @@ class Mutants(unittest.TestCase):
                  ["tools_b: tools/a.py is named tools_a, as tools/a.py of tools_a is"]),
                 ({"other": file("real.py")}, ["other: is named for none of its targets"])):
             with self.subTest(files=files):
-                self.assertEqual(mutants_of.misfiled(files), said)
-        # Reserved: each name the package binds that `named` could give, since loading a file of that name replaces it
-        # (Claude), and common, whose mutants would never be loaded, so it holds none. `named` never gives __init__.
-        source = ast.parse((ROOT / "tools" / "mutants_of" / "__init__.py").read_text(encoding="utf-8"))
-        bound = {getattr(node, "name", None) for node in source.body} | {
-            alias.asname or alias.name for node in source.body if isinstance(node, ast.Import) for alias in node.names} | {
-            t.id for node in source.body if isinstance(node, ast.Assign) for t in node.targets}
-        self.assertLessEqual({name for name in bound if name and name == mutants_of.named(name + ".py")},
-                             set(mutants_of.RESERVED))
-        self.assertIn("common", mutants_of.RESERVED)
+                self.assertEqual(mutants.misfiled(files), said)
+        # Reserved: common, whose mutants would never be loaded, so it holds none; the package binds no name a file's
+        # could replace, its __init__.py holding its docstring alone. `area_named` never gives __init__.
+        self.assertEqual(mutants.RESERVED, ("common", ""))
         common = importlib.import_module("tools.mutants_of.common")
         self.assertEqual((hasattr(common, "TARGETS"), getattr(common, "MUTANTS", ())), (False, ()))
-        self.assertEqual([mutants_of.named(t) for t in ("__init__.py", "tools/__init__.py")], ["init", "tools_init"])
+        self.assertEqual([mutants.area_named(t) for t in ("__init__.py", "tools/__init__.py")], ["init", "tools_init"])
 
     def test_every_mutant_finds_its_text_once_in_its_target(self):
         # Issue 1101: a mutant whose text is not in its target exactly once is STALE, which only a run of the mutants

@@ -19,10 +19,9 @@ compare. With no `.git` at all the tree is an export, which has no history, and 
 skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI cannot skip it.
 
 A row's mutant is judged here only where a file of data in `tools/mutants_of/` holds it, read through ast (issue 1388).
-The rest, those of the files on NOT_DATA, are read by a child that runs code a push can change, so `later` in
-tools/decisions_later.py, which only the tests import, judges them in the tests step: `make checks` no longer judges
-those rows, and `make tests` and CI do. The Kernel's mutants have all left tools/mutants.py; that set shrinks to nothing
-as the files on NOT_DATA are written as data.
+Every file there is data, __init__.py holding its docstring alone; the runner's own lists are empty. A row that names
+a mutant no file of data holds is judged by `later` in tools/decisions_later.py, which only the tests import,
+since its child runs code a push can change.
 """
 from __future__ import annotations
 
@@ -236,9 +235,6 @@ FLAT = (")", "]", "}", ",")
 DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time; the trials' file builds
 #                             about 39,100, so it has little room left, and a file past the bound fails closed
-# The files of tools/mutants_of/ not yet written as data, read by the child alone, from the tests. The list only shrinks:
-# a file on it that is data, or that is gone, fails, and adding one is an edit to this protected file (issue 1388).
-NOT_DATA = ("__init__.py",)
 
 
 class NotData(ValueError):
@@ -477,9 +473,9 @@ def _bytes(path: pathlib.Path) -> bytes:
 
 
 def conforming(root: pathlib.Path = ROOT) -> tuple:
-    """({description: (file, tests)} of the mutants in the files of tools/mutants_of/ that are data, why any file is not
-    data and not on NOT_DATA, or is on it and is data, or is gone). Only a file the runner loads is read: one at the
-    folder's top, named as AREA reads one. A tree with no such folder has no file to hold."""
+    """({description: (file, tests)} of the mutants in the files of tools/mutants_of/, why any file is not data, or
+    __init__.py holds more than its docstring). Only a file at the folder's top, named as AREA reads one, is read: those
+    the runner loads, and __init__.py. A tree with no such folder has no file to hold."""
     folder, held, problems = root / "tools" / "mutants_of", {}, []
     if not folder.is_dir():
         return held, problems
@@ -496,16 +492,19 @@ def conforming(root: pathlib.Path = ROOT) -> tuple:
     for name, path in sorted(found.items()):
         if name == "common.py":
             continue
+        if name == "__init__.py":       # it runs before any file of the package is imported, so it binds nothing
+            try:
+                bound = data(_bytes(path))
+            except NotData as err:
+                bound = str(err)
+            if bound:
+                problems.append("tools/mutants_of/__init__.py: holds more than its docstring (issue 1388)")
+            continue
         try:
             names = data(_bytes(path), common)
             why = "" if _a_file_of_mutants(names) else "it holds no TARGETS and MUTANTS as tools/mutants.py runs them"
         except NotData as err:
             names, why = {}, str(err)
-        if name in NOT_DATA:
-            if not why:
-                problems.append("tools/mutants_of/%s: is data now, so take it off NOT_DATA in tools/check_decisions.py"
-                                % name)
-            continue
         if why:
             problems.append("tools/mutants_of/%s: is not data: %s; write it as data, or keep it as it was (issue 1388)"
                             % (name, why))
@@ -514,8 +513,6 @@ def conforming(root: pathlib.Path = ROOT) -> tuple:
             if mutant[0] in held:
                 problems.append('tools/mutants_of/%s: mutant "%s" shares its description with another' % (name, mutant[0]))
             held[mutant[0]] = (mutant[1], mutant[4])
-    problems += ["NOT_DATA in tools/check_decisions.py names %s, which tools/mutants_of/ does not hold; take it off"
-                 % name for name in NOT_DATA if name not in found]
     return held, problems
 
 

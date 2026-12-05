@@ -2,7 +2,7 @@
 
 from tools.mutants_of.common import MAIN_ROWS, NAMED_MUTANTS
 
-AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list",)
+AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data",)
 PHASED = ("tests.test_tools.Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest",)
 READS_AS = ("tests.test_tools.Decisions.test_each_file_of_data_reads_as_the_runner_imports_it",)
 SHALLOW = ("tests.test_tools.Decisions.test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed",)
@@ -151,7 +151,7 @@ MUTANTS = [
     ("check_decisions runs whatever git its PATH names", 'tools/check_decisions.py',
      '    exe = shutil.which("git")\n', '    exe = shutil.which("git") or "git"\n',
      ("tests.test_tools.Verify.test_every_check_starts_no_process_but_git_whatever_the_list_holds",)),
-    # Issue 1388: a file of tools/mutants_of/ is data, read through ast and never run, or waits on NOT_DATA.
+    # Issue 1388: a file of tools/mutants_of/ is data, read through ast and never run.
     ('a file of mutants may be any size', 'tools/check_decisions.py',
      '        if path.stat().st_size > DATA_BYTES:\n', '        if False:\n', AS_DATA),
     ('a text may stand anywhere among the data', 'tools/check_decisions.py',
@@ -178,10 +178,8 @@ MUTANTS = [
      '    if built[0] > DATA_ITEMS:\n', '    if False:\n', AS_DATA),
     ('a constant of any kind is data', 'tools/check_decisions.py',
      'type(node.value) in (str, int, bool, type(None))', 'True', AS_DATA),
-    ('a file on the list that is data passes', 'tools/check_decisions.py',
-     '            if not why:\n', '            if False:\n', AS_DATA),
-    ('a name on the list that no file is passes', 'tools/check_decisions.py',
-     'for name in NOT_DATA if name not in found]', 'for name in NOT_DATA if False]', AS_DATA),
+    ('__init__.py of the mutants may hold code', 'tools/check_decisions.py',
+     '            if bound:\n', '            if False:\n', AS_DATA),
     ('common.py need not be data', 'tools/check_decisions.py',
      '            problems.append("tools/mutants_of/common.py: is not data', '            str("tools/mutants_of/common.py: is not data', AS_DATA),
     ('a file of data needs no TARGETS', 'tools/check_decisions.py',
@@ -190,7 +188,7 @@ MUTANTS = [
      ' and isinstance(m[4], tuple)\n        and all(isinstance(test, str) for test in m[4]) for m in mutants)', ' and isinstance(m[4], tuple) for m in mutants)', AS_DATA),
     ('two files of data may share a description', 'tools/check_decisions.py',
      '            if mutant[0] in held:\n', '            if False:\n', AS_DATA),
-    ('a file not on the list need not be data', 'tools/check_decisions.py',
+    ('a file of mutants need not be data', 'tools/check_decisions.py',
      '        if why:\n            problems.append("tools/mutants_of/%s: is not data', '        if False:\n            problems.append("tools/mutants_of/%s: is not data', AS_DATA),
     ('the check says nothing of the files of mutants', 'tools/check_decisions.py',
      '    problems = _linked(root) + problems\n', '    problems = _linked(root)\n', AS_DATA),

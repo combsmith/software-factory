@@ -20,6 +20,7 @@ desk's commands are in `AGENTS.md`. This page does not repeat them.
 | A decision record takes the number of the pull request that adds it, and a pull request adds one at most. The commits job, `tools/commits_are_the_maintainers.py`, holds this; `tools/check_context.py` refuses two records of one number. Numbers leave gaps (`docs/decisions/1121-a-decision-record-takes-the-number-of-the-pull-request-that-adds-it.md`) | `tests/test_tools.py::test_each_record_a_pull_request_adds_is_numbered_by_it`, `tests/test_tools.py::test_no_two_records_share_a_number` |
 | A decision record and a lesson take the shape `docs/AGENTS.md` gives them | `tests/test_tools.py::test_a_decision_with_no_boundary_is_caught`, `tests/test_tools.py::test_a_lesson_with_no_check_is_caught` |
 | From record 1166 on, a record keeps to a budget: a Status of 40 words, not counting words in backticks; a Decision and Why of 300, or 450 when its Status replaces records; 8 Decision rows in all, with 40 words to a cell; and each Boundary row's behaviour in 30 words, its Check naming one mutant at most (`docs/decisions/1166-a-new-record-is-a-short-why-log-held-to-a-word-budget.md`) | `tests/test_tools.py::test_a_new_records_status_is_held_to_its_words`, `tests/test_tools.py::test_a_new_records_decision_and_why_are_held_to_their_words`, `tests/test_tools.py::test_a_new_records_decision_table_is_short`, `tests/test_tools.py::test_a_new_records_boundary_rows_are_short_and_name_one_mutant` |
+| From record 1604 on, the first paragraph of a record's Status names the Maintainer or the Solution Architect; the Factory Builder alone, or a name in backticks, is refused (`docs/decisions/1604-a-new-records-status-names-the-maintainer-or-the-solution-architect.md`) | `tests/test_tools.py::test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect` |
 | A trial's fixture is named for its trial, validates and holds no credential. Each other rule in `trials/AGENTS.md` names its own test there, and the skill `.claude/skills/run-a-platform-trial/SKILL.md` says how a trial is run | `tests/test_tools.py::test_a_fixture_that_is_misnamed_or_invalid_is_caught`, `tests/test_tools.py::test_a_credential_in_a_fixture_is_caught` |
 | A pull request opened from 2026-12-08 keeps its body to 350 words, all but its HTML comments counted. Check a draft with `python3 -m tools.pr_title --body FILE`, which prints the count (`docs/decisions/1601-a-pull-requests-body-is-held-to-350-words.md`) | `tests/test_tools.py::test_a_body_is_held_to_its_words_from_its_cutover`, `tests/test_tools.py::test_the_desk_checks_a_bodys_file` |
 | A Python file's comment block and function or class docstring keep to 40 words, its module docstring to 150. A file over them may not grow its excess past the merge base's (`docs/decisions/1607-a-files-comments-and-docstrings-are-capped-and-its-excess-only-shrinks.md`) | `tests/test_tools.py::test_a_file_over_its_caps_may_not_grow_past_its_excess_at_the_base` |
@@ -52,8 +53,9 @@ depends on them.
   per title, and "part N of M" for a part of a split change. The squash commit takes the title, so
   main's log reads the same way.
 - **Use `.github/pull_request_template.md` as the outline of the body,** and leave the template
-  itself as it is: why, what changed, what to look at, the record and any protected edit, then the
-  checks and reviews folded away. A reviewer then finds each thing in the same place.
+  itself as it is: why, what changed, what to look at, the record and any protected edit. As advice
+  that no check holds, put checks and reader results in one comment on the pull request rather than
+  in the body. A reviewer then finds each thing in the same place.
 - **Write a new decision record under a placeholder number, and open its pull request as a draft.**
   The placeholder has four digits that no record holds. Then push one commit that renames the
   record, its title and each mention of its number to the pull request's number, and mark the pull
@@ -79,6 +81,13 @@ holds its word budget (the table above). The shape a check holds is in `docs/AGE
 the number, and that a record is never edited, with the form of a Status that replaces one in
 `tools/check_decisions.py`. A title is at most 72 characters and names the file
 (`docs/decisions/0245-a-new-records-title-is-short-and-names-its-file.md`). The bullets below are advice.
+
+Add a record only for a real ruling: the Maintainer or the Solution Architect chose between
+alternatives on what the Kernel decides, an authority, a message's schema, a bound a check holds, a
+protected path or a departure from the org's standards. A fix that restores a recorded rule, a check
+that reads more strictly or bounds what it already reads, a refactor, a data move or a speed-up is no
+ruling. Say why it is needed in the pull request's Why, and at most add a new Boundary row to the
+existing record it serves, which `tools/check_decisions.py` allows.
 
 - **Title.** The rule as one plain sentence.
 - **Status.** One line: the date, who ruled, the issue, and the record it replaces or extends.

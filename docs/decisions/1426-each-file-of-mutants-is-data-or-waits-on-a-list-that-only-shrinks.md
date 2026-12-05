@@ -1,6 +1,6 @@
 # 1426. Each file of mutants is data, or waits on a list that only shrinks
 
-Status: accepted. 2026-12-02, the Solution Architect and the Factory Builder; issue 1388. Extends record 1394.
+Status: replaced by `docs/decisions/1605-every-file-of-mutants-is-data-and-the-package-file-is-a-docstring.md`, which holds the rule in force.
 
 ## Decision
 
@@ -22,6 +22,6 @@ A file of mutants that runs code at import can blind the merge group's mutant le
 
 | Boundary | Check |
 |---|---|
-| A file of mutants is data in the one form, within its bounds; any other node, a name bound twice, or `+` of other kinds fails | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "any other node is data" |
-| The list only shrinks: a file on it that is data, or gone, fails, and a file off it must be data | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "a file on the list that is data passes" |
+| A file of mutants is data in the one form, within its bounds; any other node, a name bound twice, or `+` of other kinds fails | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "any other node is data" |
+| The list only shrinks: a file on it that is data, or gone, fails, and a file off it must be data | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "a file of mutants need not be data" |
 | The reader builds of each file of data what importing it builds | `tests/test_tools.py::Decisions.test_each_file_of_data_reads_as_the_runner_imports_it`, `tools/check_decisions.py`, mutant: "a tuple is read as a list" |
