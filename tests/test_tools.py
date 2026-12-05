@@ -15686,7 +15686,7 @@ class Prose(unittest.TestCase):
                                ({"tools/x.py": prose(40, 46)}, True), ({"tests/test_y.py": prose(46)}, True),
                                ({"tools/new.py": prose(41)}, True), ({"tests/test_new.py": prose(0, 41)}, True),
                                ({"tools/new.py": prose(40, 40, 150)}, False),
-                               ({"tools/mutants.py": prose(99), "tools/mutants_of/x.py": prose(99)}, False),
+                               ({"tools/mutants_of/x.py": prose(99)}, False), ({"tools/mutants.py": prose(41)}, True),
                                ({"tools/mutants_of/sub/x.py": prose(41)}, True), ({"tools/mutants_of/X.py": prose(41)}, True),
                                ({"tools/mutants_of/__init__.py": prose(99)}, False)):
             for commit in (False, True):

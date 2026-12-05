@@ -14,7 +14,7 @@ title, so no title can write a command into a job's log.
 
 The body is held to the template's shape (decision 0246): `.github/pull_request_template.md`'s four headings, each once,
 in that order, each over some text. A heading inside a code fence is no heading, and the template's own scaffolding (a
-comment, an empty list item, the checks-and-readers block) is no text.
+comment, an empty list item, a details block) is no text.
 What the body says is the reviewers' to judge. A pull request opened before BODY_CUTOVER is not read for its body.
 From WORDS_CUTOVER a body is also held to BODY_WORDS words, all but its HTML comments counted.
 
@@ -48,7 +48,7 @@ HEADINGS = ("Why", "What changed", "What to look at", "Record and protected edit
 # the pattern, which is matched whole on one line: 8,000 markers with no fence take under a millisecond.
 FENCE_OPEN = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*(`{3,}|~{3,})([^\n]*)")  # NOSONAR
 FENCE_CLOSE = re.compile(r"[ \t]*(`{3,}|~{3,})[ \t]*")
-# The template's own scaffolding, which is no text and hides any heading in it: its comments, the checks-and-readers
+# The template's own scaffolding, which is no text and hides any heading in it: its comments, a details
 # block (nested, of any case, with attributes), and an empty list item. A comment or a block left open runs to the end.
 DETAILS_OPEN = re.compile(r"<details(?:[ \t][^>\n]{0,200})?>", re.I)
 DETAILS_CLOSE = re.compile(r"</details[ \t]*>", re.I)
