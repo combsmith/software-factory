@@ -5585,6 +5585,8 @@ class Workflows(unittest.TestCase):
         broken = {
             "a tick moved": POLLER.replace("13 * * * *", "14 * * * *"),
             "a tick dropped": POLLER.replace('    - cron: "53 * * * *"\n', ""),
+            "the three ticks before the trial": POLLER.replace(ticks, ticks.replace('    - cron: "3 * * * *"\n', "").replace(
+                '    - cron: "23 * * * *"\n', "").replace('    - cron: "43 * * * *"\n', "")),
             "no tick": POLLER.replace(ticks, ""),
             "no dispatch": POLLER.replace("  workflow_dispatch:\n", ""),
             "an input": POLLER.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n    inputs:\n      item:\n"

@@ -6,11 +6,12 @@ Status: accepted. 2026-12-05, the Maintainer, ruled by the Factory Builder; issu
 
 The poller's shim has six schedule lines an hour, at minutes 3, 13, 23, 33, 43 and 53, none at minute 0. Everything else in the shim stands as record 0159 gives it. `POLLER_SHIM` in `tools/check_workflows.py`, its hash in `SHIMS`, and `SHIM` in `guards/workflows.py` hold the text.
 
-The trial runs from its merge to 2026-12-12. It is judged by the median wait from a review or a label to the pass that reads it, and by Actions minutes a day, each before and during the trial. A pull request of its own then keeps the six lines or puts back the three.
+The trial runs seven days from its merge, to 2026-12-12 if it merges on 2026-12-05. It is judged by the median wait from a review or a label to the pass that reads it, and by Actions minutes a day, each before and during the trial. A pull request of its own then keeps the six lines or puts back the three; until it merges, the six stand.
 
 Limits:
 - Record 0043 found ticks lost and late, so the schedule stays a backstop; more lines may shorten the wait less than the spacing suggests.
-- No check holds the trial's end date; the issue does.
+- No check holds the trial's end; the issue does.
+- A served repo's poller must carry the same text, since the guard holds it word for word.
 
 ## Why
 
