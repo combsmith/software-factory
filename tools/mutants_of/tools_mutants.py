@@ -17,10 +17,20 @@ KILL_TESTS = ("tests.test_tools.Mutants.test_a_failure_the_mutant_causes_kills_i
 TRACE_TESTS = ("tests.test_tools.Mutants.test_a_mutant_leaves_no_trace_in_the_copy_the_next_one_is_lent",)
 NAMED_TESTS = ("tests.test_tools.Mutants.test_the_tests_a_mutant_names_run_first_and_the_whole_suite_after_them",)
 
+SELECTION_TESTS = ("tests.test_tools.MutantSelection.test_a_merge_group_prints_the_selection_and_still_runs_every_mutant_of_its_shard",)
 DEAL_TESTS = ("tests.test_tools.Mutants.test_the_shards_are_dealt_by_the_weight_of_what_each_mutant_names",)
 
 TARGETS = ("tools/mutants.py",)
 MUTANTS = [
+    # Issue 1583, part 2a: a merge group prints what tools/reached.py selects, and a fault there never fails the shard.
+    ("a merge group prints no selection", "tools/mutants.py",
+     '    if environ.get("GITHUB_EVENT_NAME") == "merge_group":\n        if groups is None:\n',
+     '    if environ.get("GITHUB_EVENT_NAME") == "never":\n        if groups is None:\n', SELECTION_TESTS),
+    ("a fault in the selection fails the shard", "tools/mutants.py",
+     "    except Exception as err:    # NOSONAR", "    except LookupError as err:    # NOSONAR", SELECTION_TESTS),
+    ("the selection is of the mutants the run was given", "tools/mutants.py",
+     '            groups = GROUPS if mutants is None else [("tools/mutants.py", mutants)]\n',
+     "            groups = GROUPS\n", SELECTION_TESTS),
     # Issue 1314: the shards are dealt by what each mutant's named tests weigh, heaviest first, to the lightest shard.
     ('the shards are dealt in the mutants\' order, not by weight', 'tools/mutants.py',
      'key=lambda at: (-weighed[at], at)):', 'key=lambda at: at):', DEAL_TESTS),

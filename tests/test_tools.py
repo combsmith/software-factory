@@ -39,7 +39,7 @@ from sim import world
 from adapters import github
 from tests import support
 from tools import (check_apps, check_authority, commits_are_the_maintainers, pr_title, check_context, check_decisions, decisions_later, check_examples, check_gate_sets, check_lifecycle, context_eval,
-                   check_purity, check_release, check_repo, check_rulesets, check_trials, check_workflows, check_writes, mutants, needs_passed, records, redact_trial,
+                   check_purity, check_release, check_repo, check_rulesets, check_trials, check_workflows, check_writes, mutants, needs_passed, reached, records, redact_trial,
                    desk, environments_drift, machine_user_drift, rulesets_drift, verify, walk)
 from tools.hooks import protected
 from tools.jsonschema_lite import SchemaError, validate
@@ -17696,6 +17696,109 @@ class Mutants(unittest.TestCase):
             self.assertTrue(getattr(support.wall_clock(test_x), "__unittest_skip__", False))
         with mock.patch.dict(os.environ, {"MUTATING": ""}):
             self.assertIs(support.wall_clock(test_x), test_x, "in make verify it runs as it is")
+
+BASE_SHA, HEAD_SHA = "a" * 40, "b" * 40
+
+
+def merge_group(base: str = BASE_SHA, head: str = HEAD_SHA) -> str:
+    """The path of a merge group's event payload from `base` to `head`."""
+    root = tree({"event.json": json.dumps({"merge_group": {"base_sha": base, "head_sha": head}})})
+    return str(root / "event.json")
+
+
+def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0, diff_status: int = 0):
+    """A stand-in for `reached.git`, answering each question the selection asks."""
+    def run(root, *args):
+        return {"rev-parse": (0, shallow), "merge-base": (ancestor, ""), "diff": (diff_status, diff)}[args[0]]
+    return run
+
+
+class MutantSelection(unittest.TestCase):
+    """What a merge group's change reaches, printed and not applied (issue 1583, part 2a)."""
+
+    GRAPH = {"k/a.py": {"k/b.py"}, "k/b.py": set(), "k/c.py": set(), "tests/test_a.py": {"k/c.py"},
+             "tests/support.py": set(), "tools/mutants_of/k_a.py": {"k/helper.py"}, "k/helper.py": set(),
+             "tools/mutants_of/k_data.py": set()}
+    BY_A = ("a broken", "k/a.py", "x", "y", ("tests.test_a.T.test_one",))
+    BY_DATA = ("data broken", "config/t.json", "x", "y", ("tests.test_d.T.test_one",))
+
+    def chosen(self, *changed):
+        return reached.chosen(list(changed), [("tools/mutants_of/k_a.py", [self.BY_A]),
+                                              ("tools/mutants_of/k_data.py", [self.BY_DATA])], self.GRAPH)
+
+    def test_a_change_to_the_runner_the_selection_or_the_merge_group_reaches_every_mutant(self):
+        for path in ("tools/mutants.py", "tools/reached.py", "tools/mutants_of/__init__.py", "tools/mutants_of/common.py",
+                     "tools/mutants_of/weights.json", "tools/verify.py", ".github/workflows/verify.yml",
+                     "tools/needs_passed.py", "Makefile"):
+            self.assertEqual(self.chosen("docs/x.md", path), (None, "runner_changed:" + path))
+        self.assertEqual(self.chosen("tests/support.py"), (None, "test_helper_changed:tests/support.py"))
+        self.assertEqual(self.chosen("tests/__init__.py"), (None, "test_helper_changed:tests/__init__.py"))
+
+    def test_a_target_is_reached_through_its_imports_and_its_own_file_of_mutants(self):
+        for path in ("k/a.py", "k/b.py", "tools/mutants_of/k_a.py", "k/helper.py"):
+            self.assertEqual(self.chosen(path), ([self.BY_A], "reached"), path)
+        self.assertEqual(self.chosen("k/c.py"), ([], "reached"), "a file only a named test module imports reaches none")
+        self.assertEqual(self.chosen("tests/test_a.py"), ([self.BY_A], "reached"), "the test module it names")
+        self.assertEqual(self.chosen("tools/mutants_of/k_data.py"), ([self.BY_DATA], "reached"))
+
+    def test_a_data_file_is_reached_by_its_mutants_or_reaches_every_one_where_a_test_may_read_it(self):
+        self.assertEqual(self.chosen("config/t.json"), ([self.BY_DATA], "reached"))
+        for path in ("config/other.json", "schemas/x.json", "examples/x.json", "trials/x.md", "tests/data.json"):
+            self.assertEqual(self.chosen(path), (None, "untargeted_data_changed:" + path))
+        self.assertEqual(self.chosen("docs/x.md", ".github/pull_request_template.md"), ([], "reached"))
+
+    def test_imports_are_read_absolute_relative_and_from_a_package(self):
+        files = frozenset(("tools/__init__.py", "tools/walk.py", "tools/a.py", "kernel/__init__.py", "kernel/decide.py"))
+        source = "import kernel.decide\nfrom tools import walk\nfrom . import a\nimport json\n"
+        self.assertEqual(reached.imports(source, "tools/b.py", files),
+                         {"kernel/__init__.py", "kernel/decide.py", "tools/__init__.py", "tools/walk.py", "tools/a.py"})
+        self.assertEqual(reached.imports("from .. import walk\n", "tools/sub/c.py", files),
+                         {"tools/__init__.py", "tools/walk.py"})
+        root = tree({"k/a.py": "from k import b\n", "k/b.py": "", "k/__init__.py": "", "docs/x.md": "import k\n"})
+        self.assertEqual(reached.graph(root), {"k/a.py": {"k/__init__.py", "k/b.py"}, "k/b.py": set(),
+                                                 "k/__init__.py": set()})
+
+    def test_the_change_is_read_from_the_merge_group_or_every_mutant_runs(self):
+        root = tree({})
+        good = {"GITHUB_EVENT_PATH": merge_group()}
+        self.assertEqual(reached.changed(good, root, git_says("k/a.py\0k/b.py\0")), (["k/a.py", "k/b.py"], "read"))
+        for environ in ({}, {"GITHUB_EVENT_PATH": str(root / "none.json")}, {"GITHUB_EVENT_PATH": merge_group("main")},
+                        {"GITHUB_EVENT_PATH": merge_group(head=None)}):
+            self.assertEqual(reached.changed(environ, root, git_says()), (None, "payload_unreadable"), environ)
+        self.assertEqual(reached.changed(good, root, git_says(shallow="true\n")), (None, "shallow_clone"))
+        self.assertEqual(reached.changed(good, root, git_says(ancestor=1)), (None, "base_not_ancestor"))
+        self.assertEqual(reached.changed(good, root, git_says(diff_status=128)), (None, "diff_unreadable"))
+        groups = [("tools/mutants_of/k.py", [("m", "k.py", "x", "y", ())])]
+        self.assertEqual(reached.told(good, tree({"k.py": "def (\n"}), groups, [], git_says("k.py\0")),
+                         "selection, printed and not applied (issue 1583): every mutant, 1 (tree_unreadable:SyntaxError)")
+        self.assertEqual(reached.told(good, root, groups, [], git_says(ancestor=1)),
+                         "selection, printed and not applied (issue 1583): every mutant, 1 (base_not_ancestor)")
+
+    def test_a_merge_group_prints_the_selection_and_still_runs_every_mutant_of_its_shard(self):
+        calls = []
+
+        def run(work, first=(), only=None):
+            calls.append(only)
+            return PASSES[1:]
+        root = tree({"k.py": "rule\n", "j.py": ""})
+        broken = [("m", "k.py", "rule\n", "x\n", ("tests.test_x.T.test_a",)),
+                  ("n", "j.py", "rule\n", "x\n", ("tests.test_x.T.test_a",))]
+        environ = {"MUTANTS_SHARD": "0", "MUTANTS_SHARDS": "1", "GITHUB_EVENT_PATH": merge_group()}
+        with mock.patch.object(mutants, "unnamed", return_value=[]), mock.patch.object(mutants, "main",
+                                                                                       return_value=0) as ran:
+            for event, git, line in (
+                    ("merge_group", git_says("k.py\0"), "1 of 2 mutants, 1 of this shard's 2"),
+                    ("merge_group", git_says("tools/reached.py\0"), "every mutant, 2 (runner_changed:tools/reached.py)"),
+                    ("merge_group", None, "every mutant (selection_failed:TypeError)"),
+                    ("schedule", git_says("k.py\0"), None)):
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(mutants.front(dict(environ, GITHUB_EVENT_NAME=event), [], run, root, broken,
+                                                   git=git), 0)
+                printed = [text for text in said.getvalue().splitlines() if text.startswith("selection")]
+                self.assertEqual(printed, ["selection, printed and not applied (issue 1583): " + line] if line else [])
+                self.assertEqual(ran.call_args[0][0], broken, "the shard runs every mutant it holds, whatever is printed")
+        self.assertEqual(calls, [])
+        self.assertEqual(sum(len(mutants) for _, mutants in mutants.GROUPS), len(mutants.MUTANTS))
 
 
 class ContextEval(unittest.TestCase):
