@@ -6894,7 +6894,7 @@ class PullBody(unittest.TestCase):
     def test_a_body_is_held_to_its_words_from_its_cutover(self):
         self.assertEqual((pr_title.BODY_WORDS, pr_title.WORDS_CUTOVER), (350, "2026-12-08T00:00:00Z"))
         base = pr_title.body_words(self.body({"Why": ""}))
-        self.assertEqual((base, pr_title.body_words("## Why 12 x-1 ## --")), (27, 3))
+        self.assertEqual((base, pr_title.body_words("## Why 12 x-1 ## -- \u732b \u0663")), (27, 5))
 
         def words(n, around=""):
             return self.body({"Why": around + " w" * (n - base) + around})
@@ -6909,7 +6909,8 @@ class PullBody(unittest.TestCase):
         # A renderer ends `<!-->` and `<!--->` at once and a comment at `--!>`; an empty one joins what it splits.
         self.assertEqual(pr_title.body_words(words(346) + "<!--> a <!---> b <!-- x --!> c co<!---->operate"), 350)
         self.assertEqual(pr_title.body_words(words(350) + " - | --- **"), 350)
-        self.assertEqual(pr_title.body_words(words(348) + "```\nx\n```\n<details>y</details>"), 350)
+        self.assertEqual(pr_title.body_words(words(345) + "```\nx\n```\n<details> y z </details>"), 350)
+        self.assertEqual(pr_title.body_words(words(350) + "<!-- a -- b <c> -> d -->"), 350)
         root = tree({})
         where = root / "event.json"
         long = dict(number=44, title=PullTitle.GOOD, body=words(351) + "::error::x", created_at=pr_title.WORDS_CUTOVER,
@@ -6933,6 +6934,9 @@ class PullBody(unittest.TestCase):
             self.assertEqual(checked(long, event), ["body_too_long: the body is 352 words, and the most is 350"])
             self.assertEqual(checked(dict(long, created_at="2026-12-07T23:59:59Z"), event), [])
             self.assertEqual(len(checked(dict(long, created_at="2026-12-09T00:00:00Z"), event)), 1)
+            # The cap adds to the shape's problems, and a body that cannot be read is said once.
+            self.assertEqual(len(checked(dict(long, body="w " * 351), event)), 5)
+            self.assertEqual(checked(dict(long, body=None), event), ["body_unreadable: the pull request's body cannot be read"])
             self.assertEqual(checked(dict(long, body=words(350)), event), [])
 
     def test_the_desk_checks_a_bodys_file(self):
