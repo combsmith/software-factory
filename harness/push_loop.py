@@ -44,7 +44,8 @@ FUNCTION = type(lambda: None)
 def _request(req) -> bool:
     """Whether `req` is a request in the shape `adapters/github.py`'s `request` gives: each of its keys, no other, and a
     method and a path that are text."""
-    return type(req) is dict and set(req) == port.REQUEST and type(req["method"]) is str and type(req["path"]) is str
+    return type(req) is dict and set(req) == port.REQUEST and type(req.get("method")) is str \
+        and type(req.get("path")) is str
 
 
 def _bare(check) -> bool:
