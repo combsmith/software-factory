@@ -8179,7 +8179,7 @@ class Decisions(unittest.TestCase):
         self.assertTrue(caught(decisions_later.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
 
     def test_each_row_on_main_names_a_mutant_the_runner_holds(self):  # issue 1388
-        # make checks judges only the mutants of data; the rest, the Kernel's and those of the files on NOT_DATA, are
+        # make checks judges only the mutants of data; the rest, those of the files on NOT_DATA, are
         # judged here, in the tests step, which runs after every check that runs no Role code. It fails on any row.
         self.assertEqual(decisions_later.later(ROOT), [])
         # And each mutant a file of data declares is one the runner runs, as run took it to be.
@@ -16926,8 +16926,8 @@ class Mutants(unittest.TestCase):
         # Issue 1101: a mutant of a file outside kernel/ lives in tools/mutants_of/, one file to a target, so that two
         # changes adding mutants of different files never meet in one. The runner finds each file there by the walk, in
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
-        # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. A file of the
-        # Kernel may be a target here once its mutants move out of tools/mutants.py (issue 1388).
+        # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. Each file of the
+        # Kernel is a target here, its mutants moved out of tools/mutants.py (issue 1388).
         from tools import mutants_of
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))

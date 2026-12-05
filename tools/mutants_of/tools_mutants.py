@@ -312,10 +312,11 @@ MUTANTS = [
      'named.setdefault(_test_id(*found' '.groups()), error)', 'named[_test_id(*found.groups()) + str(len(named))] = error', ("tests.test_tools.Mutants.test_a_baseline_that_fails_names_each_test_with_the_first_line_of_its_error",)),
     ("a test's docstring or the rule after it is read as its error", "tools/mutants.py",
      'for line in lines[lines.index("-" * 7' '0) + 1:] if "-" * 70 in lines else []:', 'for line in lines[2:]:', ("tests.test_tools.Mutants.test_a_baseline_that_fails_names_each_test_with_the_first_line_of_its_error",)),
-    # Issue 1388: the test that judges main's rows from the tests fails on a row whose Kernel mutant the runner lost.
+    # Issue 1388: the test that judges main's rows from the tests fails where the runner loses a mutant a file of data
+    # declares, here one Kernel mutant by its description.
     ("a row's Kernel mutant may be gone from main", "tools/mutants.py",
      'OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]',
-     'OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS if mutant[1] != "kernel/issue.py"]',
+     'OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS if mutant[0] != "link events that are no list are read"]',
      ("tests.test_tools.Decisions.test_each_row_on_main_names_a_mutant_the_runner_holds",)),
     ("the runner leaves out the mutants of data", "tools/mutants.py", 'MUTANTS = ISSUE + OUTSIDE + [', 'MUTANTS = ISSUE + [',
      ("tests.test_tools.Decisions.test_each_row_on_main_names_a_mutant_the_runner_holds",)),

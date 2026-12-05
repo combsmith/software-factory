@@ -346,7 +346,7 @@ class Reverts(unittest.TestCase):
         self.assertEqual(untested.data_lines(shadowed), set())
         later = "MUTANTS = [\n    ('a', later('X')),\n]\n\n\ndef later(x):\n    return x\n"
         self.assertEqual(untested.data_lines(later), set())
-        # A, B = x, y binds each name to its own value, as tools/mutants.py binds the issue Kernel's path and tests.
+        # A, B = x, y binds each name to its own value, as tools/mutants.py bound the issue Kernel's path and tests.
         paired = "PY, TESTS = 'kernel/issue.py', ('t',)\nMUTANTS = [\n    ('a', PY.replace('k', 'K'), TESTS),\n]\n"
         self.assertEqual(untested.data_lines(paired), {3})
         # Muse's and the Claude review's further cases. A walrus, a global in a helper, a method that fills a list, and
