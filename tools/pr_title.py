@@ -16,6 +16,7 @@ The body is held to the template's shape (decision 0246): `.github/pull_request_
 in that order, each over some text. A heading inside a code fence is no heading, and the template's own scaffolding (a
 comment, an empty list item, the checks-and-readers block) is no text.
 What the body says is the reviewers' to judge. A pull request opened before BODY_CUTOVER is not read for its body.
+From WORDS_CUTOVER a body is also held to BODY_WORDS words, all but its HTML comments counted.
 
 Run `python3 -m tools.pr_title "TITLE"`, and `python3 -m tools.pr_title --body FILE`, at the desk before opening a pull
 request.
@@ -33,6 +34,9 @@ from adapters.github import Live, Unanswered, request
 LONGEST = 72                        # characters; the Maintainer's "about 70". GitHub's " (#N)" on the squash is not counted
 CUTOVER = "2026-11-22T00:00:00Z"    # a pull request opened before this is not read (issue 1089)
 BODY_CUTOVER = "2026-11-23T00:00:00Z"   # nor, for its body, one opened before this (decision 0246)
+BODY_WORDS = 350                    # the squash message takes the whole body
+WORDS_CUTOVER = "2026-12-06T00:00:00Z"  # after every pull request open when the cap came in, so no approved body is caught
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)   # left open, it runs to the end, as the shape's reading has it
 # The body's headings, from .github/pull_request_template.md, in their order.
 HEADINGS = ("Why", "What changed", "What to look at", "Record and protected edits")
 # A code fence: three or more backticks or tildes, after any indent or list marker, so that a fence in a list item hides
@@ -152,6 +156,16 @@ def _visible(line: str, hidden: list) -> str:
     return "".join(seen)
 
 
+def body_words(body: str) -> int:
+    """Words as record 1166 counts them: runs between spaces with a letter or a digit in them."""
+    return sum(1 for word in HTML_COMMENT.sub(" ", body).split() if any(c.isalpha() or c.isdigit() for c in word))
+
+
+def length_problems(body: str) -> list:
+    words = body_words(body)
+    return ["body_too_long: the body is %d words, and the most is %d" % (words, BODY_WORDS)] if words > BODY_WORDS else []
+
+
 def body_problems(body: str) -> list:
     """Why `body` is not in the template's shape: nothing where it is. No problem holds a word of it."""
     seen, section, fence, column, hidden = [], None, None, 0, [False, 0]
@@ -245,6 +259,8 @@ def check(environ, transport=None) -> list:
     if opened >= BODY_CUTOVER:
         body = pull.get("body")
         found += body_problems(body) if isinstance(body, str) else ["body_unreadable: the pull request's body cannot be read"]
+        if opened >= WORDS_CUTOVER and isinstance(body, str):
+            found += length_problems(body)
     return found
 
 
@@ -258,12 +274,14 @@ def main(argv=None) -> int:
             return 2
         try:
             # NOSONAR on the next line: the desk's own command reads the file its user names, as `cat` would.
-            found = body_problems(pathlib.Path(args[1]).read_text(encoding="utf-8"))  # NOSONAR
+            body = pathlib.Path(args[1]).read_text(encoding="utf-8")  # NOSONAR
         except (OSError, ValueError) as err:
             print("body_unreadable: the file cannot be read: %s" % type(err).__name__)
             return 1
+        found = body_problems(body) + length_problems(body)
         for problem in found:
             print(problem)
+        print("the body is %d words, and the most is %d" % (body_words(body), BODY_WORDS))
         if not found:
             print("the body keeps the template's shape: %s" % ", ".join(HEADINGS))
         return 1 if found else 0
