@@ -39,7 +39,7 @@ from sim import world
 from adapters import github
 from tests import support
 from tools import (check_apps, check_authority, commits_are_the_maintainers, pr_title, check_context, check_decisions, decisions_later, check_examples, check_gate_sets, check_lifecycle, context_eval,
-                   check_purity, check_release, check_repo, check_rulesets, check_trials, check_workflows, check_writes, mutants, needs_passed, reached, records, redact_trial,
+                   check_prose, check_purity, check_release, check_repo, check_rulesets, check_trials, check_workflows, check_writes, mutants, needs_passed, reached, records, redact_trial,
                    desk, environments_drift, machine_user_drift, rulesets_drift, verify, walk)
 from tools.hooks import protected
 from tools.jsonschema_lite import SchemaError, validate
@@ -15656,6 +15656,72 @@ class Writes(unittest.TestCase):
         self.assertFalse(caught(problems, "tools/hooks/"), problems)
 
 
+def prose(comment: int = 0, function: int = 0, module: int = 0) -> str:
+    """A Python file whose comment block, function docstring and module docstring hold so many words."""
+    return '"""%s"""\n# %s\ndef f():\n    """%s"""\n' % ("w " * module, "w " * comment, "w " * function)
+
+
+class Prose(unittest.TestCase):
+    def test_each_block_is_held_to_its_own_cap_of_words(self):
+        self.assertEqual(check_prose.excess(prose(40, 40, 150)), 0)
+        self.assertEqual(check_prose.excess(prose(41, 40, 150)), 1)
+        self.assertEqual(check_prose.excess(prose(40, 42, 150)), 2)
+        self.assertEqual(check_prose.excess(prose(40, 40, 151)), 1)
+        self.assertEqual(check_prose.excess("class C:\n    async def f(self):\n        '''%s'''\n" % ("w " * 41)), 1)
+        self.assertEqual(check_prose.excess("class C:\n    '''%s'''\n" % ("w " * 44)), 4)
+        apart, joined = "# %s\nx = 1\n# %s\n" % ("w " * 30, "w " * 30), "# %s\n# %s\n" % ("w " * 30, "w " * 30)
+        self.assertEqual((check_prose.excess(apart), check_prose.excess(joined)), (0, 20))
+        self.assertEqual(check_prose.excess("x = 1  # %s\n" % ("w " * 50)), 0)
+        self.assertEqual(check_prose.excess("def f():\n    # %s\n    return 1\n" % ("w " * 45)), 5)
+        self.assertEqual(check_prose.excess("x = 1\r# %s\ry = 2\r" % ("w " * 45)), 5)
+        self.assertEqual(check_prose.excess("#!/usr/bin/env python3\n# %s\n" % ("w " * 40)), 0)
+        self.assertEqual(check_prose.excess("\ufeff" + prose(41)), 1)
+
+    def test_a_file_over_its_caps_may_not_grow_past_its_excess_at_the_base(self):
+        main = {"tools/x.py": prose(45), "tests/test_y.py": prose(45), "tools/mutants.py": prose(45)}
+        self.assertEqual(check_prose.run(history(main)), [])
+        for files, refused in (({"tools/x.py": prose(44, 40)}, False), ({"tools/x.py": prose(43, 42)}, False),
+                               ({"tools/x.py": prose(43, 43)}, True), ({"tools/copy.py": prose(45)}, True),
+                               ({"tools/mutants.py_x.py": prose(41)}, True),
+                               ({"tools/x.py": prose(40, 46)}, True), ({"tests/test_y.py": prose(46)}, True),
+                               ({"tools/new.py": prose(41)}, True), ({"tests/test_new.py": prose(0, 41)}, True),
+                               ({"tools/new.py": prose(40, 40, 150)}, False),
+                               ({"tools/mutants_of/x.py": prose(99)}, False), ({"tools/mutants.py": prose(46)}, True),
+                               ({"tools/mutants.py": prose(45) + "x = 1\n"}, False),
+                               ({"tools/mutants_of/sub/x.py": prose(41)}, True), ({"tools/mutants_of/X.py": prose(41)}, True),
+                               ({"tools/mutants_of/__init__.py": prose(99)}, False)):
+            for commit in (False, True):
+                with self.subTest(files=sorted(files), commit=commit):
+                    problems = check_prose.run(edited(history(main), files, commit))
+                    self.assertEqual(bool(problems), refused, problems)
+        problems = check_prose.run(edited(history(main), {"tools/x.py": prose(47)}))
+        self.assertEqual(problems, ["tools/x.py: its comments and docstrings are 7 words over their caps, and at the "
+                                    "merge base 5; trim a block in it"])
+
+    def test_a_link_is_not_read_and_a_file_that_is_not_python_is_refused(self):
+        root = edited(history(), {"elsewhere.txt": prose(99)})
+        (root / "tools" / "linked.py").symlink_to(root / "elsewhere.txt")
+        self.assertEqual(check_prose.run(root), [])
+        # A link at the base gives no allowance, though its target's name reads as a long comment.
+        (root / "tools" / "named.py").symlink_to("# " + "w " * 45)
+        committed(root, "main")
+        (root / "tools" / "named.py").unlink()
+        self.assertTrue(caught(check_prose.run(edited(root, {"tools/named.py": prose(41)})), "and at the merge base 0"))
+        self.assertTrue(caught(check_prose.run(edited(root, {"tools/bad.py": "def (\n"})), "tools/bad.py cannot be read"))
+        root = history()
+        (root / "tools" / "latin.py").write_bytes(b"# coding: latin-1\nlabel = 'caf\xe9'\n")
+        self.assertEqual(check_prose.run(root), [])
+
+    def test_a_base_that_cannot_be_read_is_refused_and_an_export_is_not_compared(self):
+        with outside_actions():
+            self.assertEqual(check_prose.run(tree({"tools/x.py": prose(99)})), [])
+        with mock.patch.dict(os.environ, GITHUB_ACTIONS="true"):       # in CI the checkout always writes a .git
+            self.assertTrue(caught(check_prose.run(tree({"tools/x.py": prose(99)})), "there is no .git"))
+        root = history()
+        git(root, "update-ref", "-d", "refs/remotes/origin/main")
+        self.assertTrue(caught(check_prose.run(root), "cannot be compared with the merge base"))
+
+
 # One planted fault for each check, run from its front door. A check gutted to return nothing fails here.
 FAILS = {
     "check_examples": lambda: check_examples.run(clone({"examples/decision.json": "{}"})),
@@ -15676,6 +15742,7 @@ FAILS = {
     "check_writes": lambda: check_writes.run(clone({"harness/sneak.py": Writes.SNEAK})),
     "check_decisions": lambda: check_decisions.run(edited(history(), {FIRST: RECORD.replace("one thing.", "x.")})),
     "check_gate_sets": lambda: GateSets.planted(),
+    "check_prose": lambda: check_prose.run(edited(history(), {"tools/x.py": prose(41)})),
 }
 
 
@@ -15981,10 +16048,10 @@ class Verify(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "[]", done.stderr)
 
     def test_the_checks_that_run_no_role_code_answer_first(self):  # issue 1377
-        # A check runs first when its whole import closure is on the protected list: today the nine below.
+        # A check runs first when its whole import closure is on the protected list: today the ten below.
         self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["lifecycle", "apps", "kernel purity", "guards purity",
                                                                          "repo", "workflows", "writes", "context",
-                                                                         "decision records"])
+                                                                         "decision records", "prose"])
         entry = ("repo", "check_repo", "run")
         with tempfile.TemporaryDirectory() as where:
             root = pathlib.Path(where)
@@ -16641,9 +16708,9 @@ class Verify(unittest.TestCase):
             # check_writes reads those files as the modules they are named for and fails, a check that runs no Role
             # code, so nothing else would run (issue 1377). This copy is about the others: its run passes, after the
             # same imports.
-            # So does check_context, which finds the tests the records name gone, and check_decisions, which in GitHub
-            # Actions fails a copy with no .git.
-            for name in ("check_writes", "check_context", "check_decisions"):
+            # So does check_context, missing the tests the records name, and check_decisions and check_prose, which in
+            # GitHub Actions fail a copy with no .git.
+            for name in ("check_writes", "check_context", "check_decisions", "check_prose"):
                 check = root / "tools" / (name + ".py")
                 check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()

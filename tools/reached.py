@@ -22,7 +22,7 @@ RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", "tools/walk.py", "t
                      "tools/mutants_of/__init__.py", "tools/mutants_of/common.py", "tools/mutants_of/weights.json",
                      "tools/verify.py", ".github/workflows/verify.yml", "tools/needs_passed.py", "Makefile"))
 # A file that is not Python may be read by any test, so a change to one reaches every mutant, but in these, which reach
-# only the mutants that target them. The list grows only by a ruling of the Solution Architect.
+# only the mutants that target them. Only the Solution Architect grows the list.
 NARROW = ("docs/", ".claude/skills/")
 NARROW_NAMES = ("AGENTS.md", "CLAUDE.md", "README.md")
 # The files outside tests/ that load modules by name, each with the folders of what it may load so (tools/mutants.py its

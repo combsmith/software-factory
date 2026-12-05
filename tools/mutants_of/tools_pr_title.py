@@ -70,7 +70,7 @@ MUTANTS = [
     ("an indented fence's own indent lets it close further in", 'tools/pr_title.py', '            column = column if column > 3 or line.lstrip(" \\t")[0] not in "`~" else 0\n', '', BODY_RULE),
     ('a comment hides nothing', 'tools/pr_title.py', 'COMMENT = re.compile(r"<!--")', 'COMMENT = re.compile(r"(?!)")', BODY_RULE),
     ('a comment left open ends at its line', 'tools/pr_title.py', 'else (True, len(line))', 'else (False, len(line))', BODY_RULE),
-    ('the checks-and-readers block hides nothing', 'tools/pr_title.py', ' found[DETAILS_OPEN],', ' None,', BODY_RULE),
+    ('a details block hides nothing', 'tools/pr_title.py', ' found[DETAILS_OPEN],', ' None,', BODY_RULE),
     ('a nested block ends at its first close', 'tools/pr_title.py', 'hidden[1] += 1 if first is tags[1] else -1', 'hidden[1] = 1 if first is tags[1] else 0', BODY_RULE),
     ("a block's open tag is of one case", 'tools/pr_title.py', '{0,200})?>", re.I)', '{0,200})?>")', BODY_RULE),
     ("a block's close tag is of one case", 'tools/pr_title.py', 'DETAILS_CLOSE = re.compile(r"</details[ \\t]*>", re.I)', 'DETAILS_CLOSE = re.compile(r"</details[ \\t]*>")', BODY_RULE),
