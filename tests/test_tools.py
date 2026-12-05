@@ -7244,7 +7244,7 @@ class Context(unittest.TestCase):
     def test_no_two_records_share_a_number(self):
         # Decision 1121: a record takes the number of the pull request that adds it, so numbers leave gaps. The number
         # is the file's, four digits or more, its title opens with it, and no two records share one, however written.
-        body = "\n\n## Decision\n\nY.\n\n## Why\n\nZ.\n\n## Boundaries\n\n| B | Check |\n|---|---|\n| b | `tools/x.py` |\n"
+        body = "\n\nStatus: the Maintainer.\n\n## Decision\n\nY.\n\n## Why\n\nZ.\n\n## Boundaries\n\n| B | Check |\n|---|---|\n| b | `tools/x.py` |\n"
         files = {"docs/decisions/0001-x.md": "# 0001. X" + body, "docs/decisions/0003-y.md": "# 0003. Y" + body,
                  "docs/decisions/1130-z.md": "# 1130. Z" + body, "docs/decisions/10000-w.md": "# 10000. W" + body,
                  "tools/x.py": ""}
@@ -7263,9 +7263,10 @@ class Context(unittest.TestCase):
                 self.assertEqual(len(problems), 1 if "shares" in said or "title" in said else 2, problems)
 
     @staticmethod
-    def budgeted(status="Status: accepted.", decision="Y.", why="Z.", rows=("| b | `tools/x.py` |",), before=0):
-        """The problems `_decisions` finds in one record numbered at the budget's cutover, less `before`."""
-        number = check_context.BUDGET_FROM - before
+    def budgeted(status="Status: accepted.", decision="Y.", why="Z.", rows=("| b | `tools/x.py` |",), before=0,
+                 cutover=None):
+        """The problems `_decisions` finds in one record numbered at `cutover`, the budget's by default, less `before`."""
+        number = (cutover or check_context.BUDGET_FROM) - before
         text = "# %04d. X\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\n%s\n\n## Boundaries\n\n| B | Check |\n|---|---|\n%s\n" % (
             number, status, decision, why, "\n".join(rows))
         return check_context._decisions(tree({"docs/decisions/%04d-x.md" % number: text, "tools/x.py": ""}))
@@ -7283,6 +7284,21 @@ class Context(unittest.TestCase):
         self.assertTrue(caught(self.budgeted(fenced), "the Status is 42 words"), self.budgeted(fenced))
         self.assertEqual(self.budgeted("Status: " + "w " * 41, before=1), [])
         self.assertTrue(caught(self.budgeted("Status: " + "w " * 41, before=-1), "the Status is 41 words"))
+
+    def test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect(self):
+        self.assertEqual(check_context.RULED_FROM, 9990)
+        def ruled(status, before=0):
+            return self.budgeted(status, before=before, cutover=check_context.RULED_FROM)
+        for status in ("Status: accepted. 2026-12-05, the Maintainer; issue 1.",
+                       "Status: accepted. 2026-12-05, the Solution Architect's design, adopted by the Factory Builder.",
+                       "Status: accepted.\n2026-12-05, the Solution Architect."):
+            self.assertEqual(ruled(status), [], status)
+        for status in ("Status: accepted. 2026-12-05, the Factory Builder; issue 1.",
+                       "Status: accepted. 2026-12-05, the maintainer.",
+                       "Status: accepted. Extends `the Maintainer`."):
+            self.assertTrue(caught(ruled(status), "names neither the Maintainer nor the Solution Architect"), status)
+        self.assertEqual(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=1), [])
+        self.assertTrue(caught(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=-1), "names neither"))
 
     def test_a_new_records_decision_and_why_are_held_to_their_words(self):
         # Decision 1166: the Decision and the Why are at most 300 words together, or 450 for a record that replaces.
