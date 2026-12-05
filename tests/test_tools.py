@@ -15384,7 +15384,7 @@ class Writes(unittest.TestCase):
         self.assertFalse([p for p in problems if p.startswith("harness/held.py")], problems)
 
     def test_a_file_of_mutants_may_name_a_command_as_text_and_import_nothing_that_runs_one(self):
-        # Issue 1101: the mutants of a file outside kernel/ live in tools/mutants_of/, and a mutant of a script or a
+        # Issue 1101: the mutants of each file live in tools/mutants_of/, and a mutant of a script or a
         # hook names gh or git as the text it finds. Such a file imports no module, and names only from another file
         # there that imports none either, read through in turn, so nothing it reaches runs a command. One that imports
         # anything else, anywhere in it, is read as any other file: a module (pathlib hands on os), a name from a file
@@ -17134,11 +17134,11 @@ class Mutants(unittest.TestCase):
         self.assertIn("1 mutant(s) name no test", str(raised.exception))
 
     def test_each_file_of_mutants_is_loaded_and_holds_its_targets_alone(self):
-        # Issue 1101: a mutant of a file outside kernel/ lives in tools/mutants_of/, one file to a target, so that two
+        # Issue 1101: a mutant lives in tools/mutants_of/, one file to a target, so that two
         # changes adding mutants of different files never meet in one. The runner finds each file there by the walk, in
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
-        # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. Each file of the
-        # Kernel is a target here, its mutants moved out of tools/mutants.py (issue 1388).
+        # no other; and no path is two files' targets. Each file of the Kernel is a target here, its mutants moved out of
+        # tools/mutants.py (issue 1388).
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
         self.assertEqual([name for name in names if not mutants.AREA_NAME.fullmatch(name)], [])
@@ -17185,9 +17185,9 @@ class Mutants(unittest.TestCase):
         self.assertTrue(mutants.OUTSIDE)
         start, end = len(mutants.ISSUE), len(mutants.ISSUE) + len(mutants.OUTSIDE)
         self.assertEqual(mutants.MUTANTS[start:end], mutants.OUTSIDE)
+        # The runner's own lists stay empty: a new file's first mutant starts its own file of data (issue 1594).
         own = mutants.MUTANTS[:start] + mutants.MUTANTS[end:]
-        self.assertEqual([m[0] for m in own if m[1] in held], [])
-        self.assertEqual([m[0] for m in own if not m[1].startswith("kernel/")], [], "tools/mutants.py holds the Kernel's alone")
+        self.assertEqual([m[0] for m in own], [], "a mutant goes in its target's file of tools/mutants_of/")
         # The runner's list is the one assignment that reads them, right after ISSUE.
         made = [n.value for n in ast.parse((ROOT / "tools" / "mutants.py").read_text(encoding="utf-8")).body
                 if isinstance(n, ast.Assign) and [getattr(t, "id", None) for t in n.targets] == ["MUTANTS"]]
