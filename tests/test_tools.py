@@ -49,7 +49,7 @@ ROOT = check_authority.ROOT
 SECOND = r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"
 GOOD = (ROOT / "examples" / "workflows" / "verify.yml").read_text()
 # The poller's shim, as issue 196's ruling 4 gives it in full: the shape the rules shim and wake hold.
-POLLER = 'name: sf-poller\non:\n  schedule:\n    - cron: "13 * * * *"\n    - cron: "33 * * * *"\n    - cron: "53 * * * *"\n  workflow_dispatch:\n  workflow_run:\n    workflows:\n      - factory\n      - ci\n    types:\n      - completed\npermissions: {}\njobs:\n  pass:\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: sf-poller\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/pass.yml@factory/v0-next\n    secrets: inherit\n'
+POLLER = 'name: sf-poller\non:\n  schedule:\n    - cron: "3 * * * *"\n    - cron: "13 * * * *"\n    - cron: "23 * * * *"\n    - cron: "33 * * * *"\n    - cron: "43 * * * *"\n    - cron: "53 * * * *"\n  workflow_dispatch:\n  workflow_run:\n    workflows:\n      - factory\n      - ci\n    types:\n      - completed\npermissions: {}\njobs:\n  pass:\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: sf-poller\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/pass.yml@factory/v0-next\n    secrets: inherit\n'
 STEP = "      - run: make tests\n"
 
 
@@ -5580,7 +5580,7 @@ class Workflows(unittest.TestCase):
                          check_workflows.SHIMS["poller.yml"])
         self.assertIn("    uses: combsmith/software-factory/.github/workflows/pass.yml@factory/v0-next\n", text)
         self.assertEqual(check_workflows.poller_problems("# A note.\n" + POLLER), [])
-        ticks = '  schedule:\n    - cron: "13 * * * *"\n    - cron: "33 * * * *"\n    - cron: "53 * * * *"\n'
+        ticks = '  schedule:\n    - cron: "3 * * * *"\n    - cron: "13 * * * *"\n    - cron: "23 * * * *"\n    - cron: "33 * * * *"\n    - cron: "43 * * * *"\n    - cron: "53 * * * *"\n'
         ends = "  workflow_run:\n    workflows:\n      - factory\n      - ci\n    types:\n      - completed\n"
         broken = {
             "a tick moved": POLLER.replace("13 * * * *", "14 * * * *"),

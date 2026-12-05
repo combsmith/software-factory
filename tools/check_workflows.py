@@ -95,7 +95,7 @@ RELEASE = re.compile(r"^combsmith/software-factory/\.github/workflows/[\w.-]+\.y
 SHIMS = {"run.yml": "e0888dab368e920697894e9064a075af9ef070aaaafccff0da748f07d780b78c",
          "approve.yml": "de636e91105e0f1a0b503680cee262c1466205889d239d2482d314bf34496430",
          "queue.yml": "f29c8cac13dcd722ccabcfb7143a821feffcc5efa4d2754dc6a1ec53207c51b1",
-         "poller.yml": "532e4f106a48c208c1dc632e1c10271bc884d022d7a4966824cfc8357053c322"}
+         "poller.yml": "7ede2120bbc9f5ad062ad7209b6a0664681540226b0804eeb5a82b665e3edb82"}
 # A workflow held by a shape check of its own, which it is spared these rules for: the eval job judges main's own
 # commit, so it runs main's file on a dispatch, and eval_problems holds every line of it (issue 309); and the Run's
 # jobs, whose CLI install run_jobs_problems holds word for word with the rest of the file (issue 196); and the approving
@@ -232,13 +232,16 @@ LANE_SHIMS = {"run.yml": (RUN_SHIM, "the Run's shim"), "approve.yml": (APPROVE_S
 CALLERS = {RUN_JOBS: ("run.yml", "the Run's jobs"), APPROVE_JOB: ("approve.yml", "the approving act's job"),
            QUEUE_JOB: ("queue.yml", "the queue act's job")}
 # The poller's shim, as issue 196's ruling 4 gives it, with record 0115's amendments: `sf-run` out of what it wakes on,
-# since a Run's own `wake` job dispatches the poller, and `secrets: inherit` in. Three schedule lines an hour, none at
-# minute 0 (decision 0043); a dispatch with no input; the ends of `factory` and `ci`; one pass running and one waiting.
+# since a Run's own `wake` job dispatches the poller, and `secrets: inherit` in. Six schedule lines an hour, none at
+# minute 0 (decisions 0043 and 9999); a dispatch with no input; the ends of `factory` and `ci`; one pass running and one waiting.
 POLLER_SHIM = """name: sf-poller
 on:
   schedule:
+    - cron: "3 * * * *"
     - cron: "13 * * * *"
+    - cron: "23 * * * *"
     - cron: "33 * * * *"
+    - cron: "43 * * * *"
     - cron: "53 * * * *"
   workflow_dispatch:
   workflow_run:
