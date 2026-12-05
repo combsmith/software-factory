@@ -52,7 +52,7 @@ CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError"
 # Where a changed line is not read: the tests themselves (the issue's own rule), and the trees that hold no Python.
 LEFT_OUT = ("tests/", "trials/", "examples/", "schemas/")
 # The lists in tools/mutants.py that are its data, the mutants themselves; the runner below them is read. A file of
-# tools/mutants_of/ holds the mutants of a file outside kernel/, and its MUTANTS alone is data as well.
+# A file of tools/mutants_of/ holds the mutants of its targets, and its MUTANTS alone is data as well.
 DATA = ("tools/mutants.py", ("ISSUE", "MUTANTS"))
 DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))
 TRAILER = "Behaviour-preserving"
