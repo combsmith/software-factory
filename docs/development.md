@@ -50,9 +50,9 @@ depends on them.
   per title, and "part N of M" for a part of a split change. The squash commit takes the title, so
   main's log reads the same way.
 - **Use `.github/pull_request_template.md` as the outline of the body,** and leave the template
-  itself as it is: why, what changed, what to look at, the record and any protected edit. Checks and
-  reader results go in one comment on the pull request. A reviewer then finds each thing in the
-  same place.
+  itself as it is: why, what changed, what to look at, the record and any protected edit. As advice
+  that no check holds, put checks and reader results in one comment on the pull request rather than
+  in the body. A reviewer then finds each thing in the same place.
 - **Write a new decision record under a placeholder number, and open its pull request as a draft.**
   The placeholder has four digits that no record holds. Then push one commit that renames the
   record, its title and each mention of its number to the pull request's number, and mark the pull
