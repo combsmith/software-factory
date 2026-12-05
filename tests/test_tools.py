@@ -15648,6 +15648,9 @@ class Prose(unittest.TestCase):
         self.assertEqual((check_prose.excess(apart), check_prose.excess(joined)), (0, 20))
         self.assertEqual(check_prose.excess("x = 1  # %s\n" % ("w " * 50)), 0)
         self.assertEqual(check_prose.excess("def f():\n    # %s\n    return 1\n" % ("w " * 45)), 5)
+        self.assertEqual(check_prose.excess("x = 1\r# %s\ry = 2\r" % ("w " * 45)), 5)
+        self.assertEqual(check_prose.excess("#!/usr/bin/env python3\n# %s\n" % ("w " * 40)), 0)
+        self.assertEqual(check_prose.excess("\ufeff" + prose(41)), 1)
 
     def test_a_file_over_its_caps_may_not_grow_past_its_excess_at_the_base(self):
         main = {"tools/x.py": prose(45), "tests/test_y.py": prose(45)}
@@ -15656,7 +15659,9 @@ class Prose(unittest.TestCase):
                                ({"tools/x.py": prose(40, 46)}, True), ({"tests/test_y.py": prose(46)}, True),
                                ({"tools/new.py": prose(41)}, True), ({"tests/test_new.py": prose(0, 41)}, True),
                                ({"tools/new.py": prose(40, 40, 150)}, False),
-                               ({"tools/mutants.py": prose(99), "tools/mutants_of/x.py": prose(99)}, False)):
+                               ({"tools/mutants.py": prose(99), "tools/mutants_of/x.py": prose(99)}, False),
+                               ({"tools/mutants_of/sub/x.py": prose(41)}, True), ({"tools/mutants_of/X.py": prose(41)}, True),
+                               ({"tools/mutants_of/__init__.py": prose(41)}, True)):
             for commit in (False, True):
                 with self.subTest(files=sorted(files), commit=commit):
                     problems = check_prose.run(edited(history(main), files, commit))

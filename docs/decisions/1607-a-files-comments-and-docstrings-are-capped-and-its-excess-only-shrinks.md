@@ -4,11 +4,11 @@ Status: accepted. 2026-12-05, the Solution Architect ruled, adopted by the Facto
 
 ## Decision
 
-`tools/check_prose.py` caps a block of a Python file: a run of comment lines on their own at 40 words, a function's or a class's docstring at 40, a module's docstring at 150. Words are counted as record 1166 counts them.
+`tools/check_prose.py` caps a block of a Python file: a run of comment lines on their own at 40 words, a function's or a class's docstring at 40, a module's docstring at 150. Words are counted as `tools/check_context.py` counts a record's.
 
-A file's excess is the words over the caps, summed across its blocks. It may not grow past the same path's excess at the merge base, read as `tools/check_decisions.py` reads it. A path new to the base starts at none. Every `*.py` file is held, tests too; `tools/mutants.py` and `tools/mutants_of/` are data and left out. There is no marker to escape the check.
+A file's excess is the words over the caps, summed across its blocks. It may not grow past the same path's excess at the merge base, read as `tools/check_decisions.py` reads it. A path new to the base starts at none. Every `*.py` file is held, tests too; `tools/mutants.py` and the files of `tools/mutants_of/` that `tools/check_decisions.py` holds to be data are left out. There is no marker to escape the check.
 
-Limits: a comment after code on its line is not counted. A renamed or split file counts as new. A file may grow one block while trimming another. Words are counted, not clarity.
+Limits: a comment after code on its line, a bare string and a `.pyi` file are not counted. A renamed or split file counts as new. A file may grow one block while trimming another. Words are counted, not clarity.
 
 ## Why
 
