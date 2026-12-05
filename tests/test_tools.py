@@ -15689,6 +15689,8 @@ class Prose(unittest.TestCase):
     def test_a_base_that_cannot_be_read_is_refused_and_an_export_is_not_compared(self):
         with outside_actions():
             self.assertEqual(check_prose.run(tree({"tools/x.py": prose(99)})), [])
+        with mock.patch.dict(os.environ, GITHUB_ACTIONS="true"):       # in CI the checkout always writes a .git
+            self.assertTrue(caught(check_prose.run(tree({"tools/x.py": prose(99)})), "there is no .git"))
         root = history()
         git(root, "update-ref", "-d", "refs/remotes/origin/main")
         self.assertTrue(caught(check_prose.run(root), "cannot be compared with the merge base"))
@@ -16670,9 +16672,9 @@ class Verify(unittest.TestCase):
             # check_writes reads those files as the modules they are named for and fails, a check that runs no Role
             # code, so nothing else would run (issue 1377). This copy is about the others: its run passes, after the
             # same imports.
-            # So does check_context, which finds the tests the records name gone, and check_decisions, which in GitHub
-            # Actions fails a copy with no .git.
-            for name in ("check_writes", "check_context", "check_decisions"):
+            # So does check_context, missing the tests the records name, and check_decisions and check_prose, which in
+            # GitHub Actions fail a copy with no .git.
+            for name in ("check_writes", "check_context", "check_decisions", "check_prose"):
                 check = root / "tools" / (name + ".py")
                 check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
