@@ -21,7 +21,7 @@ from tools.check_decisions import AREA, NOT_DATA, ROOT, Unreadable, _git, base
 COMMENT_WORDS = 40
 DOCSTRING_WORDS = 40       # a function's or a class's
 MODULE_WORDS = 150
-UNREAD = (UnicodeDecodeError, SyntaxError, ValueError, tokenize.TokenError)
+UNREAD = (UnicodeDecodeError, SyntaxError, ValueError, LookupError, tokenize.TokenError)
 
 
 def excess(text: str) -> int:
@@ -69,8 +69,10 @@ def _grown(root: pathlib.Path, at: str) -> list:
     ids = {}
     for line in _git(root, "ls-tree", "-r", "-z", at).split("\0"):
         if "\t" in line:
-            mode_type_id, rel = line.split("\t", 1)
-            ids[rel] = mode_type_id.split()[2]
+            head, rel = line.split("\t", 1)
+            mode, _, blob = head.split()
+            if mode in ("100644", "100755"):        # a file, never a link, whose target is no Python
+                ids[rel] = blob
     problems = []
     for path in walk.files(root):
         rel = path.relative_to(root).as_posix()
@@ -80,7 +82,7 @@ def _grown(root: pathlib.Path, at: str) -> list:
             data = path.read_bytes()
             if ids.get(rel) == _blob(data):
                 continue        # the base's own file, with the base's excess
-            now = excess(data.decode("utf-8"))
+            now = excess(data.decode(tokenize.detect_encoding(io.BytesIO(data).readline)[0]))
         except UNREAD + (OSError,):
             problems.append("%s cannot be read as Python, so its comments and docstrings cannot be counted" % rel)
             continue

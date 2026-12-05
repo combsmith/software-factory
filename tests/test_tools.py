@@ -15641,7 +15641,7 @@ class Prose(unittest.TestCase):
         self.assertEqual(check_prose.excess(prose(40, 40, 150)), 0)
         self.assertEqual(check_prose.excess(prose(41, 40, 150)), 1)
         self.assertEqual(check_prose.excess(prose(40, 42, 150)), 2)
-        self.assertEqual(check_prose.excess(prose(40, 40, 153)), 3)
+        self.assertEqual(check_prose.excess(prose(40, 40, 151)), 1)
         self.assertEqual(check_prose.excess("class C:\n    async def f(self):\n        '''%s'''\n" % ("w " * 41)), 1)
         self.assertEqual(check_prose.excess("class C:\n    '''%s'''\n" % ("w " * 44)), 4)
         apart, joined = "# %s\nx = 1\n# %s\n" % ("w " * 30, "w " * 30), "# %s\n# %s\n" % ("w " * 30, "w " * 30)
@@ -15655,7 +15655,9 @@ class Prose(unittest.TestCase):
     def test_a_file_over_its_caps_may_not_grow_past_its_excess_at_the_base(self):
         main = {"tools/x.py": prose(45), "tests/test_y.py": prose(45)}
         self.assertEqual(check_prose.run(history(main)), [])
-        for files, refused in (({"tools/x.py": prose(44, 40)}, False),
+        for files, refused in (({"tools/x.py": prose(44, 40)}, False), ({"tools/x.py": prose(43, 42)}, False),
+                               ({"tools/x.py": prose(43, 43)}, True), ({"tools/copy.py": prose(45)}, True),
+                               ({"tools/mutants.py_x.py": prose(41)}, True),
                                ({"tools/x.py": prose(40, 46)}, True), ({"tests/test_y.py": prose(46)}, True),
                                ({"tools/new.py": prose(41)}, True), ({"tests/test_new.py": prose(0, 41)}, True),
                                ({"tools/new.py": prose(40, 40, 150)}, False),
@@ -15674,7 +15676,15 @@ class Prose(unittest.TestCase):
         root = edited(history(), {"elsewhere.txt": prose(99)})
         (root / "tools" / "linked.py").symlink_to(root / "elsewhere.txt")
         self.assertEqual(check_prose.run(root), [])
+        # A link at the base gives no allowance, though its target's name reads as a long comment.
+        (root / "tools" / "named.py").symlink_to("# " + "w " * 45)
+        committed(root, "main")
+        (root / "tools" / "named.py").unlink()
+        self.assertTrue(caught(check_prose.run(edited(root, {"tools/named.py": prose(41)})), "and at the merge base 0"))
         self.assertTrue(caught(check_prose.run(edited(root, {"tools/bad.py": "def (\n"})), "tools/bad.py cannot be read"))
+        root = history()
+        (root / "tools" / "latin.py").write_bytes(b"# coding: latin-1\nlabel = 'caf\xe9'\n")
+        self.assertEqual(check_prose.run(root), [])
 
     def test_a_base_that_cannot_be_read_is_refused_and_an_export_is_not_compared(self):
         with outside_actions():
