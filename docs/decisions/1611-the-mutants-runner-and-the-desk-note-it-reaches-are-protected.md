@@ -10,6 +10,8 @@ The runner's own lists hold no mutant: a Kernel mutant goes in its target's file
 
 Limits:
 - A file of `tools/mutants_of/` is still pushed by a Role. It is data, which the runner reads and never runs, so it can change which mutants exist but runs no code.
+- `tools/desk.py` imports `adapters/` and `harness/`, which stay pushable, as `unclosed` follows only `tools/`. The runner never calls that code today.
+- The tests the runner runs, and the Kernel they load, are still a Role's code; a model Lens reviews them.
 - A Role's push to the runner is now refused, so a change to it is a hand change.
 
 ## Why

@@ -51,7 +51,7 @@ MOST = 6               # mutants of one hunk's added lines, at most, spread amon
 CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError", "NameError")
 # Where a changed line is not read: the tests themselves (the issue's own rule), and the trees that hold no Python.
 LEFT_OUT = ("tests/", "trials/", "examples/", "schemas/")
-# The lists in tools/mutants.py that are its data, the mutants themselves; the runner below them is read. A file of
+# The lists in tools/mutants.py that are its data, the mutants themselves; the runner below them is read.
 # A file of tools/mutants_of/ holds the mutants of its targets, and its MUTANTS alone is data as well.
 DATA = ("tools/mutants.py", ("ISSUE", "MUTANTS"))
 DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))
