@@ -98,17 +98,17 @@ def chosen(changed: list, groups: list, graph: dict) -> tuple:
     """(the mutants of `groups`, a list of (the file that defines them, mutants), that the paths `changed` reach, or None
     for every mutant; a code for why). `graph` maps each Python file of the tree to the files it imports."""
     owned = {path for owner, mutants in groups for path in [owner] + [mutant[1] for mutant in mutants]}
-    for path in sorted(changed):
-        name = path.rsplit("/", 1)[-1]
-        if path in RUN_ALL:
-            return None, "runner_changed:%r" % path
-        if path.startswith("tests/") and path.endswith(".py") and not name.startswith("test_"):
-            return None, "test_helper_changed:%r" % path
-        if path.endswith(".py") and path not in graph:     # gone from the head, or not walked: its importers are unknown
-            return None, "python_not_graphed:%r" % path
-        if not path.endswith(".py") and not path.startswith(NARROW) and name not in NARROW_NAMES \
-                and not (path.startswith("tools/") and path in owned):
-            return None, "data_changed:%r" % path
+    rules = (   # in this order over every path, so that the code printed is the first rule's (SA, 2026-12-05)
+        ("runner_changed", lambda path: path in RUN_ALL),
+        ("test_helper_changed", lambda path: path.startswith("tests/") and path.endswith(".py")
+         and not path.rsplit("/", 1)[-1].startswith("test_")),
+        ("python_not_graphed", lambda path: path.endswith(".py") and path not in graph),
+        ("data_changed", lambda path: not path.endswith(".py") and not path.startswith(NARROW)
+         and path.rsplit("/", 1)[-1] not in NARROW_NAMES and not (path.startswith("tools/") and path in owned)))
+    for code, applies in rules:
+        for path in sorted(changed):
+            if applies(path):
+                return None, "%s:%r" % (code, path)
     for path in sorted(graph):
         if LOADS in graph[path] and not path.startswith("tests/") and path not in BY_NAME:
             return None, "loads_by_name:%r" % path

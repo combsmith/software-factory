@@ -17720,7 +17720,7 @@ def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0
 class MutantSelection(unittest.TestCase):
     """What a merge group's change reaches, printed and not applied (issue 1583, part 2a)."""
 
-    GRAPH = {"k/__init__.py": set(), "k/a.py": {"k/b.py"}, "k/b.py": {"k/d.py"}, "k/d.py": set(), "k/c.py": set(),
+    GRAPH = {"k/__init__.py": set(), "tests/__init__.py": set(), "k/a.py": {"k/b.py"}, "k/b.py": {"k/d.py"}, "k/d.py": set(), "k/c.py": set(),
              "tests/test_z.py": {reached.LOADS}, "tools/mutants.py": {reached.LOADS}, "tools/verify.py": {reached.LOADS}, "tests/test_a.py": {"k/c.py"},
              "tests/support.py": set(), "tools/mutants_of/k_a.py": {"k/helper.py"}, "k/helper.py": set(),
              "tools/mutants_of/k_data.py": set()}
@@ -17745,6 +17745,8 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(self.chosen("tests/support.py"), (None, "test_helper_changed:'tests/support.py'"))
         self.assertEqual(self.chosen("tests/__init__.py"), (None, "test_helper_changed:'tests/__init__.py'"))
         self.assertEqual(self.chosen("k/gone.py"), (None, "python_not_graphed:'k/gone.py'"), "one the head does not hold")
+        self.assertEqual(self.chosen("config/x.json", "tools/mutants.py"), (None, "runner_changed:'tools/mutants.py'"),
+                         "the first rule's code, whatever the order of the paths")
 
     def test_a_target_is_reached_through_its_imports_and_its_own_file_of_mutants(self):
         for path in ("k/a.py", "k/b.py", "k/d.py", "k/__init__.py"):
@@ -17809,7 +17811,7 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.changed(good, root, git_says(ancestor=1)), (None, "base_not_ancestor"))
         self.assertEqual(reached.changed(good, root, git_says(diff_status=128)), (None, "diff_unreadable"))
         with self.assertRaises(ValueError):
-            reached.git(root, "tag", "x")
+            reached.git(root, "status")
         groups = [("tools/mutants_of/k.py", [("m", "k.py", "x", "y", ())])]
         self.assertEqual(reached.told(good, tree({"k.py": "def (\n"}), groups, [], git_says("k.py\0")),
                          "selection, printed and not applied (issue 1583): every mutant, 1 (tree_unreadable:SyntaxError)")
@@ -17818,8 +17820,9 @@ class MutantSelection(unittest.TestCase):
 
     def test_the_change_is_read_from_git_itself_with_each_path_as_git_wrote_it(self):
         root = tree({"k.py": "a\n"})
-        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
-                   GIT_COMMITTER_EMAIL="t@example.com")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_COMMITTER_NAME="t",
+                   GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_EMAIL="t@example.com")
         run = lambda *args: subprocess.run(("git",) + args, cwd=root, env=env, check=True, capture_output=True,
                                            text=True).stdout.strip()
         run("init", "-q", "--template=" + os.devnull)
@@ -17831,7 +17834,8 @@ class MutantSelection(unittest.TestCase):
         run("add", "-A")
         run("commit", "-q", "-m", "head")
         environ = {"GITHUB_EVENT_PATH": merge_group(base, run("rev-parse", "HEAD"))}
-        self.assertEqual(reached.changed(environ, root), (["a\rb.txt", "k.py"], "read"))
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(reached.changed(environ, root), (["a\rb.txt", "k.py"], "read"))
 
     def test_a_merge_group_prints_the_selection_and_still_runs_every_mutant_of_its_shard(self):
         calls = []
