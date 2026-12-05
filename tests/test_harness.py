@@ -2425,8 +2425,9 @@ class PushLoop(unittest.TestCase):
             def __eq__(self, other):
                 raise AssertionError("a key's own equality ran")
         shaped = {(Shaped(k) if k == "body" else k): v for k, v in branch.items()}
+        renamed = {("unexpected" if k == "body" else k): v for k, v in branch.items()}
         for req in (push_request(PUSH_A[0]), None, {}, dict(branch, method=None), dict(branch, path=None),
-                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch)), shaped):
+                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch)), shaped, renamed):
             transport = self.Recording(absent)
             sender = port.transport(transport, PUSH_REPO, PUSH_BRANCH)
             self.assertEqual(push_loop.step(guard.began(push_a())[0], sender, PUSH_REPO, PUSH_BRANCH, req),
@@ -2591,8 +2592,11 @@ class PushLoop(unittest.TestCase):
 
         def positional(repo, /):
             return asked.append("positional")
+
+        def mixed(repo=None, *, need):
+            return asked.append("mixed")
         for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
-                    hides, lies, tells, counts, poses, keyed, others, positional, print, lambda need, said=None: said, lambda *, need, said=None: said):
+                    hides, lies, tells, counts, poses, keyed, others, positional, mixed, print, lambda need, said=None: said, lambda *, need, said=None: said):
             for at in names:
                 del asked[:]
                 self.assertEqual(push_loop.first([check(name) if name != at else (at, odd) for name in names]),
@@ -2613,6 +2617,13 @@ class PushLoop(unittest.TestCase):
         self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", given) for name in names]),
                          "refused_base")
         self.assertEqual(asked, ["consumer", "listed"])
+        # So is one whose only parameter is positional and has its default.
+
+        def alone(repo=None, /):
+            return asked.append("base")
+        del asked[:]
+        self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", alone) for name in names]))
+        self.assertEqual(asked, names)
         # So is one that names, as wrapped, a function asking for more: its own signature is read.
 
         def wraps():
