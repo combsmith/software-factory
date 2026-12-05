@@ -251,6 +251,9 @@ class Advise(unittest.TestCase):
         self.assertEqual(codes(results), {"astra": ("completed", None, 1, 2), "kimi": ("incomplete", "rate_limited", 0, 2)})
         self.assertEqual((clock.slept, len(azure_.sent)), ([20, 20], 4))
         self.assertEqual([results[lens]["usage"]["seconds"] for lens in ("astra", "kimi")], [20.0, 20.0])
+        # Both asks are counted where the second is not answered.
+        results, azure_, _ = advised([LIMITED, azure.Unanswered("down"), completion()])
+        self.assertEqual((codes(results)["astra"], len(azure_.sent)), (("failed", "transport", 0, 2), 3))
         # A wait it does not name as a short whole number, or that does not fit, is not waited for.
         for header in ("91", "soon", "-1", "1.5", "0020", "", "\uff12\uff10"):
             results, azure_, clock = advised([dict(LIMITED, headers={"retry-after": header})] * 2)
@@ -273,7 +276,7 @@ class Advise(unittest.TestCase):
                          (("completed", None, 1, 2), [turn, turn - 20]))
         # A wait that outlasts the turn asks nothing more: the rate limit is the Result.
         late, sends = Clock(), []
-        late.sleep = lambda seconds: setattr(late, "now", late.now + seconds + 15)
+        late.sleep = lambda seconds: setattr(late, "now", late.now + seconds + 1)     # 9 seconds left, less than POLL
         answer, asks = advise.asked(lambda request: sends.append(request) or LIMITED, config()["readers"]["kimi"],
                                     {"act": "chat"}, 30.0, late, late.sleep)
         self.assertEqual((answer["status"], asks, len(sends)), (429, 1, 1))
@@ -347,14 +350,22 @@ class Advise(unittest.TestCase):
     def test_a_result_that_cannot_be_written_is_that_readers_loss_alone(self):
         # None of the reader's files is left, and the next reader is still asked and written.
         write = steps.write
-        for failing in ("advice.astra.json", "advice.astra.sha256"):
-            def faulty(folder, name, data, failing=failing):
+        for failing, made in (("advice.astra.json", False), ("advice.astra.sha256", False), ("advice.astra.sha256", True)):
+            def faulty(folder, name, data, failing=failing, made=made):
                 if name == failing:
+                    if made:        # the file is made, and the disk fills while it is written
+                        write(folder, name, data[:3])
                     raise OSError("disk full")
                 return write(folder, name, data)
             with mock.patch.object(steps, "write", faulty):
                 results, _, _ = advised([response(), completion()])
-            self.assertEqual(codes(results), {"kimi": ("completed", None, 0, 1)}, failing)
+            self.assertEqual(codes(results), {"kimi": ("completed", None, 0, 1)}, (failing, made))
+        # A reader listed twice is asked once, and its one Result stands.
+
+        def twice(changed: dict) -> None:
+            changed["advisory"] = ["astra", "kimi", "astra"]
+        results, azure_, _ = advised([response(), completion()], readers=twice)
+        self.assertEqual((codes(results), len(azure_.sent)), (BOTH, 2))
 
     def test_each_readers_turn_ends_where_only_the_shares_of_the_readers_after_it_are_left(self):  # trial P-78
         # The readers share the step's WHOLE seconds, each configured reader's share summed, asked one after another.

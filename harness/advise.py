@@ -26,8 +26,10 @@ share that cannot be read is none. A request waits the reader's `seconds`, or wh
 less; each request after the first, a read, a cancel or an ask after a rate limit's wait, is built again, and waits
 only what is left of its turn then. A reader whose turn is spent before it is asked is sent nothing: `timed_out`. A
 Result that cannot be written leaves none of its files, and the next reader is still asked. Limits: a wait is a
-second at least, the least `adapters/azure.py` takes, so a request sent in its turn's last second may end a second
-past it. No workflow runs the step yet.
+second at least, the least `adapters/azure.py` takes, so a request sent in its turn's last second, or past it (a
+cancel after a read that overran), waits a second; each wait bounds one socket read, not the whole answer (issue
+1609); and an ask that is not answered gives no id, so its response cannot be cancelled. No workflow runs the step
+yet.
 
 What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
 where TASK holds them, then the whole diff, as data. It is given no tool.
@@ -120,7 +122,7 @@ def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tupl
             break
         sleep(wait)
         if clock() + POLL > until:
-            break       # the wait outlasted the turn: the rate limit is the Result, and nothing more is asked
+            break       # the wait left less than POLL of the turn: the rate limit is the Result
     body = answer.get("body")
     if reader["api"] != "responses" or answer.get("status") != 200 or not isinstance(body, dict):
         return answer, asks
@@ -237,7 +239,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             return      # no reader is asked, and what the first step said of the Run stands
         config = json.loads((root / "config" / "harness.json").read_text())
         readers = config.get("readers", {})
-        names = [name for name in config["advisory"] if name in readers]
+        # A reader listed twice is asked once, and never deletes its own Result writing a second.
+        names = list(dict.fromkeys(name for name in config["advisory"] if name in readers))
 
         def told_of(lens: str):
             # What a reader's Result says of it, or None: a reader no advice/1 can be built for is not asked.
@@ -280,13 +283,16 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                     continue
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
+            begun = []
             try:
-                steps.write(made, "advice.%s.json" % lens, data)
-                steps.write(made, "advice.%s.sha256" % lens, (digest + "\n").encode())
+                pair = (("advice.%s.json" % lens, data), ("advice.%s.sha256" % lens, (digest + "\n").encode()))
+                for name, body in pair:
+                    begun.append(name)
+                    steps.write(made, name, body)
             except Exception:       # NOSONAR a Result not written is that reader's loss alone, none of it left
-                for kind in ("json", "sha256"):
+                for name in begun:      # only the files this reader began, never another's
                     try:
-                        os.unlink("advice.%s.%s" % (lens, kind), dir_fd=made.fd)
+                        os.unlink(name, dir_fd=made.fd)
                     except OSError:
                         pass
                 continue
