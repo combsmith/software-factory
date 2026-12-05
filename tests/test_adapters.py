@@ -1498,10 +1498,12 @@ def jobs_read(name: str, at: int, github_id: int, **change) -> dict:
 class Records(unittest.TestCase):
     def read(self, *found, **kw):
         slept = []
+        # `most` is passed only when a test names it, so that a read without it takes the port's own default (issue 1579).
+        bound = {"most": kw["most"]} if "most" in kw else {}
         got = records.runs(github.Replay(list(found)), canary(), "main", [WORKFLOW], kw.get("dispatcher", DISPATCHER),
                            per_page=kw.get("per_page", 10), sleep=slept.append, kept=kw.get("kept"),
                            began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"),
-                           most=kw.get("most"))
+                           **bound)
         return got, slept
 
     def test_a_run_listed_under_its_workflows_name_is_unidentified_after_one_more_read(self):
@@ -1990,7 +1992,10 @@ class Records(unittest.TestCase):
         self.assertEqual(records.OUTCOMES, 100)
         every, _ = self.read(rows, *none(0, 1, 2), most=3)
         self.assertEqual(said(every), ([(None, True)] * 3, True))
-        # The Harness asks with no bound and reads every one, since its Runs keep nothing to work a cap off.
+        # The Harness asks with no bound and reads every one, since its Runs keep nothing to work a cap off. A default is
+        # fixed when the function is defined, out of the patch's reach, so the assertion holds it (issue 1579).
+        code = records.runs.__code__
+        self.assertEqual((code.co_varnames[code.co_argcount - 1], records.runs.__defaults__[-1]), ("most", None))
         with mock.patch.object(records, "OUTCOMES", 2):
             unbounded, _ = self.read(rows, *none(0, 1, 2))
         self.assertEqual(said(unbounded), ([(None, True)] * 3, True))
