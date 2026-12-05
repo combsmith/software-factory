@@ -354,4 +354,6 @@ MUTANTS = [
      '    return [sys.executable, "-I", "-S", "-c", ', '    return [sys.executable, "-S", "-c", ', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
     ("the runner puts its tree ahead of the standard library", 'tools/mutants.py',
      '    sys.path.append(str(ROOT))      # after the standard library: CI runs', '    sys.path.insert(0, str(ROOT))      # after the standard library: CI runs', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
+    ("a child of the runner runs site", 'tools/mutants.py',
+     '    return [sys.executable, "-I", "-S", "-c", ', '    return [sys.executable, "-I", "-c", ', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
 ]

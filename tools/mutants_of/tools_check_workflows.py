@@ -1138,5 +1138,7 @@ MUTANTS = [
     ("the mutant shards may run with the checkout ahead of the standard library", 'tools/check_workflows.py',
      'SHARDED = "python3 -I -S tools/mutants.py"', 'SHARDED = "python3 -m tools.mutants"', SHARDS_TESTS),
     ("a file of the repo may run in a workflow without isolation", 'tools/check_workflows.py',
-     r'|python3 -I -S \w+(/\w+)*\.py)$")', r'|python3 (-I )?-S \w+(/\w+)*\.py)$")', RUN_RULES_TESTS),
+     r'|python3 -I -S \w+(/\w+)*\.py)$")', r'|python3 (-I )?-S \w+(/\w+)*\.py)$")', ('tests.test_tools.Workflows.test_a_file_of_the_repo_runs_in_a_workflow_only_isolated_and_without_site',)),
+    ("a file of the repo may run in a workflow with site", 'tools/check_workflows.py',
+     r'|python3 -I -S \w+(/\w+)*\.py)$")', r'|python3 -I (-S )?\w+(/\w+)*\.py)$")', ('tests.test_tools.Workflows.test_a_file_of_the_repo_runs_in_a_workflow_only_isolated_and_without_site',)),
 ]

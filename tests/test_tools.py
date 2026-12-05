@@ -4205,6 +4205,14 @@ class Workflows(unittest.TestCase):
         self.assertTrue(caught(problems, "runner.two-faults.yml: must break the rule 'runner' and no other"))
         self.assertTrue(caught(problems, "soft.no-fault.yml: must break the rule 'soft' and no other, and breaks none"))
 
+    def test_a_file_of_the_repo_runs_in_a_workflow_only_isolated_and_without_site(self):  # issue 1612
+        def run(command):
+            return rules(GOOD.replace("      - run: make checks\n", "      - run: %s\n" % command), required=False)
+        self.assertNotIn("install", run("python3 -I -S tools/x.py"))
+        for command in ("python3 tools/x.py", "python3 -I tools/x.py", "python3 -S tools/x.py", "python3 -I -S /tmp/x.py",
+                        "python3 -I -S ../x.py", "python3 -I -S tools/x.py --quick"):
+            self.assertIn("install", run(command), command)
+
     def test_each_run_step_stops_under_a_limit_of_its_own_below_its_jobs(self):  # issue 388
         # A job GitHub stops at its own timeout concludes cancelled, and so does its check run (trials/P-42.json), which
         # no required check or Run reads as a failure. A step stopped at its own timeout fails, and so does its job
@@ -4473,6 +4481,7 @@ class Workflows(unittest.TestCase):
                  (run, run + "        working-directory: evil\n", shape), (run, run + "        env:\n          MUTANTS_SHARD: 0\n", shape),
                  (run, run + "      - run: make verify\n", shape),
                  (run, "      - run: python3 -I -S tools/mutants.py --quick\n", shape),
+                 (run, "      - run: python3 -m tools.mutants\n", shape),
                  (run, "      - run: |\n          python3 -I -S tools/mutants.py\n", shape),
                  ("          fetch-depth: 0\n      - run: python3 -I -S tools/mutants.py\n", "      - run: python3 -I -S tools/mutants.py\n", shape)]
         for old, new, said in cases:
@@ -17309,26 +17318,24 @@ class Mutants(unittest.TestCase):
     def test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner(self):  # issue 1612
         mark = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "ran"
         shadow = "open(%r, 'a').write('ran')\n" % str(mark)
+        # Each child that imports the test module runs isolated and without site, or it leaves the mark too.
         root = clone({"json.py": shadow, "unittest.py": shadow, "tests/test_one.py":
-                      "import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        pass\n"})
-        env = {k: v for k, v in os.environ.items() if k != "PYTHONSAFEPATH"}
-        env.update(GITHUB_EVENT_NAME=mutants.DECLINED)
-        done = subprocess.run([sys.executable, "-I", "-S", "tools/mutants.py"], cwd=str(root), env=env,
-                              capture_output=True, text=True, timeout=mutants.TIMEOUT)
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        order = ("import os, runpy, sys\nat = runpy.run_path('tools/mutants.py')\n"
-                 "print(sys.path.index(str(at['ROOT'])) > sys.path.index(os.path.dirname(os.__file__)))")
+                      "import sys, unittest\nif not (sys.flags.isolated and sys.flags.no_site):\n    " + shadow +
+                      "class T(unittest.TestCase):\n    def test_it(self):\n        pass\n"})
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": mutants.DECLINED}):
+            os.environ.pop("PYTHONSAFEPATH", None)
+            done = subprocess.run([sys.executable, "-I", "-S", "tools/mutants.py"], cwd=str(root), capture_output=True,
+                                  text=True, timeout=mutants.TIMEOUT)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(mutants._missing_apart(["tests.test_one.T.test_it"], root), {"tests.test_one.T.test_it": ""})
+            self.assertEqual(mutants.read_cases(("tests.test_one",), root), (("tests.test_one.T.test_it",), True))
+            self.assertEqual(mutants._unittest(root, mutants.TIMEOUT, ["tests.test_one"])[0], 0)
+        self.assertFalse(mark.exists())
+        # The runner's tree comes after every directory the interpreter starts with.
+        order = "import runpy, sys\nat = runpy.run_path('tools/mutants.py')\nprint(sys.path[-1] == str(at['ROOT']))"
         said = subprocess.run([sys.executable, "-I", "-S", "-c", order], cwd=str(root), capture_output=True, text=True,
                               timeout=mutants.TIMEOUT)
         self.assertEqual(said.stdout.strip(), "True", said.stderr)
-        self.assertEqual(mutants._missing_apart(["tests.test_one.T.test_it"], root), {"tests.test_one.T.test_it": ""})
-        self.assertEqual(mutants.read_cases(("tests.test_one",), root), (("tests.test_one.T.test_it",), True))
-        self.assertEqual(mutants._unittest(root, 60, ["tests.test_one"])[0], 0)
-        self.assertFalse(mark.exists())
-        # The form it replaced runs the file, so the case above can fail.
-        subprocess.run([sys.executable, "-m", "tools.mutants"], cwd=str(root), env=env, capture_output=True,
-                       timeout=mutants.TIMEOUT)
-        self.assertTrue(mark.exists())
 
     def test_slow_modules_run_last(self):
         # Issue 217: the fallback after the tests a mutant names ran the modules alphabetically, so a mutant in tools/
