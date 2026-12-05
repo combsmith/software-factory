@@ -349,4 +349,9 @@ MUTANTS = [
      '        if name not in [area_named(target) for target in targets]:\n', '        if False:\n', ('tests.test_tools.Mutants.test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name',)),
     ("the files of mutants are judged in the order given", 'tools/mutants.py',
      '    for name, (targets, mutants) in sorted(files.items()):\n', '    for name, (targets, mutants) in files.items():\n', ('tests.test_tools.Mutants.test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name',)),
+    # Issue 1612: the runner and its children put the checkout after the standard library.
+    ("a child of the runner puts its tree ahead of the standard library", 'tools/mutants.py',
+     '    return [sys.executable, "-I", "-c", ', '    return [sys.executable, "-c", ', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
+    ("the runner puts its tree ahead of the standard library", 'tools/mutants.py',
+     '    sys.path.append(str(ROOT))      # after the standard library: CI runs', '    sys.path.insert(0, str(ROOT))      # after the standard library: CI runs', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
 ]

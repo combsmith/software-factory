@@ -1134,4 +1134,9 @@ MUTANTS = [
      '    return whys + ["the full mutant run " + why for why in _shards(entries, jobs)]', '    return whys', FULL_RUN_TESTS),
     ("the daily shim is held by no hash", 'tools/check_workflows.py',
      '         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}', '}', FULL_RUN_TESTS),
+    # Issue 1612.
+    ("the mutant shards may run with the checkout ahead of the standard library", 'tools/check_workflows.py',
+     'SHARDED = "python3 -I tools/mutants.py"', 'SHARDED = "python3 -m tools.mutants"', SHARDS_TESTS),
+    ("a file of the repo may run in a workflow without isolation", 'tools/check_workflows.py',
+     r'|python3 -I \w+(/\w+)*\.py)$")', r'|python3 (-I )?\w+(/\w+)*\.py)$")', RUN_RULES_TESTS),
 ]

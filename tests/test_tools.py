@@ -4211,7 +4211,7 @@ class Workflows(unittest.TestCase):
         # (trials/P-42.step-timeout.json). So each run: step sets its own timeout-minutes, and a job's run: steps are
         # given fewer minutes together than the job is, so that a step past its limit fails the job before GitHub stops it.
         # Each run: step of the example, its own limit and its job's, less the limits of the job's other run: steps.
-        limits = {"make checks-first": (2, 4), "make checks": (4, 6), "make tests": (22, 24), "python3 -m tools.mutants": (27, 30),
+        limits = {"make checks-first": (2, 4), "make checks": (4, 6), "make tests": (22, 24), "python3 -I tools/mutants.py": (27, 30),
                   "python3 -m tools.commits_are_the_maintainers": (7, 10), "python3 -m tools.needs_passed": (5, 10)}
         unlimited = GOOD
         for command, (minutes, _) in limits.items():
@@ -4461,7 +4461,7 @@ class Workflows(unittest.TestCase):
         # shard, and the job's shape is held exactly, as the judging job's is.
         job = GOOD[GOOD.index("  mutants:\n"):GOOD.index("  commits:\n")]
         index, total = "      MUTANTS_SHARD: ${{ strategy.job-index }}\n", "      MUTANTS_SHARDS: ${{ strategy.job-total }}\n"
-        run = "      - run: python3 -m tools.mutants\n"
+        run = "      - run: python3 -I tools/mutants.py\n"
         self.assertEqual((job.count(index), job.count(total), job.count(run)), (1, 1, 1))
         told, shape = "not told MUTANTS_SHARD", "whose steps are not a checkout of the head"
         cases = [(index, "      MUTANTS_SHARD: 0\n", told), (total, "      MUTANTS_SHARDS: 8\n", told),
@@ -4472,9 +4472,9 @@ class Workflows(unittest.TestCase):
                  ("      contents: read\n", "      contents: read\n      issues: write\n", "granted other than"),
                  (run, run + "        working-directory: evil\n", shape), (run, run + "        env:\n          MUTANTS_SHARD: 0\n", shape),
                  (run, run + "      - run: make verify\n", shape),
-                 (run, "      - run: python3 -m tools.mutants --quick\n", shape),
-                 (run, "      - run: |\n          python3 -m tools.mutants\n", shape),
-                 ("          fetch-depth: 0\n      - run: python3 -m tools.mutants\n", "      - run: python3 -m tools.mutants\n", shape)]
+                 (run, "      - run: python3 -I tools/mutants.py --quick\n", shape),
+                 (run, "      - run: |\n          python3 -I tools/mutants.py\n", shape),
+                 ("          fetch-depth: 0\n      - run: python3 -I tools/mutants.py\n", "      - run: python3 -I tools/mutants.py\n", shape)]
         for old, new, said in cases:
             text = GOOD.replace(job, job.replace(old, new))
             self.assertNotEqual(text, GOOD, said)
@@ -5591,7 +5591,7 @@ class Workflows(unittest.TestCase):
         required = (live / "verify.yml").read_text()
         self.assertEqual(full[full.index("  mutants:\n"):],
                          required[required.index("  mutants:\n"):required.index("  commits:\n")])
-        run = "      - run: python3 -m tools.mutants\n"
+        run = "      - run: python3 -I tools/mutants.py\n"
         broken = {
             "also on a schedule": (full.replace("  workflow_call:\n", "  workflow_call:\n  schedule:\n    - cron: \"5 1 * * *\"\n"),
                                    "not on workflow_call alone"),
@@ -17305,6 +17305,23 @@ class Mutants(unittest.TestCase):
         # A process that answers nothing leaves each name unread, never found.
         with mock.patch.object(mutants, "NAMING", "print('no answer')"):
             self.assertEqual(mutants._missing_apart(["tests.test_tools"], root), {"tests.test_tools": "which could not be read"})
+
+    def test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner(self):  # issue 1612
+        mark = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "ran"
+        shadow = "open(%r, 'a').write('ran')\n" % str(mark)
+        root = clone({"json.py": shadow, "unittest.py": shadow, "tests/test_one.py":
+                      "import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        pass\n"})
+        env = dict(os.environ, GITHUB_EVENT_NAME=mutants.DECLINED)
+        done = subprocess.run([sys.executable, "-I", "tools/mutants.py"], cwd=str(root), env=env,
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(mutants._missing_apart(["tests.test_one.T.test_it"], root), {"tests.test_one.T.test_it": ""})
+        self.assertEqual(mutants.read_cases(("tests.test_one",), root), (("tests.test_one.T.test_it",), True))
+        self.assertEqual(mutants._unittest(root, 60, ["tests.test_one"])[0], 0)
+        self.assertFalse(mark.exists())
+        # The form it replaced runs the file, so the case above can fail.
+        subprocess.run([sys.executable, "-m", "tools.mutants"], cwd=str(root), env=env, capture_output=True, timeout=60)
+        self.assertTrue(mark.exists())
 
     def test_slow_modules_run_last(self):
         # Issue 217: the fallback after the tests a mutant names ran the modules alphabetically, so a mutant in tools/
