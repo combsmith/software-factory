@@ -2254,6 +2254,10 @@ class Head(unittest.TestCase):
         # A file as large as an archive unpacks to is read; files that together pass it are refused (Astra).
         self.assertEqual(head.tree(Answering(body(dict(empty, size=head.UNPACKED))), "o/r", sha)["files"],
                          {"a/e": (blob, head.UNPACKED)})
+        many = body(*[dict(empty, path="f%d" % n) for n in range(head.MEMBERS)])
+        self.assertEqual(len(head.tree(Answering(many), "o/r", sha)["files"]), head.MEMBERS)
+        deep = "/".join(["d"] * (head.PARTS - 1) + ["e"])
+        self.assertEqual(head.tree(Answering(body(dict(empty, path=deep))), "o/r", sha)["files"], {deep: (blob, 0)})
         with self.assertRaisesRegex(head.Refused, "more bytes than an archive unpacks to"):
             head.tree(Answering(body(dict(empty, size=head.UNPACKED), dict(empty, path="b", size=1))), "o/r", sha)
         from adapters import github
@@ -2281,6 +2285,8 @@ class Head(unittest.TestCase):
                 ("a size not a count", body(dict(empty, size=True))),
                 ("a size below zero", body(dict(empty, size=-1))),
                 ("a size past what an archive unpacks to", body(dict(empty, size=head.UNPACKED + 1))),
+                ("more entries than an archive holds", body(*[dict(empty, path="f%d" % n) for n in range(head.MEMBERS + 1)])),
+                ("an entry deeper than a member may be", body(dict(empty, path="/".join(["d"] * head.PARTS + ["e"])))),
                 ("a mode git does not write", body(dict(empty, mode="100664"))),
                 ("a tree by another mode", body(dict(empty, type="tree")))):
             # Refused, and by nothing else: an error that escapes the port is no refusal (issue 559).

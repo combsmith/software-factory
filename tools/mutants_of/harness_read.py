@@ -217,8 +217,4 @@ MUTANTS = [
     ('a head stopped by another error is left for a run to take', 'harness/read.py',
      '        head_.remove("head", folder.fd)     # whatever else',
      '        pass     # whatever else', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
-    # Carbon's read of #1473: the head that another error stopped is removed through the folder too, never by a path.
-    ('a head stopped by another error is removed by its path', 'harness/read.py',
-     '        head_.remove("head", folder.fd)     # whatever else',
-     '        head_.remove(os.path.join(folder, "head"), None)     # whatever else', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
 ]

@@ -288,12 +288,18 @@ def tree(transport, repo: str, sha: str) -> dict:
             or not isinstance(body.get("tree"), list):
         raise Refused("the commit's tree was not answered whole")
     files, links, seen = {}, set(), set()
+    # No more entries, nor deeper ones, than an archive may hold: the check's work is bounded before it starts (the
+    # Claude security read of part 2).
+    if len(body["tree"]) > MEMBERS:
+        raise Refused("the commit's tree holds more entries than an archive may")
     for entry in body["tree"]:
         path = entry.get("path") if isinstance(entry, dict) else None
         if not isinstance(path, str) or path in seen:
             raise Refused("an entry of the commit's tree has no path, or one named twice")
         seen.add(path)
         # One that starts with a slash has an empty first segment, and is refused by it.
+        if path.count("/") >= PARTS:
+            raise Refused("an entry of the commit's tree is deeper than an archive's member may be")
         if "\0" in path or "\\" in path or any(part in ("", ".", "..") for part in path.split("/")):
             raise Refused("an entry of the commit's tree is absolute, climbs, or holds an empty or a dot segment")
         kind, mode = entry.get("type"), entry.get("mode")
