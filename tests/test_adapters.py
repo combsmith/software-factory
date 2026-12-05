@@ -1500,7 +1500,8 @@ class Records(unittest.TestCase):
         slept = []
         got = records.runs(github.Replay(list(found)), canary(), "main", [WORKFLOW], kw.get("dispatcher", DISPATCHER),
                            per_page=kw.get("per_page", 10), sleep=slept.append, kept=kw.get("kept"),
-                           began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"))
+                           began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"),
+                           most=kw.get("most"))
         return got, slept
 
     def test_a_run_listed_under_its_workflows_name_is_unidentified_after_one_more_read(self):
@@ -1966,6 +1967,72 @@ class Records(unittest.TestCase):
             self.assertEqual(records.known([dict(record(first), runs=[dict(first["runs"][0], **change)])]), {}, change)
         self.assertEqual((records.known(None), records.known(record(first)), records.known([{"runs": None}]),
                           records.known([{"runs": ["x"]}])), ({}, {}, {}, {}))
+
+    def test_at_most_a_hundred_failed_runs_outcomes_are_read_newest_first(self):  # issue 1492
+        # A pass with no record before it reads no failed Run's outcome past OUTCOMES, the newest first: one older is
+        # not read, marked or whole. A none read whole, or kept, is marked, and kept from two records that mark it.
+        done = {"status": "completed", "conclusion": "failure"}
+        rows = listing("P-17", 3, rows=done)
+        template = rows["response"]["body"]["workflow_runs"][0]
+        rows["response"]["body"].update(total_count=3, workflow_runs=[
+            dict(template, id=700 + n, name=NAME.replace("r_01JA6Z", "r_%06dZ" % n),
+                 run_started_at="2026-10-21T0%d:00:00Z" % n) for n in range(3)])
+        keys = [("r_%06dZ" % n, "2026-10-21T0%d:00:00Z" % n) for n in range(3)]
+
+        def none(*ns):
+            return [stored(canary(), 700 + n, None)[0] for n in ns]
+
+        def said(got):
+            return [(r["outcome"], r.get(records.READ)) for r in got["runs"]], got["complete"]
+
+        def record(got):
+            return {"runs": got["runs"], "context": {"active_runs": 0 if got["complete"] else None}}
+        self.assertEqual(records.OUTCOMES, 100)
+        every, _ = self.read(rows, *none(0, 1, 2), most=3)
+        self.assertEqual(said(every), ([(None, True)] * 3, True))
+        # The Harness asks with no bound and reads every one, since its Runs keep nothing to work a cap off.
+        with mock.patch.object(records, "OUTCOMES", 2):
+            unbounded, _ = self.read(rows, *none(0, 1, 2))
+        self.assertEqual(said(unbounded), ([(None, True)] * 3, True))
+        capped, _ = self.read(rows, *none(1, 2), most=2)
+        # What was kept is not asked and does not count, and a none kept is marked.
+        kept, _ = self.read(rows, *none(0, 1), kept={keys[2]: None}, most=2)
+        # Three passes work the list off: the newest twice, until two records mark them, then the oldest.
+        again, _ = self.read(rows, *none(1, 2), kept=records.known([record(capped)]), most=2)
+        third, _ = self.read(rows, *none(0), kept=records.known([record(capped), record(again)]), most=2)
+        # Two that start at once: the higher GitHub id is read, however they are listed.
+        tied = copy.deepcopy(rows)
+        tied["response"]["body"]["workflow_runs"][1]["run_started_at"] = "2026-10-21T02:00:00Z"
+        first, _ = self.read(tied, *none(2), most=1)
+        self.assertEqual(said(first), ([(None, None), (None, None), (None, True)], False))
+        tied["response"]["body"]["workflow_runs"][1:] = tied["response"]["body"]["workflow_runs"][:0:-1]
+        first, _ = self.read(tied, *none(2), most=1)
+        self.assertEqual(said(first), ([(None, None), (None, True), (None, None)], False))
+        # A Run that can never be kept, its start unnamed, is asked after one that can, however new.
+        untimed = copy.deepcopy(rows)
+        untimed["response"]["body"]["workflow_runs"][2].update(run_started_at=None, created_at="2026-10-21T09:00:00Z")
+        later, _ = self.read(untimed, *none(1), most=1)
+        self.assertEqual(said(later), ([(None, None), (None, True), (None, None)], False))
+        # A none whose list of artifacts was read short is not marked.
+        short = none(2)
+        short[0]["response"]["body"]["total_count"] = 2
+        lost, _ = self.read(rows, *none(1), *short, most=2)
+        self.assertEqual(said(lost), ([(None, None), (None, True), (None, None)], False))
+        self.assertEqual(said(capped), ([(None, None), (None, True), (None, True)], False))
+        self.assertEqual(len([r for r in capped["reads"] if r["read"] == "outcome"]), 2)
+        self.assertEqual(said(kept), ([(None, True)] * 3, True))
+        self.assertEqual((said(again)[1], said(third)), (False, ([(None, True)] * 3, True)))
+        # Two records not whole keep a none both mark, and no other; a record before the mark is read as before.
+        self.assertEqual(records.known([record(capped), record(capped)]), {keys[1]: None, keys[2]: None})
+        unmarked = dict(record(capped), runs=[dict(r) for r in capped["runs"]])
+        del unmarked["runs"][2][records.READ]
+        self.assertEqual(records.known([record(capped), unmarked]), {keys[1]: None})
+        self.assertEqual(records.known([unmarked, record(capped)]), {keys[1]: None})
+        self.assertEqual(records.known([dict(unmarked, context={"active_runs": 0})] * 2),
+                         {key: None for key in keys})
+        # A run record says outcome_read true or nothing.
+        self.assertEqual(shared_errors(capped["runs"][2]), [])
+        self.assertNotEqual(shared_errors(dict(capped["runs"][2], outcome_read=False)), [])
 
     def test_whether_the_engine_started_is_read_with_the_outcome_and_kept_by_its_run_and_attempt(self):  # issue 757
         # A failed Run's outcome says whether its Engine step started; the run record carries it as the outcome said it,
