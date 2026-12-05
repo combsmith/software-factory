@@ -5570,6 +5570,59 @@ class Workflows(unittest.TestCase):
                              check_workflows.SHIMS[name], name)
         self.assertLessEqual(set(check_workflows.SHIMS), {path.name for path in live.glob("*.yml")})
 
+    def test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held(self):  # issue 1583
+        # mutants-daily.yml is a shim held by its hash that calls mutants-all.yml at the channel once a day, granting no
+        # write; mutants-all.yml runs on workflow_call alone, and its one job is the required check's mutants job, every
+        # shard told its place by the matrix, so a mutant that survives turns the run red.
+        live = ROOT / ".github" / "workflows"
+        shim, full = (live / "mutants-daily.yml").read_text(), (live / check_workflows.FULL_RUN).read_text()
+        self.assertEqual(check_workflows.shim_problems("mutants-daily.yml", shim), [])
+        self.assertEqual(hashlib.sha256(check_workflows.PIN.sub("@PIN", shim).encode()).hexdigest(),
+                         check_workflows.SHIMS["mutants-daily.yml"])
+        self.assertIn("    uses: combsmith/software-factory/.github/workflows/mutants-all.yml@factory/v0-next\n", shim)
+        self.assertEqual([e for e in check_workflows.read(shim)[0] if e["path"] == ["jobs", "mutants", "permissions"]
+                          and (e["key"], e["value"]) != ("contents", "read")], [])
+        self.assertEqual(check_workflows.lint(shim), [])
+        self.assertEqual(check_workflows.lint(full), [])
+        self.assertEqual(check_workflows.full_run_problems(full), [])
+        self.assertEqual(check_workflows.shim_problems(check_workflows.FULL_RUN, full), [])
+        job = GOOD[GOOD.index("  mutants:\n"):GOOD.index("  commits:\n")]
+        self.assertIn(job, full)
+        required = (live / "verify.yml").read_text()
+        self.assertEqual(full[full.index("  mutants:\n"):],
+                         required[required.index("  mutants:\n"):required.index("  commits:\n")])
+        run = "      - run: python3 -m tools.mutants\n"
+        broken = {
+            "also on a schedule": (full.replace("  workflow_call:\n", "  workflow_call:\n  schedule:\n    - cron: \"5 1 * * *\"\n"),
+                                   "not on workflow_call alone"),
+            "on nothing": (full.replace("on:\n  workflow_call:\n", "on:\n"), "not on workflow_call alone"),
+            "on a push alone": (full.replace("  workflow_call:\n", "  push:\n"), "not on workflow_call alone"),
+            "an input the shim does not give": (full.replace("  workflow_call:\n", "  workflow_call:\n    inputs:\n      mode:\n"
+                                                             "        required: true\n        type: string\n"), "takes an input"),
+            "a second job": (full + "  other:\n    runs-on: ubuntu-24.04\n", "not one job that runs the mutants alone"),
+            "a shard written in": (full.replace("${{ strategy.job-index }}", "0"), "not told MUTANTS_SHARD"),
+            "a write": (full.replace("      contents: read\n", "      contents: write\n"), "granted other than"),
+            "no mutants": (full.replace(run, "      - run: make verify\n"), "has no job that runs the mutants"),
+            "a top-level env": (full.replace("permissions: {}\n", "permissions: {}\nenv:\n  MUTANTS_SHARD: 0\n"),
+                                "a top-level env:"),
+            "a top-level defaults": (full.replace("permissions: {}\n", "permissions: {}\ndefaults:\n  run:\n    working-directory: x\n"),
+                                     "a top-level defaults:"),
+            "a cancelling group": (full.replace("permissions: {}\n", "permissions: {}\nconcurrency:\n  group: x\n"
+                                                "  cancel-in-progress: true\n"), "a top-level concurrency:"),
+        }
+        for why, (changed, said) in broken.items():
+            self.assertNotEqual(changed, full, why)
+            self.assertTrue(caught(check_workflows.full_run_problems(changed), said), (why, said))
+            self.assertTrue(caught(check_workflows.shim_problems(check_workflows.FULL_RUN, changed), said), (why, said))
+        self.assertEqual(check_workflows.shim_problems("other.yml", broken["a second job"][0]), [])
+        # Only the daily shim calls it, so no other workflow spends its fifty-six shards.
+        caller = shim.replace("name: sf-mutants-daily", "name: other")
+        self.assertTrue(caught(check_workflows.shim_problems("other.yml", caller), "only mutants-daily.yml calls the full"))
+        local = "    uses: ./.github/workflows/mutants-all.yml\n"
+        self.assertTrue(caught(check_workflows.shim_problems("other.yml", shim.replace(
+            "    uses: combsmith/software-factory/.github/workflows/mutants-all.yml@factory/v0-next\n", local)),
+            "only mutants-daily.yml calls the full"))
+
     def test_the_pollers_shim_stands_as_its_template_and_its_hash(self):  # issue 196's plan, PR B
         # poller.yml is on main as ruling 4 gives it, with record 0115's amendments: POLLER_SHIM word for word but for
         # its comments, calling the pass, and its bytes the hash SHIMS records.
@@ -6348,7 +6401,7 @@ class Workflows(unittest.TestCase):
                         or workflows._lines(text) == workflows._lines(workflows.SHIM))
         self.assertIsNone(workflows.refusal_at(files, listed, "main", home))
         self.assertEqual([p[len(".github/workflows/"):] for p in passed],
-                         ["approve-job.yml", "approve.yml", "eval.yml", "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
+                         ["approve-job.yml", "approve.yml", "eval.yml", "mutants-all.yml", "mutants-daily.yml", "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
                           "release.yml", "run-jobs.yml", "run.yml"])
 
         def checks_out_an_item(text):
@@ -16831,7 +16884,8 @@ class Mutants(unittest.TestCase):
     def test_on_a_pull_request_the_mutants_decline_and_on_a_merge_group_every_shard_runs(self):
         # On 2026-11-09 the shards were 77% of the runner minutes, about three quarters on pull requests, and in 94
         # pull-request runs caught what the tests did not in 3. On a pull request they decline and pass, before reading a
-        # shard or a mutant; on a merge group, and at a desk, where no event is set, they run as before.
+        # shard or a mutant; on a merge group, on the daily schedule (issue 1583), and at a desk, where no event is set,
+        # they run as before.
         calls = []
 
         def run(work, first=(), only=None):
@@ -16847,7 +16901,7 @@ class Mutants(unittest.TestCase):
             # Even a shard it cannot read: nothing is read on a pull request.
             self.assertEqual(mutants.front({"MUTANTS_SHARD": "0", "MUTANTS_SHARDS": "0", "GITHUB_EVENT_NAME": "pull_request"},
                                            [], run, root, broken), 0)
-            for event in ({"GITHUB_EVENT_NAME": "merge_group"}, {}):
+            for event in ({"GITHUB_EVENT_NAME": "merge_group"}, {"GITHUB_EVENT_NAME": "schedule"}, {}):
                 del calls[:]
                 self.assertEqual(mutants.front(dict(shard, **event), [], run, root, broken), 1, event)
                 self.assertTrue(calls, "the shard runs on %s" % (event or "a desk"))

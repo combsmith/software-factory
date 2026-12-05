@@ -95,7 +95,12 @@ RELEASE = re.compile(r"^combsmith/software-factory/\.github/workflows/[\w.-]+\.y
 SHIMS = {"run.yml": "e0888dab368e920697894e9064a075af9ef070aaaafccff0da748f07d780b78c",
          "approve.yml": "de636e91105e0f1a0b503680cee262c1466205889d239d2482d314bf34496430",
          "queue.yml": "f29c8cac13dcd722ccabcfb7143a821feffcc5efa4d2754dc6a1ec53207c51b1",
-         "poller.yml": "7ede2120bbc9f5ad062ad7209b6a0664681540226b0804eeb5a82b665e3edb82"}
+         "poller.yml": "7ede2120bbc9f5ad062ad7209b6a0664681540226b0804eeb5a82b665e3edb82",
+         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}
+# The daily full mutant run (issue 1583): mutants-daily.yml's shim calls it on a schedule, so that every mutant runs on
+# main's head in full, and the run goes red when one survives. Its one job is held as the required check's mutants job
+# is, by _shards, and it runs on workflow_call alone, so that it starts only when a workflow calls it.
+FULL_RUN, FULL_RUN_SHIM = "mutants-all.yml", "mutants-daily.yml"
 # A workflow held by a shape check of its own, which it is spared these rules for: the eval job judges main's own
 # commit, so it runs main's file on a dispatch, and eval_problems holds every line of it (issue 309); and the Run's
 # jobs, whose CLI install run_jobs_problems holds word for word with the rest of the file (issue 196); and the approving
@@ -1816,6 +1821,10 @@ def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
         problems += queue_job_problems(text)
     if name == PASS_WORKFLOW:
         problems += pass_problems(text)
+    if name == FULL_RUN:
+        problems += full_run_problems(text)
+    if name != FULL_RUN_SHIM and any(e["key"] == "uses" and e["value"].split("@")[0].endswith("/" + FULL_RUN) for e in entries):
+        problems.append("only %s calls the full mutant run, %s, once a day" % (FULL_RUN_SHIM, FULL_RUN))
     for owner, named in KEYED.items():
         if name != owner and named.search(_uncommented(text)):
             problems.append("it names a key or the environment that holds it, which only %s names" % owner)
@@ -1831,6 +1840,26 @@ def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
             problems.append("the job %s is reserved for %s, a job granted a write" % (job, " and ".join(homes)))
     problems += wake_problems(entries)
     return problems
+
+
+def full_run_problems(text: str) -> list:
+    """Why mutants-all.yml would not run every mutant once a day: it runs on anything but workflow_call, it holds a job
+    beside the one that runs the mutants, or that job is not held as the required check's mutants job is (_shards)."""
+    entries, _ = read(text)
+    events = {e["key"] for e in entries if e["path"] == ["on"]} | {e["value"] for e in entries if e["path"] == [] and e["key"] == "on" and e["value"]}
+    jobs = [e["key"] for e in entries if e["path"] == ["jobs"]]
+    whys = []
+    if events != {"workflow_call"}:
+        whys.append("the full mutant run runs on %s, not on workflow_call alone, so that no push, pull request or "
+                    "schedule of its own starts it" % (", ".join(sorted(events)) or "nothing"))
+    if any(e["path"][:2] == ["on", "workflow_call"] for e in entries):
+        whys.append("the full mutant run takes an input, or names a secret or output, which its shim does not give")
+    if len(jobs) != 1:
+        whys.append("the full mutant run holds the jobs %s, not one job that runs the mutants alone" % ", ".join(jobs))
+    # As the required check's workflow: no top-level env: or defaults: reaches the job, and no concurrency cancels it.
+    for key in sorted({"env", "defaults", "concurrency"} & {e["key"] for e in entries if e["path"] == []}):
+        whys.append("the full mutant run has a top-level %s:, which could reach or cancel its job" % key)
+    return whys + ["the full mutant run " + why for why in _shards(entries, jobs)]
 
 
 def wake_problems(entries: list) -> list:
