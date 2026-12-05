@@ -172,8 +172,15 @@ class Advise(unittest.TestCase):
                          (readers["astra"]["deployment"], readers["astra"]["output_tokens"], {"effort": "max"}))
         self.assertEqual((create["body"]["background"], create["body"]["store"]), (True, True))
         self.assertEqual(sorted(chat["body"]), ["max_completion_tokens", "messages", "model", "reasoning_effort"])
+        self.assertEqual((chat["body"]["model"], chat["body"]["max_completion_tokens"]),
+                         (readers["kimi"]["deployment"], readers["kimi"]["output_tokens"]))
         self.assertEqual(chat["body"]["messages"][0]["content"], create["body"]["input"])
         self.assertEqual((chat["body"]["reasoning_effort"], results["kimi"]["usage"]["effort"]), ("max", "max"))
+        # Each cap is the reader's own, as configured.
+        _, azure_, _ = advised([response(), completion()], readers=lambda changed: [
+            changed["readers"][lens].update(output_tokens=cap) for lens, cap in (("astra", 1234), ("kimi", 4321))])
+        self.assertEqual([sent["body"].get("max_output_tokens", sent["body"].get("max_completion_tokens"))
+                          for sent in azure_.sent], [1234, 4321])
         self.assertEqual(results["astra"]["findings"][0]["location"], {"path": "kernel/derive.py", "start_line": 88})
         self.assertEqual(results["astra"]["usage"]["effort"], "max")       # the example's change touches the Kernel
         each = [results[lens]["usage"]["cost_usd"] for lens in ("astra", "kimi")]
@@ -184,6 +191,14 @@ class Advise(unittest.TestCase):
         moved, _, _ = advised([response(), completion()],
                               change={"changed_paths": [{"path": "docs/derive.md", "previous": "kernel/derive.py"}]})
         self.assertEqual(moved["astra"]["usage"]["effort"], "max")
+        # A critical path is a folder's or one file's, by its whole name.
+        for path, effort in ((".github/workflows/ci.yml", "max"), ("config/authority.json", "max"),
+                             ("config/authority.json.bak", "xhigh"), ("config/authority", "xhigh")):
+            self.assertEqual(advise.effort_of(readers["astra"], [path]), effort, path)
+        # The readers are asked in the order `advisory` names them.
+        results, azure_, _ = advised([completion(), response()],
+                                     readers=lambda changed: changed.update(advisory=["coderabbit", "kimi", "astra"]))
+        self.assertEqual((codes(results), [sent["act"] for sent in azure_.sent]), (BOTH, ["chat", "create"]))
 
     def test_the_rules_and_the_diff_follow_the_instruction_as_data(self):
         _, azure_, _ = advised([response(), completion()], rules={"AGENTS.md": "The rules.", "x": 7})
@@ -254,6 +269,38 @@ class Advise(unittest.TestCase):
         results, _, _ = advised([response(model="another-model"), completion("not json")])
         self.assertEqual(codes(results), {"astra": ("failed", "not_the_model", 0, 1), "kimi": ("failed", "unparsed", 0, 1)})
 
+    def test_each_readers_turn_ends_where_only_the_shares_of_the_readers_after_it_are_left(self):  # trial P-78
+        # The readers share the step's WHOLE seconds, each configured reader's share summed, asked one after another.
+        shares = {lens: reader["share"] for lens, reader in config()["readers"].items()}
+        self.assertEqual(advise.WHOLE, sum(shares.values()))
+        self.assertEqual(advise.turn_of([{"share": 540}], 1440.0), 900.0)
+        self.assertEqual(advise.turn_of([{"share": 300}, {"share": 200}], 1000.0), 500.0)
+        self.assertEqual(advise.turn_of([], 1440.0), 1440.0)       # the last runs to the step's end
+        self.assertEqual(advise.turn_of([{"share": 1}], 1440.0), 1439.0)
+        # A share that cannot be read is none, so that no turn ends past the step's end and none breaks it.
+        for share in (None, True, -100, 0, 1.5, "540"):
+            self.assertEqual(advise.turn_of([{} if share is None else {"share": share}], 1440.0), 1440.0, share)
+
+        def running(request: dict):
+            return response("cancelled", "") if request["act"] == "cancel" else response("in_progress", "")
+        last = advise.WHOLE - advise.POLL       # the last read that leaves POLL of the step
+        # Kimi, asked after astra, takes its whole wait where astra ended early: the last is not held to its own share.
+        results, azure_, _ = advised([response(), completion()])
+        self.assertEqual((codes(results), azure_.made[-1][2]), (BOTH, config()["readers"]["kimi"]["seconds"]))
+        # A reader after it that is not to be asked leaves astra the whole step.
+        results, azure_, _ = advised(running, readers=lambda changed: changed["readers"]["kimi"].update(prompt_characters=1))
+        self.assertEqual(codes(results), {"astra": ("incomplete", "timed_out", 0, 1), "kimi": ("incomplete", "too_large", 0, 0)})
+        self.assertEqual(results["astra"]["usage"]["seconds"], last)
+        # And so does one whose share cannot be read.
+        for share in (None, True, "540"):
+            def odd(changed, share=share):
+                changed["readers"]["kimi"].pop("share")
+                if share is not None:
+                    changed["readers"]["kimi"]["share"] = share
+            results, azure_, _ = advised(running, readers=odd)
+            self.assertEqual(results["astra"]["usage"]["seconds"], last, share)
+            self.assertEqual(azure_.sent[-1]["act"], "chat", share)        # and kimi is still asked, in the time left
+
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}
         # A Run about to ask a reader takes away what its first step said, and the pass counts its worst case.
@@ -268,6 +315,33 @@ class Advise(unittest.TestCase):
             _, azure_, _ = advised([], first=True, **made)
             self.assertEqual((azure_.before, azure_.cost, azure_.sent), (nothing, nothing, []), made)
 
+    def test_a_fault_in_one_reader_is_that_readers_alone(self):
+        # A fault no one foresaw in one reader is that reader's Result, and the other is still asked.
+        results, azure_, _ = advised([RuntimeError("boom"), completion()])
+        self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 1), "kimi": ("completed", None, 0, 1)})
+        # A reader for whom not even that can be said has no Result; the other has.
+
+        def unpinned(changed: dict) -> None:
+            del changed["readers"]["astra"]["model"]
+        results, azure_, _ = advised([completion()], readers=unpinned)
+        self.assertEqual(codes(results), {"kimi": ("completed", None, 0, 1)})
+        # Nor has the second, which never takes the first's for its own.
+        results, azure_, _ = advised([response()], readers=lambda changed: changed["readers"]["kimi"].pop("model"))
+        self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1)})
+        # Neither is about to be asked, so the Run still says that it asked nobody.
+
+        def neither(changed: dict) -> None:
+            for lens in ("astra", "kimi"):
+                del changed["readers"][lens]["model"]
+        results, azure_, _ = advised([], first=True, readers=neither)
+        self.assertEqual((results, azure_.sent, azure_.cost), ({}, [], azure_.before))
+        # Nor has one whose name `advice/1` refuses, and it is not asked: nothing is paid for an answer no Result holds.
+
+        def renamed(changed: dict) -> None:
+            changed["advisory"], changed["readers"]["kimi-2"] = ["astra", "kimi-2"], changed["readers"].pop("kimi")
+        results, azure_, _ = advised([response()], readers=renamed)
+        self.assertEqual((codes(results), len(azure_.sent)), ({"astra": ("completed", None, 1, 1)}, 1))
+
     def test_the_step_never_fails_its_job(self):
         with tempfile.TemporaryDirectory() as where:
             self.assertEqual(advise.main([where + "/no-task", where + "/out"], {}), 0)
@@ -279,6 +353,8 @@ class Advise(unittest.TestCase):
                 mock.patch.object(advise, "job", side_effect=RuntimeError("words of " + NAME)):
             self.assertEqual(advise.main(["task", "advice"], {}), 0)
         self.assertEqual(told.getvalue(), "harness.advise: RuntimeError\n")
+        with mock.patch.object(sys, "stderr", Unwritable()):        # nor where its stderr cannot be written
+            self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
         # Nor on a fault that is no refusal of a step's: a folder with no Run in it, read where the step runs. And for
         # a Run whose Release it cannot name it makes nothing: no empty folder is left.
         here = os.getcwd()
@@ -306,6 +382,20 @@ class Advise(unittest.TestCase):
                     advise.job("task", "advice/", {}, base=base)
                 self.assertEqual(os.listdir(base / "there"), [])
                 (base / "advice").unlink()
+            # Nor a folder that holds anything but the first step's file, a Result or a link planted there among them,
+            # nor the task's own folder; and nothing is asked.
+            stand_in = Azure([])
+            for plant in (lambda: [(base / "advice" / name).write_text("{}") for name in ("advice.astra.json", "advice.astra.sha256")],
+                          lambda: os.symlink(base / "there", base / "advice" / "advice.kimi.json")):
+                (base / "advice").mkdir()
+                (base / "advice" / "advice-cost.json").write_text("{}")
+                plant()
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                    advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                shutil.rmtree(base / "advice")
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                advise.job("task", "task", KEYED, base=base, transport=stand_in)
+            self.assertEqual(stand_in.made, [])
 
 
 class Unwritable:
@@ -389,11 +479,10 @@ class Unasked(unittest.TestCase):
             with support.releasing({"RELEASE": "main"}):
                 self.assertEqual(unasked.main([], environ), 0)
             self.assertEqual(os.listdir(where), [])
-            # A stop is said on stderr by its kind alone, never by its words.
+            # A stop is said on stderr by its code, a fault it did not foresee by its class, and neither by its words.
             with mock.patch.object(sys, "stderr", io.StringIO()) as told:
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
-            self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
-            # And so is a fault it did not foresee.
+            self.assertEqual(told.getvalue(), "harness.unasked: run_name_unreadable\n")
             with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
                     mock.patch.object(unasked, "job", side_effect=RuntimeError("words of " + NAME)):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)

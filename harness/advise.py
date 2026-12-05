@@ -8,23 +8,23 @@ makes. For a review of a change that is no dependency's, the step asks each read
 the order `advisory` names them, once. It reads the diff and the Run's own files and nothing from GitHub, and it holds
 one secret, the Azure key, under `ADVISORY_AZURE_KEY`. It writes
 `advice.<lens>.json`, an `advice/1`, and its digest beside it, for every reader that can be asked: `completed`,
-`incomplete` or `failed`.
+`incomplete` or `failed`. A reader whose name or settings build no `advice/1` is not asked, and has none.
 
 Before its first request the step removes `advice-cost.json`, the `advice-cost/1` that `harness.unasked` wrote with
 no asks, so a pass finding none counts the Run's worst case (decision 0224, Spend); a later change writes the Run's own
 cost there. A Run that asks nobody leaves it as it was.
 
-The step never fails its job. A reader that cannot be asked, or that Azure does not answer, has a Result that says why
-by a code, `transport` for the second, for that reader alone; the review then runs without that reader. It asks
-nothing unless the pass record says the day's ceiling admits it, beside the Run's Decision: with no such word the
-Result is `budget` (decision 0224, Spend). A prompt past the reader's `prompt_characters`, in bytes of
+The step never fails its job. A reader that cannot be asked, or does not answer, has a Result that says why by a code,
+and anything this file did not foresee is the code `transport`, for that reader alone; the review then runs without
+that reader. It asks nothing unless the pass record says the day's ceiling admits it, beside the Run's Decision: with
+no such word the Result is `budget` (decision 0224, Spend). A prompt past the reader's `prompt_characters`, in bytes of
 UTF-8 as decision 0243 prices it, is not asked: `too_large`.
 
 Time. The readers share WHOLE seconds from the step's start, asked one after another: a reader's turn ends where only
 the `share` of each reader after it that is to be asked is left, and the last runs to the step's end (trial P-78). A
-request waits the reader's `seconds`, or what is left of its turn where that is less. Limits: a read of a response,
-and its cancel, wait as long as the ask that made it, so one sent near its turn's end may run past it. No workflow runs
-the step yet.
+share that cannot be read is none. A request waits the reader's `seconds`, or what is left of its turn where that is
+less. Limits: a read of a response, and its cancel, wait as long as the ask that made it, so one sent near its turn's
+end may run past it. No workflow runs the step yet.
 
 What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
 where TASK holds them, then the whole diff, as data. It is given no tool.
@@ -74,10 +74,16 @@ def body_of(reader: dict, effort: str, prompt: str) -> dict:
                        "max_completion_tokens": reader["output_tokens"], "reasoning_effort": effort})
 
 
+def share_of(reader: dict) -> int:
+    """A reader's `share` of the step, or none where it is not a whole number above nought: a bool is not one."""
+    share = reader.get("share")
+    return share if isinstance(share, int) and not isinstance(share, bool) and share > 0 else 0
+
+
 def turn_of(later: list, until: float) -> float:
     """Where a reader's turn ends: where only the shares of `later`, the readers after it that are to be asked, are
-    left of the step. With none, the step's end."""
-    return until - sum(reader["share"] for reader in later)
+    left of the step. With none, the step's end; never past it."""
+    return until - sum(share_of(reader) for reader in later)
 
 
 def lasted(began: float, clock) -> float:
@@ -182,7 +188,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     until = clock() + WHOLE
     base = pathlib.Path.cwd() if base is None else base
     folder = steps.inside(base, task_folder)
-    with open(os.path.join(folder, "run"), encoding="utf-8") as f:
+    with open(os.path.join(folder, "run"), encoding="utf-8") as f:     # NOSONAR steps.inside refused a TASK outside
         run = f.read().strip()
     record = steps.read_json(base, os.path.join(task_folder, "record.json"))
     release = record["release"]
@@ -196,10 +202,27 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         config = json.loads((root / "config" / "harness.json").read_text())
         readers = config.get("readers", {})
         names = [name for name in config["advisory"] if name in readers]
+
+        def told_of(lens: str):
+            # What a reader's Result says of it, or None: a reader no advice/1 can be built for is not asked.
+            try:
+                reader, rows = readers[lens], facts["changed_paths"]
+                paths = [name for row in rows for name in (row["path"], row["previous"]) if isinstance(name, str)]
+                told = {"run": run, "release": release, "lens": lens, "content_id": facts["content_id"],
+                        "changed_paths": sorted({row["path"] for row in rows}), "api": reader["api"],
+                        "deployment": reader["deployment"], "model": reader["model"],
+                        "effort": effort_of(reader, paths), "characters": config["texts"]["characters"],
+                        "usd_per_million": reader["usd_per_million"]}
+                advice.unasked(told, "transport", 0, 0, shared.SCHEMAS)
+                return told
+            except Exception:   # NOSONAR a reader that cannot be described is not asked
+                return None
+
         with open(os.path.join(folder, "diff"), "rb") as f:
             prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
         admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
-        asking = [lens for lens in names if due(readers[lens], prompt, admitted, key)]
+        tolds = {lens: told_of(lens) for lens in names}
+        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, admitted, key)]
         if asking:
             # Before the first request: the Run no longer says that it asked nobody.
             try:
@@ -207,19 +230,14 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             except FileNotFoundError:
                 pass
         for n, lens in enumerate(names):
-            sent, told, began = [], None, clock()
+            sent, told, began = [], tolds[lens], clock()
+            if told is None:
+                continue
             try:
                 reader = readers[lens]
-                rows = facts["changed_paths"]
-                paths = [name for row in rows for name in (row["path"], row["previous"]) if isinstance(name, str)]
-                told = {"run": run, "release": release, "lens": lens, "content_id": facts["content_id"],
-                        "changed_paths": sorted({row["path"] for row in rows}), "api": reader["api"],
-                        "deployment": reader["deployment"], "model": reader["model"],
-                        "effort": effort_of(reader, paths), "characters": config["texts"]["characters"],
-                        "usd_per_million": reader["usd_per_million"]}
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
                 result = one(reader, told, prompt, admitted, key, turn, sent, transport, clock, sleep)
-            except azure.Unanswered:    # a reader Azure does not answer is that reader's Result, and no other's
+            except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS)
                 except Exception:   # NOSONAR nothing can be said for this Lens
@@ -239,7 +257,10 @@ def main(argv: list, env: dict) -> int:
         for lens, digest in job(argv[0], argv[1], env):
             print("advice.%s.json %s" % (lens, digest))
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
-        print("harness.advise: %s" % (err.code if isinstance(err, steps.Stop) else type(err).__name__), file=sys.stderr)
+        try:
+            print("harness.advise: %s" % (err.code if isinstance(err, steps.Stop) else type(err).__name__), file=sys.stderr)
+        except Exception:       # NOSONAR a stderr that cannot be written fails no job either
+            pass
     return 0
 
 
