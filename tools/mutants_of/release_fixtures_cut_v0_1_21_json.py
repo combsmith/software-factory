@@ -42,7 +42,7 @@ MUTANTS = [
      '"id": 8253094727,',
      '"id": 8253094728,',
      NEXT_CUT_FIXTURE),
-    ("the twentieth Release is missing from the twenty-second cut's page", 'release/fixtures/cut.v0-1-21.json',
+    ("the twenty-second cut's page lists the twentieth Release at another Deployment", 'release/fixtures/cut.v0-1-21.json',
      '"id": 8244584882,',
      '"id": 8244584883,',
      NEXT_CUT_FIXTURE),
