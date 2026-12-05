@@ -115,8 +115,9 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     """Build the Task, run the Engine, and write the Result and its digest into OUT. Returns the digest.
 
     The job reads and writes only inside the directory it runs in, `base`, by default the working directory: each path
-    is followed to where it really is, and one outside is refused before anything is opened, naming no path. A ninth
-    path, the workflow's form's, is the head the reader unpacked, which a review reads (decision 0138)."""
+    is followed to where it really is, and one outside is refused before anything is opened, naming no path. OUT is
+    made new, below folders that already stand: the workflow names one folder, `result`, in the directory it runs in.
+    A ninth path, the workflow's form's, is the head the reader unpacked, which a review reads (decision 0138)."""
     inside = os.path.realpath(str(pathlib.Path.cwd() if base is None else base))
     record, run, facts, diff, texts, role, findings, out = paths[:8]
     head = os.path.realpath(os.path.join(inside, paths[8])) if len(paths) > 8 else None
@@ -140,11 +141,12 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     with open(diff, "rb") as f:
         change = f.read()
     the_task = task.build(admitted, run, read(facts), read(texts), read(role), read(findings), config, change)
+    # OUT is made and held before the Engine runs, so nothing that moves a folder while the CLI runs moves the Result
+    # (issue 1409). It is its own user's alone to read, as every step's files are (`harness/steps.py`).
+    out = steps.new_folder(inside, os.path.relpath(out, inside))
     result, patch = handed_over(answer(the_task, job_env, config, call, clock, session or str(uuid.uuid4()), head))
     data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
-    # The Result is its own user's alone to read, as every step's files are (`harness/steps.py`).
-    os.makedirs(out, 0o700)
     steps.write(out, "result.json", data)
     steps.write(out, "result.sha256", (digest + "\n").encode())
     if patch is not None:
@@ -255,7 +257,7 @@ def main(argv: list, job_env: dict) -> int:
         if len(argv) == 2:
             argv = from_folder(argv[0], argv[1])
         digest = job(argv, job_env, configuration())
-    except (task.Refused, OSError, ValueError) as err:
+    except (task.Refused, steps.Stop, OSError, ValueError) as err:
         print("harness.run: %s" % type(err).__name__, file=sys.stderr)
         return 1
     print("result.json %s" % digest)

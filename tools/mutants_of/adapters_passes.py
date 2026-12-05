@@ -7,7 +7,67 @@ WIRE_RUNNING = ("tests.test_adapters.EffectsRecorded.test_a_pass_still_running_i
 WIRE_UNMATCHED = ("tests.test_adapters.EffectsRecorded.test_a_write_by_a_pass_that_failed_and_recorded_nothing_is_unmatched_not_short",)
 
 TARGETS = ("adapters/passes.py",)
+T1368 = ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread',)
+T1491 = ('tests.test_adapters.PassRecords.test_the_last_two_records_are_found_behind_twenty_cancelled_passes',)
+T_BEHIND = ('tests.test_adapters.PassRecords.test_the_records_behind_a_pass_that_lists_none_are_read_for_the_cache',)
+T_FAILED = ('tests.test_adapters.PassRecords.test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread',)
 MUTANTS = [
+    # Issue 1491: a hundred runs are read to find the last two records, past the cancelled passes that list none.
+    ('a pass reads twenty runs to find the last two records', 'adapters/passes.py', 'PAGE = 100\n', 'PAGE = 20\n', T1491),
+    ('a Run reads a hundred runs to find its pass', 'adapters/passes.py', '(repo, poller, branch, FOUND_PAGE),', '(repo, poller, branch, PAGE),',
+     ('tests.test_steps.PassFound.test_a_runs_record_is_found',)),
+    # Issue 1491, part 2: behind passes over any pass that lists no record, and stops at what it cannot read.
+    ('the records behind a pass that lists none are not read', 'adapters/passes.py',
+     '        if held is None:\n            continue\n        try:\n            found.append(',
+     '        if held is None:\n            break\n        try:\n            found.append(', T_BEHIND),
+    ('the records behind are read past what cannot be read', 'adapters/passes.py',
+     '        if not whole or (held is None and _expired(seen)):\n            break\n',
+     '        if not whole or (held is None and _expired(seen)):\n            continue\n', T_BEHIND),
+    ('the records behind are read past the page asked for', 'adapters/passes.py',
+     'listed[:PAGE] if isinstance(listed, list)', 'listed if isinstance(listed, list)', T_BEHIND),
+    ('the records behind are read from a run that is not a pass', 'adapters/passes.py',
+     '        if not _is_pass(row, repo, branch, poller, own):\n            continue\n        seen = []\n        try:\n'
+     '            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER, held_most=HELD,',
+     '        if row["id"] == own:\n            continue\n        seen = []\n        try:\n'
+     '            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER, held_most=HELD,',
+     T_BEHIND),
+    ('the records behind are read past a record past its retention', 'adapters/passes.py',
+     '        if not whole or (held is None and _expired(seen)):\n            break\n', '        if not whole:\n            break\n',
+     T_BEHIND),
+    ('the records behind are read past a record nested too deep', 'adapters/passes.py',
+     '        except (ValueError, RecursionError):\n            break\n', '        except ValueError:\n            break\n', T_BEHIND),
+    ('the records behind are read from an answer that is no 200', 'adapters/passes.py',
+     'answer["status"] == 200 and isinstance(answer["body"], dict) else {}\n    listed = body.get("workflow_runs")\n    found = []\n',
+     'isinstance(answer["body"], dict) else {}\n    listed = body.get("workflow_runs")\n    found = []\n', T_BEHIND),
+    ('the records behind read a row that is no run', 'adapters/passes.py',
+     '        if not isinstance(row, dict) or not _id(row.get("id")):\n            break\n',
+     '        if not _id(row.get("id")):\n            break\n', T_BEHIND),
+    ('the records behind are read past the last two', 'adapters/passes.py',
+     '        if len(found) == WANTED:\n            break\n    return list(reversed(found))\n',
+     '    return list(reversed(found))\n', T_BEHIND),
+    # Issue 1368: a pass that lists no record within its retention makes the records unread, unless it is a first attempt
+    # whose conclusion says it ran no step or was cancelled.
+    ("a pass that succeeded and lists no record is passed over", 'adapters/passes.py',
+     '            if not isinstance(said, str) or said not in PASSED_OVER:\n                return None\n', '', T1368),
+    ("a pass that names no conclusion and lists no record is passed over", 'adapters/passes.py',
+     'if not isinstance(said, str) or said not in PASSED_OVER:', 'if said not in PASSED_OVER:', T1368),
+    ("a neutral or unknown conclusion that lists no record is passed over", 'adapters/passes.py',
+     'or said not in PASSED_OVER:', 'or said == "success":', T1368),
+    ("a pass that did not succeed and lists no record is unread", 'adapters/passes.py',
+     'if not isinstance(said, str) or said not in PASSED_OVER:', 'if True:', T1368),
+    ("a pass that did not start is not passed over", 'adapters/passes.py',
+     '"startup_failure", ', '', T1368),
+    # A pass that failed or timed out and lists no record is unread too (the Solution Architect, 2026-12-02).
+    ("a failed pass that lists no record is passed over", 'adapters/passes.py',
+     'PASSED_OVER = frozenset({"cancelled", ', 'PASSED_OVER = frozenset({"cancelled", "failure", ', T_FAILED),
+    ("a pass that timed out and lists no record is passed over", 'adapters/passes.py',
+     'PASSED_OVER = frozenset({"cancelled", ', 'PASSED_OVER = frozenset({"cancelled", "timed_out", ', T_FAILED),
+    ("an attempt that cannot be read is taken for a first", 'adapters/passes.py',
+     'if not _id(row.get("run_attempt")) or row["run_attempt"] > 1:', 'if type(row.get("run_attempt")) is not int or row["run_attempt"] > 1:', T1368),
+    ("a re-run's attempt that lists no record is passed over", 'adapters/passes.py',
+     'if not _id(row.get("run_attempt")) or row["run_attempt"] > 1:', 'if not _id(row.get("run_attempt")):', T1368),
+    ("a first attempt is taken for a re-run", 'adapters/passes.py',
+     'or row["run_attempt"] > 1:', 'or row["run_attempt"] > 0:', T1368),
     # The entry's sleep is the one each port waits by, so no test and no pass waits on the clock unasked (issue 709).
     ('a pass read before is read again', 'adapters/passes.py', '        if (row["id"], attempt) in known:\n            continue\n', '', WIRE_PASSES),
     ('a re-run is known by its id', 'adapters/passes.py', 'if (row["id"], attempt) in known:', 'if row["id"] in {k[0] for k in known}:', WIRE_PASSES),
@@ -80,11 +140,11 @@ MUTANTS = [
      '            and _repo(row.get("repository")) == repo and _repo(',
      '            and _repo(', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
     ('more than two records are read', 'adapters/passes.py',
-     '        if len(found) == WANTED:\n            break\n',
-     '', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
+     '        if len(found) == WANTED:\n            break\n    else:\n',
+     '    else:\n', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
     ('records are handed back newest first', 'adapters/passes.py',
-     '    return list(reversed(found))\n',
-     '    return found\n', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
+     '            return None\n    return list(reversed(found))\n',
+     '            return None\n    return found\n', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
     ('a record past its retention is passed over', 'adapters/passes.py',
      '            if _expired(seen):      # past its retention: every run before it is older still\n                break\n',
      '', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),

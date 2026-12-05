@@ -338,7 +338,14 @@ class Advise(unittest.TestCase):
     def test_the_step_never_fails_its_job(self):
         with tempfile.TemporaryDirectory() as where:
             self.assertEqual(advise.main([where + "/no-task", where + "/out"], {}), 0)
-        self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
+        # A stop is said on stderr by its code, a fault it did not foresee by its class, and neither by its words.
+        with mock.patch.object(sys, "stderr", io.StringIO()) as told:
+            self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
+        self.assertEqual(told.getvalue(), "harness.advise: path_outside\n")
+        with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
+                mock.patch.object(advise, "job", side_effect=RuntimeError("words of " + NAME)):
+            self.assertEqual(advise.main(["task", "advice"], {}), 0)
+        self.assertEqual(told.getvalue(), "harness.advise: RuntimeError\n")
         with mock.patch.object(sys, "stderr", Unwritable()):        # nor where its stderr cannot be written
             self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
         # Nor on a fault that is no refusal of a step's: a folder with no Run in it, read where the step runs. And for
@@ -353,8 +360,8 @@ class Advise(unittest.TestCase):
                 os.chdir(where)
                 self.assertEqual(advise.main(["task", "advice"], {}), 0)
                 self.assertEqual(os.listdir(where), ["task"])
-                # Nor does it take for its folder a file, or a link to one elsewhere.
                 os.chdir(here)
+        # Nor does it take for its folder a file, or a link to one elsewhere.
         with tempfile.TemporaryDirectory() as where:
             base = pathlib.Path(where)
             folder(base)
@@ -363,6 +370,9 @@ class Advise(unittest.TestCase):
                 make()
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                     advise.job("task", "advice", {}, base=base)
+                self.assertEqual(os.listdir(base / "there"), [])
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                    advise.job("task", "advice/", {}, base=base)
                 self.assertEqual(os.listdir(base / "there"), [])
                 (base / "advice").unlink()
             # Nor a folder that holds anything but the first step's file, a Result or a link planted there among them,

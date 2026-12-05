@@ -58,4 +58,11 @@ MUTANTS = [
     ('the judge keeps a target outside the tree', 'tools/context_eval.py', ' and ".." not in target.split("/")\n', '\n', ('tests.test_tools.ContextEval.test_the_judge_runs_the_exports_mutation_runner_with_the_agents_entries',)),
     ("the judge's tree keeps a file the agent added outside kernel and tests", 'tools/context_eval.py', '        mine = rel.startswith(("kernel/", "tests/")) and PATH.match(rel)\n', '        mine = PATH.match(rel)\n', ('tests.test_tools.ContextEval.test_the_judge_runs_in_a_tree_of_its_own',)),
     ("the judge's tree keeps a file the agent removed", 'tools/context_eval.py', '            (judge / rel).unlink()\n', '            pass\n', ('tests.test_tools.ContextEval.test_the_judge_runs_in_a_tree_of_its_own',)),
+    # Issue 1544: the agent's file of mutants is bounded before ast.parse, and a tree too deep for ast.dump is put back.
+    ("a file of mutants is handed to ast.parse unbounded", 'tools/context_eval.py',
+     '        module = walk.parse(text)\n', '        module = ast.parse(text)\n',
+     ('tests.test_tools.ContextEval.test_a_file_of_mutants_too_deep_to_read_is_put_back',)),
+    ("a file of mutants too deep for ast.dump ends the run", 'tools/context_eval.py',
+     '    except RecursionError:      # a tree too deep for ast.dump', '    except ZeroDivisionError:      # a tree too deep for ast.dump',
+     ('tests.test_tools.ContextEval.test_a_file_of_mutants_too_deep_to_read_is_put_back',)),
 ]

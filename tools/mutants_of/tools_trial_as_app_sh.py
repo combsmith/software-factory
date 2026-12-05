@@ -1,6 +1,6 @@
 """The mutants of `tools/trial_as_app.sh`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import UNPROXIED, ISOLATED, ISOLATED_TEST, UNISOLATED, WITH_SITE
+from tools.mutants_of.common import UNPROXIED, ISOLATED_TEST
 
 TARGETS = ("tools/trial_as_app.sh",)
 MUTANTS = [
@@ -24,14 +24,14 @@ MUTANTS = [
     ("a gateway's answer to the mint says nothing", "tools/trial_as_app.sh", '            4*) ;;\n', '            4*|5*) ;;\n', ("tests.test_tools.AppCleanUp.test_a_mint_cut_short_or_a_gateways_says_a_token_may_be_live",)),
     ("a token read from a cut mint is said to be unread", "tools/trial_as_app.sh", 'if [ -z "$token" ] && [ -n "$minting" ]; then', 'if [ -n "$minting" ]; then', ("tests.test_tools.AppCleanUp.test_a_mint_cut_short_after_its_token_revokes_it_and_says_none_is_unread",)),
     ("the revocation presents the JWT", "tools/trial_as_app.sh", '''"$token" | curl -q -sS -i --suppress-connect-headers''', '''"$jwt" | curl -q -sS -i --suppress-connect-headers''', ("tests.test_tools.AppThreads.test_the_app_opens_resolves_and_deletes_and_revokes_its_token",)),
-    ("a proxy's block hides the revocation's status", "tools/trial_as_app.sh", 'curl -q -sS -i --suppress-connect-headers --max-time 30', 'curl -q -sS -i --max-time 30', ("tests.test_tools.AppThreads.test_the_app_opens_resolves_and_deletes_and_revokes_its_token",)),
+    ("a proxy's block hides the revocation's status", "tools/trial_as_app.sh", 'curl -q -sS -i --suppress-connect-headers --max-time 30 -X DELETE', 'curl -q -sS -i --max-time 30 -X DELETE', ("tests.test_tools.AppThreads.test_the_app_opens_resolves_and_deletes_and_revokes_its_token",)),
     ("what the App's clean-up runs writes to the terminal", "tools/trial_as_app.sh", '    exec 3>&1 4>&2 > /dev/null 2>&1\n', '    exec 3>&1 4>&2\n', ("tests.test_tools.AppCleanUp.test_finish_log_holds_the_scripts_words_and_nothing_curl_said",)),
     ("the App's clean-up keeps what curl says", "tools/trial_as_app.sh", '    exec 3>&1 4>&2 > /dev/null 2>&1\n', '    exec 3>&1 4>&2 >> "$out/finish.log" 2>&1\n', ("tests.test_tools.AppCleanUp.test_finish_log_holds_the_scripts_words_and_nothing_curl_said",)),
     ("a token left live is said nowhere it stays", "tools/trial_as_app.sh", 'say() { echo "$*" >> "$out/finish.log"; }', 'say() { echo "$*" >&4; }', ("tests.test_tools.AppCleanUp.test_with_the_terminal_gone_what_it_says_stays_in_out",)),
     ("what the App's clean-up says never reaches the terminal", "tools/trial_as_app.sh", '    cat "$out/finish.log" >&4\n', '', ("tests.test_tools.AppCleanUp.test_on_a_terminal_still_there_it_says_the_same_and_where_out_is_first",)),
     ("the App does not say where OUT is first", "tools/trial_as_app.sh", 'echo "trial_as_app: OUT is $out"\n', '', ("tests.test_tools.AppCleanUp.test_on_a_terminal_still_there_it_says_the_same_and_where_out_is_first",)),
     ("the revocation may hang for ever", "tools/trial_as_app.sh", '--suppress-connect-headers --max-time 30 -X DELETE', '--suppress-connect-headers -X DELETE', ("tests.test_tools.AppThreads.test_the_app_opens_resolves_and_deletes_and_revokes_its_token",)),
-    ("the revocation's curl reads the Maintainer's configuration", "tools/trial_as_app.sh", 'curl -q -sS -i --suppress-connect-headers', 'curl -sS -i --suppress-connect-headers', ("tests.test_tools.AppThreads.test_the_app_opens_resolves_and_deletes_and_revokes_its_token",)),
+    ("the revocation's curl reads the Maintainer's configuration", "tools/trial_as_app.sh", 'curl -q -sS -i --suppress-connect-headers --max-time 30 -X DELETE', 'curl -sS -i --suppress-connect-headers --max-time 30 -X DELETE', ("tests.test_tools.AppThreads.test_the_app_opens_resolves_and_deletes_and_revokes_its_token",)),
     ("a signal during the mint says nothing", "tools/trial_as_app.sh", 'minting=1\n', '', ("tests.test_tools.AppCleanUp.test_a_signal_during_the_mint_says_a_token_may_be_live",)),
     ("a mint cut short says nothing", "tools/trial_as_app.sh", '            4*) ;;\n', '            4*|2*) ;;\n', ("tests.test_tools.AppCleanUp.test_a_mint_cut_short_or_a_gateways_says_a_token_may_be_live",)),
     ("a mint refused is said to have left a token", "tools/trial_as_app.sh", '            4*) ;;\n', '', ("tests.test_tools.AppCleanUp.test_a_mint_that_was_answered_says_no_token_may_be_live",)),
@@ -108,10 +108,15 @@ MUTANTS = [
     ("the App's script exports what its environment says to", "tools/trial_as_app.sh", "set +a\nunset CDPATH\n", "unset CDPATH\n",
      ("tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment",)),
     ("the App's script looks along CDPATH", "tools/trial_as_app.sh", "set +a\nunset CDPATH\n", "set +a\n", ("tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment",)),
-    ("the App's calls read a .curlrc", "tools/trial_as_app.sh", '        curl -q -sS -i --fail-with-body -X "$1"',
-     '        curl -sS -i --fail-with-body -X "$1"', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
-    ("the App's mint reads a .curlrc", "tools/trial_as_app.sh", '    curl -q -sS -i --fail-with-body -X POST',
-     '    curl -sS -i --fail-with-body -X POST', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
+    ("the App's calls read a .curlrc", "tools/trial_as_app.sh", '        curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X "$1"',
+     '        curl -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X "$1"', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
+    # Issue 1494: the App's mint has a deadline, so a stalled answer ends in the trial's own failure.
+    ("the App's mint has no deadline", "tools/trial_as_app.sh", "-i --suppress-connect-headers --max-time 30 --fail-with-body -X POST", "-i --suppress-connect-headers --fail-with-body -X POST",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("the App asks with a JWT openssl could not sign", "tools/trial_as_app.sh", 'if ! jwt=$(app_jwt "$APP_ID" "$key"); then',
+     'if ! jwt=$(app_jwt "$APP_ID" "$key" || :); then', ("tests.test_tools.AppThreads.test_a_jwt_openssl_could_not_sign_asks_nothing",)),
+    ("the App's mint reads a .curlrc", "tools/trial_as_app.sh", '    curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST',
+     '    curl -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST', ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     # Issue 1300: gh reads no configuration the shell names, nor openssl a relative include the shell points.
     ("the App's gh reads the shell's configuration", "tools/trial_as_app.sh", 'export GH_CONFIG_DIR="$out/gh-reads-no-config"\n', "",
      ("tests.test_tools.AppThreads.test_gh_reads_no_configuration_of_the_shells",)),
@@ -123,8 +128,24 @@ MUTANTS = [
     ("the App's openssl takes a relative include from the shell", "tools/trial_as_app.sh", " OPENSSL_CONF_INCLUDE", "",
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     # Issue 1300: its redaction runs as a file under -I.
-    ("trial_as_app.sh runs a redaction the shell's modules can steer", "tools/trial_as_app.sh", ISOLATED + ' < "$1"', UNISOLATED + ' < "$1"',
+    ("trial_as_app.sh runs a redaction the shell's modules can steer", "tools/trial_as_app.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$1"', 'python3 -m tools.redact_trial < "$1"',
      ISOLATED_TEST),
-    ("trial_as_app.sh runs a redaction that reads site-packages", "tools/trial_as_app.sh", ISOLATED + ' < "$1"', WITH_SITE + ' < "$1"',
+    ("trial_as_app.sh runs a redaction that reads site-packages", "tools/trial_as_app.sh", 'python3 -I -S "$root/tools/redact_trial.py" < "$1"', 'python3 -I "$root/tools/redact_trial.py" < "$1"',
      ISOLATED_TEST),
+    # Issue 1418: its other python, the mint's read among it, runs under -I and -S as well.
+    ("the App's read of its mint takes site-packages", "tools/trial_as_app.sh", '/access_tokens" |\n    python3 -I -S -c \'',
+     '/access_tokens" |\n    python3 -I -c \'', ("tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated",)),
+    # Issue 1501: each gh call runs under a deadline of 30 seconds, and one that runs past it fails the run.
+    ("the App's write with a body waits on gh for ever", "tools/trial_as_app.sh", """printf '%s' "$3" | GH_TOKEN="$token" bounded gh api""",
+     """printf '%s' "$3" | GH_TOKEN="$token" gh api""", ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's read without a body waits on gh for ever", "tools/trial_as_app.sh", '\n        GH_TOKEN="$token" bounded gh api --include',
+     '\n        GH_TOKEN="$token" gh api --include', ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's read of its threads waits on gh for ever", "tools/trial_as_app.sh", 'bounded gh api graphql --include -f query="$THREADS"',
+     'gh api graphql --include -f query="$THREADS"', ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's resolve waits on gh for ever", "tools/trial_as_app.sh", 'bounded gh api graphql --include -f query="$RESOLVE"',
+     'gh api graphql --include -f query="$RESOLVE"', ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("the App's gh deadline is ten times as long", "tools/trial_as_app.sh", "timeout=30).returncode)", "timeout=300).returncode)", ("tests.test_tools.SignalTraps.test_each_gh_call_of_the_apps_trial_has_a_deadline",)),
+    ("a gh call past its deadline passes", "tools/trial_as_app.sh", '    sys.exit("trial_as_app: %s ran past', '    sys.exit(0 and "trial_as_app: %s ran past',
+     ("tests.test_tools.SignalTraps.test_a_gh_call_past_its_deadline_is_killed_and_fails",)),
+    ("a gh call that fails in time passes", "tools/trial_as_app.sh", "timeout=30).returncode)", "timeout=30).returncode * 0)", ("tests.test_tools.SignalTraps.test_a_gh_call_past_its_deadline_is_killed_and_fails",)),
 ]

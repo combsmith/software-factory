@@ -50,4 +50,8 @@ MUTANTS = [
     # Issue 463: each factory environment is main alone, read by hand.
     ('the skill does not run the read', '.claude/skills/cut-a-release/SKILL.md',
      'Have the Maintainer run `sh tools/environments_drift.sh` at a terminal', 'Have the Maintainer read it at a terminal', ('tests.test_tools.EnvironmentsDrift.test_the_skill_reads_it_before_a_cut_is_dispatched',)),
+    # Issue 1173: a cut's Release carries the index of the decision records as the tag's own tree prints it.
+    ("the skill prints the records' index from the checkout, not the tag", '.claude/skills/cut-a-release/SKILL.md',
+     '(cd "$SCRATCH/tree" && python3 -m tools.records) > "$SCRATCH/decision-records.md"',
+     'python3 -m tools.records > "$SCRATCH/decision-records.md"', ('tests.test_release.Skill.test_every_command_the_skill_prints_is_one_the_tool_accepts',)),
 ]

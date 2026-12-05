@@ -9,7 +9,7 @@ It follows the org's standards, [combsmith/.github/AGENTS.md](https://github.com
 
 ```
 make checks; python3 -m tools.mutants PATH...  # the desk's, before a change is finished: the checks, then the mutants of the files it touches, or all of them for a file of more than 40
-make checks && make tests                       # CI's, never the desk's: three legs on every pull request and merge group; mutant shards on the merge group alone (record 0182)
+make checks-first && make checks && make tests  # CI's, never the desk's: six legs on every pull request and merge group; mutant shards on the merge group alone (record 0182)
 ```
 
 Python 3.9 or later; nothing to install. Hooks run the checks alone after an edit and before a stop, refuse a commit not the Maintainer's, and ask before a protected edit or a merge, not in bypass mode.
@@ -38,7 +38,7 @@ Each rule names the check that holds it. A rule no check holds does not belong i
 1. Read `kernel/AGENTS.md`. It names one existing rule to copy, part by part.
 2. Write the boundary case in `tests/test_decide.py`, or take `@pending` off the one that states it. Watch it fail.
 3. Change the code in `kernel/`.
-4. Add a mutant for the new rule to `tools/mutants.py`.
+4. Add a mutant for the new rule to `tools/mutants.py`, or to its target's file in `tools/mutants_of/` where there is one.
 5. Run the desk's two commands under Verify.
 
 ## Where to read next

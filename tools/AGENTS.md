@@ -1,11 +1,9 @@
 # tools/
 
-The checks, `verify.py` which runs them all, `mutants.py` which breaks the Kernel on purpose, a shard to a job in CI, and `needs_passed.py`, which fails the required check unless every job it needs passed, and `commits_are_the_maintainers.py`, which fails it
-unless each commit names the Maintainer and a listed account opened it. `walk.py` lists this working tree's files, and nothing in another nested inside it. It skips local output, Python's caches and the corpus, only while git's index does not hold
-it, and reads the index as a file, so no git is needed. CI checks out the commit afresh, so there all else is committed; an export, with no `.git`, cannot tell, and skips it all. `make_corpus.py` records every decision the Kernel makes, under a directory git
-ignores, to hold another implementation to this one; the required check does not depend on it. `hooks/` holds the session hooks `.claude/settings.json` runs; `hooks/shell.py` reads a shell command as words for any of them. `eval_result.py` scores one Result
-against one held-out case, where the case is, and is no check; `context_eval.sh` runs the context's test at the Maintainer's terminal and `context_eval.py` records a run, and neither is a check. `untested.py` reports Python no test notices (decision 0166).
-`rulesets_drift.sh` reads the live rulesets through gh, redacted outside the repo, and `rulesets_drift.py` holds them to `config/rulesets.json`, by hand, no check; `machine_user_drift.sh` so for `config/machine-user.json`, `environments_drift.sh` for `main`.
+The checks, `verify.py` which runs them all, and the tools around them: for what each does and where it runs, read its docstring or a script's
+opening comment. A check is a `check_*.py` that `verify.py` lists, or a tool a workflow runs as a job; `desk.py`, `eval_result.py`, `context_eval.py`, `context_eval.sh`
+and the drift scripts are not. `make_corpus.py` writes under a directory git ignores, and the required check does not depend on it.
+`hooks/` holds the session hooks `.claude/settings.json` runs, with their own rules in `hooks/AGENTS.md`.
 
 | Rule | Held by |
 |---|---|
@@ -34,7 +32,7 @@ against one held-out case, where the case is, and is no check; `context_eval.sh`
 | A mutant runs the tests it names alone; one they miss is an ERROR, `named_test_does_not_kill` | `tests/test_tools.py::test_a_mutant_its_named_tests_miss_is_an_error_and_never_runs_the_whole_suite` |
 | After an `untested.py` edit's tests, all of `tests/` runs in dealt parts; `mutants PATH...` breaks 40, 2 at once | `tests/test_tools.py::test_the_whole_suite_runs_in_dealt_parts_each_held_to_the_limit`, `tests/test_tools.py::test_a_filtered_run_is_capped` |
 
-A check collects every problem and does not stop at the first. Its message says what is wrong and what to do, in one sentence, because an author will read it with nothing else to go on. `desk.py` is no check: it notes things for a person to read.
+A check collects every problem; its message says what is wrong and what to do, in one sentence, for an author with nothing else to go on.
 
 What the hooks decide without reading is `docs/decisions/0017-the-session-hooks-read-every-commit-a-push-sends.md`, and what
 the identity hook reads of git's configuration is `docs/decisions/0024-the-identity-hook-reads-where-a-push-goes-from-gits-configuration-and-refuses-a-git-the-command-may-redefine.md`.

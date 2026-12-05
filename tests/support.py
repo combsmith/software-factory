@@ -1,6 +1,8 @@
 """Builders for facts, run records and context, so each test states only what differs."""
 from __future__ import annotations
 
+import ast
+import contextlib
 import copy
 import json
 import os
@@ -8,8 +10,10 @@ import pathlib
 import sys
 import time
 import unittest
+from unittest import mock
 
 from controller import configuration
+from tools import walk
 from tools.hooks import protected
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -260,6 +264,8 @@ def facts(armed=True, **over) -> dict:
         "label_events": [],
         "last_push_at": "2026-10-11T12:00:00Z",
         "last_reopened_at": None,
+        "deferred_since": None,
+        "deferred_passes": 1,
         "description_edited_at": None,
         "expired_reviews": [],
         "last_writer_action_at": "2026-10-11T12:00:00Z", "reviews": [], "threads": [],
@@ -455,3 +461,21 @@ def tarball(sha: str, members=(("README.md", b"0", b"# a repo\n"),), comment: st
         return tar
     zipper = zlib.compressobj(9, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
     return zipper.compress(tar) + zipper.flush()
+
+
+# A text one past the bound tools/walk.py puts on a logical line before ast.parse is given it (issue 1537): `=` and
+# DEEPEST `+`. Far too shallow to crash ast.parse, for which `unparsed` stands in.
+DEEP = "x = " + "a + " * walk.DEEPEST + "a\n"
+
+
+@contextlib.contextmanager
+def unparsed(*texts):
+    """ast.parse as it is, but failing the test where it is given any of `texts`: what a check bounds before it parses."""
+    real = ast.parse
+
+    def parse(source, *args, **kwargs):
+        if source in texts:
+            raise AssertionError("ast.parse was given a text past the bound")
+        return real(source, *args, **kwargs)
+    with mock.patch.object(ast, "parse", parse):
+        yield

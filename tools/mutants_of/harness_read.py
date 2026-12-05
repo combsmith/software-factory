@@ -41,10 +41,10 @@ MUTANTS = [
      ('tests.test_token_needs.TokenNeeds.test_each_step_mints_every_permission_its_reads_take',)),
     # Astra's second read of 0138: `--`, a list option's second value, an option dropped from WIDER, a dangling pax header.
     ('a head not unpacked whole is left for a run to take', 'harness/read.py',
-     '        shutil.rmtree(os.path.join(folder, "head"), ignore_errors=True)\n',
+     '        head_.remove("head", folder.fd)\n',
      '', ('tests.test_steps.Reader.test_a_head_that_cannot_be_read_or_unpacked_whole_builds_no_task',)),
     ('the reader reads the head and writes it nowhere', 'harness/read.py',
-     '        head_.unpack(tarred, sha, os.path.join(folder, "head"))',
+     '        head_.unpack(tarred, sha, "head", dir_fd=folder.fd)',
      '        pass', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
     # Issue 856, step 2: a Result rules on each Finding its Run was shown, and on no other.
     ('the reader lists none of the Findings a review is shown', 'harness/read.py',
@@ -202,6 +202,19 @@ MUTANTS = [
      '        if revoke() is not True:\n            raise Stop("token_not_revoked") from None\n', '', ('tests.test_steps.Reader.test_a_run_on_another_release_than_its_pass_builds_no_task',)),
     # Killed off root alone: as root every folder can be listed, and the case is skipped (issue 559).
     ('the read step holds no head to its tree', 'harness/read.py',
-     '        head_.held(os.path.join(folder, "head"), tree)',
+     '        head_.held("head", tree, dir_fd=folder.fd)',
      '        pass', ('tests.test_steps.Reader.test_a_head_that_cannot_be_read_or_unpacked_whole_builds_no_task',)),
+    # Issue 1473: the head is made, held and removed through the reader's folder as made, never by its path.
+    ('the reader unpacks the head by its folder\'s path', 'harness/read.py',
+     '        head_.unpack(tarred, sha, "head", dir_fd=folder.fd)',
+     '        head_.unpack(tarred, sha, os.path.join(folder, "head"))', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
+    ('the reader holds the head by its folder\'s path', 'harness/read.py',
+     '        head_.held("head", tree, dir_fd=folder.fd)',
+     '        head_.held(os.path.join(folder, "head"), tree)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
+    ('the reader removes a refused head by its folder\'s path', 'harness/read.py',
+     '    except (head_.Refused, OSError):\n        head_.remove("head", folder.fd)',
+     '    except (head_.Refused, OSError):\n        head_.remove(os.path.join(folder, "head"), None)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
+    ('a head stopped by another error is left for a run to take', 'harness/read.py',
+     '        head_.remove("head", folder.fd)     # whatever else',
+     '        pass     # whatever else', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
 ]

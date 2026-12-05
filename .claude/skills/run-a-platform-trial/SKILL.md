@@ -13,7 +13,7 @@ everything a trial leaves in it: its runs, logs and artifacts.
 ## Before anything runs
 
 - **Order.** Section 6.1 runs the trials in batches. `python3 -m tools.check_trials --table` prints
-  each batch's trials, from section 6's rows and each trial's page in docs/architecture/trials.
+  each batch's trials, from each trial's page in docs/architecture/trials.
   P-32, P-33 and P-34 run before the Factory's author is built. List `trials/` and check that
   every trial of an earlier batch has a fixture; if one has none, stop and ask the Maintainer.
 - **Only the canary.** A trial runs in combsmith/software-factory-canary. Set
@@ -23,7 +23,7 @@ everything a trial leaves in it: its runs, logs and artifacts.
   raise it with the Maintainer before anything runs. The fixture's schema accepts the canary,
   or the org `combsmith` for a trial about the org and its Apps alone, such as P-39 (decision
   0035), or the Factory's own repo for a trial `tools/check_trials.py` names in
-  `TRIALS_OF_THE_FACTORY`, which is P-30 and P-63 alone, or, for a vendor's CLI, no repo
+  `TRIALS_OF_THE_FACTORY`, which is P-30 and P-63 alone, or, for a vendor's CLI or API, no repo
   (decision 0033), so any other trial outside the canary needs that decided first.
 - **Nothing here reads the canary.** Only a document, a fixture, the fixture's example and its
   schema name it here, and so does `config/apps.json`, which declares where the Apps are
@@ -81,8 +81,8 @@ artifact. No `set -x`, and no verbose curl.
 ## Steps
 
 1. **Write the pass condition first.** Copy the question and the pass condition from the trial's
-   page in docs/architecture/trials, or its row in section 6. A new trial gets a page, never a
-   row: `# P-N`, `Batch:`, `## Question` and `## Pass`, each text on one line (decision 0249).
+   page in docs/architecture/trials. A new trial gets a page, never a row in section 6: `# P-N`,
+   `Batch:`, `## Question` and `## Pass`, each text on one line (decision 0249).
    Where neither gives a threshold, the story states one: copy that. Draft
    the fixture with `trial`, `question` and `pass` before anything runs. A condition written after
    the answer is not a pass condition.
@@ -112,8 +112,8 @@ artifact. No `set -x`, and no verbose curl.
 7. **Ground the fake.** In `sim/grounding.py`, find each rule whose trials include this one, and
    set its fixture to the new file if the fixture shows the rule holds. If it shows the fake is
    wrong, leave the rule unverified and say so to the Maintainer: changing the fake is a story of
-   its own. A rule no trial asks cannot be grounded until a trial for it is added to section 6, and
-   a rule names only a trial whose row asks it: `ASKS` quotes the words of that row's question.
+   its own. A rule no trial asks cannot be grounded until a trial for it has a page in docs/architecture/trials, and
+   a rule names only a trial whose page asks it: `ASKS` quotes the words of that page's question.
 8. **Leave the canary as it was.** Undo everything the trial made, and list what was undone:
    - tokens and personal or fine-grained tokens: revoked, not left to expire;
    - deploy keys, self-hosted runners, webhooks and App installations: deleted;
