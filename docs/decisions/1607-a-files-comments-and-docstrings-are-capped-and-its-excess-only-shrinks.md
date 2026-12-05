@@ -1,4 +1,4 @@
-# 9999. A file's comments and docstrings are capped, and its excess only shrinks
+# 1607. A file's comments and docstrings are capped, and its excess only shrinks
 
 Status: accepted. 2026-12-05, the Solution Architect ruled, adopted by the Factory Builder; issue 1606. Extends `docs/decisions/1555-each-agentsmd-is-held-to-a-cap-of-words-and-one-over-it-only-shrinks.md`.
 
