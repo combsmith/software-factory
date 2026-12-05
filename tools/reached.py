@@ -1,9 +1,9 @@
 """Which mutants a merge group's change reaches (issue 1583, part 2a): printed on the merge group, not yet applied.
 
 A mutant is reached by a change to its target or anything its target imports, to a test module it names (the module
-alone, not its imports), or to its own file of mutants or anything that file imports. Where the change cannot be read,
-or touches the runner, it reaches every mutant. Limits: an import made by name at run time, or a file read by a test
-or a subprocess, is not followed, unless a mutant targets it.
+alone, not its imports), or to its own file of mutants or anything that file imports. A change that cannot be read,
+touches the runner, removes a module, or touches a file that is not Python outside docs/ reaches every mutant. Limits:
+an import made by name at run time, and a test module's own imports, are not followed.
 """
 from __future__ import annotations
 
@@ -15,12 +15,13 @@ import subprocess
 
 from tools import walk
 
-# A change to any of these reaches every mutant: the runner, the selection, how shards are dealt, and the merge group.
-RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", "tools/mutants_of/__init__.py", "tools/mutants_of/common.py",
-                     "tools/mutants_of/weights.json", "tools/verify.py", ".github/workflows/verify.yml",
-                     "tools/needs_passed.py", "Makefile"))
-# A file here no mutant targets may still be read by a test, so a change to it reaches every mutant.
-WIDE = ("config/", "schemas/", "examples/", "trials/", "tests/")
+# A change to any of these reaches every mutant: the runner, the selection, what both import, how shards are dealt,
+# and the merge group.
+RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", "tools/walk.py", "tools/__init__.py",
+                     "tools/mutants_of/__init__.py", "tools/mutants_of/common.py", "tools/mutants_of/weights.json",
+                     "tools/verify.py", ".github/workflows/verify.yml", "tools/needs_passed.py", "Makefile"))
+# A file that is not Python may be read by any test, so a change to one reaches every mutant, but here.
+SKIPPED = ("docs/",)
 SHA = re.compile(r"[0-9a-f]{40}")
 SECONDS = 60
 
@@ -81,13 +82,13 @@ def chosen(changed: list, groups: list, graph: dict) -> tuple:
     for every mutant; a code for why). `graph` maps each Python file of the tree to the files it imports."""
     for path in sorted(changed):
         if path in RUN_ALL:
-            return None, "runner_changed:" + path
+            return None, "runner_changed:%r" % path
         if path.startswith("tests/") and path.endswith(".py") and not path.rsplit("/", 1)[-1].startswith("test_"):
-            return None, "test_helper_changed:" + path
-    targets = {mutant[1] for _, mutants in groups for mutant in mutants}
-    for path in sorted(changed):
-        if not path.endswith(".py") and path not in targets and path.startswith(WIDE):
-            return None, "untargeted_data_changed:" + path
+            return None, "test_helper_changed:%r" % path
+        if path.endswith(".py") and path not in graph:     # gone from the head, so its importers cannot be read
+            return None, "module_gone:%r" % path
+        if not path.endswith(".py") and not path.startswith(SKIPPED):
+            return None, "data_changed:%r" % path
     changed, memo = set(changed), {}
     return [mutant for owner, mutants in groups for mutant in mutants if reach(mutant, owner, graph, memo) & changed], \
         "reached"

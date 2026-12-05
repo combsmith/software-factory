@@ -2,7 +2,7 @@
 
 ALL = ("tests.test_tools.MutantSelection.test_a_change_to_the_runner_the_selection_or_the_merge_group_reaches_every_mutant",)
 REACH = ("tests.test_tools.MutantSelection.test_a_target_is_reached_through_its_imports_and_its_own_file_of_mutants",)
-DATA = ("tests.test_tools.MutantSelection.test_a_data_file_is_reached_by_its_mutants_or_reaches_every_one_where_a_test_may_read_it",)
+DATA = ("tests.test_tools.MutantSelection.test_a_file_that_is_not_python_reaches_every_mutant_but_in_docs",)
 IMPORTS = ("tests.test_tools.MutantSelection.test_imports_are_read_absolute_relative_and_from_a_package",)
 READ = ("tests.test_tools.MutantSelection.test_the_change_is_read_from_the_merge_group_or_every_mutant_runs",)
 PRINTED = ("tests.test_tools.MutantSelection.test_a_merge_group_prints_the_selection_and_still_runs_every_mutant_of_its_shard",)
@@ -12,10 +12,14 @@ MUTANTS = [
     # Issue 1583: a change to the runner, the selection or the merge group reaches every mutant.
     ("a change to the selection reaches only the mutants it reaches", "tools/reached.py",
      'RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", ', 'RUN_ALL = frozenset(("tools/mutants.py", ', ALL),
+    ("a change to the walk both import reaches only the mutants it reaches", "tools/reached.py",
+     '"tools/reached.py", "tools/walk.py", ', '"tools/reached.py", ', ALL),
     ("a change to the merge group's workflow reaches only the mutants it reaches", "tools/reached.py",
-     '"tools/verify.py", ".github/workflows/verify.yml",', '"tools/verify.py",', ALL),
+     '"tools/verify.py", ".github/workflows/verify.yml", ', '"tools/verify.py", ', ALL),
     ("a change to how shards are dealt reaches only the mutants it reaches", "tools/reached.py",
-     '                     "tools/mutants_of/weights.json", ', "                     ", ALL),
+     '"tools/mutants_of/common.py", "tools/mutants_of/weights.json",', '"tools/mutants_of/common.py",', ALL),
+    ("a module gone from the head reaches only the mutants it reaches", "tools/reached.py",
+     '        if path.endswith(".py") and path not in graph:', '        if False:', ALL),
     ("a change to a helper of the tests reaches only the mutants it reaches", "tools/reached.py",
      'path.endswith(".py") and not path.rsplit("/", 1)[-1].startswith("test_"):',
      'path.endswith(".py") and False:', ALL),
@@ -33,15 +37,12 @@ MUTANTS = [
     ("an import is read one level only", "tools/reached.py",
      "                if next_ not in seen:\n                    seen.add(next_)\n                    todo.append(next_)\n",
      "                seen.add(next_)\n", REACH),
-    # A data file no mutant targets reaches every mutant under the folders a test may read.
-    ("a data file no mutant targets reaches none, wherever it is", "tools/reached.py",
-     '        if not path.endswith(".py") and path not in targets and path.startswith(WIDE):\n',
-     "        if False:\n", DATA),
-    ("a data file a mutant targets reaches every mutant", "tools/reached.py",
-     ' and path not in targets and path.startswith(WIDE):\n', " and path.startswith(WIDE):\n", DATA),
-    ("a data file under tests reaches none", "tools/reached.py",
-     'WIDE = ("config/", "schemas/", "examples/", "trials/", "tests/")', 'WIDE = ("config/", "schemas/", "examples/", "trials/")',
-     DATA),
+    # A file that is not Python reaches every mutant, but in docs/, and its path prints on one line.
+    ("a file that is not Python reaches only the mutants it reaches", "tools/reached.py",
+     '        if not path.endswith(".py") and not path.startswith(SKIPPED):\n', "        if False:\n", DATA),
+    ("a file of docs/ reaches every mutant", "tools/reached.py", 'SKIPPED = ("docs/",)', 'SKIPPED = ("doc/",)', DATA),
+    ("a changed path prints as it is", "tools/reached.py",
+     '            return None, "data_changed:%r" % path\n', '            return None, "data_changed:%s" % path\n', DATA),
     # Imports, absolute, relative and from a package.
     ("a relative import is read from the top of the tree", "tools/reached.py",
      "            if node.level:\n", "            if False:\n", IMPORTS),
