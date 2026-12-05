@@ -188,7 +188,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     until = clock() + WHOLE
     base = pathlib.Path.cwd() if base is None else base
     folder = steps.inside(base, task_folder)
-    with open(os.path.join(folder, "run"), encoding="utf-8") as f:     # NOSONAR TASK passed steps.inside just above
+    with open(os.path.join(folder, "run"), encoding="utf-8") as f:     # NOSONAR steps.inside refused a TASK outside
         run = f.read().strip()
     record = steps.read_json(base, os.path.join(task_folder, "record.json"))
     release = record["release"]
@@ -202,10 +202,27 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         config = json.loads((root / "config" / "harness.json").read_text())
         readers = config.get("readers", {})
         names = [name for name in config["advisory"] if name in readers]
+
+        def told_of(lens: str):
+            # What a reader's Result says of it, or None: a reader no advice/1 can be built for is not asked.
+            try:
+                reader, rows = readers[lens], facts["changed_paths"]
+                paths = [name for row in rows for name in (row["path"], row["previous"]) if isinstance(name, str)]
+                told = {"run": run, "release": release, "lens": lens, "content_id": facts["content_id"],
+                        "changed_paths": sorted({row["path"] for row in rows}), "api": reader["api"],
+                        "deployment": reader["deployment"], "model": reader["model"],
+                        "effort": effort_of(reader, paths), "characters": config["texts"]["characters"],
+                        "usd_per_million": reader["usd_per_million"]}
+                advice.unasked(told, "transport", 0, 0, shared.SCHEMAS)
+                return told
+            except Exception:   # NOSONAR a reader that cannot be described is not asked
+                return None
+
         with open(os.path.join(folder, "diff"), "rb") as f:
             prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
         admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
-        asking = [lens for lens in names if due(readers[lens], prompt, admitted, key)]
+        tolds = {lens: told_of(lens) for lens in names}
+        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, admitted, key)]
         if asking:
             # Before the first request: the Run no longer says that it asked nobody.
             try:
@@ -213,17 +230,11 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             except FileNotFoundError:
                 pass
         for n, lens in enumerate(names):
-            sent, told, began = [], None, clock()
+            sent, told, began = [], tolds[lens], clock()
+            if told is None:
+                continue
             try:
                 reader = readers[lens]
-                rows = facts["changed_paths"]
-                paths = [name for row in rows for name in (row["path"], row["previous"]) if isinstance(name, str)]
-                told = {"run": run, "release": release, "lens": lens, "content_id": facts["content_id"],
-                        "changed_paths": sorted({row["path"] for row in rows}), "api": reader["api"],
-                        "deployment": reader["deployment"], "model": reader["model"],
-                        "effort": effort_of(reader, paths), "characters": config["texts"]["characters"],
-                        "usd_per_million": reader["usd_per_million"]}
-                advice.unasked(told, "transport", 0, 0, shared.SCHEMAS)     # no advice/1 can be built: it is not asked
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
                 result = one(reader, told, prompt, admitted, key, turn, sent, transport, clock, sleep)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's

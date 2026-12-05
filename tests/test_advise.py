@@ -328,6 +328,13 @@ class Advise(unittest.TestCase):
         # Nor has the second, which never takes the first's for its own.
         results, azure_, _ = advised([response()], readers=lambda changed: changed["readers"]["kimi"].pop("model"))
         self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1)})
+        # Neither is about to be asked, so the Run still says that it asked nobody.
+
+        def neither(changed: dict) -> None:
+            for lens in ("astra", "kimi"):
+                del changed["readers"][lens]["model"]
+        results, azure_, _ = advised([], first=True, readers=neither)
+        self.assertEqual((results, azure_.sent, azure_.cost), ({}, [], azure_.before))
         # Nor has one whose name `advice/1` refuses, and it is not asked: nothing is paid for an answer no Result holds.
 
         def renamed(changed: dict) -> None:
