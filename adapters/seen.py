@@ -85,7 +85,11 @@ ENDED = (404, 410)
 # NOSONAR below: a false positive, confirmed (issue 1196). Each parameter starts at its own `;` and `_links` anchors each
 # match where the last ended, so the read is linear: 8,000 parameters ending in no comma take about a millisecond.
 ENTRY = re.compile(r'\s*<([^<>\s]*)>((?:\s*;\s*[a-z-]+="(?:[^"\\]|\\.)*")+)\s*(?:,|$)')  # NOSONAR
-PARAM = re.compile(r'\s*;\s*([a-z-]+)="((?:[^"\\]|\\.)*)"')
+# A parameter starts at its `;`, never at a blank before it, so no run of blanks is read again (issue 1196).
+PARAM = re.compile(r';\s*([a-z-]+)="((?:[^"\\]|\\.)*)"')
+# What is left of a header once its last entry is read: blanks alone, matched in place, so no entry copies the rest of
+# the header (issue 1566). `\s` is what `str.isspace` calls a blank, on every code point.
+BLANKS = re.compile(r"\s*")
 PAGING = ("next", "last", "prev", "first")
 PAGE_NUMBER = re.compile(r"[0-9]{1,9}")
 KIND = re.compile(r"[a-z][a-z0-9_-]*")      # an event's kind as GitHub names one, `added_to_project_v2` among them
@@ -130,7 +134,7 @@ def _links(link: str, size) -> dict:
     `size`, in its query. One read in part raises ValueError, so that it never says where a list ends (Astra, Muse,
     Kimi, issue 1206); a relation that pages nothing is passed over (Claude)."""
     out, at = {}, 0
-    while link[at:].strip():
+    while BLANKS.fullmatch(link, at) is None:
         one = ENTRY.match(link, at)
         rels = [value for name, value in PARAM.findall(one.group(2)) if name == "rel"] if one else []
         if len(rels) != 1:

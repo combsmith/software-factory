@@ -8,14 +8,15 @@ listed and as downloaded, the one download the transport bounds wider than 64 Ki
 8 MiB read out of the zip. The pass reads the last two passes' records alone, which is all the read gap,
 `passes_since`, the not-run alert and the successor read.
 
-The runs are read newest first, one page of them, completed ones alone, the pass's own run passed over, until two
+The runs are read newest first, one page of a hundred, completed ones alone, the pass's own run passed over, until two
 records are found. A pass that lists none makes the records None, unless it is a first attempt whose conclusion says it
 ran no step or was cancelled: it is no record and is passed over. One that failed or timed out ran steps, and is unread
 until two later passes record.
 One whose artifact is past its retention ends the reading, since every run before it is older still. What cannot be
 read makes the records None, never fewer, and so does a page read through with fewer than two found while GitHub
 counts more: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each record is handed
-back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say.
+back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say. With them
+unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491, part 2).
 
 What started the pass is read from its own run, by its id, never from anything a dispatch carries (decision 0043): its
 event, its actor by id and type, and its attempt.
@@ -34,7 +35,10 @@ NAME = "pass"                 # the artifact the pass job uploads
 MEMBER = "pass.json"          # its one file
 HELD = 8 * 1024 * 1024        # bytes the file may be, as the zip says and as read out of it
 WANTED = 2                    # the records read: the last two passes'
-PAGE = 20                     # the runs read, newest first, to find them
+# The runs read, newest first, to find them. Cancelled passes list no record, and they once filled a page of twenty, so
+# a pass read none, waited the whole gap and read every Run afresh, past its step's limit (issue 1491).
+PAGE = 100
+FOUND_PAGE = 20               # the runs a Run reads to find the pass that dispatched it, as before
 WRITTEN = "written"           # the artifact the pass job's last step uploads
 WRITTEN_MEMBER = "written.json"
 WINDOW_PAGE, WINDOW_PAGES = 100, 10  # the runs read for reconciliation's window, newest first; more is read short
@@ -128,6 +132,45 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
     else:
         if len(found) < WANTED and total > len(listed):
             return None
+    return list(reversed(found))
+
+
+def behind(transport, repo: str, branch: str, poller: str, own: int) -> list:
+    """The newest records behind passes that list none, oldest first, two at most, as their JSON, for the Runs cache
+    alone when `records` cannot be read (issue 1491, part 2). The same page is read, and any pass that lists no record is
+    passed over, whatever its conclusion or attempt. What cannot be read ends the reading and keeps what was found before
+    it, so the answer is a list, and empty at worst: what it lacks is read afresh. It is never the records the read gap,
+    the yeses or the doubts are told from: `controller/__main__.read` hands it to the Runs cache alone."""
+    try:
+        answer = transport.send(request(
+            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&per_page=%d"
+            % (repo, poller, branch, PAGE), headers={"Cache-Control": "no-cache"}))
+    except Unanswered:
+        return []
+    body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
+    listed = body.get("workflow_runs")
+    found = []
+    for row in listed[:PAGE] if isinstance(listed, list) else []:     # the page asked for, whatever came (Astra)
+        if not isinstance(row, dict) or not _id(row.get("id")):
+            break
+        if not _is_pass(row, repo, branch, poller, own):
+            continue
+        seen = []
+        try:
+            held, whole = artifacts.read(transport, repo, row["id"], seen.append, name=NAME, member=MEMBER, held_most=HELD,
+                                         zipped_most=PASSED)
+        except Unanswered:
+            break
+        if not whole or (held is None and _expired(seen)):
+            break
+        if held is None:
+            continue
+        try:
+            found.append(json.loads(held.decode("utf-8")))
+        except (ValueError, RecursionError):
+            break
+        if len(found) == WANTED:
+            break
     return list(reversed(found))
 
 
@@ -238,7 +281,7 @@ def find(transport, repo: str, branch: str, poller: str, pass_id: str):
     if not isinstance(pass_id, str) or not PASS_ID.fullmatch(pass_id):
         return None
     answer = transport.send(request(
-        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d" % (repo, poller, branch, PAGE),
+        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d" % (repo, poller, branch, FOUND_PAGE),
         headers={"Cache-Control": "no-cache"}))
     body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
     listed = body.get("workflow_runs")

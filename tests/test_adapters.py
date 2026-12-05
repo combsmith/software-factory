@@ -656,13 +656,17 @@ class Transport(unittest.TestCase):
 
     def test_a_refused_redirect_keeps_its_status_and_whether_it_names_a_transfer_never_its_address(self):
         # Issue 1095: a transfer's 301 names the issue's new address by its repo's id. Both transports raise
-        # `RedirectRefused`, an Unanswered, with the status and that shape alone, and never the address.
+        # `RedirectRefused`, an Unanswered, with the status and the repo id of that shape alone, never the address nor
+        # the issue's new number. A repo renamed answers the same shape with its own id, which its reader compares.
         moved = "https://api.github.com/repositories/77/issues/12"
         self.assertTrue(issubclass(github.RedirectRefused, github.Unanswered))
-        self.assertTrue(github.transfer(moved))
+        self.assertEqual(github.transfer(moved), 77)
         # Each number is a whole one of one to nineteen digits, GitHub's ids.
-        self.assertTrue(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("9" * 19, "9" * 19)))
-        self.assertTrue(github.transfer("https://api.github.com/repositories/1/issues/1"))
+        self.assertEqual(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("9" * 19, "8" * 19)),
+                         int("9" * 19))
+        self.assertEqual(github.transfer("https://api.github.com/repositories/%s/issues/%s" % ("8" * 19, "9" * 19)),
+                         int("8" * 19))
+        self.assertEqual(github.transfer("https://api.github.com/repositories/1/issues/2"), 1)
         for url in (None, 7, "https://api.github.com/repos/o/r/issues/12", "http://api.github.com/repositories/77/issues/12",
                     "https://evil.example/repositories/77/issues/12", "https://api.github.com:8443/repositories/77/issues/12",
                     "https://api.github.com.evil.example/repositories/77/issues/12", moved + "?x=1", moved + "#c",
@@ -672,24 +676,30 @@ class Transport(unittest.TestCase):
                     "https://api-github-com/repositories/77/issues/12", "https://api.github.com/repositories/77/issues/",
                     "https://api.github.com/repositories/%s/issues/12" % ("1" * 20),
                     "https://api.github.com/repositories/77/issues/%s" % ("1" * 20)):
-            self.assertFalse(github.transfer(url), url)
+            self.assertIsNone(github.transfer(url), url)
         path = "/repos/o/r/issues/12"
         # The fixture transport, a relative address joined to the address asked, as the live one joins it.
-        for status, location, transferred in ((301, moved, True), (301, "/repositories/77/issues/12", True),
-                                              (302, moved, True), (301, "https://api.github.com/repos/o/s/issues/12", False),
-                                              (307, None, False), (301, "repositories/77/issues/12", False)):
+        for status, location, repo_id in ((301, moved, 77), (301, "/repositories/77/issues/12", 77), (302, moved, 77),
+                                          (301, "https://api.github.com/repos/o/s/issues/12", None), (307, None, None),
+                                          (301, "repositories/77/issues/12", None),
+                                          (301, "https://other.example/repositories/77/issues/12", None),
+                                          (301, "/repositories/9007199254740993/issues/12", 9007199254740993)):
             exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
                         "response": {"status": status, "headers": {} if location is None else {"Location": location},
                                      "body": None}}
             with self.assertRaises(github.RedirectRefused) as refused:
                 github.Replay([exchange]).send(github.request("GET", path))
-            self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
-            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
+            self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
+                             (status, repo_id, repo_id is not None))
+            self.assertIs(type(refused.exception.repo_id), type(repo_id))
+            # The message says the status alone: never the id, which only the attribute carries.
+            self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
         # Headers a fixture holds as no object name no address, and are refused alike.
         exchange["response"]["headers"] = [["Location", moved]]
         with self.assertRaises(github.RedirectRefused) as refused:
             github.Replay([exchange]).send(github.request("GET", path))
-        self.assertFalse(refused.exception.transferred)
+        self.assertEqual((refused.exception.repo_id, refused.exception.transferred), (None, False))
         # The live transport, at each way a redirect reaches it: the handler's, and a 308 handed on as an error.
         asked = github.urllib.request.Request("https://api.github.com" + path)
         with self.assertRaises(github.Redirected) as caught:
@@ -710,20 +720,27 @@ class Transport(unittest.TestCase):
 
             def open(self, req, timeout=None):
                 raise self.raised(req)
-        for raised, status, transferred in (
-                (lambda req: github.Redirected(302, moved), 302, True),
-                (lambda req: github.Redirected(301, "https://api.github.com/repos/o/s/issues/12"), 301, False),
+        for raised, status, repo_id in (
+                (lambda req: github.Redirected(302, moved), 302, 77),
+                (lambda req: github.Redirected(301, "https://api.github.com/repos/o/s/issues/12"), 301, None),
+                (lambda req: github.Redirected(301, "https://other.example/repositories/77/issues/12"), 301, None),
+                (lambda req: github.Redirected(301, "https://api.github.com/repositories/9007199254740993/issues/12"),
+                 301, 9007199254740993),
                 (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
                                                            {"Location": "/repositories/77/issues/12"}, io.BytesIO()),
-                 308, True),
+                 308, 77),
                 (lambda req: github.urllib.error.HTTPError(req.full_url, 308, "Permanent",
                                                            {"Location": "repositories/77/issues/12"}, io.BytesIO()),
-                 308, False)):
+                 308, None)):
             live.opener = Opener(raised)
             with self.assertRaises(github.RedirectRefused) as refused:
                 live.send(github.request("GET", path))
-            self.assertEqual((refused.exception.status, refused.exception.transferred), (status, transferred))
-            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "o/s", "77")))
+            self.assertEqual((refused.exception.status, refused.exception.repo_id, refused.exception.transferred),
+                             (status, repo_id, repo_id is not None))
+            self.assertIs(type(refused.exception.repo_id), type(repo_id))
+            # The message says the status alone: never the id, which only the attribute carries.
+            self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
 
     def test_a_header_sent_on_two_lines_is_read_as_both(self):  # issue 1218
         # GitHub may send a notice's Link on a line of its own beside the one that pages a list: both are read, joined
@@ -1481,9 +1498,12 @@ def jobs_read(name: str, at: int, github_id: int, **change) -> dict:
 class Records(unittest.TestCase):
     def read(self, *found, **kw):
         slept = []
+        # `most` is passed only when a test names it, so that a read without it takes the port's own default (issue 1579).
+        bound = {"most": kw["most"]} if "most" in kw else {}
         got = records.runs(github.Replay(list(found)), canary(), "main", [WORKFLOW], kw.get("dispatcher", DISPATCHER),
                            per_page=kw.get("per_page", 10), sleep=slept.append, kept=kw.get("kept"),
-                           began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"))
+                           began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"),
+                           **bound)
         return got, slept
 
     def test_a_run_listed_under_its_workflows_name_is_unidentified_after_one_more_read(self):
@@ -1949,6 +1969,75 @@ class Records(unittest.TestCase):
             self.assertEqual(records.known([dict(record(first), runs=[dict(first["runs"][0], **change)])]), {}, change)
         self.assertEqual((records.known(None), records.known(record(first)), records.known([{"runs": None}]),
                           records.known([{"runs": ["x"]}])), ({}, {}, {}, {}))
+
+    def test_at_most_a_hundred_failed_runs_outcomes_are_read_newest_first(self):  # issue 1492
+        # A pass with no record before it reads no failed Run's outcome past OUTCOMES, the newest first: one older is
+        # not read, marked or whole. A none read whole, or kept, is marked, and kept from two records that mark it.
+        done = {"status": "completed", "conclusion": "failure"}
+        rows = listing("P-17", 3, rows=done)
+        template = rows["response"]["body"]["workflow_runs"][0]
+        rows["response"]["body"].update(total_count=3, workflow_runs=[
+            dict(template, id=700 + n, name=NAME.replace("r_01JA6Z", "r_%06dZ" % n),
+                 run_started_at="2026-10-21T0%d:00:00Z" % n) for n in range(3)])
+        keys = [("r_%06dZ" % n, "2026-10-21T0%d:00:00Z" % n) for n in range(3)]
+
+        def none(*ns):
+            return [stored(canary(), 700 + n, None)[0] for n in ns]
+
+        def said(got):
+            return [(r["outcome"], r.get(records.READ)) for r in got["runs"]], got["complete"]
+
+        def record(got):
+            return {"runs": got["runs"], "context": {"active_runs": 0 if got["complete"] else None}}
+        self.assertEqual(records.OUTCOMES, 100)
+        every, _ = self.read(rows, *none(0, 1, 2), most=3)
+        self.assertEqual(said(every), ([(None, True)] * 3, True))
+        # The Harness asks with no bound and reads every one, since its Runs keep nothing to work a cap off. A default is
+        # fixed when the function is defined, out of the patch's reach, so the assertion holds it (issue 1579).
+        code = records.runs.__code__
+        self.assertEqual((code.co_varnames[code.co_argcount - 1], records.runs.__defaults__[-1]), ("most", None))
+        with mock.patch.object(records, "OUTCOMES", 2):
+            unbounded, _ = self.read(rows, *none(0, 1, 2))
+        self.assertEqual(said(unbounded), ([(None, True)] * 3, True))
+        capped, _ = self.read(rows, *none(1, 2), most=2)
+        # What was kept is not asked and does not count, and a none kept is marked.
+        kept, _ = self.read(rows, *none(0, 1), kept={keys[2]: None}, most=2)
+        # Three passes work the list off: the newest twice, until two records mark them, then the oldest.
+        again, _ = self.read(rows, *none(1, 2), kept=records.known([record(capped)]), most=2)
+        third, _ = self.read(rows, *none(0), kept=records.known([record(capped), record(again)]), most=2)
+        # Two that start at once: the higher GitHub id is read, however they are listed.
+        tied = copy.deepcopy(rows)
+        tied["response"]["body"]["workflow_runs"][1]["run_started_at"] = "2026-10-21T02:00:00Z"
+        first, _ = self.read(tied, *none(2), most=1)
+        self.assertEqual(said(first), ([(None, None), (None, None), (None, True)], False))
+        tied["response"]["body"]["workflow_runs"][1:] = tied["response"]["body"]["workflow_runs"][:0:-1]
+        first, _ = self.read(tied, *none(2), most=1)
+        self.assertEqual(said(first), ([(None, None), (None, True), (None, None)], False))
+        # A Run that can never be kept, its start unnamed, is asked after one that can, however new.
+        untimed = copy.deepcopy(rows)
+        untimed["response"]["body"]["workflow_runs"][2].update(run_started_at=None, created_at="2026-10-21T09:00:00Z")
+        later, _ = self.read(untimed, *none(1), most=1)
+        self.assertEqual(said(later), ([(None, None), (None, True), (None, None)], False))
+        # A none whose list of artifacts was read short is not marked.
+        short = none(2)
+        short[0]["response"]["body"]["total_count"] = 2
+        lost, _ = self.read(rows, *none(1), *short, most=2)
+        self.assertEqual(said(lost), ([(None, None), (None, True), (None, None)], False))
+        self.assertEqual(said(capped), ([(None, None), (None, True), (None, True)], False))
+        self.assertEqual(len([r for r in capped["reads"] if r["read"] == "outcome"]), 2)
+        self.assertEqual(said(kept), ([(None, True)] * 3, True))
+        self.assertEqual((said(again)[1], said(third)), (False, ([(None, True)] * 3, True)))
+        # Two records not whole keep a none both mark, and no other; a record before the mark is read as before.
+        self.assertEqual(records.known([record(capped), record(capped)]), {keys[1]: None, keys[2]: None})
+        unmarked = dict(record(capped), runs=[dict(r) for r in capped["runs"]])
+        del unmarked["runs"][2][records.READ]
+        self.assertEqual(records.known([record(capped), unmarked]), {keys[1]: None})
+        self.assertEqual(records.known([unmarked, record(capped)]), {keys[1]: None})
+        self.assertEqual(records.known([dict(unmarked, context={"active_runs": 0})] * 2),
+                         {key: None for key in keys})
+        # A run record says outcome_read true or nothing.
+        self.assertEqual(shared_errors(capped["runs"][2]), [])
+        self.assertNotEqual(shared_errors(dict(capped["runs"][2], outcome_read=False)), [])
 
     def test_whether_the_engine_started_is_read_with_the_outcome_and_kept_by_its_run_and_attempt(self):  # issue 757
         # A failed Run's outcome says whether its Engine step started; the run record carries it as the outcome said it,
@@ -7106,6 +7195,82 @@ class PassRecords(unittest.TestCase):
         got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion="cancelled"), a_pass(10)]),
                         pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(older)))
         self.assertEqual(got, [older, last])
+
+    def test_the_last_two_records_are_found_behind_twenty_cancelled_passes(self):  # issue 1491
+        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+
+        def hundred(rows, total=None):      # the page asked of a hundred runs, written out, not read from PAGE
+            listed = passes_listed(rows, total)
+            listed["request"]["call"] = listed["request"]["call"].replace("per_page=%d" % passes.PAGE, "per_page=100")
+            return listed
+        cancelled = [a_pass(200 - i, conclusion="cancelled") for i in range(20)]
+        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=101),
+                        *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
+                        pass_stored(10, pass_zip(before)))
+        self.assertEqual(got, [before, last])
+        # The hundredth run counts: 98 cancelled passes, then the two records, while GitHub counts more.
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(98)]
+        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=150),
+                        *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
+                        pass_stored(10, pass_zip(before)))
+        self.assertEqual(got, [before, last])
+        # A page that holds fewer than two records while GitHub counts more is unread, never a guess.
+        self.assertIsNone(self.read(hundred(cancelled + [a_pass(30, conclusion="cancelled"), a_pass(20)], total=150),
+                                    *[pass_stored(r["id"], None) for r in cancelled], pass_stored(30, None),
+                                    pass_stored(20, pass_zip(last))))
+        # A timed-out pass that lists no record is still unread in front of them (record 1453): this page fixes the
+        # cancelled passes alone.
+        self.assertIsNone(self.read(hundred([a_pass(30, conclusion="timed_out")] + cancelled[:3] + [a_pass(20), a_pass(10)]),
+                                    pass_stored(30, None)))
+
+    def test_the_records_behind_a_pass_that_lists_none_are_read_for_the_cache(self):  # issue 1491, part 2
+        # Behind a pass that failed, timed out or was re-run and lists no record, `records` is None. `behind` passes over
+        # any pass that lists none, whatever its conclusion or attempt, and keeps the newest two, oldest first.
+        last, before, older = (a_record("2026-10-11T12:%d:00Z" % m) for m in (57, 54, 51))
+
+        def behind(*found):
+            return passes.behind(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]),
+                                 HOME, "main", POLLER, self.OWN)
+        rows = [a_pass(self.OWN), a_pass(40, conclusion="timed_out"), a_pass(35, conclusion="failure", run_attempt=2),
+                a_pass(30), a_pass(25, conclusion="cancelled"), a_pass(20), a_pass(10), a_pass(5)]
+        held = [pass_stored(40, None), pass_stored(35, None), pass_stored(30, None), pass_stored(25, None),
+                pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before)), pass_stored(5, pass_zip(older))]
+        self.assertIsNone(self.read(passes_listed(rows), *held))
+        self.assertEqual(behind(passes_listed(rows), *held), [before, last])
+        # A run that is not a pass of this poller, from this repo and branch, is passed over unread, whatever it holds
+        # (Astra): its artifact is never asked.
+        for other in (dict(head_repository={"full_name": "a/fork"}), dict(head_branch="other"), dict(event="push"),
+                      dict(path=".github/workflows/run.yml"), dict(status="in_progress")):
+            self.assertEqual(behind(passes_listed([a_pass(50, **other), a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last)),
+                                    pass_stored(10, pass_zip(before))), [before, last], other)
+        # No more than the page asked for is read, whatever GitHub sends (Astra).
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(passes.PAGE)]
+        self.assertEqual(behind(passes_listed(cancelled + [a_pass(20)]), *[pass_stored(r["id"], None) for r in cancelled],
+                                pass_stored(20, pass_zip(last))), [])
+        self.assertEqual(behind(passes_listed(cancelled[1:] + [a_pass(20)]), *[pass_stored(r["id"], None) for r in cancelled[1:]],
+                                pass_stored(20, pass_zip(last))), [last])
+        # What cannot be read ends the reading and keeps what was found before it: an artifact listed wrong, a file that
+        # is no JSON, a row with no id, a record past its retention, an answer missing. Never None.
+        rows = [a_pass(40, conclusion="timed_out"), a_pass(20), a_pass(10), a_pass(5)]
+        ahead = [pass_stored(40, None), pass_stored(20, pass_zip(last))]
+        zipped = pass_zip(before)
+        for wrong in (pass_stored(10, zipped, size_in_bytes=len(zipped) + 1), pass_stored(10, pass_zip(b"not json")),
+                      pass_stored(10, pass_zip(b"[" * 100000)), pass_stored(10, zipped, expired=True)[:1], []):
+            self.assertEqual(behind(passes_listed(rows), *ahead, wrong, pass_stored(5, pass_zip(older))), [last])
+        for row in (dict(a_pass(10), id=True), "a row", None):     # a row that is no run, as much as one with no id (Carbon)
+            self.assertEqual(behind(passes_listed(rows[:2] + [row] + rows[3:]), *ahead, pass_stored(5, pass_zip(older))),
+                             [last], row)
+        # A page GitHub counts past, or one with fewer than two records, keeps what it holds; an answer that is no page
+        # keeps nothing.
+        self.assertEqual(behind(passes_listed(rows[:2], total=500), *ahead), [last])
+        unanswered = passes_listed([])
+        unanswered["response"]["status"] = 502
+        for answer in ([], [unanswered], [dict(passes_listed([]), response=dict(unanswered["response"], status=200, body=[]))]):
+            self.assertEqual(behind(*answer), [])
+        # An answer that is no 200 is no page, whatever its body lists (Muse).
+        failed = passes_listed([a_pass(20)])
+        failed["response"]["status"] = 502
+        self.assertEqual(behind(failed, pass_stored(20, pass_zip(last))), [])
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-11T12:57:00Z"))

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Trial P-8, the cost of a pass: what one pass over every open item costs in GraphQL points (issue 13, design
-# section 6, P-8 and P-32; the Maintainer's working ruling of 2026-10-19 on issue 13).
+# section 6, the pages of P-8 and P-32; the Maintainer's working ruling of 2026-10-19 on issue 13).
 #
 #   tools/trial_p8_cost.sh [--keep-raw] OUT READER_KEY OWNER/REPO [OWNER/REPO ...]
 #   --keep-raw, given first, keeps the raw answers in a private scratch directory and says where; delete it once read.
@@ -48,12 +48,14 @@ if [ "$#" -lt 3 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p8_cost: $1 exists; name a new directory" >&2
     exit 2
 fi
 # OUT is read as the file system resolves it, every link and .. followed, before it is held to be outside the repo.
-if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
+if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then
     echo "trial_p8_cost: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi
@@ -178,8 +180,6 @@ finish() {
 }
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
-
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 repos=$*
 
@@ -334,12 +334,12 @@ import json, sys
 json.dump({"query": sys.stdin.read(), "variables": json.loads(sys.argv[1])}, open(sys.argv[2], "w"))' \
         "$2" "$scratch/body-$n"
     read_ok=1
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X POST -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X POST -H @- -H "$ACCEPT" -H "$VERSION" -H "$JSON" \
         --data-binary "@$scratch/body-$n" "$API/graphql" > "$scratch/crlf-$n" || read_ok=0
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n" "$scratch/body-$n"
-    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
-    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
+    # The last head's status: an interim answer comes first and is no answer to this read.
+    status=$(head_status "$scratch/raw-$n")
     if [ "$read_ok" = 0 ] || [ "$status" != 200 ]; then
         drop "$scratch/raw-$n"
         echo "trial_p8_cost: read $n ($3) failed (curl ok: $read_ok, status: ${status:-none}); nothing of it reaches OUT." >&2
@@ -361,13 +361,12 @@ sys.exit(1 if not isinstance(answer, dict) or "errors" in answer or not answer.g
 }
 
 # The token, minted and held in a variable only.
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-jwt="$header.$claims.$signature"
+if ! jwt=$(app_jwt "$app_id" "$key"); then
+    echo "trial_p8_cost: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+    exit 1
+fi
 minting=1
-minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
     -H "$VERSION" -d '{"permissions":{"metadata":"read","pull_requests":"read","issues":"read","checks":"read"}}' \
     "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
 jwt=""

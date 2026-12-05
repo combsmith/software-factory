@@ -200,4 +200,9 @@ MUTANTS = [
     ("a copy nested too deep to walk ends the check", 'tools/check_repo.py',
      '                   for path, value in _named_at(json.loads(text)))\n    except (ValueError, RecursionError):\n',
      '                   for path, value in _named_at(json.loads(text)))\n    except ValueError:\n', ('tests.test_tools.Repo.test_a_reader_pins_its_model_and_its_deployment_at_their_own_paths_and_nowhere_else',)),
+    # Issue 1537: every file is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
+    ("a file is handed to ast.parse unbounded", 'tools/check_repo.py',
+     '        tree = walk.parse(text, str(rel), feature_version=PYTHON)\n',
+     '        tree = ast.parse(text, str(rel), feature_version=PYTHON)\n',
+     ('tests.test_tools.Repo.test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed',)),
 ]

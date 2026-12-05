@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from tests import support
 from tools import untested
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
@@ -200,6 +201,15 @@ class Reverts(unittest.TestCase):
                          [(0, "UNCHECKED", "UNIMPORTABLE"), (4, "UNCHECKED", "UNPARSABLE"), (6, "UNCHECKED", "UNPARSABLE")])
         said = untested.counts(found, 0)
         self.assertEqual((said["fallback_file"], said["fallback_mutants"]), (3, 0))     # tried, and no edit of it ran
+
+    def test_an_edit_too_deep_for_ast_parse_is_never_parsed(self):  # issue 1537
+        # ast.parse on Python 3.9.6 crashes the process on a text deep enough; each read of a text is bounded first.
+        deep = support.DEEP
+        with support.unparsed(deep):
+            self.assertRaises(SyntaxError, untested.shape, deep)
+            self.assertEqual(untested.data_lines(deep), set())
+            self.assertEqual(untested.candidates(deep, {"new": 1, "new_n": 1}), [])
+            self.assertEqual(untested.edit("x", "pkg/a.py", "", deep, (), None, None, None, False)[0], "UNPARSABLE")
 
     def test_a_hunk_of_more_than_forty_added_lines_alone_falls_back_to_mutants(self):
         made = lambda n: "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(n - 2))
@@ -484,6 +494,13 @@ class FirstTests(unittest.TestCase):
 
     def test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones(self):
         self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide",))
+
+    def test_a_file_too_deep_for_ast_parse_is_left_unread(self):  # issue 1537
+        importer, test = "from kernel import rule\n" + support.DEEP, "import unittest\nfrom kernel import rule\n" + support.DEEP
+        tree(self.root, {"kernel/deep.py": importer, "tests/test_deep.py": test})
+        with support.unparsed(importer, test):
+            self.assertEqual(untested.reached(self.root, "kernel/rule.py"), {"kernel.rule", "kernel.decide"})
+            self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide",))
 
 
 class Job(unittest.TestCase):

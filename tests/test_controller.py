@@ -2288,6 +2288,7 @@ class Entry(unittest.TestCase):
 
         def runs(*args, **kw):
             efforts["began"], efforts["engines"], efforts["of"] = kw["began"], kw["engines"], kw["of"]
+            efforts["most"] = kw.get("most")
             efforts["sleeps"] = efforts.get("sleeps", []) + [kw["sleep"]]
             return listed(*args, **kw)
         before["reconciled"] = {"runs": [{"id": "r_01JA00", "at": "2026-10-12T11:00:00Z"}],
@@ -2322,6 +2323,8 @@ class Entry(unittest.TestCase):
         self.assertEqual(efforts["engines"], {("r_01JA6Z", "2026-10-11T12:05:00Z"): {"engine_started": False}})
         # The port asks when a Run began only of the open pull requests' Runs, which are listed first (decision 0196).
         self.assertEqual(efforts["of"], [{"repo": self.HOME, "type": "pull_request", "number": n} for n in (7, 8)])
+        # The pass reads at most so many failed Runs' outcomes (issue 1492).
+        self.assertEqual(efforts["most"], entry.records.OUTCOMES)
         since = "2026-10-11T06:00:00Z"
         item = lambda n: {"repo": self.HOME, "type": "pull_request", "number": n}
         identities, apps = spied[0][2], spied[0][3]
@@ -2416,6 +2419,44 @@ class Entry(unittest.TestCase):
         self.assertEqual((efforts["runs"][2], efforts["passes"][5]), (set(), set()))
         # And it cannot say what has left, so what it saw is short, though each read of it was whole.
         self.assertIn("reconciliation_unreadable", files["pass.json"]["alerts"])
+        # With the records unread, behind a pass that failed and lists none, the newest records behind it fill the Runs
+        # cache, and that alone (issue 1491, part 2): the pass still waits the whole read gap, knows no chain, carries no
+        # yes from them and asks the advisory costs afresh. Behind, unread or not before this pass, keeps nothing.
+        told = dict(before, advisory_unlisted=[{"run": "r_01JAYS", "told_at": "2026-10-12T11:30:00Z"}],
+                    runs=[dict(before["runs"][0], advisory_asks=1, advisory_cost_usd=0.5)])
+        for case, (held, behind, kept) in enumerate(((None, [older, told], True), ([older, dict(told, now="2026-10-12T12:00:00Z")], [older, told], True),
+                                   (None, [older, dict(told, release=7)], False), (None, [], False),
+                                   (None, [older, dict(told, now="2026-10-12T12:00:00Z")], False), ([older, told], None, True),
+                                   # One record alone, as a read cut short keeps, and a newer one behind an older that is not one.
+                                   (None, [told], True), (None, [dict(older, release=7), told], True))):
+            asked, cached = [], {}
+
+            def cache(*args, **kw):
+                cached.update(kw)
+                return listed(*args, **kw)
+            with unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
+                    unittest.mock.patch.object(entry.passes, "records", lambda *a: held), \
+                    unittest.mock.patch.object(entry.passes, "behind", lambda *a: asked.append(a[1:]) or list(behind)), \
+                    unittest.mock.patch.object(entry.seen_, "read", read), unittest.mock.patch.object(entry.seen_, "pushes", pushes), \
+                    unittest.mock.patch.object(entry.applied, "effects", applied_read), \
+                    unittest.mock.patch.object(entry.records, "runs", cache), \
+                    unittest.mock.patch.object(entry.passes, "written", written_read):
+                code, _, files, slept = self.run_entry(Hub(self.table(numbers=[7])))
+            record = files["pass.json"]
+            self.assertEqual(code, 0, case)
+            run_ = (told["runs"][0]["run"], told["runs"][0]["started_at"])
+            self.assertEqual((run_ in cached["kept"], run_ in cached["began"], cached["engines"].get(run_)),
+                             (kept, kept, {"engine_started": False} if kept else None), case)
+            if behind is None:      # records read whole are the records: behind is never asked
+                self.assertEqual(asked, [], case)
+                self.assertEqual(cached["advised"], {(run_[0], run_[1], 1): {"advisory_asks": 1, "advisory_cost_usd": 0.5}})
+                continue
+            self.assertEqual(asked, [(self.HOME, "main", "poller.yml", int(self.RUN))], case)
+            self.assertEqual(cached["advised"], {}, case)
+            self.assertEqual(slept[0][0], CONTROLLER["read_gap_seconds"], case)
+            self.assertIsNone(record["context"]["passes_since"], case)
+            self.assertNotIn("r_01JAYS", [e["run"] for e in record["advisory_unlisted"]], case)
+            self.assertEqual(record["advisory_doubt_until"], "2026-10-12T13:00:00Z", case)
 
     def test_a_snapshot_that_moved_is_kept_by_its_code_and_its_writes_are_owed_once(self):  # issue 658
         # A snapshot that moved while it was read is kept in the record as `pull_moved`, one GitHub did not answer as

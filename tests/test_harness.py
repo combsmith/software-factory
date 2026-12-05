@@ -6,6 +6,7 @@ its arguments, its environment and where it ran. Nothing here reaches the networ
 """
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import json
@@ -2278,6 +2279,454 @@ class Head(unittest.TestCase):
                     self.assertIsInstance(err, head.Refused)
                 else:
                     self.fail("read, not refused")
+
+
+
+PUSH_TRIAL = json.loads((ROOT / "trials" / "P-71.json").read_text())
+PUSH_REPO, PUSH_BRANCH = PUSH_TRIAL["repo"], "factory-work/issue-9971-1"
+PUSH_A = PUSH_TRIAL["exchanges"]
+PUSH_B = json.loads((ROOT / "trials" / "P-71.moved.json").read_text())["exchanges"]
+
+
+def push_request(exchange: dict) -> dict:
+    """The request the push port builds for one of P-71's exchanges, read from the call recorded: the port must build
+    that path itself for the replay to answer it."""
+    from adapters import push as port
+    method, path = exchange["request"]["call"].split()[:2]
+    body, (kind, _, name) = exchange["request"]["body"], path.split("/git/", 1)[1].partition("/")
+    if method == "GET" and kind == "ref":
+        return port.read_branch(PUSH_REPO, name[len("heads/"):])
+    if method == "GET":
+        return {"commits": port.read_commit, "trees": port.read_tree, "blobs": port.read_blob}[kind](PUSH_REPO, name.split("?")[0])
+    if method == "PATCH":
+        return port.move_branch(PUSH_REPO, name[len("heads/"):], body["sha"])
+    if kind == "blobs":
+        return port.make_blob(PUSH_REPO, body["content"])
+    if kind == "trees":
+        return port.make_tree(PUSH_REPO, body["base_tree"], body["tree"])
+    if kind == "commits":
+        return port.make_commit(PUSH_REPO, body["message"], body["tree"], body["parents"][0])
+    return port.make_branch(PUSH_REPO, body["ref"][len("refs/heads/"):], body["sha"])
+
+
+def push_a() -> dict:
+    """P-71's push A as `apply` tells it: the branch absent, two files written and one removed on the admitted commit."""
+    blobs = [exchange["request"]["body"]["content"] for exchange in PUSH_A[5:7]]
+    return {"repo": PUSH_REPO, "branch": PUSH_BRANCH, "parent": PUSH_A[0]["response"]["body"]["sha"], "head": None,
+            "message": PUSH_A[9]["request"]["body"]["message"],
+            "blobs": {"docs/written.md": blobs[0], "bin/tool.sh": blobs[1]},
+            "changes": {"written": {"docs/written.md": ("100644", base64.b64decode(blobs[0])),
+                                    "bin/tool.sh": ("100755", base64.b64decode(blobs[1]))},
+                        "removed": ["gone.txt"], "read": []}}
+
+
+def push_b() -> dict:
+    """P-71's push B: the branch at the commit push A made, one file written on it."""
+    at, content = PUSH_A[10]["response"]["body"]["sha"], PUSH_B[0]["request"]["body"]["content"]
+    return {"repo": PUSH_REPO, "branch": PUSH_BRANCH, "parent": at, "head": at,
+            "message": PUSH_B[3]["request"]["body"]["message"], "blobs": {"docs/notes.md": content},
+            "changes": {"written": {"docs/notes.md": ("100644", base64.b64decode(content))}, "removed": [], "read": []}}
+
+
+class PushLoop(unittest.TestCase):
+    """The push loop's own pieces (issue 838; the Solution Architect's ruling 2 of 2026-11-28): one request asked,
+    sent and seen; a branch's write and the read after it; and the order of the checks before the first write."""
+
+    class Recording:
+        """A transport that answers as it is told, and records what it was asked."""
+        def __init__(self, *answers):
+            self.sent, self.answers = [], list(answers)
+
+        def send(self, req):
+            self.sent.append(req)
+            return self.answers.pop(0)
+
+    def through(self, push: dict, before: list, write: dict, after: list):
+        """`push` begun and walked through `step`, each of `before` sent by the push's own sender on a replay of them
+        and of `after`, then `write` landed by `land`: what `land` gives, and what was left unasked."""
+        from adapters import github, push as port
+        from guards import push as guard
+        from harness import push_loop
+        replay = github.Replay(copy.deepcopy(before + [write] + after))
+        sender = port.transport(replay, PUSH_REPO, PUSH_BRANCH)
+        state = guard.began(push)[0]
+        for exchange in before:
+            state, why = push_loop.step(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(exchange))
+            self.assertIsNone(why, exchange["request"]["call"])
+        return push_loop.land(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(write)), replay
+
+    def test_both_of_p71s_pushes_land_through_send_into_seen(self):
+        from guards import push as guard
+        # Push A, the branch read first, as the guard holds it: absent, then made at C1 and read there, landed.
+        reads_a = [PUSH_A[i] for i in (4, 0, 1, 5, 6, 7, 8, 9, 10)]
+        (state, why), replay = self.through(push_a(), reads_a, PUSH_A[11], PUSH_A[13:14])
+        self.assertIsNone(why)
+        self.assertEqual(guard.landed(state), (PUSH_A[10]["response"]["body"]["sha"], PUSH_BRANCH))
+        self.assertEqual(replay._left, [])
+        # Push B, on the branch at C1: moved forward to C2, read there, landed.
+        reads_b = [PUSH_A[13], PUSH_A[10], PUSH_A[8]] + PUSH_B[0:5]
+        (state, why), replay = self.through(push_b(), reads_b, PUSH_B[5], PUSH_B[9:10])
+        self.assertIsNone(why)
+        self.assertEqual(guard.landed(state), (PUSH_B[4]["response"]["body"]["sha"], PUSH_BRANCH))
+        self.assertEqual(replay._left, [])
+
+    def test_a_branch_write_is_followed_by_one_read_that_says_whose_a_422_is(self):
+        from guards import push as guard
+        reads_a = [PUSH_A[i] for i in (4, 0, 1, 5, 6, 7, 8, 9, 10)]
+        reads_b = [PUSH_A[13], PUSH_A[10], PUSH_A[8]] + PUSH_B[0:5]
+        refused = dict(PUSH_B[5], response=PUSH_B[6]["response"])
+        self.assertEqual(refused["response"]["status"], 422)
+        # A 422, and the branch then read where the Decision admitted none: someone else made it, moved. It is read once.
+        (state, why), replay = self.through(push_a(), reads_a, PUSH_A[12], PUSH_A[13:14] * 2)
+        self.assertEqual((state, why), (None, guard.BRANCH_MOVED))
+        self.assertEqual(len(replay._left), 1)
+        # A 422, and the branch then read where the Decision admitted it: refused by a rule, a person's.
+        (state, why), replay = self.through(push_b(), reads_b, refused, PUSH_A[13:14])
+        self.assertEqual((state, why), (None, guard.ANSWER_REFUSED))
+        self.assertEqual(replay._left, [])
+        # A 422, and the read after it unanswered: the port's, never overtaken.
+        (state, why), _ = self.through(push_b(), reads_b, refused, [])
+        self.assertEqual((state, why), (None, guard.UNANSWERED))
+        # A write answered as GitHub's limit is the write's own code, and nothing is read after it.
+        limited = dict(PUSH_B[5], response={"status": 429, "headers": {}, "body": {"message": "API rate limit exceeded"}})
+        (state, why), replay = self.through(push_b(), reads_b, limited, PUSH_A[13:14])
+        self.assertEqual((state, why), (None, guard.RATE_LIMITED))
+        self.assertEqual(len(replay._left), 1)
+
+    def test_a_request_leaves_only_as_the_guard_permits_it_by_the_pushs_own_sender(self):
+        from adapters import push as port
+        from guards import push as guard
+        from harness import push_loop
+        branch = port.read_branch(PUSH_REPO, PUSH_BRANCH)
+        absent = {"status": 404, "headers": {}, "body": {"message": "Not Found"}}
+        # The first read is the branch, as the guard holds it: the commit asked first leaves nothing.
+        for req in (push_request(PUSH_A[0]), None, {}, dict(branch, method=None), dict(branch, path=None),
+                    {k: v for k, v in branch.items() if k != "body"}):
+            transport = self.Recording(absent)
+            sender = port.transport(transport, PUSH_REPO, PUSH_BRANCH)
+            self.assertEqual(push_loop.step(guard.began(push_a())[0], sender, PUSH_REPO, PUSH_BRANCH, req),
+                             (None, guard.NOT_PERMITTED), req)
+            self.assertEqual(transport.sent, [], req)
+        # The branch read leaves by the push's own sender, unchanged, and its 404 is the branch admitted none of.
+        transport = self.Recording(absent)
+        state, why = push_loop.step(guard.began(push_a())[0], port.transport(transport, PUSH_REPO, PUSH_BRANCH),
+                                    PUSH_REPO, PUSH_BRANCH, branch)
+        self.assertIsNone(why)
+        self.assertTrue(state["branch_read"])
+        self.assertEqual([(r["method"], r["path"], r["body"]) for r in transport.sent], [(branch["method"], branch["path"], None)])
+        # A write out of turn leaves nothing, nor a request with a key the port never builds, nor one for another branch.
+        other = "factory-work/issue-9972-1"
+        for at, req, on in ((None, push_request(PUSH_A[11]), PUSH_BRANCH), (None, dict(branch, note="x"), PUSH_BRANCH),
+                            (state, push_request(PUSH_A[0]), other)):
+            transport = self.Recording(absent)
+            self.assertEqual(push_loop.step(at or guard.began(push_a())[0], port.transport(transport, PUSH_REPO, on), PUSH_REPO,
+                                            on, req), (None, guard.NOT_PERMITTED), req)
+            self.assertEqual(transport.sent, [], req)
+        self.assertTrue(guard.permits(state, "GET", push_request(PUSH_A[0])["path"], None))
+        # A repo named as a tree's path is read as no tree: its branch read's 404 is the branch absent.
+        named = dict(push_a(), repo="git/trees")
+        transport = self.Recording(absent)
+        state, why = push_loop.step(guard.began(named)[0], port.transport(transport, "git/trees", PUSH_BRANCH), "git/trees",
+                                    PUSH_BRANCH, port.read_branch("git/trees", PUSH_BRANCH))
+        self.assertIsNone(why)
+        # A bare transport is no push's sender: nothing is sent, and the read is unanswered.
+        transport = self.Recording(absent)
+        self.assertEqual(push_loop.step(guard.began(push_a())[0], transport, PUSH_REPO, PUSH_BRANCH, branch),
+                         (None, guard.UNANSWERED))
+        self.assertEqual(transport.sent, [])
+
+    def test_a_trees_answer_is_the_ports_listing_or_its_code(self):
+        from adapters import github, push as port
+        from guards import patch, push as guard
+        from harness import push_loop
+        reads = [PUSH_A[i] for i in (4, 0)]
+        tree = PUSH_A[1]
+        for answer, code in (({"status": 200, "headers": {}, "body": dict(tree["response"]["body"], truncated=True)}, patch.TREE_UNREAD),
+                             ({"status": 502, "headers": {}, "body": {}}, port.TREE_UNFETCHED),
+                             (None, port.TREE_UNFETCHED), (tree["response"], None)):
+            found = reads + ([dict(tree, response=answer)] if answer is not None else [])
+            sender = port.transport(github.Replay(copy.deepcopy(found)), PUSH_REPO, PUSH_BRANCH)
+            state = guard.began(push_a())[0]
+            for exchange in reads:
+                state = push_loop.step(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(exchange))[0]
+            state, why = push_loop.step(state, sender, PUSH_REPO, PUSH_BRANCH, push_request(tree))
+            self.assertEqual(why, code, answer)
+            self.assertEqual(state is None, code is not None)
+
+    def test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped(self):
+        from guards import push as guard
+        from harness import push_loop
+        self.assertEqual(push_loop.ORDER, ("consumer", "listed", "base", "workflows"))
+        asked = []
+
+        def check(name, said=None):
+            return name, lambda: asked.append(name) or said
+        # Each is asked once, in order, and all passing pass.
+        self.assertIsNone(push_loop.first([check(name) for name in push_loop.ORDER]))
+        self.assertEqual(asked, list(push_loop.ORDER))
+        # The first that refuses gives its code, and none after it is asked.
+        for at, name in enumerate(push_loop.ORDER):
+            del asked[:]
+            checks = [check(other, "refused_" + other if other == name else None) for other in push_loop.ORDER]
+            self.assertEqual(push_loop.first(tuple(checks) if at % 2 else checks), "refused_" + name)
+            self.assertEqual(asked, list(push_loop.ORDER[:at + 1]))
+        # Checks in another order, one missing, one more, or in no shape: none is asked, and the push is not permitted.
+        names = list(push_loop.ORDER)
+        for given in (names[::-1], names[1:], names[:-1], names + ["extra"], names[:2] + names[3:] + names[2:3]):
+            del asked[:]
+            self.assertEqual(push_loop.first([check(name) for name in given]), guard.NOT_PERMITTED, given)
+            self.assertEqual(asked, [], given)
+        for checks in (None, {}, "consumer", [check(name) + (1,) for name in names], [list(check(name)) for name in names],
+                       iter([check(name) for name in names])):
+            self.assertEqual(push_loop.first(checks), guard.NOT_PERMITTED)
+            self.assertEqual(asked, [])
+        # A list changed while it is asked asks nothing less: it was read once. A check that cannot be called asks none.
+        del asked[:]
+        live = [check(name) for name in names]
+        live[0] = ("consumer", lambda: live.clear())
+        self.assertIsNone(push_loop.first(live))
+        self.assertEqual(asked, names[1:])
+        del asked[:]
+        self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", None) for name in names]), guard.NOT_PERMITTED)
+        self.assertEqual(asked, [])
+        # A check that gives anything but None or a code is no pass: a sentence is no reason.
+        for said in (False, 0, "", ["x"], b"x", "could not read main", "Refused", "a__b", "_a"):
+            del asked[:]
+            self.assertEqual(push_loop.first([check(name, said if name == "base" else None) for name in names]),
+                             guard.NOT_PERMITTED, said)
+            self.assertEqual(asked, names[:3])
+
+
+
+class Recorded:
+    """A replay that also records the method of each request it was asked."""
+    def __init__(self, exchanges):
+        from adapters import github
+        self.replay, self.asked = github.Replay(copy.deepcopy(exchanges)), []
+
+    def send(self, req):
+        self.asked.append(req["method"])
+        return self.replay.send(req)
+
+
+class Push(unittest.TestCase):
+    """`harness/push_steps.py`, the push whole (issue 838; the Solution Architect's ruling 2 of 2026-11-28): each check before
+    the first write refuses it, the push of P-71's push A lands exactly its patch, and nothing calls it yet."""
+    DEFAULT, MOVED = "d" * 40, "e" * 40
+    GONE = b"A file the first push removes.\n"
+    # P-71's push A as a patch: two files written, one of them executable, and `gone.txt` removed.
+    PATCH = (b"diff --git a/docs/written.md b/docs/written.md\nnew file mode 100644\nindex 0000000..8b488c2\n"
+             b"--- /dev/null\n+++ b/docs/written.md\n@@ -0,0 +1 @@\n+A file the first push writes.\n"
+             b"diff --git a/bin/tool.sh b/bin/tool.sh\nnew file mode 100755\nindex 0000000..8488269\n"
+             b"--- /dev/null\n+++ b/bin/tool.sh\n@@ -0,0 +1,2 @@\n+#!/bin/sh\n+echo tool\n"
+             b"diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\nindex d39a234..0000000\n"
+             b"--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-A file the first push removes.\n")
+
+    def told(self, **over) -> dict:
+        return dict({"repo": PUSH_REPO, "branch": PUSH_BRANCH, "parent": PUSH_A[0]["response"]["body"]["sha"], "head": None,
+                     "message": PUSH_A[9]["request"]["body"]["message"], "patch": self.PATCH, "judged": None}, **over)
+
+    def exchanges(self) -> list:
+        """What push A asks of GitHub: the reads of a push that writes nothing, with `gone.txt`'s blob, which P-71 did
+        not read, made here by its name; then the push of the changes, as P-71 recorded it."""
+        sha = hashlib.sha1(b"blob %d\0" % len(self.GONE) + self.GONE).hexdigest()
+        gone = {"request": {"via": "rest", "call": "GET /repos/%s/git/blobs/%s" % (PUSH_REPO, sha), "headers": {}, "body": None},
+                "response": {"status": 200, "headers": {}, "body": {"sha": sha, "size": len(self.GONE), "encoding": "base64",
+                                                                    "content": base64.b64encode(self.GONE).decode() + "\n"}}}
+        return [PUSH_A[4], PUSH_A[0], PUSH_A[1], gone] + [PUSH_A[i] for i in (4, 0, 1, 5, 6, 7, 8, 9, 10, 11, 13)]
+
+    def pushed(self, told=None, bases=None, lists=None, files=None, exchanges=None, home=None):
+        """`push`'s answer on push A's replay, with the reads `apply` makes by its own token answered as given: where
+        the admitted commit stands, `bases` in turn; the list at a sha, `lists(sha)`; the workflows, `files(sha)`; the
+        Factory's own repo, `home`, P-71's canary unless told."""
+        from adapters import push as port
+        from harness import push_steps as push
+        from tests.test_apply import own_list
+        asked, bases = {"base": [], "list": [], "workflows": []}, list(bases or [("ancestor", self.DEFAULT)] * 3)
+
+        def on_default(transport, repo, admitted):
+            asked["base"].append((transport, repo, admitted))
+            return bases.pop(0)
+
+        def listed_at(transport, repo, sha):
+            self.assertEqual((transport, repo), ("the read token", PUSH_REPO))
+            asked["list"].append(sha)
+            return lists(sha) if lists else (own_list(), None)
+
+        def workflows_at(transport, repo, sha):
+            self.assertEqual((transport, repo), ("the read token", PUSH_REPO))
+            asked["workflows"].append(sha)
+            return files(sha) if files else ({}, None)
+        live = Recorded(self.exchanges() if exchanges is None else exchanges)
+        home = home or {"repo": PUSH_REPO, "branch": "main"}
+        with unittest.mock.patch.object(push, "_home", lambda: home), \
+                unittest.mock.patch.object(push.base, "on_default", on_default), \
+                unittest.mock.patch.object(push.rules, "listed_at", listed_at), \
+                unittest.mock.patch.object(push.rules, "workflows_at", workflows_at):
+            said = push.push("the read token", port.transport(live, PUSH_REPO, PUSH_BRANCH), self.told() if told is None else told)
+        return said, live, asked
+
+    def test_a_push_lands_exactly_its_patch_through_every_check(self):
+        from tests.test_guards import CONTRACT_AT, contract
+        parent = self.told()["parent"]
+        for judged in (None, (contract(protected_paths=["spec/"]), CONTRACT_AT)):
+            said, live, asked = self.pushed(self.told(judged=judged))
+            # The commit P-71 made, on the branch told: the tree read back is the admitted one with exactly the patch.
+            self.assertEqual(said, ((PUSH_A[10]["response"]["body"]["sha"], PUSH_BRANCH), None))
+            self.assertEqual(live.replay._left, [])
+            self.assertEqual(live.asked, ["GET"] * 7 + ["POST"] * 3 + ["GET", "POST", "GET", "POST", "GET"])
+            # The list and the workflows at the default branch's head and at the admitted commit; where it stands, read
+            # before the checks, right before the branch's write and once after it, by the read token alone.
+            self.assertEqual(asked["list"], [self.DEFAULT, parent])
+            self.assertEqual(asked["workflows"], [self.DEFAULT, parent])
+            self.assertEqual(asked["base"], [("the read token", PUSH_REPO, parent)] * 3)
+        # Where the admitted commit is the default branch's head, each is read there once.
+        said, _, asked = self.pushed(bases=[("head", parent)] * 3)
+        self.assertEqual((said[1], asked["list"], asked["workflows"]), (None, [parent], [parent]))
+        # The workflows are held to the default head's list: this repo's own pass on it, whatever the admitted
+        # commit's list leaves out.
+        from guards import workflows
+        from tests.test_apply import own_list
+        ours = {".github/workflows/release.yml": (ROOT / ".github" / "workflows" / "release.yml").read_text()}
+        self.assertEqual([workflows.refusal_at(ours, listed, "main", PUSH_REPO) is None for listed in (own_list(), ["docs/x.md"])],
+                         [True, False])
+        said, _, _ = self.pushed(lists=lambda sha: (own_list() if sha == self.DEFAULT else ["docs/x.md"], None),
+                                 files=lambda sha: (ours, None), home={"repo": PUSH_REPO, "branch": "main"})
+        self.assertIsNone(said[1])
+
+    def test_a_later_push_moves_the_branch_from_the_head_its_decision_named(self):
+        from harness import push_steps as push
+        # P-71's push B, as a patch on push A's commit: the branch read at the head admitted, moved to the commit made
+        # without force, and landed there; where the admitted commit stands on the default branch is not held.
+        old, new = b"Notes the second push changes.\n", b"Notes the second push changed.\n"
+        sha = hashlib.sha1(b"blob %d\0" % len(old) + old).hexdigest()
+        notes = {"request": {"via": "rest", "call": "GET /repos/%s/git/blobs/%s" % (PUSH_REPO, sha), "headers": {}, "body": None},
+                 "response": {"status": 200, "headers": {}, "body": {"sha": sha, "size": len(old), "encoding": "base64",
+                                                                     "content": base64.b64encode(old).decode()}}}
+        at = PUSH_A[10]["response"]["body"]["sha"]
+        patch = (b"diff --git a/docs/notes.md b/docs/notes.md\nindex 5786211..0000001 100644\n--- a/docs/notes.md\n"
+                 b"+++ b/docs/notes.md\n@@ -1 +1 @@\n-" + old + b"+" + new)
+        reads = [PUSH_A[13], PUSH_A[10], PUSH_A[8]]
+        said, live, asked = self.pushed(self.told(parent=at, head=at, patch=patch, message=PUSH_B[3]["request"]["body"]["message"]),
+                                        bases=[("neither", self.DEFAULT)] * 2,
+                                        exchanges=reads + [notes] + reads + PUSH_B[0:6] + PUSH_B[9:10])
+        self.assertEqual(said, ((PUSH_B[4]["response"]["body"]["sha"], PUSH_BRANCH), None))
+        self.assertEqual((live.replay._left, live.asked[-2:], len(asked["base"])), ([], ["PATCH", "GET"], 2))
+        # The default branch's head moved before the branch's move: refused, the branch not written.
+        said, live, _ = self.pushed(self.told(parent=at, head=at, patch=patch, message=PUSH_B[3]["request"]["body"]["message"]),
+                                    bases=[("neither", self.DEFAULT), ("neither", self.MOVED)],
+                                    exchanges=reads + [notes] + reads + PUSH_B[0:6] + PUSH_B[9:10])
+        self.assertEqual((said, "PATCH" in live.asked), ((None, push.BASE_MOVED), False))
+
+    def shared(self) -> list:
+        """A commit whose tree holds two files of one blob, read by a push that removes both: the blob is read once."""
+        from adapters import push as port
+        data, parent = b"same\n", "c" * 40
+        blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        tree = port._tree_name([("100644", "a.txt", blob), ("100644", "b.txt", blob)])
+        git = "GET /repos/%s/git/" % PUSH_REPO
+
+        def exchange(call, status, body):
+            return {"request": {"via": "rest", "call": git + call, "headers": {}, "body": None},
+                    "response": {"status": status, "headers": {}, "body": body}}
+        files = [{"path": path, "mode": "100644", "type": "blob", "sha": blob, "size": len(data)} for path in ("a.txt", "b.txt")]
+        patch = b"".join(b"diff --git a/%s b/%s\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/%s\n+++ /dev/null\n"
+                         b"@@ -1 +0,0 @@\n-same\n" % (name, name, name) for name in (b"a.txt", b"b.txt"))
+        return [exchange("ref/heads/" + PUSH_BRANCH, 404, {"message": "Not Found"}),
+                exchange("commits/" + parent, 200, {"sha": parent, "tree": {"sha": tree}}),
+                exchange("trees/%s?recursive=1" % tree, 200, {"sha": tree, "truncated": False, "tree": files}),
+                exchange("blobs/" + blob, 200, {"sha": blob, "size": len(data), "encoding": "base64",
+                                                "content": base64.b64encode(data).decode()})], dict(parent=parent, patch=patch)
+
+    def test_the_loop_refuses_on_each_check(self):
+        from adapters import rules
+        from guards import judged, patch, push as guard, workflows
+        from harness import push_steps as push
+        from tests.test_apply import own_list
+        from tests.test_guards import CONTRACT_AT, contract
+        parent, ancestor, shared = self.told()["parent"], ("ancestor", self.DEFAULT), self.shared()
+        unread = (None, rules.UNREADABLE)
+        started = {".github/workflows/x.yml": "name: x\non: pull_request\njobs:\n  a:\n    runs-on: ubuntu-24.04\n"
+                                              "    steps:\n      - run: make\n        env:\n          T: ${{ secrets.T }}\n"}
+        refused = workflows.refusal_at(started, own_list(), "main", PUSH_REPO)
+        self.assertIsNotNone(refused)
+        first_reads = ["GET"] * 4
+        # (what is told or read, the code, what was sent by the push's own token): nothing is written before the
+        # branch's write but at the last two, which stop before it and after it.
+        for said, given, code, sent in (
+                ("a key missing", dict(told={k: v for k, v in self.told().items() if k != "judged"}), guard.NOT_PERMITTED, []),
+                ("a key more", dict(told=self.told(force=True)), guard.NOT_PERMITTED, []),
+                ("a push told wrongly", dict(told=self.told(branch="main")), guard.NOT_PERMITTED, []),
+                ("another repo", dict(home={"repo": "combsmith/software-factory", "branch": "main"}), judged.CONSUMER, []),
+                ("no default head", dict(bases=[(None, None)]), push.BASE_UNREAD, []),
+                ("the default head's list unread", dict(lists=lambda sha: unread if sha == self.DEFAULT else (own_list(), None)),
+                 rules.UNREADABLE, []),
+                ("the admitted commit's list unread", dict(lists=lambda sha: unread if sha == parent else (own_list(), None)),
+                 rules.UNREADABLE, []),
+                ("a path on the default head's list", dict(lists=lambda sha: (own_list() + ["gone.txt"] * (sha == self.DEFAULT), None)),
+                 "push_protected", first_reads),
+                ("a path on the admitted commit's list", dict(lists=lambda sha: (own_list() + ["bin/"] * (sha == parent), None)),
+                 "push_protected", first_reads),
+                ("a copy from a path on the list", dict(told=self.told(patch=b"diff --git a/bin/run.sh b/docs/run.sh\nsimilarity index 100%\n"
+                                                                        b"copy from bin/run.sh\ncopy to docs/run.sh\n"),
+                                                        lists=lambda sha: (own_list() + ["bin/run.sh"] * (sha == parent), None),
+                                                        exchanges=[PUSH_A[i] for i in (4, 0, 1, 2)]), "push_protected", first_reads),
+                ("two files of one blob, read once, off the default head", dict(told=self.told(**shared[1]), exchanges=shared[0],
+                                                                               bases=[("neither", self.DEFAULT)]), push.OFF_DEFAULT, first_reads),
+                ("a contract unread", dict(told=self.told(judged=(contract(schema="acceptance/2"), CONTRACT_AT))), judged.UNREADABLE, []),
+                ("a contract in no pair", dict(told=self.told(judged=contract())), judged.UNREADABLE, []),
+                ("a path the contract judges", dict(told=self.told(judged=(contract(protected_paths=["bin/"]), CONTRACT_AT))),
+                 "push_protected", first_reads),
+                ("a patch that does not apply", dict(told=self.told(patch=self.PATCH.replace(b"-A file the first", b"-A line the first"))),
+                 patch.NOT_APPLIED, first_reads),
+                ("the admitted commit off the default head", dict(bases=[("neither", self.DEFAULT)]), push.OFF_DEFAULT, first_reads),
+                ("where it stands unread", dict(bases=[(None, self.DEFAULT)]), push.BASE_UNREAD, first_reads),
+                ("the default head's workflows unread", dict(files=lambda sha: (None, rules.WORKFLOWS_UNREADABLE) if sha == self.DEFAULT
+                 else ({}, None)), rules.WORKFLOWS_UNREADABLE, first_reads),
+                ("the admitted commit's workflows unread", dict(files=lambda sha: (None, rules.WORKFLOWS_UNREADABLE) if sha == parent
+                 else ({}, None)), rules.WORKFLOWS_UNREADABLE, first_reads),
+                ("a command beside a secret at the admitted commit", dict(files=lambda sha: (started if sha == parent else {}, None)),
+                 refused, first_reads),
+                ("a command beside a secret at the default head", dict(files=lambda sha: (started if sha == self.DEFAULT else {}, None)),
+                 refused, first_reads),
+                ("the branch made by someone else first", dict(exchanges=self.exchanges()[:-2] + [PUSH_A[12], PUSH_A[13]]),
+                 guard.BRANCH_MOVED, first_reads + ["GET"] * 3 + ["POST"] * 3 + ["GET", "POST", "GET", "POST", "GET"]),
+                ("the default head moved by the branch's write", dict(bases=[ancestor, ancestor, ("ancestor", self.MOVED)]),
+                 push.BASE_MOVED, first_reads + ["GET"] * 3 + ["POST"] * 3 + ["GET", "POST", "GET", "POST", "GET"]),
+                ("the default head moved before the branch's write", dict(bases=[ancestor, ("ancestor", self.MOVED)]),
+                 push.BASE_MOVED, first_reads + ["GET"] * 3 + ["POST"] * 3 + ["GET", "POST", "GET"]),
+                ("its head unread before the branch's write", dict(bases=[ancestor, (None, None)]),
+                 push.BASE_UNREAD, first_reads + ["GET"] * 3 + ["POST"] * 3 + ["GET", "POST", "GET"]),
+                ("the admitted commit off the default head after the write", dict(bases=[ancestor, ancestor, ("neither", self.MOVED)]),
+                 push.OFF_DEFAULT, first_reads + ["GET"] * 3 + ["POST"] * 3 + ["GET", "POST", "GET", "POST", "GET"]),
+                ("where it stands unread after the write", dict(bases=[ancestor, ancestor, (None, self.MOVED)]),
+                 push.BASE_UNREAD, first_reads + ["GET"] * 3 + ["POST"] * 3 + ["GET", "POST", "GET", "POST", "GET"]),
+                # A later push leases against the branch's head its Decision named: a branch elsewhere, someone
+                # else's write, is the Run overtaken (lesson L-55), and nothing is written.
+                ("the branch not at the head admitted", dict(told=self.told(head=parent)), guard.BRANCH_MOVED, ["GET"])):
+            got, live, _ = self.pushed(**given)
+            self.assertEqual(got, (None, code), said)
+            self.assertEqual(live.asked, sent, said)
+
+    def test_nothing_calls_the_push_until_apply_dispatches_it(self):
+        # The dispatch, wiring only, lands last (the Solution Architect, 2026-11-28): until it does, no module but the
+        # tests imports the push, so no push leaves by it.
+        import ast
+        callers = []
+        for path in walk.files(ROOT):
+            rel = path.relative_to(ROOT).as_posix()
+            if path.suffix != ".py" or rel.startswith("tests/"):
+                continue
+            for node in ast.walk(ast.parse(path.read_text(), rel)):
+                names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+                module = node.module if isinstance(node, ast.ImportFrom) else None
+                if isinstance(node, ast.ImportFrom) and node.level:
+                    # A relative import, read from the file's own package: `from . import push_steps` in harness/.
+                    package = path.relative_to(ROOT).parent.parts[:len(path.relative_to(ROOT).parent.parts) - node.level + 1]
+                    module = ".".join(package + ((node.module,) if node.module else ()))
+                if "harness.push_steps" in names or module == "harness.push_steps" or module == "harness" and "push_steps" in names:
+                    callers.append(rel)
+        self.assertEqual(callers, [])
 
 
 if __name__ == "__main__":

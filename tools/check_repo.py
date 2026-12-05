@@ -44,6 +44,9 @@ STDLIB = STDLIB | {"email"}
 # unicodedata: tests/test_guards.py reads every character's canonical fold against guards/patch.py's, which imports
 # nothing.
 STDLIB = STDLIB | {"unicodedata"}
+# tokenize and keyword: tools/check_decisions.py counts a file of mutants' operators and keywords before ast.parse,
+# which crashes on one deep enough.
+STDLIB = STDLIB | {"tokenize", "keyword"}
 # The network. Only a transport reaches it, so a request to GitHub is made in one file a review can read whole;
 # everywhere else these are refused, the required check fetches nothing, and a test replays what a trial recorded.
 # A net, as the search for secrets is: a subprocess or importlib can still reach out, and review is the real guard.
@@ -228,7 +231,7 @@ def _twice(body: list) -> list:
 def _python(rel: pathlib.PurePath, text: str) -> list:
     problems = []
     try:
-        tree = ast.parse(text, str(rel), feature_version=PYTHON)
+        tree = walk.parse(text, str(rel), feature_version=PYTHON)
     except (SyntaxError, ValueError) as err:
         return ["%s:%s is not Python %d.%d: %s" % (rel, getattr(err, "lineno", 0), PYTHON[0], PYTHON[1], err)]
     for line, name in _twice(tree.body):

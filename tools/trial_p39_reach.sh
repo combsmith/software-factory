@@ -37,12 +37,14 @@ if [ "$#" -lt 2 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p39_reach: $1 exists; name a new directory" >&2
     exit 2
 fi
 # OUT is read as the file system resolves it, every link and .. followed, before it is held to be outside the repo.
-if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
+if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then
     echo "trial_p39_reach: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi
@@ -173,8 +175,6 @@ finish() {
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 # Each App's name, id and installation, as P-39's first reads give them: the installation GitHub listed for the App's
 # name, so an App the data does not name yet is read too.
 ids=$(cd "$root" && python3 -I -S -c '
@@ -202,14 +202,13 @@ reach() {
     # shellcheck disable=SC2046  # the four words are split on purpose
     set -- $(printf '%s\n' "$ids" | grep "^$app ")
     slug=$2 app_id=$3 installation=$4
-    now=$(date +%s)
-    header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-    claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-    signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-    jwt="$header.$claims.$signature"
+    if ! jwt=$(app_jwt "$app_id" "$key"); then
+        echo "trial_p39_reach: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+        exit 1
+    fi
     # GitHub's answer and its status are held in a variable, never a file, since a minted token is in the answer.
     minting=1
-    minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+    minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
         -H "$VERSION" -d '{"permissions":{"metadata":"read"}}' \
         "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
     jwt=""
@@ -276,12 +275,12 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
     minted="" minting=""
     # curl is the last command of the pipeline, so its exit is the pipeline's; nothing after it hides a failure.
     read_ok=1
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -H @- -H "$ACCEPT" -H "$VERSION" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @- -H "$ACCEPT" -H "$VERSION" \
         "$API/installation/repositories?per_page=100" > "$scratch/crlf-$n" || read_ok=0
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
-    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this read.
-    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
+    # The last head's status: an interim answer comes first and is no answer to this read.
+    status=$(head_status "$scratch/raw-$n")
     revoked=$(revoke || true)
     if [ "$revoked" != 204 ]; then
         # The token stays set, so the exit trap tries once more to revoke it.

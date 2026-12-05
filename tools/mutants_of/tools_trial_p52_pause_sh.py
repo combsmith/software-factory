@@ -1,9 +1,7 @@
 """The mutants of `tools/trial_p52_pause.sh`: tools/mutants.py runs them."""
 
 TARGETS = ("tools/trial_p52_pause.sh",)
-from tools.mutants_of.common import FIRST_NEW, FIRST_OLD, ISOLATED, ISOLATED_1373, ISOLATED_TEST, KEEP_1215, MINTED_READ_1373, UNISOLATED, UNPROXIED, WITH_SITE  # noqa: E402
-from tools.mutants_of.common import FAILED_1303, KEPT_1303, TESTS_1303  # noqa: E402
-from tools.mutants_of.common import SECOND_1399, TESTS_1399, WORD_1399  # noqa: E402
+from tools.mutants_of.common import UNPROXIED, TESTS_1399  # noqa: E402
 MINT_REFUSED = "tests.test_tools.ReachScript.test_every_script_that_mints_writes_nothing_of_a_mint_it_cannot_read_or_that_is_refused"
 KEEP = "tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes"
 NOTED = "tests.test_tools.SignalTraps.test_every_token_script_tells_a_token_that_may_be_live_in_out_too"
@@ -50,13 +48,6 @@ MUTANTS = [
     ("P-52's trial reads the ACL's first line as an entry", 'tools/trial_p52_pause.sh',
      ' | sed 1d | grep', ' | grep', ('tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused',)),
     # Issue 502 (Argon): each of the four takes no OUT another made between its check and its mkdir.
-    ("P-52's trial reads a head in the body", 'tools/trial_p52_pause.sh',
-     'found = $2; else exit }', 'found = $2 }', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    ("P-52's trial takes the first of several heads", 'tools/trial_p52_pause.sh',
-     FIRST_OLD, FIRST_NEW, ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
-    # Issue 502 (Argon): P-4's second read of a head, the first of several in its first, and a head with a carriage return.
-    ("P-52's trial reads a head's carriage return as part of it", 'tools/trial_p52_pause.sh',
-     '{ sub(/\\r$/, "") } ', '', ('tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head',)),
     # Issue 367: OUT is made by the trial alone, never taken as another made it after the check.
     ("P-52's trial takes an OUT another made after the check", "tools/trial_p52_pause.sh",
      'if ! mkdir -m 700 "$out"; then', 'if ! mkdir -p -m 700 "$out"; then',
@@ -102,18 +93,35 @@ MUTANTS = [
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     ("P-52 takes a proxy from the shell", "tools/trial_p52_pause.sh", UNPROXIED, "",
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
-    ("P-52's read reads a .curlrc", "tools/trial_p52_pause.sh", '"$token" | curl -q -sS -i -H @-', '"$token" | curl -sS -i -H @-',
+    ("P-52's read reads a .curlrc", "tools/trial_p52_pause.sh", '"$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-', '"$token" | curl --max-time 30 -sS -i --suppress-connect-headers -H @-',
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
-    ("P-52's revocation reads a .curlrc", "tools/trial_p52_pause.sh", "curl -q --max-time 30 -sS", "curl --max-time 30 -sS",
+    ("P-52's revocation reads a .curlrc", "tools/trial_p52_pause.sh", "curl -q --max-time 30 -sS -o /dev/null", "curl --max-time 30 -sS -o /dev/null",
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
-    ("P-52's mint reads a .curlrc", "tools/trial_p52_pause.sh", "| curl -q -sS -w '\\n%{http_code}' -X POST", "| curl -sS -w '\\n%{http_code}' -X POST",
+    # Issue 1494: OUT's parent is read as a path, a leading - and all.
+    ("P-52 reads OUT's parent as an option", "tools/trial_p52_pause.sh", 'CDPATH= cd -P -- "$near/."', 'CDPATH= cd -P "$near/."',
+     ("tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path",)),
+    ("P-52 reads OUT's parent as an option, by dirname", "tools/trial_p52_pause.sh", 'near=$(dirname -- "$1")', 'near=$(dirname "$1")',
+     ("tests.test_tools.OutputMadeAlone.test_an_output_directory_whose_names_start_with_a_dash_is_read_as_a_path",)),
+    ("P-52 takes .. after a link in OUT logically", "tools/trial_p52_pause.sh", 'CDPATH= cd -P -- "$near/."', 'CDPATH= cd -- "$near/."',
+     ("tests.test_tools.OutputMadeAlone.test_an_output_path_with_a_link_then_dotdot_is_read_as_the_file_system_does",)),
+    ("P-52 mints with no deadline", "tools/trial_p52_pause.sh", "curl -q --max-time 30 -sS -w", "curl -q -sS -w",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-52 asks with a JWT openssl could not sign", "tools/trial_p52_pause.sh", 'if ! jwt=$(app_jwt "$app_id" "$key"); then',
+     'if ! jwt=$(app_jwt "$app_id" "$key" || :); then', ("tests.test_tools.ReachScript.test_a_jwt_openssl_could_not_sign_asks_nothing",)),
+    ("P-52's mint reads a .curlrc", "tools/trial_p52_pause.sh", "| curl -q --max-time 30 -sS -w '\\n%{http_code}' -X POST", "| curl --max-time 30 -sS -w '\\n%{http_code}' -X POST",
      ("tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment",)),
     ("P-52's root follows CDPATH", "tools/trial_p52_pause.sh", "root=$(CDPATH= cd -P -- ", "root=$(cd -P -- ", ("tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does",)),
     ("P-52's root is found logically", "tools/trial_p52_pause.sh", "root=$(CDPATH= cd -P -- ", "root=$(CDPATH= cd -- ", ("tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does",)),
     ("P-52 exports what its environment says to", "tools/trial_p52_pause.sh", "set +a\nunset CDPATH\n", "unset CDPATH\n", ("tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment",)),
     ("P-52 looks along CDPATH", "tools/trial_p52_pause.sh", "set +a\nunset CDPATH\n", "set +a\n", ("tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment",)),
     # Issue 1215, the SA's ruling of 2026-11-26, as tools/mutants_of/common.py's KEEP_1215 has it.
-    *[(name % "P-52", "tools/trial_p52_pause.sh", old, new, (KEEP,)) for name, old, new in KEEP_1215],
+    ('P-52 keeps its raw answers without --keep-raw', 'tools/trial_p52_pause.sh', '    [ -n "$keep" ] || rm -rf', '    [ -n "1" ] || rm -rf', ('tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes',)),
+    ('P-52 deletes its raw answers though --keep-raw asked', 'tools/trial_p52_pause.sh', '{ keep=1; shift; }', '{ shift; }', ('tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes',)),
+    ('P-52 deletes each raw answer though --keep-raw asked', 'tools/trial_p52_pause.sh', 'drop() { [ -n "$keep" ] || rm -f -- "$@"; }', 'drop() { rm -f -- "$@"; }', ('tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes',)),
+    ('P-52 does not say where it kept its raw answers', 'tools/trial_p52_pause.sh', '"$scratch" >&2\n}\n', '"$scratch" >/dev/null\n}\n', ('tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes',)),
+    ("P-52 makes its raw answers' directory for others to read", 'tools/trial_p52_pause.sh', 'scratch=$(cd "$made" && pwd -P)\n', 'chmod 755 "$made"\nscratch=$(cd "$made" && pwd -P)\n', ('tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes',)),
+    ('P-52 keeps a scratch directory inside the repo', 'tools/trial_p52_pause.sh', '    exit 2 ;;\nesac\n# The exit trap', '    ;;\nesac\n# The exit trap', ('tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes',)),
+    ('P-52 keeps a redacted raw answer to the end', 'tools/trial_p52_pause.sh', '2> "$out/redacted-$n"\n    drop "$scratch/raw-$n"\n', '2> "$out/redacted-$n"\n', ('tests.test_tools.SignalTraps.test_every_token_script_keeps_its_raw_answers_in_a_private_directory_it_deletes',)),
     ("P-52 tells nothing of a stop mid-mint", "tools/trial_p52_pause.sh", '    elif [ -n "${minting:-}" ]; then', '    elif false; then',
      ("tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint",)),
     ("P-52 marks no mint", "tools/trial_p52_pause.sh", "minting=1\n", "", ("tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint",)),
@@ -131,17 +139,6 @@ MUTANTS = [
     ("P-52 tells a mint refused as one that may be live", "tools/trial_p52_pause.sh", '4??) minting="" refused=', '5??) minting="" refused=', (MINT_REFUSED,)),
     ("P-52 says nothing of a stop mid-mint", "tools/trial_p52_pause.sh", 'live "trial_p52_pause: stopped while a token was being minted;',
      ': "trial_p52_pause: stopped while a token was being minted;', ("tests.test_tools.SignalTraps.test_every_token_script_tells_of_a_stop_mid_mint",)),
-    ("P-52 keeps an earlier head's status past a malformed one", "tools/trial_p52_pause.sh", 'head && /^HTTP\\// { found = "" } ', "",
-     ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",)),
-    ("P-52 keeps a status that is not three digits", "tools/trial_p52_pause.sh", "[0-9][0-9][0-9]( |$)/) found",
-     "[0-9]+/) found", ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",)),
-    ("P-52 keeps a status whose last is no digit", "tools/trial_p52_pause.sh", "[0-9][0-9][0-9]( |$)/) found",
-     "[0-9][0-9].( |$)/) found", ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",)),
-    *[("P-52 keeps a status %s" % what, "tools/trial_p52_pause.sh", "[0-9][0-9][0-9]( |$)/) found", relaxed,
-       ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",))
-      for what, relaxed in (("whose first is no digit", ".[0-9][0-9]( |$)/) found"),
-                            ("whose middle is no digit", "[0-9].[0-9]( |$)/) found"),
-                            ("that runs on past three digits", "[0-9][0-9][0-9]/) found"))],
     # Issue 1245: each token that may be live is noted in OUT's finish.log too, for a terminal that is gone; a 4xx is not.
     ("P-52 keeps no note of a token that may be live", "tools/trial_p52_pause.sh",
      'note() { [ -z "$noted" ] || printf \'%s\\n\' "$*" >> "$out/finish.log" || true; }', "note() { :; }", (MINT_REFUSED,)),
@@ -162,23 +159,20 @@ MUTANTS = [
     ("P-52 tells the terminal before it notes", "tools/trial_p52_pause.sh", 'live() { note "$*"; echo "$*" >&2; }',
      'live() { echo "$*" >&2; note "$*"; }', (NOTED,)),
     # Issue 1300: its redaction runs as a file under -I and -S.
-    ("trial_p52_pause.sh runs a redaction the shell's modules can steer", "tools/trial_p52_pause.sh", ISOLATED + ' < "$scratch/raw-$n"', UNISOLATED + ' < "$scratch/raw-$n"',
-     ISOLATED_TEST),
-    ("trial_p52_pause.sh runs a redaction that reads site-packages", "tools/trial_p52_pause.sh", ISOLATED + ' < "$scratch/raw-$n"', WITH_SITE + ' < "$scratch/raw-$n"',
-     ISOLATED_TEST),
+    ("trial_p52_pause.sh runs a redaction the shell's modules can steer", 'tools/trial_p52_pause.sh', 'python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n"', 'python3 -m tools.redact_trial < "$scratch/raw-$n"', ('tests.test_tools.SignalTraps.test_every_redaction_reads_no_module_the_shell_names',)),
+    ('trial_p52_pause.sh runs a redaction that reads site-packages', 'tools/trial_p52_pause.sh', 'python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n"', 'python3 -I "$root/tools/redact_trial.py" < "$scratch/raw-$n"', ('tests.test_tools.SignalTraps.test_every_redaction_reads_no_module_the_shell_names',)),
     # Issue 1303: P-52 reads with no token from a mint curl says failed, and keeps a last line that is no status.
-    ("P-52 reads on from a mint curl says failed", "tools/trial_p52_pause.sh", *FAILED_1303, TESTS_1303),
-    ("P-52 drops a last line that is no status", "tools/trial_p52_pause.sh", *KEPT_1303, TESTS_1303),
+    ('P-52 reads on from a mint curl says failed', 'tools/trial_p52_pause.sh', '{ [ -z "$token" ] || [ "$minted_exit" != 0 ]; }', '[ -z "$token" ]', ('tests.test_tools.ReachScript.test_a_mint_curl_says_failed_is_never_read_with_and_a_token_on_its_unfinished_last_line_is_revoked',)),
+    ('P-52 drops a last line that is no status', 'tools/trial_p52_pause.sh', '[ -z "$minted_status" ] || minted=$(printf', 'minted=$(printf', ('tests.test_tools.ReachScript.test_a_mint_curl_says_failed_is_never_read_with_and_a_token_on_its_unfinished_last_line_is_revoked',)),
     # Issue 1399: a failed revocation is told the advice that works, a cut answer's token keeps the second try, and the
     # second try that revokes it says so in OUT's note.
-    ("P-52 asks for a revocation by hand", "tools/trial_p52_pause.sh", *WORD_1399, TESTS_1399),
-    ("P-52 gives a cut answer's token no second try", "tools/trial_p52_pause.sh", *SECOND_1399, TESTS_1399),
+    ('P-52 asks for a revocation by hand', 'tools/trial_p52_pause.sh', '"no one holds it to revoke, so to end it sooner the Maintainer suspends the App\'s installation, or it" \\\n        "lapses on its own within the hour."', '"the Maintainer must revoke it by hand."', ('tests.test_tools.ReachScript.test_a_token_found_in_a_cut_answer_whose_revocation_fails_is_tried_once_more_and_told_what_works',)),
+    ("P-52 gives a cut answer's token no second try", 'tools/trial_p52_pause.sh', '; else unrevoked', '; else token=""; unrevoked', ('tests.test_tools.ReachScript.test_a_token_found_in_a_cut_answer_whose_revocation_fails_is_tried_once_more_and_told_what_works',)),
     ("P-52 notes a second try that revoked the token as a failure", "tools/trial_p52_pause.sh",
      '        if [ "$last" = 204 ] && [ -n "$failed" ]; then\n', '        if false; then\n', TESTS_1399),
     # Issue 1338: a 201 cut before its token is told the advice that works.
     ("P-52 tells a 201 cut before its token to revoke it by hand", "tools/trial_p52_pause.sh",
      "token may be live for up to an hour; no one holds it to revoke, so to end it sooner", "token may be live for up to an hour, and the Maintainer must revoke it by hand; to end it sooner", (MINT_REFUSED,)),
     # Issue 1373: its read of what a mint answered runs under -S too.
-    ("P-52 reads its mint's answer with site-packages", "tools/trial_p52_pause.sh", MINTED_READ_1373, MINTED_READ_1373.replace(" -S", ""),
-     ISOLATED_1373),
+    ("P-52 reads its mint's answer with site-packages", 'tools/trial_p52_pause.sh', 'printf \'%s\\n\' "$1" | python3 -I -S -c \'', 'printf \'%s\\n\' "$1" | python3 -I -c \'', ('tests.test_tools.SignalTraps.test_every_token_trial_and_drift_script_runs_its_python_isolated',)),
 ]
