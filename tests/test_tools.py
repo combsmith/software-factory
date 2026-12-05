@@ -8237,23 +8237,24 @@ class Decisions(unittest.TestCase):
         self.assertEqual(check_decisions.data(b'# coding: utf-8\nX = 1\r\nY = 2\rZ = 3\n'), {"X": 1, "Y": 2, "Z": 3})
 
     def test_each_file_of_data_reads_as_the_runner_imports_it(self):  # issue 1388
-        # Until the runner reads them so too, what the reader builds of each file of data is what importing it builds.
+        # The runner reads each file as data and never imports it; what the reader builds is what importing it would
+        # build, so a file means what Python reads in it. Imported here, in the tests' process alone.
         from tools import mutants
         from tools.mutants_of import common as imported
         folder = ROOT / "tools" / "mutants_of"
         common = check_decisions.data((folder / "common.py").read_bytes())
         self.assertEqual(repr(common), repr({k: v for k, v in vars(imported).items() if not k.startswith("__")}))
-        areas = {area.__name__.rpartition(".")[2] + ".py": area for area in mutants.AREAS}
         # The files the reader reads are the files the runner loads.
         files = [p for p in sorted(folder.iterdir()) if check_decisions.AREA.fullmatch(p.name)
                  and p.name not in ("__init__.py", "common.py")]
-        self.assertEqual({p.name for p in files}, set(areas))
+        self.assertEqual([p.stem for p in files], [area.name for area in mutants.AREAS])
         self.assertGreater(len(files), 150)
         for path in files:
             with self.subTest(path.name):
                 names = check_decisions.data(path.read_bytes(), common)
+                module = importlib.import_module("tools.mutants_of." + path.stem)
                 # Compared as text too, since True equals 1 and would pass for it.
-                self.assertEqual(repr(names), repr({k: v for k, v in vars(areas[path.name]).items() if not k.startswith("__")}))
+                self.assertEqual(repr(names), repr({k: v for k, v in vars(module).items() if not k.startswith("__")}))
         # Each form of the record this pull request adds reads as the import builds it, though no file uses it yet.
         formed = ('"""Formed."""\nfrom tools.mutants_of.common import KEEP_1215\n'
                   'T = (("a", 1), ("b", True), ("c", None))\nTARGETS = ("tools/x.py",)\n'
@@ -16101,6 +16102,16 @@ class Verify(unittest.TestCase):
             verify.led(verify.CHECKS, lambda checks: {})
         self.assertEqual(said.getvalue().splitlines()[0], "%-22s %s" % ("closure", "ok"))
 
+    def test_the_runners_closure_over_tools_is_held_once_the_runner_is_protected(self):  # issue 1388
+        # Off the list, the runner is not asked. On it, each file of tools/ that importing it reaches must be on the
+        # list too. It loads the tests by name and runs them, so the checks' other rules are not asked of it.
+        for held, why in ((lambda rel: rel != "tools/mutants.py", []), (lambda rel: True, []),
+                          (lambda rel: rel != "tools/check_context.py", ["tools/check_decisions.py imports "
+                                                                        "tools/check_context.py, which is not on the "
+                                                                        "protected list"])):
+            with mock.patch.object(verify, "_held", lambda root, held=held: held):
+                self.assertEqual(verify.unclosed([]), why)
+
     def test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase(self):  # issue 1377
         # A tools.py at the top stands beside the package tools/, which Python imports in its place: the checks that
         # import the package stay first (Claude's security read of part 3 of 5).
@@ -17064,21 +17075,45 @@ class Mutants(unittest.TestCase):
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
         self.assertEqual([name for name in names if not mutants.AREA_NAME.fullmatch(name)], [])
-        self.assertEqual([area.__name__ for area in mutants.AREAS], ["tools.mutants_of." + name for name in names])
+        self.assertEqual([area.name for area in mutants.AREAS], names)
         self.assertEqual(mutants.area_names(tree({"tools/mutants_of/%s" % rel: "" for rel in (
             "a.py", "b.py", "deep/c.py", "common.py", "__init__.py", "AGENTS.md", "d.txt")})), ["a", "b"])
-        # Each is loaded, in that order, and a name that is no module name is never handed to the import.
-        loaded = mutants.areas(tree({"tools/mutants_of/%s" % rel: "" for rel in ("a.py", "b.py", "x.y.py", "C.py")}),
-                               load=lambda name: name)
-        self.assertEqual(loaded, ("tools.mutants_of.a", "tools.mutants_of.b"))
+        # Each is read as data, with what common.py binds, in that order; a name that is no module name is never read
+        # (issue 1388). A tree with no common.py reads the rest. One that is not data is left out and named, and no
+        # mutant runs while any is.
+        one = 'TARGETS = ("%s.py",)\nMUTANTS = [("%s", "%s.py", "x", "y", T)]\n'
+        files = {"tools/mutants_of/common.py": 'T = ("tests.test_x.T.test_y",)\n', "tools/mutants_of/x.y.py": "",
+                 "tools/mutants_of/C.py": "", "tools/mutants_of/a.py": "from tools.mutants_of.common import T\n" + one
+                 % ("a", "a is undone", "a"), "tools/mutants_of/b.py": "T = ()\n" + one % ("b", "b is undone", "b")}
+        a = mutants.Area("a", ("a.py",), [("a is undone", "a.py", "x", "y", ("tests.test_x.T.test_y",))])
+        b = mutants.Area("b", ("b.py",), [("b is undone", "b.py", "x", "y", ())])
+        self.assertEqual(mutants.areas(tree(files)), ((a, b), []))
+        self.assertEqual(mutants.areas(tree({"tools/mutants_of/b.py": files["tools/mutants_of/b.py"]})), ((b,), []))
+        for rel, text, read, said in (
+                ("a.py", "import os\n", (b,), ["tools/mutants_of/a.py: is not data: line 1: Import is not data"]),
+                ("b.py", "T = ()\n", (a,), ["tools/mutants_of/b.py: holds no TARGETS and MUTANTS"]),
+                ("common.py", "import os\n", (b,), ["tools/mutants_of/common.py: is not data: line 1: Import is not data",
+                                                     "tools/mutants_of/a.py: is not data: line 1: ImportFrom is not data"])):
+            with self.subTest(rel):
+                self.assertEqual(mutants.areas(tree(dict(files, **{"tools/mutants_of/" + rel: text}))), (read, said))
+        self.assertEqual(mutants.UNREAD, [])
+        with mock.patch.object(mutants, "UNREAD", ["tools/mutants_of/a.py: is not data"]), \
+                contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(mutants.main([], ROOT, lambda *_: self.fail("a mutant ran")), 1)
+        self.assertEqual(printed.getvalue().splitlines(), ["tools/mutants_of/a.py: is not data", "no mutant runs while a "
+                                                           "file of mutants cannot be read as data (issue 1388)"])
+        # Importing the runner imports nothing of tools/mutants_of/, so no code there runs to make its list.
+        code = "import json, sys\nfrom tools import mutants\nprint(json.dumps(sorted(m for m in sys.modules if 'mutants_of' in m)))\n"
+        done = subprocess.run([sys.executable, "-B", "-c", code], cwd=str(ROOT), capture_output=True, text=True, timeout=300)
+        self.assertEqual((done.returncode, done.stdout.splitlines()[-1:]), (0, ["[]"]), done.stderr)
         held = {}
         for area in mutants.AREAS:
-            self.assertTrue(area.TARGETS and isinstance(area.TARGETS, tuple), area.__name__)
-            self.assertIn(area.__name__.rpartition(".")[2], [mutants.area_named(t) for t in area.TARGETS])
+            self.assertTrue(area.TARGETS and isinstance(area.TARGETS, tuple), area.name)
+            self.assertIn(area.name, [mutants.area_named(t) for t in area.TARGETS])
             for target in area.TARGETS:
-                self.assertNotIn(target, held, area.__name__)
-                held[target] = area.__name__
-            self.assertEqual([m[0] for m in area.MUTANTS if m[1] not in area.TARGETS], [], area.__name__)
+                self.assertNotIn(target, held, area.name)
+                held[target] = area.name
+            self.assertEqual([m[0] for m in area.MUTANTS if m[1] not in area.TARGETS], [], area.name)
         self.assertEqual(mutants.OUTSIDE, [mutant for area in mutants.AREAS for mutant in area.MUTANTS])
         self.assertTrue(mutants.OUTSIDE)
         start, end = len(mutants.ISSUE), len(mutants.ISSUE) + len(mutants.OUTSIDE)
@@ -17111,14 +17146,13 @@ class Mutants(unittest.TestCase):
         for target, area in sorted(moved.items()):
             with self.subTest(target):
                 self.assertGreaterEqual(len([m for m in area.MUTANTS if m[1] == target]), at_least.get(target, 1))
-                read = check_decisions.data((folder / (area.__name__.rpartition(".")[2] + ".py")).read_bytes(), common)
+                read = check_decisions.data((folder / (area.name + ".py")).read_bytes(), common)
                 self.assertEqual(repr(read["MUTANTS"]), repr(area.MUTANTS))
 
     def test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name(self):
         # Issue 1113 (Astra on #1111): each file's TARGETS are exactly the paths its mutants break, so none names a path
         # it holds no mutant of; and no target is named as a file the loader passes over, nor as another target is.
-        self.assertEqual(mutants.misfiled({area.__name__.rpartition(".")[2]: (area.TARGETS, area.MUTANTS)
-                                           for area in mutants.AREAS}), [])
+        self.assertEqual(mutants.misfiled({area.name: (area.TARGETS, area.MUTANTS) for area in mutants.AREAS}), [])
 
         def file(*targets, broken=None) -> tuple:
             return targets, [("m%d" % at, rel, "a", "b", ("tests.test_x.T.test_y",))
@@ -17155,11 +17189,10 @@ class Mutants(unittest.TestCase):
                 ({"other": file("real.py")}, ["other: is named for none of its targets"])):
             with self.subTest(files=files):
                 self.assertEqual(mutants.misfiled(files), said)
-        # Reserved: common, whose mutants would never be loaded, so it holds none; the package binds no name a file's
-        # could replace, its __init__.py holding its docstring alone. `area_named` never gives __init__.
+        # Reserved: common, whose mutants would never be loaded, so it holds none. `area_named` never gives __init__.
         self.assertEqual(mutants.RESERVED, ("common", ""))
-        common = importlib.import_module("tools.mutants_of.common")
-        self.assertEqual((hasattr(common, "TARGETS"), getattr(common, "MUTANTS", ())), (False, ()))
+        common = check_decisions.data((ROOT / "tools" / "mutants_of" / "common.py").read_bytes())
+        self.assertEqual((("TARGETS" in common), common.get("MUTANTS", ())), (False, ()))
         self.assertEqual([mutants.area_named(t) for t in ("__init__.py", "tools/__init__.py")], ["init", "tools_init"])
 
     def test_every_mutant_finds_its_text_once_in_its_target(self):

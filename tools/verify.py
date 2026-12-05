@@ -61,6 +61,9 @@ CHECKS = [
 ]
 # What imports a module by a name worked out as it runs: a check that holds one is never read as closed.
 DYNAMIC = frozenset(("__import__", "import_module", "importlib", "imp", "pkgutil", "runpy", "zipimport"))
+# The mutation runner, whose import closure over tools/ is held once it is protected, so that no file a push can change
+# decides which mutants it runs (issue 1388). It loads the tests by name and runs them, so only the list is asked of it.
+RUNNER, RUNNER_FILE = "tools.mutants", "tools/mutants.py"
 # What runs text as code: called by its own name, or imported under another, it is never read as closed.
 RUNS_TEXT = frozenset(("exec", "eval", "compile"))
 # What starts a process, which a protected check may do only to run git (`_started`): a module imported, a function of
@@ -159,7 +162,8 @@ def phase_one(checks: list, root: pathlib.Path = ROOT) -> list:
 def unclosed(checks: list, root: pathlib.Path = ROOT) -> list:
     """Why a protected check could run a file a push can change: for each entry of `checks` whose own file is on the
     protected list, the file of tools/ its import closure reaches that is not, the import of tools/ it cannot follow,
-    or a file of it that starts a process but git (`_started`). Verify fails on any before the first phase starts, so a
+    or a file of it that starts a process but git (`_started`); and, once it is protected, the file of tools/ the
+    runner's closure reaches that is not. Verify fails on any before the first phase starts, so a
     protected check never moves to the later phase in silence (issue 1377). Raises ValueError when the list cannot be
     read."""
     held, why = _held(root), []
@@ -167,6 +171,9 @@ def unclosed(checks: list, root: pathlib.Path = ROOT) -> list:
         leaves = _leaves("tools." + module, held, root, "tools/") if held("tools/%s.py" % module) else None
         if leaves and leaves not in why:
             why.append(leaves)
+    leaves = _leaves(RUNNER, held, root, "tools/", checked=False) if held(RUNNER_FILE) else None
+    if leaves and leaves not in why:
+        why.append(leaves)
     return why
 
 
@@ -181,10 +188,12 @@ def _held(root: pathlib.Path):
     return lambda rel: any(whole.match(rel.casefold()) for _, _, _, whole in listed)
 
 
-def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
+def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: bool = True):
     """None when every file of the repo that importing the module `start` runs, at any depth, is held; else why not,
     naming the file. Given `within`, only the files under it are followed, and an import of any other is not read. An
-    import made by a name worked out as it runs, relative to its package, or of `*`, cannot be followed: it leaves."""
+    import relative to its package, or of `*`, cannot be followed: it leaves. Unless `checked` is False, as for the
+    runner, so does a file that imports by a name worked out as it runs, runs text as code, or starts a process but
+    git."""
     from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
     if len(found) != start.count(".") + 1:
@@ -202,14 +211,14 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
             tree = walk.parse((root / rel).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError, SyntaxError):
             return "%s cannot be read" % rel
-        started = _started(tree)
+        started = _started(tree) if checked else None
         if started:
             return "%s starts a process by %s; a protected check starts only git, as subprocess.run([\"git\", ...])" \
                 % (rel, started)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and (node.level or "*" in [a.name for a in node.names]) \
-                    or isinstance(node, ast.Attribute) and node.attr in DYNAMIC \
-                    or isinstance(node, ast.Name) and (node.id in DYNAMIC or node.id in RUNS_TEXT):
+                    or checked and isinstance(node, ast.Attribute) and node.attr in DYNAMIC \
+                    or checked and isinstance(node, ast.Name) and (node.id in DYNAMIC or node.id in RUNS_TEXT):
                 return "%s imports by a name worked out as it runs, relative to its package or of *, or runs text " \
                        "as code, so its imports cannot be followed" % rel
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
@@ -217,7 +226,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = ""):
                 else []
             for name in names:
                 parts = name.split(".")
-                if any(part in DYNAMIC for part in parts) or parts[0] == "builtins" and parts[-1] in RUNS_TEXT:
+                if checked and (any(part in DYNAMIC for part in parts) or parts[0] == "builtins" and parts[-1] in RUNS_TEXT):
                     return "%s imports %s, so its imports cannot be followed" % (rel, name)
                 if not _standard(parts[0]):
                     todo += [(found, rel) for found in _found(name, root)]

@@ -6,7 +6,7 @@ A file here is named for its target by `area_named` in `tools/mutants.py`: the p
 and each run of characters but letters and digits an underscore. The mutants of `adapters/pull.py` are in adapters_pull.py.
 It holds `TARGETS`, the paths its mutants break, and `MUTANTS`. One entry of a list may make mutants of several paths, as a loop over scripts does:
 those paths share one file, named for one of them, whose `TARGETS` names them all.
-`tools/mutants.py` finds each file here by the walk, in the order of the names, so a new one is in no list. What two or more files use goes in common.py.
+`tools/mutants.py` finds each file here by the walk, in the order of the names, so a new one is in no list, and reads it as data, never importing it. What two or more files use goes in common.py.
 
 | Rule | Held by |
 |---|---|
