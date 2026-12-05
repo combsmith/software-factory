@@ -630,4 +630,18 @@ MUTANTS = [
     ('a first page that names a first beside its next is trusted', 'adapters/seen.py',
      'not {"prev", "first"} & set(named)', '"prev" not in named',
      ('tests.test_reconcile.SeenPort.test_a_read_from_the_end_trusts_no_answer_that_contradicts_itself',)),
+    # Issue 1196: a parameter is matched from its `;` alone, and only in what follows an entry's address.
+    ("a link's parameter is matched from the blanks before it", 'adapters/seen.py',
+     """PARAM = re.compile(r';\\s*""", """PARAM = re.compile(r'\\s*;\\s*""",
+     ('tests.test_reconcile.SeenPort.test_a_links_parameter_is_matched_from_its_semicolon_alone',)),
+    ("a link's address is read for parameters", 'adapters/seen.py',
+     'PARAM.findall(one.group(2))', 'PARAM.findall(one.group(0))',
+     ('tests.test_reconcile.SeenPort.test_a_links_parameters_are_read_after_its_address_alone',)),
+    # Issue 1566: what is left of a link header is tested for blanks in place, never copied once for each entry.
+    ("the rest of a link header is copied for each entry", 'adapters/seen.py',
+     '    while BLANKS.fullmatch(link, at) is None:\n', '    while link[at:].strip():\n',
+     ('tests.test_reconcile.SeenPort.test_a_link_header_of_many_entries_is_read_in_linear_time',)),
+    ("a link header's last blanks are told by ASCII alone", 'adapters/seen.py',
+     'BLANKS = re.compile(r"\\s*")', 'BLANKS = re.compile(r"[ \\t\\n]*")',
+     ('tests.test_reconcile.SeenPort.test_a_link_header_of_many_entries_is_read_in_linear_time',)),
 ]

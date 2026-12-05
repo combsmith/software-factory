@@ -22,7 +22,8 @@ import unittest
 from adapters import effects, github, tags
 from harness import eval as eval_gate
 from release import current, cut, move, notes
-from tools import check_examples, check_release, check_rulesets
+from tests import support
+from tools import check_examples, check_release, check_rulesets, walk
 from tools.jsonschema_lite import validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -1432,6 +1433,25 @@ class Points(unittest.TestCase):
                          self.live()["points"][0]["shown"])
         self.assertEqual(validate(dict(bare, points=[dict(bare["points"][0], shown=dict(bare["points"][0]["shown"], merged=387))]),
                                   schema), [])
+
+    def test_a_rule_too_deep_for_ast_parse_cannot_be_read(self):  # issue 1544
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            for rel in (check_release.RINGS, check_release.POINTS, check_release.HOOKS) + check_release.PURE:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text((ROOT / rel).read_text())
+            self.assertEqual(check_release.run(root), [])
+            (root / "release/cut.py").write_text(support.DEEP)
+            with support.unparsed(support.DEEP):
+                self.assertEqual(check_release.run(root), [
+                    "release/cut.py cannot be read as Python (a line holds more than %d operators and keywords, so "
+                    "ast.parse could crash on it (cut.py, line 1)), so what it imports cannot be told" % walk.DEEPEST])
+            # A NUL in a string, which ast.parse refuses by ValueError, and bytes not UTF-8 are named as well.
+            for raw in (b"x = '\0'\n", b"x = '\xff'\n"):
+                with self.subTest(raw=raw):
+                    (root / "release/cut.py").write_bytes(raw)
+                    self.assertEqual([p.split(" (")[0] for p in check_release.run(root)],
+                                     ["release/cut.py cannot be read as Python"])
 
     def test_the_check_reads_the_points_and_the_maintainer_of_the_tree_it_is_given(self):
         with tempfile.TemporaryDirectory() as scratch:

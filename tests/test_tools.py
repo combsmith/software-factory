@@ -1214,6 +1214,20 @@ class Authority(unittest.TestCase):
         self.table["categories"]["security"]["may_accept"].append("declined")
         self.assertTrue(caught(check_authority.run(self.table), "security"))
 
+    def test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be(self):  # issue 1544
+        root = tree({"adapters/x.py": support.DEEP})
+        with support.unparsed(support.DEEP):
+            self.assertIsNone(check_authority._parsed(root / "adapters/x.py"))
+            self.assertEqual(check_authority.openers(root), set())
+            # A Role named to open pull requests waits on an adapter that cannot be read, whatever the others send.
+            named = {"issues": {"intents": {"open-pull-request": {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}}}}
+            (root / "adapters/y.py").write_text("from adapters.github import request\n\ndef open_pull_request(transport, repo):\n"
+                                                "    return request('POST', '/repos/%s/pulls' % repo, body={})\n")
+            self.assertEqual(check_authority.openers(root), {"adapters.y:open_pull_request"})
+            self.assertEqual(check_authority.opening_problems(named, root, {}), [
+                "the configuration names a Role to open pull requests, and adapters/x.py cannot be read as Python, so "
+                "whether it opens one cannot be told (issue 1544)"])
+
     def test_the_author_may_not_own_a_category(self):
         self.table["categories"]["functional"]["owner"] = "dev-lead"
         self.assertTrue(caught(check_authority.run(self.table), "author Role"))
@@ -7047,6 +7061,36 @@ class Context(unittest.TestCase):
         self.assertTrue(caught(problems, "AGENTS.md is 61 lines; the limit is 60"))
         self.assertTrue(caught(problems, "kernel/AGENTS.md has a line over"))
 
+    def test_an_agents_file_is_held_to_its_words_and_a_listed_one_only_shrinks(self):  # issue 1553
+        cap, top = check_context.LOCAL_WORDS, check_context.ROOT_WORDS
+        files = {"AGENTS.md": "w " * top, "a/AGENTS.md": "w " * cap, "b/AGENTS.md": "w | " * (cap + 1),
+                 "c/AGENTS.md": "w " * 500, "d/AGENTS.md": "w " * 501, "e/AGENTS.md": "w " * cap,
+                 "f/AGENTS.md": "w " * (cap - 1), "g/AGENTS.md": "w " * (cap + 1), "h/AGENTS.md": "w " * 550,
+                 "i/AGENTS.md": "w " * (cap + 1), "k/AGENTS.md": "w " * cap,
+                 "j/AGENTS.md": "".join("w " * n + "\n" for n in (100, 100, 101, 101))}
+        listed = {"c/AGENTS.md": 500, "d/AGENTS.md": 500, "e/AGENTS.md": 500, "f/AGENTS.md": 500,
+                  "h/AGENTS.md": 600, "i/AGENTS.md": 600, "k/AGENTS.md": cap}
+        with mock.patch.object(check_context, "SHRINKING", listed):
+            problems = check_context._agents_files(tree(files))
+        # The root holds its own cap, a directory its own; a table's pipes are no words, nor is width a way round it.
+        self.assertFalse(caught(problems, "AGENTS.md is 800 words"))
+        self.assertFalse(caught(problems, "a/AGENTS.md is"))
+        self.assertTrue(caught(problems, "b/AGENTS.md is 401 words; the limit is 400"))
+        self.assertTrue(caught(problems, "g/AGENTS.md is 401 words; the limit is 400"))
+        self.assertTrue(caught(problems, "j/AGENTS.md is 402 words; the limit is 400"))
+        self.assertFalse(caught(problems, "j/AGENTS.md has a line over"))
+        # A listed file is held to its own count: it may stay at it or shrink, still over the cap, but never pass it.
+        self.assertFalse(caught(problems, "c/AGENTS.md is"))
+        self.assertTrue(caught(problems, "d/AGENTS.md is 501 words; the limit is 500"))
+        self.assertFalse(caught(problems, "h/AGENTS.md is"))
+        self.assertFalse(caught(problems, "i/AGENTS.md is"))
+        # Once within the cap it must leave the list, whatever its entry says.
+        self.assertTrue(caught(problems, "e/AGENTS.md is 400 words, within its cap of 400: take it off SHRINKING"))
+        self.assertTrue(caught(problems, "f/AGENTS.md is 399 words, within its cap of 400"))
+        self.assertTrue(caught(problems, "k/AGENTS.md is 400 words, within its cap of 400"))
+        problems = check_context._agents_files(tree({"AGENTS.md": "w " * (top + 1)}))
+        self.assertTrue(caught(problems, "AGENTS.md is 801 words; the limit is 800"))
+
     def test_a_rule_in_any_agents_file_must_name_its_check(self):
         root = tree({"AGENTS.md": "| Rule | Held by |\n|---|---|\n| Be kind | `tools/x.py` |\n", "tools/x.py": "",
                      "tools/AGENTS.md": "| Rule | Held by |\n|---|---|\n| Be careful | reviewers |\n",
@@ -8632,6 +8676,17 @@ class GateSets(unittest.TestCase):
 
 
 class Trials(unittest.TestCase):
+    def test_a_grounding_too_deep_for_ast_parse_cannot_be_read(self):  # issue 1544
+        root = tree({"sim/grounding.py": support.DEEP})
+        with support.unparsed(support.DEEP):
+            self.assertRaisesRegex(ValueError, "cannot be read: a line holds more than %d operators" % walk.DEEPEST,
+                                   check_trials.rules, root)
+
+    def test_a_grounding_with_a_key_no_dict_can_hold_is_refused(self):  # issue 1551
+        for literal in ("{[1]: 2}", "1" + "0" * 309 + " + 1j"):     # TypeError, then OverflowError, from literal_eval
+            root = tree({"sim/grounding.py": "RULES = %s\n" % literal})
+            self.assertRaisesRegex(ValueError, "RULES must be a literal", check_trials.rules, root)
+
     def test_the_relays_host_stands_in_no_batch_before_the_first_approval(self):  # decision 0107
         # W-2 rests on the relay alone, and the first approval does not need it, so the relay's own trial is the relay's.
         # It stands in no batch, and section 6.1 says why.
@@ -14353,6 +14408,65 @@ class Writes(unittest.TestCase):
     def test_on_main_only_the_callers_listed_reach_a_write_and_each_what_it_lists(self):
         self.assertEqual(check_writes.run(), [])
 
+    def test_a_file_too_deep_for_ast_parse_cannot_be_read(self):  # issue 1544
+        with support.unparsed(support.DEEP):
+            self.assertTrue(caught(check_writes.run(tree({"a.py": support.DEEP})), "a.py cannot be read as Python (a line "
+                                   "holds more than %d operators and keywords" % walk.DEEPEST))
+
+    def test_a_chain_of_classes_too_long_to_follow_cannot_be_read(self):  # issue 1551
+        chain = "class A0:\n    pass\n" + "".join("\n\nclass A%d(A%d):\n    pass\n" % (i, i - 1) for i in range(1, 2000))
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(1000)     # Python's default, which a chain of 2,000 classes outruns (Astra)
+        self.addCleanup(sys.setrecursionlimit, limit)
+        # The problem names the file the chain began in; one met past every file's reading names none (Lens).
+        self.assertEqual(check_writes.run(tree({"a.py": chain})), [
+            "a.py cannot be read: a chain of names met in reading it, a class's bases or what a name is bound to, runs "
+            "deeper than this check can follow, so what it writes cannot be told; shorten it"])
+        with mock.patch.object(check_writes, "reaching", side_effect=RecursionError):
+            self.assertEqual(check_writes.run(tree({"a.py": "x = 1\n"})), [
+                "a chain of names, a class's bases or what a name is bound to, runs deeper than this check can follow, "
+                "so what the repo writes cannot be told; shorten it"])
+
+    def test_a_chain_of_imports_too_long_to_follow_names_the_file_it_began_in(self):  # issue 1551
+        def chain(name, first, last):     # p/m1.py imports `name` from p/m0.py, ..., and b.py from p/m1199.py
+            files = {"p/__init__.py": "", "p/m0.py": first, "b.py": "from p.m1199 import %s\n\n\n%s" % (name, last)}
+            files.update({"p/m%d.py" % i: "from p.m%d import %s\n" % (i - 1, name) for i in range(1, 1200)})
+            return tree(files)
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(1000)
+        self.addCleanup(sys.setrecursionlimit, limit)
+        deep = ("b.py cannot be read: a chain of names met in reading it, a class's bases or what a name is bound to, runs "
+                "deeper than this check can follow, so what it writes cannot be told; shorten it")
+        # f() is followed back through each import as the repo's code is read (Builder) ...
+        self.assertEqual(check_writes.run(chain("f", "def f():\n    pass\n", "def h():\n    f()\n")), [deep])
+        # ... and sys, once each file is checked on its own, to tell a loader.
+        self.assertEqual(check_writes.run(chain("sys", "import sys\n", "sys.modules = {}\n")), [deep])
+
+    def test_a_long_chain_of_aliases_is_one_container_read_in_one_pass(self):  # issue 1551
+        # S0 = [], S1 = S0, ..., S300 = S299, then S300 filled: S0 holds the writer. The links were once joined one a pass.
+        chain = "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 301))
+        files = {"adapters/chainreg.py": "from adapters.effects import approve\n\nS0 = []\n" + chain + "S300.append(approve)\n",
+                 "harness/usechainreg.py": "from adapters.chainreg import S0\n\n\ndef go(t):\n    return S0[0](t)\n",
+                 # X named before Y, then X = Y and X filled: Y holds the writer too (Muse).
+                 "adapters/latereg.py": "from adapters.effects import approve\n\nX = None\nY = []\nX = Y\nX.append(approve)\n",
+                 "harness/uselatereg.py": "from adapters.latereg import Y\n\n\ndef go(t):\n    return Y[0](t)\n"}
+        problems = check_writes.run(clone(files))
+        for rel in ("harness/usechainreg.py", "harness/uselatereg.py"):
+            self.unlisted(problems, rel, "adapters.effects:approve")
+        aliases = "S0 = []\n" + "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 1001))
+        module = check_writes.Module("a.py", ast.parse(aliases), set())     # more than ten minutes before issue 1551
+        self.assertIs(module.units["S0"], module.units["S1000"])
+
+    def test_what_a_group_of_aliases_sends_is_read_once(self):  # issue 1551
+        # 200 aliases of S0, which 200 requests fill: each request was once read again for each alias, about 25 s.
+        source = ("from adapters.github import request\n\nS0 = []\n" + "".join("S%d = S%d\n" % (i, i - 1) for i in range(1, 200))
+                  + 'S0.append(request("GET", "/x"))\n' * 200)
+        root = tree({"adapters/__init__.py": "", "x.py": source,
+                     "adapters/github.py": "def request(method, path, token=None, body=None):\n    return None\n"})
+        with mock.patch.object(check_writes, "_changed", wraps=check_writes._changed) as changed:
+            check_writes.run(root)
+        self.assertEqual(changed.call_count, 200)
+
     def test_a_new_caller_of_a_writer_fails_until_it_is_listed(self):
         self.unlisted(check_writes.run(clone({"harness/sneak.py": self.SNEAK})), "harness/sneak.py")
 
@@ -16860,11 +16974,13 @@ class Mutants(unittest.TestCase):
         # file holds two targets, so a row dropped on the way is caught; and what the reader reads of it, never running
         # it, is what the runner runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 38, "kernel/gate.py": 32,
-                    "kernel/terms.py": 31}
+        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 277,
+                    "kernel/gate.py": 32, "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
         # A SPLIT target, partly moved, also keeps at least as many mutants in both places together as it had before.
-        whole = {"kernel/decide.py": 115}
+        whole = {"kernel/derive.py": 573}
+        # The most SPLIT leaves in the runner is pinned here too, so that raising it takes a change to this test.
+        self.assertEqual(mutants.SPLIT, {"kernel/derive.py": 296})
         self.assertEqual(set(whole), set(mutants.SPLIT))
         for target, most in whole.items():
             self.assertGreaterEqual(len([m for m in mutants.MUTANTS if m[1] == target]), most, target)
@@ -17764,6 +17880,19 @@ class ContextEval(unittest.TestCase):
             self.assertIn(entry, text.split(into)[1].split("]")[0] + "]", into)
             self.assertEqual([len(found.elts) for found in (context_eval._lists_of(text) or (None, []))[1]],
                              [2, 1] if into.startswith("ISSUE") else [1, 2], into)
+
+    def test_a_file_of_mutants_too_deep_to_read_is_put_back(self):  # issue 1544
+        pristine, work = self.export()
+        made = (pristine / "tools" / "mutants.py").read_text()
+        (work / "tools" / "mutants.py").write_text(support.DEEP)
+        with support.unparsed(support.DEEP):
+            self.assertIsNone(context_eval._lists_of(support.DEEP))
+            self.assertEqual(context_eval.judged_mutants(pristine, work), (made, True))
+        # With the bound lifted, as a safety net: an entry too deep for ast.dump puts the file back, never ends the run.
+        deep = '    ("a deep rule", DERIVE, "a", "b", ("t",), %s),\n]\n' % Verify.CHAINS["lambda defaults"](500)[4:-1]
+        (work / "tools" / "mutants.py").write_text(made.replace("]\n", deep))
+        with mock.patch.object(walk, "DEPTH", 10 ** 6):
+            self.assertEqual(context_eval.judged_mutants(pristine, work), (made, True))
 
     def test_the_judge_runs_in_a_tree_of_its_own(self):  # issue 511
         # The judge's tree is the export as made with the agent's own kernel/ and tests/ files and the judged mutants'

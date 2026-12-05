@@ -789,4 +789,12 @@ MUTANTS = [
      '^(?! {0,3}#{1,6}(?:[ \\t]|$))[^\\n]*', '^[^\\n]*', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
     ('32 openers left open of a kind are refused', 'tools/check_trials.py',
      '_left_open(text[first.start():]) > 32', '_left_open(text[first.start():]) > 31', ('tests.test_tools.Trials.test_section_6_is_refused_where_the_check_cannot_read_it_as_a_renderer_does',)),
+    # Issue 1544: the grounding is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
+    ("the grounding is handed to ast.parse unbounded", 'tools/check_trials.py',
+     '        tree = walk.parse(path.read_text(), str(path))\n', '        tree = ast.parse(path.read_text(), str(path))\n',
+     ('tests.test_tools.Trials.test_a_grounding_too_deep_for_ast_parse_cannot_be_read',)),
+    # Issue 1551: a grounding whose dict has a key no dict can hold is refused, not a traceback.
+    ("an unhashable key in the grounding crashes the check", 'tools/check_trials.py',
+     '            except (ValueError, TypeError, OverflowError):', '            except ValueError:',
+     ('tests.test_tools.Trials.test_a_grounding_with_a_key_no_dict_can_hold_is_refused',)),
 ]

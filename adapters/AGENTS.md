@@ -1,8 +1,7 @@
 # adapters/
-All the Factory's I/O; `github.py`, `azure.py` reach the network. `items.py` open Work items, `pull.py` one, `timeline.py` reviews, labels, actors, `checks.py` checks, queue, `threads.py`, `edits.py`, `applied.py` Lenses' records, `facts.py`, `records.py`,
-`artifacts.py`, `seen.py` writes, `passes.py`, `acceptance.py`, `heldout.py`, `rules.py`, `texts.py` texts, `issues.py`, `linked.py`, `keyword_spans.py`; `effects.py` writes, `pause.py`, `tags.py`, `candidate.py`, `deployments.py`, `identity.py`, `queue.py`.
-`draft_checks.py` reads a linked draft's checks, `branches.py` the work branch's head, `base.py` where an admitted base stands, and `push.py` sends a push by its own token alone and reads the tree a patch lands on whole, in a bound; `opening.py` opens a draft.
-Not built yet, by their stories: contract.py, binding.py, settings.py, usage.py and consumer.py. A port decides nothing and hands the Kernel no text.
+All the Factory's I/O; each module's docstring says what it reads or writes.
+`facts.py` puts `facts/1` together from the parts it imports. A port decides nothing and hands the Kernel no text.
+Not built yet, by their stories: contract.py, binding.py, settings.py, usage.py and consumer.py.
 
 | Rule | Held by |
 |---|---|

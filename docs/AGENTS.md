@@ -1,9 +1,8 @@
 # docs/
 
-What an author reads when a task calls for it. Nothing here is loaded unless it is opened, so the
-root `AGENTS.md` points here by task. `prd/`, `architecture/` and `research/` hold the design as it
-was written elsewhere: they are read, not edited to fit the rules below, and not held to them.
-Build from the sections the design's own section 1.2 calls rules, and never from the review.
+What an author reads when a task calls for it, opened only then; the root `AGENTS.md` points here by task.
+`prd/`, `architecture/` and `research/` hold the design as it was written elsewhere: read, never edited to fit the rules
+below nor held to them. Build from the sections the design's section 1.2 calls rules, never from the review.
 
 | Rule | Held by |
 |---|---|
@@ -20,7 +19,6 @@ Build from the sections the design's own section 1.2 calls rules, and never from
 | An issue or pull request is given by its title in quotes, then its number; from record 1166, by number alone | `tests/test_tools.py::test_a_number_without_its_title_is_caught`, `tools/check_context.py` |
 | A secret is named, never written | `tools/check_repo.py` |
 
-A decision record states what is decided now, not how it was reached. Adding a boundary row when a
-check for it is written changes nothing decided. `glossary.md` gives each term one meaning;
-`context-engineering.md` says why these files are shaped as they are, with sources; `development.md`
-says how a change is made here, from a branch to a merge.
+A decision record states what is decided now, not how it was reached; a boundary row added once its check is
+written changes nothing decided. The root `AGENTS.md` and `README.md` say when to read `glossary.md`,
+`context-engineering.md` and `development.md`.

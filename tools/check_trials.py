@@ -911,14 +911,14 @@ def _literal(root: pathlib.Path, name: str):
     """The literal `sim/grounding.py` assigns to `name`; a ValueError says why it cannot be read."""
     path = root / "sim" / "grounding.py"
     try:
-        tree = ast.parse(path.read_text(), str(path))
+        tree = walk.parse(path.read_text(), str(path))
     except (OSError, SyntaxError) as err:
         raise ValueError("cannot be read: %s" % err)
     for node in tree.body:
         if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == [name]:
             try:
                 return ast.literal_eval(node.value)
-            except ValueError:
+            except (ValueError, TypeError, OverflowError):     # {[1]: 2}, a key no dict holds; 10**309 + 1j, no float
                 raise ValueError("%s must be a literal, so that a check can read it" % name)
     raise ValueError("holds no %s" % name)
 

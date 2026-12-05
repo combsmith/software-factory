@@ -313,7 +313,7 @@ def _lists_of(text: str):
     `MUTANTS = ISSUE + [...]` as this repo's file has it, a name read through to the list it is assigned at the top
     level. None when the text is no module or holds no one such assignment."""
     try:
-        module = ast.parse(text)
+        module = walk.parse(text)
     except (SyntaxError, ValueError):
         return None
     named = {}
@@ -403,6 +403,14 @@ def judged_mutants(pristine: pathlib.Path, work: pathlib.Path) -> tuple:
     path = "tools/mutants.py"
     before = _read(pristine, pristine / path)
     after = _read(work, work / path) if _own(work, work / path) and not _linked(work / path) else ""
+    try:
+        return _merged(before, after)
+    except RecursionError:      # a tree too deep for ast.dump: the export's file stands, and the change is recorded
+        return before, after != before
+
+
+def _merged(before: str, after: str) -> tuple:
+    """`judged_mutants` of the export's text of tools/mutants.py and the agent's."""
     made, left = _lists_of(before), _lists_of(after)
     if made is None or left is None or len(made[1]) != len(left[1]):
         return before, after != before
