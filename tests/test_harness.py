@@ -1899,6 +1899,11 @@ class Head(unittest.TestCase):
             ("a pax header with no member after it",
              zipper(plain[:-1024] + support.tar_member("pax", b"x", support.pax({"path": top + "/missing.py"}))
                     + b"\0" * 1024), "ends before the member its last pax header names"),
+            # A length of more digits than any record needs, though it counts the record right (the Fable read of #1473).
+            ("a pax length of more digits than a record needs",
+             zipper(plain[:-1024] + support.tar_member("pax", b"x", b"%011d" % (11 + len(b" path=%s/x\n" % top.encode()))
+                                                       + b" path=%s/x\n" % top.encode())
+                    + support.tar_member("ignored-name", b"0", b"x") + b"\0" * 1024), "longer than 10 digits"),
             ("an empty pax header with no member after it",
              zipper(plain[:-1024] + support.tar_member("pax", b"x", support.pax({})) + b"\0" * 1024),
              "ends before the member its last pax header names"),
@@ -2045,19 +2050,22 @@ class Head(unittest.TestCase):
         os.symlink(elsewhere, into)
         head.remove("head", fd)
         self.assertEqual((os.listdir(d), os.listdir(elsewhere)), ([], ["kept.md"]))
-        # A folder listed, then swapped for a link before it is opened, is not gone into (Kimi and Muse).
+        # A folder listed, then swapped for a link before it is opened, is not gone into (Kimi and Muse). Its kind is
+        # read before the swap, as the walk reads it, so a file system that leaves the kind out of a listing still
+        # takes the open (Neon's read of #1473).
         os.makedirs(os.path.join(into, "a"))
         kind = head._a_folder
 
         def swapping(entry):
+            found = kind(entry)
             if entry.name == "a":
                 os.rename(os.path.join(into, "a"), os.path.join(d, "moved"))
                 os.symlink(elsewhere, os.path.join(into, "a"))
-            return kind(entry)
+            return found
         with unittest.mock.patch.object(head, "_a_folder", swapping):
             head.remove("head", fd)
-        self.assertEqual((os.listdir(into), os.listdir(elsewhere)), (["a"], ["kept.md"]))
-        shutil.rmtree(into)
+        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), (["moved"], ["kept.md"]))
+        os.rmdir(os.path.join(d, "moved"))
         os.symlink(elsewhere, into)
         # Named by more than one name, through a link in the held folder, a head is neither removed nor written there.
         os.mkdir(os.path.join(elsewhere, "victim"))
@@ -2066,6 +2074,34 @@ class Head(unittest.TestCase):
         with self.assertRaises(head.Refused):
             head.unpack(support.tarball(self.SHA), self.SHA, "head/new", dir_fd=fd)
         self.assertEqual(sorted(os.listdir(elsewhere)), ["kept.md", "victim"])
+
+    def test_a_folder_of_links_alone_is_held_and_a_name_that_cannot_be_written_refuses_the_head(self):
+        """The Fable security read of #1473: a folder that holds only links, which the unpacker leaves out, is still the
+        commit's; a name the file system cannot encode refuses the archive; and `remove` removes nothing with no folder
+        held (Astra's read), and keeps no folder open, nor stops, at an entry whose kind cannot be read."""
+        _, into = self.unpacked(support.tarball(self.SHA, [("a.md", b"0", b"a"), ("l/", b"5", b""), ("l/x", b"2", b"")]))
+        self.assertIsNone(head.held(into, {"files": {"a.md": ("2e65efe2a145dda7ee51d1741299f848e5bf752e", 1)},
+                                           "links": {"l/x"}}))
+        with unittest.mock.patch.object(head, "_folder", side_effect=UnicodeEncodeError("ascii", "é", 0, 1, "no")):
+            self.refused(support.tarball(self.SHA, [("é.md", b"0", b"x")]), "cannot be written where its name says")
+        head.remove(into, None)
+        self.assertEqual(sorted(os.listdir(into)), ["a.md", "l"])
+
+        class Unread:
+            name = "x"
+
+            def is_dir(self, follow_symlinks=True):
+                raise PermissionError("no kind")
+        self.assertFalse(head._a_folder(Unread()))
+        d = self.folder()
+        os.makedirs(os.path.join(d, "head", "a", "b"))
+        fd = os.open(d, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        before = len(os.listdir("/dev/fd"))
+        with unittest.mock.patch.object(head, "_a_folder", side_effect=[True, RuntimeError("stopped")]), \
+                self.assertRaises(RuntimeError):
+            head.remove("head", fd)
+        self.assertEqual(len(os.listdir("/dev/fd")), before)
 
     def test_a_file_put_in_place_after_it_was_listed_is_held_as_what_it_is(self):
         """The security read of #1473: a FIFO swapped in for an empty file after the listing is opened without waiting,
@@ -2087,6 +2123,13 @@ class Head(unittest.TestCase):
         with self.assertRaises(head.Refused) as refused:
             head._held_file("c", "c", at, {"c": empty})
         self.assertIn("cannot be read", str(refused.exception))
+        # Nor a folder put in a file's place after the listing: refused, and its descriptor closed (Astra's read).
+        os.mkdir(os.path.join(d, "f"))
+        before = len(os.listdir("/dev/fd"))
+        with self.assertRaises(head.Refused) as refused:
+            head._held_file("f", "f", at, {"f": empty})
+        self.assertIn("not a regular file", str(refused.exception))
+        self.assertEqual(len(os.listdir("/dev/fd")), before)
 
     def test_the_head_of_p60_is_held_to_its_commits_tree(self):
         # The tree the API gave for the canary's commit (trials/P-60.tree.json), and the archive codeload served for it
@@ -2142,6 +2185,10 @@ class Head(unittest.TestCase):
             with self.assertRaises(head.Refused, msg=rel) as refused:
                 head.held(changed(rel, how), tree)
             self.assertIn(said, str(refused.exception))
+        # Nor a folder the tree lacks, though it is empty: git keeps none (the Fable security read of #1473).
+        with self.assertRaises(head.Refused) as refused:
+            head.held(changed("p2/empty", os.mkdir), tree)
+        self.assertIn("a folder its commit lacks", str(refused.exception))
         # Nor a FIFO: it is refused as what it is, before any file is opened.
         with self.assertRaises(head.Refused) as refused:
             head.held(changed("p2/fifo", os.mkfifo), tree)
@@ -2166,10 +2213,9 @@ class Head(unittest.TestCase):
         with self.subTest("a folder that cannot be listed"):
             if os.geteuid() == 0:
                 self.skipTest("as root every folder can be listed")
-            hidden = changed("hidden", os.mkdir)
-            pathlib.Path(hidden, "hidden", "extra").write_bytes(b"x")
-            os.chmod(os.path.join(hidden, "hidden"), 0)
-            self.addCleanup(os.chmod, os.path.join(hidden, "hidden"), 0o700)
+            # A folder of the commit's, so the folder is not refused as one the commit lacks before it is listed.
+            hidden = changed("p2", lambda f: os.chmod(f, 0))
+            self.addCleanup(os.chmod, os.path.join(hidden, "p2"), 0o700)
             with self.assertRaises(head.Refused) as refused:
                 head.held(hidden, tree)
             self.assertIn("cannot be listed", str(refused.exception))
@@ -2177,6 +2223,13 @@ class Head(unittest.TestCase):
         blob, size = tree["files"]["p2/a.md"]
         with self.assertRaises(head.Refused):
             head.held(into, dict(tree, files=dict(tree["files"], **{"p2/a.md": (blob, size + 1)})))
+
+    def test_a_pax_length_of_ten_digits_is_read_and_one_of_eleven_refused(self):
+        # The accepted edge of the digit bound (Astra, Kimi, Muse): a record of 18 bytes, its length padded to ten.
+        self.assertEqual(head._decimal(b"0000000018"), 18)
+        for field in (b"00000000018", b"", b"1x"):
+            with self.assertRaises(head.Refused):
+                head._decimal(field)
 
     def test_a_tree_not_answered_whole_or_holding_what_an_archive_cannot_is_refused(self):
         sha, blob = self.SHA, "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"   # the empty blob's hash
@@ -2198,6 +2251,15 @@ class Head(unittest.TestCase):
         except head.Refused as err:
             self.fail("a tree of a folder, two files and a link is read, not refused: %s" % err)
         self.assertEqual(tree, {"files": {"a/e": (blob, 0), "x": (blob, 0)}, "links": {"l"}})
+        # A file as large as an archive unpacks to is read; files that together pass it are refused (Astra).
+        self.assertEqual(head.tree(Answering(body(dict(empty, size=head.UNPACKED))), "o/r", sha)["files"],
+                         {"a/e": (blob, head.UNPACKED)})
+        many = body(*[dict(empty, path="f%d" % n) for n in range(head.MEMBERS)])
+        self.assertEqual(len(head.tree(Answering(many), "o/r", sha)["files"]), head.MEMBERS)
+        deep = "/".join(["d"] * (head.PARTS - 1) + ["e"])
+        self.assertEqual(head.tree(Answering(body(dict(empty, path=deep))), "o/r", sha)["files"], {deep: (blob, 0)})
+        with self.assertRaisesRegex(head.Refused, "more bytes than an archive unpacks to"):
+            head.tree(Answering(body(dict(empty, size=head.UNPACKED), dict(empty, path="b", size=1))), "o/r", sha)
         from adapters import github
         for name, answer in (
                 ("unanswered", github.Unanswered("no")),
@@ -2222,6 +2284,9 @@ class Head(unittest.TestCase):
                 ("no blob sha", body(dict(empty, sha=None))),
                 ("a size not a count", body(dict(empty, size=True))),
                 ("a size below zero", body(dict(empty, size=-1))),
+                ("a size past what an archive unpacks to", body(dict(empty, size=head.UNPACKED + 1))),
+                ("more entries than an archive holds", body(*[dict(empty, path="f%d" % n) for n in range(head.MEMBERS + 1)])),
+                ("an entry deeper than a member may be", body(dict(empty, path="/".join(["d"] * head.PARTS + ["e"])))),
                 ("a mode git does not write", body(dict(empty, mode="100664"))),
                 ("a tree by another mode", body(dict(empty, type="tree")))):
             # Refused, and by nothing else: an error that escapes the port is no refusal (issue 559).

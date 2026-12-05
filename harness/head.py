@@ -24,6 +24,7 @@ from adapters import github
 
 MEMBERS = 20000                 # members an archive may hold: this repo's head holds under 1,000
 PARTS = 128                     # folders deep a member's name may go: this repo's head goes under 10
+DIGITS = 10                     # digits a pax record's length may hold: an archive of UNPACKED bytes needs 8
 UNPACKED = 64 * 1024 * 1024     # bytes it may unpack to: this repo's head is under 20 MiB
 BLOCK = 512
 REGULAR, DIRECTORY = (b"0", b"\0"), b"5"
@@ -93,6 +94,11 @@ def _pax(body: bytes) -> dict:
 
 
 def _decimal(field: bytes) -> int:
+    # Python 3.9 reads a long decimal in time that grows as its square: one of 64 MiB would take hours (the Fable
+    # security read of #1473), and no record of an archive this unpacker takes is that long. Counted before its digits
+    # are read (Astra).
+    if len(field) > DIGITS:
+        raise Refused("a pax record's length is longer than %d digits" % DIGITS)
     if not field or any(c not in b"0123456789" for c in field):
         raise Refused("a pax record's length is not a number")
     return int(field)
@@ -150,7 +156,7 @@ def _folder(root: int, parts: list) -> int:
             down = os.open(part, FOLDER, dir_fd=at)
             os.close(at)
             at = down
-    except OSError:
+    except (OSError, ValueError):     # a name the file system cannot encode closes it too (Muse)
         os.close(at)
         raise
     return at
@@ -246,8 +252,9 @@ def _written(tar: bytes, sha: str, root: int) -> dict:
                 fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
             finally:
                 os.close(parent)
-        except OSError:
-            # A folder where a file stands, or a file under a file: no place its name can be written.
+        except (OSError, ValueError):
+            # A folder where a file stands, or a file under a file: no place its name can be written. A name the file
+            # system cannot encode is a ValueError, and refuses the archive too (the Fable security read of #1473).
             raise Refused("a member cannot be written where its name says") from None
         written["bytes"] += size        # within UNPACKED, since the whole archive is
         with os.fdopen(fd, "wb") as out:
@@ -281,12 +288,18 @@ def tree(transport, repo: str, sha: str) -> dict:
             or not isinstance(body.get("tree"), list):
         raise Refused("the commit's tree was not answered whole")
     files, links, seen = {}, set(), set()
+    # No more entries, nor deeper ones, than an archive may hold: the check's work is bounded before it starts (the
+    # Claude security read of part 2).
+    if len(body["tree"]) > MEMBERS:
+        raise Refused("the commit's tree holds more entries than an archive may")
     for entry in body["tree"]:
         path = entry.get("path") if isinstance(entry, dict) else None
         if not isinstance(path, str) or path in seen:
             raise Refused("an entry of the commit's tree has no path, or one named twice")
         seen.add(path)
         # One that starts with a slash has an empty first segment, and is refused by it.
+        if path.count("/") >= PARTS:
+            raise Refused("an entry of the commit's tree is deeper than an archive's member may be")
         if "\0" in path or "\\" in path or any(part in ("", ".", "..") for part in path.split("/")):
             raise Refused("an entry of the commit's tree is absolute, climbs, or holds an empty or a dot segment")
         kind, mode = entry.get("type"), entry.get("mode")
@@ -297,10 +310,14 @@ def tree(transport, repo: str, sha: str) -> dict:
             continue
         blob, size = entry.get("sha"), entry.get("size")
         if kind == "blob" and mode in ("100644", "100755") and isinstance(blob, str) and BLOB.fullmatch(blob) \
-                and type(size) is int and size >= 0:
+                and type(size) is int and 0 <= size <= UNPACKED:
+            # A size past what an archive unpacks to is no file's, and would size the read that holds it (Astra, Muse).
             files[path] = (blob, size)
             continue
         raise Refused("the commit's tree holds an entry this check does not read: a submodule, or another kind")
+    # Together, too, the files are no more than an archive unpacks to, which bounds what the check reads (Astra).
+    if sum(size for _, size in files.values()) > UNPACKED:
+        raise Refused("the commit's tree holds more bytes than an archive unpacks to")
     return {"files": files, "links": links}
 
 
@@ -319,23 +336,29 @@ def held(into: str, tree_: dict, dir_fd=None) -> None:
         raise Refused("the head is not a folder")
     if not _named(into, dir_fd):
         raise Refused("the head is not a folder")
+    # Git keeps no empty folder, so each folder of the head holds a file or a link of the tree below it, and any other
+    # is not the commit's (the Fable security read of #1473). Built before the head is opened, so nothing it raises
+    # leaves the head's descriptor open (Astra, Muse).
+    folders = {"/".join(path.split("/")[:end]) + "/" for path in set(tree_["files"]) | set(tree_["links"])
+               for end in range(1, path.count("/") + 1)}
     try:
         top = os.open(into, FOLDER, dir_fd=dir_fd)
     except OSError:
         raise Refused("the head is not a folder") from None
     try:
-        found = _files(top, tree_["files"])
+        found = _files(top, tree_["files"], folders)
     finally:
         os.close(top)
     if found != set(tree_["files"]):
         raise Refused("the head's files are not its commit's: a committed file is missing, or another is there")
 
 
-def _files(top: int, wanted: dict) -> set:
+def _files(top: int, wanted: dict, folders: set) -> set:
     """The path in the head of each file below the folder `top` holds, each held to `wanted` as it is found, each folder
     opened by its one name through no link when it is walked, one after another and not by recursion, with no folder
-    held but those above the one walked; Refused at a folder that cannot be listed or opened, a link, anything not a
-    file or a folder, a file the tree lacks, and a file that is not the tree's byte for byte."""
+    held but those above the one walked; Refused at a folder that cannot be listed or opened, a folder not among
+    `folders`, a link, anything not a file or a folder, a file the tree lacks, and a file that is not the tree's byte
+    for byte."""
     found, going = set(), [("", os.dup(top), None)]      # each folder being walked: its path, descriptor, entries left
     try:
         while going:
@@ -349,6 +372,8 @@ def _files(top: int, wanted: dict) -> set:
                 continue
             path = prefix + entry.name
             if entry.is_dir(follow_symlinks=False):
+                if path + "/" not in folders:
+                    raise Refused("the head holds a folder its commit lacks")
                 try:
                     going.append((path + "/", os.open(entry.name, FOLDER, dir_fd=at), None))
                 except OSError:
@@ -396,7 +421,13 @@ def _held_file(path: str, name: str, at: int, wanted: dict) -> None:
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=at)
     except OSError:
         raise Refused("a file of the head cannot be read") from None
-    with open(fd, "rb") as f:
+    try:
+        f = open(fd, "rb")
+    except OSError:
+        # A folder put in the file's place after it was listed opens, and is no file to read (Astra's read).
+        os.close(fd)
+        raise Refused("the head holds what is not a regular file") from None
+    with f:
         # A FIFO or a device put in the file's place after it was listed: opened, never read.
         if not os.path.isfile(f.fileno()):
             raise Refused("the head holds what is not a regular file")
@@ -411,7 +442,8 @@ def remove(into: str, dir_fd: int) -> None:
     its descriptor, opened by its one name through no link and not waited on, one after another and not by recursion
     (issue 1473: Python 3.9's shutil.rmtree takes no descriptor). A link is unlinked, never followed. What cannot be
     removed is left, as rmtree leaves it when told to ignore errors."""
-    if not _named(into, dir_fd):
+    # With no folder held, nothing is removed: a path would be removed through every link above it (Astra's read).
+    if dir_fd is None or dir_fd < 0 or not _named(into, dir_fd):     # a negative one may name the working folder (Astra)
         return
     try:
         top = os.open(into, FOLDER, dir_fd=dir_fd)
@@ -424,35 +456,48 @@ def remove(into: str, dir_fd: int) -> None:
             pass
         return
     going = [(into, top, None)]     # each folder being emptied: its name, its descriptor, its entries left
-    while going:
-        name, at, entries = going[-1]
-        if entries is None:
-            try:
-                with os.scandir(at) as listed:
-                    entries = iter(list(listed))
-            except OSError:
-                entries = iter(())
-            going[-1] = (name, at, entries)
-        entry = next(entries, None)
-        if entry is None:
+    try:
+        while going:
+            name, at, entries = going[-1]
+            if entries is None:
+                try:
+                    with os.scandir(at) as listed:
+                        entries = iter(list(listed))
+                except OSError:
+                    entries = iter(())
+                going[-1] = (name, at, entries)
+            entry = next(entries, None)
+            if entry is None:
+                os.close(going.pop()[1])
+                try:
+                    os.rmdir(name, dir_fd=going[-1][1] if going else dir_fd)
+                except OSError:
+                    pass
+            elif _a_folder(entry):
+                try:
+                    going.append((entry.name, os.open(entry.name, FOLDER, dir_fd=at), None))
+                except OSError:
+                    # A folder swapped for a link after it was listed is unlinked as one (Astra's read); a folder that
+                    # cannot be opened is left, as unlink refuses it, and so is the one that holds it.
+                    try:
+                        os.unlink(entry.name, dir_fd=at)
+                    except OSError:
+                        pass
+            else:
+                try:
+                    os.unlink(entry.name, dir_fd=at)    # a link among them, to a folder or not: unlinked, never followed
+                except OSError:
+                    pass
+    finally:
+        # Whatever stops the walk, no folder of it is left open (the Fable security read of #1473).
+        for _, at, _ in going:
             os.close(at)
-            going.pop()
-            try:
-                os.rmdir(name, dir_fd=going[-1][1] if going else dir_fd)
-            except OSError:
-                pass
-        elif _a_folder(entry):
-            try:
-                going.append((entry.name, os.open(entry.name, FOLDER, dir_fd=at), None))
-            except OSError:
-                pass        # a folder that cannot be opened is left, and so is the one that holds it
-        else:
-            try:
-                os.unlink(entry.name, dir_fd=at)        # a link among them, to a folder or not: unlinked, never followed
-            except OSError:
-                pass
 
 
 def _a_folder(entry) -> bool:
-    """Whether the entry is a folder, not a link to one."""
-    return entry.is_dir(follow_symlinks=False)
+    """Whether the entry is a folder, not a link to one; one whose kind cannot be read is taken as no folder, and is
+    unlinked, which a folder refuses (the Fable security read of #1473)."""
+    try:
+        return entry.is_dir(follow_symlinks=False)
+    except OSError:
+        return False
