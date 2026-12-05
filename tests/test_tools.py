@@ -16972,7 +16972,7 @@ class Mutants(unittest.TestCase):
         # runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
         at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 573,
-                    "kernel/gate.py": 32, "kernel/terms.py": 31}
+                    "kernel/gate.py": 32, "kernel/issue.py": 546, "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
         folder = ROOT / "tools" / "mutants_of"
         common = check_decisions.data((folder / "common.py").read_bytes())

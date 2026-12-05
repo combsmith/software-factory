@@ -314,7 +314,8 @@ MUTANTS = [
      'for line in lines[lines.index("-" * 7' '0) + 1:] if "-" * 70 in lines else []:', 'for line in lines[2:]:', ("tests.test_tools.Mutants.test_a_baseline_that_fails_names_each_test_with_the_first_line_of_its_error",)),
     # Issue 1388: the test that judges main's rows from the tests fails on a row whose Kernel mutant the runner lost.
     ("a row's Kernel mutant may be gone from main", "tools/mutants.py",
-     "    ('link events that are no list are read', ISSUE_PY,", "    ('link events that are no list are read, once', ISSUE_PY,",
+     'OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]',
+     'OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS if mutant[1] != "kernel/issue.py"]',
      ("tests.test_tools.Decisions.test_each_row_on_main_names_a_mutant_the_runner_holds",)),
     ("the runner leaves out the mutants of data", "tools/mutants.py", 'MUTANTS = ISSUE + OUTSIDE + [', 'MUTANTS = ISSUE + [',
      ("tests.test_tools.Decisions.test_each_row_on_main_names_a_mutant_the_runner_holds",)),
