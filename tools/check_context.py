@@ -71,9 +71,12 @@ BEHAVIOUR_WORDS = 30    # a Boundary row's first cell
 # The one form tools/check_decisions.py lets a Status replace records in, which gives the larger budget.
 REPLACING = re.compile(r"\AStatus: accepted\. Replaces `")
 # From this record on, a record's Status names who ruled: the Maintainer or the Solution Architect, never the Factory
-# Builder alone, since a record is for a ruling (decision 1604). Words in backticks name no one.
+# Builder alone, since a record is for a ruling (decision 1604). It is read in the Status's first paragraph, the one
+# tools/check_decisions.py reads, and words in backticks name no one.
 RULED_FROM = 1604
-RULER = re.compile(r"the (?:Maintainer|Solution Architect)")
+RULER = re.compile(r"\b[Tt]he (?:Maintainer|Solution Architect)\b")
+# A record replaced later says only by what, in the form tools/check_decisions.py holds; its ruler is the new one's.
+REPLACED_BY = re.compile(r"\AStatus: replaced by `")
 ROW_MUTANT = re.compile(r'mutant: "[^"\n]+"')
 WAITING = re.compile(r"waiting on `([^`\n]+)`", re.I)
 MODULE = re.compile(r"python3 -m ([\w.]*\w)")
@@ -454,7 +457,7 @@ def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
     if said > STATUS_WORDS:
         problems.append("%s: the Status is %d words, and the most is %d, not counting words in backticks"
                         % (where, said, STATUS_WORDS))
-    if ruled and not RULER.search(TOKEN.sub("", status)):
+    if ruled and not REPLACED_BY.match(first) and not RULER.search(TOKEN.sub(" ", first)):
         problems.append("%s: the Status names neither the Maintainer nor the Solution Architect, and from record %d on "
                         "it names who ruled" % (where, RULED_FROM))
     most = REPLACING_WORDS if REPLACING.match(first) else REASONS_WORDS

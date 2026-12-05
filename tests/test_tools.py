@@ -7287,16 +7287,25 @@ class Context(unittest.TestCase):
 
     def test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect(self):
         self.assertEqual(check_context.RULED_FROM, 1604)
-        def ruled(status, before=0):
-            return self.budgeted(status, before=before, cutover=check_context.RULED_FROM)
+        def ruled(status, before=0, decision="Y."):
+            return self.budgeted(status, decision=decision, before=before, cutover=check_context.RULED_FROM)
         for status in ("Status: accepted. 2026-12-05, the Maintainer; issue 1.",
                        "Status: accepted. 2026-12-05, the Solution Architect's design, adopted by the Factory Builder.",
-                       "Status: accepted.\n2026-12-05, the Solution Architect."):
+                       "Status: accepted.\n2026-12-05, the Solution Architect.",
+                       "Status: accepted. The Maintainer ruled on 2026-12-05.",
+                       "Status: replaced by `docs/decisions/9999-x.md`."):
             self.assertEqual(ruled(status), [], status)
+        # Only the Status's first paragraph is read, as tools/check_decisions.py reads it, and backticks split words.
         for status in ("Status: accepted. 2026-12-05, the Factory Builder; issue 1.",
                        "Status: accepted. 2026-12-05, the maintainer.",
-                       "Status: accepted. Extends `the Maintainer`."):
+                       "Status: accepted. Extends `the Maintainer`.",
+                       "Status: accepted. 2026-12-05, the Main`x`tainer.",
+                       "Status: accepted. 2026-12-05, the Solution Architecture team.",
+                       "Status: accepted. 2026-12-05, the Maintainers.",
+                       "Status: accepted. 2026-12-05, the Factory Builder.\n\nAsk the Maintainer."):
             self.assertTrue(caught(ruled(status), "names neither the Maintainer nor the Solution Architect"), status)
+        self.assertTrue(caught(ruled("Status: accepted. The Factory Builder.", decision="Tell the Maintainer."),
+                               "names neither"))
         self.assertEqual(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=1), [])
         self.assertTrue(caught(ruled("Status: accepted. 2026-12-05, the Factory Builder.", before=-1), "names neither"))
 

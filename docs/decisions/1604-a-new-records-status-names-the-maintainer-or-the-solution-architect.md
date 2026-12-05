@@ -4,7 +4,7 @@ Status: accepted. 2026-12-05, the Solution Architect, adopted by the Factory Bui
 
 ## Decision
 
-From this record on, `tools/check_context.py` refuses a record whose Status names neither "the Maintainer" nor "the Solution Architect". The Factory Builder alone is not enough. Words in backticks name no one.
+From this record on, `tools/check_context.py` refuses a record whose Status names neither "the Maintainer" nor "the Solution Architect". The Factory Builder alone is not enough. Only the Status's first paragraph is read, as `tools/check_decisions.py` reads it, and words in backticks name no one. A Status later set to "replaced by" is left alone.
 
 A record is for a ruling between alternatives, which `docs/development.md` defines. A fix, a hardened reading, a refactor, a data move or a speed-up goes in the pull request's Why, or at most in a new Boundary row on the record it serves.
 
@@ -12,7 +12,7 @@ Limits: the check reads that a ruler is named, not that they ruled, nor that the
 
 ## Why
 
-Of the last nine records, the five on hardening a check named the Factory Builder alone. They restated fixes that the code and the tests already hold, and each cost every later reader. A refusal of records from pull requests that touch only tools or tests was rejected: the body cap and the AGENTS.md cap are such pull requests, and both were real rulings.
+Four of the last nine records, all on hardening a check, named the Factory Builder alone. They restated fixes that the code and the tests already hold, and each cost every later reader. A refusal of records from pull requests that touch only tools or tests was rejected: the body cap and the AGENTS.md cap are such pull requests, and both were real rulings.
 
 ## Boundaries
 
