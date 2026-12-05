@@ -10,11 +10,9 @@ one secret, the Azure key, under `ADVISORY_AZURE_KEY`. It writes
 `advice.<lens>.json`, an `advice/1`, and its digest beside it, for every reader that can be asked: `completed`,
 `incomplete` or `failed`.
 
-`advice-cost.json`, the Run's `advice-cost/1`, is all the Controller reads of the Run, and `harness.unasked` wrote it
-with no asks. A Run that is about to ask a reader can no longer say so. For now this step only takes that word back:
-before its first request it removes the file, so a Run that asks leaves no cost file and a pass, finding none, counts
-the Run's worst case (decision 0224, Spend). The change that follows this one has the step write the Run's own cost in
-its place. A Run that asks nobody leaves the file as it was written.
+Before its first request the step removes `advice-cost.json`, the `advice-cost/1` that `harness.unasked` wrote with
+no asks, so a pass finding none counts the Run's worst case (decision 0224, Spend); a later change writes the Run's own
+cost there. A Run that asks nobody leaves it as it was.
 
 The step never fails its job. A reader that cannot be asked, or that Azure does not answer, has a Result that says why
 by a code, `transport` for the second, for that reader alone; the review then runs without that reader. It asks
@@ -165,8 +163,7 @@ HELD = (unasked.COST,)      # what OUT may hold when the step takes it: what the
 def folder_of(base, out: str) -> steps.Folder:
     """OUT: the folder `harness.unasked` made, or one made new, held by its descriptor (issue 1409); Stop `out_exists`
     for a link, a file, or a folder that holds anything but what that step left, a Result planted there or the task's
-    own files among them. What it holds is read through the descriptor, so a folder swapped after it is held is never
-    the one read or written."""
+    own files among them."""
     steps.inside(base, out)
     path = os.path.join(os.path.realpath(str(base)), out)
     if not os.path.lexists(path):
