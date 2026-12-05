@@ -38,7 +38,7 @@ Each rule names the check that holds it. A rule no check holds does not belong i
 1. Read `kernel/AGENTS.md`. It names one existing rule to copy, part by part.
 2. Write the boundary case in `tests/test_decide.py`, or take `@pending` off the one that states it. Watch it fail.
 3. Change the code in `kernel/`.
-4. Add a mutant for the new rule to `tools/mutants.py`, or to its target's file in `tools/mutants_of/` where there is one.
+4. Add a mutant for the new rule to its target's file in `tools/mutants_of/`, or start one for a new target.
 5. Run the desk's two commands under Verify.
 
 ## Where to read next

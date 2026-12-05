@@ -95,7 +95,7 @@
     {"path": "kernel/terms.py", "is": "the Kernel's codes"},
     {"path": "tests/test_decide.py", "is": "the boundary cases"},
     {"path": "tools/mutants.py", "is": "the deliberate breaks that show each rule is tested"},
-    {"path": "tools/mutants_of/", "is": "the deliberate breaks of the files outside kernel/"}
+    {"path": "tools/mutants_of/", "is": "the deliberate breaks that show each rule is tested, a file of data to each target"}
   ],
   "lens_inputs": [
     {"lens": "verify", "path": "Makefile", "is": "how verify runs the checks and the tests"},
