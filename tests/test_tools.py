@@ -16020,10 +16020,10 @@ class Verify(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "[]", done.stderr)
 
     def test_the_checks_that_run_no_role_code_answer_first(self):  # issue 1377
-        # A check runs first when its whole import closure is on the protected list: today the nine below.
+        # A check runs first when its whole import closure is on the protected list: today the ten below.
         self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["lifecycle", "apps", "kernel purity", "guards purity",
                                                                          "repo", "workflows", "writes", "context",
-                                                                         "decision records"])
+                                                                         "decision records", "prose"])
         entry = ("repo", "check_repo", "run")
         with tempfile.TemporaryDirectory() as where:
             root = pathlib.Path(where)
