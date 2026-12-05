@@ -17,6 +17,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ROOT_LINES = 60     # the root AGENTS.md is read in full on every task
 LOCAL_LINES = 40    # a directory's AGENTS.md carries that directory's rules only
 WIDTH = 260         # and a line is not a way round the limit
+ROOT_WORDS = 800    # nor are wide lines a way round it: words, counted as a record's budget counts them (issue 1553)
+LOCAL_WORDS = 400
+# A file over its cap when the cap came in may shrink but never grow past the words it held then. It leaves this list
+# once it is within the cap, so that it cannot grow back. harness/ and harness/eval/ shrink only in a hand PR.
+SHRINKING = {"adapters/AGENTS.md": 691, "controller/AGENTS.md": 716, "evals/AGENTS.md": 810, "guards/AGENTS.md": 862,
+             "harness/AGENTS.md": 759, "harness/eval/AGENTS.md": 816, "release/AGENTS.md": 679, "tools/AGENTS.md": 669,
+             "trials/AGENTS.md": 717}
 PAGE_LINES = 120    # a standard is one page
 # The workflows page shows the required check's workflow word for word, its first yaml block, as
 # tools/check_workflows.py holds it, however long that grows. The page's own words are held to one page.
@@ -63,6 +70,13 @@ DECISION_ROWS = 8       # the rows of the Decision's tables together
 BEHAVIOUR_WORDS = 30    # a Boundary row's first cell
 # The one form tools/check_decisions.py lets a Status replace records in, which gives the larger budget.
 REPLACING = re.compile(r"\AStatus: accepted\. Replaces `")
+# From this record on, a record's Status names who ruled: the Maintainer or the Solution Architect, never the Factory
+# Builder alone, since a record is for a ruling (decision 1604). It is read in the Status's first paragraph, the one
+# tools/check_decisions.py reads, and words in backticks name no one.
+RULED_FROM = 1604
+RULER = re.compile(r"\b[Tt]he (?:Maintainer|Solution Architect)\b")
+# A record replaced later says only by what, in the form tools/check_decisions.py holds; its ruler is the new one's.
+REPLACED_BY = re.compile(r"\AStatus: replaced by `")
 ROW_MUTANT = re.compile(r'mutant: "[^"\n]+"')
 WAITING = re.compile(r"waiting on `([^`\n]+)`", re.I)
 MODULE = re.compile(r"python3 -m ([\w.]*\w)")
@@ -306,6 +320,13 @@ def _agents_files(root: pathlib.Path) -> list:
                             % (rel, len(lines), limit))
         if any(len(line) > WIDTH for line in lines):
             problems.append("%s has a line over %d characters; the limit on lines is a limit on words" % (rel, WIDTH))
+        cap, listed = ROOT_WORDS if path.parent == root else LOCAL_WORDS, rel.as_posix()
+        words, ceiling = _words(text), SHRINKING.get(listed, cap)
+        if words > ceiling:
+            problems.append("%s is %d words; the limit is %d. Move detail to code, a check or docs/"
+                            % (rel, words, ceiling))
+        elif listed in SHRINKING and words <= cap:
+            problems.append("%s is %d words, within its cap of %d: take it off SHRINKING" % (rel, words, cap))
         if DATE.search(text):
             problems.append("%s holds a date; what is read on every task does not change with the day" % rel)
         held = 0
@@ -396,7 +417,7 @@ def _decisions(root: pathlib.Path) -> list:
             problems.append("docs/decisions/%s: a section '%s'; a record has Decision, Why and Boundaries"
                             % (path.name, extra))
         if named and number >= BUDGET_FROM:
-            problems += _budget("docs/decisions/" + path.name, text, _sections(text, "## "))
+            problems += _budget("docs/decisions/" + path.name, text, _sections(text, "## "), number >= RULED_FROM)
         rows = _rows(parts.get("Boundaries", ""))
         if not rows:
             problems.append("docs/decisions/%s: names no boundary a check can assert" % path.name)
@@ -410,12 +431,13 @@ def _words(text: str) -> int:
     return sum(1 for word in text.split() if any(c.isalpha() or c.isdigit() for c in word))
 
 
-def _budget(where: str, text: str, sections: list) -> list:
-    """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants: nothing where it is not. The
-    Status is all that comes before the first section, its lines joined, and it replaces only as its first paragraph
-    says, which is the Status tools/check_decisions.py reads. A section given twice is counted whole, and a heading of
-    one # after the title, which would end a section unread, is refused (issue 1174). The first section is found, and
-    the lines told, as `_sections` and tools/check_decisions.py find and tell them: a fenced line opens none."""
+def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
+    """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants, or, if `ruled`, names no ruler:
+    nothing where it is neither. The Status is all that comes before the first section, its lines joined, and it
+    replaces only as its first paragraph says, which is the Status tools/check_decisions.py reads. A section given
+    twice is counted whole, and a heading of one # after the title, which would end a section unread, is refused
+    (issue 1174). The first section is found, and the lines told, as `_sections` and tools/check_decisions.py find and
+    tell them: a fenced line opens none."""
     lines, fenced, cut = text.splitlines(), False, None
     for at, line in enumerate(lines):
         fenced = fenced != line.startswith("```")
@@ -435,6 +457,9 @@ def _budget(where: str, text: str, sections: list) -> list:
     if said > STATUS_WORDS:
         problems.append("%s: the Status is %d words, and the most is %d, not counting words in backticks"
                         % (where, said, STATUS_WORDS))
+    if ruled and not REPLACED_BY.match(first) and not RULER.search(TOKEN.sub(" ", first)):
+        problems.append("%s: the Status names neither the Maintainer nor the Solution Architect, and from record %d on "
+                        "it names who ruled" % (where, RULED_FROM))
     most = REPLACING_WORDS if REPLACING.match(first) else REASONS_WORDS
     reasons = _words(parts["Decision"]) + _words(parts["Why"])
     if reasons > most:

@@ -84,6 +84,68 @@ class Shared(unittest.TestCase):
         self.assertEqual(ran(lambda: (_ for _ in ()).throw(steps.Stop("a_code"))), (1, "a_code\n"))
         self.assertEqual(ran(lambda: (_ for _ in ()).throw(ValueError("GitHub said something"))), (1, "step_failed\n"))
 
+    def test_a_steps_folder_swapped_for_a_link_moves_nothing_it_writes(self):
+        """Issue 1409: the folder is held by its descriptor from the check on, so a swap after it moves no write."""
+        with tempfile.TemporaryDirectory() as d:
+            folder = steps.new_folder(d, "out")
+            steps.write(folder, "first.json", {"a": 1})
+            sibling = os.path.join(d, "sibling")
+            os.mkdir(sibling)
+            os.rename(folder, os.path.join(d, "moved"))
+            os.symlink(sibling, folder)
+            steps.write(folder, "second.json", {"b": 2})
+            self.assertEqual(os.listdir(sibling), [])
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "moved"))), ["first.json", "second.json"])
+            # A name with a folder in it, or none, is refused before anything is made.
+            for name in ("../sibling/x", "inner/x", "", os.curdir, os.pardir, os.path.join(sibling, "absolute.json")):
+                with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=name):
+                    steps.write(folder, name, {})
+            self.assertEqual(os.listdir(sibling), [])
+            # A folder that is a link, or no folder, is never held.
+            for there in (folder, os.path.join(d, "moved", "first.json")):
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
+                    steps.held(there)
+            # A folder no longer held closes its descriptor, so a run of many steps in one process leaks none.
+            fd = folder.fd
+            del folder
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+
+    def test_a_steps_folder_is_made_through_the_folders_above_it_as_checked(self):
+        """Issue 1409: a folder above OUT swapped for a link after the check, or OUT swapped for a folder that holds
+        something before it is held, is refused, and nothing is made where the link points."""
+        with tempfile.TemporaryDirectory() as d:
+            sibling, stage = os.path.join(d, "sibling"), os.path.join(d, "stage")
+            os.mkdir(sibling)
+            os.mkdir(stage)
+            checked = steps.inside
+
+            def swapped(base, path):
+                real = checked(base, path)
+                os.rename(stage, os.path.join(d, "stage-moved"))
+                os.symlink(sibling, stage)
+                return real
+            with unittest.mock.patch.object(steps, "inside", swapped), \
+                    self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.new_folder(d, "stage/out")
+            self.assertEqual(os.listdir(sibling), [])
+            made = os.mkdir
+
+            def planted(name, mode=0o777, *, dir_fd=None):
+                made(name, mode, dir_fd=dir_fd)
+                os.rename(os.path.join(d, "out"), os.path.join(d, "out-moved"))
+                made(os.path.join(d, "out"))
+                open(os.path.join(d, "out", "marker"), "w").close()
+            with unittest.mock.patch.object(steps.os, "mkdir", planted), \
+                    self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.new_folder(d, "out")
+            self.assertEqual(os.listdir(os.path.join(d, "out")), ["marker"])
+            # A folder made below folders that stand is made, and held.
+            os.mkdir(os.path.join(d, "a"))
+            deep = steps.new_folder(d, "a/out")
+            steps.write(deep, "x.json", {})
+            self.assertEqual(os.listdir(os.path.join(d, "a", "out")), ["x.json"])
+
 
 class ReleaseName(unittest.TestCase):
     """The Release a step runs as, read from its own checkout's tags (the ruling on issue 196's Release name)."""
@@ -433,6 +495,45 @@ class Reader(unittest.TestCase):
                 code, printed, files, _, calls = self.go(tree=tree)
                 self.assertEqual((code, printed, files, calls["revoked"]), (1, "head_unreadable\n", [], 1))
 
+    def test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head(self):
+        """Issue 1473: the head is made, held to its tree and, when refused, removed through the reader's folder as made,
+        so the folder swapped for a link to a sibling during the GitHub reads writes and removes nothing there."""
+        made, held = read.steps.new_folder, []
+
+        def new_folder(base, path):
+            held.append(made(base, path))
+            return held[-1]
+        good = lambda sha: support.tarball(sha)
+        partial = lambda sha: support.tarball(sha, [("README.md", b"0", b"# a\n"), ("dev", b"3", b"")])
+        for name, archive, standing, code in (("an empty sibling", good, False, 0), ("a sibling's head", good, True, 0),
+                                              ("a head refused", partial, True, 1)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as outside:
+                sibling, moved = os.path.join(outside, "sibling"), os.path.join(outside, "moved")
+                os.mkdir(sibling)
+                if standing:
+                    os.mkdir(os.path.join(sibling, "head"))
+                    pathlib.Path(sibling, "head", "kept.md").write_bytes(b"kept")
+
+                def swapped(sha):
+                    os.rename(held[-1], moved)
+                    os.symlink(sibling, held[-1])
+                    return archive(sha)
+                with unittest.mock.patch.object(read.steps, "new_folder", new_folder):
+                    got, printed, _, _, _ = self.go(tarred=swapped)
+                self.assertEqual(got, code, printed)
+                if code:
+                    self.assertEqual(printed, "head_unreadable\n")
+                self.assertEqual(sorted(os.listdir(sibling)), ["head"] if standing else [])
+                if standing:
+                    self.assertEqual(os.listdir(os.path.join(sibling, "head")), ["kept.md"])
+                self.assertEqual("head" in os.listdir(moved), not code)
+                if not code:
+                    self.assertEqual(os.listdir(os.path.join(moved, "head")), ["README.md"])
+        # Whatever else stops the head, an error the steps do not name among them, leaves no part of it (the security read).
+        deep = RecursionError("maximum recursion depth exceeded")
+        code, printed, files, _, calls = self.go(raising=(read.head_, "held", deep))
+        self.assertEqual((code, printed, files, calls["revoked"]), (1, "step_failed\n", [], 1))
+
     def test_a_run_on_another_release_than_its_pass_builds_no_task(self):
         # `next` moved between the pass and the Run: the commit the job checked out is another Release's. The Run
         # builds no Task, and leaves its outcome under its own Release (#197's ruling 8).
@@ -570,8 +671,8 @@ class PassFound(unittest.TestCase):
         record = dict(a_record("2026-10-11T12:57:00Z"), **{"pass": "p_0000AAA"})
         other = dict(a_record("2026-10-11T12:54:00Z"), **{"pass": "p_0000BBB"})
         listed = passes_listed([a_pass(30, status="in_progress"), a_pass(20)])
-        listed["request"]["call"] = "GET /repos/%s/actions/workflows/poller.yml/runs?branch=main&per_page=%d" % (
-            HOME, passes.PAGE)
+        # A Run reads twenty runs to find its pass, written out: the hundred the records read is theirs alone (issue 1491).
+        listed["request"]["call"] = "GET /repos/%s/actions/workflows/poller.yml/runs?branch=main&per_page=20" % HOME
         replay = github.Replay([listed] + pass_stored(30, pass_zip(other)) + pass_stored(20, pass_zip(record)))
         self.assertEqual(passes.find(replay, HOME, "main", "poller.yml", "p_0000AAA"), record)
         replay = github.Replay([listed] + pass_stored(30, pass_zip(other)) + pass_stored(20, pass_zip(record)))

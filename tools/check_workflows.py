@@ -16,7 +16,8 @@ every other job in its file, and then it judges them with `tools/needs_passed.py
 of the base, never the head. Only `jobs.<id>.name` is read: a workflow's or a step's `name:` names no check run.
 In the required check's workflow, the mutants and `make tests` each run in a matrix whose legs are told their place
 and the count by the matrix itself (_shards, _legs), so that no mutant and no test is left in no leg; each leg runs
-`make checks` in a step before the tests, so that a failed check ends it before any test code runs (issue 1050). Its one top-level
+`make checks-first` then `make checks` in steps before the tests, so that a failed check ends it before any Role code
+or test code runs (issues 1050 and 1377). Its one top-level
 concurrency, if any, is PR_LANE and PR_CANCEL: a pull request's run gives way to a newer push's, and a merge group's never.
 
 The secret scan, the exempt `ci.yml`, reads its rules from the base (scan_problems): `.gitleaks.toml` and
@@ -94,7 +95,12 @@ RELEASE = re.compile(r"^combsmith/software-factory/\.github/workflows/[\w.-]+\.y
 SHIMS = {"run.yml": "e0888dab368e920697894e9064a075af9ef070aaaafccff0da748f07d780b78c",
          "approve.yml": "de636e91105e0f1a0b503680cee262c1466205889d239d2482d314bf34496430",
          "queue.yml": "f29c8cac13dcd722ccabcfb7143a821feffcc5efa4d2754dc6a1ec53207c51b1",
-         "poller.yml": "532e4f106a48c208c1dc632e1c10271bc884d022d7a4966824cfc8357053c322"}
+         "poller.yml": "7ede2120bbc9f5ad062ad7209b6a0664681540226b0804eeb5a82b665e3edb82",
+         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}
+# The daily full mutant run (issue 1583): mutants-daily.yml's shim calls it on a schedule, so that every mutant runs on
+# main's head in full, and the run goes red when one survives. Its one job is held as the required check's mutants job
+# is, by _shards, and it runs on workflow_call alone, so that it starts only when a workflow calls it.
+FULL_RUN, FULL_RUN_SHIM = "mutants-all.yml", "mutants-daily.yml"
 # A workflow held by a shape check of its own, which it is spared these rules for: the eval job judges main's own
 # commit, so it runs main's file on a dispatch, and eval_problems holds every line of it (issue 309); and the Run's
 # jobs, whose CLI install run_jobs_problems holds word for word with the rest of the file (issue 196); and the approving
@@ -231,13 +237,16 @@ LANE_SHIMS = {"run.yml": (RUN_SHIM, "the Run's shim"), "approve.yml": (APPROVE_S
 CALLERS = {RUN_JOBS: ("run.yml", "the Run's jobs"), APPROVE_JOB: ("approve.yml", "the approving act's job"),
            QUEUE_JOB: ("queue.yml", "the queue act's job")}
 # The poller's shim, as issue 196's ruling 4 gives it, with record 0115's amendments: `sf-run` out of what it wakes on,
-# since a Run's own `wake` job dispatches the poller, and `secrets: inherit` in. Three schedule lines an hour, none at
-# minute 0 (decision 0043); a dispatch with no input; the ends of `factory` and `ci`; one pass running and one waiting.
+# since a Run's own `wake` job dispatches the poller, and `secrets: inherit` in. Six schedule lines an hour, none at
+# minute 0 (decisions 0043 and 1587); a dispatch with no input; the ends of `factory` and `ci`; one pass running and one waiting.
 POLLER_SHIM = """name: sf-poller
 on:
   schedule:
+    - cron: "3 * * * *"
     - cron: "13 * * * *"
+    - cron: "23 * * * *"
     - cron: "33 * * * *"
+    - cron: "43 * * * *"
     - cron: "53 * * * *"
   workflow_dispatch:
   workflow_run:
@@ -392,6 +401,7 @@ jobs:
         id: engine
         env:
           CLAUDE_CLI: /usr/local/bin/claude
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         timeout-minutes: 20
         run: python3 -m harness.run
@@ -709,9 +719,11 @@ SHARDED = "python3 -m tools.mutants"
 INDEX = "${{ strategy.job-index }}"
 TOTAL = "${{ strategy.job-total }}"
 # The legs of `make tests`, dealt the tests as the mutant shards are dealt mutants, and told the same way; each leg runs
-# `make checks` in a step of its own first, so that a failed check ends the leg before any test runs (issue 1050).
+# `make checks` in a step of its own first, so that a failed check ends the leg before any test runs (issue 1050), and
+# before it `make checks-first`, the checks that run no Role code, so that none runs before they pass (issue 1377).
 LEGGED = "make tests"
 CHECKED = "make checks"
+FIRST = "make checks-first"
 JUDGING_KEYS = {"name", "needs", "if", "runs-on", "timeout-minutes", "permissions", "env", "steps"}
 SHARD_KEYS = {"runs-on", "timeout-minutes", "permissions", "strategy", "env", "steps"}
 HEAD = "${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}"
@@ -771,7 +783,8 @@ EVAL_GIVEN = {
                       "HELDOUT_REPO": "${{ secrets.HELDOUT_REPO }}"}},
     # The CLI's version and checksum are the Engine's pin's, given at the check (eval_problems).
     "install": {"env": {"CLI_VERSION": None, "CLI_CHECKSUM": None}},
-    "run": {"env": {"CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+    "run": {"env": {"ANTHROPIC_API_KEY": "${{ secrets.ANTHROPIC_API_KEY }}",
+                    "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
                     "CLAUDE_CLI": "/usr/local/bin/claude"}},
     # The seal holds no credential: what it seals to is in the checkout.
     "seal": {},
@@ -845,11 +858,11 @@ EVAL_ACTIONS = {"checkout", "upload", "ledger"}
 # The dispatch's inputs, each by what it is given: the Release it judges, and the set, the review Intent's by default.
 EVAL_INPUTS = {"release": [("required", "true"), ("type", "string")],
                "set": [("default", "pr-review"), ("required", "false"), ("type", "string")]}
-# The model's credential, an organisation secret no branch policy narrows (decision 0053): named in eval.yml's run step
+# The model's credentials, organisation secrets no branch policy narrows (decision 0053): named in eval.yml's run step
 # and in the Run's jobs' workflow, run-jobs.yml, and in no other workflow; run.yml, a shim, names no secret. Within
 # run-jobs.yml, that only its run step names it is that workflow's own check, "Harness: run and apply for the review Intent, and the model holds no credential that can
 # write" (issue 194), its PR 3.
-MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN", re.I)
+MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY", re.I)
 MODEL_WORKFLOWS = {EVAL_WORKFLOW, "run-jobs.yml"}
 # The CLI's environment scrub, which the Engine alone sets beside --tools "" (decision 0050): a workflow can pass the CLI
 # no argument, so a step that set the scrub would set it with no word of the tools. And a tool list, by name or flag.
@@ -1411,8 +1424,8 @@ def _legs(entries: list, jobs: list) -> list:
     """Why the workflow would not run every test once: a job that runs `LEGGED` exists, and its env: is exactly
     CHECKS_SHARD: INDEX and CHECKS_SHARDS: TOTAL, the matrix's own index and size, so a number written in cannot leave a
     share of the tests in no leg; its matrix is one key, shard; and its shape is closed, as the mutant shards' is: the
-    keys SHARD_KEYS and no other, contents: read, a checkout of the head with the whole history, then `CHECKED` and
-    `LEGGED`, in that order, each on a line of its own, each step holding no other key."""
+    keys SHARD_KEYS and no other, contents: read, a checkout of the head with the whole history, then `FIRST`,
+    `CHECKED` and `LEGGED`, in that order, each on a line of its own, each step holding no other key."""
     whys, any_leg = [], False
     for job in jobs:
         own = [e for e in entries if e["path"][:2] == ["jobs", job]]
@@ -1435,12 +1448,12 @@ def _legs(entries: list, jobs: list) -> list:
             whys.append(said + "whose strategy.matrix is not the one key shard")
         if granted != {"contents": "read"}:
             whys.append(said + "granted other than contents: read")
-        if not ([set(step) for step in _steps(entries, job)] == [{"uses", "with"}] + [{"run", "timeout-minutes"}] * 2
-                and [(e["value"], e["body"] or []) for e in steps] == [(CHECKED, []), (LEGGED, [])]
+        if not ([set(step) for step in _steps(entries, job)] == [{"uses", "with"}] + [{"run", "timeout-minutes"}] * 3
+                and [(e["value"], e["body"] or []) for e in steps] == [(FIRST, []), (CHECKED, []), (LEGGED, [])]
                 and checkouts == [{"persist-credentials": "false", "fetch-depth": "0"}]):
-            whys.append(said + "whose steps are not a checkout of the head with the whole history, then `%s` and `%s`, "
-                        "each on a line of its own with its own timeout-minutes, each holding no other key"
-                        % (CHECKED, LEGGED))
+            whys.append(said + "whose steps are not a checkout of the head with the whole history, then `%s`, `%s` "
+                        "and `%s`, each on a line of its own with its own timeout-minutes, each holding no other key"
+                        % (FIRST, CHECKED, LEGGED))
     if not any_leg:
         whys.append("has no job that runs `%s`, so no check and no test runs before a merge" % LEGGED)
     return whys
@@ -1808,6 +1821,10 @@ def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
         problems += queue_job_problems(text)
     if name == PASS_WORKFLOW:
         problems += pass_problems(text)
+    if name == FULL_RUN:
+        problems += full_run_problems(text)
+    if name != FULL_RUN_SHIM and any(e["key"] == "uses" and e["value"].split("@")[0].endswith("/" + FULL_RUN) for e in entries):
+        problems.append("only %s calls the full mutant run, %s, once a day" % (FULL_RUN_SHIM, FULL_RUN))
     for owner, named in KEYED.items():
         if name != owner and named.search(_uncommented(text)):
             problems.append("it names a key or the environment that holds it, which only %s names" % owner)
@@ -1823,6 +1840,26 @@ def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
             problems.append("the job %s is reserved for %s, a job granted a write" % (job, " and ".join(homes)))
     problems += wake_problems(entries)
     return problems
+
+
+def full_run_problems(text: str) -> list:
+    """Why mutants-all.yml would not run every mutant once a day: it runs on anything but workflow_call, it holds a job
+    beside the one that runs the mutants, or that job is not held as the required check's mutants job is (_shards)."""
+    entries, _ = read(text)
+    events = {e["key"] for e in entries if e["path"] == ["on"]} | {e["value"] for e in entries if e["path"] == [] and e["key"] == "on" and e["value"]}
+    jobs = [e["key"] for e in entries if e["path"] == ["jobs"]]
+    whys = []
+    if events != {"workflow_call"}:
+        whys.append("the full mutant run runs on %s, not on workflow_call alone, so that no push, pull request or "
+                    "schedule of its own starts it" % (", ".join(sorted(events)) or "nothing"))
+    if any(e["path"][:2] == ["on", "workflow_call"] for e in entries):
+        whys.append("the full mutant run takes an input, or names a secret or output, which its shim does not give")
+    if len(jobs) != 1:
+        whys.append("the full mutant run holds the jobs %s, not one job that runs the mutants alone" % ", ".join(jobs))
+    # As the required check's workflow: no top-level env: or defaults: reaches the job, and no concurrency cancels it.
+    for key in sorted({"env", "defaults", "concurrency"} & {e["key"] for e in entries if e["path"] == []}):
+        whys.append("the full mutant run has a top-level %s:, which could reach or cancel its job" % key)
+    return whys + ["the full mutant run " + why for why in _shards(entries, jobs)]
 
 
 def wake_problems(entries: list) -> list:

@@ -1,21 +1,12 @@
 """The mutants of `tools/check_workflows.py`: tools/mutants.py runs them."""
 
-
-def lane_if(called: str) -> str:
-    """The `if:` of the shim in tools/check_workflows.py that calls `called`, down to its call: each of the three shims
-    that dispatch a Run writes it the same but for the file it calls, so a mutant of one names it by this."""
-    return ("    if: github.actor_id == '%%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || "
-            "vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n"
-            "    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n"
-            "    uses: combsmith/software-factory/.github/workflows/%s@factory/v0-next\n" % called)
-
-
 COMMITS_JOB_TESTS = ("tests.test_tools.Workflows.test_the_commits_job_reads_the_pull_requests_commits_from_the_base",)
 JUDGING_SHAPE_TESTS = ("tests.test_tools.Workflows.test_the_judging_step_and_its_checkout_are_held_to_their_exact_shape",)
 SHARDS_TESTS = ("tests.test_tools.Workflows.test_the_mutant_shards_are_told_their_index_and_count_by_the_matrix",)
 SUPERSEDED_TESTS = ("tests.test_tools.Workflows.test_only_a_superseded_pull_request_run_is_cancelled",)
 RUN_RULES_TESTS = ("tests.test_tools.Workflows.test_a_rule_with_no_counter_example_is_caught",)
 LEGS_TESTS = ("tests.test_tools.Workflows.test_the_legs_of_make_verify_are_told_their_place_and_count_by_the_matrix",)
+FULL_RUN_TESTS = ("tests.test_tools.Workflows.test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held",)
 LIMITED = ("tests.test_tools.Workflows.test_each_run_step_stops_under_a_limit_of_its_own_below_its_jobs",)
 
 TARGETS = ("tools/check_workflows.py",)
@@ -279,11 +270,18 @@ MUTANTS = [
      "    if not any_leg:\n", "    if False:\n", LEGS_TESTS),
     # Issue 1050: each leg runs the checks in a step of their own before the tests.
     ("any step may stand before the tests", "tools/check_workflows.py",
-     '                and [(e["value"], e["body"] or []) for e in steps] == [(CHECKED, []), (LEGGED, [])]\n',
+     '                and [(e["value"], e["body"] or []) for e in steps] == [(FIRST, []), (CHECKED, []), (LEGGED, [])]\n',
      '                and [(e["value"], e["body"] or []) for e in steps][-1:] == [(LEGGED, [])]\n', LEGS_TESTS),
     ("the tests may run before the checks", "tools/check_workflows.py",
-     '                and [(e["value"], e["body"] or []) for e in steps] == [(CHECKED, []), (LEGGED, [])]\n',
-     '                and sorted([(e["value"], e["body"] or []) for e in steps]) == [(CHECKED, []), (LEGGED, [])]\n', LEGS_TESTS),
+     '                and [(e["value"], e["body"] or []) for e in steps] == [(FIRST, []), (CHECKED, []), (LEGGED, [])]\n',
+     '                and sorted([(e["value"], e["body"] or []) for e in steps]) == sorted([(FIRST, []), (CHECKED, []), (LEGGED, [])])\n', LEGS_TESTS),
+    # Issue 1377: before the checks, a step of the checks that run no Role code.
+    ("the checks may run before the checks that run no Role code", "tools/check_workflows.py",
+     '                and [(e["value"], e["body"] or []) for e in steps] == [(FIRST, []), (CHECKED, []), (LEGGED, [])]\n',
+     '                and sorted([(e["value"], e["body"] or []) for e in steps][:2]) + [(e["value"], e["body"] or []) for e in steps][2:] == sorted([(FIRST, []), (CHECKED, [])]) + [(LEGGED, [])]\n', LEGS_TESTS),
+    ("any step may stand before the checks", "tools/check_workflows.py",
+     '                and [(e["value"], e["body"] or []) for e in steps] == [(FIRST, []), (CHECKED, []), (LEGGED, [])]\n',
+     '                and [(e["value"], e["body"] or []) for e in steps][1:] == [(CHECKED, []), (LEGGED, [])]\n', LEGS_TESTS),
     ("no job need run the mutants", "tools/check_workflows.py",
      "    if not found:\n        whys.append(\"has no job that runs the mutants", "    if False:\n        whys.append(\"has no job that runs the mutants",
      SHARDS_TESTS),
@@ -450,6 +448,10 @@ MUTANTS = [
     ("another workflow may name the model's credential", 'tools/check_workflows.py',
      '                if MODEL_SECRET.search(line) and path.name not in MODEL_WORKFLOWS:\n',
      '                if False:\n', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
+    ("another workflow may name the API key", 'tools/check_workflows.py',
+     'MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY", re.I)',
+     'MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN", re.I)',
+     ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
     ('an eval step may carry any key', 'tools/check_workflows.py',
      '        if own:\n',
      '        if False:\n', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
@@ -610,32 +612,30 @@ MUTANTS = [
     ('any read of the token is the token', 'tools/check_workflows.py',
      'EVENT_READ = re.compile(r"(?<![./\\w-])github(?![\\w-])(?!\\.token(?![\\w.\\[]))", re.I)',
      'EVENT_READ = re.compile(r"(?<![./\\w-])github(?![\\w-])(?!\\.token)", re.I)', ('tests.test_tools.Workflows.test_only_the_poller_runs_on_workflow_run',)),
+    # This row and the shim rows below: the `if:` block of a shim that dispatches a Run, as tools/check_workflows.py
+    # writes it for the file the shim calls, with one cut.
     ('a re-run is a Run', 'tools/check_workflows.py',
-     lane_if("run-jobs.yml"), lane_if("run-jobs.yml").replace(" && github.run_attempt == '1'", ""),
+     "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/run-jobs.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/run-jobs.yml@factory/v0-next\n",
      ('tests.test_tools.Workflows.test_a_run_starts_only_from_the_poller_and_never_under_a_pause',)),
     ("the Run's jobs may be called from any file", 'tools/check_workflows.py',
      '        if name != caller and any(e["key"] == "uses"',
      '        if False and any(e["key"] == "uses"',
      ('tests.test_tools.Workflows.test_a_run_starts_only_from_the_poller_and_never_under_a_pause',)),
-] + [(why, 'tools/check_workflows.py', lane_if(called), lane_if(called).replace(old, new),
-      ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',))
-     for why, called, old, new in (
-         ("an approval's re-run is an approval", "approve-job.yml", " && github.run_attempt == '1'", ""),
-         ("the approving act starts from any dispatcher", "approve-job.yml", "github.actor_id == '%d' && ", ""),
-         ("the approving act starts under a Pause", "approve-job.yml",
-          " && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')", ""),
-         ("the approving act's shim calls the Run's jobs", "approve-job.yml", "/approve-job.yml@", "/run-jobs.yml@"),
-         ("the approving act's wake is granted no write", "approve-job.yml", "      actions: write\n", ""),
-         ("the approving act may be cancelled", "approve-job.yml", "cancel-in-progress: false", "cancel-in-progress: true"),
-         ("the queue act starts from any dispatcher", "queue-job.yml", "github.actor_id == '%d' && ", ""),
-         ("the queue act starts under a Pause", "queue-job.yml",
-          " && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')", ""),
-         ("the queue act holds one lane for every item", "queue-job.yml", "group: ${{ inputs.item }}", "group: sf-queue"),
-         ("the queue act's re-run is a queue act", "queue-job.yml", " && github.run_attempt == '1'", ""),
-         ("the queue act's wake is granted no write", "queue-job.yml", "      actions: write\n", ""),
-         ("the queue act's shim calls the approving act's job", "queue-job.yml", "/queue-job.yml@", "/approve-job.yml@"),
-         ("the approving act holds one lane for every item", "approve-job.yml", "group: ${{ inputs.item }}", "group: sf-approve"),
-     )] + [
+] + [
+    ("an approval's re-run is an approval", 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ('the approving act starts from any dispatcher', 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", "    if: github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ('the approving act starts under a Pause', 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1'\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ("the approving act's shim calls the Run's jobs", 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/run-jobs.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ("the approving act's wake is granted no write", 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ('the approving act may be cancelled', 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: true\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ('the queue act starts from any dispatcher', 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", "    if: github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ('the queue act starts under a Pause', 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1'\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ('the queue act holds one lane for every item', 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: sf-queue\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ("the queue act's re-run is a queue act", 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ("the queue act's wake is granted no write", 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ("the queue act's shim calls the approving act's job", 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/queue-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+    ('the approving act holds one lane for every item', 'tools/check_workflows.py', "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: ${{ inputs.item }}\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", "    if: github.actor_id == '%d' && github.run_attempt == '1' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')\n    permissions:\n      actions: write\n      contents: read\n    concurrency:\n      group: sf-approve\n      cancel-in-progress: false\n    uses: combsmith/software-factory/.github/workflows/approve-job.yml@factory/v0-next\n", ('tests.test_tools.Workflows.test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls',)),
+] + [
     ("only run.yml is held to its shim", 'tools/check_workflows.py',
      '    if name in LANE_SHIMS:\n        problems += lane_shim_problems(name, text, root)\n',
      '    if name == "run.yml":\n        problems += lane_shim_problems(name, text, root)\n',
@@ -669,6 +669,8 @@ MUTANTS = [
      '    if _held(text) != _held(POLLER_SHIM):', '    if False:', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),
     ("the poller's template drops a tick", 'tools/check_workflows.py',
      '    - cron: "53 * * * *"\n  workflow_dispatch:\n', '  workflow_dispatch:\n', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),
+    ("the poller's template drops the tick at minute 3", 'tools/check_workflows.py',
+     '    - cron: "3 * * * *"\n', '', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),
     ("the poller's template wakes on a Run's end", 'tools/check_workflows.py',
      '      - ci\n    types:\n      - completed\npermissions: {}\njobs:\n  pass:\n',
      '      - ci\n      - sf-run\n    types:\n      - completed\npermissions: {}\njobs:\n  pass:\n', ('tests.test_tools.Workflows.test_the_pollers_shim_stands_as_its_template_and_its_hash',)),
@@ -1114,4 +1116,22 @@ MUTANTS = [
      '    if live:\n        problems += credential_problems(root, live)\n', '', ('tests.test_tools.Workflows.test_every_secret_a_workflow_names_has_a_row_and_each_row_names_its_workflows',)),
     ('rows that are not rows are read', 'tools/check_workflows.py',
      '        return ["config/credential-ages.json: its credentials are not rows each naming a secret and its workflows"]', '        return []', ('tests.test_tools.Workflows.test_every_secret_a_workflow_names_has_a_row_and_each_row_names_its_workflows',)),
+    # Issue 1583, part 1: the daily full mutant run and its shim.
+    ("the full mutant run is held to nothing", 'tools/check_workflows.py',
+     '    if name == FULL_RUN:\n        problems += full_run_problems(text)\n', '', FULL_RUN_TESTS),
+    ("the full mutant run may run on any event", 'tools/check_workflows.py',
+     '    if events != {"workflow_call"}:\n        whys.append("the full mutant run runs on', '    if False:\n        whys.append("the full mutant run runs on', FULL_RUN_TESTS),
+    ("the full mutant run may take an input", 'tools/check_workflows.py',
+     '    if any(e["path"][:2] == ["on", "workflow_call"] for e in entries):\n', '    if False:\n', FULL_RUN_TESTS),
+    ("any workflow may call the full mutant run", 'tools/check_workflows.py',
+     '    if name != FULL_RUN_SHIM and any(', '    if False and any(', FULL_RUN_TESTS),
+    ("the full mutant run may hold another job", 'tools/check_workflows.py',
+     '    if len(jobs) != 1:\n', '    if False:\n', FULL_RUN_TESTS),
+    ("the full mutant run may hold a top-level env, defaults or concurrency", 'tools/check_workflows.py',
+     '    for key in sorted({"env", "defaults", "concurrency"} & {e["key"] for e in entries if e["path"] == []}):\n',
+     '    for key in ():\n', FULL_RUN_TESTS),
+    ("the full mutant run's job is not held as the required check's", 'tools/check_workflows.py',
+     '    return whys + ["the full mutant run " + why for why in _shards(entries, jobs)]', '    return whys', FULL_RUN_TESTS),
+    ("the daily shim is held by no hash", 'tools/check_workflows.py',
+     '         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}', '}', FULL_RUN_TESTS),
 ]

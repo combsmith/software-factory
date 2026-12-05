@@ -10,11 +10,9 @@ and the Run's own files and nothing from GitHub, and it holds one secret, the Az
 `advice.<lens>.json`, an `advice/1`, and its digest beside it, for every reader that can be asked: `completed`,
 `incomplete` or `failed`. A reader whose name or settings build no `advice/1` is not asked, and has none.
 
-`advice-cost.json`, the Run's `advice-cost/1`, is all the Controller reads of the Run, and `harness.unasked` wrote it
-with no asks. A Run that is about to ask a reader can no longer say so. For now this step only takes that word back:
-before its first request it removes the file, so a Run that asks leaves no cost file and a pass, finding none, counts
-the Run's worst case (decision 0224, Spend). The change that follows this one has the step write the Run's own cost in
-its place. A Run that asks nobody leaves the file as it was written.
+Before its first request the step removes `advice-cost.json`, the `advice-cost/1` that `harness.unasked` wrote with
+no asks, so a pass finding none counts the Run's worst case (decision 0224, Spend); a later change writes the Run's own
+cost there. A Run that asks nobody leaves it as it was.
 
 The step never fails its job. A reader that cannot be asked, or does not answer, has a Result that says why by a code,
 and anything this file did not foresee is the code `transport`, for that reader alone; the review then runs without
@@ -200,15 +198,20 @@ def prompt_of(root: pathlib.Path, folder: str, diff: str) -> str:
 HELD = (unasked.COST,)      # what OUT may hold when the step takes it: what the first step wrote
 
 
-def folder_of(base, out: str) -> str:
-    """OUT: the folder `harness.unasked` made, or one made new; Stop `out_exists` for a link, a file, or a folder that
-    holds anything but what that step left, a Result planted there or the task's own files among them."""
-    real, path = steps.inside(base, out), os.path.join(os.path.realpath(str(base)), out)
+def folder_of(base, out: str) -> steps.Folder:
+    """OUT: the folder `harness.unasked` made, or one made new, held by its descriptor (issue 1409); Stop `out_exists`
+    for a link, a file, or a folder that holds anything but what that step left, a Result planted there or the task's
+    own files among them."""
+    steps.inside(base, out)
+    if os.path.normpath(out) != out:    # "advice/" would follow a link at its last name
+        raise steps.Stop("out_exists")
+    path = os.path.join(os.path.realpath(str(base)), out)
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
-    if os.path.islink(path) or not os.path.isdir(path) or set(os.listdir(real)) - set(HELD):
+    folder = steps.held(path)
+    if set(os.listdir(folder.fd)) - set(HELD):
         raise steps.Stop("out_exists")
-    return real
+    return folder
 
 
 def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=None, transport=azure.Live,
@@ -217,7 +220,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     until = clock() + WHOLE
     base = pathlib.Path.cwd() if base is None else base
     folder = steps.inside(base, task_folder)
-    with open(os.path.join(folder, "run"), encoding="utf-8") as f:
+    with open(os.path.join(folder, "run"), encoding="utf-8") as f:     # NOSONAR steps.inside refused a TASK outside
         run = f.read().strip()
     record = steps.read_json(base, os.path.join(task_folder, "record.json"))
     release = record["release"]
@@ -231,28 +234,39 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         config = json.loads((root / "config" / "harness.json").read_text())
         readers = config.get("readers", {})
         names = [name for name in config["advisory"] if name in readers]
-        with open(os.path.join(folder, "diff"), "rb") as f:
-            prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
-        admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
-        asking = [lens for lens in names if due(readers[lens], prompt, admitted, key)]
-        if asking:
-            # Before the first request: the Run no longer says that it asked nobody.
+
+        def told_of(lens: str):
+            # What a reader's Result says of it, or None: a reader no advice/1 can be built for is not asked.
             try:
-                os.unlink(os.path.join(made, unasked.COST))
-            except FileNotFoundError:
-                pass
-        for n, lens in enumerate(names):
-            sent, told, began = [], None, clock()
-            try:
-                reader = readers[lens]
-                rows = facts["changed_paths"]
+                reader, rows = readers[lens], facts["changed_paths"]
                 paths = [name for row in rows for name in (row["path"], row["previous"]) if isinstance(name, str)]
                 told = {"run": run, "release": release, "lens": lens, "content_id": facts["content_id"],
                         "changed_paths": sorted({row["path"] for row in rows}), "api": reader["api"],
                         "deployment": reader["deployment"], "model": reader["model"],
                         "effort": effort_of(reader, paths), "characters": config["texts"]["characters"],
                         "usd_per_million": reader["usd_per_million"]}
-                advice.unasked(told, "transport", 0, 0, shared.SCHEMAS)     # no advice/1 can be built: it is not asked
+                advice.unasked(told, "transport", 0, 0, shared.SCHEMAS)
+                return told
+            except Exception:   # NOSONAR a reader that cannot be described is not asked
+                return None
+
+        with open(os.path.join(folder, "diff"), "rb") as f:
+            prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
+        admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
+        tolds = {lens: told_of(lens) for lens in names}
+        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, admitted, key)]
+        if asking:
+            # Before the first request: the Run no longer says that it asked nobody.
+            try:
+                os.unlink(unasked.COST, dir_fd=made.fd)
+            except FileNotFoundError:
+                pass
+        for n, lens in enumerate(names):
+            sent, told, began = [], tolds[lens], clock()
+            if told is None:
+                continue
+            try:
+                reader = readers[lens]
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
                 result = one(reader, told, prompt, admitted, key, turn, sent, transport, clock, sleep)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
@@ -276,7 +290,7 @@ def main(argv: list, env: dict) -> int:
             print("advice.%s.json %s" % (lens, digest))
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
         try:
-            print("harness.advise: %s" % type(err).__name__, file=sys.stderr)
+            print("harness.advise: %s" % (err.code if isinstance(err, steps.Stop) else type(err).__name__), file=sys.stderr)
         except Exception:       # NOSONAR a stderr that cannot be written fails no job either
             pass
     return 0

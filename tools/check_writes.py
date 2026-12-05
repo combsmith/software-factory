@@ -41,6 +41,8 @@ CALLERS = {
     "harness/apply_step.py": {"adapters.effects:_review", "adapters.effects:_check", "adapters.effects:_comment"},
     "harness/approve.py": {"adapters.effects:approve"},
     "harness/approve_step.py": {"adapters.effects:approve"},
+    "harness/push.py": {"adapters.push:make_blob", "adapters.push:make_tree", "adapters.push:make_commit",
+                        "adapters.push:make_branch", "adapters.push:move_branch"},
     "harness/queue.py": {"adapters.queue:enqueue", "adapters.queue:dequeue", "adapters.queue:resolve"},
     "harness/queue_step.py": {"adapters.queue:enqueue", "adapters.queue:dequeue", "adapters.queue:resolve"},
     "release/move.py": {"adapters.tags:write", "adapters.deployments:record"},
@@ -51,8 +53,9 @@ TRANSPORT = {(GITHUB, "Live.send"), (GITHUB, "Replay.send")}
 # sends none.
 VERB_HOLDERS = ("guards/push.py", "tools/hooks/identity.py", "tools/hooks/protected.py")
 # Python that loads a module by a name it is given: tools/mutants.py loads a test under tests/, and checks it is one,
-# and each file of MUTANT_DATA by its name, as `areas` finds them.
-NAME_LOADERS = ("tools/mutants.py",)
+# and each file of MUTANT_DATA by its name, as `areas` finds them; tools/verify.py loads one check of its CHECKS, a
+# list it holds, in that check's own process (issue 1377).
+NAME_LOADERS = ("tools/mutants.py", "tools/verify.py")
 # Python outside tests/ that imports a test: tools/make_corpus.py records the Kernel's decisions from tests/test_decide.py.
 TEST_IMPORTERS = ("tools/make_corpus.py",)
 # Python that sets a name of another module's, with each name it sets: tools/make_corpus.py records the Kernel's decisions
@@ -64,7 +67,7 @@ PATCHERS = {"tools/make_corpus.py": {"sim.world.decide"}}
 RUNNERS = ("harness/steps.py", "tools/check_decisions.py", "tools/check_trials.py", "tools/check_workflows.py",
            "tools/commits_are_the_maintainers.py", "tools/desk.py",
            "tools/hooks/before_stop.py", "tools/hooks/identity.py", "tools/hooks/make.py", "tools/hooks/protected.py",
-           "tools/hooks/rules_changed.py", "tools/hooks/shell.py", "tools/untested.py")
+           "tools/hooks/rules_changed.py", "tools/hooks/shell.py", "tools/untested.py", "tools/verify.py")
 # The mutants of the files outside kernel/, as data: each names a command as the text a mutant finds in its target, and
 # runs none, since it imports no module, and names from no file but another there that imports none either (issue 1101;
 # allowed by the Maintainer, 2026-11-21). Its top level is a docstring, imports and assignments, with no def or class
@@ -116,6 +119,8 @@ CLASS_PARTS = ("__class__", "__mro__", "__bases__", "__base__")
 # What `_given` and `_scoped` have read of each function, in this run, keyed on the node itself, never its id, which a
 # tree dropped in the run could hand to another (issue 655).
 _READ = {}
+# The file being read, so that a chain of names deeper than the stack names the file it began in (issue 1551).
+_AT = []
 # What opens a scope of its own inside a function; and what does so for a walrus too, which a comprehension does not.
 OWN_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.ClassDef)
@@ -219,17 +224,24 @@ class Module:
                 if not isinstance(node, (ast.Assign, ast.AnnAssign)) else set()     # rebound under an if or a try
             for name in (_filled_names(node) | stored) & (set(self.values) | set(self.classes)):
                 self.units[name] = self.units[name] + list(ast.walk(node))
-        # A constant that is another, registry = STEPS, is the one container: what fills either fills both.
-        for _ in range(len(self.values)):
-            joined = False
-            for name, values in self.values.items():
-                for other in {v.id for v in values if isinstance(v, ast.Name) and v.id in self.values and v.id != name}:
-                    union = self.units[name] + [n for n in self.units[other] if n not in self.units[name]]
-                    joined = joined or len(union) != len(self.units[name]) or len(union) != len(self.units[other])
-                    self.units[name] = self.units[other] = union
-            if not joined:
-                break
-        held = {id(n) for nodes in self.units.values() for n in nodes} | inside
+        # A constant that is another, registry = STEPS, is the one container: what fills either fills both. Each group
+        # of such names is joined once, so a chain A0 = A1, A1 = A2, ... is read in one pass, not one a link (issue 1551).
+        links = {name: set() for name in self.values}
+        for name, values in self.values.items():
+            for other in {v.id for v in values if isinstance(v, ast.Name) and v.id in self.values and v.id != name}:
+                links[name].add(other)
+                links[other].add(name)
+        for seed in self.values:
+            group, todo = [], [seed]       # a seed already joined is no longer in links: its group is empty
+            while todo:
+                name = todo.pop()
+                if name in links:
+                    group.append(name)
+                    todo += links.pop(name)
+            union = list({id(n): n for name in group for n in self.units[name]}.values())
+            for name in group:
+                self.units[name] = union
+        held = {id(n) for nodes in {id(u): u for u in self.units.values()}.values() for n in nodes} | inside   # each list once
         self.units["<module>"] = [n for n in self.nodes if id(n) not in held]
         # A name both defined here and imported, or defined twice: which one a function means cannot be told by the syntax.
         self.conflicts |= set(self.bindings) & (set(self.functions) | set(self.classes) | set(self.values))
@@ -402,13 +414,16 @@ class Reading:
         self.mods, self.graph, self.problems, self.handed = mods, {}, [], []
         self.below = {}     # (module, class) -> the classes that have it among their bases, at any depth
         for mod in mods.values():
+            _AT[:] = [mod.rel]
             for name in mod.classes:
                 for base in _methods(mods, mod.name, name, set()):
                     if "." not in base[1] and base != (mod.name, name):
                         self.below.setdefault(base, set()).add((mod.name, name))
         for mod in mods.values():
+            _AT[:] = [mod.rel]
             for qual, nodes in mod.units.items():
                 self.graph[(mod.name, qual)] = self._edges(mod, qual, nodes)
+        _AT.clear()
 
     def _edges(self, mod: Module, qual: str, nodes: list) -> list:
         cls = qual.split(".")[0] if "." in qual and qual.split(".")[0] in mod.classes else None
@@ -1148,6 +1163,17 @@ def _texting(mods: dict, known: dict) -> set:
 
 
 def run(root: pathlib.Path = ROOT) -> list:
+    _AT.clear()
+    try:
+        return _run(root)
+    except RecursionError:      # class A1(A0), class A2(A1), ...: a chain of names longer than the stack (issue 1551)
+        why = "a class's bases or what a name is bound to, runs deeper than this check can follow, so what %s cannot be told"
+        if _AT:
+            return ["%s cannot be read: a chain of names met in reading it, %s; shorten it" % (_AT[0], why % "it writes")]
+        return ["a chain of names, %s; shorten it" % (why % "the repo writes")]
+
+
+def _run(root: pathlib.Path) -> list:
     _READ.clear()
     problems, mods = [], {}
     sources = [p.relative_to(root).as_posix() for p in walk.files(root) if p.suffix == ".py"]
@@ -1155,7 +1181,7 @@ def run(root: pathlib.Path = ROOT) -> list:
     known = {_name(rel) for rel in sources}
     for rel in sources:
         try:
-            tree = ast.parse((root / rel).read_text(encoding="utf-8"), rel)
+            tree = walk.parse((root / rel).read_text(encoding="utf-8"), rel)
         except (SyntaxError, ValueError, UnicodeDecodeError) as err:
             problems.append("%s cannot be read as Python (%s), so what it writes cannot be told" % (rel, err))
             continue
@@ -1176,6 +1202,7 @@ def run(root: pathlib.Path = ROOT) -> list:
     loaders = _loading(mods)
     writers, commanding, patching = set(), set(), set()
     for mod in mods.values():
+        _AT[:] = [mod.rel]
         if mod.name != GITHUB:
             problems += _by_hand(mod) + _edited(mod)
         if _adapter(mod):
@@ -1211,16 +1238,19 @@ def run(root: pathlib.Path = ROOT) -> list:
             problems += ["%s:%d names gh or git as a command, which may write to GitHub past adapters/; a write is an "
                          "adapter's, and Python that runs either to read is named in tools/check_writes.py's RUNNERS"
                          % (mod.rel, line) for line in _commands(mod) if line not in data]
+        read = {}       # a group of aliases shares one list of nodes: what it sends is read once, not once a name (issue 1551)
         for qual, nodes in mod.units.items():
-            for call, which in ([] if (mod.name, qual) in TRANSPORT else reading.sends(mod, nodes)):
+            if id(nodes) not in read:
+                read[id(nodes)] = [(call, which, None if which is None else _kind(mods, mod, call, which, nodes),
+                                    [] if which is None or mod.name == GITHUB else _changed(mod, nodes, call))
+                                   for call, which in reading.sends(mod, nodes)]
+            for call, which, kind, changed in ([] if (mod.name, qual) in TRANSPORT else read[id(nodes)]):
                 if which is None:
                     if mod.name != GITHUB:
                         problems.append("%s:%d names adapters/github.py's request without calling it, so what it "
                                         "sends cannot be read" % (mod.rel, call.lineno))
                     continue
-                kind = _kind(mods, mod, call, which, nodes)
-                if mod.name != GITHUB:
-                    problems += _changed(mod, nodes, call)
+                problems += changed
                 if kind == "write" and _adapter(mod):
                     writers.add((mod.name, qual))
                 elif kind == "write" or (kind not in ("read", "credential") and not _adapter(mod)):
@@ -1233,6 +1263,7 @@ def run(root: pathlib.Path = ROOT) -> list:
             problems += ["%s:%d holds a write verb; a write to GitHub is an adapter's, and Python that only reads "
                          "a command's verb is named in tools/check_writes.py's VERB_HOLDERS" % (mod.rel, line)
                          for line in _verbs(mod)]
+    _AT.clear()
     reach = reaching(reading.graph, writers)
     writing = {name for (name, _), found in reach.items() if found}
     for mod, line, module in reading.handed:

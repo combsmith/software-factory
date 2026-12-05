@@ -23,7 +23,7 @@ import json
 import pathlib
 import re
 
-from tools import check_trials
+from tools import check_trials, walk
 from tools.check_purity import FORBIDDEN_NAMES
 from tools.jsonschema_lite import validate
 
@@ -152,7 +152,10 @@ def point_problems(value, maintainer) -> list:
 
 
 def _impure(path: pathlib.Path, rel: str) -> list:
-    tree = ast.parse(path.read_text(), filename=rel)
+    try:
+        tree = walk.parse(path.read_text(encoding="utf-8"), filename=rel)
+    except (SyntaxError, ValueError) as err:     # a text that is no Python, or too deep for ast.parse (issue 1544)
+        return ["%s cannot be read as Python (%s), so what it imports cannot be told" % (rel, err)]
     problems = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
