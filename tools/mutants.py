@@ -21,7 +21,7 @@ import tempfile
 import typing
 import unittest
 
-from tools import check_decisions, walk
+from tools import check_decisions, reached, walk
 from tools.verify import SLOW
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -141,6 +141,8 @@ OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]
 
 MUTANTS = ISSUE + OUTSIDE + [
 ]
+# (the file that defines them, mutants), for the selection of tools/reached.py.
+GROUPS = [("tools/mutants.py", ISSUE)] + [("tools/mutants_of/%s.py" % area.name, area.MUTANTS) for area in AREAS]
 
 
 # The classes a mutant may not name whole, nor the module that holds one: each takes long enough, whole and beside the
@@ -726,9 +728,10 @@ def main(mutants: list = None, root: pathlib.Path = ROOT, run=suite, workers: in
 DECLINED = "pull_request"
 
 
-def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: list = None) -> int:
+def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: list = None, groups: list = None,
+          git=reached.git) -> int:
     """`python3 -m tools.mutants [PATH...]`: the run `selected` reads from `environ` and `paths`, as `main` runs it; on a
-    pull request, nothing, and it passes."""
+    pull request, nothing, and it passes. On a merge group it first prints what tools/reached.py would select."""
     if environ.get("GITHUB_EVENT_NAME") == DECLINED:
         print("the mutants decline on a pull request and pass: the merge group runs every shard, and the desk run is "
               "the builder's")
@@ -738,7 +741,18 @@ def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: l
     except ValueError as err:
         print(err)
         return 1
+    if environ.get("GITHUB_EVENT_NAME") == "merge_group":
+        if groups is None:
+            groups = GROUPS if mutants is None else [("tools/mutants.py", mutants)]
+        print(_reached(environ, root, groups, chosen, git), flush=True)
     return main(chosen, root, run, workers=at_once, where=where, share=share)
+
+
+def _reached(environ, root: pathlib.Path, groups: list, shard: list, git) -> str:
+    try:
+        return reached.told(environ, root, groups, shard, git)
+    except Exception as err:    # NOSONAR: printed only, so no fault in the selection may fail a shard (issue 1583)
+        return "selection, printed and not applied (issue 1583): every mutant (selection_failed:%s)" % type(err).__name__
 
 
 if __name__ == "__main__":
