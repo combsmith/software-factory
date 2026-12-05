@@ -6892,8 +6892,9 @@ class PullBody(unittest.TestCase):
                                                                                  for p in both))
 
     def test_a_body_is_held_to_its_words_from_its_cutover(self):
-        self.assertEqual((pr_title.BODY_WORDS, pr_title.WORDS_CUTOVER), (350, "2026-12-06T00:00:00Z"))
+        self.assertEqual((pr_title.BODY_WORDS, pr_title.WORDS_CUTOVER), (350, "2026-12-08T00:00:00Z"))
         base = pr_title.body_words(self.body({"Why": ""}))
+        self.assertEqual((base, pr_title.body_words("## Why 12 x-1 ## --")), (27, 3))
 
         def words(n, around=""):
             return self.body({"Why": around + " w" * (n - base) + around})
@@ -6904,6 +6905,9 @@ class PullBody(unittest.TestCase):
         # A comment is not counted, nor one left open, nor a run with no letter or digit; a fence and a details block are.
         self.assertEqual(pr_title.body_words(words(350, "<!-- " + "x " * 99 + "-->")), 350)
         self.assertEqual(pr_title.body_words(words(350) + "<!-- " + "x " * 99), 350)
+        self.assertEqual(pr_title.body_words(words(350) + "\n<!--\none two\n-->"), 350)
+        # A renderer ends `<!-->` and `<!--->` at once and a comment at `--!>`; an empty one joins what it splits.
+        self.assertEqual(pr_title.body_words(words(346) + "<!--> a <!---> b <!-- x --!> c co<!---->operate"), 350)
         self.assertEqual(pr_title.body_words(words(350) + " - | --- **"), 350)
         self.assertEqual(pr_title.body_words(words(348) + "```\nx\n```\n<details>y</details>"), 350)
         root = tree({})
@@ -6927,7 +6931,8 @@ class PullBody(unittest.TestCase):
 
         for event in ("pull_request", "merge_group"):
             self.assertEqual(checked(long, event), ["body_too_long: the body is 352 words, and the most is 350"])
-            self.assertEqual(checked(dict(long, created_at="2026-12-05T23:59:59Z"), event), [])
+            self.assertEqual(checked(dict(long, created_at="2026-12-07T23:59:59Z"), event), [])
+            self.assertEqual(len(checked(dict(long, created_at="2026-12-09T00:00:00Z"), event)), 1)
             self.assertEqual(checked(dict(long, body=words(350)), event), [])
 
     def test_the_desk_checks_a_bodys_file(self):
@@ -6939,11 +6944,12 @@ class PullBody(unittest.TestCase):
                 self.assertEqual(pr_title.main(["--body", str(root / name)]), code)
             self.assertIn(said, printed.getvalue())
             self.assertNotIn("::", printed.getvalue())
+            if name == "good.md":
+                self.assertIn("the body is 30 words, and the most is 350", printed.getvalue())
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             self.assertEqual(pr_title.main(["--body", str(root / "long.md")]), 1)
-        words = pr_title.body_words(self.body({"Why": "w " * 400}))
-        self.assertEqual(printed.getvalue().splitlines(), ["body_too_long: the body is %d words, and the most is 350" % words,
-                                                           "the body is %d words, and the most is 350" % words])
+        self.assertEqual(printed.getvalue().splitlines(), ["body_too_long: the body is 427 words, and the most is 350",
+                                                           "the body is 427 words, and the most is 350"])
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(pr_title.main(["--body"]), 2)
             self.assertEqual(pr_title.main(["--body", "a", "b"]), 2)

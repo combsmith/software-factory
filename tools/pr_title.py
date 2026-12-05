@@ -35,8 +35,9 @@ LONGEST = 72                        # characters; the Maintainer's "about 70". G
 CUTOVER = "2026-11-22T00:00:00Z"    # a pull request opened before this is not read (issue 1089)
 BODY_CUTOVER = "2026-11-23T00:00:00Z"   # nor, for its body, one opened before this (decision 0246)
 BODY_WORDS = 350                    # the squash message takes the whole body
-WORDS_CUTOVER = "2026-12-06T00:00:00Z"  # after every pull request open when the cap came in, so no approved body is caught
-HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)   # left open, it runs to the end, as the shape's reading has it
+WORDS_CUTOVER = "2026-12-08T00:00:00Z"  # after the cap merges, so no body approved before it is caught
+# A comment as a renderer ends one: `<!-->` and `<!--->` at once, else at `-->` or `--!>`, or the end if left open.
+HTML_COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))", re.S)
 # The body's headings, from .github/pull_request_template.md, in their order.
 HEADINGS = ("Why", "What changed", "What to look at", "Record and protected edits")
 # A code fence: three or more backticks or tildes, after any indent or list marker, so that a fence in a list item hides
@@ -158,7 +159,7 @@ def _visible(line: str, hidden: list) -> str:
 
 def body_words(body: str) -> int:
     """Words as record 1166 counts them: runs between spaces with a letter or a digit in them."""
-    return sum(1 for word in HTML_COMMENT.sub(" ", body).split() if any(c.isalpha() or c.isdigit() for c in word))
+    return sum(1 for word in HTML_COMMENT.sub("", body).split() if any(c.isalpha() or c.isdigit() for c in word))
 
 
 def length_problems(body: str) -> list:
