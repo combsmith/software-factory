@@ -57,6 +57,7 @@ CHECKS = [
     ("writes", "check_writes", "run"),
     ("context", "check_context", "run"),
     ("decision records", "check_decisions", "run"),
+    ("prose", "check_prose", "run"),
     ("gate sets", "check_gate_sets", "run"),
 ]
 # What imports a module by a name worked out as it runs: a check that holds one is never read as closed.
