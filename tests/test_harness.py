@@ -2521,18 +2521,28 @@ class PushLoop(unittest.TestCase):
             def __signature__(self):
                 asked.append("read")
                 raise self.raised("no signature")
-        # A check that cannot be called with nothing, that is no plain function, or that names another function's
-        # signature, asks none, in any place; and no code of its own is run to read it.
+        # A check that cannot be called with nothing, or that is no plain function, asks none, in any place: what it
+        # needs is read from its code, never from a signature it tells or a function it names as wrapped, and no code
+        # of its own is run to read it.
 
         def hides(name):
             return None
         hides.__wrapped__ = lambda: None
 
-        def garbled():
-            return asked.append("garbled")
-        garbled.__signature__ = "no signature"
+        def lies(need):
+            return asked.append("lies")
+        lies.__signature__, lies.__annotations__ = "()", {"need": "anything"}
+
+        class Keywords(dict):
+            """Defaults for keywords that answer for any name."""
+            def __contains__(self, name):
+                return True
+
+        def tells(*, need):
+            return asked.append("tells")
+        tells.__kwdefaults__ = Keywords(other=None)
         for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
-                    hides, garbled, print):
+                    hides, lies, tells, print, lambda need, said=None: said, lambda *, need, said=None: said):
             for at in names:
                 del asked[:]
                 self.assertEqual(push_loop.first([check(name) if name != at else (at, odd) for name in names]),
@@ -2540,8 +2550,11 @@ class PushLoop(unittest.TestCase):
                 self.assertEqual(asked, [], (odd, at))
         # One that takes nothing it is not given is asked, and its code is the push's.
         del asked[:]
-        self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", lambda *more, said="refused_base": said)
-                                          for name in names]), "refused_base")
+
+        def given(said="refused_base", *more, also=None, **rest):
+            return said
+        self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", given) for name in names]),
+                         "refused_base")
         self.assertEqual(asked, ["consumer", "listed"])
         # So is one that names, as wrapped, a function asking for more: its own signature is read.
 

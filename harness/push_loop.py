@@ -24,7 +24,6 @@ by the guard's `permits`.
 """
 from __future__ import annotations
 
-import inspect
 import re
 
 from adapters import push as port
@@ -49,15 +48,14 @@ def _request(req) -> bool:
 
 
 def _bare(check) -> bool:
-    """Whether `check` is a plain function, a `def` or a lambda, that can be called with nothing, read from its own
-    signature and not one it names as wrapped. Anything else might run code of its own to tell its signature."""
+    """Whether `check` is a plain function, a `def` or a lambda, that can be called with nothing: each parameter it
+    names, positional or keyword, has a default. It is read from the code that runs, never from a signature the
+    function tells of itself, which may be anything, nor from a function it names as wrapped."""
     if type(check) is not FUNCTION:
         return False
-    try:
-        inspect.signature(check, follow_wrapped=False).bind()
-    except TypeError:       # it asks for more, or its `__signature__` is no signature
-        return False
-    return True
+    code, defaults, keywords = check.__code__, check.__defaults__ or (), check.__kwdefaults__ or {}
+    named = code.co_varnames[code.co_argcount:code.co_argcount + code.co_kwonlyargcount]
+    return len(defaults) >= code.co_argcount and type(keywords) is dict and all(name in keywords for name in named)
 
 
 def step(state, sender, repo, branch, req) -> tuple:

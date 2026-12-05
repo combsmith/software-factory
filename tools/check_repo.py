@@ -47,9 +47,6 @@ STDLIB = STDLIB | {"unicodedata"}
 # tokenize and keyword: tools/check_decisions.py counts a file of mutants' operators and keywords before ast.parse,
 # which crashes on one deep enough.
 STDLIB = STDLIB | {"tokenize", "keyword"}
-# inspect: harness/push_loop.py reads each check's signature, so that a check that cannot be called with nothing
-# asks none.
-STDLIB = STDLIB | {"inspect"}
 # The network. Only a transport reaches it, so a request to GitHub is made in one file a review can read whole;
 # everywhere else these are refused, the required check fetches nothing, and a test replays what a trial recorded.
 # A net, as the search for secrets is: a subprocess or importlib can still reach out, and review is the real guard.
