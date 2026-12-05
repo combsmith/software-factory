@@ -1,4 +1,4 @@
-# 9999. The poller wakes six times an hour for a one-week trial
+# 1587. The poller wakes six times an hour for a one-week trial
 
 Status: accepted. 2026-12-05, the Maintainer, ruled by the Factory Builder; issue 1584. Extends record 0159: six schedule lines in place of its three.
 

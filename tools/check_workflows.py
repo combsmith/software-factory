@@ -233,7 +233,7 @@ CALLERS = {RUN_JOBS: ("run.yml", "the Run's jobs"), APPROVE_JOB: ("approve.yml",
            QUEUE_JOB: ("queue.yml", "the queue act's job")}
 # The poller's shim, as issue 196's ruling 4 gives it, with record 0115's amendments: `sf-run` out of what it wakes on,
 # since a Run's own `wake` job dispatches the poller, and `secrets: inherit` in. Six schedule lines an hour, none at
-# minute 0 (decisions 0043 and 9999); a dispatch with no input; the ends of `factory` and `ci`; one pass running and one waiting.
+# minute 0 (decisions 0043 and 1587); a dispatch with no input; the ends of `factory` and `ci`; one pass running and one waiting.
 POLLER_SHIM = """name: sf-poller
 on:
   schedule:
