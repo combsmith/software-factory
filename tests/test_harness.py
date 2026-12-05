@@ -2541,8 +2541,17 @@ class PushLoop(unittest.TestCase):
         def tells(*, need):
             return asked.append("tells")
         tells.__kwdefaults__ = Keywords(other=None)
+
+        class Defaults(tuple):
+            """Defaults that say there are more of them than there are."""
+            def __len__(self):
+                return 9
+
+        def counts(need):
+            return asked.append("counts")
+        counts.__defaults__ = Defaults()
         for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
-                    hides, lies, tells, print, lambda need, said=None: said, lambda *, need, said=None: said):
+                    hides, lies, tells, counts, print, lambda need, said=None: said, lambda *, need, said=None: said):
             for at in names:
                 del asked[:]
                 self.assertEqual(push_loop.first([check(name) if name != at else (at, odd) for name in names]),

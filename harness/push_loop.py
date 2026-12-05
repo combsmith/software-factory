@@ -53,9 +53,12 @@ def _bare(check) -> bool:
     function tells of itself, which may be anything, nor from a function it names as wrapped."""
     if type(check) is not FUNCTION:
         return False
-    code, defaults, keywords = check.__code__, check.__defaults__ or (), check.__kwdefaults__ or {}
+    code, defaults, keywords = check.__code__, check.__defaults__, check.__kwdefaults__
+    # Each is held to its exact type before it is asked anything: a subclass's own length or truth is code of its own.
+    if type(defaults) not in (tuple, type(None)) or type(keywords) not in (dict, type(None)):
+        return False
     named = code.co_varnames[code.co_argcount:code.co_argcount + code.co_kwonlyargcount]
-    return len(defaults) >= code.co_argcount and type(keywords) is dict and all(name in keywords for name in named)
+    return len(defaults or ()) >= code.co_argcount and all(name in (keywords or {}) for name in named)
 
 
 def step(state, sender, repo, branch, req) -> tuple:
