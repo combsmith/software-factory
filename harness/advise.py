@@ -188,7 +188,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     until = clock() + WHOLE
     base = pathlib.Path.cwd() if base is None else base
     folder = steps.inside(base, task_folder)
-    with open(os.path.join(folder, "run"), encoding="utf-8") as f:
+    with open(os.path.join(folder, "run"), encoding="utf-8") as f:     # NOSONAR TASK passed steps.inside just above
         run = f.read().strip()
     record = steps.read_json(base, os.path.join(task_folder, "record.json"))
     release = record["release"]

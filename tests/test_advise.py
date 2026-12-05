@@ -472,11 +472,10 @@ class Unasked(unittest.TestCase):
             with support.releasing({"RELEASE": "main"}):
                 self.assertEqual(unasked.main([], environ), 0)
             self.assertEqual(os.listdir(where), [])
-            # A stop is said on stderr by its kind alone, never by its words.
+            # A stop is said on stderr by its code, a fault it did not foresee by its class, and neither by its words.
             with mock.patch.object(sys, "stderr", io.StringIO()) as told:
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
-            self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
-            # And so is a fault it did not foresee.
+            self.assertEqual(told.getvalue(), "harness.unasked: run_name_unreadable\n")
             with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
                     mock.patch.object(unasked, "job", side_effect=RuntimeError("words of " + NAME)):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
