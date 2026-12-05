@@ -16927,8 +16927,7 @@ class Mutants(unittest.TestCase):
         # changes adding mutants of different files never meet in one. The runner finds each file there by the walk, in
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
         # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. A file of the
-        # Kernel may be a target here once its mutants move out of tools/mutants.py (issue 1388), and one named in
-        # SPLIT may be both while they move.
+        # Kernel may be a target here once its mutants move out of tools/mutants.py (issue 1388).
         from tools import mutants_of
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
@@ -16953,11 +16952,7 @@ class Mutants(unittest.TestCase):
         start, end = len(mutants.ISSUE), len(mutants.ISSUE) + len(mutants.OUTSIDE)
         self.assertEqual(mutants.MUTANTS[start:end], mutants.OUTSIDE)
         own = mutants.MUTANTS[:start] + mutants.MUTANTS[end:]
-        self.assertEqual([m[0] for m in own if m[1] in held and m[1] not in mutants.SPLIT], [])
-        # A target split across parts (issue 1388) is in both places until its last part, which deletes it from SPLIT;
-        # and no more of its mutants are left here than SPLIT says, so a new one goes in its file.
-        self.assertEqual([rel for rel, most in mutants.SPLIT.items()
-                          if rel not in held or not 0 < len([m for m in own if m[1] == rel]) <= most], [])
+        self.assertEqual([m[0] for m in own if m[1] in held], [])
         self.assertEqual([m[0] for m in own if not m[1].startswith("kernel/")], [], "tools/mutants.py holds the Kernel's alone")
         # The runner's list is the one assignment that reads them, right after ISSUE.
         made = [n.value for n in ast.parse((ROOT / "tools" / "mutants.py").read_text(encoding="utf-8")).body
@@ -16971,21 +16966,14 @@ class Mutants(unittest.TestCase):
 
     def test_the_kernels_mutants_moved_to_data_leave_the_runners_list_as_it_was(self):
         # Issue 1388: the Kernel's mutants leave tools/mutants.py for files of data, a target's file at a time, each
-        # row as it was. The test above holds that a moved target keeps no mutant in the runner, unless it is SPLIT.
-        # Here each moved file holds at least as many mutants of each target as it had when it moved, even where one
-        # file holds two targets, so a row dropped on the way is caught; and what the reader reads of it, never running
-        # it, is what the runner runs.
+        # row as it was. The test above holds that a moved target keeps no mutant in the runner. Here each moved file
+        # holds at least as many mutants of each target as it had when it moved, even where one file holds two targets,
+        # so a row dropped on the way is caught; and what the reader reads of it, never running it, is what the runner
+        # runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 277,
+        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 573,
                     "kernel/gate.py": 32, "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
-        # A SPLIT target, partly moved, also keeps at least as many mutants in both places together as it had before.
-        whole = {"kernel/derive.py": 573}
-        # The most SPLIT leaves in the runner is pinned here too, so that raising it takes a change to this test.
-        self.assertEqual(mutants.SPLIT, {"kernel/derive.py": 296})
-        self.assertEqual(set(whole), set(mutants.SPLIT))
-        for target, most in whole.items():
-            self.assertGreaterEqual(len([m for m in mutants.MUTANTS if m[1] == target]), most, target)
         folder = ROOT / "tools" / "mutants_of"
         common = check_decisions.data((folder / "common.py").read_bytes())
         for target, area in sorted(moved.items()):
