@@ -3,7 +3,7 @@
 Each mutant removes or inverts one rule. A mutant that the tests do not catch
 is a rule nothing is checking. Run with `python3 -m tools.mutants`. The mutants
 of every file, the Kernel's among them (issue 1388), are in tools/mutants_of/,
-one file to a target.
+one file to a target. CI runs it as `python3 -I -S tools/mutants.py` (issue 1612).
 """
 from __future__ import annotations
 
@@ -21,10 +21,12 @@ import tempfile
 import typing
 import unittest
 
-from tools import check_decisions, walk
-from tools.verify import SLOW
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.append(str(ROOT))      # after the standard library: CI runs `python3 -I -S tools/mutants.py` (issue 1612)
+
+from tools import check_decisions, walk     # noqa: E402
+from tools.verify import SLOW               # noqa: E402
 
 
 def moved_after(rel: str, block: str, anchor: str) -> tuple:
@@ -251,6 +253,12 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
     return problems
 
 
+def _python(code: str) -> list:
+    """A child Python that runs `code` isolated, its working directory on the path after the standard library: a file
+    at a tree's top named for a standard module is never imported in its place (issue 1612)."""
+    return [sys.executable, "-I", "-S", "-c", "import os, sys\nsys.path.append(os.getcwd())\n" + code]
+
+
 NAMING = """import json, sys
 from tools.mutants import _missing
 print(json.dumps({name: _missing(name) for name in json.loads(sys.stdin.read())}))
@@ -265,7 +273,7 @@ def _missing_apart(tests: list, root: pathlib.Path = ROOT) -> dict:
     found = {}
     if names:
         try:
-            said = subprocess.run([sys.executable, "-c", NAMING], cwd=str(root), input=json.dumps(names),
+            said = subprocess.run(_python(NAMING), cwd=str(root), input=json.dumps(names),
                                   capture_output=True, text=True, timeout=TIMEOUT)
             found = json.loads(said.stdout.strip().splitlines()[-1]) if said.stdout.strip() else {}
         except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -308,10 +316,13 @@ def _missing(test: str) -> str:
     return "" if callable(found) and rest[-1].startswith("test") else "which is not a test method"
 
 
+UNITTEST = "import unittest\nunittest.main(module=None)\n"      # what `python3 -m unittest` runs
+
+
 def _unittest(cwd: pathlib.Path, timeout: float, args: list) -> tuple:
     """(exit status, output) of one run of unittest in `cwd`, the status None if it timed out."""
     env = dict(os.environ, SIM_SEEDS="40", MUTATING="1")
-    with subprocess.Popen([sys.executable, "-m", "unittest"] + args, cwd=str(cwd),
+    with subprocess.Popen(_python(UNITTEST) + args, cwd=str(cwd),
                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           start_new_session=True) as run:
         try:
@@ -630,7 +641,7 @@ def cases(tests: tuple, root: pathlib.Path) -> tuple:
 def read_cases(tests: tuple, root: pathlib.Path) -> tuple:
     """(`cases`, and whether every name was read method by method: False where any is kept whole)."""
     try:
-        listed = subprocess.run([sys.executable, "-c", LISTING], cwd=str(root), input=json.dumps(list(tests)),
+        listed = subprocess.run(_python(LISTING), cwd=str(root), input=json.dumps(list(tests)),
                                 capture_output=True, text=True, timeout=TIMEOUT,
                                 env=dict(os.environ, SIM_SEEDS="40", MUTATING="1"))
         said = json.loads(listed.stdout)
