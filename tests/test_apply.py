@@ -1421,13 +1421,13 @@ class Push(unittest.TestCase):
         # reads through stays verify's input, pushed and read by every Lens.
         # And the title check, which the commits' check imports and folds into its verdict (issue 1090). And every other
         # check verify runs, with the two files of tools/ they import beyond them, so a push can blind none (issue
-        # 1377): the runner of the mutants and its files stay verify's inputs.
+        # 1377), the mutants' runner and desk note, not its data (issue 1388).
         checks = ("tools/check_workflows", "tools/commits_are_the_maintainers", "tools/check_writes", "tools/check_repo",
                   "tools/verify", "tools/walk", "tools/needs_passed", "tools/pr_title") + tuple(
             "tools/" + name for name in ("check_apps", "check_authority", "check_context", "check_decisions",
                                          "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
                                          "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
-                                         "eval_result"))
+                                         "eval_result", "mutants", "desk"))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
         # (Astra's and Carbon's reads).
         source = (ROOT / "tools" / "verify.py").read_text()
@@ -1454,7 +1454,7 @@ class Push(unittest.TestCase):
         # case.
         for path in ("Makefile", "GNUmakefile", "makefile", "gnumakefile"):
             self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
-        for path in ("tools/mutants.py", "tools/mutants_of/common.py", "tools/check_workflows_x.py", "sub/tools/check_writes.py",
+        for path in ("tools/mutants_of/kernel_decide.py", "tools/mutants_of/common.py", "tools/check_workflows_x.py", "sub/tools/check_writes.py",
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py"):
@@ -1663,8 +1663,8 @@ class Bundle(unittest.TestCase):
                    "lifecycle/pull_request.json", "config/authority.json", "kernel/gate.py", "kernel/brakes.py",
                    "config/hooks.json", "roles/pr-review.json", "roles/pr-review/prompt.md", "harness/apply.py",
                    "config/rubric-pr-review.json", "config/harness.json", "tools/hooks/protected.py", "guards/patch.py",
-                   "guards/sub/data.json", "Makefile", "tools/check_context.py")
-        pushed = ("kernel/derive.py", "tests/test_apply.py", "tools/mutants.py", "README.md", ".gitleaks.toml",
+                   "guards/sub/data.json", "Makefile", "tools/check_context.py", "tools/mutants.py")
+        pushed = ("kernel/derive.py", "tests/test_apply.py", "tools/mutants_of/kernel_decide.py", "README.md", ".gitleaks.toml",
                   "schemas/effect.schema.json", "docs/Makefile", "docs/a.md", "docs/decisions/x.md")
         for path in refused:
             for data in (a_bundle(changed(path)), a_bundle(moved(path, "docs/moved.md")),
