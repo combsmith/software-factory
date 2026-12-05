@@ -2889,7 +2889,11 @@ class Gated(unittest.TestCase):
         self.assertIsNone(judged({POLLER_AT: (LIVE / "poller.yml").read_text()}))
         self.assertIsNone(judged({POLLER_AT: "# a comment\n" + workflows.SHIM.replace("inherit\n", "inherit # all\n")}))
         # Any change but a comment is a workflow a work branch may start, and its call is read nowhere.
-        for old, new in (('"13 * * * *"', '"14 * * * *"'), ("    secrets: inherit\n", "    secrets: inherit\n    with:\n      x: y\n"),
+        three = '    - cron: "13 * * * *"\n    - cron: "33 * * * *"\n    - cron: "53 * * * *"\n'
+        six = '    - cron: "3 * * * *"\n    - cron: "13 * * * *"\n    - cron: "23 * * * *"\n    - cron: "33 * * * *"\n' \
+              '    - cron: "43 * * * *"\n    - cron: "53 * * * *"\n'
+        self.assertIn(six, workflows.SHIM)
+        for old, new in ((six, three), ('"13 * * * *"', '"14 * * * *"'), ("    secrets: inherit\n", "    secrets: inherit\n    with:\n      x: y\n"),
                          ("  pass:\n", "  pass:\n    if: github.event.workflow_run.head_branch != ''\n"),
                          ("@factory/v0-next", "@main"), ("      - ci\n", "      - ci\n      - other\n"),
                          ("permissions: {}\n", "")):
