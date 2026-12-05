@@ -165,6 +165,8 @@ def folder_of(base, out: str) -> steps.Folder:
     for a link, a file, or a folder that holds anything but what that step left, a Result planted there or the task's
     own files among them."""
     steps.inside(base, out)
+    if os.path.normpath(out) != out:    # "advice/" would follow a link at its last name
+        raise steps.Stop("out_exists")
     path = os.path.join(os.path.realpath(str(base)), out)
     if not os.path.lexists(path):
         return steps.new_folder(base, out)

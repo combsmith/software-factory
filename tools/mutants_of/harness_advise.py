@@ -77,6 +77,8 @@ MUTANTS = [
     ("a stop is said by its class, not its code", 'harness/advise.py',
      '(err.code if isinstance(err, steps.Stop) else type(err).__name__)',
      'type(err).__name__', ADVISE_NEVER),
+    ('a folder named with a trailing separator follows a link', 'harness/advise.py',
+     '    if os.path.normpath(out) != out:', '    if False:', ADVISE_NEVER),
     ('a link where the folder is, is followed', 'harness/advise.py',
      '    folder = steps.held(path)\n',
      '    folder = steps.held(os.path.realpath(path))\n', ADVISE_NEVER),

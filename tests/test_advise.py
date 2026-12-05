@@ -302,6 +302,9 @@ class Advise(unittest.TestCase):
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                     advise.job("task", "advice", {}, base=base)
                 self.assertEqual(os.listdir(base / "there"), [])
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                    advise.job("task", "advice/", {}, base=base)
+                self.assertEqual(os.listdir(base / "there"), [])
                 (base / "advice").unlink()
 
 
