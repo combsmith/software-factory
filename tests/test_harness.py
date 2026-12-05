@@ -2591,6 +2591,52 @@ class Push(unittest.TestCase):
                 exchange("blobs/" + blob, 200, {"sha": blob, "size": len(data), "encoding": "base64",
                                                 "content": base64.b64encode(data).decode()})], dict(parent=parent, patch=patch)
 
+    def twins(self, modes) -> tuple:
+        """A push that writes `a.txt` and `b.txt`, in `modes`, of the same bytes on a commit of one file: what it asks
+        of GitHub, one blob made for both, and what `push` is told."""
+        from adapters import push as port
+        data, kept, parent, commit = b"same\n", b"kept\n", "c" * 40, "f" * 40
+        blob, other = (hashlib.sha1(b"blob %d\0" % len(said) + said).hexdigest() for said in (data, kept))
+        before = port._tree_name([("100644", "kept.txt", other)])
+        after = port._tree_name([("100644", "kept.txt", other)] + [(mode, name, blob) for mode, name in zip(modes, ("a.txt", "b.txt"))])
+        git, text = "/repos/%s/git/" % PUSH_REPO, base64.b64encode(data).decode()
+        ref = {"ref": "refs/heads/" + PUSH_BRANCH, "object": {"type": "commit", "sha": commit}}
+
+        def exchange(call, body, status, answer):
+            return {"request": {"via": "rest", "call": call.replace(" ", " " + git, 1), "headers": {}, "body": body},
+                    "response": {"status": status, "headers": {}, "body": answer}}
+
+        def listing(sha, files):
+            return exchange("GET trees/%s?recursive=1" % sha, None, 200, {"sha": sha, "truncated": False, "tree": [
+                {"path": path, "mode": mode, "type": "blob", "sha": named, "size": 5} for path, mode, named in files]})
+        written = [("a.txt", modes[0], blob), ("b.txt", modes[1], blob)]
+        reads = [exchange("GET ref/heads/" + PUSH_BRANCH, None, 404, {"message": "Not Found"}),
+                 exchange("GET commits/" + parent, None, 200, {"sha": parent, "tree": {"sha": before}}),
+                 listing(before, [("kept.txt", "100644", other)])]
+        writes = [exchange("POST blobs", {"content": text, "encoding": "base64"}, 201, {"sha": blob}),
+                  exchange("POST trees", {"base_tree": before, "tree": [
+                      {"path": path, "mode": mode, "type": "blob", "sha": named} for path, mode, named in written]},
+                           201, {"sha": after}),
+                  listing(after, [("kept.txt", "100644", other)] + written),
+                  exchange("POST commits", {"message": "m", "tree": after, "parents": [parent]}, 201, {"sha": commit}),
+                  exchange("GET commits/" + commit, None, 200, {"sha": commit, "message": "m", "tree": {"sha": after},
+                                                                "parents": [{"sha": parent}]}),
+                  exchange("POST refs", {"ref": "refs/heads/" + PUSH_BRANCH, "sha": commit}, 201, ref),
+                  exchange("GET ref/heads/" + PUSH_BRANCH, None, 200, ref)]
+        patch = b"".join(b"diff --git a/%s b/%s\nnew file mode %s\nindex 0000000..%s\n--- /dev/null\n+++ b/%s\n"
+                         b"@@ -0,0 +1 @@\n+same\n" % (name, name, mode.encode(), blob[:7].encode(), name)
+                         for name, mode in zip((b"a.txt", b"b.txt"), modes))
+        return reads + reads + writes, dict(parent=parent, patch=patch, message="m"), commit
+
+    def test_files_of_the_same_bytes_share_one_blob_and_land(self):
+        # The guard admits one blob to each file's bytes, so the push makes one for both, in one mode or two, and the
+        # tree written names it at each path.
+        for modes in (("100644", "100644"), ("100644", "100755")):
+            exchanges, told, commit = self.twins(modes)
+            said, live, _ = self.pushed(self.told(**told), exchanges=exchanges)
+            self.assertEqual(said, ((commit, PUSH_BRANCH), None), modes)
+            self.assertEqual((live.replay._left, live.asked.count("POST")), ([], 4), modes)
+
     def test_the_loop_refuses_on_each_check(self):
         from adapters import rules
         from guards import judged, patch, push as guard, workflows

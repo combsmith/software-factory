@@ -4,6 +4,7 @@
 LANDS = ('tests.test_harness.Push.test_a_push_lands_exactly_its_patch_through_every_check',)
 REFUSES = ('tests.test_harness.Push.test_the_loop_refuses_on_each_check',)
 LATER = ('tests.test_harness.Push.test_a_later_push_moves_the_branch_from_the_head_its_decision_named',)
+TWINS = ('tests.test_harness.Push.test_files_of_the_same_bytes_share_one_blob_and_land',)
 PUSH_PY = 'harness/push.py'
 
 TARGETS = (PUSH_PY,)
@@ -26,6 +27,9 @@ MUTANTS = [
     ("a copy's source is not asked about", PUSH_PY,
      '        return apply.push_refusal(touched[0], touched[1], sorted(set(patterns)))\n',
      '        return apply.push_refusal(touched[0], [], sorted(set(patterns)))\n', REFUSES),
+    ("a blob is made for each written file, not each file's bytes", PUSH_PY,
+     '    asks += [lambda _, text=text: port.make_blob(repo, text) for text in dict.fromkeys(blobs.values())]\n',
+     '    asks += [lambda _, path=path: port.make_blob(repo, blobs[path]) for path in written]\n', TWINS),
     ("a blob two files share is asked for twice", PUSH_PY,
      '        if sha in answers:\n', '        if False:\n', REFUSES),
     ("the workflows are held to the admitted commit's list", PUSH_PY,

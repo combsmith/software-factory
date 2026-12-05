@@ -21,8 +21,9 @@ The checks, in `harness/push_loop.py`'s `ORDER`, each only once all before it pa
   after the first push, hold no command beside a secret that a work branch can start, by the default head's list
   (decision 0239, as decisions 1378, 1390 and 1391 narrow it).
 
-Then the push of the changes: the branch, the commit and its tree read again, a blob of each written file, one tree,
-read back, one commit, read back, and the branch made or moved, then read (`harness/push_loop.py`'s `land`). The
+Then the push of the changes: the branch, the commit and its tree read again, one blob of each written file's bytes
+(files of the same bytes share it, as the guard holds), one tree, read back, one commit, read back, and the branch made
+or moved, then read (`harness/push_loop.py`'s `land`). The
 default branch's head is read again right before the branch's write, and refuses it where it moved, `BASE_MOVED`, so
 no check read another base; and at the first push once more after it, where the admitted commit no longer stands on
 it, `OFF_DEFAULT`, or the head moved, `BASE_MOVED`, with nothing landed (decision 0242). Its limits: the branch it made
@@ -117,7 +118,7 @@ def _write(sender, told, changes) -> tuple:
         return port.make_tree(repo, state["tree"], entries + removed)
     asks = [lambda _: port.read_branch(repo, told["branch"]), lambda _: port.read_commit(repo, told["parent"]),
             lambda at: port.read_tree(repo, at["tree"])]
-    asks += [lambda _, path=path: port.make_blob(repo, blobs[path]) for path in written]
+    asks += [lambda _, text=text: port.make_blob(repo, text) for text in dict.fromkeys(blobs.values())]
     asks += [tree, lambda at: port.read_tree(repo, at["new"]),
              lambda at: port.make_commit(repo, told["message"], at["new"], told["parent"]),
              lambda at: port.read_commit(repo, at["commit"])]
