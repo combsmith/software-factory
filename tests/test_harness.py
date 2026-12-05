@@ -2426,8 +2426,19 @@ class PushLoop(unittest.TestCase):
                 raise AssertionError("a key's own equality ran")
         shaped = {(Shaped(k) if k == "body" else k): v for k, v in branch.items()}
         renamed = {("unexpected" if k == "body" else k): v for k, v in branch.items()}
+
+        class Equal(type):
+            """A class that says it is any class it is compared with."""
+            __hash__ = type.__hash__
+
+            def __eq__(cls, other):
+                return True
+
+        class Spelt(Shaped, metaclass=Equal):
+            """A key whose class says it is `str`."""
+        spelt = {(Spelt(k) if k == "body" else k): v for k, v in branch.items()}
         for req in (push_request(PUSH_A[0]), None, {}, dict(branch, method=None), dict(branch, path=None),
-                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch)), shaped, renamed):
+                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch)), shaped, renamed, spelt):
             transport = self.Recording(absent)
             sender = port.transport(transport, PUSH_REPO, PUSH_BRANCH)
             self.assertEqual(push_loop.step(guard.began(push_a())[0], sender, PUSH_REPO, PUSH_BRANCH, req),
@@ -2595,8 +2606,39 @@ class PushLoop(unittest.TestCase):
 
         def mixed(repo=None, *, need):
             return asked.append("mixed")
+
+        class Sneaky(metaclass=Equal):
+            """A callable whose class says it is a function, and that carries a function's code and defaults."""
+            __code__, __defaults__, __kwdefaults__ = (lambda: None).__code__, None, None
+
+            def __call__(self):
+                return asked.append("sneaky")
+
+        class Mapped(Keywords, metaclass=Equal):
+            """Defaults for keywords whose class says it is `dict`."""
+
+        def maps(*, need):
+            return asked.append("maps")
+        maps.__kwdefaults__ = Mapped(other=None)
+
+        class Named(Key, metaclass=Equal):
+            """A keyword default's name whose class says it is `str`."""
+
+        def named(*, need):
+            return asked.append("named")
+        named.__kwdefaults__ = {Named("need"): None}
+
+        async def waits():
+            return None
+
+        def yields():
+            yield
+
+        async def streams():
+            yield
         for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
-                    hides, lies, tells, counts, poses, keyed, others, positional, mixed, print, lambda need, said=None: said, lambda *, need, said=None: said):
+                    hides, lies, tells, counts, poses, keyed, others, positional, mixed, Sneaky(), maps, named, waits, yields,
+                    streams, print, lambda need, said=None: said, lambda *, need, said=None: said):
             for at in names:
                 del asked[:]
                 self.assertEqual(push_loop.first([check(name) if name != at else (at, odd) for name in names]),

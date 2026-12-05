@@ -38,6 +38,9 @@ TREES = "/git/trees/"
 GET = "GET"
 CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 FUNCTION = type(lambda: None)
+# A function's code flags that make a call give a generator or a coroutine, never a code: CO_GENERATOR, CO_COROUTINE,
+# CO_ITERABLE_COROUTINE and CO_ASYNC_GENERATOR.
+SUSPENDS = 0x20 | 0x80 | 0x100 | 0x200
 
 
 def _request(req) -> bool:
@@ -48,8 +51,8 @@ def _request(req) -> bool:
 
 
 def _bare(check) -> bool:
-    """Whether `check` is a plain function, a `def` or a lambda, that can be called with nothing: each parameter it
-    names, positional or keyword, has a default. It is read from the code that runs, never from a signature the
+    """Whether `check` is a plain function, a `def` or a lambda, that can be called with nothing and gives its answer:
+    each parameter it names, positional or keyword, has a default, and it is no generator and no coroutine. It is read from the code that runs, never from a signature the
     function tells of itself, which may be anything, nor from a function it names as wrapped."""
     if type(check) is not FUNCTION:
         return False
@@ -60,7 +63,7 @@ def _bare(check) -> bool:
             or not (keywords is None or type(keywords) is dict and all(type(key) is str for key in keywords)):
         return False
     named = code.co_varnames[code.co_argcount:code.co_argcount + code.co_kwonlyargcount]
-    return len(defaults or ()) >= code.co_argcount and all(name in (keywords or {}) for name in named)
+    return not code.co_flags & SUSPENDS and len(defaults or ()) >= code.co_argcount and all(name in (keywords or {}) for name in named)
 
 
 def step(state, sender, repo, branch, req) -> tuple:
