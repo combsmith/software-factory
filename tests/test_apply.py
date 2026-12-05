@@ -1421,13 +1421,12 @@ class Push(unittest.TestCase):
         # reads through stays verify's input, pushed and read by every Lens.
         # And the title check, which the commits' check imports and folds into its verdict (issue 1090). And every other
         # check verify runs, with the two files of tools/ they import beyond them, so a push can blind none (issue
-        # 1377). And the runner of the mutants, with the desk's note verify imports late, so that no push decides which
-        # mutants the merge group runs (issue 1388): its files of mutants stay verify's inputs.
+        # 1377), the mutants' runner and desk note, not its data (issue 1388).
         checks = ("tools/check_workflows", "tools/commits_are_the_maintainers", "tools/check_writes", "tools/check_repo",
                   "tools/verify", "tools/walk", "tools/needs_passed", "tools/pr_title") + tuple(
             "tools/" + name for name in ("check_apps", "check_authority", "check_context", "check_decisions",
-                                         "check_examples", "check_gate_sets", "check_lifecycle", "check_purity",
-                                         "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
+                                         "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
+                                         "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
                                          "eval_result", "mutants", "desk"))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
         # (Astra's and Carbon's reads).
