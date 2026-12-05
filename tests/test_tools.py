@@ -17137,8 +17137,8 @@ class Mutants(unittest.TestCase):
         # Issue 1101: a mutant lives in tools/mutants_of/, one file to a target, so that two
         # changes adding mutants of different files never meet in one. The runner finds each file there by the walk, in
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
-        # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. Each file of the
-        # Kernel is a target here, its mutants moved out of tools/mutants.py (issue 1388).
+        # no other; and no path is two files' targets. Each file of the Kernel is a target here, its mutants moved out of
+        # tools/mutants.py (issue 1388).
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
         self.assertEqual([name for name in names if not mutants.AREA_NAME.fullmatch(name)], [])
