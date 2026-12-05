@@ -659,7 +659,7 @@ MUTANTS = [
      "    starts = [x for x in (moved, passes_since) if is_time(x) and x <= now]\n",
      "    starts = [x for x in (moved, passes_since) if is_time(x)]\n", ("tests.test_decide.Staleness",)),
     # A wait is past its limit in the item's own Lifecycle (decision 0028); a Lifecycle not this Work item's, or a
-    # limit that is no finite number of minutes, reads as past it.
+    # limit that is no finite number of minutes, reads as past it; an end it declares never waits.
     ("a Lifecycle not the pull request's is read", "kernel/derive.py",
      '    if not (isinstance(lifecycle, dict) and lifecycle.get("work_item") == work_item):\n', "    if False:\n",
      ('tests.test_decide.Staleness.test_a_lifecycle_whose_limit_cannot_be_read_shows_the_wait_as_stale',)),
@@ -721,8 +721,8 @@ MUTANTS = [
     ("a deferral at its bound lasts", "kernel/derive.py",
      "seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE", "seconds(max(starts)) >= cap * t.SECONDS_PER_MINUTE", LASTING),
     # The deferral of a Run, read once for either kind of Work item (derive.run_deferral): the model provider's
-    # deadline (issues 165 and 173), the org's count of active Runs (issue 218), a Run listed unnamed (decision 0036)
-    # and the bound on Runs unnamed past the window (issue 270), and GitHub's limit on a Role that pushes (issue 838).
+    # deadline (issues 165 and 173), the org's count of active Runs (issue 218), a Run listed unnamed (decision 0036),
+    # the bound on Runs unnamed past the window (issue 270) and GitHub's limit on a Role that pushes (issue 838).
     ("a capacity deadline that cannot be compared is trusted", "kernel/derive.py",
      "    if until is not None and not (is_time(until) and is_time(now)):\n", "    if False:\n",
      ('tests.test_decide.Staleness.test_a_now_that_is_no_moment_shows_a_wait_as_stale_and_raises_nothing', 'tests.test_issue')),
@@ -801,8 +801,8 @@ MUTANTS = [
      ' and "/" in repo\n', '\n', ('tests.test_decide.GitHubsLimit.test_a_wait_or_a_list_of_pushers_that_cannot_be_read_defers_a_pushing_role_alone',)),
     ("a now that is no moment is compared with GitHub's waits", "kernel/derive.py",
      '            and is_time(now)):\n', '            ):\n', ('tests.test_decide.GitHubsLimit.test_a_wait_or_a_list_of_pushers_that_cannot_be_read_defers_a_pushing_role_alone',)),
-    # Decision 0036, issue 270: an unidentified Run is read whole, a run id of digits, when it was created and its
-    # status, or the list cannot be read; a context that is no object raises nothing.
+    # Decision 0036, issue 270: each unidentified Run is read whole, as a run id of digits, the time its record was
+    # created and its status, or else the list cannot be read; a context that is no object raises nothing.
     ("an unnamed Run whose id is no number is read", "kernel/derive.py",
      '                and all(c in t.DIGITS for c in entry["run"]) and is_time(entry.get("created_at"))\n',
      '                and is_time(entry.get("created_at"))\n', ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_that_cannot_be_read_defers_and_raises_no_alert',)),

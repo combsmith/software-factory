@@ -73,10 +73,7 @@ HOLD_BEFORE_LABEL = ('tests.test_issue.WhatARunWrites.test_an_issues_hold_is_rea
 CEILING_LABEL = ('tests.test_issue.RemoveLabel.test_an_uncounted_label_waits_at_the_act_ceiling',)
 STANDS_UNREAD = ('tests.test_issue.Stands.test_what_cannot_be_read_gives_none',)
 F849_KERNEL = ("tests.test_issue.Unreadable.test_a_timeline_past_the_ports_bound_defers_on_its_own_code_and_calls_a_person",)
-STALE = "tests.test_decide.Staleness."
-LASTING = common.LASTING
 LASTING_ISSUE = ("tests.test_issue.Unreadable.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
-GITHUB = "tests.test_decide.GitHubsLimit."
 
 # Where the boundary cases of decision 0029 are.
 REPORTED = "tests.test_decide.AReviewThatReported."
@@ -1918,7 +1915,7 @@ MUTANTS = ISSUE + OUTSIDE + [
     ("facts with no acceptance are read as no contract", "kernel/derive.py",
      '    if "acceptance" not in facts:\n        return unreadable\n',
      '    if "acceptance" not in facts:\n        return None\n', ("tests.test_decide.Acceptance",)),
-    # A Role that pushes waits, in its App's installation alone, until GitHub's limit resets (issue 838).
+    # An issue's Run is read against GitHub's limit with the Roles that push, as a pull request's is (issue 838).
     ("an issue's Run is given no Role that pushes", ISSUE_PY,
      'limits, role, config.get("pushers"))', "limits, role, [])",
      ("tests.test_issue.Investigation.test_the_pause_capacity_and_concurrency_defer_a_run",)),
