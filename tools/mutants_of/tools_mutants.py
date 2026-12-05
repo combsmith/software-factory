@@ -288,9 +288,18 @@ MUTANTS = [
      '            if path.parent == folder and path.suffix == ".py" and path.stem not in ("__init__", "common")]\n', '            if path.parent == folder and path.suffix == ".py" and path.stem not in ("__init__",)]\n', LOADER),
     # Issue 1101: a file of the mutants' data may name gh or git as text, and imports nothing that could run either.
     ('a file of mutants is loaded whatever its name', 'tools/mutants.py',
-     '    return tuple(load("tools.mutants_of." + name) for name in area_names(root) if AREA_NAME.fullmatch(name))\n', '    return tuple(load("tools.mutants_of." + name) for name in area_names(root))\n', LOADER),
+     '    for name in [name for name in names if AREA_NAME.fullmatch(name)]:\n', '    for name in names:\n', LOADER),
     ('only the first file of mutants is loaded', 'tools/mutants.py',
-     '    return tuple(load("tools.mutants_of." + name) for name in area_names(root) if AREA_NAME.fullmatch(name))\n', '    return tuple(load("tools.mutants_of." + name) for name in area_names(root)[:1] if AREA_NAME.fullmatch(name))\n', LOADER),
+     '_read(folder, area_names(root), common', '_read(folder, area_names(root)[:1], common', LOADER),
+    # Issue 1388: each file is read as data, never imported, and no mutant runs while one is not data.
+    ('a file of mutants that is not data is passed over', 'tools/mutants.py',
+     '    if UNREAD:\n        print(', '    if False:\n        print(', LOADER),
+    ('a file of mutants may hold no TARGETS and MUTANTS', 'tools/mutants.py',
+     '        if common is None or check_decisions._a_file_of_mutants(bound):\n', '        if True:\n', LOADER),
+    ("the files of mutants are read without what common.py binds", 'tools/mutants.py',
+     ', common.get("common", {}))\n', ', {})\n', LOADER),
+    ('a tree with no common.py of the mutants loads none', 'tools/mutants.py',
+     '        if common is None and not path.is_file():\n', '        if False:\n', LOADER),
     # Issue 511: a run passes only having looked nowhere else, and the judge runs in a tree of its own with the export's
     # mutation runner, which reads the tests it names in a process of their own.
     ('the mutation runner imports the tests it names in its own process', 'tools/mutants.py', "    missing_of = _missing_apart([test for mutant in mutants for test in (mutant[4] if len(mutant) > 4 else ())], root)\n", "    missing_of = {test: _missing(test) for mutant in mutants for test in (mutant[4] if len(mutant) > 4 else ())}\n", ('tests.test_tools.Mutants.test_a_test_module_is_read_in_a_process_of_its_own',)),

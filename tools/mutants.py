@@ -18,9 +18,10 @@ import signal
 import subprocess
 import sys
 import tempfile
+import typing
 import unittest
 
-from tools import walk
+from tools import check_decisions, walk
 from tools.verify import SLOW
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -45,10 +46,18 @@ def moved_after(rel: str, block: str, anchor: str) -> tuple:
 ISSUE = [
 ]
 
-# The files of tools/mutants_of/, each the mutants of a file outside kernel/ or of a Kernel file moved there (issue
-# 1388), found by the walk in the order of their names, so that a change adding one edits no list here or there (issue
-# 1101). OUTSIDE is their mutants, in that order.
+# The files of tools/mutants_of/, each the mutants of one or more targets, found by the walk in the order of their
+# names, so that a change adding one edits no list here or there (issue 1101). Each is read through ast by
+# check_decisions.data and never imported, so no code a push can change runs to make the list (issue 1388). OUTSIDE is
+# their mutants, in that order.
 AREA_NAME = re.compile(r"[a-z_][a-z0-9_]*")
+
+
+class Area(typing.NamedTuple):
+    """A file of mutants as the runner reads it: its name, the paths its mutants break, and its mutants."""
+    name: str
+    TARGETS: tuple
+    MUTANTS: list
 
 
 def area_named(target: str) -> str:
@@ -95,13 +104,39 @@ def area_names(root: pathlib.Path) -> list:
             if path.parent == folder and path.suffix == ".py" and path.stem not in ("__init__", "common")]
 
 
-def areas(root: pathlib.Path, load=importlib.import_module) -> tuple:
-    """Each file of mutants in `root`, loaded by `load` in the order of the names. Each name is a module name, by
-    AREA_NAME, before it is loaded: nothing but a file of tools/mutants_of/ is imported."""
-    return tuple(load("tools.mutants_of." + name) for name in area_names(root) if AREA_NAME.fullmatch(name))
+def areas(root: pathlib.Path) -> tuple:
+    """(each file of mutants in `root` whose name is a module name, by AREA_NAME, as an Area, in the order of the names,
+    read as data with what common.py binds; why any file cannot be read so). One that cannot is left out, and `main`
+    runs nothing while any is: raised here, it would leave every test module that imports the runner unimportable."""
+    folder = root / "tools" / "mutants_of"
+    common, unread = _read(folder, ["common"])
+    read, more = _read(folder, area_names(root), common.get("common", {}))
+    return tuple(Area(name, names["TARGETS"], names["MUTANTS"]) for name, names in read.items()), unread + more
 
 
-AREAS = areas(ROOT)
+def _read(folder: pathlib.Path, names: list, common: dict = None) -> tuple:
+    """({name: what it binds}, why any cannot be read) of each file of `folder` that `names` names and AREA_NAME
+    allows, read as data; common.py, which imports nothing, where `common` is None, and {} for it where the folder holds
+    none."""
+    read, unread = {}, []
+    for name in [name for name in names if AREA_NAME.fullmatch(name)]:
+        path = folder / (name + ".py")
+        if common is None and not path.is_file():
+            read[name] = {}
+            continue
+        try:
+            bound = check_decisions.data(check_decisions._bytes(path), common)
+        except check_decisions.NotData as err:
+            unread.append("tools/mutants_of/%s.py: is not data: %s" % (name, err))
+            continue
+        if common is None or check_decisions._a_file_of_mutants(bound):
+            read[name] = bound
+        else:
+            unread.append("tools/mutants_of/%s.py: holds no TARGETS and MUTANTS" % name)
+    return read, unread
+
+
+AREAS, UNREAD = areas(ROOT)
 OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]
 
 MUTANTS = ISSUE + OUTSIDE + [
@@ -647,6 +682,9 @@ def shared(share: tuple, root: pathlib.Path):
 
 def main(mutants: list = None, root: pathlib.Path = ROOT, run=suite, workers: int = None, where: str = "",
          share: tuple = None) -> int:
+    if UNREAD:
+        print("\n".join(UNREAD + ["no mutant runs while a file of mutants cannot be read as data (issue 1388)"]))
+        return 1
     mutants = MUTANTS if mutants is None else mutants
     workers = workers or min(os.cpu_count() or 1, WORKERS)
     runs = baseline(mutants, root, run, workers, share)

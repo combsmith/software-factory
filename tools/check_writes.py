@@ -52,9 +52,8 @@ TRANSPORT = {(GITHUB, "Live.send"), (GITHUB, "Replay.send")}
 # Python outside adapters/ that may hold a write verb as a string: each reads a command to classify or permit it, and
 # sends none.
 VERB_HOLDERS = ("guards/push.py", "tools/hooks/identity.py", "tools/hooks/protected.py")
-# Python that loads a module by a name it is given: tools/mutants.py loads a test under tests/, and checks it is one,
-# and each file of MUTANT_DATA by its name, as `areas` finds them; tools/verify.py loads one check of its CHECKS, a
-# list it holds, in that check's own process (issue 1377).
+# Python that loads a module by a name it is given: tools/mutants.py loads a test under tests/, and checks it is one;
+# tools/verify.py loads one check of its CHECKS, a list it holds, in that check's own process (issue 1377).
 NAME_LOADERS = ("tools/mutants.py", "tools/verify.py")
 # Python outside tests/ that imports a test: tools/make_corpus.py records the Kernel's decisions from tests/test_decide.py.
 TEST_IMPORTERS = ("tools/make_corpus.py",)
@@ -73,8 +72,8 @@ RUNNERS = ("harness/steps.py", "tools/check_decisions.py", "tools/check_trials.p
 # allowed by the Maintainer, 2026-11-21). Its top level is a docstring, imports and assignments, with no def or class
 # or lambda anywhere; it calls nothing but DATA_CALLS, binds none of them, sets no attribute or item, reads none of
 # REACHERS, nor a name of two underscores. Only its assignments may name one; any other file there is read as any other.
-# Only another such file, or one RUNNERS names, may import from one that names a command so; tools/mutants.py loads each
-# by its name, the one way past, held by NAME_LOADERS, and reads the text as a patch to make, never a command to run.
+# Only another such file, or one RUNNERS names, may import from one that names a command so; tools/mutants.py reads each
+# as data, never importing it (issue 1388), and reads the text as a patch to make, never a command to run.
 # It hands the text on through its names (MUTANTS, OUTSIDE, AREAS), read as attributes, which no model of imported
 # names could follow; so each file that imports it is a runner (the Solution Architect, 2026-11-21), and one RUNNERS
 # does not name fails, as does one that imports a module that imports it when imported, which sets it on `tools` and
