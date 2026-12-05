@@ -4,7 +4,7 @@
 written outside the repo, redacted by `tools/redact_trial.py`, the raw answer deleted, and what is left given to this on
 stdin, each ended by a NUL, in the order `reads` gives them. With `--reads`, this prints that list of calls for the
 script. It prints each difference, one sentence to a line, and exits 1 on any, or prints "no drift" and exits 0. It is no
-check: `make verify` reads nothing from GitHub. The script runs it from the repo's root, as `python3 -m`.
+check: `make verify` reads nothing from GitHub. The script runs it as a file, under `python3 -I -S`.
 """
 from __future__ import annotations
 
@@ -13,6 +13,9 @@ import pathlib
 import re
 import sys
 
+# Under -I neither the script's directory nor the working one is on the path, and under -S no site-packages: the repo's
+# root is added after the standard library, so a module of the repo's can stand in for none of it (issue 1373).
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
 from tools.rulesets_drift import answer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent

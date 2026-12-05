@@ -138,5 +138,7 @@
     "branch": true
   },
   "timeline_bounded": false,
+  "deferred_since": null,
+  "deferred_passes": 1,
   "read_at": "2026-10-11T12:00:00Z"
 }

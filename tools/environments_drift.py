@@ -6,7 +6,7 @@ Maintainer's own login, at a terminal, never in CI: each answer is written outsi
 `tools/redact_trial.py`, the raw answer deleted, and what is left given to this on stdin. With `--names`, stdin is the list, and
 this prints the name of each environment to read. Without, stdin is the list and then each one's policies in that order, each
 answer ended by a NUL; this prints each difference, one sentence to a line, and exits 1 on any, or prints "no drift" and exits
-0. It is no check: `make verify` reads nothing from GitHub. The script runs it from the repo's root, as `python3 -m`.
+0. It is no check: `make verify` reads nothing from GitHub. The script runs it as a file, under `python3 -I -S`.
 """
 from __future__ import annotations
 
@@ -15,6 +15,9 @@ import pathlib
 import re
 import sys
 
+# Under -I neither the script's directory nor the working one is on the path, and under -S no site-packages: the repo's
+# root is added after the standard library, so a module of the repo's can stand in for none of it (issue 1373).
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
 from adapters.deployments import ENVIRONMENT as RECORDS_ONLY     # a Deployment makes it, it holds no key, and nothing reads a secret there
 from tools.rulesets_drift import answer
 

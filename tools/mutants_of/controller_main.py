@@ -132,6 +132,9 @@ MUTANTS = [
      'began=records.begun(earlier), engines=records.engines(earlier), sleep=sleep, '
      'of=[{"repo": home, "type": "issue", "number": number} for number in listed])\n',
      ('tests.test_controller.Entry.test_no_served_issues_runs_are_asked_when_they_began',)),
+    # Issue 1492: the pass reads at most so many failed Runs' outcomes.
+    ("the entry reads every failed Run's outcome", 'controller/__main__.py',
+     '                                most=records.OUTCOMES,\n', '', WIRE_ENTRY),
     ("the entry bounds the asking to issues", 'controller/__main__.py',
      'of=[{"repo": home, "type": "pull_request", "number": number}', 'of=[{"repo": home, "type": "issue", "number": number}', WIRE_ENTRY),
     # Issue 922: a number is finite, whatever bounds the schema gives.
@@ -575,9 +578,19 @@ MUTANTS = [
      ', day=now[:len("2026-01-01")],\n',
      ',\n', ('tests.test_controller.Entry.test_a_merged_pull_requests_unmatched_write_alarms_inside_the_window_and_not_past_it',)),
     ('the pass asks for every advisory cost again', 'controller/__main__.py',
-     'advised=records.advised(earlier), day=',
+     'advised=records.advised(chain or []), day=',
      'day=', ('tests.test_controller.Entry.test_a_merged_pull_requests_unmatched_write_alarms_inside_the_window_and_not_past_it',)),
     ("the pass keeps only the later record's advisory costs", 'controller/__main__.py',
-     'advised=records.advised(earlier), day=',
-     'advised=records.advised(earlier[-1:]), day=', ('tests.test_controller.Entry.test_a_merged_pull_requests_unmatched_write_alarms_inside_the_window_and_not_past_it',)),
+     'advised=records.advised(chain or []), day=',
+     'advised=records.advised((chain or [])[-1:]), day=', ('tests.test_controller.Entry.test_a_merged_pull_requests_unmatched_write_alarms_inside_the_window_and_not_past_it',)),
+    # Issue 1491, part 2: the records behind a pass that lists none fill the Runs cache alone.
+    ("the advisory costs are read from the records behind a failed pass", 'controller/__main__.py',
+     'advised=records.advised(chain or []), day=', 'advised=records.advised(earlier), day=', WIRE_ENTRY),
+    ("the Runs cache takes no engine's word from behind a failed pass", 'controller/__main__.py',
+     'engines=records.engines(earlier),', 'engines=records.engines(chain or []),', WIRE_ENTRY),
+    ("an older record behind a failed pass that is not one drops the newer", 'controller/__main__.py',
+     '                del behind[0]', '                del behind[:]', WIRE_ENTRY),
+    ("the Runs cache keeps nothing behind a failed pass", 'controller/__main__.py',
+     '    if chain is None:\n        with stages.stage("records_behind"):\n', '    if False:\n        with stages.stage("records_behind"):\n',
+     WIRE_ENTRY),
 ]

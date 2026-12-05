@@ -486,6 +486,22 @@
       "description": "Whether the pass records at hand break the chain of keyword spans while a pull request names the issue, or anything but an issue cross-references it, so that `complete.linked` is false and no later pass mends it: the Kernel defers it on its own code and calls a person. Absent in facts read before it, which the Kernel reads as not broken: the issue defers on its linked list read short all the same (decision 0253)",
       "type": "boolean"
     },
+    "deferred_since": {
+      "description": "When this issue began to defer on facts read short, as the pass records carry it: the last record's, while that pass deferred it so, else this pass's time; null where the record before could not be read, and the deferral then counts from `passes_since` (issue 1313). Written by the pass, never read from GitHub. Absent, it is read as null",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "deferred_passes": {
+      "description": "How many passes in a row, this one counted, have deferred this issue on facts read short, as the pass records carry it; 1 where the record before could not be read (issue 1313). Written by the pass, never read from GitHub. Absent or null, it cannot be read, and no person is called for a lasting deferral",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
     "read_at": {
       "$ref": "#/$defs/time"
     }

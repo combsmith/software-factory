@@ -362,4 +362,15 @@ MUTANTS = [
     ('branches from adapters under its alias is read', "tools/check_authority.py",
      'any(a.name == "branches" for a in node.names)',
      'any("branches" in (a.name, a.asname) for a in node.names)', BRANCH_READ),
+    # Issue 1544: a file is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
+    ("a file the check of authority reads is handed to ast.parse unbounded", 'tools/check_authority.py',
+     '        return walk.parse(path.read_text(encoding="utf-8"), str(path))\n',
+     '        return ast.parse(path.read_text(encoding="utf-8"), str(path))\n',
+     ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
+    ("an adapter that cannot be read opens nothing", 'tools/check_authority.py',
+     '    if unread:      # what it sends', '    if False:      # what it sends',
+     ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
+    ("an adapter that cannot be read waits only where no other adapter opens", 'tools/check_authority.py',
+     '    if unread:      # what it sends', '    if unread and not openers(root):      # what it sends',
+     ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
 ]

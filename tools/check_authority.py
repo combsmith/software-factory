@@ -7,6 +7,7 @@ import re
 import pathlib
 
 from kernel import terms
+from tools import walk
 from tools.jsonschema_lite import validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -50,7 +51,7 @@ def manifests(root: pathlib.Path = ROOT) -> dict:
 def _parsed(path: pathlib.Path):
     """A Python file's syntax, or None where it cannot be read."""
     try:
-        return ast.parse(path.read_text(encoding="utf-8"), str(path))
+        return walk.parse(path.read_text(encoding="utf-8"), str(path))
     except (OSError, SyntaxError, ValueError, UnicodeDecodeError):
         return None
 
@@ -291,6 +292,10 @@ def opening_problems(config: dict, root: pathlib.Path = None, callers: dict = No
     from tools.check_writes import CALLERS
     root, callers = ROOT if root is None else root, CALLERS if callers is None else callers
     said = "the configuration names a Role to open pull requests, and "
+    unread = [p.name for p in sorted((root / "adapters").glob("*.py")) if _parsed(p) is None]
+    if unread:      # what it sends cannot be told, so nor can whether a step that reaches it records the opening
+        return [said + "adapters/%s cannot be read as Python, so whether it opens one cannot be told (issue 1544)"
+                % ", adapters/".join(unread)]
     found = openers(root)
     if not found:
         return [said + "no adapter sends a write to a repo's pulls; name none until open_pull_request has its writer (issue 342)"]

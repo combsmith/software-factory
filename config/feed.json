@@ -369,6 +369,14 @@
       ]
     },
     {
+      "reason": "facts_incomplete_lasting",
+      "question": "facts_incomplete_lasting",
+      "choices": [
+        "fix_the_source",
+        "close"
+      ]
+    },
+    {
       "reason": "closes_another_issue",
       "question": "closes_another_issue",
       "choices": [
@@ -477,6 +485,7 @@
   ],
   "sentences": {
     "acceptance_bounded": "An issue it closes is commented past what the Factory reads; a person checks it.",
+    "facts_incomplete_lasting": "A read of it has come back short for longer than the Factory waits; a person checks it.",
     "acceptance_evidence_missing": "Waiting for passing evidence on every acceptance criterion of this version.",
     "acceptance_failed": "An acceptance criterion failed on this version; the author fixes the change.",
     "acceptance_reporters_unreadable": "Who may report acceptance results could not be read; a person checks why.",

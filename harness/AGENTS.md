@@ -1,8 +1,8 @@
 # harness/
-
 One Run's jobs. `task.py` builds the Task, `engine.py` runs the CLI with no tool or secret but its own, `run.py` writes the Result, its digest and a push's patch. `apply.py` reads the item again and writes what it may by a narrowed token; `bundle.py` holds
 a push to the base's list; `approve.py` approves (decision 0055). Steps: `read.py`, `verify.py`, `apply_step.py`, `outcome.py`, `approve_step.py`, `reread.py`, `queue.py`, `queue_step.py` (decision 0130), `steps.py`. `eval/`: decision 0053, `eval/AGENTS.md`.
-Not built yet, by the stories that hold their rules: push.py.
+`draft.py` builds an opening's draft: its title held to `tools/pr_title.py` with the issue's `(#N)` after it, and its body led by the closing line (decision 1321).
+Not built yet, by the stories that hold their rules: push.py, opening.py, fix.py.
 
 | Rule | Held by |
 |---|---|
@@ -10,7 +10,7 @@ Not built yet, by the stories that hold their rules: push.py.
 | A Run no Decision admitted is refused; with no credential, nothing is asked | `tests/test_harness.py::test_a_run_no_decision_admitted_finds_none_and_does_nothing`, `tests/test_harness.py::test_no_credential_asks_nothing` |
 | A text's trust class is read from who wrote it, never from the text; an issue's is `outside` | `tests/test_harness.py::test_each_text_is_labelled_by_who_wrote_it_never_by_the_text` |
 | A Task keeps each text whole or says it left it out; a Run is asked only if shown each Finding it lists | `tests/test_harness.py::test_a_task_says_what_it_left_out_and_how_much`, `tests/test_harness.py::test_a_run_is_asked_only_if_shown_each_finding` |
-| The CLI is given exactly the named environment: the scrub set, the credential under its one name, no other secret | `tests/test_harness.py::test_the_cli_is_given_exactly_the_named_environment_and_the_one_credential` |
+| The CLI gets the named env, scrub, and one key (`ANTHROPIC_API_KEY`, else OAuth) | `tests/test_harness.py::test_the_cli_is_given_exactly_the_named_environment_and_the_one_credential`, `tests/test_harness.py::test_api_key_fallback` |
 | The CLI is given no tool, or a review the read tools alone held to its head (decision 0138), the Task as data after a fixed instruction, and the Task's limits | `tests/test_harness.py::test_the_cli_is_given_no_tool` |
 | A Task too long for one argument is refused before the CLI starts | `tests/test_harness.py::test_a_task_too_long_for_one_argument_is_refused_before_the_cli_starts` |
 | An issue's Run is found among the issues; an Effect is claimed only from what was read back | `tests/test_harness.py::test_an_issues_run_is_found_among_the_issues`, `tests/test_apply.py::test_an_effect_is_claimed_only_from_what_was_read_back` |
