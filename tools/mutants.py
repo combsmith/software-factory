@@ -1,10 +1,10 @@
 """Can the tests fail? Break the Kernel on purpose, one rule at a time, and see.
 
 Each mutant removes or inverts one rule. A mutant that the tests do not catch
-is a rule nothing is checking. Run with `python3 -m tools.mutants`. Most of the
-Kernel's mutants are here; those of the Kernel's files moved so far (issue
-1388), and of every other file, are in tools/mutants_of/, one file to a target,
-and run after ISSUE.
+is a rule nothing is checking. Run with `python3 -m tools.mutants`. The mutants
+of kernel/issue.py are here; those of the Kernel's other files (issue 1388),
+and of every other file, are in tools/mutants_of/, one file to a target, and
+run after ISSUE.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def moved_after(rel: str, block: str, anchor: str) -> tuple:
     return block + middle, middle + block
 
 
-# Decision 0232's tests: a pull request stands with its issue, and how the issue stands.
+# Decision 0232's tests: how an issue stands.
 STANDS_READ = ('tests.test_issue.Stands.test_an_issue_stands_open_held_or_closed_from_its_state_and_its_own_labels',)
 # Issue 838's tests: a Run that ended on a person's code holds the item, a pull request or an issue.
 # The lines with which an issue's implementing Run reads that Hold before the rounds' brake.
@@ -60,7 +60,7 @@ STANDS_UNREAD = ('tests.test_issue.Stands.test_what_cannot_be_read_gives_none',)
 F849_KERNEL = ("tests.test_issue.Unreadable.test_a_timeline_past_the_ports_bound_defers_on_its_own_code_and_calls_a_person",)
 LASTING_ISSUE = ("tests.test_issue.Unreadable.test_a_deferral_on_facts_read_short_calls_a_person_once_it_lasts",)
 
-# The brakes on a pull request's Run, which are asked before decision 0036's cases.
+# The brakes on a Run, the same lines in decide.py and issue.py, asked before decision 0036's cases.
 RUN_BRAKES = ("    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts),"
               " limits)\n    if brake:\n        return brake\n")
 # The call that reads every deferral of a Run, the first after the brakes in decide.py's _decide and in issue.py's

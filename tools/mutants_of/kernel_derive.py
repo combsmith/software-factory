@@ -1292,7 +1292,7 @@ MUTANTS = [
      'def description_anchor(facts: dict, edited: str, *, runs: list):', 'def description_anchor(facts: dict, edited: str, *, runs: list = ()):',
      ('tests.test_decide.Convergence.test_an_approval_is_anchored_at_the_act_that_read_the_description',)),
     # Issue 366, issue 378: only the approver's undismissed approval of this content stands, while it has write access
-    # and if given after the last reopening.
+    # and if given after the last reopening; none stands on a timeline read short or cut at its bound (decision 1149).
     ('an approval from before a reopening stands', 'kernel/derive.py',
      '\n            and (facts["last_reopened_at"] is None or rv["submitted_at"] > facts["last_reopened_at"])',
      '', ("tests.test_decide",)),
@@ -1317,7 +1317,7 @@ MUTANTS = [
      '            rv["by"]["kind"] == t.MACHINE_USER\n', '            rv["by"]["kind"] in (t.MACHINE_USER, "lens", t.APP)\n', ('tests.test_decide.OnlyAPersonEnds.test_an_external_lenss_approval_never_counts',)),
     # A queued item stays only while, read as if not queued, it would be approved and ready to merge: a lost approval,
     # an open gate, a Hold, a read, check or merge that fails, a draft or hands-off takes it out; a wait that ends on
-    # its own is read past.
+    # its own is read past; expired Runs' threads are marked first (as_read).
     ("a queued pull request whose approval is lost stays in the queue", "kernel/derive.py",
      STAYS, '    if d["reason"] in ("approved", "approval_due"):\n', ("tests.test_decide.OnlyAPersonEnds",)),
     ("a queued pull request with a gate open stays in the queue", "kernel/derive.py",
