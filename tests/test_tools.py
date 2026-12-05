@@ -5570,6 +5570,40 @@ class Workflows(unittest.TestCase):
                              check_workflows.SHIMS[name], name)
         self.assertLessEqual(set(check_workflows.SHIMS), {path.name for path in live.glob("*.yml")})
 
+    def test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held(self):  # issue 1583
+        # mutants-daily.yml is a shim held by its hash that calls mutants-all.yml at the channel once a day, granting no
+        # write; mutants-all.yml runs on workflow_call alone, and its one job is the required check's mutants job, every
+        # shard told its place by the matrix, so a mutant that survives turns the run red.
+        live = ROOT / ".github" / "workflows"
+        shim, full = (live / "mutants-daily.yml").read_text(), (live / check_workflows.FULL_RUN).read_text()
+        self.assertEqual(check_workflows.shim_problems("mutants-daily.yml", shim), [])
+        self.assertEqual(hashlib.sha256(check_workflows.PIN.sub("@PIN", shim).encode()).hexdigest(),
+                         check_workflows.SHIMS["mutants-daily.yml"])
+        self.assertIn("    uses: combsmith/software-factory/.github/workflows/mutants-all.yml@factory/v0-next\n", shim)
+        self.assertEqual([e for e in check_workflows.read(shim)[0] if e["path"] == ["jobs", "mutants", "permissions"]
+                          and (e["key"], e["value"]) != ("contents", "read")], [])
+        self.assertEqual(check_workflows.lint(shim), [])
+        self.assertEqual(check_workflows.lint(full), [])
+        self.assertEqual(check_workflows.full_run_problems(full), [])
+        self.assertEqual(check_workflows.shim_problems(check_workflows.FULL_RUN, full), [])
+        job = GOOD[GOOD.index("  mutants:\n"):GOOD.index("  commits:\n")]
+        self.assertIn(job, full)
+        run = "      - run: python3 -m tools.mutants\n"
+        broken = {
+            "also on a schedule": (full.replace("  workflow_call:\n", "  workflow_call:\n  schedule:\n    - cron: \"5 1 * * *\"\n"),
+                                   "not on workflow_call alone"),
+            "on nothing": (full.replace("on:\n  workflow_call:\n", "on:\n"), "not on workflow_call alone"),
+            "a second job": (full + "  other:\n    runs-on: ubuntu-24.04\n", "not one job that runs the mutants alone"),
+            "a shard written in": (full.replace("${{ strategy.job-index }}", "0"), "not told MUTANTS_SHARD"),
+            "a write": (full.replace("      contents: read\n", "      contents: write\n"), "granted other than"),
+            "no mutants": (full.replace(run, "      - run: make verify\n"), "has no job that runs the mutants"),
+        }
+        for why, (changed, said) in broken.items():
+            self.assertNotEqual(changed, full, why)
+            self.assertTrue(caught(check_workflows.full_run_problems(changed), said), (why, said))
+            self.assertTrue(caught(check_workflows.shim_problems(check_workflows.FULL_RUN, changed), said), (why, said))
+        self.assertEqual(check_workflows.shim_problems("other.yml", broken["a second job"][0]), [])
+
     def test_the_pollers_shim_stands_as_its_template_and_its_hash(self):  # issue 196's plan, PR B
         # poller.yml is on main as ruling 4 gives it, with record 0115's amendments: POLLER_SHIM word for word but for
         # its comments, calling the pass, and its bytes the hash SHIMS records.

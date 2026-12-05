@@ -6,6 +6,7 @@ SHARDS_TESTS = ("tests.test_tools.Workflows.test_the_mutant_shards_are_told_thei
 SUPERSEDED_TESTS = ("tests.test_tools.Workflows.test_only_a_superseded_pull_request_run_is_cancelled",)
 RUN_RULES_TESTS = ("tests.test_tools.Workflows.test_a_rule_with_no_counter_example_is_caught",)
 LEGS_TESTS = ("tests.test_tools.Workflows.test_the_legs_of_make_verify_are_told_their_place_and_count_by_the_matrix",)
+FULL_RUN_TESTS = ("tests.test_tools.Workflows.test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held",)
 LIMITED = ("tests.test_tools.Workflows.test_each_run_step_stops_under_a_limit_of_its_own_below_its_jobs",)
 
 TARGETS = ("tools/check_workflows.py",)
@@ -1113,4 +1114,15 @@ MUTANTS = [
      '    if live:\n        problems += credential_problems(root, live)\n', '', ('tests.test_tools.Workflows.test_every_secret_a_workflow_names_has_a_row_and_each_row_names_its_workflows',)),
     ('rows that are not rows are read', 'tools/check_workflows.py',
      '        return ["config/credential-ages.json: its credentials are not rows each naming a secret and its workflows"]', '        return []', ('tests.test_tools.Workflows.test_every_secret_a_workflow_names_has_a_row_and_each_row_names_its_workflows',)),
+    # Issue 1583, part 1: the daily full mutant run and its shim.
+    ("the full mutant run is held to nothing", 'tools/check_workflows.py',
+     '    if name == FULL_RUN:\n        problems += full_run_problems(text)\n', '', FULL_RUN_TESTS),
+    ("the full mutant run may run on any event", 'tools/check_workflows.py',
+     '    if events != {"workflow_call"}:\n        whys.append("the full mutant run runs on', '    if False:\n        whys.append("the full mutant run runs on', FULL_RUN_TESTS),
+    ("the full mutant run may hold another job", 'tools/check_workflows.py',
+     '    if len(jobs) != 1:\n', '    if False:\n', FULL_RUN_TESTS),
+    ("the full mutant run's job is not held as the required check's", 'tools/check_workflows.py',
+     '    return whys + ["the full mutant run " + why for why in _shards(entries, jobs)]', '    return whys', FULL_RUN_TESTS),
+    ("the daily shim is held by no hash", 'tools/check_workflows.py',
+     '         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}', '}', FULL_RUN_TESTS),
 ]
