@@ -17839,7 +17839,7 @@ class MutantSelection(unittest.TestCase):
 
     def test_a_change_to_the_runner_the_selection_or_the_merge_group_reaches_every_mutant(self):
         for path in ("tools/mutants.py", "tools/reached.py", "tools/walk.py", "tools/__init__.py",
-                     "tools/mutants_of/__init__.py", "tools/mutants_of/common.py", "tools/mutants_of/weights.json",
+                     "tools/check_decisions.py", "tools/check_context.py", "tools/mutants_of/__init__.py", "tools/mutants_of/common.py", "tools/mutants_of/weights.json",
                      "tools/verify.py", ".github/workflows/verify.yml", "tools/needs_passed.py", "Makefile"):
             self.assertEqual(self.chosen("docs/x.md", path), (None, "runner_changed:%r" % path))
         self.assertEqual(self.chosen("tests/support.py"), (None, "test_helper_changed:'tests/support.py'"))

@@ -24,6 +24,8 @@ MUTANTS = [
      'RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", ', 'RUN_ALL = frozenset(("tools/mutants.py", ', ALL),
     ("a change to the walk both import reaches only the mutants it reaches", "tools/reached.py",
      '"tools/reached.py", "tools/walk.py", ', '"tools/reached.py", ', ALL),
+    ("a change to the reader of the files of mutants reaches only the mutants it reaches", "tools/reached.py",
+     '                     "tools/check_decisions.py", "tools/check_context.py",\n', "", ALL),
     ("a change to the merge group's workflow reaches only the mutants it reaches", "tools/reached.py",
      '"tools/verify.py", ".github/workflows/verify.yml", ', '"tools/verify.py", ', ALL),
     ("a change to how shards are dealt reaches only the mutants it reaches", "tools/reached.py",
