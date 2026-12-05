@@ -15687,7 +15687,7 @@ class Prose(unittest.TestCase):
                                ({"tools/new.py": prose(40, 40, 150)}, False),
                                ({"tools/mutants.py": prose(99), "tools/mutants_of/x.py": prose(99)}, False),
                                ({"tools/mutants_of/sub/x.py": prose(41)}, True), ({"tools/mutants_of/X.py": prose(41)}, True),
-                               ({"tools/mutants_of/__init__.py": prose(41)}, True)):
+                               ({"tools/mutants_of/__init__.py": prose(99)}, False)):
             for commit in (False, True):
                 with self.subTest(files=sorted(files), commit=commit):
                     problems = check_prose.run(edited(history(main), files, commit))

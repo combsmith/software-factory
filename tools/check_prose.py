@@ -16,7 +16,7 @@ import tokenize
 
 from tools import walk
 from tools.check_context import _words
-from tools.check_decisions import AREA, NOT_DATA, ROOT, Unreadable, _git, base
+from tools.check_decisions import AREA, ROOT, Unreadable, _git, base
 
 COMMENT_WORDS = 40
 DOCSTRING_WORDS = 40       # a function's or a class's
@@ -47,8 +47,7 @@ def excess(text: str) -> int:
 def _data(rel: str) -> bool:
     """Whether `rel` is a file of mutants that tools/check_decisions.py holds to be data."""
     folder, _, name = rel.rpartition("/")
-    return rel == "tools/mutants.py" or folder == "tools/mutants_of" and bool(AREA.fullmatch(name)) \
-        and name not in NOT_DATA
+    return rel == "tools/mutants.py" or folder == "tools/mutants_of" and bool(AREA.fullmatch(name))
 
 
 def _blob(data: bytes) -> str:
