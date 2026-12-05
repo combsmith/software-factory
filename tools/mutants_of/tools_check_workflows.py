@@ -1136,7 +1136,7 @@ MUTANTS = [
      '         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}', '}', FULL_RUN_TESTS),
     # Issue 1612.
     ("the mutant shards may run with the checkout ahead of the standard library", 'tools/check_workflows.py',
-     'SHARDED = "python3 -I tools/mutants.py"', 'SHARDED = "python3 -m tools.mutants"', SHARDS_TESTS),
+     'SHARDED = "python3 -I -S tools/mutants.py"', 'SHARDED = "python3 -m tools.mutants"', SHARDS_TESTS),
     ("a file of the repo may run in a workflow without isolation", 'tools/check_workflows.py',
-     r'|python3 -I \w+(/\w+)*\.py)$")', r'|python3 (-I )?\w+(/\w+)*\.py)$")', RUN_RULES_TESTS),
+     r'|python3 -I -S \w+(/\w+)*\.py)$")', r'|python3 (-I )?-S \w+(/\w+)*\.py)$")', RUN_RULES_TESTS),
 ]

@@ -17,5 +17,5 @@ jobs:
           persist-credentials: false
       - run: make verify
         timeout-minutes: 1
-      - run: python3 tools/mutants.py
+      - run: python3 -S tools/mutants.py
         timeout-minutes: 1

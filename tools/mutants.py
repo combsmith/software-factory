@@ -3,7 +3,7 @@
 Each mutant removes or inverts one rule. A mutant that the tests do not catch
 is a rule nothing is checking. Run with `python3 -m tools.mutants`. The mutants
 of every file, the Kernel's among them (issue 1388), are in tools/mutants_of/,
-one file to a target.
+one file to a target. CI runs it as `python3 -I -S tools/mutants.py` (issue 1612).
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
-    sys.path.append(str(ROOT))      # after the standard library: CI runs `python3 -I tools/mutants.py` (issue 1612)
+    sys.path.append(str(ROOT))      # after the standard library: CI runs `python3 -I -S tools/mutants.py` (issue 1612)
 
 from tools import check_decisions, walk     # noqa: E402
 from tools.verify import SLOW               # noqa: E402
@@ -256,7 +256,7 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
 def _python(code: str) -> list:
     """A child Python that runs `code` isolated, its working directory on the path after the standard library: a file
     at a tree's top named for a standard module is never imported in its place (issue 1612)."""
-    return [sys.executable, "-I", "-c", "import os, sys\nsys.path.append(os.getcwd())\n" + code]
+    return [sys.executable, "-I", "-S", "-c", "import os, sys\nsys.path.append(os.getcwd())\n" + code]
 
 
 NAMING = """import json, sys

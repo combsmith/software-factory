@@ -118,7 +118,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: python3 -I tools/mutants.py
+      - run: python3 -I -S tools/mutants.py
         timeout-minutes: 27
   commits:
     runs-on: ubuntu-24.04
