@@ -162,15 +162,19 @@ def prompt_of(root: pathlib.Path, folder: str, diff: str) -> str:
 HELD = (unasked.COST,)      # what OUT may hold when the step takes it: what the first step wrote
 
 
-def folder_of(base, out: str) -> str:
-    """OUT: the folder `harness.unasked` made, or one made new; Stop `out_exists` for a link, a file, or a folder that
-    holds anything but what that step left, a Result planted there or the task's own files among them."""
-    real, path = steps.inside(base, out), os.path.join(os.path.realpath(str(base)), out)
+def folder_of(base, out: str) -> steps.Folder:
+    """OUT: the folder `harness.unasked` made, or one made new, held by its descriptor (issue 1409); Stop `out_exists`
+    for a link, a file, or a folder that holds anything but what that step left, a Result planted there or the task's
+    own files among them. What it holds is read through the descriptor, so a folder swapped after it is held is never
+    the one read or written."""
+    steps.inside(base, out)
+    path = os.path.join(os.path.realpath(str(base)), out)
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
-    if os.path.islink(path) or not os.path.isdir(path) or set(os.listdir(real)) - set(HELD):
+    folder = steps.held(path)
+    if set(os.listdir(folder.fd)) - set(HELD):
         raise steps.Stop("out_exists")
-    return real
+    return folder
 
 
 def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=None, transport=azure.Live,
@@ -200,7 +204,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         if asking:
             # Before the first request: the Run no longer says that it asked nobody.
             try:
-                os.unlink(os.path.join(made, unasked.COST))
+                os.unlink(unasked.COST, dir_fd=made.fd)
             except FileNotFoundError:
                 pass
         for n, lens in enumerate(names):
@@ -236,7 +240,7 @@ def main(argv: list, env: dict) -> int:
         for lens, digest in job(argv[0], argv[1], env):
             print("advice.%s.json %s" % (lens, digest))
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
-        print("harness.advise: %s" % type(err).__name__, file=sys.stderr)
+        print("harness.advise: %s" % (err.code if isinstance(err, steps.Stop) else type(err).__name__), file=sys.stderr)
     return 0
 
 

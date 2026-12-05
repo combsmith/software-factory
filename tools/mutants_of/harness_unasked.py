@@ -9,6 +9,8 @@ MUTANTS = [
      '"asks": 1,\n                "cost_usd": 0}', SAYS),
     ("the first step names one Run for every Run", 'harness/unasked.py',
      '"run": parts["run"],', '"run": "r_01JA7Q",', SAYS),
+    ("the first step says a stop by its class, not its code", 'harness/unasked.py',
+     '(err.code if isinstance(err, steps.Stop) else type(err).__name__)', 'type(err).__name__', SAYS),
     ("the first step fails its job where its stderr cannot be written", 'harness/unasked.py',
      '        try:\n            print("harness.unasked: %s" % type(err).__name__, file=sys.stderr)\n        except Exception:       # NOSONAR a stderr that cannot be written fails no job either\n            pass\n',
      '        print("harness.unasked: %s" % type(err).__name__, file=sys.stderr)\n', SAYS),
