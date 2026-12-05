@@ -1959,19 +1959,134 @@ class Head(unittest.TestCase):
             self.refused(data, "more than %d bytes" % head.UNPACKED)
         finally:
             head.MEMBERS, head.UNPACKED = original
+        # A name at most PARTS deep, the one folder among them, is written; one deeper is refused before it is written,
+        # so no walk that follows has a depth to fail at (the security read of #1473).
+        def deep(parts):
+            plain = support.tarball(sha, [], gzipped=False)[:-1024]
+            name = "combsmith-software-factory-%s/" % sha[:7] + "d/" * (parts - 2) + "x"
+            tar = plain + support.tar_member("pax", b"x", support.pax({"path": name})) + support.tar_member("x") + b"\0" * 1024
+            zipper = zlib.compressobj(wbits=16 + zlib.MAX_WBITS)
+            return zipper.compress(tar) + zipper.flush()
+        self.assertEqual(self.unpacked(deep(head.PARTS))[0]["files"], 1)
+        self.refused(deep(head.PARTS + 1), "more than %d folders deep" % head.PARTS)
         # The folder is new: one that stands already is never written into.
         d = tempfile.mkdtemp()
         with self.assertRaises(FileExistsError):
             head.unpack(support.tarball(sha), sha, d)
-        # Where a member would land is held inside the folder, as its real path says: a link planted there is not
-        # followed out, though the unpacker itself never writes one.
-        into = os.path.join(tempfile.mkdtemp(), "head")
+        # A member lands through the folders above it, each opened by its one name: a link planted there is not
+        # followed out, though the unpacker itself never writes one (issue 1473).
+        into, elsewhere = os.path.join(self.folder(), "head"), self.folder()
         os.mkdir(into)
-        os.symlink(tempfile.mkdtemp(), os.path.join(into, "out"))
-        self.assertEqual(head._place(into, ["in", "x"]), os.path.join(into, "in", "x"))
+        os.symlink(elsewhere, os.path.join(into, "out"))
+        root = os.open(into, os.O_RDONLY)
+        self.addCleanup(os.close, root)
+        os.close(head._folder(root, ["in", "x"]))
+        self.assertTrue(os.path.isdir(os.path.join(into, "in", "x")))
+        with self.assertRaises(OSError):
+            head._folder(root, ["out", "x"])
+        self.assertEqual(os.listdir(elsewhere), [])
+
+    def test_a_folder_swapped_for_a_link_as_it_is_opened_is_never_gone_into(self):
+        """Astra's read of #1473: the head swapped for a link between its mkdir and its open, or for a folder that holds
+        something, is refused and nothing lands where the link points; a folder of the head swapped for a link to a
+        copy of itself after it was listed is refused, though the copy is the commit's."""
+        d, elsewhere = self.folder(), self.folder()
+        fd = os.open(d, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        made = os.mkdir
+        for planted, raised in ((lambda: os.symlink(elsewhere, os.path.join(d, "head")), OSError),
+                                (lambda: (made(os.path.join(d, "head")),
+                                          pathlib.Path(d, "head", "kept.md").write_bytes(b"kept")), head.Refused)):
+            def swapped(name, mode=0o777, *, dir_fd=None):
+                made(name, mode, dir_fd=dir_fd)
+                os.rmdir(name, dir_fd=dir_fd)
+                planted()
+            with self.subTest(raised=raised), unittest.mock.patch.object(head.os, "mkdir", swapped), \
+                    self.assertRaises(raised):
+                head.unpack(support.tarball(self.SHA), self.SHA, "head", dir_fd=fd)
+            self.assertEqual(os.listdir(elsewhere), [])
+            head.remove("head", fd)
+            self.assertEqual(os.listdir(d), [])
+        # A folder listed, then swapped for a link to a copy that matches the tree, is not gone into.
+        head.unpack(support.tarball(self.SHA, [("src/a.md", b"0", b"a")]), self.SHA, "head", dir_fd=fd)
+        tree = {"files": {"src/a.md": ("2e65efe2a145dda7ee51d1741299f848e5bf752e", 1)}, "links": set()}
+        self.assertIsNone(head.held("head", tree, dir_fd=fd))
+        os.mkdir(os.path.join(elsewhere, "src"))
+        pathlib.Path(elsewhere, "src", "a.md").write_bytes(b"a")
+        listed = head._listed
+
+        def swapping(at):
+            entries = listed(at)
+            if [e.name for e in entries] == ["src"]:
+                os.rename(os.path.join(d, "head", "src"), os.path.join(d, "src-moved"))
+                os.symlink(os.path.join(elsewhere, "src"), os.path.join(d, "head", "src"))
+            return entries
+        with unittest.mock.patch.object(head, "_listed", swapping), self.assertRaises(head.Refused) as refused:
+            head.held("head", tree, dir_fd=fd)
+        self.assertIn("cannot be listed", str(refused.exception))
+
+    def test_a_head_is_removed_through_its_folder_and_no_link_in_it(self):
+        """Issue 1473: the reader removes a head refused by name in its folder's descriptor, walking each folder of it
+        by its own; a link in it is removed as a link, and what it points to is left whole."""
+        d, elsewhere = self.folder(), self.folder()
+        pathlib.Path(elsewhere, "kept.md").write_bytes(b"kept")
+        into = os.path.join(d, "head")
+        os.makedirs(os.path.join(into, "a", "b"))
+        pathlib.Path(into, "a", "b", "x.md").write_bytes(b"x")
+        os.symlink(elsewhere, os.path.join(into, "a", "out"))
+        os.symlink(os.path.join(elsewhere, "kept.md"), os.path.join(into, "file-link"))
+        fd = os.open(d, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        head.remove("head", fd)
+        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), ([], ["kept.md"]))
+        # A head that is not there is left so; one that is a link itself is unlinked, and what it points to is left
+        # whole (the Fable security read of #1473).
+        head.remove("head", fd)
+        os.symlink(elsewhere, into)
+        head.remove("head", fd)
+        self.assertEqual((os.listdir(d), os.listdir(elsewhere)), ([], ["kept.md"]))
+        # A folder listed, then swapped for a link before it is opened, is not gone into (Kimi and Muse).
+        os.makedirs(os.path.join(into, "a"))
+        kind = head._a_folder
+
+        def swapping(entry):
+            if entry.name == "a":
+                os.rename(os.path.join(into, "a"), os.path.join(d, "moved"))
+                os.symlink(elsewhere, os.path.join(into, "a"))
+            return kind(entry)
+        with unittest.mock.patch.object(head, "_a_folder", swapping):
+            head.remove("head", fd)
+        self.assertEqual((os.listdir(into), os.listdir(elsewhere)), (["a"], ["kept.md"]))
+        shutil.rmtree(into)
+        os.symlink(elsewhere, into)
+        # Named by more than one name, through a link in the held folder, a head is neither removed nor written there.
+        os.mkdir(os.path.join(elsewhere, "victim"))
+        head.remove("head/victim", fd)
+        self.assertEqual(sorted(os.listdir(elsewhere)), ["kept.md", "victim"])
+        with self.assertRaises(head.Refused):
+            head.unpack(support.tarball(self.SHA), self.SHA, "head/new", dir_fd=fd)
+        self.assertEqual(sorted(os.listdir(elsewhere)), ["kept.md", "victim"])
+
+    def test_a_file_put_in_place_after_it_was_listed_is_held_as_what_it_is(self):
+        """The security read of #1473: a FIFO swapped in for an empty file after the listing is opened without waiting,
+        and refused as what it is, though it would read as the empty file the tree names."""
+        d = self.folder()
+        os.mkfifo(os.path.join(d, "a"))
+        at = os.open(d, os.O_RDONLY)
+        self.addCleanup(os.close, at)
+        empty = ("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", 0)
         with self.assertRaises(head.Refused) as refused:
-            head._place(into, ["out", "x"])
-        self.assertIn("outside the head's folder", str(refused.exception))
+            head._held_file("a", "a", at, {"a": empty})
+        self.assertIn("not a regular file", str(refused.exception))
+        pathlib.Path(d, "b").write_bytes(b"")
+        self.assertIsNone(head._held_file("b", "b", at, {"b": empty}))
+        # Nor a link put in a file's place after the listing, though what it points to is the tree's (Kimi and Muse).
+        outside = os.path.join(self.folder(), "empty")
+        pathlib.Path(outside).write_bytes(b"")
+        os.symlink(outside, os.path.join(d, "c"))
+        with self.assertRaises(head.Refused) as refused:
+            head._held_file("c", "c", at, {"c": empty})
+        self.assertIn("cannot be read", str(refused.exception))
 
     def test_the_head_of_p60_is_held_to_its_commits_tree(self):
         # The tree the API gave for the canary's commit (trials/P-60.tree.json), and the archive codeload served for it
@@ -1984,6 +2099,19 @@ class Head(unittest.TestCase):
         self.assertEqual((len(tree["files"]), tree["links"]), (22, set()))
         _, into = self.unpacked(head.fetch(github.Replay(p60["exchanges"][:2]), p60["repo"], sha), sha)
         self.assertIsNone(head.held(into, tree))
+        # Named in a held folder, the head is one name in it: one with a separator, or none, or a dot, is refused.
+        above = os.open(os.path.dirname(into), os.O_RDONLY)
+        self.addCleanup(os.close, above)
+        self.assertIsNone(head.held("head", tree, dir_fd=above))
+        for name in ("./head", "head/", "", ".", ".."):
+            with self.assertRaises(head.Refused, msg=name) as refused:
+                head.held(name, tree, dir_fd=above)
+            self.assertIn("not a folder", str(refused.exception))
+        # Nor is a head that is a link in the held folder, though what it points to is the commit's (Muse's read).
+        os.symlink(into, os.path.join(os.path.dirname(into), "linked"))
+        with self.assertRaises(head.Refused) as refused:
+            head.held("linked", tree, dir_fd=above)
+        self.assertIn("not a folder", str(refused.exception))
         # A commit the canary does not hold is answered 422: no tree, so no head.
         with self.assertRaises(head.Refused):
             head.tree(github.Replay(trees["exchanges"][1:]), trees["repo"], "0" * 39 + "1")
@@ -2009,7 +2137,8 @@ class Head(unittest.TestCase):
                                ("p2/more.md", lambda f: pathlib.Path(f).write_bytes(b""),
                                 "a committed file is missing, or another is there"),
                                ("link", lambda f: os.symlink("p2/a.md", f), "not a regular file"),
-                               ("p2/out", lambda f: os.symlink(self.folder(), f), "a link to a folder")):
+                               ("p2/out", lambda f: os.symlink(self.folder(), f), "a link to a folder"),
+                               ("loop", lambda f: os.symlink("loop", f), "not a regular file")):
             with self.assertRaises(head.Refused, msg=rel) as refused:
                 head.held(changed(rel, how), tree)
             self.assertIn(said, str(refused.exception))
