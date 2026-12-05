@@ -81,5 +81,5 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: python3 -m tools.mutants
+      - run: python3 -I -S tools/mutants.py
         timeout-minutes: 27

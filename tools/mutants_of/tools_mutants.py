@@ -313,7 +313,7 @@ MUTANTS = [
     # Issue 511: a run passes only having looked nowhere else, and the judge runs in a tree of its own with the export's
     # mutation runner, which reads the tests it names in a process of their own.
     ('the mutation runner imports the tests it names in its own process', 'tools/mutants.py', "    missing_of = _missing_apart([test for mutant in mutants for test in (mutant[4] if len(mutant) > 4 else ())], root)\n", "    missing_of = {test: _missing(test) for mutant in mutants for test in (mutant[4] if len(mutant) > 4 else ())}\n", ('tests.test_tools.Mutants.test_a_test_module_is_read_in_a_process_of_its_own',)),
-    ("the mutation runner reads a test's name in its own process", 'tools/mutants.py', '            said = subprocess.run([sys.executable, "-c", NAMING], cwd=str(root), input=json.dumps(names),\n                                  capture_output=True, text=True, timeout=TIMEOUT)\n            found = json.loads(said.stdout.strip().splitlines()[-1]) if said.stdout.strip() else {}\n', '            found = {name: _missing(name) for name in names}\n', ('tests.test_tools.Mutants.test_a_test_module_is_read_in_a_process_of_its_own',)),
+    ("the mutation runner reads a test's name in its own process", 'tools/mutants.py', '            said = subprocess.run(_python(NAMING), cwd=str(root), input=json.dumps(names),\n                                  capture_output=True, text=True, timeout=TIMEOUT)\n            found = json.loads(said.stdout.strip().splitlines()[-1]) if said.stdout.strip() else {}\n', '            found = {name: _missing(name) for name in names}\n', ('tests.test_tools.Mutants.test_a_test_module_is_read_in_a_process_of_its_own',)),
     # Issue 438: a failing baseline names its tests, and a fixture's finding is kept only for all it reads.
     ("a failing baseline names no test", "tools/mutants.py",
      'for line in failures([said' ' for _, said in runs]):', 'for line in []:', ("tests.test_tools.Mutants.test_a_baseline_that_fails_names_each_test_with_the_first_line_of_its_error",)),
@@ -359,4 +359,11 @@ MUTANTS = [
      '        if name not in [area_named(target) for target in targets]:\n', '        if False:\n', ('tests.test_tools.Mutants.test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name',)),
     ("the files of mutants are judged in the order given", 'tools/mutants.py',
      '    for name, (targets, mutants) in sorted(files.items()):\n', '    for name, (targets, mutants) in files.items():\n', ('tests.test_tools.Mutants.test_a_file_of_mutants_targets_exactly_what_its_mutants_break_and_no_two_targets_share_a_name',)),
+    # Issue 1612: the runner and its children put the checkout after the standard library.
+    ("a child of the runner puts its tree ahead of the standard library", 'tools/mutants.py',
+     '    return [sys.executable, "-I", "-S", "-c", ', '    return [sys.executable, "-S", "-c", ', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
+    ("the runner puts its tree ahead of the standard library", 'tools/mutants.py',
+     '    sys.path.append(str(ROOT))      # after the standard library: CI runs', '    sys.path.insert(0, str(ROOT))      # after the standard library: CI runs', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
+    ("a child of the runner runs site", 'tools/mutants.py',
+     '    return [sys.executable, "-I", "-S", "-c", ', '    return [sys.executable, "-I", "-c", ', ('tests.test_tools.Mutants.test_a_file_at_the_top_named_for_a_standard_module_runs_in_no_process_of_the_runner',)),
 ]
