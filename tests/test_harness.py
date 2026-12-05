@@ -2224,6 +2224,13 @@ class Head(unittest.TestCase):
         with self.assertRaises(head.Refused):
             head.held(into, dict(tree, files=dict(tree["files"], **{"p2/a.md": (blob, size + 1)})))
 
+    def test_a_pax_length_of_ten_digits_is_read_and_one_of_eleven_refused(self):
+        # The accepted edge of the digit bound (Astra, Kimi, Muse): a record of 18 bytes, its length padded to ten.
+        self.assertEqual(head._decimal(b"0000000018"), 18)
+        for field in (b"00000000018", b"", b"1x"):
+            with self.assertRaises(head.Refused):
+                head._decimal(field)
+
     def test_a_tree_not_answered_whole_or_holding_what_an_archive_cannot_is_refused(self):
         sha, blob = self.SHA, "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"   # the empty blob's hash
         class Answering:
@@ -2244,6 +2251,11 @@ class Head(unittest.TestCase):
         except head.Refused as err:
             self.fail("a tree of a folder, two files and a link is read, not refused: %s" % err)
         self.assertEqual(tree, {"files": {"a/e": (blob, 0), "x": (blob, 0)}, "links": {"l"}})
+        # A file as large as an archive unpacks to is read; files that together pass it are refused (Astra).
+        self.assertEqual(head.tree(Answering(body(dict(empty, size=head.UNPACKED))), "o/r", sha)["files"],
+                         {"a/e": (blob, head.UNPACKED)})
+        with self.assertRaisesRegex(head.Refused, "more bytes than an archive unpacks to"):
+            head.tree(Answering(body(dict(empty, size=head.UNPACKED), dict(empty, path="b", size=1))), "o/r", sha)
         from adapters import github
         for name, answer in (
                 ("unanswered", github.Unanswered("no")),

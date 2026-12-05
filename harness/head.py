@@ -94,12 +94,13 @@ def _pax(body: bytes) -> dict:
 
 
 def _decimal(field: bytes) -> int:
-    if not field or any(c not in b"0123456789" for c in field):
-        raise Refused("a pax record's length is not a number")
     # Python 3.9 reads a long decimal in time that grows as its square: one of 64 MiB would take hours (the Fable
-    # security read of #1473), and no record of an archive this unpacker takes is that long.
+    # security read of #1473), and no record of an archive this unpacker takes is that long. Counted before its digits
+    # are read (Astra).
     if len(field) > DIGITS:
         raise Refused("a pax record's length is longer than %d digits" % DIGITS)
+    if not field or any(c not in b"0123456789" for c in field):
+        raise Refused("a pax record's length is not a number")
     return int(field)
 
 
@@ -155,7 +156,7 @@ def _folder(root: int, parts: list) -> int:
             down = os.open(part, FOLDER, dir_fd=at)
             os.close(at)
             at = down
-    except OSError:
+    except (OSError, ValueError):     # a name the file system cannot encode closes it too (Muse)
         os.close(at)
         raise
     return at
@@ -308,6 +309,9 @@ def tree(transport, repo: str, sha: str) -> dict:
             files[path] = (blob, size)
             continue
         raise Refused("the commit's tree holds an entry this check does not read: a submodule, or another kind")
+    # Together, too, the files are no more than an archive unpacks to, which bounds what the check reads (Astra).
+    if sum(size for _, size in files.values()) > UNPACKED:
+        raise Refused("the commit's tree holds more bytes than an archive unpacks to")
     return {"files": files, "links": links}
 
 
@@ -326,14 +330,15 @@ def held(into: str, tree_: dict, dir_fd=None) -> None:
         raise Refused("the head is not a folder")
     if not _named(into, dir_fd):
         raise Refused("the head is not a folder")
+    # Git keeps no empty folder, so each folder of the head holds a file or a link of the tree below it, and any other
+    # is not the commit's (the Fable security read of #1473). Built before the head is opened, so nothing it raises
+    # leaves the head's descriptor open (Astra, Muse).
+    folders = {"/".join(path.split("/")[:end]) + "/" for path in set(tree_["files"]) | set(tree_["links"])
+               for end in range(1, path.count("/") + 1)}
     try:
         top = os.open(into, FOLDER, dir_fd=dir_fd)
     except OSError:
         raise Refused("the head is not a folder") from None
-    # Git keeps no empty folder, so each folder of the head holds a file or a link of the tree below it, and any other
-    # is not the commit's (the Fable security read of #1473).
-    folders = {"/".join(path.split("/")[:end]) + "/" for path in set(tree_["files"]) | set(tree_["links"])
-               for end in range(1, path.count("/") + 1)}
     try:
         found = _files(top, tree_["files"], folders)
     finally:
@@ -432,7 +437,7 @@ def remove(into: str, dir_fd: int) -> None:
     (issue 1473: Python 3.9's shutil.rmtree takes no descriptor). A link is unlinked, never followed. What cannot be
     removed is left, as rmtree leaves it when told to ignore errors."""
     # With no folder held, nothing is removed: a path would be removed through every link above it (Astra's read).
-    if dir_fd is None or not _named(into, dir_fd):
+    if dir_fd is None or dir_fd < 0 or not _named(into, dir_fd):     # a negative one may name the working folder (Astra)
         return
     try:
         top = os.open(into, FOLDER, dir_fd=dir_fd)
