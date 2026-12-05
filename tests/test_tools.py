@@ -5570,6 +5570,59 @@ class Workflows(unittest.TestCase):
                              check_workflows.SHIMS[name], name)
         self.assertLessEqual(set(check_workflows.SHIMS), {path.name for path in live.glob("*.yml")})
 
+    def test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held(self):  # issue 1583
+        # mutants-daily.yml is a shim held by its hash that calls mutants-all.yml at the channel once a day, granting no
+        # write; mutants-all.yml runs on workflow_call alone, and its one job is the required check's mutants job, every
+        # shard told its place by the matrix, so a mutant that survives turns the run red.
+        live = ROOT / ".github" / "workflows"
+        shim, full = (live / "mutants-daily.yml").read_text(), (live / check_workflows.FULL_RUN).read_text()
+        self.assertEqual(check_workflows.shim_problems("mutants-daily.yml", shim), [])
+        self.assertEqual(hashlib.sha256(check_workflows.PIN.sub("@PIN", shim).encode()).hexdigest(),
+                         check_workflows.SHIMS["mutants-daily.yml"])
+        self.assertIn("    uses: combsmith/software-factory/.github/workflows/mutants-all.yml@factory/v0-next\n", shim)
+        self.assertEqual([e for e in check_workflows.read(shim)[0] if e["path"] == ["jobs", "mutants", "permissions"]
+                          and (e["key"], e["value"]) != ("contents", "read")], [])
+        self.assertEqual(check_workflows.lint(shim), [])
+        self.assertEqual(check_workflows.lint(full), [])
+        self.assertEqual(check_workflows.full_run_problems(full), [])
+        self.assertEqual(check_workflows.shim_problems(check_workflows.FULL_RUN, full), [])
+        job = GOOD[GOOD.index("  mutants:\n"):GOOD.index("  commits:\n")]
+        self.assertIn(job, full)
+        required = (live / "verify.yml").read_text()
+        self.assertEqual(full[full.index("  mutants:\n"):],
+                         required[required.index("  mutants:\n"):required.index("  commits:\n")])
+        run = "      - run: python3 -m tools.mutants\n"
+        broken = {
+            "also on a schedule": (full.replace("  workflow_call:\n", "  workflow_call:\n  schedule:\n    - cron: \"5 1 * * *\"\n"),
+                                   "not on workflow_call alone"),
+            "on nothing": (full.replace("on:\n  workflow_call:\n", "on:\n"), "not on workflow_call alone"),
+            "on a push alone": (full.replace("  workflow_call:\n", "  push:\n"), "not on workflow_call alone"),
+            "an input the shim does not give": (full.replace("  workflow_call:\n", "  workflow_call:\n    inputs:\n      mode:\n"
+                                                             "        required: true\n        type: string\n"), "takes an input"),
+            "a second job": (full + "  other:\n    runs-on: ubuntu-24.04\n", "not one job that runs the mutants alone"),
+            "a shard written in": (full.replace("${{ strategy.job-index }}", "0"), "not told MUTANTS_SHARD"),
+            "a write": (full.replace("      contents: read\n", "      contents: write\n"), "granted other than"),
+            "no mutants": (full.replace(run, "      - run: make verify\n"), "has no job that runs the mutants"),
+            "a top-level env": (full.replace("permissions: {}\n", "permissions: {}\nenv:\n  MUTANTS_SHARD: 0\n"),
+                                "a top-level env:"),
+            "a top-level defaults": (full.replace("permissions: {}\n", "permissions: {}\ndefaults:\n  run:\n    working-directory: x\n"),
+                                     "a top-level defaults:"),
+            "a cancelling group": (full.replace("permissions: {}\n", "permissions: {}\nconcurrency:\n  group: x\n"
+                                                "  cancel-in-progress: true\n"), "a top-level concurrency:"),
+        }
+        for why, (changed, said) in broken.items():
+            self.assertNotEqual(changed, full, why)
+            self.assertTrue(caught(check_workflows.full_run_problems(changed), said), (why, said))
+            self.assertTrue(caught(check_workflows.shim_problems(check_workflows.FULL_RUN, changed), said), (why, said))
+        self.assertEqual(check_workflows.shim_problems("other.yml", broken["a second job"][0]), [])
+        # Only the daily shim calls it, so no other workflow spends its fifty-six shards.
+        caller = shim.replace("name: sf-mutants-daily", "name: other")
+        self.assertTrue(caught(check_workflows.shim_problems("other.yml", caller), "only mutants-daily.yml calls the full"))
+        local = "    uses: ./.github/workflows/mutants-all.yml\n"
+        self.assertTrue(caught(check_workflows.shim_problems("other.yml", shim.replace(
+            "    uses: combsmith/software-factory/.github/workflows/mutants-all.yml@factory/v0-next\n", local)),
+            "only mutants-daily.yml calls the full"))
+
     def test_the_pollers_shim_stands_as_its_template_and_its_hash(self):  # issue 196's plan, PR B
         # poller.yml is on main as ruling 4 gives it, with record 0115's amendments: POLLER_SHIM word for word but for
         # its comments, calling the pass, and its bytes the hash SHIMS records.
@@ -6348,7 +6401,7 @@ class Workflows(unittest.TestCase):
                         or workflows._lines(text) == workflows._lines(workflows.SHIM))
         self.assertIsNone(workflows.refusal_at(files, listed, "main", home))
         self.assertEqual([p[len(".github/workflows/"):] for p in passed],
-                         ["approve-job.yml", "approve.yml", "eval.yml", "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
+                         ["approve-job.yml", "approve.yml", "eval.yml", "mutants-all.yml", "mutants-daily.yml", "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
                           "release.yml", "run-jobs.yml", "run.yml"])
 
         def checks_out_an_item(text):
@@ -16831,7 +16884,8 @@ class Mutants(unittest.TestCase):
     def test_on_a_pull_request_the_mutants_decline_and_on_a_merge_group_every_shard_runs(self):
         # On 2026-11-09 the shards were 77% of the runner minutes, about three quarters on pull requests, and in 94
         # pull-request runs caught what the tests did not in 3. On a pull request they decline and pass, before reading a
-        # shard or a mutant; on a merge group, and at a desk, where no event is set, they run as before.
+        # shard or a mutant; on a merge group, on the daily schedule (issue 1583), and at a desk, where no event is set,
+        # they run as before.
         calls = []
 
         def run(work, first=(), only=None):
@@ -16847,7 +16901,7 @@ class Mutants(unittest.TestCase):
             # Even a shard it cannot read: nothing is read on a pull request.
             self.assertEqual(mutants.front({"MUTANTS_SHARD": "0", "MUTANTS_SHARDS": "0", "GITHUB_EVENT_NAME": "pull_request"},
                                            [], run, root, broken), 0)
-            for event in ({"GITHUB_EVENT_NAME": "merge_group"}, {}):
+            for event in ({"GITHUB_EVENT_NAME": "merge_group"}, {"GITHUB_EVENT_NAME": "schedule"}, {}):
                 del calls[:]
                 self.assertEqual(mutants.front(dict(shard, **event), [], run, root, broken), 1, event)
                 self.assertTrue(calls, "the shard runs on %s" % (event or "a desk"))
@@ -16927,8 +16981,7 @@ class Mutants(unittest.TestCase):
         # changes adding mutants of different files never meet in one. The runner finds each file there by the walk, in
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
         # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. A file of the
-        # Kernel may be a target here once its mutants move out of tools/mutants.py (issue 1388), and one named in
-        # SPLIT may be both while they move.
+        # Kernel may be a target here once its mutants move out of tools/mutants.py (issue 1388).
         from tools import mutants_of
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
@@ -16953,11 +17006,7 @@ class Mutants(unittest.TestCase):
         start, end = len(mutants.ISSUE), len(mutants.ISSUE) + len(mutants.OUTSIDE)
         self.assertEqual(mutants.MUTANTS[start:end], mutants.OUTSIDE)
         own = mutants.MUTANTS[:start] + mutants.MUTANTS[end:]
-        self.assertEqual([m[0] for m in own if m[1] in held and m[1] not in mutants.SPLIT], [])
-        # A target split across parts (issue 1388) is in both places until its last part, which deletes it from SPLIT;
-        # and no more of its mutants are left here than SPLIT says, so a new one goes in its file.
-        self.assertEqual([rel for rel, most in mutants.SPLIT.items()
-                          if rel not in held or not 0 < len([m for m in own if m[1] == rel]) <= most], [])
+        self.assertEqual([m[0] for m in own if m[1] in held], [])
         self.assertEqual([m[0] for m in own if not m[1].startswith("kernel/")], [], "tools/mutants.py holds the Kernel's alone")
         # The runner's list is the one assignment that reads them, right after ISSUE.
         made = [n.value for n in ast.parse((ROOT / "tools" / "mutants.py").read_text(encoding="utf-8")).body
@@ -16971,21 +17020,14 @@ class Mutants(unittest.TestCase):
 
     def test_the_kernels_mutants_moved_to_data_leave_the_runners_list_as_it_was(self):
         # Issue 1388: the Kernel's mutants leave tools/mutants.py for files of data, a target's file at a time, each
-        # row as it was. The test above holds that a moved target keeps no mutant in the runner, unless it is SPLIT.
-        # Here each moved file holds at least as many mutants of each target as it had when it moved, even where one
-        # file holds two targets, so a row dropped on the way is caught; and what the reader reads of it, never running
-        # it, is what the runner runs.
+        # row as it was. The test above holds that a moved target keeps no mutant in the runner. Here each moved file
+        # holds at least as many mutants of each target as it had when it moved, even where one file holds two targets,
+        # so a row dropped on the way is caught; and what the reader reads of it, never running it, is what the runner
+        # runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 277,
+        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 573,
                     "kernel/gate.py": 32, "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
-        # A SPLIT target, partly moved, also keeps at least as many mutants in both places together as it had before.
-        whole = {"kernel/derive.py": 573}
-        # The most SPLIT leaves in the runner is pinned here too, so that raising it takes a change to this test.
-        self.assertEqual(mutants.SPLIT, {"kernel/derive.py": 296})
-        self.assertEqual(set(whole), set(mutants.SPLIT))
-        for target, most in whole.items():
-            self.assertGreaterEqual(len([m for m in mutants.MUTANTS if m[1] == target]), most, target)
         folder = ROOT / "tools" / "mutants_of"
         common = check_decisions.data((folder / "common.py").read_bytes())
         for target, area in sorted(moved.items()):
