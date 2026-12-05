@@ -4,8 +4,8 @@ A block is a run of comment lines on their own, a function's or a class's docstr
 has a cap of words, counted as `tools/check_context.py` counts a record's (record 1166). A file's excess is the words
 its blocks hold over their caps, summed. It may not grow past the same path's excess at the merge base, read as
 `tools/check_decisions.py` reads it; a path the base does not hold starts at none. With no `.git` the tree is an
-export, and nothing is compared. The files of tools/mutants_of/ are data, and left out; tools/mutants.py, the
-runner, is counted.
+export, and nothing is compared. The area-named files directly in tools/mutants_of/ are data, and left out;
+tools/mutants.py, the runner, is counted.
 """
 from __future__ import annotations
 

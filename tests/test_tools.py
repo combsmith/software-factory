@@ -15678,7 +15678,7 @@ class Prose(unittest.TestCase):
         self.assertEqual(check_prose.excess("\ufeff" + prose(41)), 1)
 
     def test_a_file_over_its_caps_may_not_grow_past_its_excess_at_the_base(self):
-        main = {"tools/x.py": prose(45), "tests/test_y.py": prose(45)}
+        main = {"tools/x.py": prose(45), "tests/test_y.py": prose(45), "tools/mutants.py": prose(45)}
         self.assertEqual(check_prose.run(history(main)), [])
         for files, refused in (({"tools/x.py": prose(44, 40)}, False), ({"tools/x.py": prose(43, 42)}, False),
                                ({"tools/x.py": prose(43, 43)}, True), ({"tools/copy.py": prose(45)}, True),
@@ -15686,7 +15686,8 @@ class Prose(unittest.TestCase):
                                ({"tools/x.py": prose(40, 46)}, True), ({"tests/test_y.py": prose(46)}, True),
                                ({"tools/new.py": prose(41)}, True), ({"tests/test_new.py": prose(0, 41)}, True),
                                ({"tools/new.py": prose(40, 40, 150)}, False),
-                               ({"tools/mutants_of/x.py": prose(99)}, False), ({"tools/mutants.py": prose(41)}, True),
+                               ({"tools/mutants_of/x.py": prose(99)}, False), ({"tools/mutants.py": prose(46)}, True),
+                               ({"tools/mutants.py": prose(45) + "x = 1\n"}, False),
                                ({"tools/mutants_of/sub/x.py": prose(41)}, True), ({"tools/mutants_of/X.py": prose(41)}, True),
                                ({"tools/mutants_of/__init__.py": prose(99)}, False)):
             for commit in (False, True):
