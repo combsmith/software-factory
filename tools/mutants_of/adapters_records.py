@@ -590,6 +590,8 @@ MUTANTS = [
      '                        reverse=True)[:most])', '                        reverse=True)[:most and most + 1])', CAPPED),
     ("one fewer failed Run's outcome is read than the most", "adapters/records.py",
      '                        reverse=True)[:most])', '                        reverse=True)[:most and most - 1])', CAPPED),
+    ("a read that names no bound is held to the pass's", "adapters/records.py",
+     '         most=None) -> dict:', '         most=OUTCOMES) -> dict:', CAPPED),
     ("a read with no bound is held to the pass's", "adapters/records.py",
      '                        reverse=True)[:most])', '                        reverse=True)[:most or OUTCOMES])', CAPPED),
     ("of two failed Runs that start at once, the lower GitHub id is read", "adapters/records.py",
