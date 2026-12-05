@@ -25,5 +25,5 @@ Record 1495 let MUTANTS be a sum of lists and comprehensions, but the count took
 
 | Boundary | Check |
 |---|---|
-| A long sum of lists is counted once per item, past Python's own stack | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "a sum of lists is counted at each +" |
-| Lists doubled by a name are still refused at the bound | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "a name is counted once however often it is used" |
+| A long sum of lists is counted once per item, past Python's own stack | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "a sum of lists is counted at each +" |
+| Lists doubled by a name are still refused at the bound | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "a name is counted once however often it is used" |

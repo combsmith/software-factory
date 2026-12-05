@@ -26,8 +26,8 @@ The last five files on `NOT_DATA` build their rows from shared templates. Writin
 
 | Boundary | Check |
 |---|---|
-| One level of comprehension over a tuple is data; an `if`, a second `for`, nesting or a list to run over fails | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "a comprehension may hold another" |
-| A text is formatted only inside one, with `%s` alone, from its names and constants | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "% may format a text that holds more than %s" |
-| MUTANTS may be a sum of lists and comprehensions | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "+ never joins two lists" |
-| The bounds count each text a comprehension formats | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data_or_waits_on_the_list`, `tools/check_decisions.py`, mutant: "a formatted text is not counted" |
+| One level of comprehension over a tuple is data; an `if`, a second `for`, nesting or a list to run over fails | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "a comprehension may hold another" |
+| A text is formatted only inside one, with `%s` alone, from its names and constants | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "% may format a text that holds more than %s" |
+| MUTANTS may be a sum of lists and comprehensions | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "+ never joins two lists" |
+| The bounds count each text a comprehension formats | `tests/test_tools.py::Decisions.test_a_file_of_mutants_is_data`, `tools/check_decisions.py`, mutant: "a formatted text is not counted" |
 | The reader builds of each new form what the import builds | `tests/test_tools.py::Decisions.test_each_file_of_data_reads_as_the_runner_imports_it`, `tools/check_decisions.py`, mutant: "% takes its values in turn from the last" |
