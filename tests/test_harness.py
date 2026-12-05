@@ -2444,7 +2444,8 @@ class PushLoop(unittest.TestCase):
         self.assertEqual(asked, [])
 
         class Unread:
-            """A check that could be called with nothing, but whose signature cannot be read, by `raised`."""
+            """A check that could be called with nothing, but whose signature is read by code of its own, that raises
+            `raised`."""
             def __init__(self, raised):
                 self.raised = raised
 
@@ -2453,28 +2454,36 @@ class PushLoop(unittest.TestCase):
 
             @property
             def __signature__(self):
+                asked.append("read")
                 raise self.raised("no signature")
-        # A check that cannot be called with nothing, or whose signature cannot be read, asks none: its own signature,
-        # not one it wraps.
+        # A check that cannot be called with nothing, that is no plain function, or that names another function's
+        # signature, asks none, in any place; and no code of its own is run to read it.
+
         def hides(name):
             return None
         hides.__wrapped__ = lambda: None
+
+        def garbled():
+            return asked.append("garbled")
+        garbled.__signature__ = "no signature"
         for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
-                    hides):
-            del asked[:]
-            self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", odd) for name in names]),
-                             guard.NOT_PERMITTED, odd)
-            self.assertEqual(asked, [], odd)
-        # One that takes nothing it is not given is asked.
+                    hides, garbled, print):
+            for at in names:
+                del asked[:]
+                self.assertEqual(push_loop.first([check(name) if name != at else (at, odd) for name in names]),
+                                 guard.NOT_PERMITTED, (odd, at))
+                self.assertEqual(asked, [], (odd, at))
+        # One that takes nothing it is not given is asked, and its code is the push's.
         del asked[:]
-        self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", lambda *more, said=None: said)
-                                           for name in names]))
-        self.assertEqual(asked, ["consumer", "listed", "workflows"])
-        # So is one that wraps a function asking for more.
-        del asked[:]
+        self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", lambda *more, said="refused_base": said)
+                                          for name in names]), "refused_base")
+        self.assertEqual(asked, ["consumer", "listed"])
+        # So is one that names, as wrapped, a function asking for more: its own signature is read.
+
         def wraps():
             return asked.append("base")
         wraps.__wrapped__ = lambda repo: None
+        del asked[:]
         self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", wraps) for name in names]))
         self.assertEqual(asked, names)
         # A check that gives anything but None or a code is no pass: a sentence is no reason.

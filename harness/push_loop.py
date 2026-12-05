@@ -13,8 +13,8 @@ Solution Architect's ruling 2 of 2026-11-28). They decide nothing: what may leav
   moved or a person's (decision 1253). A write the guard refuses reads nothing.
 - `first(checks)`: the first code of the checks a push passes before its first write, asked in `ORDER` and each only
   once every one before it passed; None where all pass. `checks` is `(name, check)` pairs, read once into a tuple, each
-  `check` callable, taking nothing and giving a code or None. Pairs in another order, one missing or one more, or a
-  check that cannot be called with nothing or whose signature cannot be read, give `NOT_PERMITTED` and ask none: a
+  `check` a plain function taking nothing and giving a code or None. Pairs in another order, one missing or one more,
+  or a check that is no plain function or cannot be called with nothing, give `NOT_PERMITTED` and ask none: a
   loop that skipped a check is the Factory's own fault, a person's. A check that gives anything but None or a code,
   lowercase words joined by `_`, gives `NOT_PERMITTED` too, so no sentence is a reason.
 
@@ -38,6 +38,7 @@ ORDER = ("consumer", "listed", "base", "workflows")
 TREES = "/git/trees/"
 GET = "GET"
 CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
+FUNCTION = type(lambda: None)
 
 
 def _request(req) -> bool:
@@ -47,11 +48,13 @@ def _request(req) -> bool:
 
 
 def _bare(check) -> bool:
-    """Whether `check` can be called with nothing, read from its own signature, not one it wraps: a check whose
-    signature cannot be read, whatever the read raises, or that asks for more, cannot."""
+    """Whether `check` is a plain function, a `def` or a lambda, that can be called with nothing, read from its own
+    signature and not one it names as wrapped. Anything else might run code of its own to tell its signature."""
+    if type(check) is not FUNCTION:
+        return False
     try:
         inspect.signature(check, follow_wrapped=False).bind()
-    except Exception:       # a `__signature__` of the check's own may raise anything: that check is not asked
+    except TypeError:       # it asks for more, or its `__signature__` is no signature
         return False
     return True
 
