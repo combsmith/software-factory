@@ -24,8 +24,10 @@ Time. The readers share WHOLE seconds from the step's start, asked one after ano
 the `share` of each reader after it that is to be asked is left, and the last runs to the step's end (trial P-78). A
 share that cannot be read is none. A request waits the reader's `seconds`, or what is left of its turn where that is
 less; each request after the first, a read, a cancel or an ask after a rate limit's wait, is built again, and waits
-only what is left of its turn then. Limits: a wait is a second at least, the least `adapters/azure.py` takes, so a
-request sent in its turn's last second may end a second past it. No workflow runs the step yet.
+only what is left of its turn then. A reader whose turn is spent before it is asked is sent nothing: `timed_out`. A
+Result that cannot be written leaves none of its files, and the next reader is still asked. Limits: a wait is a
+second at least, the least `adapters/azure.py` takes, so a request sent in its turn's last second may end a second
+past it. No workflow runs the step yet.
 
 What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
 where TASK holds them, then the whole diff, as data. It is given no tool.
@@ -167,6 +169,8 @@ def one(reader: dict, told: dict, prompt: str, admitted: bool, key, until: float
     why = refusal(reader, prompt, admitted, key)
     if why is not None:
         return advice.unasked(told, why, 0, 0, shared.SCHEMAS)
+    if until <= clock():
+        return advice.unasked(told, "timed_out", 0, 0, shared.SCHEMAS)     # its turn is spent: nothing is sent
 
     def limited():
         """A transport that waits the reader's `seconds`, or what is left of its turn where that is less."""
@@ -276,8 +280,16 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                     continue
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
-            steps.write(made, "advice.%s.json" % lens, data)
-            steps.write(made, "advice.%s.sha256" % lens, (digest + "\n").encode())
+            try:
+                steps.write(made, "advice.%s.json" % lens, data)
+                steps.write(made, "advice.%s.sha256" % lens, (digest + "\n").encode())
+            except Exception:       # NOSONAR a Result not written is that reader's loss alone, none of it left
+                for kind in ("json", "sha256"):
+                    try:
+                        os.unlink("advice.%s.%s" % (lens, kind), dir_fd=made.fd)
+                    except OSError:
+                        pass
+                continue
             written.append((lens, digest))
     ask()
     return written

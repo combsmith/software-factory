@@ -324,6 +324,38 @@ class Advise(unittest.TestCase):
         results, _, _ = advised([response(model="another-model"), completion("not json")])
         self.assertEqual(codes(results), {"astra": ("failed", "not_the_model", 0, 1), "kimi": ("failed", "unparsed", 0, 1)})
 
+    def test_a_reader_whose_turn_is_spent_before_it_is_asked_is_sent_nothing(self):
+        # Astra's answer comes at or past the step's end, kimi's turn: kimi is sent nothing, and says so.
+        for past in (0, 3):
+            late = Clock()
+
+            def slow(request: dict, past=past, late=late) -> dict:
+                late.now = advise.WHOLE + past
+                return response()
+            results, azure_, _ = advised(slow, clock=late)
+            self.assertEqual(codes(results)["kimi"], ("incomplete", "timed_out", 0, 0), past)
+            self.assertEqual([sent["act"] for sent in azure_.sent], ["create"], past)
+        # With part of a second left it is still asked, and waits the second Azure is given at least.
+        late = Clock()
+
+        def nearly(request: dict) -> dict:
+            late.now = advise.WHOLE - 0.5
+            return response() if request["act"] == "create" else completion()
+        results, azure_, _ = advised(nearly, clock=late)
+        self.assertEqual((codes(results), azure_.made[-1][2]), (BOTH, 1))
+
+    def test_a_result_that_cannot_be_written_is_that_readers_loss_alone(self):
+        # None of the reader's files is left, and the next reader is still asked and written.
+        write = steps.write
+        for failing in ("advice.astra.json", "advice.astra.sha256"):
+            def faulty(folder, name, data, failing=failing):
+                if name == failing:
+                    raise OSError("disk full")
+                return write(folder, name, data)
+            with mock.patch.object(steps, "write", faulty):
+                results, _, _ = advised([response(), completion()])
+            self.assertEqual(codes(results), {"kimi": ("completed", None, 0, 1)}, failing)
+
     def test_each_readers_turn_ends_where_only_the_shares_of_the_readers_after_it_are_left(self):  # trial P-78
         # The readers share the step's WHOLE seconds, each configured reader's share summed, asked one after another.
         shares = {lens: reader["share"] for lens, reader in config()["readers"].items()}

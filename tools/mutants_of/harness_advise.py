@@ -11,6 +11,8 @@ ADVISE_TURN = ("tests.test_advise.Advise.test_each_readers_turn_ends_where_only_
 ADVISE_LIMIT = ("tests.test_advise.Advise.test_a_rate_limit_is_waited_for_once",)
 ADVISE_CANCEL = ("tests.test_advise.Advise.test_a_response_whose_read_fails_is_cancelled_and_the_cancel_changes_nothing",)
 ADVISE_NEVER = ("tests.test_advise.Advise.test_the_step_never_fails_its_job",)
+ADVISE_SPENT = ("tests.test_advise.Advise.test_a_reader_whose_turn_is_spent_before_it_is_asked_is_sent_nothing",)
+ADVISE_UNWRITTEN = ("tests.test_advise.Advise.test_a_result_that_cannot_be_written_is_that_readers_loss_alone",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -208,4 +210,16 @@ MUTANTS = [
      'max(1, int(until - clock()))', 'max(0, int(until - clock()))', ADVISE_RUNNING),
     ('the wait a rate limit names is taken as twenty seconds', 'harness/advise.py',
      '        sleep(wait)\n', '        sleep(20)\n', ADVISE_LIMIT),
+    # Gemini's thread on #1422 (the Factory Builder, 2026-12-05): a reader whose turn is spent is sent nothing.
+    ('a reader whose turn is spent is still asked', 'harness/advise.py',
+     '    if until <= clock():\n        return advice.unasked(told, "timed_out"',
+     '    if False:\n        return advice.unasked(told, "timed_out"', ADVISE_SPENT),
+    ("a reader whose turn ends as it is asked is still asked", 'harness/advise.py',
+     '    if until <= clock():\n', '    if until < clock():\n', ADVISE_SPENT),
+    # The gap noted on #1422: a Result that cannot be written is that reader's alone.
+    ('a Result that cannot be written stops the step', 'harness/advise.py',
+     "            except Exception:       # NOSONAR a Result not written",
+     "            except ZeroDivisionError:       # NOSONAR a Result not written", ADVISE_UNWRITTEN),
+    ('a Result half written leaves its first file', 'harness/advise.py',
+     '                for kind in ("json", "sha256"):\n', '                for kind in ("sha256",):\n', ADVISE_UNWRITTEN),
 ]
