@@ -47,10 +47,11 @@ def _request(req) -> bool:
 
 
 def _bare(check) -> bool:
-    """Whether `check` can be called with nothing: a check whose signature cannot be read, or asks for more, cannot."""
+    """Whether `check` can be called with nothing, read from its own signature, not one it wraps: a check whose
+    signature cannot be read, whatever the read raises, or that asks for more, cannot."""
     try:
-        inspect.signature(check).bind()
-    except (TypeError, ValueError):
+        inspect.signature(check, follow_wrapped=False).bind()
+    except Exception:       # a `__signature__` of the check's own may raise anything: that check is not asked
         return False
     return True
 

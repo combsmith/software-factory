@@ -2444,15 +2444,23 @@ class PushLoop(unittest.TestCase):
         self.assertEqual(asked, [])
 
         class Unread:
-            """A check that could be called with nothing, but whose signature cannot be read."""
+            """A check that could be called with nothing, but whose signature cannot be read, by `raised`."""
+            def __init__(self, raised):
+                self.raised = raised
+
             def __call__(self):
                 return asked.append("unread")
 
             @property
             def __signature__(self):
-                raise ValueError("no signature")
-        # A check that cannot be called with nothing, or whose signature cannot be read, asks none.
-        for odd in (lambda name: None, lambda *, name: None, Unread()):
+                raise self.raised("no signature")
+        # A check that cannot be called with nothing, or whose signature cannot be read, asks none: its own signature,
+        # not one it wraps.
+        def hides(name):
+            return None
+        hides.__wrapped__ = lambda: None
+        for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
+                    hides):
             del asked[:]
             self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", odd) for name in names]),
                              guard.NOT_PERMITTED, odd)
@@ -2462,6 +2470,13 @@ class PushLoop(unittest.TestCase):
         self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", lambda *more, said=None: said)
                                            for name in names]))
         self.assertEqual(asked, ["consumer", "listed", "workflows"])
+        # So is one that wraps a function asking for more.
+        del asked[:]
+        def wraps():
+            return asked.append("base")
+        wraps.__wrapped__ = lambda repo: None
+        self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", wraps) for name in names]))
+        self.assertEqual(asked, names)
         # A check that gives anything but None or a code is no pass: a sentence is no reason.
         for said in (False, 0, "", ["x"], b"x", "could not read main", "Refused", "a__b", "_a"):
             del asked[:]
