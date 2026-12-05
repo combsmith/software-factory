@@ -7286,7 +7286,7 @@ class Context(unittest.TestCase):
         self.assertTrue(caught(self.budgeted("Status: " + "w " * 41, before=-1), "the Status is 41 words"))
 
     def test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect(self):
-        self.assertEqual(check_context.RULED_FROM, 9990)
+        self.assertEqual(check_context.RULED_FROM, 1604)
         def ruled(status, before=0):
             return self.budgeted(status, before=before, cutover=check_context.RULED_FROM)
         for status in ("Status: accepted. 2026-12-05, the Maintainer; issue 1.",

@@ -75,7 +75,7 @@ MUTANTS = [
      ("tests.test_tools.Context.test_a_line_of_unclosed_quotes_is_read_in_time_and_a_title_is_found_as_before",)),
     ("a title after a new line is not looked for", "tools/check_context.py", '(?:^|(?<=[”\\n]))', '(?:^|(?<=[”]))',
      ("tests.test_tools.Context.test_a_line_of_unclosed_quotes_is_read_in_time_and_a_title_is_found_as_before",)),
-    # Decision 9990: from its cutover a record's Status names the Maintainer or the Solution Architect.
+    # Decision 1604: from its cutover a record's Status names the Maintainer or the Solution Architect.
     ("a new record's Status may name no ruler", 'tools/check_context.py',
      '    if ruled and not RULER.search(', '    if False and not RULER.search(',
      ('tests.test_tools.Context.test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect',)),

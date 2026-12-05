@@ -71,8 +71,8 @@ BEHAVIOUR_WORDS = 30    # a Boundary row's first cell
 # The one form tools/check_decisions.py lets a Status replace records in, which gives the larger budget.
 REPLACING = re.compile(r"\AStatus: accepted\. Replaces `")
 # From this record on, a record's Status names who ruled: the Maintainer or the Solution Architect, never the Factory
-# Builder alone, since a record is for a ruling (decision 9990). Words in backticks name no one.
-RULED_FROM = 9990
+# Builder alone, since a record is for a ruling (decision 1604). Words in backticks name no one.
+RULED_FROM = 1604
 RULER = re.compile(r"the (?:Maintainer|Solution Architect)")
 ROW_MUTANT = re.compile(r'mutant: "[^"\n]+"')
 WAITING = re.compile(r"waiting on `([^`\n]+)`", re.I)

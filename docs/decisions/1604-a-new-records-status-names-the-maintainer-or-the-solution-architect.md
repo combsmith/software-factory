@@ -1,4 +1,4 @@
-# 9990. A new record's Status names the Maintainer or the Solution Architect
+# 1604. A new record's Status names the Maintainer or the Solution Architect
 
 Status: accepted. 2026-12-05, the Solution Architect, adopted by the Factory Builder; issue 1603. Extends `docs/decisions/1166-a-new-record-is-a-short-why-log-held-to-a-word-budget.md`.
 
