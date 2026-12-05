@@ -17044,6 +17044,7 @@ class Mutants(unittest.TestCase):
             return targets, [("m%d" % at, rel, "a", "b", ("tests.test_x.T.test_y",))
                              for at, rel in enumerate(targets if broken is None else broken)]
         self.assertEqual(mutants.misfiled({"real": file("real.py"), "tools_a": file("tools/a.py", "tools/b.py")}), [])
+        self.assertEqual(mutants.misfiled({name: file(name + ".py") for name in ("re", "named", "misfiled")}), [])
         for files, said in (
                 ({"real": file("unrelated.py", "real.py", broken=["real.py"])},
                  ["real: names unrelated.py, which none of its mutants breaks"]),
