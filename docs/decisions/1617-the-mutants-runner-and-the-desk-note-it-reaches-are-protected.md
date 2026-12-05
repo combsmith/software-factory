@@ -1,4 +1,4 @@
-# 0000. The mutants runner and the desk note it reaches are protected
+# 1617. The mutants runner and the desk note it reaches are protected
 
 Status: accepted. 2026-12-05, the Solution Architect, by the ruling of 2026-12-03; issue 1388. Extends records 1407 and 1608.
 
