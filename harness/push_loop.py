@@ -38,9 +38,9 @@ TREES = "/git/trees/"
 GET = "GET"
 CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 FUNCTION = type(lambda: None)
-# A function's code flags that make a call give a generator or a coroutine, never a code: CO_GENERATOR, CO_COROUTINE,
-# CO_ITERABLE_COROUTINE and CO_ASYNC_GENERATOR.
-SUSPENDS = 0x20 | 0x80 | 0x100 | 0x200
+# A function's code flags that make a call give a generator or a coroutine, never a code: CO_GENERATOR, CO_COROUTINE
+# and CO_ASYNC_GENERATOR. CO_ITERABLE_COROUTINE is set only beside CO_GENERATOR, and alone suspends nothing.
+SUSPENDS = 0x20 | 0x80 | 0x200
 
 
 def _request(req) -> bool:

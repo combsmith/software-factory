@@ -2553,8 +2553,11 @@ class PushLoop(unittest.TestCase):
         lies.__signature__, lies.__annotations__ = "()", {"need": "anything"}
 
         class Keywords(dict):
-            """Defaults for keywords that answer for any name."""
+            """Defaults for keywords that answer for any name, and say they equal anything."""
             def __contains__(self, name):
+                return asked.append("read") or True
+
+            def __eq__(self, other):
                 return asked.append("read") or True
 
         class Key(str):
@@ -2576,9 +2579,12 @@ class PushLoop(unittest.TestCase):
         tells.__kwdefaults__ = Keywords(other=None)
 
         class Defaults(tuple):
-            """Defaults that say there are more of them than there are."""
+            """Defaults that say there are more of them than there are, and that they equal anything."""
             def __len__(self):
                 return asked.append("read") or 9
+
+            def __eq__(self, other):
+                return asked.append("read") or True
 
         class Posing(tuple, metaclass=Equal):
             """Defaults whose class says it is `tuple`."""
@@ -2628,6 +2634,13 @@ class PushLoop(unittest.TestCase):
             return asked.append("named")
         named.__kwdefaults__ = {Named("need"): None}
 
+        def mixkeyed(*, need):
+            return asked.append("mixkeyed")
+        mixkeyed.__kwdefaults__ = {"other": None, Key("need"): None}
+
+        def masked(repo, *rest, optional=None, **more):
+            return asked.append("masked")
+
         async def waits():
             return None
 
@@ -2637,7 +2650,7 @@ class PushLoop(unittest.TestCase):
         async def streams():
             yield
         for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
-                    hides, lies, tells, counts, poses, keyed, others, positional, mixed, Sneaky(), maps, named, waits, yields,
+                    hides, lies, tells, counts, poses, keyed, others, positional, mixed, Sneaky(), maps, named, mixkeyed, masked, waits, yields,
                     streams, print, lambda need, said=None: said, lambda *, need, said=None: said):
             for at in names:
                 del asked[:]
@@ -2663,9 +2676,15 @@ class PushLoop(unittest.TestCase):
 
         def alone(repo=None, /):
             return asked.append("base")
-        del asked[:]
-        self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", alone) for name in names]))
-        self.assertEqual(asked, names)
+
+        def spare():
+            return asked.append("base")
+        spare.__defaults__ = (None,)
+        # And one given more defaults than it names.
+        for bare in (alone, spare):
+            del asked[:]
+            self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", bare) for name in names]))
+            self.assertEqual(asked, names, bare)
         # So is one that names, as wrapped, a function asking for more: its own signature is read.
 
         def wraps():
