@@ -1,9 +1,10 @@
 """Which mutants a merge group's change reaches (issue 1583, part 2a): printed on the merge group, not yet applied.
 
-A mutant is reached by a change to its target or anything its target imports, to a test module it names (the module
-alone, not its imports), or to its own file of mutants or anything that file imports. A change that cannot be read,
-touches the runner, removes a module, or touches a file that is not Python outside docs/ reaches every mutant. Limits:
-an import made by name at run time, and a test module's own imports, are not followed.
+A mutant is reached by a change to its target, its target's package or imports, a test module it names (the module
+alone, not its imports), or its own file of mutants or that file's imports. Every mutant is reached by a change that
+cannot be read or touches the runner, by a Python file the head does not hold, by a file that is not Python but in
+NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
+name (the Solution Architect, 2026-12-05). Limit: a test module's own imports are not followed.
 """
 from __future__ import annotations
 
@@ -20,15 +21,23 @@ from tools import walk
 RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", "tools/walk.py", "tools/__init__.py",
                      "tools/mutants_of/__init__.py", "tools/mutants_of/common.py", "tools/mutants_of/weights.json",
                      "tools/verify.py", ".github/workflows/verify.yml", "tools/needs_passed.py", "Makefile"))
-# A file that is not Python may be read by any test, so a change to one reaches every mutant, but here.
-SKIPPED = ("docs/",)
+# A file that is not Python may be read by any test, so a change to one reaches every mutant, but in these, which reach
+# only the mutants that target them. The list grows only by a ruling of the Solution Architect.
+NARROW = ("docs/", ".claude/skills/")
+NARROW_NAMES = ("AGENTS.md", "CLAUDE.md", "README.md")
+# The files outside tests/ that load modules by name, each with the folders of what it may load so (tools/mutants.py its
+# files of mutants, tools/verify.py its checks). Any other reaches every mutant until it is named here.
+BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tools/",)}
+LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")     # tools/check_writes.py's
+LOADS = "<loads by name>"
+READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
 SECONDS = 60
 
 
 def _module_file(name: str, files) -> str | None:
     path = name.replace(".", "/")
-    for found in (path + ".py", path + "/__init__.py"):
+    for found in (path + "/__init__.py", path + ".py"):     # a package before a module, as Python finds them
         if found in files:
             return found
     return None
@@ -39,6 +48,8 @@ def imports(source: str, path: str, files: frozenset) -> set:
     package = path.rsplit("/", 1)[0].split("/") if "/" in path else []
     found = set()
     for node in ast.walk(walk.parse(source, path)):
+        if isinstance(node, (ast.Name, ast.Attribute)) and "__import__" in (getattr(node, "id", ""), getattr(node, "attr", "")):
+            found.add(LOADS)
         if isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
@@ -50,6 +61,8 @@ def imports(source: str, path: str, files: frozenset) -> set:
             continue
         for name in names:
             parts = name.split(".")
+            if parts[0] in LOADERS:
+                found.add(LOADS)
             found |= {f for f in (_module_file(".".join(parts[:at]), files) for at in range(1, len(parts) + 1)) if f}
     return found
 
@@ -70,6 +83,10 @@ def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
     """The paths a change to any of which reaches `mutant`, defined in the file `owner`."""
     target = mutant[1]
     paths = set(_closure(graph, target, memo) if target.endswith(".py") else (target,))
+    folders = target.split("/")[:-1]
+    for at in range(1, len(folders) + 1):      # Python runs each package's __init__.py before the target
+        if "/".join(folders[:at]) + "/__init__.py" in graph:
+            paths |= _closure(graph, "/".join(folders[:at]) + "/__init__.py", memo)
     for test in (mutant[4] if len(mutant) > 4 else ()):
         parts = test.split(".")
         modules = [_module_file(".".join(parts[:at]), graph) for at in range(len(parts), 0, -1)]
@@ -80,24 +97,32 @@ def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
 def chosen(changed: list, groups: list, graph: dict) -> tuple:
     """(the mutants of `groups`, a list of (the file that defines them, mutants), that the paths `changed` reach, or None
     for every mutant; a code for why). `graph` maps each Python file of the tree to the files it imports."""
+    owned = {path for owner, mutants in groups for path in [owner] + [mutant[1] for mutant in mutants]}
     for path in sorted(changed):
+        name = path.rsplit("/", 1)[-1]
         if path in RUN_ALL:
             return None, "runner_changed:%r" % path
-        if path.startswith("tests/") and path.endswith(".py") and not path.rsplit("/", 1)[-1].startswith("test_"):
+        if path.startswith("tests/") and path.endswith(".py") and not name.startswith("test_"):
             return None, "test_helper_changed:%r" % path
-        if path.endswith(".py") and path not in graph:     # gone from the head, so its importers cannot be read
-            return None, "module_gone:%r" % path
-        if not path.endswith(".py") and not path.startswith(SKIPPED):
+        if path.endswith(".py") and path not in graph:     # gone from the head, or not walked: its importers are unknown
+            return None, "python_not_graphed:%r" % path
+        if not path.endswith(".py") and not path.startswith(NARROW) and name not in NARROW_NAMES \
+                and not (path.startswith("tools/") and path in owned):
             return None, "data_changed:%r" % path
+    for path in sorted(graph):
+        if LOADS in graph[path] and not path.startswith("tests/") and path not in BY_NAME:
+            return None, "loads_by_name:%r" % path
     changed, memo = set(changed), {}
     return [mutant for owner, mutants in groups for mutant in mutants if reach(mutant, owner, graph, memo) & changed], \
         "reached"
 
 
 def git(root: pathlib.Path, *args: str) -> tuple:
-    """(git's exit status, what it printed) for `args` in `root`."""
-    done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, timeout=SECONDS)
-    return done.returncode, done.stdout
+    """(git's exit status, what it printed) for `args` in `root`, one of the READS alone."""
+    if args[:1] not in [(verb,) for verb in READS]:
+        raise ValueError("git %s is not a read this file makes" % (args[:1],))
+    done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, timeout=SECONDS)
+    return done.returncode, done.stdout.decode("utf-8", "surrogateescape")     # no newline translation of a path
 
 
 def changed(environ, root: pathlib.Path, run=git) -> tuple:
@@ -113,6 +138,9 @@ def changed(environ, root: pathlib.Path, run=git) -> tuple:
     status, said = run(root, "rev-parse", "--is-shallow-repository")
     if status or said.strip() != "false":
         return None, "shallow_clone"
+    status, said = run(root, "rev-parse", "HEAD")
+    if status or said.strip() != head:      # the graph is read from the checkout, so it must be the head
+        return None, "checkout_not_head"
     if run(root, "merge-base", "--is-ancestor", base, head)[0]:
         return None, "base_not_ancestor"
     status, said = run(root, "diff", "--no-renames", "--name-only", "-z", base, head)
@@ -125,8 +153,11 @@ def graph(root: pathlib.Path) -> dict:
     """Each Python file of the tree at `root` and the files it imports. Raises SyntaxError for one that cannot be read."""
     paths = [path for path in walk.files(root) if path.suffix == ".py"]
     files = frozenset(path.relative_to(root).as_posix() for path in paths)
-    return {path.relative_to(root).as_posix(): imports(path.read_text(encoding="utf-8"), path.relative_to(root).as_posix(),
-                                                         files) for path in paths}
+    found = {rel: imports((root / rel).read_text(encoding="utf-8"), rel, files) for rel in files}
+    for rel, folders in BY_NAME.items():
+        if rel in found:
+            found[rel] |= {other for other in files if other.startswith(folders)}
+    return found
 
 
 def told(environ, root: pathlib.Path, groups: list, shard: list, run=git) -> str:

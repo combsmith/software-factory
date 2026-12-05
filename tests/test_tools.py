@@ -17706,9 +17706,13 @@ def merge_group(base: str = BASE_SHA, head: str = HEAD_SHA) -> str:
     return str(root / "event.json")
 
 
-def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0, diff_status: int = 0):
-    """A stand-in for `reached.git`, answering each question the selection asks."""
+def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0, diff_status: int = 0,
+             checkout: str = HEAD_SHA, calls: list = None):
+    """A stand-in for `reached.git`, answering each question the selection asks, and keeping each in `calls`."""
     def run(root, *args):
+        (calls if calls is not None else []).append(args)
+        if args[:2] == ("rev-parse", "HEAD"):
+            return 0, checkout + "\n"
         return {"rev-parse": (0, shallow), "merge-base": (ancestor, ""), "diff": (diff_status, diff)}[args[0]]
     return run
 
@@ -17716,15 +17720,22 @@ def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0
 class MutantSelection(unittest.TestCase):
     """What a merge group's change reaches, printed and not applied (issue 1583, part 2a)."""
 
-    GRAPH = {"k/a.py": {"k/b.py"}, "k/b.py": {"k/d.py"}, "k/d.py": set(), "k/c.py": set(), "tests/test_a.py": {"k/c.py"},
+    GRAPH = {"k/__init__.py": set(), "k/a.py": {"k/b.py"}, "k/b.py": {"k/d.py"}, "k/d.py": set(), "k/c.py": set(),
+             "tests/test_z.py": {reached.LOADS}, "tools/mutants.py": {reached.LOADS}, "tools/verify.py": {reached.LOADS}, "tests/test_a.py": {"k/c.py"},
              "tests/support.py": set(), "tools/mutants_of/k_a.py": {"k/helper.py"}, "k/helper.py": set(),
              "tools/mutants_of/k_data.py": set()}
     BY_A = ("a broken", "k/a.py", "x", "y", ("tests.test_a.T.test_one",))
     BY_DATA = ("data broken", "docs/d.md", "x", "y", ("tests.test_d.T.test_one",))
 
-    def chosen(self, *changed):
+    BY_SCRIPT = ("script broken", "tools/s.sh", "x", "y", ("tests.test_d.T.test_one",))
+    BY_JSON = ("json broken", "k/a.py", "x", "y", ("tests.test_d.T.test_one",))
+    BY_CONF = ("config broken", "config/c.json", "x", "y", ("tests.test_d.T.test_one",))
+
+    def chosen(self, *changed, graph=None):
         return reached.chosen(list(changed), [("tools/mutants_of/k_a.py", [self.BY_A]),
-                                              ("tools/mutants_of/k_data.py", [self.BY_DATA])], self.GRAPH)
+                                              ("tools/mutants_of/k_data.py", [self.BY_DATA, self.BY_SCRIPT]),
+                                              ("tools/mutants_of/k_json.json", [self.BY_JSON]),
+                                              ("tools/mutants_of/config_c.py", [self.BY_CONF])], graph or self.GRAPH)
 
     def test_a_change_to_the_runner_the_selection_or_the_merge_group_reaches_every_mutant(self):
         for path in ("tools/mutants.py", "tools/reached.py", "tools/walk.py", "tools/__init__.py",
@@ -17733,22 +17744,41 @@ class MutantSelection(unittest.TestCase):
             self.assertEqual(self.chosen("docs/x.md", path), (None, "runner_changed:%r" % path))
         self.assertEqual(self.chosen("tests/support.py"), (None, "test_helper_changed:'tests/support.py'"))
         self.assertEqual(self.chosen("tests/__init__.py"), (None, "test_helper_changed:'tests/__init__.py'"))
-        self.assertEqual(self.chosen("k/gone.py"), (None, "module_gone:'k/gone.py'"), "a module the head no longer holds")
+        self.assertEqual(self.chosen("k/gone.py"), (None, "python_not_graphed:'k/gone.py'"), "one the head does not hold")
 
     def test_a_target_is_reached_through_its_imports_and_its_own_file_of_mutants(self):
-        for path in ("k/a.py", "k/b.py", "k/d.py", "tools/mutants_of/k_a.py", "k/helper.py"):
+        for path in ("k/a.py", "k/b.py", "k/d.py", "k/__init__.py"):
+            self.assertEqual(self.chosen(path), ([self.BY_A, self.BY_JSON], "reached"), path)
+        for path in ("tools/mutants_of/k_a.py", "k/helper.py"):
             self.assertEqual(self.chosen(path), ([self.BY_A], "reached"), path)
         self.assertEqual(self.chosen("k/c.py"), ([], "reached"), "a file only a named test module imports reaches none")
         self.assertEqual(self.chosen("tests/test_a.py"), ([self.BY_A], "reached"), "the test module it names")
-        self.assertEqual(self.chosen("tools/mutants_of/k_data.py"), ([self.BY_DATA], "reached"))
+        self.assertEqual(self.chosen("tools/mutants_of/k_data.py"), ([self.BY_DATA, self.BY_SCRIPT], "reached"))
 
-    def test_a_file_that_is_not_python_reaches_every_mutant_but_in_docs(self):
-        for path in ("config/t.json", "lifecycle/pull_request.json", "tests/data.json", ".github/pull_request_template.md",
-                     "AGENTS.md"):
+    def test_a_file_that_is_not_python_reaches_every_mutant_but_in_docs_skills_notes_and_tools_files_of_mutants(self):
+        for path in ("config/t.json", "config/c.json", "lifecycle/pull_request.json", "tests/data.json", ".github/pull_request_template.md",
+                     "tools/other.sh", "tools/AGENTS.txt"):
             self.assertEqual(self.chosen("docs/x.md", path), (None, "data_changed:%r" % path))
-        self.assertEqual(self.chosen("docs/x.md"), ([], "reached"))
+        for path in ("docs/x.md", ".claude/skills/a/SKILL.md", "AGENTS.md", "k/CLAUDE.md", "config/README.md"):
+            self.assertEqual(self.chosen(path), ([], "reached"), path)
         self.assertEqual(self.chosen("docs/d.md"), ([self.BY_DATA], "reached"), "a file of docs/ a mutant targets")
+        self.assertEqual(self.chosen("tools/s.sh"), ([self.BY_SCRIPT], "reached"), "a script under tools/ a mutant targets")
+        self.assertEqual(self.chosen("tools/mutants_of/k_json.json"), ([self.BY_JSON], "reached"), "a file of mutants")
         self.assertEqual(self.chosen("a\n::error::b"), (None, "data_changed:'a\\n::error::b'"), "a path prints on one line")
+
+    def test_a_file_outside_tests_that_loads_by_name_reaches_every_mutant_until_the_table_names_it(self):
+        self.assertEqual(self.chosen("docs/x.md", graph=dict(self.GRAPH, **{"k/e.py": {reached.LOADS}})),
+                         (None, "loads_by_name:'k/e.py'"))
+        files = frozenset(("tools/__init__.py", "tools/walk.py"))
+        for source in ("import importlib\n", "from builtins import __import__\n", "x = __import__('os')\n",
+                       "import builtins\nbuiltins.__import__('os')\n"):
+            self.assertIn(reached.LOADS, reached.imports(source, "k/e.py", files), source)
+        self.assertNotIn(reached.LOADS, reached.imports("x = '__import__'\nimport tools.walk\n", "k/e.py", files))
+        whole = reached.graph(ROOT)
+        self.assertEqual({path for path, found in whole.items() if reached.LOADS in found and not path.startswith("tests/")},
+                         set(reached.BY_NAME), "the table names every file outside tests/ that loads by name")
+        self.assertIn("tools/check_repo.py", whole["tools/verify.py"], "and its edges are in the graph")
+        self.assertIn("tools/mutants_of/tools_walk.py", whole["tools/mutants.py"])
 
     def test_imports_are_read_absolute_relative_and_from_a_package(self):
         files = frozenset(("tools/__init__.py", "tools/walk.py", "tools/a.py", "kernel/__init__.py", "kernel/decide.py"))
@@ -17760,11 +17790,16 @@ class MutantSelection(unittest.TestCase):
         root = tree({"k/a.py": "from k import b\n", "k/b.py": "", "k/__init__.py": "", "docs/x.md": "import k\n"})
         self.assertEqual(reached.graph(root), {"k/a.py": {"k/__init__.py", "k/b.py"}, "k/b.py": set(),
                                                  "k/__init__.py": set()})
+        both = frozenset(("lib/dep.py", "lib/dep/__init__.py"))
+        self.assertEqual(reached.imports("import lib.dep\n", "x.py", both), {"lib/dep/__init__.py"}, "a package first")
 
     def test_the_change_is_read_from_the_merge_group_or_every_mutant_runs(self):
         root = tree({})
-        good = {"GITHUB_EVENT_PATH": merge_group()}
-        self.assertEqual(reached.changed(good, root, git_says("k/a.py\0k/b.py\0")), (["k/a.py", "k/b.py"], "read"))
+        good, calls = {"GITHUB_EVENT_PATH": merge_group()}, []
+        self.assertEqual(reached.changed(good, root, git_says("k/a.py\0k/b.py\0", calls=calls)), (["k/a.py", "k/b.py"], "read"))
+        self.assertEqual(calls[-1], ("diff", "--no-renames", "--name-only", "-z", BASE_SHA, HEAD_SHA))
+        self.assertEqual(calls[-2], ("merge-base", "--is-ancestor", BASE_SHA, HEAD_SHA))
+        self.assertEqual(reached.changed(good, root, git_says(checkout="c" * 40)), (None, "checkout_not_head"))
         odd = tree({"null.json": '{"merge_group": null}', "list.json": "[]"})
         for environ in ({}, {"GITHUB_EVENT_PATH": str(root / "none.json")}, {"GITHUB_EVENT_PATH": merge_group("main")},
                         {"GITHUB_EVENT_PATH": merge_group(head=None)}, {"GITHUB_EVENT_PATH": str(odd / "null.json")},
@@ -17773,11 +17808,30 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.changed(good, root, git_says(shallow="true\n")), (None, "shallow_clone"))
         self.assertEqual(reached.changed(good, root, git_says(ancestor=1)), (None, "base_not_ancestor"))
         self.assertEqual(reached.changed(good, root, git_says(diff_status=128)), (None, "diff_unreadable"))
+        with self.assertRaises(ValueError):
+            reached.git(root, "tag", "x")
         groups = [("tools/mutants_of/k.py", [("m", "k.py", "x", "y", ())])]
         self.assertEqual(reached.told(good, tree({"k.py": "def (\n"}), groups, [], git_says("k.py\0")),
                          "selection, printed and not applied (issue 1583): every mutant, 1 (tree_unreadable:SyntaxError)")
         self.assertEqual(reached.told(good, root, groups, [], git_says(ancestor=1)),
                          "selection, printed and not applied (issue 1583): every mutant, 1 (base_not_ancestor)")
+
+    def test_the_change_is_read_from_git_itself_with_each_path_as_git_wrote_it(self):
+        root = tree({"k.py": "a\n"})
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@example.com")
+        run = lambda *args: subprocess.run(("git",) + args, cwd=root, env=env, check=True, capture_output=True,
+                                           text=True).stdout.strip()
+        run("init", "-q", "--template=" + os.devnull)
+        run("add", "-A")
+        run("commit", "-q", "-m", "base")
+        base = run("rev-parse", "HEAD")
+        (root / "a\rb.txt").write_text("x\n")
+        (root / "k.py").write_text("b\n")
+        run("add", "-A")
+        run("commit", "-q", "-m", "head")
+        environ = {"GITHUB_EVENT_PATH": merge_group(base, run("rev-parse", "HEAD"))}
+        self.assertEqual(reached.changed(environ, root), (["a\rb.txt", "k.py"], "read"))
 
     def test_a_merge_group_prints_the_selection_and_still_runs_every_mutant_of_its_shard(self):
         calls = []
