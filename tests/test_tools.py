@@ -17771,6 +17771,7 @@ class MutantSelection(unittest.TestCase):
     def test_a_file_outside_tests_that_loads_by_name_reaches_every_mutant_until_the_table_names_it(self):
         self.assertEqual(self.chosen("docs/x.md", graph=dict(self.GRAPH, **{"k/e.py": {reached.LOADS}})),
                          (None, "loads_by_name:'k/e.py'"))
+        self.assertEqual(self.chosen("docs/x.md"), ([], "reached"), "a test module and a file BY_NAME lists may load by name")
         files = frozenset(("tools/__init__.py", "tools/walk.py"))
         for source in ("import importlib\n", "from builtins import __import__\n", "x = __import__('os')\n",
                        "import builtins\nbuiltins.__import__('os')\n"):
