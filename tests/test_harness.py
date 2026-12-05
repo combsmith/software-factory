@@ -2418,8 +2418,27 @@ class PushLoop(unittest.TestCase):
         branch = port.read_branch(PUSH_REPO, PUSH_BRANCH)
         absent = {"status": 404, "headers": {}, "body": {"message": "Not Found"}}
         # The first read is the branch, as the guard holds it: the commit asked first leaves nothing.
+        class Shaped(str):
+            """A key spelt as one of the port's, whose own equality must not run."""
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                raise AssertionError("a key's own equality ran")
+        shaped = {(Shaped(k) if k == "body" else k): v for k, v in branch.items()}
+        renamed = {("unexpected" if k == "body" else k): v for k, v in branch.items()}
+
+        class Equal(type):
+            """A class that says it is any class it is compared with."""
+            __hash__ = type.__hash__
+
+            def __eq__(cls, other):
+                return True
+
+        class Spelt(Shaped, metaclass=Equal):
+            """A key whose class says it is `str`."""
+        spelt = {(Spelt(k) if k == "body" else k): v for k, v in branch.items()}
         for req in (push_request(PUSH_A[0]), None, {}, dict(branch, method=None), dict(branch, path=None),
-                    {k: v for k, v in branch.items() if k != "body"}):
+                    *({k: v for k, v in branch.items() if k != key} for key in sorted(branch)), shaped, renamed, spelt):
             transport = self.Recording(absent)
             sender = port.transport(transport, PUSH_REPO, PUSH_BRANCH)
             self.assertEqual(push_loop.step(guard.began(push_a())[0], sender, PUSH_REPO, PUSH_BRANCH, req),
@@ -2507,6 +2526,173 @@ class PushLoop(unittest.TestCase):
         del asked[:]
         self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", None) for name in names]), guard.NOT_PERMITTED)
         self.assertEqual(asked, [])
+
+        class Unread:
+            """A check that could be called with nothing, but whose signature is read by code of its own, that raises
+            `raised`."""
+            def __init__(self, raised):
+                self.raised = raised
+
+            def __call__(self):
+                return asked.append("unread")
+
+            @property
+            def __signature__(self):
+                asked.append("read")
+                raise self.raised("no signature")
+        # A check that cannot be called with nothing, or that is no plain function, asks none, in any place: what it
+        # needs is read from its code, never from a signature it tells or a function it names as wrapped, and no code
+        # of its own is run to read it.
+
+        def hides(name):
+            return None
+        hides.__wrapped__ = lambda: None
+
+        def lies(need):
+            return asked.append("lies")
+        lies.__signature__, lies.__annotations__ = "()", {"need": "anything"}
+
+        class Keywords(dict):
+            """Defaults for keywords that answer for any name, and say they equal anything."""
+            def __contains__(self, name):
+                return asked.append("read") or True
+
+            def __eq__(self, other):
+                return asked.append("read") or True
+
+        class Key(str):
+            """A keyword default's name that is read by code of its own."""
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                return asked.append("read") or str.__eq__(self, other)
+
+        class Equal(type):
+            """A class that says it is any class it is compared with."""
+            __hash__ = type.__hash__
+
+            def __eq__(cls, other):
+                return asked.append("read") or True
+
+        def tells(*, need):
+            return asked.append("tells")
+        tells.__kwdefaults__ = Keywords(other=None)
+
+        class Defaults(tuple):
+            """Defaults that say there are more of them than there are, and that they equal anything."""
+            def __len__(self):
+                return asked.append("read") or 9
+
+            def __eq__(self, other):
+                return asked.append("read") or True
+
+        class Posing(tuple, metaclass=Equal):
+            """Defaults whose class says it is `tuple`."""
+            def __len__(self):
+                return asked.append("read") or 9
+
+        def counts(need):
+            return asked.append("counts")
+        counts.__defaults__ = Defaults()
+
+        def poses(need):
+            return asked.append("poses")
+        poses.__defaults__ = Posing()
+
+        def keyed(*, need):
+            return asked.append("keyed")
+        keyed.__kwdefaults__ = {Key("need"): None}
+
+        def others(*, optional=None, need):
+            return asked.append("others")
+        others.__kwdefaults__ = {"optional": None, "other": None}
+
+        def positional(repo, /):
+            return asked.append("positional")
+
+        def mixed(repo=None, *, need):
+            return asked.append("mixed")
+
+        class Sneaky(metaclass=Equal):
+            """A callable whose class says it is a function, and that carries a function's code and defaults."""
+            __code__, __defaults__, __kwdefaults__ = (lambda: None).__code__, None, None
+
+            def __call__(self):
+                return asked.append("sneaky")
+
+        class Mapped(Keywords, metaclass=Equal):
+            """Defaults for keywords whose class says it is `dict`."""
+
+        def maps(*, need):
+            return asked.append("maps")
+        maps.__kwdefaults__ = Mapped(other=None)
+
+        class Named(Key, metaclass=Equal):
+            """A keyword default's name whose class says it is `str`."""
+
+        def named(*, need):
+            return asked.append("named")
+        named.__kwdefaults__ = {Named("need"): None}
+
+        def mixkeyed(*, need):
+            return asked.append("mixkeyed")
+        mixkeyed.__kwdefaults__ = {"other": None, Key("need"): None}
+
+        def masked(repo, *rest, optional=None, **more):
+            return asked.append("masked")
+
+        async def waits():
+            return None
+
+        def yields():
+            yield
+
+        async def streams():
+            yield
+        for odd in (lambda name: None, lambda *, name: None, Unread(ValueError), Unread(RuntimeError), Unread(KeyError),
+                    hides, lies, tells, counts, poses, keyed, others, positional, mixed, Sneaky(), maps, named, mixkeyed, masked, waits, yields,
+                    streams, print, lambda need, said=None: said, lambda *, need, said=None: said):
+            for at in names:
+                del asked[:]
+                self.assertEqual(push_loop.first([check(name) if name != at else (at, odd) for name in names]),
+                                 guard.NOT_PERMITTED, (odd, at))
+                self.assertEqual(asked, [], (odd, at))
+        # Checks in a list whose class says it is `list` are no list: none is asked, and no class's code runs.
+
+        class Listed(list, metaclass=Equal):
+            """A list of checks whose class says it is `list`."""
+        del asked[:]
+        self.assertEqual(push_loop.first(Listed(check(name) for name in names)), guard.NOT_PERMITTED)
+        self.assertEqual(asked, [])
+        # One that takes nothing it is not given is asked, and its code is the push's.
+        del asked[:]
+
+        def given(said="refused_base", *more, also=None, **rest):
+            return said
+        self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", given) for name in names]),
+                         "refused_base")
+        self.assertEqual(asked, ["consumer", "listed"])
+        # So is one whose only parameter is positional and has its default.
+
+        def alone(repo=None, /):
+            return asked.append("base")
+
+        def spare():
+            return asked.append("base")
+        spare.__defaults__ = (None,)
+        # And one given more defaults than it names.
+        for bare in (alone, spare):
+            del asked[:]
+            self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", bare) for name in names]))
+            self.assertEqual(asked, names, bare)
+        # So is one that names, as wrapped, a function asking for more: its own signature is read.
+
+        def wraps():
+            return asked.append("base")
+        wraps.__wrapped__ = lambda repo: None
+        del asked[:]
+        self.assertIsNone(push_loop.first([check(name) if name != "base" else ("base", wraps) for name in names]))
+        self.assertEqual(asked, names)
         # A check that gives anything but None or a code is no pass: a sentence is no reason.
         for said in (False, 0, "", ["x"], b"x", "could not read main", "Refused", "a__b", "_a"):
             del asked[:]
