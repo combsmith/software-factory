@@ -14,9 +14,9 @@ Solution Architect's ruling 2 of 2026-11-28). They decide nothing: what may leav
 - `first(checks)`: the first code of the checks a push passes before its first write, asked in `ORDER` and each only
   once every one before it passed; None where all pass. `checks` is `(name, check)` pairs, read once into a tuple, each
   `check` callable, taking nothing and giving a code or None. Pairs in another order, one missing or one more, or a
-  check that cannot be called with nothing, give `NOT_PERMITTED` and ask none: a loop that skipped a check is the
-  Factory's own fault, a person's. A check that gives anything but None or a code, lowercase words joined by `_`,
-  gives `NOT_PERMITTED` too, so no sentence is a reason.
+  check that cannot be called with nothing or whose signature cannot be read, give `NOT_PERMITTED` and ask none: a
+  loop that skipped a check is the Factory's own fault, a person's. A check that gives anything but None or a code,
+  lowercase words joined by `_`, gives `NOT_PERMITTED` too, so no sentence is a reason.
 
 Its limits: what each check reads, and which push it refuses, is the check's own; this holds only their order and
 that none is skipped. Which request comes next, the reads and writes of a push in turn, is `harness/push.py`'s, held
