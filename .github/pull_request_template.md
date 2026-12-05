@@ -12,4 +12,4 @@
 ## Record and protected edits
 <!-- The record this pull request adds, or "none". The protected-edit line if any protected path changes. -->
 
-<!-- Checks and reader results go in one comment on the pull request, not here. -->
+<!-- Checks and reader results go in one comment on the pull request, not here: make checks, mutants killed of total, and each reader's findings, taken or declined with a reason. -->
