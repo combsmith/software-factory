@@ -9,6 +9,8 @@
 # the org's settings, on purpose: what governs a review here is in the repo, where it is reviewed.
 inheritance: false
 reviews:
+  # With auto review off, every pull request got a "Review skipped" notice (the Maintainer, 2026-12-06).
+  review_status: false
   auto_review:
     enabled: false
     auto_incremental_review: false
