@@ -1,6 +1,9 @@
 """The mutants of `tools/check_examples.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import ADVICE_RESULT, POINT_FIRST, SENTENCE_TESTS
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1644).
+ADVICE_RESULT = ("tests.test_advisory.Schemas.test_an_advisory_result_holds_codes_and_findings_that_are_advisory_annotations",)
+POINT_FIRST = ("tests.test_release.Points.test_the_first_decision_point_is_of_slice_1s_event_and_its_count_is_read_against_the_designs_figure",)
+SENTENCE_TESTS = ("tests.test_tools.Examples.test_every_reason_a_pull_request_carries_has_one_plain_sentence",)
 
 CODES_TESTS = ("tests.test_tools.Examples.test_a_string_that_is_neither_a_code_nor_a_body_is_caught",)
 ENVELOPE_TESTS = ("tests.test_tools.Examples.test_a_schema_without_its_envelope_is_caught",)

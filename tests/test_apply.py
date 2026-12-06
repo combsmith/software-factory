@@ -1428,9 +1428,28 @@ class Push(unittest.TestCase):
                                          "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
                                          "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
                                          "eval_result", "mutants", "desk", "reached"))
-        # And the mutants of the three Kernel targets code a Role may push calls; the rest of tools/mutants_of/ is not
-        # (issue 1636).
-        mutants_of = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
+        # And the mutants of each protected target whose imports reach code a Role may push, derived so a check that
+        # gains such an import is held too, and the gate's, which that code calls (issues 1636, 1644).
+        from tools import mutants, reached
+        from tools.hooks import protected
+        graph, pushed = reached.graph(ROOT), own_list()
+        kept = [path for path, _ in protected.load()["protected"]]
+
+        def reaches_pushed(target):
+            seen, todo = {target}, [target]
+            while todo:
+                for path in graph.get(todo.pop(), ()):
+                    if path not in seen:
+                        seen.add(path)
+                        todo.append(path)
+            return any(apply.push_refusal([path], [None], pushed) is None for path in seen)
+        three = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
+        mutants_of = tuple(sorted(set(three) | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
+                                                if any(target.endswith(".py") and apply.push_refusal([target], [None], kept)
+                                                       and reaches_pushed(target) for target in area.TARGETS)}))
+        # The runner and verify reach the tree by name, the worlds through the Kernel.
+        self.assertLessEqual({"tools/mutants_of/" + name for name in ("tools_mutants", "tools_verify", "sim_world")},
+                             set(mutants_of))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
         # (Astra's and Carbon's reads).
         source = (ROOT / "tools" / "verify.py").read_text()
@@ -1461,7 +1480,8 @@ class Push(unittest.TestCase):
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
-                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
+                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py",
+                     "tools/mutants_of/guards_push.py", "tools/mutants_of/tools_walk.py", "tools/mutants_of/tools_hooks_protected.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
         listed = {entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]}
@@ -1470,15 +1490,12 @@ class Push(unittest.TestCase):
                          {name + ".*" for name in checks + mutants_of} | {name + "/" for name in checks} | {"tools/__init__.*",
                                                                                               "tools/__pycache__/"})
         self.assertLessEqual({"Makefile", "GNUmakefile"}, listed)
-        # The protected files are the ones that hold those targets' mutants, and bind nothing from common.py, which a Role
-        # may push; the other files of mutants are still reported.
-        from tools import mutants
+        # They bind nothing from common.py, which a Role may push; the other files of mutants are still reported.
         owners = {area.name for area in mutants.areas(ROOT)[0]
                   if set(area.TARGETS) & {"kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"}}
-        self.assertEqual({"tools/mutants_of/" + name for name in owners}, set(mutants_of))
+        self.assertEqual({"tools/mutants_of/" + name for name in owners}, set(three))
         for name in mutants_of:
             self.assertIsNone(re.search(r"^\s*(from|import)\s", (ROOT / (name + ".py")).read_text(), re.M), name)
-        from tools.hooks import protected
         self.assertEqual([what for _, what in protected.listed(protected.load(), ["tools/mutants_of/kernel_decide.py"])],
                          [json.loads((ROOT / "config" / "hooks.json").read_text())["reported"][-1]["is"]])
         # And what the list refuses, not only how it is spelt: of every file under tools/ in this tree, the hooks aside,
