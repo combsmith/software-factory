@@ -3879,6 +3879,24 @@ class Repo(unittest.TestCase):
         root = commit(tree({"kernel/__pycache__/x.pyc": ""}), {"kernel/__PYCACHE__/x.pyc": FILE})
         self.assertTrue(caught(check_repo.run(root), "kernel/__pycache__/x.pyc: in __pycache__/"))
 
+    def test_a_top_level_name_of_a_standard_module_is_refused_on_any_platform(self):  # issue 1615
+        root = tree({"msvcrt.py": "", "winreg/README.md": "", "json.py": "", "sys.py": "", "nt.txt": "", "docs/nt.py": "",
+                     "kernel/x.py": ""})
+        named = ["json.py", "msvcrt.py", "sys.py", "winreg/README.md"]
+        problems = check_repo.run(root)
+        self.assertEqual(sorted(p.split(":")[0] for p in problems if "standard module" in p), named)
+        self.assertTrue(caught(problems, "msvcrt.py: named for the standard module msvcrt, which a platform may lack"))
+        older = mock.NonCallableMock(spec=["builtin_module_names", "version_info"],
+                                     builtin_module_names=sys.builtin_module_names, version_info=(3, 9))
+        with mock.patch.object(check_repo, "sys", older):
+            problems = check_repo.run(root)
+        self.assertEqual(sorted(p.split(":")[0] for p in problems if "standard module" in p), named)
+        self.assertEqual(check_repo._unloadable(pathlib.PurePosixPath("Makefile"), {""}), [])   # a dotfile's name
+        newer = mock.NonCallableMock(spec=["builtin_module_names", "version_info", "stdlib_module_names"],
+                                     builtin_module_names=(), version_info=(3, 12), stdlib_module_names={"listed"})
+        with mock.patch.object(check_repo, "sys", newer):
+            self.assertTrue(caught(check_repo.run(tree({"listed.py": ""})), "listed.py: named for the standard module"))
+
     def test_what_git_holds_is_refused_though_gone_from_disk(self):
         # Staged, then deleted from the working tree with the deletion not staged: the walk cannot see
         # it, yet the index still holds it, and the next commit takes it in.
@@ -16772,7 +16790,7 @@ class Verify(unittest.TestCase):
             # same imports.
             # So does check_context, missing the tests the records name, and check_decisions and check_prose, which in
             # GitHub Actions fail a copy with no .git.
-            for name in ("check_writes", "check_context", "check_decisions", "check_prose"):
+            for name in ("check_writes", "check_context", "check_decisions", "check_prose", "check_repo"):  # 1615
                 check = root / "tools" / (name + ".py")
                 check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
