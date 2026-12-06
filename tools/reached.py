@@ -4,9 +4,8 @@ A mutant is reached by a change to its target, its target's package or imports, 
 alone, not its imports), or its own file of mutants or that file's imports. Every mutant is reached by a change that
 cannot be read or touches the runner, by a Python file the head does not hold, by a file that is not Python but in
 NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
-name (the Solution Architect, 2026-12-05). The code a list naming sys.executable runs after "-c" is read as the file's
-own, and as a load by name unless it is a literal string (issue 1619). Limits: a test module's own imports are not
-followed, nor a child Python started any other way.
+name (the Solution Architect, 2026-12-05). Code a list naming sys.executable runs by "-c" is read, a load by name unless
+written out (issue 1619). Limits: a test module's own imports are not followed, nor a child started otherwise.
 """
 from __future__ import annotations
 
@@ -30,8 +29,8 @@ RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", "tools/walk.py", "t
 NARROW = ("docs/", ".claude/skills/")
 NARROW_NAMES = ("AGENTS.md", "CLAUDE.md", "README.md")
 # The files outside tests/ that load modules by name, each with the folders of what it may load so (tools/mutants.py its
-# files of mutants, tools/verify.py its checks, tools/untested.py any file it edits). Any other reaches every mutant
-# until it is named here.
+# files of mutants, tools/verify.py its checks, tools/untested.py any). Any other reaches every mutant until it is named
+# here.
 BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tools/",), "tools/untested.py": ("",)}
 LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")     # tools/check_writes.py's
 LOADS = "<loads by name>"
@@ -49,18 +48,21 @@ def _module_file(name: str, files) -> str | None:
 
 
 def _child_code(node, strings: dict, path: str, files: frozenset) -> set:
-    """What the code a command list `node` runs in a child Python after "-c" imports, LOADS for code not written here."""
+    """What the "-c" code of command list `node` imports; LOADS for code not written out."""
     items = node.elts
-    if not any(isinstance(item, ast.Attribute) and item.attr == "executable" for item in items):
+    if not any("executable" in (getattr(item, "attr", None), getattr(item, "id", None)) for item in items):
         return set()
     found = set()
-    for at, item in enumerate(items[:-1]):
-        if isinstance(item, ast.Constant) and item.value == "-c":
+    for at, item in enumerate(items):
+        flag = item.value if isinstance(item, ast.Constant) and isinstance(item.value, str) else ""
+        if flag.startswith("-") and not flag.startswith("--") and "c" in flag and flag != "-c":
+            found.add(LOADS)        # -Ic, -cCODE
+        if flag == "-c" and at + 1 < len(items):
             code = items[at + 1]
             text = code.value if isinstance(code, ast.Constant) else strings.get(getattr(code, "id", None))
             try:
                 found |= imports(text, path, files) if isinstance(text, str) else {LOADS}
-            except SyntaxError:
+            except (SyntaxError, ValueError):     # ValueError: a lone surrogate
                 found.add(LOADS)
     return found
 
@@ -70,8 +72,13 @@ def imports(source: str, path: str, files: frozenset) -> set:
     package = path.rsplit("/", 1)[0].split("/") if "/" in path else []
     found = set()
     tree = walk.parse(source, path)
+    seen, twice = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.arg) or isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            name = node.arg if isinstance(node, ast.arg) else node.id
+            (twice if name in seen else seen).add(name)
     strings = {node.targets[0].id: node.value.value for node in tree.body if isinstance(node, ast.Assign)
-               and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+               and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id not in twice
                and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)}
     for node in ast.walk(tree):
         if isinstance(node, (ast.List, ast.Tuple)):
