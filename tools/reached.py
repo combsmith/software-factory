@@ -5,7 +5,7 @@ alone, not its imports), or its own file of mutants or that file's imports. Ever
 cannot be read or touches the runner, by a Python file the head does not hold, by a file that is not Python but in
 NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
 name (the Solution Architect, 2026-12-05). Code a list naming sys.executable runs by "-c" is read, a load by name unless
-written out (issue 1619). Limits: a test module's own imports are not followed, nor a child started otherwise.
+written out (issue 1619). Limits: only FOLLOWED's tests' imports are followed; no child started otherwise is.
 """
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tool
 LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")     # tools/check_writes.py's
 # What loads by name without an import: text run as code (tools/verify.py's RUNS_TEXT) and the builtins' own table.
 BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
-# Protected Kernel targets that pushable code calls (issue 1635): any file importing one reaches their mutants.
-BY_CALLERS = frozenset(("kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))
+# Their tests' imports reach their mutants, since pushable code calls them (issue 1635).
+FOLLOWED = frozenset(("kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))
 LOADS = "<loads by name>"
 READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -119,18 +119,10 @@ def _closure(graph: dict, start: str, memo: dict) -> frozenset:
     return memo[start]
 
 
-def _callers(graph: dict, target: str, memo: dict) -> frozenset:
-    if ("callers", target) not in memo:
-        memo[("callers", target)] = frozenset(path for path in graph if target in _closure(graph, path, memo))
-    return memo[("callers", target)]
-
-
 def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
     """The paths a change to any of which reaches `mutant`, defined in the file `owner`."""
     target = mutant[1]
     paths = set(_closure(graph, target, memo) if target.endswith(".py") else (target,))
-    if target in BY_CALLERS:
-        paths |= _callers(graph, target, memo)
     folders = target.split("/")[:-1]
     for at in range(1, len(folders) + 1):      # Python runs each package's __init__.py before the target
         if "/".join(folders[:at]) + "/__init__.py" in graph:
@@ -139,6 +131,8 @@ def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
         parts = test.split(".")
         modules = [_module_file(".".join(parts[:at]), graph) for at in range(len(parts), 0, -1)]
         paths |= set([found for found in modules if found][:1])
+        if target in FOLLOWED:
+            paths |= _closure(graph, next((found for found in modules if found), target), memo)
     return frozenset(paths | _closure(graph, owner, memo))
 
 

@@ -17975,18 +17975,18 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(self.chosen("tests/test_a.py"), ([self.BY_A], "reached"), "the test module it names")
         self.assertEqual(self.chosen("tools/mutants_of/k_data.py"), ([self.BY_DATA, self.BY_SCRIPT], "reached"))
 
-    def test_the_mutants_of_the_gate_the_brakes_and_coverage_are_reached_by_any_file_that_imports_them(self):
+    def test_the_mutants_of_the_gate_the_brakes_and_coverage_are_reached_by_what_their_tests_import(self):
         graph = {"kernel/gate.py": set(), "kernel/brakes.py": set(), "kernel/coverage.py": set(), "kernel/a.py": set(),
-                 "kernel/derive.py": {"kernel/gate.py", "kernel/coverage.py", "kernel/a.py"}, "kernel/decide.py": {"kernel/derive.py", "kernel/brakes.py"},
-                 "harness/run.py": {"kernel/decide.py"}, "tools/mutants_of/k.py": set()}
+                 "kernel/derive.py": {"kernel/a.py"}, "kernel/decide.py": {"kernel/derive.py", "kernel/brakes.py"},
+                 "tests/test_decide.py": {"kernel/decide.py"}, "harness/run.py": {"kernel/decide.py"}, "tools/mutants_of/k.py": set()}
         mutants = [(name, "kernel/%s.py" % name, "x", "y", ("tests.test_decide.T.test_one",))
                    for name in ("gate", "brakes", "coverage", "a")]
         def picked(path):
             return [mutant[0] for mutant in reached.chosen([path], [("tools/mutants_of/k.py", mutants)], graph)[0]]
-        self.assertEqual(picked("kernel/derive.py"), ["gate", "coverage"], "an importer of the three, not of any other")
-        self.assertEqual(picked("kernel/decide.py"), ["gate", "brakes", "coverage"], "through another file")
-        self.assertEqual(picked("harness/run.py"), ["gate", "brakes", "coverage"])
-        self.assertEqual(picked("kernel/a.py"), ["a"])
+        self.assertEqual(picked("kernel/derive.py"), ["gate", "brakes", "coverage"], "a file that imports none of them")
+        self.assertEqual(picked("kernel/decide.py"), ["gate", "brakes", "coverage"])
+        self.assertEqual(picked("harness/run.py"), [], "a file the tests do not load")
+        self.assertEqual(picked("kernel/a.py"), ["gate", "brakes", "coverage", "a"])
 
     def test_a_file_that_is_not_python_reaches_every_mutant_but_in_docs_skills_notes_and_tools_files_of_mutants(self):
         for path in ("config/t.json", "config/c.json", "lifecycle/pull_request.json", "tests/data.json", ".github/pull_request_template.md",

@@ -21,7 +21,7 @@ SCRIPT = ("tests.test_tools.MutantSelection."
 RUNS = ("tests.test_tools.MutantSelection."
         "test_text_run_as_code_and_the_builtins_table_load_by_name",)
 CALLERS = ("tests.test_tools.MutantSelection."
-           "test_the_mutants_of_the_gate_the_brakes_and_coverage_are_reached_by_any_file_that_imports_them",)
+           "test_the_mutants_of_the_gate_the_brakes_and_coverage_are_reached_by_what_their_tests_import",)
 
 TARGETS = ("tools/reached.py",)
 MUTANTS = [
@@ -60,17 +60,18 @@ MUTANTS = [
     ("a test module's imports reach the mutants that name it", "tools/reached.py",
      "        paths |= set([found for found in modules if found][:1])\n",
      "        paths |= set().union(*(_closure(graph, found, memo) for found in modules if found))\n", REACH),
-    # Issue 1635: a change to any file that imports the gate, the brakes or coverage reaches their mutants.
-    ("a file that imports the gate, the brakes or coverage reaches none of their mutants", "tools/reached.py",
-     "    if target in BY_CALLERS:\n        paths |= _callers(graph, target, memo)\n", "", CALLERS),
+    # Issue 1635: what the tests of the gate, the brakes or coverage import reaches their mutants.
+    ("what the tests of the gate, the brakes or coverage import reaches none of their mutants", "tools/reached.py",
+     "        if target in FOLLOWED:\n            paths |= _closure(", "        if False:\n            paths |= _closure(", CALLERS),
     ("a change to the State reaches none of the gate's mutants", "tools/reached.py",
-     'BY_CALLERS = frozenset(("kernel/gate.py", ', "BY_CALLERS = frozenset((", CALLERS),
+     'FOLLOWED = frozenset(("kernel/gate.py", ', "FOLLOWED = frozenset((", CALLERS),
     ("a change to Admission reaches none of the brakes' mutants", "tools/reached.py",
      '"kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))', '"kernel/gate.py", "kernel/coverage.py"))', CALLERS),
     ("a change to the State reaches none of coverage's mutants", "tools/reached.py",
      '"kernel/brakes.py", "kernel/coverage.py"))', '"kernel/brakes.py"))', CALLERS),
-    ("only a file that imports the gate itself reaches its mutants", "tools/reached.py",
-     "if target in _closure(graph, path, memo))", "if target in graph[path])", CALLERS),
+    ("only what the tests of the gate import themselves reaches its mutants", "tools/reached.py",
+     "paths |= _closure(graph, next((found for found in modules if found), target), memo)",
+     "paths |= graph.get(next((found for found in modules if found), target), set())", CALLERS),
     ("a mutant's own file of mutants does not reach it", "tools/reached.py",
      "    return frozenset(paths | _closure(graph, owner, memo))\n", "    return frozenset(paths)\n", REACH),
     ("an import is read one level only", "tools/reached.py",
