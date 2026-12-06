@@ -16294,6 +16294,45 @@ class Verify(unittest.TestCase):
             with mock.patch.object(verify, "_held", lambda root, held=held: held):
                 self.assertEqual(verify.unclosed([]), why)
 
+    def test_the_runners_closure_fails_on_an_import_from_outside_tools_at_the_top_of_a_file(self):  # issue 1623
+        # Only an import reached through imports outside every function is held to tools/: tools/verify.py imports
+        # tools/check_trials.py late, and it imports adapters/. A late import of tools/ is still held to the list.
+        with tempfile.TemporaryDirectory() as where:
+            root = pathlib.Path(where)
+            (root / "tools").mkdir()
+            (root / "tools/__init__.py").write_text("")
+            (root / "tools/near.py").write_text("")
+            (root / "tools/far.py").write_text("")
+            for source, why in (
+                    ("import json\nfrom tools import near\n", []),
+                    ("def late():\n    import adapters.github\n", []),
+                    ("async def late():\n    import adapters.github\n", []),
+                    ("class Late:\n    def run(self):\n        import kernel\n", []),
+                    ("import adapters.github\n", ["tools/runner.py imports adapters.github, which is outside tools/"]),
+                    ("if True:\n    from harness import push\n",
+                     ["tools/runner.py imports harness, which is outside tools/"]),
+                    ("class Late:\n    import kernel\n", ["tools/runner.py imports kernel, which is outside tools/"]),
+                    ("def late():\n    from tools import far\n", ["tools/runner.py imports tools/far.py, which is not on "
+                                                                  "the protected list"]),
+                    ("from tools import far\n", ["tools/runner.py imports tools/far.py, which is not on the protected "
+                                                   "list"])):
+                (root / "tools/runner.py").write_text(source)
+                with mock.patch.object(verify, "RUNNER", "tools.runner"), \
+                        mock.patch.object(verify, "_held", lambda root: lambda rel: rel != "tools/far.py"):
+                    self.assertEqual(verify.unclosed([], root), why, source)
+            (root / "toolsy.py").write_text("")
+            for runner, source, why in (
+                    ("from tools import near\n", "def late():\n    import toolsy\n", []),
+                    ("from tools import near\n", "import toolsy\n", ["tools/near.py imports toolsy, which is outside tools/"]),
+                    ("def late():\n    from tools import near\n", "import toolsy\n", []),
+                    ("from tools import near\ndef late():\n    from tools import near\n", "import toolsy\n",
+                     ["tools/near.py imports toolsy, which is outside tools/"])):
+                (root / "tools/runner.py").write_text(runner)
+                (root / "tools/near.py").write_text(source)
+                with mock.patch.object(verify, "RUNNER", "tools.runner"), \
+                        mock.patch.object(verify, "_held", lambda root: lambda rel: True):
+                    self.assertEqual(verify.unclosed([], root), why, runner + source)
+
     def test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase(self):  # issue 1377
         # A tools.py at the top stands beside the package tools/, which Python imports in its place: the checks that
         # import the package stay first (Claude's security read of part 3 of 5).
