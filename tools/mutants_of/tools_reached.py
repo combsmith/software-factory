@@ -8,6 +8,8 @@ DATA = ("tests.test_tools.MutantSelection."
            "test_a_file_that_is_not_python_reaches_every_mutant_but_in_docs_skills_notes_and_tools_files_of_mutants",)
 BY_NAME = ("tests.test_tools.MutantSelection."
            "test_a_file_outside_tests_that_loads_by_name_reaches_every_mutant_until_the_table_names_it",)
+CHILD = ("tests.test_tools.MutantSelection."
+         "test_the_code_a_child_python_runs_after_c_is_read_and_code_not_written_out_loads_by_name",)
 IMPORTS = ("tests.test_tools.MutantSelection."
            "test_imports_are_read_absolute_relative_and_from_a_package",)
 READ = ("tests.test_tools.MutantSelection."
@@ -88,6 +90,41 @@ MUTANTS = [
      "ast.Import):", BY_NAME),
     ("the edges BY_NAME names are not in the graph", "tools/reached.py",
      "            found[rel] |= {other for other in files if other.startswith(folders)}\n", "            pass\n", BY_NAME),
+    ("tools/untested.py is not named as loading by name", "tools/reached.py",
+     ', "tools/untested.py": ("",)}', "}", BY_NAME),
+    # Issue 1619: the code a child Python runs after "-c" is read, and a load by name unless written out here.
+    ("a command list that runs no Python is read for its code", "tools/reached.py",
+     '    if not any("executable" in (getattr(item, "attr", None), getattr(item, "id", None)) for item in items):\n',
+     "    if False:\n", CHILD),
+    ("an executable imported by its name does not run Python", "tools/reached.py",
+     '"executable" in (getattr(item, "attr", None), getattr(item, "id", None))', '"executable" == getattr(item, "attr", None)',
+     CHILD),
+    ("-c joined to other flags or its code is read as loading nothing", "tools/reached.py",
+     "            found.add(LOADS)        # -Ic", "            pass        # -Ic", CHILD),
+    ("a long flag holding a c is read as -c joined", "tools/reached.py",
+     ' and not flag.startswith("--") and "c" in flag', ' and "c" in flag', CHILD),
+    ("the code after -c is not read", "tools/reached.py",
+     '        if flag == "-c" and at + 1 < len(items):\n', "        if False:\n", CHILD),
+    ("a -c with no code after it is read past the list", "tools/reached.py",
+     '        if flag == "-c" and at + 1 < len(items):\n', '        if flag == "-c":\n', CHILD),
+    ("code named by a module's string is not read", "tools/reached.py",
+     ' else strings.get(getattr(code, "id", None))', " else None", CHILD),
+    ("a module's string bound again is read as its first value", "tools/reached.py",
+     " and node.targets[0].id not in twice\n", "\n", CHILD),
+    ("an argument of the string's name is not read as binding it", "tools/reached.py",
+     "        if isinstance(node, ast.arg) or isinstance(node, ast.Name) and", "        if isinstance(node, ast.Name) and",
+     CHILD),
+    ("code built at run time is read as loading nothing", "tools/reached.py",
+     " if isinstance(text, str) else {LOADS}", " if isinstance(text, str) else set()", CHILD),
+    ("code that cannot be parsed is read as loading nothing", "tools/reached.py",
+     "            except (SyntaxError, ValueError):     # ValueError: a lone surrogate\n                found.add(LOADS)\n",
+     "            except (SyntaxError, ValueError):     # ValueError: a lone surrogate\n                pass\n", CHILD),
+    ("code that cannot be encoded is read as a fault of the tree", "tools/reached.py",
+     "            except (SyntaxError, ValueError):", "            except SyntaxError:", CHILD),
+    ("a command list is not read", "tools/reached.py", "            found |= _child_code(node, strings, path, files)\n",
+     "            pass\n", CHILD),
+    ("a command tuple is not read", "tools/reached.py", "        if isinstance(node, (ast.List, ast.Tuple)):\n",
+     "        if isinstance(node, ast.List):\n", CHILD),
     # Imports, absolute, relative and from a package.
     ("a relative import is read from the top of the tree", "tools/reached.py",
      "            if node.level:\n", "            if False:\n", IMPORTS),
