@@ -64,8 +64,8 @@ RULES = {
     "lane": "a job that calls the Run's jobs, or an act's, holds its item's lane: its own concurrency group, "
             "${{ inputs.item }}, that never cancels the Run in progress",
     "length": "a run: block is at most ten lines",
-    "install": "a run: line is `make <target>` or `python3 -m <module>` and nothing else, so nothing is "
-               "installed, fetched or decided in a workflow",
+    "install": "a run: line is `make <target>`, `python3 -m <module>` or `python3 -I -S <file>.py` and nothing else, so "
+               "nothing is installed, fetched or decided in a workflow",
     "token": "a secret is named one at a time; none is a personal access token, and only a shim's job inherits secrets",
     "queue": "a workflow that runs on pull_request also runs on merge_group, and filters neither",
     "cron": "no schedule fires at minute 0, alone or among other minutes",
@@ -686,7 +686,8 @@ MARGIN = 2
 MINUTES = re.compile(r"^[1-9][0-9]*$")
 ENTRY = re.compile(r"^( *)(- )?([A-Za-z_][\w-]*):(?: (.*))?$")
 ITEM = re.compile(r"^( *)- (\S.*)$")
-COMMAND = re.compile(r"^(make [\w.-]+|python3 -m [\w.]+)$")
+# A file of the repo run isolated (-I -S) is one run with no directory ahead of the standard library (issue 1612).
+COMMAND = re.compile(r"^(make [\w.-]+|python3 -m [\w.]+|python3 -I -S \w+(/\w+)*\.py)$")
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 # The org's rule for its own reusable workflows: a channel tag, never a branch and never a hash.
 CHANNEL = re.compile(r"^combsmith/[\w.-]+/\.github/workflows/[\w.-]+\.ya?ml@[\w.-]+/(v\d+-)?(stable|next)$")
@@ -715,7 +716,7 @@ NEEDS = "${{ toJSON(needs) }}"
 COMMITS = "python3 -m tools.commits_are_the_maintainers"
 # The mutant shards (issue 180): each leg is told its index and the count by the matrix itself, never by a number
 # written in, so every leg runs its own shard and the count is the matrix's size.
-SHARDED = "python3 -m tools.mutants"
+SHARDED = "python3 -I -S tools/mutants.py"
 INDEX = "${{ strategy.job-index }}"
 TOTAL = "${{ strategy.job-total }}"
 # The legs of `make tests`, dealt the tests as the mutant shards are dealt mutants, and told the same way; each leg runs
@@ -1087,7 +1088,7 @@ def lint(text: str, required: bool = False) -> list:
             if len(commands) > MAX_RUN_LINES:
                 found.append(("length", "a run: block of %d lines" % len(commands)))
             if not all(COMMAND.match(c) for c in commands):
-                found.append(("install", "runs something other than make or a module of this repo"))
+                found.append(("install", "runs something other than make, a module or an isolated file of this repo"))
         if key == "uses" and value.lower().startswith("actions/checkout@"):
             if not [x for x in entries if x["step"] == e["step"] and x["key"] == "persist-credentials"
                     and x["value"] == "false" and x["path"][-1:] == ["with"]]:
