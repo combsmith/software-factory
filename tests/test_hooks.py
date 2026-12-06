@@ -2989,7 +2989,7 @@ class ProtectedPaths(Asks):
             self.assertEqual(self.run_(command), "", command)
 
     def test_an_edit_elsewhere_is_not_asked_about(self):
-        for rel in ("docs/notes.md", "kernel/AGENTS.md", "kernel/__init__.py", "kernel/decide.py", "kernel/derive.py",
+        for rel in ("docs/notes.md", "kernel/AGENTS.md", "adapters/__init__.py", "kernel/decide.py", "kernel/derive.py",
                     "kernel/terms.py", "config/AGENTS.md", "Makefile.md", ".gitleaks.toml",
                     "schemas/facts.schema.json", "tests/test_decide.py", "tests/test_hooks.py", "tools/mutants_of/kernel_decide.py",
                     "lifecycle.md", "docs/lifecycle/x.md", "tools/hooks.md", ".githubx/y", "config/rubric.md",

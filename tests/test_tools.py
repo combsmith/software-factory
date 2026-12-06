@@ -3896,16 +3896,20 @@ class Repo(unittest.TestCase):
                    for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]
                    if entry["path"].endswith(".py")]
         self.assertLessEqual({"kernel/gate", "sim/world", "tests/test_simulator"}, set(modules))
-        forms = {}
+        forms = []
         for name in modules:
             folder, _, stem = name.rpartition("/")
-            forms[name] = (name + ".abi3.so", name + ".pyc", folder + "/__pycache__/" + stem + ".cpython-312.pyc")
-        paths = [path for each in forms.values() for path in each]
+            cache = (folder + "/" if folder else "") + "__pycache__/"
+            # The package's init is cached beside the module, and Python loads it first.
+            forms.append((name + ".abi3.so", name + ".pyc", cache + stem + ".cpython-312.pyc",
+                          cache + "__init__.cpython-312.pyc"))
+        paths = sorted({path for each in forms for path in each})
         problems = check_repo.run(commit(tree(dict.fromkeys(paths, "")), dict.fromkeys(paths, FILE)))
-        for so, pyc, cached in forms.values():
-            for path in (so, pyc, cached):
+        for so, pyc, cached, init in forms:
+            for path in (so, pyc, cached, init):
                 self.assertTrue(caught(problems, path + ": compiled code"), path)
-            self.assertTrue(caught(problems, cached + ": in __pycache__/"), cached)
+            for path in (cached, init):
+                self.assertTrue(caught(problems, path + ": in __pycache__/"), path)
 
     def test_a_top_level_name_of_a_standard_module_is_refused_on_any_platform(self):  # issue 1615
         root = tree({"msvcrt.py": "", "winreg/README.md": "", "json.py": "", "sys.py": "", "nt.txt": "", "docs/nt.py": "",
