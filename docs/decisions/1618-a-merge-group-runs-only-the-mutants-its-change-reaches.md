@@ -1,4 +1,4 @@
-# 9583. A merge group runs only the mutants its change reaches
+# 1618. A merge group runs only the mutants its change reaches
 
 Status: accepted. 2026-12-05, the Maintainer, on the Solution Architect's two rulings of that day; issue 1583. Amends record 0182's merge-group row.
 
