@@ -8,7 +8,7 @@ Status: accepted. 2026-12-06, on the Maintainer's ask that What changed read pla
 
 It is held where 1601's cap is, on a pull request opened from `CHANGED_CUTOVER`, by its `created_at`, a moment after this record merges; a later merge moves it. The desk's `--body FILE` holds it always.
 
-Limits: a paragraph that is not a bullet is not capped here, only by the body's 350 words. Nesting is read by indent, not by CommonMark's columns, so an indented code block reads as nested. A fence is read as lines, one word each, and a bullet that opens one is not counted. The check assumes good faith (as 0215's syntax marks do), so a crafted body passes it: a no-break space after the marker, an indented paragraph after a blank line, or bullets in a blockquote or a details block. Whether a bullet leads with its effect is the reviewers' to judge. `harness/draft.py` holds a draft's shape, not this cap.
+Limits: a paragraph that is not a bullet is not capped here, only by the body's 350 words. Nesting is read by indent, not by CommonMark's columns, so an indented code block reads as nested. A fence is read as lines, one word each, and a bullet that opens one is not counted. The check assumes good faith (as 0215's syntax marks do), so a crafted body passes it: a no-break space after the marker, a marker with its text on the next line, an indented paragraph after a blank line, or bullets in a blockquote or a details block. Whether a bullet leads with its effect is the reviewers' to judge. `harness/draft.py` holds a draft's shape, not this cap.
 
 ## Why
 
