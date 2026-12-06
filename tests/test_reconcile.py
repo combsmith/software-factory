@@ -4,6 +4,7 @@ decision 0061)."""
 from __future__ import annotations
 
 import copy
+import email.utils
 import json
 import unittest
 
@@ -2233,6 +2234,46 @@ class CommentsGrant(unittest.TestCase):
             if isinstance(exchange["response"]["body"], list):
                 self.assertFalse([c for c in exchange["response"]["body"] if "body" in c])
 
+
+class ReviewOrderTrial(unittest.TestCase):
+    def test_a_review_left_pending_is_placed_by_its_submission_and_read_whole(self):
+        # trials/P-81.json, issue 1219.
+        fixture = json.loads((ROOT / "trials" / "P-81.json").read_text())
+        self.assertEqual(fixture["verdict"], "pass")
+        exchanges = fixture["exchanges"]
+        body = {i: e["response"]["body"] for i, e in enumerate(exchanges)}
+        pending, submitted, after = body[6], body[9], body[12]
+        self.assertEqual((body[3]["state"], body[3]["id"]), ("PENDING", submitted["id"]))
+        dated = [email.utils.parsedate_to_datetime(exchanges[i]["response"]["headers"]["date"]) for i in (3, 9)]
+        self.assertGreater((dated[1] - dated[0]).total_seconds(), 60)
+        self.assertLess(fixture["ran_at"], body[19][0]["created_at"])
+        self.assertLessEqual(pending["created_at"], submitted["submitted_at"])
+        self.assertLessEqual(submitted["submitted_at"], after["created_at"])
+        timelines = [i for i, e in enumerate(exchanges) if "/timeline?" in e["request"]["call"]]
+        for i in [i for i in timelines if i > 9]:
+            self.assertEqual(seen_._moments(body[i]), sorted(seen_._moments(body[i])), i)
+        for i in (10, 13):
+            ids = [(e["event"], e.get("id")) for e in body[i]]
+            review = ids.index(("reviewed", submitted["id"]))
+            self.assertLess(ids.index(("commented", pending["id"])), review, i)
+            self.assertEqual(body[i][review]["submitted_at"], submitted["submitted_at"])
+        last = [(e["event"], e.get("id")) for e in body[13]]
+        self.assertLess(last.index(("reviewed", submitted["id"])), last.index(("commented", after["id"])))
+        self.assertEqual(seen_._moments(body[17]), [pending["created_at"], submitted["submitted_at"]])
+        pages = {exchanges[i]["request"]["call"].split(" ", 1)[1]: exchanges[i]["response"] for i in (15, 16, 17, 18)}
+
+        class Recorded:
+            def send(self, req):
+                answer = pages[req["path"]]
+                return {"status": answer["status"], "headers": {"link": answer["headers"].get("link", "")},
+                        "body": copy.deepcopy(answer["body"])}
+
+        # Each page answers the same when read again, so the replay is steady by construction.
+        path = exchanges[15]["request"]["call"].split(" ", 1)[1]
+        kept, whole = seen_._tail(Recorded(), path, fixture["ran_at"])
+        self.assertIs(whole, True)
+        self.assertEqual([(e["event"], e.get("id")) for e in kept], last)
+        self.assertEqual([e["submitted_at"] for e in kept if e["event"] == "reviewed"], [submitted["submitted_at"]])
 
 if __name__ == "__main__":
     unittest.main()
