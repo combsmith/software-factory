@@ -72,7 +72,7 @@ MUTANTS = [
      'isinstance(node, ast.ImportFrom) and (node.level or "*" in [a.name for a in node.names])',
      "isinstance(node, ast.ImportFrom) and node.level", CLOSED),
     ("the package's __init__.py is not read before the check", "tools/verify.py",
-     '    seen, todo = set(), [(rel, "") for rel in found]\n', '    seen, todo = set(), [(found[-1], "")]\n', BESIDE),
+     '    seen, todo = {}, [(rel, "", True) for rel in found]\n', '    seen, todo = {}, [(found[-1], "", True)]\n', BESIDE),
     ("a check that cannot be found is read as closed", "tools/verify.py",
      '    if len(found) != start.count(".") + 1:\n        return "%s cannot be found" % start\n', "", BESIDE),
     ("a file beside a package is read in its place", "tools/verify.py",

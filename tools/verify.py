@@ -192,7 +192,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
     """None when every file of the repo that importing the module `start` runs is held; else why not, naming the file.
     Given `within`, only the files under it are followed. An import relative to its package, or of `*`, leaves. Unless
     `checked` is False, as for the runner, so does a file that imports by a name worked out as it runs, runs text as
-    code, or starts a process but git. When it is False, so does an import from outside `within` reached with no
+    code, or starts a process but git. When it is False, so does an import from outside `within` with no
     function on its way (issue 1623)."""
     from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
