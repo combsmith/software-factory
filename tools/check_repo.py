@@ -137,9 +137,8 @@ LINKS = set()
 # Compiled code. Python loads it ahead of the source beside it, or with none there, and no check reads it.
 COMPILED = {".pyc", ".pyo", ".so", ".pyd"}
 EXCHANGES = "release-exchanges.json"     # release/exchanges.py's NAME, at the checkout's root
-# Python finds the checkout after the standard library, so where a platform lacks a standard module, a top-level file
-# of its name loads in its place (issue 1615). Python 3.9 has no sys.stdlib_module_names: these are the modules some
-# platform lacks, and the frozen ones its standard library's folders do not show.
+# Where a platform lacks a standard module, a top-level file of its name loads in its place (issue 1615). Python 3.9
+# has no sys.stdlib_module_names: these are the modules some platform lacks, and the frozen ones.
 ELSEWHERE = {"_frozen_importlib", "_frozen_importlib_external", "_gdbm", "_msi", "_overlapped", "_scproxy", "_tkinter",
              "_winapi", "_wmi", "ensurepip", "idlelib", "lib2to3", "msilib", "msvcrt", "nt", "ossaudiodev", "spwd",
              "test", "tkinter", "winreg", "winsound"}
@@ -322,7 +321,7 @@ def _unloadable(rel: pathlib.PurePath, standard: set) -> list:
 
 def _standard() -> set:
     """The standard modules of any platform, with every name this interpreter's standard library holds."""
-    names = set(getattr(sys, "stdlib_module_names", ELSEWHERE)) | set(sys.builtin_module_names)
+    names = set(sys.stdlib_module_names if sys.version_info >= (3, 10) else ELSEWHERE) | set(sys.builtin_module_names)
     for where in STANDARD:
         names |= {entry.split(".")[0] for entry in (os.listdir(where) if os.path.isdir(where) else ())}
     return names
