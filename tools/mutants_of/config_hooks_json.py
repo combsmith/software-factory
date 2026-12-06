@@ -220,4 +220,11 @@ MUTANTS = [
      '    {"path": "tests/test_simulator/", "is"', '    {"path": "tests/test_simulator/unused", "is"', ('tests.test_apply.Push.test_a_package_at_the_name_of_a_protected_module_is_refused',)),
     ('a package that shadows the issue simulator\'s fixed seeds is pushed by a Role', "config/hooks.json",
      '    {"path": "tests/test_issue_simulator/", "is"', '    {"path": "tests/test_issue_simulator/unused", "is"', ('tests.test_apply.Push.test_a_package_at_the_name_of_a_protected_module_is_refused',)),
+    # Issue 1647: the init of a protected module's package runs before it, so it is protected too.
+    ("the gate's package init is pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "kernel/__init__.*", "is"', '    {"path": "kernel/__init__.md", "is"', ('tests.test_apply.Push.test_a_package_at_the_name_of_a_protected_module_is_refused',)),
+    ("the invariants' package init is pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "sim/__init__.*", "is"', '    {"path": "sim/__init__.md", "is"', ('tests.test_apply.Push.test_a_package_at_the_name_of_a_protected_module_is_refused',)),
+    ("the fixed seeds' package init is pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "tests/__init__.*", "is"', '    {"path": "tests/__init__.md", "is"', ('tests.test_apply.Push.test_a_package_at_the_name_of_a_protected_module_is_refused',)),
 ]
