@@ -16267,10 +16267,13 @@ class Verify(unittest.TestCase):
                         mock.patch.object(verify, "_held", lambda root: lambda rel: rel != "tools/far.py"):
                     self.assertEqual(verify.unclosed([], root), why, source)
             (root / "tools/runner.py").write_text("from tools import near\n")
-            (root / "tools/near.py").write_text("import toolsy\n")
-            with mock.patch.object(verify, "RUNNER", "tools.runner"), \
-                    mock.patch.object(verify, "_held", lambda root: lambda rel: True):
-                self.assertEqual(verify.unclosed([], root), ["tools/near.py imports toolsy, which is outside tools/"])
+            (root / "toolsy.py").write_text("")
+            for source, why in (("def late():\n    import toolsy\n", []),
+                                ("import toolsy\n", ["tools/near.py imports toolsy, which is outside tools/"])):
+                (root / "tools/near.py").write_text(source)
+                with mock.patch.object(verify, "RUNNER", "tools.runner"), \
+                        mock.patch.object(verify, "_held", lambda root: lambda rel: True):
+                    self.assertEqual(verify.unclosed([], root), why, source)
 
     def test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase(self):  # issue 1377
         # A tools.py at the top stands beside the package tools/, which Python imports in its place: the checks that
