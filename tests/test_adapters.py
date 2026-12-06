@@ -7662,23 +7662,24 @@ class Branches(unittest.TestCase):
                                                          e["response"]["headers"]) for e in reads[:10]}
         app = (344141469, "Bot")        # the trial-author App's bot account, standing in for the opener
         # Three branches the App opened, open, closed and merged, then the bare branch, which stands: its head.
-        self.assertEqual(self.head_of(answers, app), ("e0685a8b66f7a783f99a29146426d99782eca9c5", True,
+        repo = trial["repo"]
+        self.assertEqual(self.head_of(answers, repo, app), ("e0685a8b66f7a783f99a29146426d99782eca9c5", True,
                                                       "factory-work/issue-80-4"))
         # The open branch's ref is its head; the merged and deleted branch's, and a name never used, are no branch.
         for count, told in ((0, ("925897fa258c013318ad50f3ade3beab4f1a07ac", True, "factory-work/issue-80-1")),
                             (2, (None, True, "factory-work/issue-80-3")), (4, (None, True, "factory-work/issue-80-5"))):
             with mock.patch.object(branches, "opened_count", lambda *a, c=count: c):
-                self.assertEqual(self.head_of(answers, app), told, count)
+                self.assertEqual(self.head_of(answers, repo, app), told, count)
         # Another opener reads the App's branch as not told, never as none.
-        self.assertEqual(self.head_of(answers, self.OPENER), (None, False, None))
+        self.assertEqual(self.head_of(answers, repo, self.OPENER), (None, False, None))
 
     @staticmethod
-    def head_of(answers: dict, opener) -> tuple:
+    def head_of(answers: dict, repo: str, opener) -> tuple:
         class Answers:
             def send(self, req):
                 status, body, headers = answers[req["path"]]
                 return {"status": status, "headers": headers, "body": body}
-        return branches.work_head(Answers(), "combsmith/software-factory-canary", 80, opener)
+        return branches.work_head(Answers(), repo, 80, opener)
 
     def test_the_issues_port_hands_the_work_branchs_head_and_whether_it_was_told(self):
         told = []
