@@ -33,6 +33,8 @@ NARROW_NAMES = ("AGENTS.md", "CLAUDE.md", "README.md")
 # here.
 BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tools/",), "tools/untested.py": ("",)}
 LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")     # tools/check_writes.py's
+# What loads by name without an import: text run as code (tools/verify.py's RUNS_TEXT) and the builtins' own table.
+BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
 LOADS = "<loads by name>"
 READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -83,7 +85,8 @@ def imports(source: str, path: str, files: frozenset) -> set:
     for node in ast.walk(tree):
         if isinstance(node, (ast.List, ast.Tuple)):
             found |= _child_code(node, strings, path, files)
-        if isinstance(node, (ast.Name, ast.Attribute)) and "__import__" in (getattr(node, "id", ""), getattr(node, "attr", "")):
+        if isinstance(node, ast.Name) and node.id in BY_NAME_ALONE and isinstance(node.ctx, ast.Load) \
+                or isinstance(node, ast.Attribute) and node.attr in ("__import__", "__builtins__"):     # not re.compile
             found.add(LOADS)
         if isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
@@ -132,7 +135,9 @@ def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
 def chosen(changed: list, groups: list, graph: dict) -> tuple:
     """(the mutants of `groups`, a list of (the file that defines them, mutants), that the paths `changed` reach, or None
     for every mutant; a code for why). `graph` maps each Python file of the tree to the files it imports."""
-    owned = {path for owner, mutants in groups for path in [owner] + [mutant[1] for mutant in mutants]}
+    # A claim on a target counts only while its file is unchanged, as the base holds it (issue 1623).
+    owned = {owner for owner, _ in groups} | {mutant[1] for owner, mutants in groups if owner not in changed
+                                              for mutant in mutants}
     rules = (   # in this order over every path, so that the code printed is the first rule's (SA, 2026-12-05)
         ("runner_changed", lambda path: path in RUN_ALL),
         ("test_helper_changed", lambda path: path.startswith("tests/") and path.endswith(".py")

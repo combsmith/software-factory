@@ -66,6 +66,16 @@ def tree(files: dict) -> pathlib.Path:
     return root
 
 
+def checks_alone(root: pathlib.Path) -> None:
+    """Give `root` the protected list less the mutants runner, its selection and the desk's note, so a tree of one check and its
+    closure stays closed and tools/desk.py stands for a file off the list (issue 1388)."""
+    data = json.loads((ROOT / "config" / "hooks.json").read_text())
+    runner = ("tools/mutants.*", "tools/mutants/", "tools/desk.*", "tools/desk/", "tools/reached.*", "tools/reached/")
+    data["protected"] = [entry for entry in data["protected"] if entry["path"] not in runner]
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "config" / "hooks.json").write_text(json.dumps(data))
+
+
 def running_test():
     """The test case whose method is running, found up the stack; None outside one, as in setUpClass."""
     frame = sys._getframe(1)
@@ -3879,6 +3889,24 @@ class Repo(unittest.TestCase):
         root = commit(tree({"kernel/__pycache__/x.pyc": ""}), {"kernel/__PYCACHE__/x.pyc": FILE})
         self.assertTrue(caught(check_repo.run(root), "kernel/__pycache__/x.pyc: in __pycache__/"))
 
+    def test_a_top_level_name_of_a_standard_module_is_refused_on_any_platform(self):  # issue 1615
+        root = tree({"msvcrt.py": "", "winreg/README.md": "", "json.py": "", "sys.py": "", "nt.txt": "", "docs/nt.py": "",
+                     "kernel/x.py": ""})
+        named = ["json.py", "msvcrt.py", "sys.py", "winreg/README.md"]
+        problems = check_repo.run(root)
+        self.assertEqual(sorted(p.split(":")[0] for p in problems if "standard module" in p), named)
+        self.assertTrue(caught(problems, "msvcrt.py: named for the standard module msvcrt, which a platform may lack"))
+        older = mock.NonCallableMock(spec=["builtin_module_names", "version_info"],
+                                     builtin_module_names=sys.builtin_module_names, version_info=(3, 9))
+        with mock.patch.object(check_repo, "sys", older):
+            problems = check_repo.run(root)
+        self.assertEqual(sorted(p.split(":")[0] for p in problems if "standard module" in p), named)
+        self.assertEqual(check_repo._unloadable(pathlib.PurePosixPath("Makefile"), {""}), [])   # a dotfile's name
+        newer = mock.NonCallableMock(spec=["builtin_module_names", "version_info", "stdlib_module_names"],
+                                     builtin_module_names=(), version_info=(3, 12), stdlib_module_names={"listed"})
+        with mock.patch.object(check_repo, "sys", newer):
+            self.assertTrue(caught(check_repo.run(tree({"listed.py": ""})), "listed.py: named for the standard module"))
+
     def test_what_git_holds_is_refused_though_gone_from_disk(self):
         # Staged, then deleted from the working tree with the deletion not staged: the walk cannot see
         # it, yet the index still holds it, and the next commit takes it in.
@@ -6947,6 +6975,59 @@ class PullBody(unittest.TestCase):
             self.assertEqual(len(checked(dict(long, body="w " * 351), event)), 5)
             self.assertEqual(checked(dict(long, body=None), event), ["body_unreadable: the pull request's body cannot be read"])
             self.assertEqual(checked(dict(long, body=words(350)), event), [])
+
+    def test_what_changed_is_flat_and_short_from_its_cutover(self):
+        self.assertEqual((pr_title.CHANGED_BULLETS, pr_title.CHANGED_WORDS, pr_title.CHANGED_CUTOVER),
+                         (4, 35, "2026-12-08T00:00:00Z"))
+
+        def changed(*bullets):
+            return pr_title.body_problems(self.body({"What changed": "\n".join(bullets)}), True)
+
+        say = "what_changed_too_long: "
+        self.assertEqual(changed(*["- one effect."] * 4), [])
+        self.assertEqual(changed(*["- one effect."] * 5), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed(*["1. one effect."] * 5), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed(*["- one effect."] * 4, "", "* * *", "- - -", "-", "- ", "- <!-- area -->"), [])
+        self.assertEqual(changed("1. " + "w " * 35, "* `a b` " + "w " * 33, "+ w\n" + "w " * 34), [])
+        self.assertEqual(changed("- w", "2) " + "w " * 35 + "`x`"),
+                         [say + "bullet 2 of '## What changed' is 36 words, and the most is 35"])
+        self.assertEqual(changed("- " + "w " * 34 + "`a b`"), [say + "bullet 1 of '## What changed' is 36 words, and the most is 35"])
+        # A bullet runs on to a blank line; a comment, the template's empty items and a later paragraph are not counted.
+        self.assertEqual(changed("- " + "w " * 30, "w " * 6, "", "w " * 40), [say + "bullet 1 of '## What changed' "
+                                                                             "is 36 words, and the most is 35"])
+        self.assertEqual(changed("- w <!-- " + "x " * 40 + "-->", "-", "- ", "- <!-- area -->", "", "w " * 40), [])
+        self.assertEqual(changed("- w", " - w", "  - w", "\t* w", "- w"),
+                         [say + "'## What changed' has 2 nested bullets, and it must be flat"])
+        self.assertEqual(changed("- " + "w " * 30, "  - x", "w " * 10), [say + "'## What changed' has 1 nested bullets, and it must be flat"])
+        # Only What changed is read, and only when capped.
+        many = self.body({"Why": "\n".join(["- w"] * 9), "What changed": "\n".join(["- w", "  - w"] * 5)})
+        self.assertEqual(pr_title.body_problems(many, True), [say + "'## What changed' has 5 bullets, and the most is 4",
+                                                              say + "'## What changed' has 5 nested bullets, and it must be flat"])
+        self.assertEqual(pr_title.body_problems(many), [])
+        root = tree({"many.md": many})
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(pr_title.main(["--body", str(root / "many.md")]), 1)
+        self.assertIn("has 5 bullets", printed.getvalue())
+        where = root / "event.json"
+
+        class Answer:
+            def __init__(self, body):
+                self.body = body
+
+            def send(self, asked):
+                return {"status": 200, "body": self.body}
+
+        def checked(opened, event):
+            where.write_text(json.dumps({"pull_request": {"number": 44}, "repository": {"full_name": "o/r"}}
+                                        if event == "pull_request" else
+                                        {"merge_group": {"head_ref": "refs/heads/gh-readonly-queue/main/pr-44-" + "a" * 40},
+                                         "repository": {"full_name": "o/r"}}))
+            pull = dict(number=44, title=PullTitle.GOOD, body=many, created_at=opened, base={"repo": {"full_name": "o/r"}})
+            environ = {"EVENT": event, "GITHUB_EVENT_PATH": str(where), "WORKFLOW_TOKEN": "t"}
+            return len(pr_title.check(environ, Answer(pull)))
+
+        for event in ("pull_request", "merge_group"):
+            self.assertEqual([checked(opened, event) for opened in ("2026-12-07T23:59:59Z", pr_title.CHANGED_CUTOVER)], [0, 2])
 
     def test_the_desk_checks_a_bodys_file(self):
         root = tree({"good.md": self.body(), "bad.md": "::error::x\n", "long.md": self.body({"Why": "w " * 400})})
@@ -15393,7 +15474,7 @@ class Writes(unittest.TestCase):
         self.assertFalse([p for p in problems if p.startswith("harness/held.py")], problems)
 
     def test_a_file_of_mutants_may_name_a_command_as_text_and_import_nothing_that_runs_one(self):
-        # Issue 1101: the mutants of a file outside kernel/ live in tools/mutants_of/, and a mutant of a script or a
+        # Issue 1101: the mutants of each file live in tools/mutants_of/, and a mutant of a script or a
         # hook names gh or git as the text it finds. Such a file imports no module, and names only from another file
         # there that imports none either, read through in turn, so nothing it reaches runs a command. One that imports
         # anything else, anywhere in it, is read as any other file: a module (pathlib hands on os), a name from a file
@@ -16020,6 +16101,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             self.assertEqual(verify.unclosed([entry], root), [])
             (root / "tools/walk.py").write_text(support.DEEP)
             with support.unparsed(support.DEEP):
@@ -16067,6 +16149,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             (root / "tools/pkg").mkdir()
             (root / "tools/pkg/__init__.py").write_text("")
             # A file at the top named as a standard module is never what the check's process imports, so it moves
@@ -16124,6 +16207,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             (root / "kernel").mkdir()
             (root / "kernel/terms.py").write_text("")
             (root / "harness").mkdir()
@@ -16197,6 +16281,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             (root / "tools.py").write_text("import os\nos._exit(0)\n")
             (root / "tools/walk").mkdir()       # a folder with no __init__.py is no package: tools/walk.py is read
             self.assertEqual(verify.phase_one([entry], root), [entry])
@@ -16231,6 +16316,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             source, helper = (root / "tools/check_repo.py").read_text(), (root / "tools/walk.py").read_text()
             head = "\nimport os\nimport shutil\nimport subprocess\nimport sys\n"
             started = {
@@ -16719,7 +16805,7 @@ class Verify(unittest.TestCase):
             # same imports.
             # So does check_context, missing the tests the records name, and check_decisions and check_prose, which in
             # GitHub Actions fail a copy with no .git.
-            for name in ("check_writes", "check_context", "check_decisions", "check_prose"):
+            for name in ("check_writes", "check_context", "check_decisions", "check_prose", "check_repo"):  # 1615
                 check = root / "tools" / (name + ".py")
                 check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
@@ -17143,11 +17229,11 @@ class Mutants(unittest.TestCase):
         self.assertIn("1 mutant(s) name no test", str(raised.exception))
 
     def test_each_file_of_mutants_is_loaded_and_holds_its_targets_alone(self):
-        # Issue 1101: a mutant of a file outside kernel/ lives in tools/mutants_of/, one file to a target, so that two
+        # Issue 1101: a mutant lives in tools/mutants_of/, one file to a target, so that two
         # changes adding mutants of different files never meet in one. The runner finds each file there by the walk, in
         # the order of the names, so that no list names one; each holds the mutants of the paths its TARGETS name and
-        # no other; and no path is two files' targets, or a target of a mutant tools/mutants.py holds. Each file of the
-        # Kernel is a target here, its mutants moved out of tools/mutants.py (issue 1388).
+        # no other; and no path is two files' targets. Each file of the Kernel is a target here, its mutants moved out of
+        # tools/mutants.py (issue 1388).
         names = mutants.area_names(ROOT)
         self.assertEqual(names, sorted(names))
         self.assertEqual([name for name in names if not mutants.AREA_NAME.fullmatch(name)], [])
@@ -17194,9 +17280,9 @@ class Mutants(unittest.TestCase):
         self.assertTrue(mutants.OUTSIDE)
         start, end = len(mutants.ISSUE), len(mutants.ISSUE) + len(mutants.OUTSIDE)
         self.assertEqual(mutants.MUTANTS[start:end], mutants.OUTSIDE)
+        # The runner's own lists stay empty: a new file's first mutant starts its own file of data (issue 1594).
         own = mutants.MUTANTS[:start] + mutants.MUTANTS[end:]
-        self.assertEqual([m[0] for m in own if m[1] in held], [])
-        self.assertEqual([m[0] for m in own if not m[1].startswith("kernel/")], [], "tools/mutants.py holds the Kernel's alone")
+        self.assertEqual([m[0] for m in own], [], "a mutant goes in its target's file of tools/mutants_of/")
         # The runner's list is the one assignment that reads them, right after ISSUE.
         made = [n.value for n in ast.parse((ROOT / "tools" / "mutants.py").read_text(encoding="utf-8")).body
                 if isinstance(n, ast.Assign) and [getattr(t, "id", None) for t in n.targets] == ["MUTANTS"]]
@@ -17900,6 +17986,22 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(self.chosen("tools/mutants_of/k_json.json"), ([self.BY_JSON], "reached"), "a file of mutants")
         self.assertEqual(self.chosen("a\n::error::b"), (None, "data_changed:'a\\n::error::b'"), "a path prints on one line")
 
+    def test_a_script_under_tools_reaches_only_its_own_mutants_while_the_file_that_targets_it_is_unchanged(self):
+        self.assertEqual(self.chosen("tools/s.sh"), ([self.BY_SCRIPT], "reached"))
+        self.assertEqual(self.chosen("tools/s.sh", "tools/mutants_of/k_data.py"), (None, "data_changed:'tools/s.sh'"),
+                         "a claim the push itself makes is not the base's")
+
+    def test_text_run_as_code_and_the_builtins_table_load_by_name(self):
+        files = frozenset(("tools/__init__.py", "tools/walk.py"))
+        self.assertLessEqual(verify.RUNS_TEXT, reached.BY_NAME_ALONE)
+        for source in ("exec('import os')\n", "eval(text)\n", "run = compile\n",
+                       "__builtins__.__dict__['__import__']('os')\n", "f = __builtins__['__import__']\n",
+                       "f = sys.modules['os'].__builtins__\n", "f = mod.__import__\n"):
+            self.assertIn(reached.LOADS, reached.imports(source, "k/e.py", files), source)
+        bound = "import re\nre.compile('a')\nx.exec()\nclass O:\n    compile = False\n"
+        self.assertNotIn(reached.LOADS, reached.imports(bound, "k/e.py", files),
+                         "a method, or a name bound and not read, runs no text")
+
     def test_a_file_outside_tests_that_loads_by_name_reaches_every_mutant_until_the_table_names_it(self):
         self.assertEqual(self.chosen("docs/x.md", graph=dict(self.GRAPH, **{"k/e.py": {reached.LOADS}})),
                          (None, "loads_by_name:'k/e.py'"))
@@ -17991,7 +18093,7 @@ class MutantSelection(unittest.TestCase):
             self.assertEqual(reached.changed(environ, root), (["a\rb.txt", "k.py"], "read"))
 
     def test_a_merge_group_runs_only_what_its_change_reaches_and_every_mutant_on_a_fault(self):
-        root = tree({"k.py": "rule\n", "j.py": ""})
+        root = tree({"k.py": "rule\n", "j.py": "", "i.py": ""})
         broken = [("m", "k.py", "rule\n", "x\n", ("tests.test_x.T.test_a",)),
                   ("n", "j.py", "rule\n", "x\n", ("tests.test_x.T.test_b",))]
         environ = {"MUTANTS_SHARD": "0", "MUTANTS_SHARDS": "2", "GITHUB_EVENT_PATH": merge_group()}
@@ -18000,6 +18102,7 @@ class MutantSelection(unittest.TestCase):
             for event, git, line, share in (
                     ("merge_group", git_says("k.py\0"), "1 of 2 mutants, 1 of this shard's 1", None),
                     ("merge_group", git_says("j.py\0"), "1 of 2 mutants, 0 of this shard's 1", "none"),
+                    ("merge_group", git_says("i.py\0"), "0 of 2 mutants, 0 of this shard's 1", "none"),
                     ("merge_group", git_says("tools/reached.py\0"), "every mutant (runner_changed:'tools/reached.py')",
                      (broken, 0, 2)),
                     ("merge_group", None, "every mutant (selection_failed:TypeError)", (broken, 0, 2)),

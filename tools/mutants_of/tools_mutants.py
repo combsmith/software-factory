@@ -26,6 +26,8 @@ MUTANTS = [
     ("a merge group runs every mutant of its shard", "tools/mutants.py",
      '    if environ.get("GITHUB_EVENT_NAME") == "merge_group":\n        if groups is None:\n',
      '    if environ.get("GITHUB_EVENT_NAME") == "never":\n        if groups is None:\n', SELECTION_TESTS),
+    ("a change that reaches no mutant runs every one", "tools/mutants.py",
+     "        if picked is None:\n", "        if not picked:\n", SELECTION_TESTS),
     ("a fault in the selection fails the shard", "tools/mutants.py",
      "    except Exception as err:    # NOSONAR", "    except LookupError as err:    # NOSONAR", SELECTION_TESTS),
     ("a fault in the selection runs no mutant", "tools/mutants.py",
@@ -300,11 +302,14 @@ MUTANTS = [
     ("a function that is no test method is a test", "tools/mutants.py",
      '    return "" if callable(found) and rest[-1].startswith("test") else "which is not a test method"\n',
      '    return ""\n', NAMING_TESTS),
-    # Issue 1101: the mutants of the files outside kernel/ are read after ISSUE, in tools/mutants_of/.
+    # Issue 1101: the mutants of tools/mutants_of/ are read after ISSUE.
     ("the mutants of the files outside kernel are not run", 'tools/mutants.py',
      'MUTANTS = ISSUE + OUTSIDE + [\n', 'MUTANTS = ISSUE + [\n', LOADER),
     ("the files' mutants are dropped", 'tools/mutants.py',
      'OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]\n', 'OUTSIDE = []\n', LOADER),
+    # Issue 1594: the runner's own lists stay empty, so a new Kernel file's first mutant starts its own file of data.
+    ("a Kernel mutant lands in the runner's own list", "tools/mutants.py", 'ISSUE = [\n]\n',
+     'ISSUE = [\n    ("x", "kernel/x.py", "a", "b", ("tests.test_decide.x",)),\n]\n', LOADER),
     ('a file nested below tools/mutants_of is read as one of its files', 'tools/mutants.py',
      '            if path.parent == folder and path.suffix == ".py" and path.stem not in ("__init__", "common")]\n', '            if path.suffix == ".py" and path.stem not in ("__init__", "common")]\n', LOADER),
     ('common.py of the mutants is read as a file of them', 'tools/mutants.py',

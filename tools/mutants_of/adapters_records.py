@@ -9,6 +9,7 @@ BOUNDED = ("tests.test_adapters.Records.test_the_asking_is_bounded_to_the_items_
 COST_READ = ("tests.test_adapters.Records.test_a_finished_review_runs_advisory_cost_is_read_once_for_the_day_and_never_guessed",)
 
 CAPPED = ("tests.test_adapters.Records.test_at_most_a_hundred_failed_runs_outcomes_are_read_newest_first",)
+LIST_FAILED = ("tests.test_adapters.Records.test_a_pass_after_a_failed_list_read_reads_no_fault_again",)
 RESET = ("tests.test_adapters.Records.test_githubs_reset_is_read_with_the_outcome_and_kept_and_a_completed_run_says_when_it_ended",)
 TARGETS = ("adapters/records.py",)
 MUTANTS = [
@@ -220,8 +221,8 @@ MUTANTS = [
      'if v is not None or (k in before and before[k] is None)}',
      'if v is not None or k in before}', ('tests.test_adapters.Records.test_an_outcome_is_read_once_and_kept_by_its_run_and_attempt',)),
     ('the record before is read as the last', 'adapters/records.py',
-     '    last = read(records_[-1]) if records_ else {}\n    before = read(records_[-2]) if len(records_) == 2 else {}\n',
-     '    last = read(records_[-2]) if len(records_) == 2 else read(records_[-1]) if records_ else {}\n    before = read(records_[-1]) if len(records_) == 2 else {}\n', ('tests.test_adapters.Records.test_an_outcome_is_read_once_and_kept_by_its_run_and_attempt',)),
+     '    last, listed = read(records_[-1]) if records_ else ({}, [])\n    before = read(records_[-2])[0] if len(records_) == 2 else {}\n',
+     '    last, listed = read(records_[-2]) if len(records_) == 2 else read(records_[-1]) if records_ else ({}, [])\n    before = read(records_[-1])[0] if len(records_) == 2 else {}\n', ('tests.test_adapters.Records.test_an_outcome_is_read_once_and_kept_by_its_run_and_attempt',)),
     ('every record is read, not the last two', 'adapters/records.py',
      '    records_ = list(previous[-2:]) if',
      '    records_ = list(previous) if', ('tests.test_adapters.Records.test_an_outcome_is_read_once_and_kept_by_its_run_and_attempt',)),
@@ -458,8 +459,7 @@ MUTANTS = [
     ("a key that is no Run or no start is kept for the Engine", 'adapters/records.py',
      '            if not (isinstance(key[0], str) and isinstance(key[1], str)):\n                continue\n', '', ('tests.test_adapters.Records.test_whether_the_engine_started_is_read_with_the_outcome_and_kept_by_its_run_and_attempt',)),
     ("the earlier record's word of the Engine is read", 'adapters/records.py',
-     '    return said_in(previous[-1])[0] if isinstance(previous, list) and previous else {}\n',
-     '    return said_in(previous[0])[0] if isinstance(previous, list) and previous else {}\n', ('tests.test_adapters.Records.test_whether_the_engine_started_is_read_with_the_outcome_and_kept_by_its_run_and_attempt',)),
+     '    said, listed = said_in(previous[-1])\n', '    said, listed = said_in(previous[0])\n', ('tests.test_adapters.Records.test_whether_the_engine_started_is_read_with_the_outcome_and_kept_by_its_run_and_attempt',)),
     # Issue 338: what each Lens recorded, read from its Runs' applied/1; every recorded thread read, opened by that Lens;
     # a Lens thread's category and severity joined from its one Finding the Lens owns.
     ("a Run's GitHub run is not handed on", 'adapters/records.py',
@@ -618,4 +618,24 @@ MUTANTS = [
      '            if record["outcome"] is None:\n                pass\n', CAPPED),
     ("a known none ignores the mark", "adapters/records.py",
      'outcome is None and (whole or r.get(READ) is True)', 'outcome is None and whole', CAPPED),
+    # Issue 1628: a fault the record before last read is kept where the last does not list its Run.
+    ("no fault is kept from the record before last", "adapters/records.py",
+     '    faults = {k: v for k, v in before.items() if v is not None and k not in listed} if', '    faults = {} if',
+     LIST_FAILED),
+    ("a fault is kept from before where the last lists its Run", "adapters/records.py",
+     'if v is not None and k not in listed}', 'if v is not None}', LIST_FAILED),
+    ("a none is kept from the record before last alone", "adapters/records.py",
+     'if v is not None and k not in listed}', 'if k not in listed}', LIST_FAILED),
+    ("nothing of the Engine is kept from the record before last", "adapters/records.py",
+     '    before = said_in(previous[-2])[0] if len(previous) > 1 and listed is not None else {}\n', '    before = {}\n', LIST_FAILED),
+    ("a fault is kept from before where the last lists its Run unkept", "adapters/records.py",
+     'if v is not None and k not in listed} if', 'if v is not None and k not in last} if', LIST_FAILED),
+    ("a last record that cannot be read lets the faults before through", "adapters/records.py",
+     '            return {}, None\n        context', '            return {}, []\n        context', LIST_FAILED),
+    ("the Engine is kept from before a last record that cannot be read", "adapters/records.py",
+     '            return {}, None\n        said, keys', '            return {}, []\n        said, keys', LIST_FAILED),
+    ("the Engine is kept from the oldest record", "adapters/records.py",
+     '    before = said_in(previous[-2])[0] if', '    before = said_in(previous[0])[0] if', LIST_FAILED),
+    ("the Engine is kept from before where the last lists its Run", "adapters/records.py",
+     'for key, told in before.items() if key not in listed}', 'for key, told in before.items()}', LIST_FAILED),
 ]

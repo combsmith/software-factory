@@ -2039,6 +2039,43 @@ class Records(unittest.TestCase):
         self.assertEqual(shared_errors(capped["runs"][2]), [])
         self.assertNotEqual(shared_errors(dict(capped["runs"][2], outcome_read=False)), [])
 
+    def test_a_pass_after_a_failed_list_read_reads_no_fault_again(self):  # issue 1628
+        # A failed list read leaves a record with no runs; the pass after takes the faults from the record before it.
+        done = {"status": "completed", "conclusion": "failure"}
+        rows = listing("P-17", 3, rows=done)
+        template = rows["response"]["body"]["workflow_runs"][0]
+        rows["response"]["body"].update(total_count=3, workflow_runs=[
+            dict(template, id=700 + n, name=NAME.replace("r_01JA6Z", "r_%06dZ" % n),
+                 run_started_at="2026-10-21T0%d:00:00Z" % n) for n in range(3)])
+        keys = [("r_%06dZ" % n, "2026-10-21T0%d:00:00Z" % n) for n in range(3)]
+        faults = [answer for n in range(3) for answer in stored(canary(), 700 + n, outcome_zip(
+            dict(outcome_of(keys[n][0], "environment", "run_failed"), engine_started=True)))]
+        first, _ = self.read(rows, *faults)
+        before = {"runs": first["runs"], "context": {"active_runs": 0}}
+        failed = {"runs": [], "context": {"active_runs": None}}
+        earlier = [before, failed]
+        got, _ = self.read(rows, kept=records.known(earlier), engines=records.engines(earlier), most=1)
+        self.assertEqual(([(r["outcome"], r.get("engine_started")) for r in got["runs"]], got["complete"],
+                          [r for r in got["reads"] if r["read"] == "outcome"]),
+                         ([("environment", True)] * 3, True, []))
+        # The later record's word stands for a Run it lists, and a none or a key listed twice is never taken from before.
+        none = {name: v for name, v in first["runs"][0].items() if name != "engine_started"}
+        none["outcome"] = None
+        self.assertNotIn(keys[0], records.known([before, {"runs": [none], "context": {"active_runs": 0}}]))
+        self.assertNotIn(keys[0], records.engines([before, {"runs": [none]}]))
+        self.assertNotIn(keys[0], records.known([{"runs": [none], "context": {"active_runs": 0}}, failed]))
+        self.assertNotIn(keys[0], records.known([dict(before, runs=[first["runs"][0]] * 2), failed]))
+        listing_one = {"runs": [first["runs"][1]], "context": {"active_runs": 0}}
+        self.assertEqual(records.known([before, listing_one]), {key: "environment" for key in keys})
+        for later in ([first["runs"][0]] * 2, [dict(first["runs"][0], status="in_progress", conclusion=None)]):
+            self.assertNotIn(keys[0], records.known([before, {"runs": later, "context": {"active_runs": 0}}]))
+        # A last record that cannot be read lets nothing through from before.
+        self.assertEqual((records.known([before, {"runs": None}]), records.engines([before, {"runs": None}])), ({}, {}))
+        # The Engine's word and GitHub's reset come from the record before last, never an older one.
+        reset = dict(first["runs"][0], github_reset=1800000000)
+        self.assertEqual(records.engines([{"runs": [dict(reset, engine_started=False)]}, {"runs": [reset]}, failed])[keys[0]],
+                         {"engine_started": True, "github_reset": 1800000000})
+
     def test_whether_the_engine_started_is_read_with_the_outcome_and_kept_by_its_run_and_attempt(self):  # issue 757
         # A failed Run's outcome says whether its Engine step started; the run record carries it as the outcome said it,
         # and leaves it out where the outcome said nothing.
@@ -2073,14 +2110,15 @@ class Records(unittest.TestCase):
                        {"name": NAME, "status": "in_progress", "conclusion": None}):
             got, _ = self.read(listing("P-17", 3, rows=change), engines={key: {"engine_started": False}})
             self.assertNotIn("engine_started", got["runs"][0], change)
-        # What the last record before said, and no earlier record's word: a true or a false alone, and nothing for a Run
-        # it lists twice.
+        # What the last record before said, and the earlier's only for a Run the last does not list (issue 1628): a true
+        # or a false alone, and nothing for a Run it lists twice.
         run = {"run": key[0], "started_at": key[1], "status": "completed", "conclusion": "failure",
                "outcome": "environment"}
         other = dict(run, run="r_01JA70")
         later = {"runs": [dict(run, engine_started=True)]}
         self.assertEqual(records.engines([{"runs": [dict(run, engine_started=False)]}, later]), {key: {"engine_started": True}})
-        self.assertEqual(records.engines([{"runs": [dict(run, engine_started=False)]}, {"runs": [other]}]), {})
+        self.assertEqual(records.engines([{"runs": [dict(run, engine_started=False)]}, {"runs": [other]}]),
+                         {key: {"engine_started": False}})
         self.assertEqual(records.engines([later, {"runs": [run]}]), {})
         for said in (None, "false", 0, 1):
             self.assertEqual(records.engines([{"runs": [dict(run, engine_started=said)]}]), {}, said)
