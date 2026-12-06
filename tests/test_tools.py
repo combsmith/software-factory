@@ -6979,12 +6979,20 @@ class PullBody(unittest.TestCase):
         self.assertEqual(changed(*["1. one effect."] * 5), [say + "'## What changed' has 5 bullets, and the most is 4"])
         self.assertEqual(changed(*["- one effect."] * 4, "", "* * *", "- - -", "-", "- ", "- <!-- area -->"), [])
         self.assertEqual(changed("1. " + "w " * 35, "* `a b` " + "w " * 33, "+ w\n" + "w " * 34), [])
-        self.assertEqual(changed("- w", "2) " + "w " * 35 + "`x`"),
+        self.assertEqual(changed("- w", "1) " + "w " * 35 + "`x`"),
                          [say + "bullet 2 of '## What changed' is 36 words, and the most is 35"])
         self.assertEqual(changed("- " + "w " * 34 + "`a b`"), [say + "bullet 1 of '## What changed' is 36 words, and the most is 35"])
         # A bullet runs on to a blank line; a comment, the template's empty items and a later paragraph are not counted.
         self.assertEqual(changed("- " + "w " * 30, "w " * 6, "", "w " * 40), [say + "bullet 1 of '## What changed' "
                                                                              "is 36 words, and the most is 35"])
+        self.assertEqual(changed("- " + "w " * 30, "_ _ _", "w " * 10), [])
+        # A numbered line other than 1 runs on in a running bullet, as CommonMark reads it, unless it goes on an ordered list.
+        self.assertEqual(changed("- " + "w " * 20, "  1624. " + "w " * 10), [])
+        self.assertEqual(changed("- " + "w " * 20, "1624. " + "w " * 20), [say + "bullet 1 of '## What changed' is 41 words, and the most is 35"])
+        self.assertEqual(changed("1. w", "   2. w", "2) w"), [])
+        self.assertEqual(changed(*["%d. w" % n for n in range(1, 6)]), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed(*["- w"] * 4, "", "7. w"), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed("- w", "  1. w", "  2. w"), [say + "'## What changed' has 2 nested bullets, and it must be flat"])
         self.assertEqual(changed("- w <!-- " + "x " * 40 + "-->", "-", "- ", "- <!-- area -->", "", "w " * 40), [])
         self.assertEqual(changed("- w", " - w", "  - w", "\t* w", "- w"),
                          [say + "'## What changed' has 2 nested bullets, and it must be flat"])

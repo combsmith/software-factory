@@ -40,7 +40,7 @@ CHANGED_BULLETS = 4                 # What changed is one plain sentence per eff
 CHANGED_WORDS = 35
 CHANGED_CUTOVER = "2026-12-08T00:00:00Z"  # after this cap merges, as WORDS_CUTOVER was
 # A list item with text: a bullet, or nested where indented two columns or more.
-ITEM = re.compile(r"([ \t]*)(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
+ITEM = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
 BREAK = re.compile(r"[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")    # a thematic break, which is no bullet
 # A comment as a renderer ends one: `<!-->` and `<!--->` at once, else at `-->` or `--!>`, or the end if left open.
 HTML_COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))", re.S)
@@ -173,20 +173,29 @@ def length_problems(body: str) -> list:
     return ["body_too_long: the body is %d words, and the most is %d" % (words, BODY_WORDS)] if words > BODY_WORDS else []
 
 
+def interrupts(mark: str, inner: bool, last: str) -> bool:
+    """CommonMark's 5.2: only a bullet, an ordered 1 or the next item of the same ordered list ends a running paragraph."""
+    number = mark[:-1]
+    return not number or int(number) == 1 or (not inner and last[-1] == mark[-1])
+
+
 def changed_problems(lines: list) -> list:
-    """Why What changed, its visible `lines`, is not flat and short: counts only. A bullet runs to a blank line."""
-    words, nested, running = [], 0, False
+    """Why What changed, its visible `lines`, is not flat and short: counts only. A bullet runs to a blank line or a break."""
+    words, nested, running, mark = [], 0, False, ""
     for text in lines:
         if BREAK.fullmatch(text):
             running = False
             continue
         item = ITEM.match(text)
-        if item and len(item.group(1).expandtabs(4)) > 1:
+        inner = bool(item) and len(item.group(1).expandtabs(4)) > 1
+        if item and running and not interrupts(item.group(2), inner, mark):
+            item = None
+        if inner and item:
             nested, running = nested + 1, False
             continue
         if item:
             words.append(0)
-            running = True
+            running, mark = True, item.group(2)
         elif not text.strip():
             running = False
         if running:
