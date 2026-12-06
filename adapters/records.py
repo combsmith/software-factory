@@ -285,9 +285,8 @@ def known(previous: list) -> dict:
     in a row read none for that attempt and each read its list whole, its count of active Runs a count, or marks it
     `outcome_read`, read whole for that Run alone: a list read short may have read none where there was one, and an
     outcome GitHub listed late is read the pass after. A record before the mark is read by the list alone. A key
-    either record lists twice, whatever its status, is kept by neither, and nothing is kept from a record that is not
-    a `pass/1` record's runs. A fault the earlier record read is kept where the later does not list its Run: a list
-    read that failed would otherwise make the next passes read every outcome again, a hundred a pass (issue 1628)."""
+    either record lists twice is kept by neither. A fault the earlier read is kept where the later does not list its
+    Run, so one failed list read costs no reads again (issue 1628)."""
     def read(record) -> tuple:
         runs_ = record.get("runs") if isinstance(record, dict) else None
         if not isinstance(runs_, list):
@@ -314,12 +313,10 @@ def known(previous: list) -> dict:
 
 
 def engines(previous: list) -> dict:
-    """What each Run's outcome said beside its fault, as the last pass record before this one read it, by its Run id
-    and when its attempt started: whether its Engine step started (issue 757), and when GitHub's limit resets (issue
-    838), each a field of the run record. It is read only beside an outcome `known` keeps, so the record before the
-    last is read for a Run the last does not list, as `known` reads it. Only a true or a false is kept of the one, and a
-    whole number of the other: an outcome is written once, so what it said stands for its attempt. A key the record
-    lists twice is not kept, and nothing is kept from what lists no runs."""
+    """What each Run's outcome said beside its fault, by its Run id and when its attempt started: whether its Engine
+    step started (issue 757), and when GitHub's limit resets (issue 838). It is read from the last two records as
+    `known` reads faults. Only a true or a false is kept of the one, and a whole number of the other. A key a record
+    lists twice is not kept."""
     def said_in(record) -> tuple:
         rows = record.get("runs") if isinstance(record, dict) else None
         if not isinstance(rows, list):
