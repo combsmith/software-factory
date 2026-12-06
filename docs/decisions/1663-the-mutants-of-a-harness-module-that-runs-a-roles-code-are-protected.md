@@ -1,4 +1,4 @@
-# 0000. The mutants of a Harness module that runs a Role's code are protected
+# 1663. The mutants of a Harness module that runs a Role's code are protected
 
 Status: accepted. 2026-12-06, the Solution Architect; issue 1657. Narrows record 1655's limit.
 
