@@ -502,9 +502,8 @@ class Advise(unittest.TestCase):
             with self.assertRaises(steps.Stop):
                 advise.job("task", "advice", FIRST, base=base)
             self.assertEqual((os.listdir(base / "advice"), spent(cost_in(base))), (["advice-cost.json"], (0, 0)))
-            # A folder there is taken only where it holds the first step's file alone, a file that says no ask and no
-            # cost, read without following a link. What an earlier start of the step left may have asked, so it stops
-            # this one before it asks: no yes is asked on twice (the Factory Builder, 2026-12-02).
+            # A folder there is taken only holding the first step's file alone, saying no ask and no cost: an earlier
+            # start may have asked (the Factory Builder, 2026-12-02).
             (base / "task" / "facts.json").write_text((ROOT / "examples" / "facts.json").read_text())
             zero, cost = cost_in(base), base / "advice" / "advice-cost.json"
             (base / "elsewhere").write_text(json.dumps(zero))
@@ -549,14 +548,14 @@ class Advise(unittest.TestCase):
             # left beside it.
             cost.write_text(json.dumps(zero).ljust(4096))
             stand_in, clock = Azure([response(), completion()]), Clock()
-            advise.job("task", "advice/", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
             self.assertEqual(len(os.listdir(base / "advice")), 5)
         # The file is replaced whole and follows no link at its name: a link put there is replaced, not written through.
         with tempfile.TemporaryDirectory() as where:
             (pathlib.Path(where) / "elsewhere").write_text("{}")
             os.symlink(pathlib.Path(where) / "elsewhere", pathlib.Path(where) / "linked")
-            advise.replace(where, "linked", {"asks": 1})
+            advise.replace(steps.held(where), "linked", {"asks": 1})
             self.assertEqual(((pathlib.Path(where) / "elsewhere").read_text(), os.path.islink(os.path.join(where, "linked")),
                               json.loads((pathlib.Path(where) / "linked").read_text())), ("{}", False, {"asks": 1}))
 
@@ -612,8 +611,9 @@ class Advise(unittest.TestCase):
         def neither(changed: dict) -> None:
             for lens in ("astra", "kimi"):
                 del changed["readers"][lens]["model"]
-        results, azure_, _ = advised([], first=True, readers=neither)
-        self.assertEqual((results, azure_.sent, azure_.cost), ({}, [], azure_.before))
+        with mock.patch.object(advise, "replace", wraps=advise.replace) as replaced:
+            results, azure_, _ = advised([], first=True, readers=neither)
+        self.assertEqual((results, azure_.sent, azure_.cost, replaced.call_count), ({}, [], azure_.before, 1))
         # Nor has one whose name `advice/1` refuses, and it is not asked: nothing is paid for an answer no Result holds.
 
         def renamed(changed: dict) -> None:
@@ -693,6 +693,9 @@ class Advise(unittest.TestCase):
                         advise.job("task", out, FIRST, base=base)
                 self.assertEqual(os.listdir(base / "there"), ["advice-cost.json"])
                 (base / "advice").unlink()
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is one made by a name not plain
+                advise.job("task", "advice/", FIRST, base=base)
+            self.assertFalse(os.path.lexists(base / "advice"))
             # Nor a folder that holds anything but the first step's file, a Result or a link planted there among them,
             # nor the task's own folder; and nothing is asked.
             stand_in = Azure([])
