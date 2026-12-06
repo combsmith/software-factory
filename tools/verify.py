@@ -192,18 +192,18 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
     """None when every file of the repo that importing the module `start` runs is held; else why not, naming the file.
     Given `within`, only the files under it are followed. An import relative to its package, or of `*`, leaves. Unless
     `checked` is False, as for the runner, so does a file that imports by a name worked out as it runs, runs text as
-    code, or starts a process but git. When it is False, only imports outside a function are followed, and one from
-    outside `within` leaves (issue 1623)."""
+    code, or starts a process but git. When it is False, an import from outside `within` leaves if it, and each import
+    that led to its file, stands outside every function (issue 1623)."""
     from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
     if len(found) != start.count(".") + 1:
         return "%s cannot be found" % start
-    seen, todo = set(), [(rel, "") for rel in found]
+    seen, todo = {}, [(rel, "", True) for rel in found]
     while todo:
-        rel, by = todo.pop()
-        if rel in seen or not rel.startswith(within):
+        rel, by, top = todo.pop()
+        if rel in seen and (seen[rel] or not top) or not rel.startswith(within):
             continue
-        seen.add(rel)
+        seen[rel] = top
         if not held(rel):
             return "%s imports %s, which is not on the protected list" % (by, rel) if by else \
                 "%s is not on the protected list" % rel
@@ -215,7 +215,9 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
         if started:
             return "%s starts a process by %s; a protected check starts only git, as subprocess.run([\"git\", ...])" \
                 % (rel, started)
-        for node in ast.walk(tree) if checked else _top(tree):
+        upper = {id(node) for node in _top(tree)} if top else set()
+        for node in ast.walk(tree):
+            at_top = id(node) in upper
             if isinstance(node, ast.ImportFrom) and (node.level or "*" in [a.name for a in node.names]) \
                     or checked and isinstance(node, ast.Attribute) and node.attr in DYNAMIC \
                     or checked and isinstance(node, ast.Name) and (node.id in DYNAMIC or node.id in RUNS_TEXT):
@@ -228,10 +230,10 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
                 parts = name.split(".")
                 if checked and (any(part in DYNAMIC for part in parts) or parts[0] == "builtins" and parts[-1] in RUNS_TEXT):
                     return "%s imports %s, so its imports cannot be followed" % (rel, name)
-                if not checked and not _standard(parts[0]) and parts[0] != within.rstrip("/"):
+                if not checked and at_top and not _standard(parts[0]) and parts[0] != within.rstrip("/"):
                     return "%s imports %s, which is outside %s" % (rel, name, within)
                 if not _standard(parts[0]):
-                    todo += [(found, rel) for found in _found(name, root)]
+                    todo += [(found, rel, at_top) for found in _found(name, root)]
     return None
 
 
