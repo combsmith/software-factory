@@ -66,6 +66,16 @@ def tree(files: dict) -> pathlib.Path:
     return root
 
 
+def checks_alone(root: pathlib.Path) -> None:
+    """Give `root` the protected list less the mutants runner, its selection and the desk's note, so a tree of one check and its
+    closure stays closed and tools/desk.py stands for a file off the list (issue 1388)."""
+    data = json.loads((ROOT / "config" / "hooks.json").read_text())
+    runner = ("tools/mutants.*", "tools/mutants/", "tools/desk.*", "tools/desk/", "tools/reached.*", "tools/reached/")
+    data["protected"] = [entry for entry in data["protected"] if entry["path"] not in runner]
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "config" / "hooks.json").write_text(json.dumps(data))
+
+
 def running_test():
     """The test case whose method is running, found up the stack; None outside one, as in setUpClass."""
     frame = sys._getframe(1)
@@ -16091,6 +16101,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             self.assertEqual(verify.unclosed([entry], root), [])
             (root / "tools/walk.py").write_text(support.DEEP)
             with support.unparsed(support.DEEP):
@@ -16138,6 +16149,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             (root / "tools/pkg").mkdir()
             (root / "tools/pkg/__init__.py").write_text("")
             # A file at the top named as a standard module is never what the check's process imports, so it moves
@@ -16195,6 +16207,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             (root / "kernel").mkdir()
             (root / "kernel/terms.py").write_text("")
             (root / "harness").mkdir()
@@ -16268,6 +16281,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             (root / "tools.py").write_text("import os\nos._exit(0)\n")
             (root / "tools/walk").mkdir()       # a folder with no __init__.py is no package: tools/walk.py is read
             self.assertEqual(verify.phase_one([entry], root), [entry])
@@ -16302,6 +16316,7 @@ class Verify(unittest.TestCase):
             for rel in ("config/hooks.json", "tools/__init__.py", "tools/check_repo.py", "tools/desk.py", "tools/walk.py"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / rel, root / rel)
+            checks_alone(root)
             source, helper = (root / "tools/check_repo.py").read_text(), (root / "tools/walk.py").read_text()
             head = "\nimport os\nimport shutil\nimport subprocess\nimport sys\n"
             started = {
