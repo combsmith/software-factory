@@ -6704,7 +6704,7 @@ class PullTitle(unittest.TestCase):
 
     def test_a_title_keeps_its_negative_on_the_verb_from_its_cutover(self):
         def hidden(title):
-            return [p for p in pr_title.negative_problems(title) if p.startswith("title_hidden_negative: ")]
+            return pr_title.negative_problems(title)
         # Right after the phrase's first verb, or the verb after "let" or "make", each negative word refuses.
         for title, where in (("harness: recover no approval past a cut timeline (#1)", (10, 19)),
                              ("harness: send nothing to a reader (#1)", (10, 21)),
@@ -6723,7 +6723,8 @@ class PullTitle(unittest.TestCase):
         for preposition in ("through", "to", "by", "via", "from", "into", "onto", "as", "at", "on", "in", "over", "under",
                             "past"):
             self.assertEqual(len(hidden("harness: read the task files %s no link (#1)" % preposition)), 1, preposition)
-        self.assertEqual(len(hidden("kernel: read an admission as none, from nothing (#1)")), 2)
+        self.assertEqual([p.split(" put ")[0] for p in hidden("kernel: read an admission as none, from nothing (#1)")],
+                         ["title_hidden_negative: characters 27 to 33", "title_hidden_negative: characters 36 to 47"])
         self.assertEqual(len(hidden("harness: read no files through no link (#1)")), 2)
         self.assertEqual(len(hidden("harness: read the task files through  NOTHING (#1)")), 1)
         # The negative on the verb, "only", a contrast, a clause with its own subject, and "with no" describing a noun
@@ -6742,8 +6743,9 @@ class PullTitle(unittest.TestCase):
         self.assertEqual(pr_title.problems("harness: read the task files through no link (#1)"), [])
         # The check holds it from its cutover, on the pull request as GitHub has it; the desk's command holds it always.
         where = tree({}) / "event.json"
-        where.write_text(json.dumps({"pull_request": {"number": 44}, "repository": {"full_name": "o/r"}}))
-        environ = {"EVENT": "pull_request", "GITHUB_EVENT_PATH": str(where), "WORKFLOW_TOKEN": "t"}
+        told = {"pull_request": {"pull_request": {"number": 44}, "repository": {"full_name": "o/r"}},
+                "merge_group": {"merge_group": {"head_ref": "refs/heads/gh-readonly-queue/main/pr-44-" + "a" * 40},
+                                "repository": {"full_name": "o/r"}}}
 
         class Asked:
             def __init__(self, title, opened):
@@ -6761,12 +6763,17 @@ class PullTitle(unittest.TestCase):
                                       ["title_no_area", "title_hidden_negative"]),
                                      ("harness: refuse a linked task file (#1)", "2026-12-08T00:00:00Z", []),
                                      (None, "2026-12-08T00:00:00Z", ["title_unreadable"])):
-            said = [p.split(":", 1)[0] for p in pr_title.check(environ, Asked(title, opened))]
-            self.assertEqual([code for code in said if code.startswith("title_")], codes, opened)
+            for event in told:
+                where.write_text(json.dumps(told[event]))
+                environ = {"EVENT": event, "GITHUB_EVENT_PATH": str(where), "WORKFLOW_TOKEN": "t"}
+                said = [p.split(":", 1)[0] for p in pr_title.check(environ, Asked(title, opened))]
+                self.assertEqual([code for code in said if code.startswith("title_")], codes, (event, opened))
         for title, code in ((hiding, 1), ("harness: refuse a linked task file (#1)", 0)):
             with contextlib.redirect_stdout(io.StringIO()) as printed:
                 self.assertEqual(pr_title.main([title]), code)
-            self.assertEqual(printed.getvalue().startswith("title_hidden_negative: characters 30 to 39 put"), bool(code))
+            self.assertEqual(printed.getvalue().splitlines()[:-1] if not code else printed.getvalue().splitlines(),
+                             ["title_hidden_negative: characters 30 to 39 put a negative after a verb or a preposition; "
+                              "put it on the verb (refuse, skip, stop) or use 'only'"] if code else [])
 
     def test_no_title_writes_a_command_into_the_jobs_log(self):
         # The title is text from outside, and the job's log reads a line that starts with `::` as a command. What the

@@ -41,6 +41,8 @@ MUTANTS = [
     ("a title opened at the negative's cutover is not held", 'tools/pr_title.py', 'if opened >= NEGATIVE_CUTOVER and', 'if opened > NEGATIVE_CUTOVER and', NEGATIVE),
     ('a title that cannot be read is read for its negative', 'tools/pr_title.py', 'if opened >= NEGATIVE_CUTOVER and isinstance(title, str):', 'if opened >= NEGATIVE_CUTOVER:', NEGATIVE),
     ("the negative drops the title's other problems", 'tools/pr_title.py', '            found += negative_problems(title)\n', '            found = negative_problems(title)\n', NEGATIVE),
+    ('the negative is held on a pull request only', 'tools/pr_title.py', '        if opened >= NEGATIVE_CUTOVER and isinstance(title, str):\n', '        if opened >= NEGATIVE_CUTOVER and isinstance(title, str) and environ.get("EVENT") == "pull_request":\n', NEGATIVE),
+    ('a hidden negative says the title', 'tools/pr_title.py', '% (one.start() + 1, one.end()) for one in seen.values()]', '% (one.start() + 1, one.end()) + title for one in seen.values()]', NEGATIVE),
     ("the desk's command lets a hidden negative pass", 'tools/pr_title.py', '    found = problems(args[0]) + negative_problems(args[0])\n', '    found = problems(args[0])\n', NEGATIVE),
     # Issue 1600: a body is held to BODY_WORDS words (decision 1601).
     ('a body of any length passes', 'tools/pr_title.py', 'if words > BODY_WORDS else []', 'if False else []', BODY_WORDS),
