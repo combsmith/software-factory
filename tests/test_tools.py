@@ -18078,7 +18078,7 @@ class MutantSelection(unittest.TestCase):
             self.assertEqual(reached.changed(environ, root), (["a\rb.txt", "k.py"], "read"))
 
     def test_a_merge_group_runs_only_what_its_change_reaches_and_every_mutant_on_a_fault(self):
-        root = tree({"k.py": "rule\n", "j.py": ""})
+        root = tree({"k.py": "rule\n", "j.py": "", "i.py": ""})
         broken = [("m", "k.py", "rule\n", "x\n", ("tests.test_x.T.test_a",)),
                   ("n", "j.py", "rule\n", "x\n", ("tests.test_x.T.test_b",))]
         environ = {"MUTANTS_SHARD": "0", "MUTANTS_SHARDS": "2", "GITHUB_EVENT_PATH": merge_group()}
@@ -18087,6 +18087,7 @@ class MutantSelection(unittest.TestCase):
             for event, git, line, share in (
                     ("merge_group", git_says("k.py\0"), "1 of 2 mutants, 1 of this shard's 1", None),
                     ("merge_group", git_says("j.py\0"), "1 of 2 mutants, 0 of this shard's 1", "none"),
+                    ("merge_group", git_says("i.py\0"), "0 of 2 mutants, 0 of this shard's 1", "none"),
                     ("merge_group", git_says("tools/reached.py\0"), "every mutant (runner_changed:'tools/reached.py')",
                      (broken, 0, 2)),
                     ("merge_group", None, "every mutant (selection_failed:TypeError)", (broken, 0, 2)),
