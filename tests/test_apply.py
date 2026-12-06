@@ -1428,6 +1428,9 @@ class Push(unittest.TestCase):
                                          "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
                                          "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
                                          "eval_result", "mutants", "desk", "reached"))
+        # And the mutants of the three Kernel targets code a Role may push calls; the rest of tools/mutants_of/ is not
+        # (issue 1636).
+        mutants_of = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
         # (Astra's and Carbon's reads).
         source = (ROOT / "tools" / "verify.py").read_text()
@@ -1439,8 +1442,8 @@ class Push(unittest.TestCase):
         # link to a directory: Python imports it in place of the module, and python3 -m runs its __main__ (the Claude
         # review and the security read of issue 1048's change).
         suffixes = (".py", ".abi3.so", ".so", ".cpython-312-x86_64-linux-gnu.so", ".pyc")
-        for name in checks + ("tools/__init__",):
-            for path in [name + suffix for suffix in suffixes]:
+        for name in checks + ("tools/__init__",) + mutants_of:
+            for path in [name + suffix for suffix in suffixes + ((".json",) if name in mutants_of else ())]:
                 self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
         # And the compiled modules Python caches beside them, which an unchecked one is loaded in place of the source
         # (Kimi, Muse and Astra).
@@ -1457,22 +1460,34 @@ class Push(unittest.TestCase):
         for path in ("tools/mutants_of/kernel_decide.py", "tools/mutants_of/common.py", "tools/check_workflows_x.py", "sub/tools/check_writes.py",
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
-                     "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py"):
+                     "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
+                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
         listed = {entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]}
         self.assertEqual({path for path in listed
                           if path.casefold().startswith("tools/") and not path.casefold().startswith("tools/hooks/")},
-                         {name + ".*" for name in checks} | {name + "/" for name in checks} | {"tools/__init__.*",
+                         {name + ".*" for name in checks + mutants_of} | {name + "/" for name in checks} | {"tools/__init__.*",
                                                                                               "tools/__pycache__/"})
         self.assertLessEqual({"Makefile", "GNUmakefile"}, listed)
+        # The protected files are the ones that hold those targets' mutants, and bind nothing from common.py, which a Role
+        # may push; the other files of mutants are still reported.
+        from tools import mutants
+        owners = {area.name for area in mutants.areas(ROOT)[0]
+                  if set(area.TARGETS) & {"kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"}}
+        self.assertEqual({"tools/mutants_of/" + name for name in owners}, set(mutants_of))
+        for name in mutants_of:
+            self.assertIsNone(re.search(r"^\s*(from|import)\s", (ROOT / (name + ".py")).read_text(), re.M), name)
+        from tools.hooks import protected
+        self.assertEqual([what for _, what in protected.listed(protected.load(), ["tools/mutants_of/kernel_decide.py"])],
+                         [json.loads((ROOT / "config" / "hooks.json").read_text())["reported"][-1]["is"]])
         # And what the list refuses, not only how it is spelt: of every file under tools/ in this tree, the hooks aside,
         # a push is refused for these alone, whatever pattern an entry is written as (Astra's read of issue 1048's change).
         def held(path):
             path = path.casefold()
             folder, _, name = path.rpartition("/")
             module, dot, _ = name.partition(".")
-            return (dot and folder + "/" + module in checks + ("tools/__init__",)) \
+            return (dot and folder + "/" + module in checks + ("tools/__init__",) + mutants_of) \
                 or path == "tools/__pycache__" or path.startswith("tools/__pycache__/") \
                 or any(path == name or path.startswith(name + "/") for name in checks)
         every = sorted(rel for rel in (path.relative_to(ROOT).as_posix() for path in walk.files(ROOT))

@@ -62,6 +62,13 @@ MUTANTS = [
      '    {"path": "tools/reached.*", "is"', '    {"path": "tools/reached.py", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     ("a package that shadows the selection of the mutants is pushed by a Role", "config/hooks.json",
      '    {"path": "tools/reached/", "is"', '    {"path": "tools/reached/unused", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    # Issue 1636: the mutants of the gate, the brakes and coverage are protected, the rest of tools/mutants_of/ reported.
+    ("the gate's mutants are pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "tools/mutants_of/kernel_gate.*", "is"', '    {"path": "tools/mutants_of/kernel_gate.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("the brakes' mutants are pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "tools/mutants_of/kernel_brakes.*", "is"', '    {"path": "tools/mutants_of/kernel_brakes.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("coverage's mutants are pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "tools/mutants_of/kernel_coverage.*", "is"', '    {"path": "tools/mutants_of/kernel_coverage.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     # Issue 1090: the title check the commits' check imports is protected too.
     ("the title check the commits' check imports is pushed by a Role", "config/hooks.json",
      '    {"path": "tools/pr_title.*", "is"', '    {"path": "tools/pr_title.py", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),

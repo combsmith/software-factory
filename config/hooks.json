@@ -64,6 +64,9 @@
     {"path": "tools/mutants.*", "is": "the runner of the mutants, which decides which of them the merge group runs"},
     {"path": "tools/desk.*", "is": "the desk's note on a branch's size, which verify imports late, so the runner reaches it"},
     {"path": "tools/reached.*", "is": "which mutants a merge group runs, which the runner of the mutants imports"},
+    {"path": "tools/mutants_of/kernel_gate.*", "is": "the mutants of the gate, which code a Role may push calls"},
+    {"path": "tools/mutants_of/kernel_brakes.*", "is": "the mutants of the brakes, which code a Role may push calls"},
+    {"path": "tools/mutants_of/kernel_coverage.*", "is": "the mutants of coverage, which code a Role may push reaches"},
     {"path": "tools/check_workflows/", "is": "a package that Python would import in place of the check that holds each workflow"},
     {"path": "tools/commits_are_the_maintainers/", "is": "a package that Python would import in place of the check of the commits"},
     {"path": "tools/check_writes/", "is": "a package that Python would import in place of the check of who reaches a GitHub write"},
@@ -100,7 +103,7 @@
     {"path": "kernel/derive.py", "is": "the State, which reads the gate"},
     {"path": "kernel/terms.py", "is": "the Kernel's codes"},
     {"path": "tests/test_decide.py", "is": "the boundary cases"},
-    {"path": "tools/mutants_of/", "is": "the deliberate breaks that show each rule is tested, a file of data to each target"}
+    {"path": "tools/mutants_of/", "is": "the deliberate breaks that show each rule is tested, a file of data to each target, but the gate's, the brakes' and coverage's, which are protected"}
   ],
   "lens_inputs": [
     {"lens": "verify", "path": "Makefile", "is": "how verify runs the checks and the tests"},
