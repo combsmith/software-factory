@@ -1,4 +1,4 @@
-"""Which mutants a merge group's change reaches (issue 1583, part 2a): printed on the merge group, not yet applied.
+"""Which mutants a merge group's change reaches (issue 1583): each shard runs those it holds, and every one on a fault.
 
 A mutant is reached by a change to its target, its target's package or imports, a test module it names (the module
 alone, not its imports), or its own file of mutants or that file's imports. Every mutant is reached by a change that
@@ -162,19 +162,12 @@ def graph(root: pathlib.Path) -> dict:
     return found
 
 
-def told(environ, root: pathlib.Path, groups: list, shard: list, run=git) -> str:
-    """The line a merge group's shard prints: how many mutants the change reaches, of all and of `shard`, or why every
-    one."""
-    every = sum(len(mutants) for _, mutants in groups)
+def selection(environ, root: pathlib.Path, groups: list, run=git) -> tuple:
+    """(the mutants of `groups` the merge group's change reaches, or None for every one; a code for why)."""
     paths, why = changed(environ, root, run)
-    picked = None
-    if paths is not None:
-        try:
-            picked, why = chosen(paths, groups, graph(root))
-        except (SyntaxError, OSError, UnicodeDecodeError) as err:
-            why = "tree_unreadable:" + type(err).__name__
-    if picked is None:
-        return "selection, printed and not applied (issue 1583): every mutant, %d (%s)" % (every, why)
-    reached = set(picked)
-    return "selection, printed and not applied (issue 1583): %d of %d mutants, %d of this shard's %d" \
-        % (len(picked), every, sum(mutant in reached for mutant in shard), len(shard))
+    if paths is None:
+        return None, why
+    try:
+        return chosen(paths, groups, graph(root))
+    except (SyntaxError, OSError, UnicodeDecodeError) as err:
+        return None, "tree_unreadable:" + type(err).__name__
