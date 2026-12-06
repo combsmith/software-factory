@@ -29,7 +29,7 @@ MUTANTS = [
     ('a run of no letter or digit is a word', 'tools/pr_title.py', ' if any(c.isalpha() or c.isdigit() for c in word))', ')', BODY_WORDS),
     ('a body is held to its words before its cutover', 'tools/pr_title.py', '        if opened >= WORDS_CUTOVER and isinstance(body, str):\n', '        if isinstance(body, str):\n', BODY_WORDS),
     ("a body opened at its words' cutover is not held", 'tools/pr_title.py', 'if opened >= WORDS_CUTOVER and', 'if opened > WORDS_CUTOVER and', BODY_WORDS),
-    # Issue 1621: What changed is flat, at most CHANGED_BULLETS bullets of CHANGED_WORDS words (decision 0000).
+    # Issue 1621: What changed is flat, at most CHANGED_BULLETS bullets of CHANGED_WORDS words (decision 1624).
     ('any number of bullets passes', 'tools/pr_title.py', 'if len(words) > CHANGED_BULLETS:', 'if False:', CHANGED),
     ('the most bullets refuse', 'tools/pr_title.py', 'if len(words) > CHANGED_BULLETS:', 'if len(words) >= CHANGED_BULLETS:', CHANGED),
     ('a bullet of any length passes', 'tools/pr_title.py', 'if count > CHANGED_WORDS]', 'if False]', CHANGED),
@@ -41,6 +41,10 @@ MUTANTS = [
     ('a bullet two columns in is flat', 'tools/pr_title.py', 'len(item.group(1).expandtabs(4)) > 1:', 'len(item.group(1).expandtabs(4)) > 2:', CHANGED),
     ('a tab is one column', 'tools/pr_title.py', 'item.group(1).expandtabs(4)', 'item.group(1).expandtabs(1)', CHANGED),
     ('every section is read as What changed', 'tools/pr_title.py', ' for words, lines in seen if words == "What changed" for', ' for words, lines in seen for', CHANGED),
+    ('an empty item is a bullet', 'tools/pr_title.py', '[ \\t]+(?=\\S)")', '[ \\t]+")', CHANGED),
+    ('a dotted number is no bullet', 'tools/pr_title.py', '|[0-9]{1,9}[.)])[ \\t]+(?=', '|[0-9]{1,9}[)])[ \\t]+(?=', CHANGED),
+    ('a thematic break is a bullet', 'tools/pr_title.py', '        if BREAK.fullmatch(text):\n', '        if False:\n', CHANGED),
+    ("a nested bullet's lines run into the bullet above", 'tools/pr_title.py', 'nested, running = nested + 1, False', 'nested, running = nested + 1, running', CHANGED),
     ('a body not capped is held to the cap', 'tools/pr_title.py', '    if capped:\n', '    if True:\n', CHANGED),
     ("a body opened at the cap's cutover is not held", 'tools/pr_title.py', 'body_problems(body, opened >= CHANGED_CUTOVER)', 'body_problems(body, opened > CHANGED_CUTOVER)', CHANGED),
     ("a body opened before the cap's cutover is held", 'tools/pr_title.py', 'body_problems(body, opened >= CHANGED_CUTOVER)', 'body_problems(body, True)', CHANGED),

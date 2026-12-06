@@ -1,14 +1,14 @@
-# 0000. A pull request's What changed is flat and short
+# 1624. A pull request's What changed is flat and short
 
 Status: accepted. 2026-12-06, on the Maintainer's ask that What changed read plainly, ruled by the Factory Builder; issue 1621. Extends `docs/decisions/1601-a-pull-requests-body-is-held-to-350-words.md`.
 
 ## Decision
 
-`tools/pr_title.py` refuses, with `what_changed_too_long` and counts only, a What changed of more than `CHANGED_BULLETS`, 4, bullets, a bullet of more than `CHANGED_WORDS`, 35, words, or any nested bullet. A bullet runs from its marker to a blank line; its words are counted as 1601 counts them, words in backticks too, its marker not. A list item indented two columns or more is nested. Comments and the template's empty items are not bullets.
+`tools/pr_title.py` refuses, with `what_changed_too_long` and counts only, a What changed of more than `CHANGED_BULLETS`, 4, bullets, a bullet of more than `CHANGED_WORDS`, 35, words, or any nested bullet. A bullet runs from its marker to a blank line; its words are counted as 1601 counts them, words in backticks too, its marker not. A list item indented two columns or more is nested. Comments, thematic breaks and the template's empty items are not bullets.
 
 It is held where 1601's cap is, on a pull request opened from `CHANGED_CUTOVER`, by its `created_at`, a moment after this record merges; a later merge moves it. The desk's `--body FILE` holds it always.
 
-Limits: a paragraph that is not a bullet is not capped here, only by the body's 350 words. A fenced line counts as one word. Whether a bullet leads with its effect is the reviewers' to judge. `harness/draft.py` holds a draft's shape, not this cap.
+Limits: a paragraph that is not a bullet is not capped here, only by the body's 350 words. Nesting is read by indent, not by CommonMark's columns, so an indented code block reads as nested. A fence is read as lines, one word each, and a bullet that opens one is not counted. The check assumes good faith (as 0215's syntax marks do), so a crafted body passes it: a no-break space after the marker, an indented paragraph after a blank line, or bullets in a blockquote or a details block. Whether a bullet leads with its effect is the reviewers' to judge. `harness/draft.py` holds a draft's shape, not this cap.
 
 ## Why
 
