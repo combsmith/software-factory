@@ -174,25 +174,27 @@ def length_problems(body: str) -> list:
 
 
 def interrupts(item, last) -> bool:
-    """CommonMark's 5.2: only a bullet, an ordered 1 or the same ordered list's next item ends a running paragraph.
-    The next item stands left of the running item's text, which starts a column after its marker."""
-    number, mark = item.group(2)[:-1], last.group(2)
+    """As GitHub renders it: a number but 1 runs on in a plain paragraph, or right of item `last`'s marker."""
+    number = item.group(2)[:-1]
     return not number or int(number) == 1 or (
-        len(item.group(1).expandtabs(4)) < len(last.group(1).expandtabs(4)) + len(mark) + 1 and mark[-1] == item.group(2)[-1])
+        last is not None and len(item.group(1).expandtabs(4)) < len(last.group(1).expandtabs(4)) + len(last.group(2)) + 1)
 
 
 def changed_problems(lines: list) -> list:
-    """Why What changed, its visible `lines`, is not flat and short: counts only. A bullet runs to a blank line or a break."""
-    words, nested, running, last = [], 0, False, None
+    """Why What changed, its visible `lines`, is not flat and short: counts only. A bullet runs to a blank line."""
+    words, nested, running, ongoing, last = [], 0, False, False, None
     for text in lines:
         if BREAK.fullmatch(text):
-            running = False
+            running = ongoing = False
             continue
         item = ITEM.match(text)
-        if item and running and not interrupts(item, last):
+        if not item and not ongoing:
+            last = None
+        if item and ongoing and not interrupts(item, last):
             item = None
+        ongoing = bool(text.strip())
         if item and len(item.group(1).expandtabs(4)) > 1:
-            nested, running = nested + 1, False
+            nested, running, last = nested + 1, False, item
             continue
         if item:
             words.append(0)
