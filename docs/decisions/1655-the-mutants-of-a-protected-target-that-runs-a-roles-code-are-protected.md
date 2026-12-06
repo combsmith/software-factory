@@ -1,4 +1,4 @@
-# 0000. The mutants of a protected target that runs a Role's code are protected
+# 1655. The mutants of a protected target that runs a Role's code are protected
 
 Status: accepted. 2026-12-06, the Solution Architect, ruled by the Factory Builder; issue 1644. Narrows record 1642's limit.
 
