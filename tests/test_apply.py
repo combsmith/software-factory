@@ -1443,7 +1443,7 @@ class Push(unittest.TestCase):
         # review and the security read of issue 1048's change).
         suffixes = (".py", ".abi3.so", ".so", ".cpython-312-x86_64-linux-gnu.so", ".pyc")
         for name in checks + ("tools/__init__",) + mutants_of:
-            for path in [name + suffix for suffix in suffixes]:
+            for path in [name + suffix for suffix in suffixes + ((".json",) if name in mutants_of else ())]:
                 self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
         # And the compiled modules Python caches beside them, which an unchecked one is loaded in place of the source
         # (Kimi, Muse and Astra).
@@ -1470,6 +1470,17 @@ class Push(unittest.TestCase):
                          {name + ".*" for name in checks + mutants_of} | {name + "/" for name in checks} | {"tools/__init__.*",
                                                                                               "tools/__pycache__/"})
         self.assertLessEqual({"Makefile", "GNUmakefile"}, listed)
+        # The protected files are the ones that hold those targets' mutants, and bind nothing from common.py, which a Role
+        # may push; the other files of mutants are still reported.
+        from tools import mutants
+        owners = {area.name for area in mutants.areas(ROOT)[0]
+                  if set(area.TARGETS) & {"kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"}}
+        self.assertEqual({"tools/mutants_of/" + name for name in owners}, set(mutants_of))
+        for name in mutants_of:
+            self.assertIsNone(re.search(r"^\s*(from|import)\s", (ROOT / (name + ".py")).read_text(), re.M), name)
+        from tools.hooks import protected
+        self.assertEqual([what for _, what in protected.listed(protected.load(), ["tools/mutants_of/kernel_decide.py"])],
+                         [json.loads((ROOT / "config" / "hooks.json").read_text())["reported"][-1]["is"]])
         # And what the list refuses, not only how it is spelt: of every file under tools/ in this tree, the hooks aside,
         # a push is refused for these alone, whatever pattern an entry is written as (Astra's read of issue 1048's change).
         def held(path):
