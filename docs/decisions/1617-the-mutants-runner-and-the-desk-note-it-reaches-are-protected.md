@@ -4,7 +4,7 @@ Status: accepted. 2026-12-05, the Solution Architect, by the ruling of 2026-12-0
 
 ## Decision
 
-`tools/mutants.py` and `tools/desk.py` are protected paths of `config/hooks.json`, at any suffix and as a package at their names, as record 1407 holds each check. `tools/verify.py` imports `tools/desk.py` late, so it is in the runner's closure; `unclosed` would fail verify at once without it. The files of `tools/mutants_of/` stay reported.
+`tools/mutants.py` and `tools/desk.py` are protected paths of `config/hooks.json`, at any suffix and as a package at their names, as record 1407 holds each check. So is `tools/reached.py`, which the runner imports. `tools/verify.py` imports `tools/desk.py` late, so it is in the runner's closure; `unclosed` would fail verify at once without either. The files of `tools/mutants_of/` stay reported.
 
 Limits:
 - A file of `tools/mutants_of/` is still pushed by a Role. The runner reads it as data and never runs it, but a mutant's replacement text runs in the tests it names, as a pushed test can.
@@ -20,4 +20,4 @@ Record 1608 made every file of mutants data, which left the runner as the one fi
 
 | Boundary | Check |
 |---|---|
-| A push to the runner, the desk note, or a package at either name, is refused | `tests/test_apply.py::Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list`, `config/hooks.json`, mutant: "the runner of the mutants is pushed by a Role at another suffix" |
+| A push to the runner, its selection, the desk note, or a package at any of their names, is refused | `tests/test_apply.py::Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list`, `config/hooks.json`, mutant: "the runner of the mutants is pushed by a Role at another suffix" |

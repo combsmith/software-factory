@@ -58,6 +58,10 @@ MUTANTS = [
       'tests.test_tools.Verify.test_a_protected_check_whose_closure_leaves_the_list_fails_verify_naming_the_file')),
     ("a package that shadows the desk's note is pushed by a Role", "config/hooks.json",
      '    {"path": "tools/desk/", "is"', '    {"path": "tools/desk/unused", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("the selection the runner of the mutants imports is pushed by a Role", "config/hooks.json",
+     '    {"path": "tools/reached.*", "is"', '    {"path": "tools/reached.py", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("a package that shadows the selection of the mutants is pushed by a Role", "config/hooks.json",
+     '    {"path": "tools/reached/", "is"', '    {"path": "tools/reached/unused", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     # Issue 1090: the title check the commits' check imports is protected too.
     ("the title check the commits' check imports is pushed by a Role", "config/hooks.json",
      '    {"path": "tools/pr_title.*", "is"', '    {"path": "tools/pr_title.py", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
