@@ -36,6 +36,12 @@ CUTOVER = "2026-11-22T00:00:00Z"    # a pull request opened before this is not r
 BODY_CUTOVER = "2026-11-23T00:00:00Z"   # nor, for its body, one opened before this (decision 0246)
 BODY_WORDS = 350                    # the squash message takes the whole body
 WORDS_CUTOVER = "2026-12-08T00:00:00Z"  # after the cap merges, so no body approved before it is caught
+CHANGED_BULLETS = 4                 # What changed is one plain sentence per effect a reader sees
+CHANGED_WORDS = 35
+CHANGED_CUTOVER = "2026-12-08T00:00:00Z"  # after this cap merges, as WORDS_CUTOVER was
+# A list item with text: a bullet, or nested where indented two columns or more.
+ITEM = re.compile(r"([ \t]*)(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
+BREAK = re.compile(r"[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")    # a thematic break, which is no bullet
 # A comment as a renderer ends one: `<!-->` and `<!--->` at once, else at `-->` or `--!>`, or the end if left open.
 HTML_COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))", re.S)
 # The body's headings, from .github/pull_request_template.md, in their order.
@@ -167,8 +173,38 @@ def length_problems(body: str) -> list:
     return ["body_too_long: the body is %d words, and the most is %d" % (words, BODY_WORDS)] if words > BODY_WORDS else []
 
 
-def body_problems(body: str) -> list:
-    """Why `body` is not in the template's shape: nothing where it is. No problem holds a word of it."""
+def changed_problems(lines: list) -> list:
+    """Why What changed, its visible `lines`, is not flat and short: counts only. A bullet runs to a blank line."""
+    words, nested, running = [], 0, False
+    for text in lines:
+        if BREAK.fullmatch(text):
+            running = False
+            continue
+        item = ITEM.match(text)
+        if item and len(item.group(1).expandtabs(4)) > 1:
+            nested, running = nested + 1, False
+            continue
+        if item:
+            words.append(0)
+            running = True
+        elif not text.strip():
+            running = False
+        if running:
+            words[-1] += body_words(text[item.end():] if item else text)
+    found = []
+    if len(words) > CHANGED_BULLETS:
+        found.append("what_changed_too_long: '## What changed' has %d bullets, and the most is %d"
+                     % (len(words), CHANGED_BULLETS))
+    found += ["what_changed_too_long: bullet %d of '## What changed' is %d words, and the most is %d"
+              % (at + 1, count, CHANGED_WORDS) for at, count in enumerate(words) if count > CHANGED_WORDS]
+    if nested:
+        found.append("what_changed_too_long: '## What changed' has %d nested bullets, and it must be flat" % nested)
+    return found
+
+
+def body_problems(body: str, capped: bool = False) -> list:
+    """Why `body` is not in the template's shape, or `capped`, its What changed not flat and short: nothing where it is.
+    No problem holds a word of it."""
     seen, section, fence, column, hidden = [], None, None, 0, [False, 0]
     for line in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         if fence is not None:
@@ -206,6 +242,8 @@ def body_problems(body: str) -> list:
     if places != sorted(places):
         found.append("body_heading_out_of_order: the headings are not in the template's order: %s"
                      % ", ".join(HEADINGS))
+    if capped:
+        found += changed_problems([text for words, lines in seen if words == "What changed" for text in lines])
     return found
 
 
@@ -259,7 +297,7 @@ def check(environ, transport=None) -> list:
         found += problems(title) if isinstance(title, str) and title else ["title_unreadable: the pull request's title cannot be read"]
     if opened >= BODY_CUTOVER:
         body = pull.get("body")
-        found += body_problems(body) if isinstance(body, str) else ["body_unreadable: the pull request's body cannot be read"]
+        found += body_problems(body, opened >= CHANGED_CUTOVER) if isinstance(body, str) else ["body_unreadable: the pull request's body cannot be read"]
         if opened >= WORDS_CUTOVER and isinstance(body, str):
             found += length_problems(body)
     return found
@@ -279,7 +317,7 @@ def main(argv=None) -> int:
         except (OSError, ValueError) as err:
             print("body_unreadable: the file cannot be read: %s" % type(err).__name__)
             return 1
-        found = body_problems(body) + length_problems(body)
+        found = body_problems(body, True) + length_problems(body)
         for problem in found:
             print(problem)
         print("the body is %d words, and the most is %d" % (body_words(body), BODY_WORDS))
