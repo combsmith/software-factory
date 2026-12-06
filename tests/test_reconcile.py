@@ -8,7 +8,7 @@ import json
 import unittest
 
 from adapters import seen as seen_
-from adapters.github import Unanswered
+from adapters.github import RedirectRefused, Unanswered
 from controller import reconcile
 from controller.shared import SCHEMAS
 from tests.support import ROOT, Spent, run
@@ -472,15 +472,17 @@ class Override(unittest.TestCase):
     def test_an_issue_read_whole_by_its_end_is_named_once_as_information(self):  # decision 1145
         issue = dict(ITEM, type="issue", number=41)
         told = dict(seen(), gone=[{"item": issue, "answer": 404}, {"item": issue, "answer": 404},
-                                  {"item": dict(issue, number=43), "answer": 410}])
+                                  {"item": dict(issue, number=43), "answer": 410},
+                                  {"item": dict(issue, number=44), "answer": 301}])
         assert not validate(told, SCHEMAS["seen"], schemas=SCHEMAS)
         found = check(told)
         self.assertEqual((reconcile.alerts(found), found["short"]), ([], False))
         url = "https://github.com/%s/issues/%d"
         self.assertEqual(reconcile.entries(found), [{"alert": "issue_gone", "by": None, "write": "other", "item": url % (ITEM["repo"], n),
-                                                     "key": code} for n, code in ((41, "404"), (43, "410"))])
-        # Only an issue, and only a 404 or a 410, is one (Astra).
-        for wrong in ({"item": dict(issue, type="pull_request"), "answer": 404}, {"item": issue, "answer": 403}):
+                                                     "key": code} for n, code in ((41, "404"), (43, "410"), (44, "301"))])
+        # Only an issue, and only a 404, a 410 or a transfer's 301, is one (Astra).
+        for wrong in ({"item": dict(issue, type="pull_request"), "answer": 404}, {"item": issue, "answer": 403},
+                      {"item": issue, "answer": 302}):
             self.assertTrue(validate(dict(seen(), gone=[wrong]), SCHEMAS["seen"], schemas=SCHEMAS), wrong)
         # What was seen that cannot be read tells nothing.
         self.assertEqual(check(dict(told, schema="seen/2"))["gone"], [])
@@ -827,12 +829,14 @@ ISSUE = "/repos/%s/issues/%d" % (ITEM["repo"], ITEM["number"])
 PULL = "/repos/%s/pulls/%d" % (ITEM["repo"], ITEM["number"])
 COMMENTS = ("GET", ISSUE + "/comments?since=%s&per_page=100" % SINCE)
 ACTIVITY = ("GET", "/repos/%s/activity?actor=donpetry-bot&time_period=day&per_page=100" % ITEM["repo"])
+P84 = json.loads((ROOT / "trials" / "P-84.json").read_text())   # an issue transferred and one converted (issue 1670)
 NOW = "2026-10-11T13:00:00Z"        # a pass's time, a day or less after SINCE
 AT, EARLY = "2026-10-11T12:00:00Z", "2026-10-10T12:00:00Z"
 
 
 class GitHub:
-    """A stand-in GitHub, answering each request by method and path, else a 404; an answer of None is no answer."""
+    """A stand-in GitHub, answering each request by method and path, else a 404; an answer of None is no answer, and
+    an `Unanswered` is raised."""
 
     def __init__(self, over=None):
         self.answers = {COMMENTS: [], ("GET", ISSUE + "/timeline?per_page=100"): [], ACTIVITY: []}
@@ -844,6 +848,8 @@ class GitHub:
         found = self.answers.get((req["method"], req["path"]), "missing")
         if found is None:
             raise Unanswered("no answer")
+        if isinstance(found, Unanswered):
+            raise found
         if found == "missing":
             return {"status": 404, "headers": {}, "body": {"message": "Not Found"}}
         if isinstance(found, dict) and "status" in found:
@@ -1626,6 +1632,10 @@ class SeenPort(unittest.TestCase):
         self.assertIs(seen_.read(GitHub(answers), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False)
         none = {**answers, ("GET", ISSUE + "/timeline?per_page=100"): []}
         self.assertIs(seen_.read(GitHub(none), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], False)
+        # A conversion to a discussion closes an issue alone (issue 1670).
+        converted = {**answers, ("GET", ISSUE + "/timeline?per_page=100"): [
+            {"event": "converted_to_discussion", "actor": PERSON, "created_at": AT}]}
+        self.assertIs(seen_.read(GitHub(converted), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], False)
 
     def test_an_issue_that_left_is_read_with_its_close(self):  # issue 916, decision 0235
         # An issue the pass before served that has left is read first by its state. Closed, it is read as a pull request
@@ -1669,9 +1679,8 @@ class SeenPort(unittest.TestCase):
                                      ([], [], repo), (code, kept, repo))
                     self.assertEqual(told, [{"item": issue, "answer": code}] if repo else [], (code, kept, repo))
                 self.assertEqual(read(closed, kept, {"status": code, "body": {}}, repo_read=True), ([], [], False))
-        # Any other answer is short: a 403, a 429 or a 5xx, whatever its body says, none at all (as a transfer's 301
-        # reaches the port, the transport keeping no redirect's code), a body of another issue, of a pull request, or with
-        # no state.
+        # Any other answer is short: a 403, a 429 or a 5xx, whatever its body says, none at all, a body of another issue,
+        # of a pull request, or with no state.
         for answer in ({"status": 403, "body": state("closed")}, {"status": 429, "body": {}}, {"status": 500, "body": state("open")},
                        None, {"number": 7, "state": "closed"}, dict(state("closed"), pull_request={}), {"number": ITEM["number"]},
                        {"number": ITEM["number"], "state": "all"}):
@@ -1688,6 +1697,70 @@ class SeenPort(unittest.TestCase):
                              ({"full_name": "a/b", **on}, False), (on, False), ({"full_name": repo, "has_issues": False}, False),
                              ({"full_name": repo}, False), ({"status": 404, "body": {"full_name": repo, **on}}, False), (None, False)):
             self.assertIs(seen_.repo_read(GitHub({("GET", "/repos/" + repo): answer}), repo), read, answer)
+
+    def test_a_transferred_issue_ends_where_its_timeline_and_comments_are_not_found(self):  # issue 1670
+        # trials/P-84.json: a transferred issue answers 301, with an empty address, and its timeline and comments 404.
+        # It ends as a 404 does, told by its 301, only where both are not found and the repo was read.
+        exchanges = P84["exchanges"]
+        self.assertEqual([exchanges[n]["response"]["status"] for n in (2, 3, 4)], [301, 404, 404])
+        self.assertEqual(exchanges[2]["response"]["headers"]["location"], "")
+        issue = {"repo": P84["repo"], "type": "issue", "number": 134}
+        path = "/repos/%s/issues/134" % P84["repo"]
+        timeline, comments = ("GET", path + "/timeline?per_page=100"), ("GET", path + "/comments?since=%s&per_page=100" % SINCE)
+
+        def read(status=301, kept=seen_.LEFT, repo_read=True, told=(), **over):
+            answers = {("GET", path): RedirectRefused(status, None), timeline: exchanges[3]["response"],
+                       comments: exchanges[4]["response"]}
+            answers.update({timeline if k == "timeline" else comments: v for k, v in over.items()})
+            told = list(told) if told is not None else None
+            return seen_.read(GitHub(answers), issue, kept, IDENTITIES, APPS, SINCE, repo_read=repo_read, told=told), told
+        for kept in (seen_.LEFT, seen_.GONE):
+            self.assertEqual(read(kept=kept), (([], [], True), [{"item": issue, "answer": 301}]), kept)
+        told = read()[1]
+        self.assertFalse(validate(seen_.seen([([], [], True)], SINCE, told), SCHEMAS["seen"], schemas=SCHEMAS))
+        # Short with the repo unread, with nowhere to tell it, or on any other redirect.
+        self.assertEqual(read(repo_read=False), (([], [], False), []))
+        self.assertEqual(read(told=None), (([], [], False), None))
+        for status in (302, 307, 308):
+            self.assertEqual(read(status), (([], [], False), []), status)
+        # Short where its timeline or comments answer anything but a 404, redirect or give no answer: a destination the
+        # token can read may still hold the Factory's writes.
+        for where in ("timeline", "comments"):
+            for answer in ({"status": 200, "body": []}, {"status": 410, "body": {}}, None, RedirectRefused(301, None)):
+                self.assertEqual(read(**{where: answer}), (([], [], False), []), (where, answer))
+
+    def test_a_converted_issue_is_read_as_closed_by_its_conversion(self):  # issue 1670
+        # trials/P-84.json: a converted issue is closed and locked; its timeline holds the conversion and the
+        # organization's lock, with no close. The conversion is its close, and that lock is no write.
+        exchanges = P84["exchanges"]
+        body, events, said = (exchanges[n]["response"]["body"] for n in (5, 6, 7))
+        self.assertEqual((body["state"], body["locked"]), ("closed", True))
+        self.assertEqual([e["event"] for e in events], ["commented", "locked", "converted_to_discussion"])
+        self.assertEqual(events[1]["actor"]["type"], "Organization")
+        issue = {"repo": P84["repo"], "type": "issue", "number": 135}
+        path = "/repos/%s/issues/135" % P84["repo"]
+        people = {k: v for k, v in IDENTITIES.items() if v != "approver"}
+
+        def read(events, kept=seen_.LEFT, identities=people, since=SINCE):
+            github = GitHub({("GET", path): exchanges[5]["response"], ("GET", path + "/timeline?per_page=100"): events,
+                             ("GET", path + "/comments?since=%s&per_page=100" % since): said})
+            return seen_.read(github, issue, kept, identities, APPS, since)
+        self.assertEqual(read(events), ([], [], True))
+        # Short with no conversion, and with one older than the window unless a pass before read it as gone.
+        self.assertIs(read(events[:2])[2], False)
+        later = "2026-12-07T00:00:00Z"
+        self.assertEqual((read(events, since=later)[2], read(events, seen_.GONE, since=later)[2]), (False, True))
+        # An organization's lock is short beside a close: only a conversion makes it the platform's.
+        closed = events[:2] + [dict(events[2], event="closed", actor=PERSON)]
+        self.assertIs(read(closed)[2], False)
+        # Beside a conversion, a lock by any other account is read as any lock is: the Controller's is its write.
+        writes, _, whole = read([dict(events[1], actor=CONTROLLER), events[2]])
+        self.assertEqual(([(w["by"], w["kind"]) for w in writes], whole), ([("controller", "lock")], True))
+        # A conversion by a Factory identity, as trials/P-84.json's by the machine user, is a write no Effect recorded.
+        writes, _, whole = read(events, identities=IDENTITIES)
+        self.assertEqual(([(w["by"], w["kind"], w["key"]) for w in writes], whole),
+                         ([("approver", "other", "converted_to_discussion")], True))
+        self.assertEqual(kinds(check(seen(*writes))), [("approver", "other")])
 
     def test_the_issues_read_whole_by_their_end_are_carried_in_what_was_seen(self):  # decision 1145
         gone = [{"item": dict(ITEM, type="issue"), "answer": 410}]
