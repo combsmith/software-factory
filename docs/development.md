@@ -54,6 +54,10 @@ depends on them.
 - **Title a pull request `area: plain verb phrase (#issue)`,** in at most 72 characters, one change
   per title, and "part N of M" for a part of a split change. The squash commit takes the title, so
   main's log reads the same way.
+- **Open the Why of an issue or a pull request on the harm,** and say it in the title too: what goes
+  wrong, or what now happens, and for whom, with the actor in plain words. The Why hints in
+  `.github/ISSUE_TEMPLATE/issue.yml` and `.github/pull_request_template.md` give the order, so it is
+  written in one place.
 - **Use `.github/pull_request_template.md` as the outline of the body,** and leave the template
   itself as it is: why, what changed, what to look at, the record and any protected edit. As advice
   that no check holds, put checks and reader results in one comment on the pull request rather than

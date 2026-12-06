@@ -13,7 +13,7 @@ body:
     id: why
     attributes:
       label: Why
-      description: What is wrong or missing, and what a user of the Factory would notice.
+      description: First sentence, what goes wrong and for whom, with no issue or record number. Then how you know. History last.
     validations:
       required: true
   - type: textarea
