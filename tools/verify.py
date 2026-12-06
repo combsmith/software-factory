@@ -161,14 +161,11 @@ def phase_one(checks: list, root: pathlib.Path = ROOT) -> list:
 
 
 def unclosed(checks: list, root: pathlib.Path = ROOT) -> list:
-    """Why a protected check could run a file a push can change: for each entry of `checks` whose own file is on the
-    protected list, the file of tools/ its import closure reaches that is not, the import of tools/ it cannot follow,
-    or a file of it that starts a process but git (`_started`); and, once it is protected, the file of tools/ the
-    runner's closure reaches that is not, or its import from outside tools/. The runner's closure is followed through
-    imports at the top of each file only: one made inside a function is not seen (issue 1623). Verify fails on any
-    before the first phase starts, so a
-    protected check never moves to the later phase in silence (issue 1377). Raises ValueError when the list cannot be
-    read."""
+    """Why a protected check could run a file a push can change: for each check whose own file is protected, the file
+    of tools/ its import closure reaches that is not, an import of tools/ it cannot follow, or a file of it that starts
+    a process but git (`_started`); and, once the runner is protected, the file of tools/ its closure reaches that is
+    not, or its import from outside tools/. Verify fails on any before the first phase, so a protected check never
+    moves later in silence (issue 1377). Raises ValueError when the list cannot be read."""
     held, why = _held(root), []
     for _, module, _ in checks:
         leaves = _leaves("tools." + module, held, root, "tools/") if held("tools/%s.py" % module) else None
@@ -192,12 +189,11 @@ def _held(root: pathlib.Path):
 
 
 def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: bool = True):
-    """None when every file of the repo that importing the module `start` runs, at any depth, is held; else why not,
-    naming the file. Given `within`, only the files under it are followed, and an import of any other is not read. An
-    import relative to its package, or of `*`, cannot be followed: it leaves. Unless `checked` is False, as for the
-    runner, so does a file that imports by a name worked out as it runs, runs text as code, or starts a process but
-    git. When it is False, only the imports at the top of each file are followed, and one from outside `within`
-    leaves."""
+    """None when every file of the repo that importing the module `start` runs is held; else why not, naming the file.
+    Given `within`, only the files under it are followed. An import relative to its package, or of `*`, leaves. Unless
+    `checked` is False, as for the runner, so does a file that imports by a name worked out as it runs, runs text as
+    code, or starts a process but git. When it is False, only imports outside a function are followed, and one from
+    outside `within` leaves (issue 1623)."""
     from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
     if len(found) != start.count(".") + 1:
@@ -240,7 +236,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
 
 
 def _top(tree):
-    """The nodes of `tree` that run when it is imported: all but those inside a function."""
+    """The nodes of `tree` outside every function."""
     todo = [tree]
     while todo:
         node = todo.pop()
