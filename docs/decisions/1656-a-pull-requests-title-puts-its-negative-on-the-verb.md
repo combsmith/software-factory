@@ -1,4 +1,4 @@
-# 0000. A pull request's title puts its negative on the verb
+# 1656. A pull request's title puts its negative on the verb
 
 Status: accepted. 2026-12-06, on the Maintainer's ask about how a title states a limit, ruled by the Factory Builder; issue 1654. Extends `docs/decisions/0244-a-pull-requests-title-names-its-area-a-plain-change-and-its-issue.md`.
 

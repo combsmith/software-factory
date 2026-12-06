@@ -13,7 +13,7 @@ TITLE_LOG = ("tests.test_tools.PullTitle.test_no_title_writes_a_command_into_the
 
 TARGETS = ("tools/pr_title.py",)
 MUTANTS = [
-    # Issue 1654: a negative right after the phrase's first verb or a preposition refuses (decision 0244, extended).
+    # Issue 1654: a negative right after the phrase's first verb or a preposition refuses (decision 1656).
     ('a verb may take a negative', 'tools/pr_title.py', 'seen = [VERB_NEGATIVE.match(title, after)] + list(', 'seen = list(', NEGATIVE),
     ('a preposition may take a negative', 'tools/pr_title.py', '] + list(PREPOSITION_NEGATIVE.finditer(title, after))', ']', NEGATIVE),
     ('any verb of the phrase may lead the negative', 'tools/pr_title.py', '[VERB_NEGATIVE.match(title, after)]', '[VERB_NEGATIVE.search(title, after)]', NEGATIVE),
