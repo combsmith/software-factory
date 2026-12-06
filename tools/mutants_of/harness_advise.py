@@ -364,6 +364,8 @@ MUTANTS = [
      ADVISE_FILES),
     ("a task's JSON file is read whole", 'harness/advise.py',
      '        if len(held) > JSON_MOST:\n', '        if False:\n', ADVISE_FILES),
+    ("a task's JSON file of its bound is refused", 'harness/advise.py',
+     'if len(held) > JSON_MOST:', 'if len(held) >= JSON_MOST:', ADVISE_FILES),
     ('the diff is read on a re-run', 'harness/advise.py',
      '        if barred is None and isinstance(key, str) and key:\n', '        if barred != "budget" and isinstance(key, str) and key:\n',
      ADVISE_FILES),

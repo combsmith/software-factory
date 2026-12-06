@@ -288,15 +288,21 @@ class Advise(unittest.TestCase):
                     advise.job("task", "advice", KEYED, base=base, transport=stand_in)
                 self.assertEqual(stand_in.made, [], name)
                 self.assertEqual(os.path.exists(base / "advice"), name == "facts.json", name)
-        # Nor a record past its bound, though its first bytes hold the whole record.
-        with tempfile.TemporaryDirectory() as where:
-            base = pathlib.Path(where)
-            folder(base)
-            held = (base / "task" / "record.json").read_bytes()
-            (base / "task" / "record.json").write_bytes(held + b" " * 20)
-            with mock.patch.object(advise, "JSON_MOST", len(held) + 10), \
-                    self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
-                advise.job("task", "advice", KEYED, base=base, transport=Azure([]))
+        # Nor a record past its bound, though its first bytes hold the whole record; one of its bound is read.
+        for past in (0, 1):
+            with tempfile.TemporaryDirectory() as where:
+                base = pathlib.Path(where)
+                folder(base)
+                held = (base / "task" / "record.json").read_bytes()
+                (base / "task" / "record.json").write_bytes(held + b" " * (10 + past))
+                stand_in, clock = Azure([response(), completion()]), Clock()
+                with mock.patch.object(advise, "JSON_MOST", len(held) + 10):
+                    if past:
+                        with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
+                            advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                    else:
+                        advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                self.assertEqual(len(stand_in.sent), 0 if past else 2, past)
         # Nor one past 64 bytes, though it strips to a Run's name; 64 bytes are read (`folder` adds a newline).
         for run, stops in ((RUN.ljust(63), False), (RUN.ljust(64), True)):
             with tempfile.TemporaryDirectory() as where:

@@ -202,10 +202,13 @@ def bytes_in(folder: steps.Folder, name: str, most: int) -> bytes:
     OSError: a second name could be another file's."""
     # O_NONBLOCK: a pipe planted at the name is not waited on.
     made = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=folder.fd)
-    held = os.fstat(made)
-    if held.st_mode & 0o170000 != 0o100000 or held.st_nlink != 1:     # not a regular file (`S_IFREG`)
+    try:
+        held = os.fstat(made)
+        if held.st_mode & 0o170000 != 0o100000 or held.st_nlink != 1:     # not a regular file (`S_IFREG`)
+            raise OSError("not a regular file")
+    except OSError:
         os.close(made)
-        raise OSError("not a regular file")
+        raise
     with os.fdopen(made, "rb") as f:
         return f.read(most + 1)
 
