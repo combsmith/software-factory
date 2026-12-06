@@ -226,10 +226,8 @@ def folder_of(base, out: str) -> steps.Folder:
     """OUT: the folder `harness.unasked` made, or a new one, held by its descriptor (issue 1409); Stop `out_exists`
     for a link in its path, a file, or a folder holding anything but the first step's file saying no ask."""
     real = steps.inside(base, out)
-    if os.path.normpath(out) != out:    # "advice/" would follow a link at its last name
-        raise steps.Stop("out_exists")
     path = os.path.join(os.path.realpath(str(base)), out)
-    if real != path:
+    if real != path:    # a link in its path, or a name not plain, such as "advice/"
         raise steps.Stop("out_exists")
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
