@@ -315,10 +315,14 @@ MUTANTS = [
      ADVISE_RERUN),
     # Gemini's thread on #1422 (the Factory Builder, 2026-12-05): a reader whose turn is spent is sent nothing.
     ('a reader whose turn is spent is still asked', 'harness/advise.py',
-     '    if until <= clock():\n        return advice.unasked(told, "timed_out"',
-     '    if False:\n        return advice.unasked(told, "timed_out"', ADVISE_SPENT),
+     '    if until - clock() < 1:\n', '    if False:\n', ADVISE_SPENT),
     ("a reader whose turn ends as it is asked is still asked", 'harness/advise.py',
-     '    if until <= clock():\n', '    if until < clock():\n', ADVISE_SPENT),
+     '    if until - clock() < 1:\n', '    if until < clock():\n', ADVISE_SPENT),
+    # Issue 1592: under a second left, an ask would bill past the turn.
+    ("a reader with part of a second left is still asked", 'harness/advise.py',
+     '    if until - clock() < 1:\n', '    if until <= clock():\n', ADVISE_SPENT),
+    ("a reader with a second left is sent nothing", 'harness/advise.py',
+     '    if until - clock() < 1:\n', '    if until - clock() <= 1:\n', ADVISE_SPENT),
     # The gap noted on #1422: a Result that cannot be written is that reader's alone.
     ('a Result that cannot be written stops the step', 'harness/advise.py',
      "            except Exception:       # NOSONAR a Result not written",
