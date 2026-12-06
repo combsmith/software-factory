@@ -26,6 +26,8 @@ MUTANTS = [
     ("a merge group runs every mutant of its shard", "tools/mutants.py",
      '    if environ.get("GITHUB_EVENT_NAME") == "merge_group":\n        if groups is None:\n',
      '    if environ.get("GITHUB_EVENT_NAME") == "never":\n        if groups is None:\n', SELECTION_TESTS),
+    ("a change that reaches no mutant runs every one", "tools/mutants.py",
+     "        if picked is None:\n", "        if not picked:\n", SELECTION_TESTS),
     ("a fault in the selection fails the shard", "tools/mutants.py",
      "    except Exception as err:    # NOSONAR", "    except LookupError as err:    # NOSONAR", SELECTION_TESTS),
     ("a fault in the selection runs no mutant", "tools/mutants.py",
