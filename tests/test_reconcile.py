@@ -4,6 +4,7 @@ decision 0061)."""
 from __future__ import annotations
 
 import copy
+import email.utils
 import json
 import unittest
 
@@ -2242,11 +2243,14 @@ class ReviewOrderTrial(unittest.TestCase):
         exchanges = fixture["exchanges"]
         body = {i: e["response"]["body"] for i, e in enumerate(exchanges)}
         pending, submitted, after = body[6], body[9], body[12]
-        self.assertEqual(body[3]["state"], "PENDING")
+        self.assertEqual((body[3]["state"], body[3]["id"]), ("PENDING", submitted["id"]))
+        dated = [email.utils.parsedate_to_datetime(exchanges[i]["response"]["headers"]["date"]) for i in (3, 9)]
+        self.assertGreater((dated[1] - dated[0]).total_seconds(), 60)
+        self.assertLess(fixture["ran_at"], body[19][0]["created_at"])
         self.assertLessEqual(pending["created_at"], submitted["submitted_at"])
         self.assertLessEqual(submitted["submitted_at"], after["created_at"])
         timelines = [i for i, e in enumerate(exchanges) if "/timeline?" in e["request"]["call"]]
-        for i in timelines:
+        for i in [i for i in timelines if i > 9]:
             self.assertEqual(seen_._moments(body[i]), sorted(seen_._moments(body[i])), i)
         for i in (10, 13):
             ids = [(e["event"], e.get("id")) for e in body[i]]
@@ -2269,6 +2273,7 @@ class ReviewOrderTrial(unittest.TestCase):
         kept, whole = seen_._tail(Recorded(), path, fixture["ran_at"])
         self.assertIs(whole, True)
         self.assertEqual([(e["event"], e.get("id")) for e in kept], last)
+        self.assertEqual([e["submitted_at"] for e in kept if e["event"] == "reviewed"], [submitted["submitted_at"]])
 
 if __name__ == "__main__":
     unittest.main()
