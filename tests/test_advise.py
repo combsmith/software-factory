@@ -90,8 +90,9 @@ class Clock:
 
 
 def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=None, diff: bytes = b"diff --git a/x b/x\n",
-           rules=None, run: str = RUN, drop: tuple = ()) -> None:
-    """The reader's folder for one review of the example's pull request."""
+           rules=None, run: str = RUN, drop: tuple = (), linked: tuple = ()) -> None:
+    """The reader's folder for one review of the example's pull request; each name `linked` a link to its file, moved
+    out of the folder."""
     record = json.loads((ROOT / "examples" / "pass.json").read_text())
     entry = record["pull_requests"][0]
     entry["decision"]["admit"]["intent"] = intent
@@ -108,6 +109,9 @@ def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=N
         (task / "rules.json").write_text(rules if isinstance(rules, str) else json.dumps(rules))
     for name in drop:
         (task / name).unlink()
+    for name in linked:
+        os.rename(task / name, base / ("elsewhere-" + name))
+        os.symlink(base / ("elsewhere-" + name), task / name)
 
 
 def release_of(base: pathlib.Path, readers) -> pathlib.Path:
@@ -259,6 +263,90 @@ class Advise(unittest.TestCase):
         for made in ({"change": {"class": "dependency"}}, {"intent": "fix-findings"}, {"run": "r_01JA7X"}):
             results, azure_, _ = advised([], **made)
             self.assertEqual((results, azure_.made), ({}, []), made)
+
+    def test_a_task_file_is_read_through_no_link_and_never_whole(self):
+        # A link at the diff or the rules asks no reader, and nothing it points to is sent (issue 1590).
+        refused = {"astra": ("failed", "transport", 0, 0), "kimi": ("failed", "transport", 0, 0)}
+        for name in ("diff", "rules.json"):
+            results, azure_, _ = advised([], rules={"AGENTS.md": "The rules."}, linked=(name,))
+            self.assertEqual((codes(results), azure_.sent), (refused, []), name)
+        # Nor a second name of the diff's file, which could be another file's.
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            os.link(base / "task" / "diff", base / "elsewhere")
+            stand_in, clock = Azure([response(), completion()]), Clock()
+            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            self.assertEqual(stand_in.sent, [])
+        # Nor one at the Run's name, its record or its facts: the step stops, and makes nothing before the facts.
+        for name in ("run", "record.json", "facts.json"):
+            with tempfile.TemporaryDirectory() as where:
+                base = pathlib.Path(where)
+                folder(base, linked=(name,))
+                stand_in = Azure([response(), completion()])
+                with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
+                    advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                self.assertEqual(stand_in.made, [], name)
+                self.assertEqual(os.path.exists(base / "advice"), name == "facts.json", name)
+        # Nor a record past its bound, though its first bytes hold the whole record; one of its bound is read.
+        for past in (0, 1):
+            with tempfile.TemporaryDirectory() as where:
+                base = pathlib.Path(where)
+                folder(base)
+                held = (base / "task" / "record.json").read_bytes()
+                (base / "task" / "record.json").write_bytes(held + b" " * (10 + past))
+                stand_in, clock = Azure([response(), completion()]), Clock()
+                with mock.patch.object(advise, "JSON_MOST", len(held) + 10):
+                    if past:
+                        with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
+                            advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                    else:
+                        advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                self.assertEqual(len(stand_in.sent), 0 if past else 2, past)
+        # Nor one past 64 bytes, though it strips to a Run's name; 64 bytes are read (`folder` adds a newline).
+        for run, stops in ((RUN.ljust(63), False), (RUN.ljust(64), True)):
+            with tempfile.TemporaryDirectory() as where:
+                base = pathlib.Path(where)
+                folder(base, run=run)
+                stand_in = Azure([response(), completion()])
+                if stops:
+                    with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
+                        advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                else:
+                    advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                self.assertEqual(len(stand_in.sent) > 0, not stops, run)
+        # A diff or rules past every reader's bound is refused having read one byte past the largest, never the whole.
+        real, read = advise.bytes_in, []
+
+        def counted(folder, name, most):
+            read.append((name, None))
+            held = real(folder, name, most)
+            read[-1] = (name, len(held))
+            return held
+        limit = config()["readers"]["astra"]["prompt_characters"]
+        too_large = {"astra": ("incomplete", "too_large", 0, 0), "kimi": ("incomplete", "too_large", 0, 0)}
+        # Bytes read are never fewer once decoded, so a cut through a character of several bytes is refused too.
+        for made, name in (({"diff": b"+" * (3 * limit)}, "diff"), ({"diff": "\U0001F600".encode("utf-8") * limit}, "diff"),
+                           ({"rules": {"AGENTS.md": "+" * (3 * limit)}}, "rules.json")):
+            read.clear()
+            with mock.patch.object(advise, "bytes_in", side_effect=counted):
+                results, azure_, _ = advised([], **made)
+            self.assertEqual((codes(results), azure_.sent), (too_large, []), name)
+            self.assertIn((name, limit + 1), read)
+        # The diff is read to the largest bound: a reader that takes more is sent all of a diff another is refused.
+        results, azure_, _ = advised([response()], diff=b"+" * (limit // 2 + 100),
+                                     readers=lambda changed: changed["readers"]["kimi"].update(prompt_characters=limit // 2))
+        self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("incomplete", "too_large", 0, 0)})
+        self.assertTrue(azure_.sent[0]["body"]["input"].endswith("+" * (limit // 2 + 100) + "\n"))
+        # Without the yes, on a re-run or without a key the diff is not read at all: a link there changes no reader's code.
+        for made, code in (({"ask": False, "linked": ("diff",)}, ("incomplete", "budget", 0, 0)),
+                           ({"env": dict(KEYED, GITHUB_RUN_ATTEMPT="2"), "linked": ("diff",)}, ("incomplete", "rerun", 0, 0)),
+                           ({"env": FIRST, "linked": ("diff",)}, ("failed", "no_key", 0, 0))):
+            read.clear()
+            with mock.patch.object(advise, "bytes_in", side_effect=counted):
+                results, azure_, _ = advised([], **made)
+            self.assertEqual((codes(results), azure_.sent), ({"astra": code, "kimi": code}, []), made)
+            self.assertNotIn("diff", [name for name, _ in read])
 
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.
