@@ -290,7 +290,7 @@ def known(previous: list) -> dict:
     def read(record) -> tuple:
         runs_ = record.get("runs") if isinstance(record, dict) else None
         if not isinstance(runs_, list):
-            return {}, []
+            return {}, None
         context = record.get("context") if isinstance(record.get("context"), dict) else {}
         whole = type(context.get("active_runs")) is int
         found, listed = {}, []
@@ -308,7 +308,7 @@ def known(previous: list) -> dict:
     records_ = list(previous[-2:]) if isinstance(previous, list) else []
     last, listed = read(records_[-1]) if records_ else ({}, [])
     before = read(records_[-2])[0] if len(records_) == 2 else {}
-    faults = {k: v for k, v in before.items() if v is not None and k not in listed}
+    faults = {k: v for k, v in before.items() if v is not None and k not in listed} if listed is not None else {}
     return {**faults, **{k: v for k, v in last.items() if v is not None or (k in before and before[k] is None)}}
 
 
@@ -320,7 +320,7 @@ def engines(previous: list) -> dict:
     def said_in(record) -> tuple:
         rows = record.get("runs") if isinstance(record, dict) else None
         if not isinstance(rows, list):
-            return {}, []
+            return {}, None
         said, keys = {}, []
         for row in rows:
             key = (row.get("run"), row.get("started_at")) if isinstance(row, dict) else (None, None)
@@ -334,7 +334,7 @@ def engines(previous: list) -> dict:
     if not (isinstance(previous, list) and previous):
         return {}
     said, listed = said_in(previous[-1])
-    before = said_in(previous[-2])[0] if len(previous) > 1 else {}
+    before = said_in(previous[-2])[0] if len(previous) > 1 and listed is not None else {}
     return {**{key: told for key, told in before.items() if key not in listed}, **said}
 
 

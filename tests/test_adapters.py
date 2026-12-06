@@ -2065,6 +2065,16 @@ class Records(unittest.TestCase):
         self.assertNotIn(keys[0], records.engines([before, {"runs": [none]}]))
         self.assertNotIn(keys[0], records.known([{"runs": [none], "context": {"active_runs": 0}}, failed]))
         self.assertNotIn(keys[0], records.known([dict(before, runs=[first["runs"][0]] * 2), failed]))
+        listing_one = {"runs": [first["runs"][1]], "context": {"active_runs": 0}}
+        self.assertEqual(records.known([before, listing_one]), {key: "environment" for key in keys})
+        for later in ([first["runs"][0]] * 2, [dict(first["runs"][0], status="in_progress", conclusion=None)]):
+            self.assertNotIn(keys[0], records.known([before, {"runs": later, "context": {"active_runs": 0}}]))
+        # A last record that cannot be read lets nothing through from before.
+        self.assertEqual((records.known([before, {"runs": None}]), records.engines([before, {"runs": None}])), ({}, {}))
+        # The Engine's word and GitHub's reset come from the record before last, never an older one.
+        reset = dict(first["runs"][0], github_reset=1800000000)
+        self.assertEqual(records.engines([{"runs": [dict(reset, engine_started=False)]}, {"runs": [reset]}, failed])[keys[0]],
+                         {"engine_started": True, "github_reset": 1800000000})
 
     def test_whether_the_engine_started_is_read_with_the_outcome_and_kept_by_its_run_and_attempt(self):  # issue 757
         # A failed Run's outcome says whether its Engine step started; the run record carries it as the outcome said it,
