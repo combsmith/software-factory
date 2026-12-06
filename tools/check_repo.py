@@ -148,7 +148,7 @@ STANDARD = [os.path.dirname(os.__file__), os.path.join(os.path.dirname(os.__file
 # and put its hash here; never edit between the markers.
 BASELINE = re.compile(r"\A# >>> BEGIN combsmith secrets baseline.*?^# <<< END combsmith secrets baseline <<<$",
                       re.M | re.S)
-BASELINE_SHA256 = "5923c09c4183e1c104f3c04f57eba4d86ae5547913321c6d8bc053bf81d95a57"
+BASELINE_SHA256 = "f7a6d87b71408c1ead46ce74c23c91675a0ca425ca68fcf5b17560c32de5fc80"
 # The code owners file is the org's own, word for word (combsmith/.github, .github/CODEOWNERS;
 # codeowners-standard.md, "Rule"). When the org changes it, copy it again and put its hash here.
 CODEOWNERS_SHA256 = "64da42e5c2edba9d9c92680f5b106be149ed4c5336b2b2e5c0beeec9340864e2"
