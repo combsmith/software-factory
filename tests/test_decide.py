@@ -398,12 +398,13 @@ class Derived(unittest.TestCase):
         self.assertEqual(json.dumps([f, runs], sort_keys=True), before)
 
     def test_the_same_inputs_give_the_same_decision_under_another_hash_seed(self):  # issue 1137
-        # A replay runs under another hash seed, where a set iterates in another order. So both worlds' fixed seeds run
-        # in four processes, each under its own seed, and every Kernel call, its inputs' digest and decision must match.
-        # Each child is isolated as -I would make it but for -E, which drops PYTHONHASHSEED (issue 1641).
-        child = ("import sys\nassert not sys.flags.ignore_environment, 'the hash seed is ignored'\ndel sys.path[0]\n"
+        # A replay runs under another hash seed, where a set iterates otherwise. So both worlds' fixed seeds run
+        # in four processes, each under its own seed, and every Kernel call, its digest and decision must match.
+        # Each child is isolated as -I would make it, with no site, but for -E, as it drops PYTHONHASHSEED (issue 1641).
+        child = ("import os, sys\nassert not sys.flags.ignore_environment and sys.flags.no_site and sys.path[0] == ''\n"
+                 "assert [key for key in os.environ if key.startswith('PYTHON')] == ['PYTHONHASHSEED']\ndel sys.path[0]\n"
                  "sys.path.append(sys.argv[1])\nimport hashlib, json\nimport kernel.issue\nfrom sim import issues, world\n"
-                 "made = []\n\n\n"
+                 "made = [str(hash('seed'))]\n\n\n"
                  "def kept(decide, world):\n    def call(*args):\n"
                  "        given = hashlib.sha256(json.dumps(args).encode()).hexdigest()\n        decision = decide(*args)\n"
                  "        made.append(json.dumps([world, given, decision]))\n        return decision\n    return call\n\n\n"
@@ -411,22 +412,25 @@ class Derived(unittest.TestCase):
                  "for make in (world.World, issues.IssueWorld):\n    for seed in range(1, 21):\n"
                  "        w = make(seed)\n        for _ in range(250):\n            w.step()\n"
                  "sys.stdout.write('\\n'.join(made))\n")
-        env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+        env = {key: value for key, value in os.environ.items() if not key.startswith(("PYTHON", "__PYVENV"))}
         children = [subprocess.Popen([sys.executable, "-B", "-S", "-s", "-c", child, str(ROOT)], cwd=str(ROOT),
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                      env=dict(env, PYTHONHASHSEED=seed))
                     for seed in ("1", "2", "3", "4")]
-        made = []
+        made, hashes = [], set()
         try:
             for process in children:
                 out, err = process.communicate()
                 self.assertEqual(process.returncode, 0, err[-2000:])
-                made.append(out.split("\n"))
+                seeded, *calls = out.split("\n")
+                hashes.add(seeded)
+                made.append(calls)
         finally:
             for process in children:
                 if process.poll() is None:
                     process.kill()
                     process.communicate()
+        self.assertEqual(len(hashes), 4)
         # Each world's calls are read, the issue's among them.
         self.assertEqual({json.loads(line)[0] for line in made[0]}, {"pull request", "issue"})
         for other in made[1:]:
