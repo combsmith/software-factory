@@ -67,8 +67,8 @@ def tree(files: dict) -> pathlib.Path:
 
 
 def checks_alone(root: pathlib.Path) -> None:
-    """Give `root` the repo's protected list without the runner of the mutants, its selection and the desk's note: such a tree holds a
-    check and its closure alone, and tools/desk.py stands in it for a file off the list (issue 1388)."""
+    """Give `root` the protected list less the mutants runner, its selection and the desk's note, so a tree of one check and its
+    closure stays closed and tools/desk.py stands for a file off the list (issue 1388)."""
     data = json.loads((ROOT / "config" / "hooks.json").read_text())
     runner = ("tools/mutants.*", "tools/mutants/", "tools/desk.*", "tools/desk/", "tools/reached.*", "tools/reached/")
     data["protected"] = [entry for entry in data["protected"] if entry["path"] not in runner]
