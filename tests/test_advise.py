@@ -381,8 +381,10 @@ class Advise(unittest.TestCase):
                 late.now = advise.WHOLE - left
                 return response() if request["act"] == "create" else completion()
             results, azure_, _ = advised(nearly, clock=late)
-            self.assertEqual(codes(results)["kimi"], kimi, left)
-        self.assertEqual(azure_.made[-1][2], 1)
+            self.assertEqual(codes(results), dict(BOTH, kimi=kimi), left)
+            self.assertEqual([sent["act"] for sent in azure_.sent], ["create"] if left < 1 else ["create", "chat"], left)
+            if left == 1:
+                self.assertEqual(azure_.made[-1][2], 1)
 
     def test_a_result_that_cannot_be_written_is_that_readers_loss_alone(self):
         # None of the reader's files is left, and the next reader is still asked and written.
