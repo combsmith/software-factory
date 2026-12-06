@@ -83,6 +83,15 @@ DIGITS = 4                          # a part's number and its count, at most; a 
 MOMENT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
+def negative_problems(title: str) -> list:
+    """Where `title` hides its negative after its first verb or a preposition, by characters only: nothing where not."""
+    area = AREA.match(title)
+    after = area.end() if area is not None else 0
+    seen = [VERB_NEGATIVE.match(title, after)] + list(PREPOSITION_NEGATIVE.finditer(title, after))
+    return ["title_hidden_negative: characters %d to %d put a negative after a verb or a preposition; put it on the "
+            "verb (refuse, skip, stop) or use 'only'" % (one.start() + 1, one.end()) for one in seen if one]
+
+
 def problems(title: str) -> list:
     """Why `title` breaks the mechanical half of the rule: nothing where it keeps it. No problem holds a word of it."""
     found = []
@@ -117,15 +126,6 @@ def problems(title: str) -> list:
             found.append("title_internal_term: characters %d to %d hold %s, a name from inside the code; say it in "
                          "plain words" % (seen.start() + 1, seen.end(), what))
     return found
-
-
-def negative_problems(title: str) -> list:
-    """Where `title` hides its negative after its first verb or a preposition, by characters only: nothing where not."""
-    area = AREA.match(title)
-    after = area.end() if area is not None else 0
-    seen = [VERB_NEGATIVE.match(title, after)] + list(PREPOSITION_NEGATIVE.finditer(title, after))
-    return ["title_hidden_negative: characters %d to %d put a negative after a verb or a preposition; put it on the "
-            "verb (refuse, skip, stop) or use 'only'" % (one.start() + 1, one.end()) for one in seen if one]
 
 
 def _heading(line: str):
