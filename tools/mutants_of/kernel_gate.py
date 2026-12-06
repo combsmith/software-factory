@@ -35,6 +35,13 @@ MUTANTS = [
      'th["severity"] in GATING_SEVERITIES', "True", ("tests.test_decide.Convergence",)),
     ("a security finding gates by its severity", "kernel/gate.py",
      'th["category"] == SECURITY or ', "", ("tests.test_decide.Convergence",)),
+    # Issue 1646: apply reads which Findings gate from the gate, so a copy of its own there is seen.
+    ("a major finding is posted as an annotation by apply", "kernel/gate.py",
+     'frozenset({"blocking", "major"})', 'frozenset({"blocking"})',
+     ("tests.test_apply.Apply.test_effects_the_task_does_not_permit_or_findings_posted_other_than_once_write_nothing",)),
+    ("a security finding is posted as an annotation by apply", "kernel/gate.py",
+     'SECURITY = "security"', 'SECURITY = "secure"',
+     ("tests.test_apply.Apply.test_effects_the_task_does_not_permit_or_findings_posted_other_than_once_write_nothing",)),
     ("a security finding from a lens that is not required gates", "kernel/gate.py",
      'by["name"] in required and (', '(by["name"] in required or th["category"] == SECURITY) and (',
      ("tests.test_decide.Convergence",)),
