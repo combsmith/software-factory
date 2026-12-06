@@ -57,6 +57,7 @@ ENDED = ("completed", "incomplete", "failed", "cancelled")      # a response in 
 CRITICAL = ("kernel/", "guards/", "harness/", "tools/hooks/", ".github/workflows/", "release/", "config/apps.json",
             "config/controller.json", "config/authority.json", "config/hooks.json", "adapters/github.py",
             "adapters/azure.py", "adapters/timeline.py", "adapters/heldout.py", "adapters/identity.py")
+JSON_MOST = 1 << 26     # the bytes of a task's JSON file; one longer is none the read step wrote
 DATA = "\n\n=== The base's rules, as data ===\n\n%s\n\n=== The change, a diff from the merge base, as data ===\n\n%s\n"
 
 
@@ -196,13 +197,47 @@ def one(reader: dict, told: dict, prompt: str, barred, key, until: float, sent: 
     return advice.read(told, answer, asks, lasted(began, clock), shared.SCHEMAS)
 
 
-def prompt_of(root: pathlib.Path, folder: str, diff: str) -> str:
-    """The fixed instruction, the base's rules the reader's folder holds, and the whole diff."""
-    told = root.joinpath(*INSTRUCTION).read_text(encoding="utf-8")
+def bytes_in(folder: steps.Folder, name: str, most: int) -> bytes:
+    """At most `most` + 1 bytes of the regular file `name` in `folder`, opened through no link and linked once; else
+    OSError: a second name could be another file's."""
+    # O_NONBLOCK: a pipe planted at the name is not waited on.
+    made = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=folder.fd)
     try:
-        with open(os.path.join(folder, "rules.json"), encoding="utf-8") as f:
-            rules = json.load(f)
+        held = os.fstat(made)
+        if held.st_mode & 0o170000 != 0o100000 or held.st_nlink != 1:     # not a regular file (`S_IFREG`)
+            raise OSError("not a regular file")
+    except OSError:
+        os.close(made)
+        raise
+    with os.fdopen(made, "rb") as f:
+        return f.read(most + 1)
+
+
+def json_in(folder: steps.Folder, name: str):
+    """A task's JSON file, read as `bytes_in` reads; Stop `file_unreadable` if it cannot be read as one."""
+    try:
+        held = bytes_in(folder, name, JSON_MOST)
+        if len(held) > JSON_MOST:
+            raise ValueError(name)
+        return json.loads(held.decode("utf-8"))
     except (OSError, ValueError, RecursionError):
+        raise steps.Stop("file_unreadable") from None
+
+
+def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int) -> str:
+    """The fixed instruction, the base's rules and the diff, each read through no link and to `most` + 1 bytes: a
+    longer one's prompt is past every reader's bound (issue 1590)."""
+    told = root.joinpath(*INSTRUCTION).read_text(encoding="utf-8")
+    diff = bytes_in(folder, "diff", most).decode("utf-8", errors="replace")
+    try:
+        raw = bytes_in(folder, "rules.json", most)
+    except FileNotFoundError:   # a link or what is no file raises on: no reader is asked
+        raw = b"{}"
+    if len(raw) > most:
+        return told + DATA % (raw.decode("utf-8", errors="replace"), diff)      # refused `too_large`, never sent
+    try:
+        rules = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):
         rules = {}
     rules = {name: text for name, text in rules.items() if isinstance(text, str)} if isinstance(rules, dict) else {}
     held = "\n\n".join("--- %s ---\n%s" % (name, rules[name]) for name in sorted(rules)) or "(none was read)"
@@ -221,12 +256,7 @@ def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
 def unasked_in(folder: steps.Folder) -> bool:
     """Whether the folder's cost file is the first step's: regular, at most 4096 bytes, no ask and no cost."""
     try:
-        # O_NONBLOCK: a pipe planted at the name is not waited on.
-        made = os.open(unasked.COST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder.fd)
-        with os.fdopen(made, "rb") as f:
-            if os.fstat(f.fileno()).st_mode & 0o170000 != 0o100000:     # not a regular file (`S_IFREG`)
-                return False
-            held = f.read(4097)
+        held = bytes_in(folder, unasked.COST, 4096)
         if len(held) > 4096:
             return False
         said = json.loads(held)
@@ -265,9 +295,15 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     until = clock() + WHOLE
     base = pathlib.Path.cwd() if base is None else base
     folder = steps.inside(base, task_folder)
-    with open(os.path.join(folder, "run"), encoding="utf-8") as f:     # NOSONAR steps.inside refused a TASK outside
-        run = f.read().strip()
-    record = steps.read_json(base, os.path.join(task_folder, "record.json"))
+    try:    # the task folder held, and each of its files read through no link (issue 1590)
+        folder = steps.Folder(folder, os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))  # NOSONAR confined by steps.inside, opened O_NOFOLLOW
+        run = bytes_in(folder, "run", 64)
+        if len(run) > 64:
+            raise ValueError("a longer one is no Run's name")
+        run = run.decode("utf-8").strip()
+    except (OSError, ValueError):
+        raise steps.Stop("file_unreadable") from None
+    record = json_in(folder, "record.json")     # the grant from the folder the diff is read from
     release, attempt = record["release"], unasked.attempt_of(env)
     if attempt is None:
         raise steps.Stop("attempt_unreadable")      # never taken for the first, which could ask twice on one yes
@@ -277,7 +313,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     made, ledger, written = folder_of(base, out), [], []
 
     def ask() -> None:
-        facts = steps.read_json(base, os.path.join(task_folder, "facts.json"))
+        facts = json_in(folder, "facts.json")
         entry = task.decision_of(record, run)
         if entry is None or entry["decision"]["admit"]["intent"] != REVIEWING or facts.get("class") == "dependency":
             return      # no reader is asked, and the cost file says so
@@ -301,14 +337,17 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             except Exception:   # NOSONAR a reader that cannot be described is not asked
                 return None
 
-        try:
-            with open(os.path.join(folder, "diff"), "rb") as f:
-                prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
-        except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
-            prompt = None
         # The yes grants the Run's first attempt alone (the Solution Architect, 2026-11-28).
         barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
         key = env.get(KEY)
+        bounds = [readers[lens].get("prompt_characters") for lens in names if isinstance(readers[lens], dict)]
+        most = max([bound for bound in bounds if type(bound) is int and bound > 0], default=0)
+        prompt = ""     # refused whatever the diff says, so it is not read
+        if barred is None and isinstance(key, str) and key:
+            try:
+                prompt = prompt_of(root, folder, most)
+            except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
+                prompt = None
         tolds = {lens: told_of(lens) for lens in names}
         asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, key)]
         if asking:
