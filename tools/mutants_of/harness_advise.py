@@ -383,4 +383,6 @@ MUTANTS = [
      '"=== %(code)s ends: the change ===\\n")', '"=== ends: the change ===\\n%(code).0s")', ADVISE_FORGED),
     ('the instruction does not name the code', 'harness/advise.py',
      '+ CODED % code', '+ CODED % "a code"', ADVISE_FORGED),
+    ('the code is made from no random bytes', 'harness/advise.py',
+     'sleep=time.sleep, noise=os.urandom) -> list:', 'sleep=time.sleep, noise=bytes) -> list:', ADVISE_FORGED),
 ]
