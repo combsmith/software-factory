@@ -177,13 +177,15 @@ def one(reader: dict, told: dict, prompt: str, barred, key, until: float, sent: 
     why = refusal(reader, prompt, barred, key)
     if why is not None:
         return advice.unasked(told, why, 0, 0, shared.SCHEMAS)
-    if until <= clock():
-        return advice.unasked(told, "timed_out", 0, 0, shared.SCHEMAS)     # its turn is spent: nothing is sent
+    left = until - clock()
+    if left < 1:
+        # Under the second a wait is given at least, its turn is spent: an ask would bill past it (issue 1592).
+        return advice.unasked(told, "timed_out", 0, 0, shared.SCHEMAS)
 
     def limited():
         """A transport that waits the reader's `seconds`, or what is left of its turn where that is less."""
         return transport(reader["host"], key, min(reader["seconds"], max(1, int(until - clock()))))
-    live = [limited()]
+    live = [transport(reader["host"], key, min(reader["seconds"], int(left)))]     # the left the floor was held to
 
     def send(request: dict) -> dict:
         if sent:
