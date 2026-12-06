@@ -30,6 +30,7 @@ MUTANTS = [
     ("a minor finding gates in what a review is shown", "kernel/gate.py",
      'th["severity"] in GATING_SEVERITIES', "True",
      ("tests.test_apply.Apply.test_a_review_is_shown_its_lenss_open_findings_that_gate",)),
+    # Killed at tests/test_evals.py:202, the aside case's major Finding with criterion None; keep that assertion.
     ("a major finding does not gate an eval case", "kernel/gate.py",
      'frozenset({"blocking", "major"})', 'frozenset({"blocking"})',
      ("tests.test_evals.Scoring.test_each_finding_a_case_shows_is_ruled_as_it_expects",)),
