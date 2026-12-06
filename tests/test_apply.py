@@ -5,6 +5,7 @@ handed to it through a pipe, as the job hands the App's key.
 """
 from __future__ import annotations
 
+import ast
 import base64
 import copy
 import hashlib
@@ -1428,9 +1429,28 @@ class Push(unittest.TestCase):
                                          "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
                                          "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
                                          "eval_result", "mutants", "desk", "reached"))
-        # And the mutants of the three Kernel targets code a Role may push calls; the rest of tools/mutants_of/ is not
-        # (issue 1636).
-        mutants_of = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
+        # And the mutants of each target a Role may not push whose imports reach pushable code, derived so a module
+        # that gains such an import is held too, and the gate's, which that code calls (issues 1636, 1644, 1657).
+        from tools import mutants, reached
+        from tools.hooks import protected
+        graph, pushed = reached.graph(ROOT), own_list()
+
+        def reaches_pushed(target):
+            seen, todo = {target}, [target]
+            while todo:
+                for path in graph.get(todo.pop(), ()):
+                    if path not in seen:
+                        seen.add(path)
+                        todo.append(path)
+            # The runner's marker for a module loaded by name counts as pushable on purpose: it errs toward protecting.
+            return any(apply.push_refusal([path], [None], pushed) is None for path in seen)
+        three = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
+        mutants_of = tuple(sorted(set(three) | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
+                                                if any(target.endswith(".py") and apply.push_refusal([target], [None], pushed)
+                                                       and reaches_pushed(target) for target in area.TARGETS)}))
+        # The runner and verify import pushable code and load more by name; the worlds, apply and run reach it too.
+        self.assertLessEqual({"tools/mutants_of/" + name for name in ("tools_mutants", "tools_verify", "sim_world",
+                                                                      "harness_apply", "harness_run")}, set(mutants_of))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
         # (Astra's and Carbon's reads).
         source = (ROOT / "tools" / "verify.py").read_text()
@@ -1459,9 +1479,10 @@ class Push(unittest.TestCase):
             self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
         for path in ("tools/mutants_of/kernel_decide.py", "tools/mutants_of/common.py", "tools/check_workflows_x.py", "sub/tools/check_writes.py",
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
-                     "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
+                     "tools/x/verify.py", "Makefile.md", "docs/Makefile", "adapters/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
-                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
+                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/harness_task.py",
+                     "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
         listed = {entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]}
@@ -1470,17 +1491,20 @@ class Push(unittest.TestCase):
                          {name + ".*" for name in checks + mutants_of} | {name + "/" for name in checks} | {"tools/__init__.*",
                                                                                               "tools/__pycache__/"})
         self.assertLessEqual({"Makefile", "GNUmakefile"}, listed)
-        # The protected files are the ones that hold those targets' mutants, and bind nothing from common.py, which a Role
-        # may push; the other files of mutants are still reported.
-        from tools import mutants
+        # They bind nothing from common.py, which a Role may push; the other files of mutants are still reported.
         owners = {area.name for area in mutants.areas(ROOT)[0]
                   if set(area.TARGETS) & {"kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"}}
-        self.assertEqual({"tools/mutants_of/" + name for name in owners}, set(mutants_of))
+        self.assertEqual({"tools/mutants_of/" + name for name in owners}, set(three))
         for name in mutants_of:
-            self.assertIsNone(re.search(r"^\s*(from|import)\s", (ROOT / (name + ".py")).read_text(), re.M), name)
-        from tools.hooks import protected
-        self.assertEqual([what for _, what in protected.listed(protected.load(), ["tools/mutants_of/kernel_decide.py"])],
-                         [json.loads((ROOT / "config" / "hooks.json").read_text())["reported"][-1]["is"]])
+            tree = ast.parse((ROOT / (name + ".py")).read_text())
+            self.assertFalse([node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))], name)
+        hooks = json.loads((ROOT / "config" / "hooks.json").read_text())
+        reported = hooks["reported"][-1]["is"]
+        # Protected, never a model Lens's input: a change to them alone is still the Factory's to approve (issue 1657).
+        self.assertFalse([entry for entry in hooks["lens_inputs"] if entry["path"].startswith("tools/mutants_of/")])
+        rest = ["tools/mutants_of/%s.py" % area.name for area in mutants.areas(ROOT)[0]
+                if "tools/mutants_of/" + area.name not in mutants_of]
+        self.assertEqual([what for _, what in protected.listed(protected.load(), rest)], [reported] * len(rest))
         # And what the list refuses, not only how it is spelt: of every file under tools/ in this tree, the hooks aside,
         # a push is refused for these alone, whatever pattern an entry is written as (Astra's read of issue 1048's change).
         def held(path):
@@ -1498,7 +1522,7 @@ class Push(unittest.TestCase):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()),
                                  "push_protected" if held(path) else None, path)
 
-    def test_a_package_at_the_name_of_a_protected_module_is_refused(self):  # issue 1643
+    def test_a_package_at_the_name_of_a_protected_module_is_refused(self):  # issues 1643, 1647
         # Python imports a package ahead of a module of the same name, so a pushed kernel/gate/__init__.py would be
         # loaded in place of the protected gate. Read from the list, so a new entry ending in .py is held too.
         modules = [entry["path"][:-len(".py")]
@@ -1511,6 +1535,19 @@ class Push(unittest.TestCase):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
             # The entry is the package alone, not every name it begins.
             self.assertIsNone(apply.push_refusal([name + "_x/__init__.py"], [None], [name + ".py", name + "/"]), name)
+        # Each package init above a protected module runs first: refused, and on disk. mutants_of is data (record 1608).
+        protected = [entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]]
+        loaded = [path.rpartition(".")[0] for path in protected
+                  if path.endswith((".py", ".*")) and not path.startswith("tools/mutants_of/")]
+        self.assertLessEqual({"kernel/gate", "sim/world", "tests/test_simulator", "tools/check_repo"}, set(loaded))
+        for name in loaded:
+            folders = name.split("/")[:-1]
+            for depth in range(1, len(folders) + 1):
+                package = "/".join(folders[:depth])
+                self.assertTrue((ROOT / package / "__init__.py").is_file(), package)
+                for init in ("__init__.py", "__init__.pyc", "__init__.abi3.so", "__init__.pyd", "__init__.notes"):
+                    path = package + "/" + init
+                    self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
 
 
 def own_list() -> list:

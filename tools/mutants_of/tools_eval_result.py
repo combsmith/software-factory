@@ -1,6 +1,7 @@
 """The mutants of `tools/eval_result.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import ALSO_AT
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1644).
+ALSO_AT = ("tests.test_evals.Scoring.test_a_finding_at_any_place_the_case_gives_is_at_the_place",)
 
 SPAN = ("tests.test_evals.Scoring.test_a_result_that_raises_the_expected_finding_passes_and_one_that_does_not_fails",
         "tests.test_evals.Scoring.test_a_finding_no_finding_cited_says_where_it_went", "tests.test_evals.Scoring.test_a_finding_at_any_place_the_case_gives_is_at_the_place")

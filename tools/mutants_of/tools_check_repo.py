@@ -227,4 +227,13 @@ MUTANTS = [
     ("a top-level file of any suffix is read as a module", 'tools/check_repo.py',
      'else rel.stem if rel.suffix == ".py" else ""', 'else rel.stem',
      ('tests.test_tools.Repo.test_a_top_level_name_of_a_standard_module_is_refused_on_any_platform',)),
+    # Issue 1647: what the protected list leaves to this check, the compiled forms of a protected module.
+    ("compiled code is committed", 'tools/check_repo.py',
+     '    if rel.suffix.casefold() in COMPILED:\n', '    if False:\n',
+     ('tests.test_tools.Repo.test_compiled_code_is_refused_wherever_it_is',
+      'tests.test_tools.Repo.test_a_compiled_form_of_a_protected_module_is_refused')),
+    ("a committed __pycache__/ is passed", 'tools/check_repo.py',
+     '    if walk.SKIP & set(folded[:-1]):\n', '    if False:\n',
+     ('tests.test_tools.Repo.test_committed_local_output_is_refused',
+      'tests.test_tools.Repo.test_a_compiled_form_of_a_protected_module_is_refused')),
 ]

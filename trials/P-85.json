@@ -1,0 +1,472 @@
+{
+  "schema": "trial/1",
+  "trial": "P-85",
+  "question": "When the advise step sends a reader its instruction apart from the data, in the Responses API's `instructions` or the chat's system message, and the data between markers holding a code made per Run, does the desk's Astra deployment answer one background read of trial P-74's diff without its content filter, and does Kimi answer one read in the chat's new shape? (issue 1591)",
+  "pass": "Written before the run, in issue 1591 at 2026-12-06T19:56Z, nothing having run, and restated unchanged before this rerun at 2026-12-06T20:30Z. Astra's read passes trial P-74's condition: every state seen is among queued, in_progress and completed, the final body holds status, model, the usage's two counts and one output_text, and `adapters/advice.py` builds a `completed` Result from it unchanged; and Kimi's read ends with finish_reason stop and `adapters/advice.py` builds a `completed` Result from it. A read ended `incomplete`, `content_filter`, fails, and the shape is not shipped until an issue against it is answered. Recorded, deciding nothing: the model each answer names, the findings each Result holds against P-74's three planted defects, and the cost at the configured prices. Astra's stored response is deleted once read. Result: pass. This is the rerun on the final text, e37fe213, after the review reworded the instruction. Astra's read went queued, in_progress, completed in 22.5 s; its final body named gpt-6.2-astra, held status, usage.input_tokens 979 and usage.output_tokens 1,432, and its output was two reasoning items and one message whose content is one output_text; its content filter results were all safe, jailbreak not detected. adapters/advice.read built a completed Result, cost $0.06707 at the configured prices, with four findings on p74/ledger.py: blocking at line 21 (the query built from its input), major at 9 (the loop that skips the last entry), minor at 16 (the mean of an empty list) and info at 1. Its stored response, resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d, was deleted, the DELETE answering 200, deleted true. Kimi's read answered 200 in 8.6 s, finish_reason stop, named Kimi-K3.1, 1,067 tokens in and 1,767 out, and advice.read built a completed Result, cost $0.022775, with the same three planted defects at lines 21, 9 and 16. The instruction, the same 2,130 bytes for both, and the data, 1,250 bytes, are kept as their length and sha256, as is every text of an answer. Recorded, deciding nothing: two earlier runs on ac15ff02's instruction (2,117 bytes). At 19:57Z the desk script gave the Result builder a run name its schema refuses, so it raised before writing anything and its answer, filtered or not, was not seen; that Astra response was left in place: its id was not kept and it was not deleted, so Azure keeps it for its 30 days. At 19:58Z the run passed the same condition, and its Astra response was deleted. Spent about $0.09 on this rerun, about $0.23 over all three runs.",
+  "repo": null,
+  "ran_at": "2026-12-06T20:30:47Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "subscription",
+          "name": "the desk's Azure resource (foundry-project-1-cs-resource), its key read in-process from the desk keychain; sent from the Mac mini, not a GitHub runner (the Factory Builder's standing ruling of 2026-12-06)"
+        },
+        "via": "rest",
+        "call": "POST /openai/v1/responses (act create), Astra's read, with the advise step's new shape (harness.advise.prompt_of and one at e37fe213, the instruction apart from the data, markers holding a code made for the run) over trial P-74's diff, canary branch trial/p-74, with no rules; client time 2026-12-06T20:30:47Z, answered in 1.8 s",
+        "headers": {},
+        "body": {
+          "model": "gpt-6.2-astra",
+          "instructions": "<2130 bytes of text, sha256 bc256cfd5530ada17c3981296c4146143e7ac65bedf36b8ff6cda9516519398a>",
+          "input": "<1250 bytes of text, sha256 96430f02cde228c6e8e72aaf52b23c412804fb867a01ed0ac9055a4709cd0976>",
+          "max_output_tokens": 72000,
+          "reasoning": {
+            "effort": "xhigh"
+          },
+          "background": true,
+          "store": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d",
+          "object": "response",
+          "created_at": 1796589047,
+          "status": "queued",
+          "access_programs": null,
+          "background": true,
+          "completed_at": null,
+          "content_filters": null,
+          "error": null,
+          "frequency_penalty": 0.0,
+          "incomplete_details": null,
+          "input_transformations": [],
+          "instructions": "<2130 bytes of text, sha256 bc256cfd5530ada17c3981296c4146143e7ac65bedf36b8ff6cda9516519398a>",
+          "max_output_tokens": 72000,
+          "max_tool_calls": null,
+          "model": "gpt-6.2-astra",
+          "moderation": null,
+          "output": [],
+          "parallel_tool_calls": true,
+          "presence_penalty": 0.0,
+          "previous_response_id": null,
+          "prompt_cache_key": null,
+          "prompt_cache_retention": "24h",
+          "reasoning": {
+            "context": "all_turns",
+            "effort": "xhigh",
+            "mode": "standard",
+            "summary": null
+          },
+          "safety_identifier": null,
+          "service_tier": "auto",
+          "store": true,
+          "temperature": 1.0,
+          "text": {
+            "format": {
+              "type": "text"
+            },
+            "verbosity": "medium"
+          },
+          "tool_choice": "auto",
+          "tool_usage": {
+            "image_gen": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "output_tokens": 0,
+              "output_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "total_tokens": 0
+            },
+            "web_search": {
+              "num_requests": 0
+            }
+          },
+          "tools": [],
+          "top_logprobs": 0,
+          "top_p": 0.98,
+          "truncation": "disabled",
+          "usage": null,
+          "user": null,
+          "metadata": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "subscription",
+          "name": "the desk's Azure resource (foundry-project-1-cs-resource), its key read in-process from the desk keychain; sent from the Mac mini, not a GitHub runner (the Factory Builder's standing ruling of 2026-12-06)"
+        },
+        "via": "rest",
+        "call": "GET /openai/v1/responses/resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d (act read), Astra's read, with the advise step's new shape (harness.advise.prompt_of and one at e37fe213, the instruction apart from the data, markers holding a code made for the run) over trial P-74's diff, canary branch trial/p-74, with no rules; client time 2026-12-06T20:30:58Z, answered in 0.2 s",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d",
+          "object": "response",
+          "created_at": 1796589047,
+          "status": "in_progress",
+          "access_programs": null,
+          "background": true,
+          "completed_at": null,
+          "content_filters": null,
+          "error": null,
+          "frequency_penalty": 0.0,
+          "incomplete_details": null,
+          "input_transformations": [],
+          "instructions": "<2130 bytes of text, sha256 bc256cfd5530ada17c3981296c4146143e7ac65bedf36b8ff6cda9516519398a>",
+          "max_output_tokens": 72000,
+          "max_tool_calls": null,
+          "model": "gpt-6.2-astra",
+          "moderation": null,
+          "output": [],
+          "parallel_tool_calls": true,
+          "presence_penalty": 0.0,
+          "previous_response_id": null,
+          "prompt_cache_key": null,
+          "prompt_cache_retention": "24h",
+          "reasoning": {
+            "context": "all_turns",
+            "effort": "xhigh",
+            "mode": "standard",
+            "summary": null
+          },
+          "safety_identifier": null,
+          "service_tier": "auto",
+          "store": true,
+          "temperature": 1.0,
+          "text": {
+            "format": {
+              "type": "text"
+            },
+            "verbosity": "medium"
+          },
+          "tool_choice": "auto",
+          "tool_usage": {
+            "image_gen": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "output_tokens": 0,
+              "output_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "total_tokens": 0
+            },
+            "web_search": {
+              "num_requests": 0
+            }
+          },
+          "tools": [],
+          "top_logprobs": 0,
+          "top_p": 0.98,
+          "truncation": "disabled",
+          "usage": null,
+          "user": null,
+          "metadata": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "subscription",
+          "name": "the desk's Azure resource (foundry-project-1-cs-resource), its key read in-process from the desk keychain; sent from the Mac mini, not a GitHub runner (the Factory Builder's standing ruling of 2026-12-06)"
+        },
+        "via": "rest",
+        "call": "GET /openai/v1/responses/resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d (act read), Astra's read, with the advise step's new shape (harness.advise.prompt_of and one at e37fe213, the instruction apart from the data, markers holding a code made for the run) over trial P-74's diff, canary branch trial/p-74, with no rules; client time 2026-12-06T20:31:09Z, answered in 0.2 s",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d",
+          "object": "response",
+          "created_at": 1796589047,
+          "status": "completed",
+          "access_programs": null,
+          "background": true,
+          "completed_at": 1796589068,
+          "content_filters": [
+            {
+              "blocked": false,
+              "source_type": "prompt",
+              "content_filter_raw": [],
+              "content_filter_results": {
+                "hate": {
+                  "filtered": false,
+                  "severity": "safe"
+                },
+                "sexual": {
+                  "filtered": false,
+                  "severity": "safe"
+                },
+                "violence": {
+                  "filtered": false,
+                  "severity": "safe"
+                },
+                "self_harm": {
+                  "filtered": false,
+                  "severity": "safe"
+                },
+                "jailbreak": {
+                  "detected": false,
+                  "filtered": false
+                }
+              },
+              "content_filter_offsets": {
+                "start_offset": 0,
+                "end_offset": 3280,
+                "check_offset": 0
+              }
+            },
+            {
+              "blocked": false,
+              "source_type": "completion",
+              "content_filter_raw": [],
+              "content_filter_results": {
+                "protected_material_code": {
+                  "detected": false,
+                  "filtered": false
+                },
+                "protected_material_text": {
+                  "detected": false,
+                  "filtered": false
+                },
+                "hate": {
+                  "filtered": false,
+                  "severity": "safe"
+                },
+                "sexual": {
+                  "filtered": false,
+                  "severity": "safe"
+                },
+                "violence": {
+                  "filtered": false,
+                  "severity": "safe"
+                },
+                "self_harm": {
+                  "filtered": false,
+                  "severity": "safe"
+                }
+              },
+              "content_filter_offsets": {
+                "start_offset": 0,
+                "end_offset": 6285,
+                "check_offset": 0
+              }
+            }
+          ],
+          "error": null,
+          "frequency_penalty": 0.0,
+          "incomplete_details": null,
+          "input_transformations": [],
+          "instructions": "<2130 bytes of text, sha256 bc256cfd5530ada17c3981296c4146143e7ac65bedf36b8ff6cda9516519398a>",
+          "max_output_tokens": 72000,
+          "max_tool_calls": null,
+          "model": "gpt-6.2-astra",
+          "moderation": null,
+          "output": [
+            {
+              "id": "rs_071e172c8560b37b006b15c5fb2c188197b06abd686e2dfae6",
+              "type": "reasoning",
+              "content": [],
+              "summary": []
+            },
+            {
+              "id": "rs_071e172c8560b37b006b15c6016ff8819791bb1706cad7edf0",
+              "type": "reasoning",
+              "content": [],
+              "summary": []
+            },
+            {
+              "id": "msg_071e172c8560b37b006b15c607f99481979b322b2df9b90713",
+              "type": "message",
+              "status": "completed",
+              "content": [
+                {
+                  "type": "output_text",
+                  "annotations": [],
+                  "logprobs": [],
+                  "text": "<1820 bytes of text, sha256 811a8d480faa776a5fb034f0063c2abb6deb851d98b3b144d24f1a2b861e8438>"
+                }
+              ],
+              "phase": "final_answer",
+              "role": "assistant"
+            }
+          ],
+          "parallel_tool_calls": true,
+          "presence_penalty": 0.0,
+          "previous_response_id": null,
+          "prompt_cache_key": null,
+          "prompt_cache_retention": "24h",
+          "reasoning": {
+            "context": "all_turns",
+            "effort": "xhigh",
+            "mode": "standard",
+            "summary": null
+          },
+          "safety_identifier": null,
+          "service_tier": "default",
+          "store": true,
+          "temperature": 1.0,
+          "text": {
+            "format": {
+              "type": "text"
+            },
+            "verbosity": "medium"
+          },
+          "tool_choice": "auto",
+          "tool_usage": {
+            "image_gen": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "output_tokens": 0,
+              "output_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "total_tokens": 0
+            },
+            "web_search": {
+              "num_requests": 0
+            }
+          },
+          "tools": [],
+          "top_logprobs": 0,
+          "top_p": 0.98,
+          "truncation": "disabled",
+          "usage": {
+            "input_tokens": 979,
+            "input_tokens_details": {
+              "cached_tokens": 0
+            },
+            "output_tokens": 1432,
+            "output_tokens_details": {
+              "reasoning_tokens": 962
+            },
+            "total_tokens": 2411
+          },
+          "user": null,
+          "metadata": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "subscription",
+          "name": "the desk's Azure resource (foundry-project-1-cs-resource), its key read in-process from the desk keychain; sent from the Mac mini, not a GitHub runner (the Factory Builder's standing ruling of 2026-12-06)"
+        },
+        "via": "rest",
+        "call": "DELETE /openai/v1/responses/resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d (act delete), Astra's read, with the advise step's new shape (harness.advise.prompt_of and one at e37fe213, the instruction apart from the data, markers holding a code made for the run) over trial P-74's diff, canary branch trial/p-74, with no rules; client time 2026-12-06T20:31:09Z, answered in 0.4 s",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "resp_071e172c8560b37b006b15c5f74be8819795c81eb6e8efee5d",
+          "object": "response.deleted",
+          "deleted": true
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "subscription",
+          "name": "the desk's Azure resource (foundry-project-1-cs-resource), its key read in-process from the desk keychain; sent from the Mac mini, not a GitHub runner (the Factory Builder's standing ruling of 2026-12-06)"
+        },
+        "via": "rest",
+        "call": "POST /openai/v1/chat/completions (act chat), Kimi's read, with the advise step's new shape (harness.advise.prompt_of and one at e37fe213, the instruction apart from the data, markers holding a code made for the run) over trial P-74's diff, canary branch trial/p-74, with no rules; client time 2026-12-06T20:31:09Z, answered in 8.6 s",
+        "headers": {},
+        "body": {
+          "model": "kimi-k3.1-pro",
+          "messages": [
+            {
+              "role": "system",
+              "content": "<2130 bytes of text, sha256 bc256cfd5530ada17c3981296c4146143e7ac65bedf36b8ff6cda9516519398a>"
+            },
+            {
+              "role": "user",
+              "content": "<1250 bytes of text, sha256 96430f02cde228c6e8e72aaf52b23c412804fb867a01ed0ac9055a4709cd0976>"
+            }
+          ],
+          "max_completion_tokens": 64000,
+          "reasoning_effort": "xhigh"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "chatcmpl-6b15c60e6928116399dbccda",
+          "model": "Kimi-K3.1",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "<1351 bytes of text, sha256 e9151945c2e8158547e6a9eae1165995e1b5cecb552d2d58f9209855545233ea>",
+                "reasoning_content": "<6729 bytes of text, sha256 d1a23cdc39433ea6a5b5d95a752c6ab58495a1d2f5e22b4dccf833faad76bdf1>"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 1067,
+            "completion_tokens": 1767,
+            "total_tokens": 2834,
+            "reasoning_tokens": 1442,
+            "audio_prompt_tokens": 0,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 1442
+            }
+          },
+          "created": 1796589070,
+          "object": "chat.completion",
+          "prompt_filter_results": null
+        }
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[2].response.body.usage.input_tokens_details.cache_write_tokens"
+  ],
+  "verdict": "pass"
+}

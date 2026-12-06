@@ -1,6 +1,7 @@
 """The mutants of `tools/commits_are_the_maintainers.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import OPENER_TESTS
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1644).
+OPENER_TESTS = ("tests.test_tools.Workflows.test_a_pull_request_is_opened_from_this_repo_by_an_account_the_configuration_allows",)
 
 COMMITS_TESTS = ("tests.test_tools.Workflows.test_every_commit_a_pull_request_carries_is_the_maintainers",)
 OPENER_JOB = ("tests.test_tools.Workflows.test_the_job_refuses_for_the_commits_or_the_opener_and_says_what_it_holds",)

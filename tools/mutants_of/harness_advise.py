@@ -18,6 +18,7 @@ ADVISE_NEVER = ("tests.test_advise.Advise.test_the_step_never_fails_its_job",)
 ADVISE_SPENT = ("tests.test_advise.Advise.test_a_reader_whose_turn_is_spent_before_it_is_asked_is_sent_nothing",)
 ADVISE_UNWRITTEN = ("tests.test_advise.Advise.test_a_result_that_cannot_be_written_is_that_readers_loss_alone",)
 ADVISE_FILES = ("tests.test_advise.Advise.test_a_task_file_is_read_through_no_link_and_never_whole",)
+ADVISE_FORGED = ("tests.test_advise.Advise.test_a_diff_that_forges_the_markers_cannot_end_the_data",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -33,13 +34,13 @@ MUTANTS = [
      'entry["decision"]["admit"]["intent"] != REVIEWING or',
      'False or', ADVISE_NOTASKED),
     ('a prompt of any size is asked', 'harness/advise.py',
-     '    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n',
+     '    if len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n',
      '', ADVISE_NOTASKED),
     ('a prompt of exactly the size a reader takes is refused', 'harness/advise.py',
-     'len(prompt.encode("utf-8")) > reader["prompt_characters"]',
-     'len(prompt.encode("utf-8")) >= reader["prompt_characters"]', ADVISE_NOTASKED),
+     'len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]',
+     'len("".join(prompt).encode("utf-8")) >= reader["prompt_characters"]', ADVISE_NOTASKED),
     ('a prompt is bounded by its characters, not its bytes', 'harness/advise.py',
-     'len(prompt.encode("utf-8")) >', 'len(prompt) >', ADVISE_NOTASKED),
+     'len("".join(prompt).encode("utf-8")) >', 'len("".join(prompt)) >', ADVISE_NOTASKED),
     ('a reader is asked with no key', 'harness/advise.py',
      '    if not isinstance(key, str) or not key:\n        return "no_key"\n',
      '', ADVISE_NOTASKED),
@@ -80,7 +81,7 @@ MUTANTS = [
      'for name in (row["path"], row["previous"]) if isinstance(name, str)]',
      'for name in (row["path"],) if isinstance(name, str)]', ADVISE_EACH),
     ('a reader is asked with the response not stored in the background', 'harness/advise.py',
-     '"reasoning": {"effort": effort}, "background": True, "store": True})',
+     '"reasoning": {"effort": effort},\n                             "background": True, "store": True})',
      '"reasoning": {"effort": effort}})', ADVISE_EACH),
     ('the rules the folder holds are not sent', 'harness/advise.py',
      '    held = "\\n\\n".join("--- %s ---\\n%s" % (name, rules[name]) for name in sorted(rules)) or "(none was read)"\n',
@@ -313,8 +314,8 @@ MUTANTS = [
     ('a 429 that counts its tokens below nought is asked again', 'harness/advise.py',
      'type(count) is int and count == 0 for', 'type(count) is int and count <= 0 for', ADVISE_LIMIT),
     ("a re-run's refusal yields to a missing key or a prompt too large", 'harness/advise.py',
-     '    if barred is not None:\n        return barred\n    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n',
-     '    if len(prompt.encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n    if barred is not None:\n        return barred\n',
+     '    if barred is not None:\n        return barred\n    if len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n',
+     '    if len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]:\n        return "too_large"\n    if not isinstance(key, str) or not key:\n        return "no_key"\n    if barred is not None:\n        return barred\n',
      ADVISE_RERUN),
     # Gemini's thread on #1422 (the Factory Builder, 2026-12-05): a reader whose turn is spent is sent nothing.
     ('a reader whose turn is spent is still asked', 'harness/advise.py',
@@ -371,4 +372,17 @@ MUTANTS = [
      ADVISE_FILES),
     ('the diff is read with no key', 'harness/advise.py',
      '        if barred is None and isinstance(key, str) and key:\n', '        if barred is None:\n', ADVISE_FILES),
+    # Issue 1591: the instruction goes apart from the data, which markers holding a code made per Run mark off.
+    ('the instruction is sent inside the data', 'harness/advise.py',
+     '"instructions": told, "input": data,', '"input": told + data,', ADVISE_EACH),
+    ("the chat reader's instruction is sent inside the data", 'harness/advise.py',
+     '[{"role": "system", "content": told},', '[{"role": "user", "content": told},', ADVISE_EACH),
+    ('the code is the same for every Run', 'harness/advise.py',
+     'prompt_of(root, folder, most, noise(16).hex())', 'prompt_of(root, folder, most, "ab" * 16)', ADVISE_FORGED),
+    ("the change's end is marked with no code", 'harness/advise.py',
+     '"=== %(code)s ends: the change ===\\n")', '"=== ends: the change ===\\n%(code).0s")', ADVISE_FORGED),
+    ('the instruction does not name the code', 'harness/advise.py',
+     '+ CODED % code', '+ CODED % "a code"', ADVISE_FORGED),
+    ('the code is made from no random bytes', 'harness/advise.py',
+     'sleep=time.sleep, noise=os.urandom) -> list:', 'sleep=time.sleep, noise=bytes) -> list:', ADVISE_FORGED),
 ]

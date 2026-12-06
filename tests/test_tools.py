@@ -3889,6 +3889,28 @@ class Repo(unittest.TestCase):
         root = commit(tree({"kernel/__pycache__/x.pyc": ""}), {"kernel/__PYCACHE__/x.pyc": FILE})
         self.assertTrue(caught(check_repo.run(root), "kernel/__pycache__/x.pyc: in __pycache__/"))
 
+    def test_a_compiled_form_of_a_protected_module_is_refused(self):  # issue 1647
+        # The protected list holds each module's source and package; this check refuses the forms Python would load
+        # in their place, before any Role code runs, so the list need not name them.
+        modules = [entry["path"][:-len(".py")]
+                   for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]
+                   if entry["path"].endswith(".py")]
+        self.assertLessEqual({"kernel/gate", "sim/world", "tests/test_simulator"}, set(modules))
+        forms = []
+        for name in modules:
+            folder, _, stem = name.rpartition("/")
+            cache = (folder + "/" if folder else "") + "__pycache__/"
+            # The package's init is cached beside the module, and Python loads it first.
+            forms.append((name + ".abi3.so", name + ".pyc", cache + stem + ".cpython-312.pyc",
+                          cache + "__init__.cpython-312.pyc"))
+        paths = sorted({path for each in forms for path in each})
+        problems = check_repo.run(commit(tree(dict.fromkeys(paths, "")), dict.fromkeys(paths, FILE)))
+        for so, pyc, cached, init in forms:
+            for path in (so, pyc, cached, init):
+                self.assertTrue(caught(problems, path + ": compiled code"), path)
+            for path in (cached, init):
+                self.assertTrue(caught(problems, path + ": in __pycache__/"), path)
+
     def test_a_top_level_name_of_a_standard_module_is_refused_on_any_platform(self):  # issue 1615
         root = tree({"msvcrt.py": "", "winreg/README.md": "", "json.py": "", "sys.py": "", "nt.txt": "", "docs/nt.py": "",
                      "kernel/x.py": ""})
@@ -6701,6 +6723,79 @@ class PullTitle(unittest.TestCase):
             where.write_text(json.dumps({"pull_request": {"number": 44}, "repository": {"full_name": "o/r"}}))
             self.assertEqual(pr_title.check({"EVENT": "pull_request", "GITHUB_EVENT_PATH": str(where), "WORKFLOW_TOKEN": "t"}), [])
             live.assert_called_once_with("t")
+
+    def test_a_title_keeps_its_negative_on_the_verb_from_its_cutover(self):
+        def hidden(title):
+            return pr_title.negative_problems(title)
+        # Right after the phrase's first verb, or the verb after "let" or "make", each negative word refuses.
+        for title, where in (("harness: recover no approval past a cut timeline (#1)", (10, 19)),
+                             ("harness: send nothing to a reader (#1)", (10, 21)),
+                             ("harness: ask no advisory reader on a re-run (#1)", (10, 15)),
+                             ("tools: send no unsigned token from a trial (#1)", (8, 14)),
+                             ("tools: let no second signal cut a clean-up (#1)", (8, 13)),
+                             ("tools: make none of the jobs wait (#1)", (8, 16)),
+                             ("tools: read nobody's list (#1)", (8, 18)), ("tools: look nowhere else (#1)", (8, 19)),
+                             ("tools: let fail no job on a retry (#1)", (8, 18)), ("tools: make wait no job (#1)", (8, 19)),
+                             ("tools: re-read no list (#1)", (8, 17)), ("tools: read  No list (#1)", (8, 15)),
+                             ("tools: make as none of it (#1)", (8, 19))):
+            self.assertEqual(hidden(title), ["title_hidden_negative: characters %d to %d put a negative after a verb or a "
+                                             "preposition; put it on the verb (refuse, skip, stop) or use 'only'" % where],
+                             title)
+        # Right after a preposition, anywhere in the phrase, each one refuses, and each place is said.
+        for preposition in ("through", "to", "by", "via", "from", "into", "onto", "as", "at", "on", "in", "over", "under",
+                            "past"):
+            self.assertEqual(len(hidden("harness: read the task files %s no link (#1)" % preposition)), 1, preposition)
+        self.assertEqual([p.split(" put ")[0] for p in hidden("kernel: read an admission as none, from nothing (#1)")],
+                         ["title_hidden_negative: characters 27 to 33", "title_hidden_negative: characters 36 to 47"])
+        self.assertEqual(len(hidden("harness: read no files through no link (#1)")), 2)
+        self.assertEqual(len(hidden("harness: read the task files through  NOTHING (#1)")), 1)
+        # The negative on the verb, "only", a contrast, a clause with its own subject, and "with no" describing a noun
+        # pass; so do "no-op", a word that starts with "no", and a negative later than the first verb's object.
+        for title in ("harness: refuse a linked task file in the advise step (#1590)",
+                      "harness: recover an approval only on a timeline read whole (#1)",
+                      "harness: make one blob per written content, not per path (#1)",
+                      "tools: split the shards so no leg nears its timeout (#1)",
+                      "tools: refuse an opening listing row with no author kind (#1)",
+                      "tools: run a no-op when the queue is empty (#1)", "tools: read notes into a list (#1)",
+                      "tools: send nonempty lists to a reader (#1)", "tools: read the list as noted (#1)",
+                      "tools: record that no advisory reader was asked (#1)", "tools: read lists, then no more (#1)",
+                      "tools: read the list as no_list (#1)", "tools: read the list in no-op mode (#1)",
+                      "tools: hold the veto nobody used (#1)", "tools: run the opt-in no flag (#1)"):
+            self.assertEqual(hidden(title), [], title)
+        self.assertEqual(pr_title.problems("harness: read the task files through no link (#1)"), [])
+        # The check holds it from its cutover, on the pull request as GitHub has it; the desk's command holds it always.
+        where = tree({}) / "event.json"
+        told = {"pull_request": {"pull_request": {"number": 44}, "repository": {"full_name": "o/r"}},
+                "merge_group": {"merge_group": {"head_ref": "refs/heads/gh-readonly-queue/main/pr-44-" + "a" * 40},
+                                "repository": {"full_name": "o/r"}}}
+
+        class Asked:
+            def __init__(self, title, opened):
+                self.title, self.opened = title, opened
+
+            def send(self, asked):
+                return {"status": 200, "body": {"number": 44, "title": self.title, "created_at": self.opened,
+                                                "base": {"repo": {"full_name": "o/r"}}}}
+        self.assertEqual(pr_title.NEGATIVE_CUTOVER, "2026-12-08T00:00:00Z")
+        hiding = "harness: read the task files through no link (#1)"
+        for title, opened, codes in ((hiding, "2026-12-07T23:59:59Z", []),
+                                     (hiding, "2026-12-08T00:00:00Z", ["title_hidden_negative"]),
+                                     (hiding, "2026-12-09T00:00:00Z", ["title_hidden_negative"]),
+                                     ("Read no " + hiding, "2026-12-08T00:00:00Z",
+                                      ["title_no_area", "title_hidden_negative"]),
+                                     ("harness: refuse a linked task file (#1)", "2026-12-08T00:00:00Z", []),
+                                     (None, "2026-12-08T00:00:00Z", ["title_unreadable"])):
+            for event in told:
+                where.write_text(json.dumps(told[event]))
+                environ = {"EVENT": event, "GITHUB_EVENT_PATH": str(where), "WORKFLOW_TOKEN": "t"}
+                said = [p.split(":", 1)[0] for p in pr_title.check(environ, Asked(title, opened))]
+                self.assertEqual([code for code in said if code.startswith("title_")], codes, (event, opened))
+        for title, code in ((hiding, 1), ("harness: refuse a linked task file (#1)", 0)):
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(pr_title.main([title]), code)
+            self.assertEqual(printed.getvalue().splitlines()[:-1] if not code else printed.getvalue().splitlines(),
+                             ["title_hidden_negative: characters 30 to 39 put a negative after a verb or a preposition; "
+                              "put it on the verb (refuse, skip, stop) or use 'only'"] if code else [])
 
     def test_no_title_writes_a_command_into_the_jobs_log(self):
         # The title is text from outside, and the job's log reads a line that starts with `::` as a command. What the

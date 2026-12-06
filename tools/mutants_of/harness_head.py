@@ -1,6 +1,7 @@
 """The mutants of `harness/head.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import NO_ANSWER
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1657).
+NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
 
 NO_HISTORY = NO_ANSWER + ("tests.test_harness.Head.test_each_archive_the_unpacker_refuses_it_refuses_whole",)
 
