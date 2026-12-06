@@ -17914,6 +17914,22 @@ class MutantSelection(unittest.TestCase):
                          set(reached.BY_NAME), "the table names every file outside tests/ that loads by name")
         self.assertIn("tools/check_repo.py", whole["tools/verify.py"], "and its edges are in the graph")
         self.assertIn("tools/mutants_of/tools_walk.py", whole["tools/mutants.py"])
+        self.assertIn("kernel/decide.py", reached.reach(("m", "tools/untested.py", "x", "y", ()), "tools/mutants_of/x.py",
+                                                        whole, {}), "what untested.py imports in a child reaches it")
+
+    def test_the_code_a_child_python_runs_after_c_is_read_and_code_not_written_out_loads_by_name(self):
+        files = frozenset(("tools/__init__.py", "tools/walk.py"))
+        walked = {"tools/__init__.py", "tools/walk.py"}
+        for source in ("run([sys.executable, '-I', '-c', 'from tools import walk'])\n",
+                       "CODE = 'import tools.walk'\nrun((sys.executable, '-c', CODE, 'x'))\n"):
+            self.assertEqual(reached.imports(source, "k/e.py", files), walked, source)
+        for source in ("run([sys.executable, '-c', 'import importlib'])\n", "run([sys.executable, '-c', 'import (' ])\n",
+                       "run([sys.executable, '-c', 'import os\\n' + code])\n", "run([sys.executable, '-c', code])\n",
+                       "run([sys.executable, '-c', f'{code}'])\n"):
+            self.assertIn(reached.LOADS, reached.imports(source, "k/e.py", files), source)
+        for source in ("run(['git', '-c', 'core.x=', 'diff'])\n", "run([sys.executable, '-m', 'import ('])\n",
+                       "run([sys.executable, '-c'])\n"):
+            self.assertEqual(reached.imports(source, "k/e.py", files), set(), source)
 
     def test_imports_are_read_absolute_relative_and_from_a_package(self):
         files = frozenset(("tools/__init__.py", "tools/walk.py", "tools/a.py", "kernel/__init__.py", "kernel/decide.py"))
