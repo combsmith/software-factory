@@ -40,8 +40,9 @@ CHANGED_BULLETS = 4                 # What changed is one plain sentence per eff
 CHANGED_WORDS = 35
 CHANGED_CUTOVER = "2026-12-08T00:00:00Z"  # after this cap merges, as WORDS_CUTOVER was
 # A list item with text: a bullet, or nested where indented two columns or more.
-ITEM = re.compile(r"([ \t]*)(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
+ITEM = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
 BREAK = re.compile(r"[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")    # a thematic break, which is no bullet
+HEADING = re.compile(r" {0,3}(?:#{1,6}(?![^ \t])|=+(?=[ \t]*\Z))")    # a heading or its = underline ends a paragraph
 # A comment as a renderer ends one: `<!-->` and `<!--->` at once, else at `-->` or `--!>`, or the end if left open.
 HTML_COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))", re.S)
 # The body's headings, from .github/pull_request_template.md, in their order.
@@ -173,20 +174,44 @@ def length_problems(body: str) -> list:
     return ["body_too_long: the body is %d words, and the most is %d" % (words, BODY_WORDS)] if words > BODY_WORDS else []
 
 
+def indent(text: str) -> int:
+    return len(text[:len(text) - len(text.lstrip(" \t"))].expandtabs(4))
+
+
+def text_column(item) -> int:
+    base = len((item.group(1) + item.group(2)).expandtabs(4))
+    full = len(item.group(0).expandtabs(4))
+    return full if full - base <= 4 else base + 1
+
+
+def interrupts(item, last) -> bool:
+    """As GitHub renders it: a number but 1 runs on in a plain paragraph, or right of item `last`'s marker."""
+    number = item.group(2)[:-1]
+    return not number or int(number) == 1 or (last is not None and indent(item.group(1)) < text_column(last))
+
+
 def changed_problems(lines: list) -> list:
     """Why What changed, its visible `lines`, is not flat and short: counts only. A bullet runs to a blank line."""
-    words, nested, running = [], 0, False
+    words, nested, running, ongoing, last = [], 0, False, False, None
     for text in lines:
         if BREAK.fullmatch(text):
-            running = False
+            running = ongoing = False
+            continue
+        if HEADING.match(text):    # inside a bullet, its words are not counted, but the bullet runs on
+            ongoing = False
             continue
         item = ITEM.match(text)
+        if not item and not ongoing and text.strip() and (last is None or indent(text) < text_column(last)):
+            last = None
+        if item and ongoing and not interrupts(item, last):
+            item = None
+        ongoing = not EMPTY_ITEM.fullmatch(text.strip())
         if item and len(item.group(1).expandtabs(4)) > 1:
-            nested, running = nested + 1, False
+            nested, running, last = nested + 1, False, item
             continue
         if item:
             words.append(0)
-            running = True
+            running, last = True, item
         elif not text.strip():
             running = False
         if running:

@@ -6989,12 +6989,34 @@ class PullBody(unittest.TestCase):
         self.assertEqual(changed(*["1. one effect."] * 5), [say + "'## What changed' has 5 bullets, and the most is 4"])
         self.assertEqual(changed(*["- one effect."] * 4, "", "* * *", "- - -", "-", "- ", "- <!-- area -->"), [])
         self.assertEqual(changed("1. " + "w " * 35, "* `a b` " + "w " * 33, "+ w\n" + "w " * 34), [])
-        self.assertEqual(changed("- w", "2) " + "w " * 35 + "`x`"),
+        self.assertEqual(changed("- w", "1) " + "w " * 35 + "`x`"),
                          [say + "bullet 2 of '## What changed' is 36 words, and the most is 35"])
         self.assertEqual(changed("- " + "w " * 34 + "`a b`"), [say + "bullet 1 of '## What changed' is 36 words, and the most is 35"])
         # A bullet runs on to a blank line; a comment, the template's empty items and a later paragraph are not counted.
         self.assertEqual(changed("- " + "w " * 30, "w " * 6, "", "w " * 40), [say + "bullet 1 of '## What changed' "
                                                                              "is 36 words, and the most is 35"])
+        self.assertEqual(changed("- " + "w " * 30, "_ _ _", "w " * 10), [])
+        # As GitHub renders it, a numbered line but 1 runs on inside a bullet's text or a paragraph; left of the text, it is an item.
+        self.assertEqual(changed("- " + "w " * 33, "  1624. w"), [])
+        self.assertEqual(changed("- " + "w " * 34, "  1624. w"), [say + "bullet 1 of '## What changed' is 36 words, and the most is 35"])
+        self.assertEqual(changed("- w", "1624. w", "2) w", "  1. w"), [say + "'## What changed' has 1 nested bullets, and it must be flat"])
+        self.assertEqual(changed("1. w", "   2. w", "10. w", "    11. w", "   12. w", "2) w"),
+                         [say + "'## What changed' has 1 nested bullets, and it must be flat"])
+        self.assertEqual(changed(*["- w"] * 4, "", "See record", "1624. w", "   7. w", "", "7. w"),
+                         [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed("- w", "  - w", "    2. w", "   3. w", "- w", "- w", "- w"),
+                         [say + "'## What changed' has 2 nested bullets, and it must be flat"])
+        self.assertEqual(changed(*["- w"] * 4, "", "See record", "* * *", "5. w"), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        for heading in (["### Additional change"], ["Title", "==="]):
+            self.assertEqual(changed(*["- w"] * 4, "", *heading, "2. w"), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed("- w", "  ### sub", "  " + "w " * 35), [say + "bullet 1 of '## What changed' is 36 words, and the most is 35"])
+        self.assertEqual(changed(*["- w"] * 4, "", "#1633 is the issue", "2. w"), [])
+        for tail in (["2) w"], ["", "  More about item four.", "2. w"], ["", "", "  More about item four.", "2. w"], ["", "-", "5. w"]):
+            self.assertEqual(changed(*["- w"] * 4, *tail), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed("1. w", "w", "2. w", "3. w", "4. w", "5. w"), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed(*["- w"] * 4, "\t2. w"), [])
+        self.assertEqual(changed("- w", "  1. w"), [say + "'## What changed' has 1 nested bullets, and it must be flat"])
+        self.assertEqual(changed(*["- w"] * 3, "-    w", "  2. w"), [say + "'## What changed' has 1 nested bullets, and it must be flat"])
         self.assertEqual(changed("- w <!-- " + "x " * 40 + "-->", "-", "- ", "- <!-- area -->", "", "w " * 40), [])
         self.assertEqual(changed("- w", " - w", "  - w", "\t* w", "- w"),
                          [say + "'## What changed' has 2 nested bullets, and it must be flat"])
