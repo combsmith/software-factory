@@ -90,8 +90,9 @@ class Clock:
 
 
 def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=None, diff: bytes = b"diff --git a/x b/x\n",
-           rules=None, run: str = RUN, drop: tuple = ()) -> None:
-    """The reader's folder for one review of the example's pull request."""
+           rules=None, run: str = RUN, drop: tuple = (), linked: tuple = ()) -> None:
+    """The reader's folder for one review of the example's pull request; each name `linked` a link to its file, moved
+    out of the folder."""
     record = json.loads((ROOT / "examples" / "pass.json").read_text())
     entry = record["pull_requests"][0]
     entry["decision"]["admit"]["intent"] = intent
@@ -108,6 +109,9 @@ def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=N
         (task / "rules.json").write_text(rules if isinstance(rules, str) else json.dumps(rules))
     for name in drop:
         (task / name).unlink()
+    for name in linked:
+        os.rename(task / name, base / ("elsewhere-" + name))
+        os.symlink(base / ("elsewhere-" + name), task / name)
 
 
 def release_of(base: pathlib.Path, readers) -> pathlib.Path:
@@ -259,6 +263,45 @@ class Advise(unittest.TestCase):
         for made in ({"change": {"class": "dependency"}}, {"intent": "fix-findings"}, {"run": "r_01JA7X"}):
             results, azure_, _ = advised([], **made)
             self.assertEqual((results, azure_.made), ({}, []), made)
+
+    def test_a_task_file_is_read_through_no_link_and_never_whole(self):
+        # A link at the diff or the rules asks no reader, and nothing it points to is sent (issue 1590).
+        refused = {"astra": ("failed", "transport", 0, 0), "kimi": ("failed", "transport", 0, 0)}
+        for name in ("diff", "rules.json"):
+            results, azure_, _ = advised([], rules={"AGENTS.md": "The rules."}, linked=(name,))
+            self.assertEqual((codes(results), azure_.sent), (refused, []), name)
+        # Nor one at the Run's name: the step stops before it makes anything.
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base, linked=("run",))
+            stand_in = Azure([response(), completion()])
+            with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
+                advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+            self.assertEqual((sorted(os.listdir(base)), stand_in.made), (["elsewhere-run", "task"], []))
+        # A diff or rules past every reader's bound is refused having read one byte past the largest, never the whole.
+        real, read = advise.bytes_in, []
+
+        def counted(folder, name, most):
+            read.append((name, None))
+            held = real(folder, name, most)
+            read[-1] = (name, len(held))
+            return held
+        limit = config()["readers"]["astra"]["prompt_characters"]
+        too_large = {"astra": ("incomplete", "too_large", 0, 0), "kimi": ("incomplete", "too_large", 0, 0)}
+        for made, name in (({"diff": b"+" * (3 * limit)}, "diff"), ({"rules": {"AGENTS.md": "+" * (3 * limit)}}, "rules.json")):
+            read.clear()
+            with mock.patch.object(advise, "bytes_in", side_effect=counted):
+                results, azure_, _ = advised([], **made)
+            self.assertEqual((codes(results), azure_.sent), (too_large, []), name)
+            self.assertIn((name, limit + 1), read)
+        # Without the yes or a key the diff is not read at all: a link there changes no reader's code.
+        for made, code in (({"ask": False, "linked": ("diff",)}, ("incomplete", "budget", 0, 0)),
+                           ({"env": FIRST, "linked": ("diff",)}, ("failed", "no_key", 0, 0))):
+            read.clear()
+            with mock.patch.object(advise, "bytes_in", side_effect=counted):
+                results, azure_, _ = advised([], **made)
+            self.assertEqual((codes(results), azure_.sent), ({"astra": code, "kimi": code}, []), made)
+            self.assertNotIn("diff", [name for name, _ in read])
 
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.

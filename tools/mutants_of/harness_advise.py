@@ -17,6 +17,7 @@ ADVISE_SENT = ("tests.test_advise.Advise.test_an_ask_is_counted_as_it_is_sent_an
 ADVISE_NEVER = ("tests.test_advise.Advise.test_the_step_never_fails_its_job",)
 ADVISE_SPENT = ("tests.test_advise.Advise.test_a_reader_whose_turn_is_spent_before_it_is_asked_is_sent_nothing",)
 ADVISE_UNWRITTEN = ("tests.test_advise.Advise.test_a_result_that_cannot_be_written_is_that_readers_loss_alone",)
+ADVISE_FILES = ("tests.test_advise.Advise.test_a_task_file_is_read_through_no_link_and_never_whole",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -85,8 +86,8 @@ MUTANTS = [
      '    held = "\\n\\n".join("--- %s ---\\n%s" % (name, rules[name]) for name in sorted(rules)) or "(none was read)"\n',
      '    held = "(none was read)"\n', ADVISE_PROMPT),
     ('rules nested too deep leave no reader a prompt', 'harness/advise.py',
-     'except (OSError, ValueError, RecursionError):',
-     'except (OSError, ValueError):', ADVISE_PROMPT),
+     'except (ValueError, RecursionError):',
+     'except ValueError:', ADVISE_PROMPT),
     ('the step fails its job', 'harness/advise.py',
      '    except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)\n        try:\n',
      '    except steps.Stop as err:\n        try:\n', ADVISE_NEVER),
@@ -102,8 +103,8 @@ MUTANTS = [
     ('a reader that cannot be described is about to be asked', 'harness/advise.py',
      'if tolds[lens] is not None and due(', 'if due(', ADVISE_FAULT),
     ('a diff that is not UTF-8 is not sent', 'harness/advise.py',
-     'decode("utf-8", errors="replace")',
-     'decode("utf-8")', ADVISE_PROMPT),
+     '"diff", most).decode("utf-8", errors="replace")',
+     '"diff", most).decode("utf-8")', ADVISE_PROMPT),
     ('a response is asked for in the foreground and not stored', 'harness/advise.py',
      '"background": True, "store": True',
      '"background": False, "store": False', ADVISE_EACH),
@@ -221,8 +222,8 @@ MUTANTS = [
      '{"asks": asks_of(sent), "cost_usd": None}',
      '{"asks": 0, "cost_usd": None}', ADVISE_COST),
     ('with no prompt to send the step stops', 'harness/advise.py',
-     '        except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`\n',
-     '        except KeyError:\n', ADVISE_FAULT),
+     '            except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`\n',
+     '            except KeyError:\n', ADVISE_FAULT),
     ("a Run's advisory cost leaves out a reader whose cost is not known", 'harness/advise.py',
      'round(sum(usage["cost_usd"] for usage in asked_), 6) if known else None',
      'round(sum(usage["cost_usd"] or 0 for usage in asked_), 6)', ADVISE_COST),
@@ -255,7 +256,7 @@ MUTANTS = [
     ('the step takes a folder reached through a link above it', 'harness/advise.py',
      '    if real != path:', '    if os.path.islink(path):', ADVISE_COST),
     ("the step takes a first step's file that is not a regular file", 'harness/advise.py',
-     '            if os.fstat(f.fileno()).st_mode & 0o170000 != 0o100000:', '            if False:', ADVISE_COST),
+     '        if os.fstat(f.fileno()).st_mode & 0o170000 != 0o100000:', '        if False:', ADVISE_COST),
     ("the step reads a first step's file past 4096 bytes as its first 4096", 'harness/advise.py',
      '        if len(held) > 4096:\n', '        if False:\n', ADVISE_COST),
     ("the step refuses a first step's file of 4096 bytes", 'harness/advise.py',
@@ -338,4 +339,15 @@ MUTANTS = [
     ('a reader listed twice is asked twice', 'harness/advise.py',
      'list(dict.fromkeys(name for name in config["advisory"] if name in readers))',
      '[name for name in config["advisory"] if name in readers]', ADVISE_UNWRITTEN),
+    # Issue 1590: each task file is read through no link and never whole, and the diff only where a reader may be asked.
+    ('a task file is read whole', 'harness/advise.py',
+     '        return f.read(most + 1)\n', '        return f.read()\n', ADVISE_FILES),
+    ('a link at the rules is read as no rules', 'harness/advise.py',
+     '    except FileNotFoundError:   #', '    except OSError:   #', ADVISE_FILES),
+    ('rules past every bound are read as none', 'harness/advise.py',
+     '    if len(raw) > most:\n', '    if False:\n', ADVISE_FILES),
+    ('the diff is read with no yes or no key', 'harness/advise.py',
+     '        if barred is None and isinstance(key, str) and key:\n', '        if True:\n', ADVISE_FILES),
+    ('the diff is read with no key', 'harness/advise.py',
+     '        if barred is None and isinstance(key, str) and key:\n', '        if barred is None:\n', ADVISE_FILES),
 ]
