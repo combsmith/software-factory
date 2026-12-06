@@ -21,3 +21,4 @@ The three targets are protected, but code a Role may push calls them: `kernel/de
 | Boundary | Check |
 |---|---|
 | A change to what the tests of the gate, brakes or coverage import reaches their mutants | `tests/test_tools.py::MutantSelection.test_the_mutants_of_the_gate_the_brakes_and_coverage_are_reached_by_what_their_tests_import`, `tools/reached.py`, mutant: "what the tests of the gate, the brakes or coverage import reaches none of their mutants" |
+| Each caller of the gate, `kernel/issue.py` among them, has a gate mutant naming its test (issue 1640), which narrows the limit above | `tests/test_issue.py::Accepted.test_an_insiders_issue_is_accepted_and_an_outsiders_is_not`, `kernel/gate.py`, mutant: "a stranger is a person to the issue Kernel" |
