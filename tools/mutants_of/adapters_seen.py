@@ -679,4 +679,7 @@ MUTANTS = [
     ("a conversion does not end an issue's read back", 'adapters/seen.py',
      'else ISSUE_ENDS) if kept == GONE', 'else ("closed",)) if kept == GONE',
      ('tests.test_reconcile.SeenPort.test_an_item_read_as_gone_is_read_back_to_its_close',)),
+    ("any organization event beside a conversion is no write", 'adapters/seen.py',
+     'if converted and name == "locked" and _positive(', 'if converted and _positive(',
+     ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
 ]

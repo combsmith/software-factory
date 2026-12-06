@@ -1090,8 +1090,9 @@ class SeenPort(unittest.TestCase):
         self.assertIs(seen_.read(github, dict(ITEM, type="issue"), seen_.GONE, IDENTITIES, APPS, SINCE)[2], True)
         # Or at its conversion to a discussion (issue 1670).
         converted = [{"event": "converted_to_discussion", "actor": PERSON, "created_at": EARLY, "id": 7}]
-        github = Pages({path: [old, converted, old, old]}, {**LEFT_ANSWERS, ("GET", ISSUE): {"number": 42, "state": "closed"}})
+        github = Pages({path: [old, old, converted, old, old]}, {**LEFT_ANSWERS, ("GET", ISSUE): {"number": 42, "state": "closed"}})
         self.assertIs(seen_.read(github, dict(ITEM, type="issue"), seen_.GONE, IDENTITIES, APPS, SINCE)[2], True)
+        self.assertNotIn(path + "&page=2", [p for _, p in github.asked])
         # A pull request's merge ends its read back, as a close does (Astra).
         github = Pages({path: [old, old, merged]}, LEFT_ANSWERS)
         self.assertIs(seen_.read(github, ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], True)
@@ -1639,7 +1640,7 @@ class SeenPort(unittest.TestCase):
         self.assertIs(seen_.read(GitHub(none), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], False)
         # A conversion to a discussion closes an issue alone (issue 1670).
         converted = {"event": "converted_to_discussion", "actor": PERSON, "created_at": AT}
-        for events in ([converted], [P84["exchanges"][6]["response"]["body"][1], converted,
+        for events in ([converted], [dict(P84["exchanges"][6]["response"]["body"][1], created_at=AT), converted,
                                      {"event": "closed", "actor": PERSON, "created_at": AT}]):
             timeline = {**answers, ("GET", ISSUE + "/timeline?per_page=100"): events}
             self.assertIs(seen_.read(GitHub(timeline), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], False)
@@ -1715,14 +1716,16 @@ class SeenPort(unittest.TestCase):
         path = "/repos/%s/issues/134" % P84["repo"]
         timeline, comments = ("GET", path + "/timeline?per_page=100"), ("GET", path + "/comments?since=%s&per_page=100" % SINCE)
 
-        def read(status=301, kept=seen_.LEFT, repo_read=True, told=(), **over):
-            answers = {("GET", path): RedirectRefused(status, None), timeline: exchanges[3]["response"],
+        def read(status=301, kept=seen_.LEFT, repo_read=True, told=(), moved_to=None, **over):
+            answers = {("GET", path): RedirectRefused(status, moved_to), timeline: exchanges[3]["response"],
                        comments: exchanges[4]["response"]}
             answers.update({timeline if k == "timeline" else comments: v for k, v in over.items()})
             told = list(told) if told is not None else None
             return seen_.read(GitHub(answers), issue, kept, IDENTITIES, APPS, SINCE, repo_read=repo_read, told=told), told
         for kept in (seen_.LEFT, seen_.GONE):
             self.assertEqual(read(kept=kept), (([], [], True), [{"item": issue, "answer": 301}]), kept)
+        # The repo id an address names is not read: the status and the 404s are what end it.
+        self.assertEqual(read(moved_to=77), (([], [], True), [{"item": issue, "answer": 301}]))
         told = read()[1]
         self.assertFalse(validate(seen_.seen([([], [], True)], SINCE, told), SCHEMAS["seen"], schemas=SCHEMAS))
         # Short with the repo unread, with nowhere to tell it, or on any other redirect.
@@ -1761,6 +1764,7 @@ class SeenPort(unittest.TestCase):
         closed = events[:2] + [dict(events[2], event="closed", actor=PERSON)]
         self.assertIs(read(closed)[2], False)
         self.assertIs(read([dict(events[1], actor={"type": "Organization"}), events[2]])[2], False)
+        self.assertIs(read([dict(events[1], event="unlocked"), events[2]])[2], False)
         # Beside a conversion, a lock by any other account is read as any lock is: the Controller's is its write.
         writes, _, whole = read([dict(events[1], actor=CONTROLLER), events[2]])
         self.assertEqual(([(w["by"], w["kind"]) for w in writes], whole), ([("controller", "lock")], True))

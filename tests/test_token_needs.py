@@ -67,6 +67,7 @@ RAW = {
     "adapters.seen._page": {"issues": R, "pull_requests": R},         # a timeline's page, read back to since (1009)
     "adapters.seen._threads": {"pull_requests": R},
     "adapters.seen._state": {"issues": R},                            # an issue that left, by its own read (0235)
+    "adapters.seen._unread": {"issues": R},                           # a transferred issue's timeline and comments (1670)
     "adapters.seen.repo_read": {"metadata": R},                       # the repo itself, before a deleted issue ends (1145)
     "adapters.seen.pushes": {"contents": R},                           # the repo's activity, as P-47 reads a branch's
     "adapters.tags._ours": {"contents": R}, "adapters.tags._page": {"contents": R},
@@ -129,6 +130,7 @@ SITES = {
     "adapters.seen._check_runs": 3,
     "adapters.seen._page": 1,
     "adapters.seen._state": 1,
+    "adapters.seen._unread": 1,
     "adapters.seen._threads": 1,
     "adapters.seen.repo_read": 1,
     "adapters.seen.pushes": 1,
