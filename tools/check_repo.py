@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.machinery
 import json
 import os
 import pathlib
 import re
+import sys
 
 from tools import walk
 
@@ -136,6 +138,11 @@ LINKS = set()
 # Compiled code. Python loads it ahead of the source beside it, or with none there, and no check reads it.
 COMPILED = {".pyc", ".pyo", ".so", ".pyd"}
 EXCHANGES = "release-exchanges.json"     # release/exchanges.py's NAME, at the checkout's root
+# Standard modules some platform lacks, for Python 3.9, which has no sys.stdlib_module_names. Python finds the checkout
+# after the standard library, so where a module is absent a top-level file of its name loads in its place (issue 1615).
+ELSEWHERE = {"_frozen_importlib", "_frozen_importlib_external", "_gdbm", "_msi", "_overlapped", "_scproxy", "_tkinter",
+             "_winapi", "_wmi", "msilib", "msvcrt", "nt", "ossaudiodev", "spwd", "winreg", "winsound"}
+STANDARD = [os.path.dirname(os.__file__), os.path.join(os.path.dirname(os.__file__), "lib-dynload")]
 # The org's secrets baseline opens .gitignore, word for word (combsmith/.github, the
 # gitignore standard, "L1 — Secrets baseline"). When the org changes it, copy the new block in
 # and put its hash here; never edit between the markers.
@@ -302,10 +309,20 @@ def _unloadable(rel: pathlib.PurePath) -> list:
     if folded == [EXCHANGES.casefold()]:
         problems.append("%s: where the release step writes its own exchanges for its run's artifact; a committed one "
                         "would be uploaded in their place; remove it" % rel)
+    top = rel.parts[0] if len(rel.parts) > 1 else rel.stem if rel.suffix == ".py" else ""
+    if top.isidentifier() and _standard(top):
+        problems.append("%s: named for the standard module %s, which a platform may lack; there Python loads this "
+                        "file in its place; rename it" % (rel, top))
     if len(rel.parts) > 1 and folded[0] in walk.ROOT_ONLY:
         problems.append("%s: in corpus/, local output make_corpus.py writes, committed; nothing reads it from "
                         "git, and the corpus is remade from the Kernel; remove it from git" % rel)
     return problems
+
+
+def _standard(name: str) -> bool:
+    """Whether `name` is a standard module on some platform, or one this interpreter finds in its standard library."""
+    return name in getattr(sys, "stdlib_module_names", ELSEWHERE) or name in sys.builtin_module_names \
+        or importlib.machinery.PathFinder.find_spec(name, STANDARD) is not None
 
 
 def _pinned(root: pathlib.Path):

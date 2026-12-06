@@ -3879,6 +3879,18 @@ class Repo(unittest.TestCase):
         root = commit(tree({"kernel/__pycache__/x.pyc": ""}), {"kernel/__PYCACHE__/x.pyc": FILE})
         self.assertTrue(caught(check_repo.run(root), "kernel/__pycache__/x.pyc: in __pycache__/"))
 
+    def test_a_top_level_name_of_a_standard_module_is_refused_on_any_platform(self):  # issue 1615
+        root = tree({"msvcrt.py": "", "winreg/x.py": "", "json.py": "", "sys.py": "", "nt.txt": "", "docs/nt.py": "",
+                     "kernel/x.py": ""})
+        named = ["json.py", "msvcrt.py", "sys.py", "winreg/x.py"]
+        problems = check_repo.run(root)
+        self.assertEqual(sorted(p.split(":")[0] for p in problems if "standard module" in p), named)
+        self.assertTrue(caught(problems, "msvcrt.py: named for the standard module msvcrt, which a platform may lack"))
+        older = mock.NonCallableMock(spec=["builtin_module_names"], builtin_module_names=sys.builtin_module_names)
+        with mock.patch.object(check_repo, "sys", older):
+            problems = check_repo.run(root)
+        self.assertEqual(sorted(p.split(":")[0] for p in problems if "standard module" in p), named)
+
     def test_what_git_holds_is_refused_though_gone_from_disk(self):
         # Staged, then deleted from the working tree with the deletion not staged: the walk cannot see
         # it, yet the index still holds it, and the next commit takes it in.
