@@ -1,30 +1,28 @@
-"""The `run` job's advise step: each advisory Lens's reader is asked to read the change, and its Result is written
-(decision 0224).
+"""The `run` job's advise step: each advisory Lens's reader reads the change, and its Result is written (decision 0224).
 
     python3 -m harness.advise TASK OUT
 
-TASK is the folder `python3 -m harness.read` wrote; OUT the folder `python3 -m harness.unasked` made, or one this step
-makes. For a review of a change that is no dependency's, the step asks each reader `config/harness.json` configures, in
-`advisory`'s order, once, and again only after the wait a rate limit names. It reads the diff and the Run's own files,
-nothing from GitHub, and holds one secret, `ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and
-its digest beside it, for every reader that can be asked: `completed`, `incomplete` or `failed`. A reader whose name or
-settings build no `advice/1` is not asked, and has none.
+TASK is what `harness.read` wrote; OUT what `harness.unasked` made, or one this step makes. For a review of a change
+that is no dependency's, it asks each reader `config/harness.json` configures, in `advisory`'s order, once, and again
+only after a rate limit's wait. It reads the diff and the Run's files, nothing from GitHub, and holds one secret,
+`ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader that can be
+asked; one whose settings build no `advice/1` is not asked.
 
-Before its first request the step removes `advice-cost.json`, the no-asks `advice-cost/1` of `harness.unasked`, so a
-pass finding none counts the Run's worst case (decision 0224, Spend). A Run asking nobody leaves it.
+`advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19).
+Before the first request it says two asks a reader to be asked and a null cost, counted at the worst case; at the end,
+the asks sent and their cost, null where an asked reader gave no count. A signal that runs no `finally` leaves the
+first. An existing OUT is taken only holding the first step's file alone, saying no ask (2026-12-02). An unreadable
+`GITHUB_RUN_ATTEMPT` asks nobody and writes nothing (2026-11-28).
 
-The step never fails its job. A reader that cannot be asked or does not answer has a Result whose code says why;
-anything unforeseen is `transport`, for that reader alone, and the review runs without it. It asks nothing unless the
-pass record says the day's ceiling admits it, else `budget`. A prompt past the reader's `prompt_characters`, in UTF-8
-bytes (decision 0243), is not asked: `too_large`.
+The step never fails its job. A reader not asked or not answering has a Result whose code says why; anything
+unforeseen is `transport`, for that reader alone. Nothing is asked unless the pass record says the day's ceiling admits
+it, else `budget`. A prompt past `prompt_characters`, in UTF-8 bytes (decision 0243), is `too_large`.
 
-Time. The readers share WHOLE seconds from the step's start, one after another: a reader's turn ends where only the
-`share` of each later reader to be asked is left, and the last runs to the step's end (trial P-78); an unreadable share
-is none. A request waits the reader's `seconds`, or what is left of its turn if less; each later request (a read, a
-cancel, an ask after a rate limit) is rebuilt and waits only what is left then. A reader whose turn is spent unasked
-is sent nothing: `timed_out`. An unwritable Result leaves none of its files; the next reader is still asked. Limits:
-a wait is a second at least, as `adapters/azure.py` takes, so a request in its turn's last second or past it waits a
-second; a wait bounds one socket read, not the whole answer (issue 1609); an unanswered ask gives no id to cancel. No
+Time. The readers share WHOLE seconds, one after another: a reader's turn ends where only the `share` of each later
+reader to be asked is left, and the last runs to the end (trial P-78); an unreadable share is none. Each request waits
+the reader's `seconds`, or what is left of its turn if less. A reader whose turn is spent unasked is sent nothing:
+`timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least, as `adapters/azure.py`
+takes; a wait bounds one socket read, not the whole answer (issue 1609); an unanswered ask gives no id to cancel. No
 workflow runs the step yet.
 
 A reader is sent the Release's `roles/pr-review/advisory-reader.md`, the base's rules where TASK holds them, and the
@@ -197,22 +195,54 @@ def prompt_of(root: pathlib.Path, folder: str, diff: str) -> str:
     return told + DATA % (held, diff)
 
 
-HELD = (unasked.COST,)      # what OUT may hold when the step takes it: what the first step wrote
+def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
+    """The Run's `advice-cost/1` from each reader's usage; the cost is null where an asked reader gave none."""
+    asked_ = [usage for usage in spent if usage["asks"] > 0]
+    known = all(usage["cost_usd"] is not None for usage in asked_)
+    cost = round(sum(usage["cost_usd"] for usage in asked_), 6) if known else None
+    return {"schema": "advice-cost/1", "run": run, "attempt": attempt, "release": release,
+            "asks": sum(usage["asks"] for usage in spent), "cost_usd": cost}
+
+
+def unasked_in(folder: steps.Folder) -> bool:
+    """Whether the folder's cost file is the first step's: regular, at most 4096 bytes, no ask and no cost."""
+    try:
+        # O_NONBLOCK: a pipe planted at the name is not waited on.
+        made = os.open(unasked.COST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder.fd)
+        with os.fdopen(made, "rb") as f:
+            if os.fstat(f.fileno()).st_mode & 0o170000 != 0o100000:     # not a regular file (`S_IFREG`)
+                return False
+            held = f.read(4097)
+        if len(held) > 4096:
+            return False
+        said = json.loads(held)
+    except (OSError, RecursionError, ValueError):
+        return False
+    return isinstance(said, dict) and type(said.get("asks")) is int and said["asks"] == 0 \
+        and type(said.get("cost_usd")) is int and said["cost_usd"] == 0
 
 
 def folder_of(base, out: str) -> steps.Folder:
     """OUT: the folder `harness.unasked` made, or a new one, held by its descriptor (issue 1409); Stop `out_exists`
-    for a link, a file, or a folder holding anything but what that step left (a planted Result, the task's files)."""
-    steps.inside(base, out)
-    if os.path.normpath(out) != out:    # "advice/" would follow a link at its last name
-        raise steps.Stop("out_exists")
+    for a link in its path, a file, or a folder holding anything but the first step's file saying no ask."""
+    real = steps.inside(base, out)
     path = os.path.join(os.path.realpath(str(base)), out)
+    if real != path:    # a link in its path, or a name not plain, such as "advice/"
+        raise steps.Stop("out_exists")
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
     folder = steps.held(path)
-    if set(os.listdir(folder.fd)) - set(HELD):
+    # What an earlier start of the step left may have asked: no yes is asked on twice (the Factory Builder, 2026-12-02).
+    if os.listdir(folder.fd) != [unasked.COST] or not unasked_in(folder):
         raise steps.Stop("out_exists")
     return folder
+
+
+def replace(folder: steps.Folder, name: str, document: dict) -> None:
+    """`name` replaced whole, or left as it was where the name beside it is taken; no link is followed."""
+    beside = name + ".new"
+    steps.write(folder, beside, document)
+    os.replace(beside, name, src_dir_fd=folder.fd, dst_dir_fd=folder.fd)
 
 
 def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=None, transport=azure.Live,
@@ -224,14 +254,19 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     with open(os.path.join(folder, "run"), encoding="utf-8") as f:     # NOSONAR steps.inside refused a TASK outside
         run = f.read().strip()
     record = steps.read_json(base, os.path.join(task_folder, "record.json"))
-    release = record["release"]
-    made, written = folder_of(base, out), []
+    release, attempt = record["release"], unasked.attempt_of(env)
+    if attempt is None:
+        raise steps.Stop("attempt_unreadable")      # never taken for the first, which could ask twice on one yes
+    if shared.errors(cost_of(run, attempt, release, []), "advice-cost"):
+        raise steps.Stop("run_unnamed")         # before anything is made: no folder is left for a Run with no name
+    # For each reader begun: what was sent, and its usage once it has a Result; none counts its asks at no known cost.
+    made, ledger, written = folder_of(base, out), [], []
 
     def ask() -> None:
         facts = steps.read_json(base, os.path.join(task_folder, "facts.json"))
         entry = task.decision_of(record, run)
         if entry is None or entry["decision"]["admit"]["intent"] != REVIEWING or facts.get("class") == "dependency":
-            return      # no reader is asked, and what the first step said of the Run stands
+            return      # no reader is asked, and the cost file says so
         config = json.loads((root / "config" / "harness.json").read_text())
         readers = config.get("readers", {})
         # A reader listed twice is asked once, and never deletes its own Result writing a second.
@@ -252,21 +287,22 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             except Exception:   # NOSONAR a reader that cannot be described is not asked
                 return None
 
-        with open(os.path.join(folder, "diff"), "rb") as f:
-            prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
+        try:
+            with open(os.path.join(folder, "diff"), "rb") as f:
+                prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
+        except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
+            prompt = None
         admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
         tolds = {lens: told_of(lens) for lens in names}
         asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, admitted, key)]
         if asking:
-            # Before the first request: the Run no longer says that it asked nobody.
-            try:
-                os.unlink(unasked.COST, dir_fd=made.fd)
-            except FileNotFoundError:
-                pass
+            # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
+            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
         for n, lens in enumerate(names):
             sent, told, began = [], tolds[lens], clock()
             if told is None:
                 continue
+            ledger.append([sent, None])
             try:
                 reader = readers[lens]
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
@@ -274,8 +310,9 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS)
-                except Exception:   # NOSONAR nothing can be said for this Lens
+                except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     continue
+            ledger[-1][1] = result["usage"]
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
             begun = []
@@ -283,7 +320,11 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 pair = (("advice.%s.json" % lens, data), ("advice.%s.sha256" % lens, (digest + "\n").encode()))
                 for name, body in pair:
                     begun.append(name)
-                    steps.write(made, name, body)
+                    try:
+                        steps.write(made, name, body)
+                    except FileExistsError:
+                        begun.pop()     # one planted at the name is not this step's, and stands
+                        raise
             except Exception:       # NOSONAR a Result not written is that reader's loss alone, none of it left
                 for name in begun:      # only the files this reader began, never another's
                     try:
@@ -292,7 +333,12 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                         pass
                 continue
             written.append((lens, digest))
-    ask()
+    try:
+        ask()
+    finally:
+        # All the pass reads of the Run: the asks sent and their cost, from counted tokens and configured prices.
+        replace(made, unasked.COST, cost_of(run, attempt, release, [
+            usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger]))
     return written
 
 
