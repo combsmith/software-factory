@@ -92,20 +92,34 @@ Read the run's conclusion, the Deployment it recorded on `factory-next`, and the
 the tag and `next` name the commit the plan named. A rollback is timed from the dispatch to its read-back, against
 FR-49's 15 minutes.
 
+Right after a cut's read-back, the session opens the cut's fixture by pull request, in the form of
+`release/fixtures/cut.v0-1-19.json`: the reads made once the run has ended, `next`'s Deployments read as a page of 4,
+and the page's `Link` header taken out and named in `removed`, redacted outside the repo as a trial's is (the paragraph
+under Verify, then hand over). Make the reads before anything moves `next` again, since a read made after that cannot
+show the cut as it stood. A rollback never waits for the reads or the pull request. A cut left with no fixture makes
+the next cut's fixture fail `tests/test_release.py::test_the_next_cut_moved_next_on`, until the cut is named in that
+file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
+"release: five cuts have no fixture, so later cuts fail their test").
+
 ## Release notes
 
 Once a cut's read-back is done, the session hands the Maintainer one more line, for the repo's main checkout after
-`git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release:
+`git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release, with the index of the decision
+records as they stood at the cut attached as the file decision-records.md, as issue 1173 asks
+("release: a Release carries no index of the decision records"):
 
 ```
-SCRATCH="$(mktemp -d)" && test "$(git rev-parse --is-shallow-repository)" = false && git log --reverse --format=%s factory/vPREVIOUS..factory/vNEW > "$SCRATCH/subjects" && python3 -m release.notes factory/vNEW factory/vPREVIOUS < "$SCRATCH/subjects" > "$SCRATCH/notes.md" && gh release create factory/vNEW --repo combsmith/software-factory --verify-tag --title factory/vNEW --notes-file "$SCRATCH/notes.md"
+SCRATCH="$(mktemp -d)" && test "$(git rev-parse --is-shallow-repository)" = false && git log --reverse --format=%s factory/vPREVIOUS..factory/vNEW > "$SCRATCH/subjects" && python3 -m release.notes factory/vNEW factory/vPREVIOUS < "$SCRATCH/subjects" > "$SCRATCH/notes.md" && mkdir "$SCRATCH/tree" && git archive -o "$SCRATCH/tree.tar" factory/vNEW && tar -x -f "$SCRATCH/tree.tar" -C "$SCRATCH/tree" && (cd "$SCRATCH/tree" && python3 -m tools.records) > "$SCRATCH/decision-records.md" && gh release create factory/vNEW --repo combsmith/software-factory --verify-tag --title factory/vNEW --notes-file "$SCRATCH/notes.md" "$SCRATCH/decision-records.md"
 ```
 
 Each step runs only if the one before succeeded: a shallow clone, a range git cannot read, or no subjects at all
 publishes nothing (`release/notes.py` refuses an empty history and says why on stderr). `--verify-tag` refuses
 unless the tag is already there, and it is what keeps the line from minting a tag: the Maintainer's login may bypass
 the tag ruleset. The notes list each squash subject under its area, any subject not in the plain form as it is, and
-show every subject literally. A rollback publishes nothing.
+show every subject literally. The index is what the tag's own `tools/records.py` prints from a copy of the tag's
+tree, never from the checkout, which may be ahead of the tag. With a file to attach, gh makes a draft Release, uploads
+the file, then publishes: if the upload fails, a draft is left, and the Maintainer deletes it before he runs the line
+again. A rollback publishes nothing.
 
 ## When the workflow cannot run
 

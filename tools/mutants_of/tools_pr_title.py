@@ -3,6 +3,7 @@
 # A pull request's title (decision 0244): its rule, its read from GitHub, and that no word of it reaches the job's log.
 BODY_RULE = ("tests.test_tools.PullBody.test_a_body_keeps_the_templates_shape_or_says_which_part_it_breaks",)
 BODY_READ = ("tests.test_tools.PullBody.test_the_body_is_read_on_both_events_from_its_cutover",)
+BODY_WORDS = ("tests.test_tools.PullBody.test_a_body_is_held_to_its_words_from_its_cutover",)
 BODY_DESK = ("tests.test_tools.PullBody.test_the_desk_checks_a_bodys_file",)
 TITLE_RULE = ("tests.test_tools.PullTitle.test_a_title_keeps_the_rule_or_says_which_part_it_breaks",)
 TITLE_READ = ("tests.test_tools.PullTitle.test_the_title_is_read_from_github_on_both_events_and_refuses_where_it_cannot_be",)
@@ -10,6 +11,25 @@ TITLE_LOG = ("tests.test_tools.PullTitle.test_no_title_writes_a_command_into_the
 
 TARGETS = ("tools/pr_title.py",)
 MUTANTS = [
+    # Issue 1600: a body is held to BODY_WORDS words (decision 1601).
+    ('a body of any length passes', 'tools/pr_title.py', 'if words > BODY_WORDS else []', 'if False else []', BODY_WORDS),
+    ('a body at the most refuses', 'tools/pr_title.py', 'if words > BODY_WORDS else []', 'if words >= BODY_WORDS else []', BODY_WORDS),
+    ("a comment's words are counted", 'tools/pr_title.py', 'HTML_COMMENT.sub("", body).split()', 'body.split()', BODY_WORDS),
+    ('a comment left open is counted', 'tools/pr_title.py', '(?:--!?>|\\Z))', '--!?>)', BODY_WORDS),
+    ('a comment ends at its line', 'tools/pr_title.py', '.*?(?:--!?>|\\Z))", re.S)', '.*?(?:--!?>|\\Z))")', BODY_WORDS),
+    ('an empty comment runs on', 'tools/pr_title.py', '<!--(?:-?>|.*?', '<!--(?:.*?', BODY_WORDS),
+    ("a comment does not end at a renderer's other close", 'tools/pr_title.py', '(?:--!?>|', '(?:-->|', BODY_WORDS),
+    ('a comment splits the word it sits in', 'tools/pr_title.py', 'HTML_COMMENT.sub("", body)', 'HTML_COMMENT.sub(" ", body)', BODY_WORDS),
+    ("a body opened after its words' cutover is not held", 'tools/pr_title.py', 'if opened >= WORDS_CUTOVER and', 'if opened == WORDS_CUTOVER and', BODY_WORDS),
+    ('a comment ends at a single dash', 'tools/pr_title.py', '(?:--!?>|', '(?:-!?>|', BODY_WORDS),
+    ('a body that cannot be read is held to its words', 'tools/pr_title.py', '        if opened >= WORDS_CUTOVER and isinstance(body, str):\n', '        if opened >= WORDS_CUTOVER:\n', BODY_WORDS),
+    ("the cap drops the shape's problems", 'tools/pr_title.py', '            found += length_problems(body)\n', '            found = length_problems(body)\n', BODY_WORDS),
+    ('a run of digits is no word', 'tools/pr_title.py', 'if any(c.isalpha() or c.isdigit() for c in word))', 'if any(c.isalpha() for c in word))', BODY_WORDS),
+    ('a run of no letter or digit is a word', 'tools/pr_title.py', ' if any(c.isalpha() or c.isdigit() for c in word))', ')', BODY_WORDS),
+    ('a body is held to its words before its cutover', 'tools/pr_title.py', '        if opened >= WORDS_CUTOVER and isinstance(body, str):\n', '        if isinstance(body, str):\n', BODY_WORDS),
+    ("a body opened at its words' cutover is not held", 'tools/pr_title.py', 'if opened >= WORDS_CUTOVER and', 'if opened > WORDS_CUTOVER and', BODY_WORDS),
+    ('the desk does not hold a body to its words', 'tools/pr_title.py', 'found = body_problems(body) + length_problems(body)', 'found = body_problems(body)', BODY_DESK),
+    ('the desk prints no count', 'tools/pr_title.py', '        print("the body is %d words, and the most is %d" % (body_words(body), BODY_WORDS))\n', '', BODY_DESK),
     # Issue 409: a pull request is opened from this repo by an account the configuration lists (decision 0102).
     ('a numeral may start the phrase', 'tools/pr_title.py', '    if area and not "a" <= phrase[:1] <= "z":\n', '    if area and not (phrase[:1].islower() or phrase[:1].isdigit()):\n', TITLE_RULE),
     ("a record's number after two spaces passes", 'tools/pr_title.py', 's?\\s+#?[0-9]{4}', 's? #?[0-9]{4}', TITLE_RULE),
@@ -50,7 +70,7 @@ MUTANTS = [
     ("an indented fence's own indent lets it close further in", 'tools/pr_title.py', '            column = column if column > 3 or line.lstrip(" \\t")[0] not in "`~" else 0\n', '', BODY_RULE),
     ('a comment hides nothing', 'tools/pr_title.py', 'COMMENT = re.compile(r"<!--")', 'COMMENT = re.compile(r"(?!)")', BODY_RULE),
     ('a comment left open ends at its line', 'tools/pr_title.py', 'else (True, len(line))', 'else (False, len(line))', BODY_RULE),
-    ('the checks-and-readers block hides nothing', 'tools/pr_title.py', ' found[DETAILS_OPEN],', ' None,', BODY_RULE),
+    ('a details block hides nothing', 'tools/pr_title.py', ' found[DETAILS_OPEN],', ' None,', BODY_RULE),
     ('a nested block ends at its first close', 'tools/pr_title.py', 'hidden[1] += 1 if first is tags[1] else -1', 'hidden[1] = 1 if first is tags[1] else 0', BODY_RULE),
     ("a block's open tag is of one case", 'tools/pr_title.py', '{0,200})?>", re.I)', '{0,200})?>")', BODY_RULE),
     ("a block's close tag is of one case", 'tools/pr_title.py', 'DETAILS_CLOSE = re.compile(r"</details[ \\t]*>", re.I)', 'DETAILS_CLOSE = re.compile(r"</details[ \\t]*>")', BODY_RULE),

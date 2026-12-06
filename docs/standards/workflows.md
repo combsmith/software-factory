@@ -9,9 +9,9 @@ Any other spelling is refused. An org standard is cited from combsmith/.github a
 ## The whole of a good workflow
 
 ```yaml
-# The required check, `factory / verify`: it passes only when `make verify` and every shard of the mutation check pass on the commit, with the history tools/check_decisions.py compares it with. On a pull request the shards decline and pass, and on a merge group each runs in full (record 0182).
-# `checks` runs `make verify` in three legs, its simulators on 300 seeds: each leg runs every check and every third test, told its place and the count by the matrix itself, never by a number written in, so that across the legs each test runs once. As one job, on 2026-10-21 the runs that finished took 11 to 14.5 minutes, and six runs in three pull requests were cut at its 15-minute timeout with the tests still running, so its timeout was raised to 25 minutes; by 2026-10-29 a run took up to 23, so the job was given 28 and its step 26, two kept for the checkout; and on 2026-11-09 the ten runs before took 19 to 23.4 and a merge group was cut at 26.2, so its tests were dealt into legs. Add a leg before one nears the step's limit.
-# About 11,600 mutants, in forty shards of about 290, each kill confirmed by two runs of one test. With six shards of 168, of about 1,000 mutants then, the legs ran 14 to 25 minutes against a 25-minute timeout, and legs were cut at 25:00 in three pull requests, once 22 ms after the last kill had printed. With eight shards of 651 the legs mostly ran 6 to 14 minutes, and on 2026-11-06 one was cut at its step's 27 minutes on a runner that ran it 2.8 times slower than a re-run of the same tree ("CI: twelve mutant shards, so a slow runner does not cut a leg at its limit", issue 583); the first run of twelve took 4.4 to 12.3 minutes a leg, 7.3 the median. By 2026-11-10, with about 6,390 mutants, the ten merge groups before took 15.8 to 17.3 minutes at the slowest leg's job, and nine kept under 40% of the step's 27 to spare, so the shards became sixteen. By 2026-11-27, with about 11,630 mutants, the twelve merge groups before took 20.7 to 27.4 minutes at the slowest leg's job and 15.2 at the median leg, and one was cut at its step's 27 minutes with every mutant it had printed killed (pull request 1291), so the shards became forty, for a median leg of about 6 minutes. Every mutant names the tests that kill it, which run alone ("Mutation run: every mutant names its tests, the slow suites run last, and a builder may break a few", issue 217); a mutant they miss is an ERROR, named_test_does_not_kill, since the whole suite run after them took 10 to 21 minutes of a leg (2026-11-09). Add a shard before a leg nears its timeout, or before a leg of the median time would take more than 22 minutes on a runner three times slower. A runner as slow may still cut the longest leg: run it again.
+# The required check, `factory / verify`: it passes only when `make verify` and every shard of the mutation check pass on the commit, with the history tools/check_decisions.py compares it with. On a pull request the shards decline and pass (record 0182). On a merge group each runs those of its mutants the change reaches, as tools/reached.py selects them, and all of them when the selection fails; a shard that holds none passes (record 1618).
+# `checks` runs `make verify` in six legs, its simulators on 300 seeds: each leg runs every check and every sixth test, told its place and the count by the matrix itself, never by a number written in, so that across the legs each test runs once. As one job, on 2026-10-21 the runs that finished took 11 to 14.5 minutes, and six runs in three pull requests were cut at its 15-minute timeout with the tests still running, so its timeout was raised to 25 minutes; by 2026-10-29 a run took up to 23, so the job was given 28 and its step 26, two kept for the checkout; and on 2026-11-09 the ten runs before took 19 to 23.4 and a merge group was cut at 26.2, so its tests were dealt into legs; on 2026-11-28 it was given 30, for a step of 2 before the checks (issue 1377); and on 2026-12-02 the slowest of three legs took 12.5 to 21.4 minutes at its tests in the merge groups of the day, against the step's 22, so the tests were dealt into six, for about 11 at the slowest by a timing of every test (issue 1314). Add a leg before one nears the step's limit.
+# About 12,640 mutants, in fifty-six shards of about 226, each kill confirmed by two runs of one test. With six shards of 168, of about 1,000 mutants then, the legs ran 14 to 25 minutes against a 25-minute timeout, and legs were cut at 25:00 in three pull requests, once 22 ms after the last kill had printed. With eight shards of 651 the legs mostly ran 6 to 14 minutes, and on 2026-11-06 one was cut at its step's 27 minutes on a runner that ran it 2.8 times slower than a re-run of the same tree ("CI: twelve mutant shards, so a slow runner does not cut a leg at its limit", issue 583); the first run of twelve took 4.4 to 12.3 minutes a leg, 7.3 the median. By 2026-11-10, with about 6,390 mutants, the ten merge groups before took 15.8 to 17.3 minutes at the slowest leg's job, and nine kept under 40% of the step's 27 to spare, so the shards became sixteen. By 2026-11-27, with about 11,630 mutants, the twelve merge groups before took 20.7 to 27.4 minutes at the slowest leg's job and 15.2 at the median leg, and one was cut at its step's 27 minutes with every mutant it had printed killed (pull request 1291), so the shards became forty, for a median leg of about 6 minutes. On 2026-12-02, with about 12,640 mutants, the merge groups of the day took 7.8 to 8.8 minutes at the median leg's step and up to 16.4 at the slowest, so a leg of the median time would take more than 22 minutes on a runner three times slower, and the shards became fifty-six, for a median leg of about 6 to 7 minutes and room for about 15,000 mutants, if a leg's time follows its share. Every mutant names the tests that kill it, which run alone ("Mutation run: every mutant names its tests, the slow suites run last, and a builder may break a few", issue 217); a mutant they miss is an ERROR, named_test_does_not_kill, since the whole suite run after them took 10 to 21 minutes of a leg (2026-11-09). Add a shard before a leg nears its timeout, or before a leg of the median time would take more than 22 minutes on a runner three times slower. A runner as slow may still cut the longest leg: run it again.
 # A pull request's run is cancelled when a newer push to it starts another: on 2026-11-09, 13 of a day's 47 ran on after a newer push, about 870 runner-minutes on the Free plan's 20 runners. A merge group's run is never cancelled: its group is its own run's id, and it cancels nothing; nor does a re-run, whose attempt is past its first, which would otherwise cancel the run of a newer head. The cancelled run's failed verify is passed over beside a later run on the same head (decision 0203), and decision 0206 amends 0014's row. tools/check_workflows.py holds both lines word for word.
 # `verify` checks out the base, never the head, and runs the base's tools/needs_passed.py, so a change cannot make its own verdict pass: decision 0023.
 # `commits` checks out the base too and runs the base's tools/commits_are_the_maintainers.py, which reads every commit the pull request carries and refuses unless each names the Maintainer ("Identity: every commit a pull request carries is the Maintainer's, checked outside the shell", issue 204). It reads the event's payload too, and refuses unless an account on the configuration's list opened the pull request from this repo: decision 0102. On a merge group, whose payload names no opener, it reads the pull request the queue's ref names, with this job's read-only token.
@@ -26,7 +26,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -36,6 +36,9 @@ jobs:
           - 0
           - 1
           - 2
+          - 3
+          - 4
+          - 5
     env:
       CHECKS_SHARD: ${{ strategy.job-index }}
       CHECKS_SHARDS: ${{ strategy.job-total }}
@@ -44,7 +47,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # `make verify` in two steps (issue 1050): a failed check ends the leg before any test code runs.
+      # `make verify` in three steps (issues 1050 and 1377): the checks that run no Role code answer first, then every
+      # check, then the tests. A failed first step ends the leg before any Role code runs; a failed second, before any
+      # test code runs.
+      - run: make checks-first
+        timeout-minutes: 2
       - run: make checks
         timeout-minutes: 4
       - run: make tests
@@ -98,6 +105,22 @@ jobs:
           - 37
           - 38
           - 39
+          - 40
+          - 41
+          - 42
+          - 43
+          - 44
+          - 45
+          - 46
+          - 47
+          - 48
+          - 49
+          - 50
+          - 51
+          - 52
+          - 53
+          - 54
+          - 55
     env:
       MUTANTS_SHARD: ${{ strategy.job-index }}
       MUTANTS_SHARDS: ${{ strategy.job-total }}
@@ -106,7 +129,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: python3 -m tools.mutants
+      - run: python3 -I -S tools/mutants.py
         timeout-minutes: 27
   commits:
     runs-on: ubuntu-24.04

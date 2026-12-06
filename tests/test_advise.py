@@ -266,6 +266,9 @@ class Advise(unittest.TestCase):
         self.assertEqual(codes(results), {"astra": ("completed", None, 1, 2), "kimi": ("incomplete", "rate_limited", 0, 2)})
         self.assertEqual((clock.slept, len(azure_.sent)), ([20, 20], 4))
         self.assertEqual([results[lens]["usage"]["seconds"] for lens in ("astra", "kimi")], [20.0, 20.0])
+        # Both asks are counted where the second is not answered.
+        results, azure_, _ = advised([LIMITED, azure.Unanswered("down"), completion()])
+        self.assertEqual((codes(results)["astra"], len(azure_.sent)), (("failed", "transport", 0, 2), 3))
         # A wait it does not name as a short whole number, or that does not fit, is not waited for.
         for header in ("91", "soon", "-1", "1.5", "0020", "", "\uff12\uff10"):
             results, azure_, clock = advised([dict(LIMITED, headers={"retry-after": header})] * 2)
@@ -307,7 +310,7 @@ class Advise(unittest.TestCase):
                          (("completed", None, 1, 2), [turn, turn - 20]))
         # A wait that outlasts the turn asks nothing more: the rate limit is the Result.
         late, sends = Clock(), []
-        late.sleep = lambda seconds: setattr(late, "now", late.now + seconds + 15)
+        late.sleep = lambda seconds: setattr(late, "now", late.now + seconds + 1)     # 9 seconds left, less than POLL
         answer, asks = advise.asked(lambda request: sends.append(request) or LIMITED, config()["readers"]["kimi"],
                                     {"act": "chat"}, 30.0, late, late.sleep)
         self.assertEqual((answer["status"], asks, len(sends)), (429, 1, 1))
@@ -357,6 +360,46 @@ class Advise(unittest.TestCase):
         self.assertEqual((codes(results)["astra"], len(azure_.sent)), (("failed", "transport", 0, 1), 5))
         results, _, _ = advised([response(model="another-model"), completion("not json")])
         self.assertEqual(codes(results), {"astra": ("failed", "not_the_model", 0, 1), "kimi": ("failed", "unparsed", 0, 1)})
+
+    def test_a_reader_whose_turn_is_spent_before_it_is_asked_is_sent_nothing(self):
+        # Astra's answer comes at or past the step's end, kimi's turn: kimi is sent nothing, and says so.
+        for past in (0, 3):
+            late = Clock()
+
+            def slow(request: dict, past=past, late=late) -> dict:
+                late.now = advise.WHOLE + past
+                return response()
+            results, azure_, _ = advised(slow, clock=late)
+            self.assertEqual(codes(results)["kimi"], ("incomplete", "timed_out", 0, 0), past)
+            self.assertEqual([sent["act"] for sent in azure_.sent], ["create"], past)
+        # With part of a second left it is still asked, and waits the second Azure is given at least.
+        late = Clock()
+
+        def nearly(request: dict) -> dict:
+            late.now = advise.WHOLE - 0.5
+            return response() if request["act"] == "create" else completion()
+        results, azure_, _ = advised(nearly, clock=late)
+        self.assertEqual((codes(results), azure_.made[-1][2]), (BOTH, 1))
+
+    def test_a_result_that_cannot_be_written_is_that_readers_loss_alone(self):
+        # None of the reader's files is left, and the next reader is still asked and written.
+        write = steps.write
+        for failing, made in (("advice.astra.json", False), ("advice.astra.sha256", False), ("advice.astra.sha256", True)):
+            def faulty(folder, name, data, failing=failing, made=made):
+                if name == failing:
+                    if made:        # the file is made, and the disk fills while it is written
+                        write(folder, name, data[:3])
+                    raise OSError("disk full")
+                return write(folder, name, data)
+            with mock.patch.object(steps, "write", faulty):
+                results, _, _ = advised([response(), completion()])
+            self.assertEqual(codes(results), {"kimi": ("completed", None, 0, 1)}, (failing, made))
+        # A reader listed twice is asked once, and its one Result stands.
+
+        def twice(changed: dict) -> None:
+            changed["advisory"] = ["astra", "kimi", "astra"]
+        results, azure_, _ = advised([response(), completion()], readers=twice)
+        self.assertEqual((codes(results), len(azure_.sent)), (BOTH, 2))
 
     def test_each_readers_turn_ends_where_only_the_shares_of_the_readers_after_it_are_left(self):  # trial P-78
         # The readers share the step's WHOLE seconds, each configured reader's share summed, asked one after another.
@@ -479,9 +522,8 @@ class Advise(unittest.TestCase):
             with self.assertRaises(steps.Stop):
                 advise.job("task", "advice", FIRST, base=base)
             self.assertEqual((os.listdir(base / "advice"), spent(cost_in(base))), (["advice-cost.json"], (0, 0)))
-            # A folder there is taken only where it holds the first step's file alone, a file that says no ask and no
-            # cost, read without following a link. What an earlier start of the step left may have asked, so it stops
-            # this one before it asks: no yes is asked on twice (the Factory Builder, 2026-12-02).
+            # A folder there is taken only holding the first step's file alone, saying no ask and no cost: an earlier
+            # start may have asked (the Factory Builder, 2026-12-02).
             (base / "task" / "facts.json").write_text((ROOT / "examples" / "facts.json").read_text())
             zero, cost = cost_in(base), base / "advice" / "advice-cost.json"
             (base / "elsewhere").write_text(json.dumps(zero))
@@ -489,7 +531,8 @@ class Advise(unittest.TestCase):
             # Nor is a pipe at its name waited on, or taken where it holds a file that says nought, nor a file past
             # 4096 bytes read as its first 4096.
             for left in ("link", dict(zero, asks=4, cost_usd=None), dict(zero, asks=2), dict(zero, cost_usd=None),
-                         dict(zero, cost_usd=0.5), dict(zero, asks=True), "{", "beside", "none", "pipe", "pipe held",
+                         dict(zero, cost_usd=0.5), dict(zero, asks=True), dict(zero, asks=False), dict(zero, cost_usd=False),
+                         dict(zero, cost_usd=0.0), "{", "beside", "none", "pipe", "pipe held",
                          "long"):
                 shutil.rmtree(base / "advice")
                 (base / "advice").mkdir()
@@ -522,18 +565,21 @@ class Advise(unittest.TestCase):
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                 advise.job("task", "through/advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
             self.assertEqual((stand_in.made, (base / "elsewhere").read_text()), ([], json.dumps(zero)))
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is a new one made through a link above it
+                advise.job("task", "through/new", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+            self.assertFalse(os.path.lexists(base / "beyond" / "new"))
             # One whose file says no ask and no cost, in 4096 bytes, is taken, and the file is replaced whole: nothing is
             # left beside it.
             cost.write_text(json.dumps(zero).ljust(4096))
             stand_in, clock = Azure([response(), completion()]), Clock()
-            advise.job("task", "advice/", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
             self.assertEqual(len(os.listdir(base / "advice")), 5)
         # The file is replaced whole and follows no link at its name: a link put there is replaced, not written through.
         with tempfile.TemporaryDirectory() as where:
             (pathlib.Path(where) / "elsewhere").write_text("{}")
             os.symlink(pathlib.Path(where) / "elsewhere", pathlib.Path(where) / "linked")
-            advise.replace(where, "linked", {"asks": 1})
+            advise.replace(steps.held(where), "linked", {"asks": 1})
             self.assertEqual(((pathlib.Path(where) / "elsewhere").read_text(), os.path.islink(os.path.join(where, "linked")),
                               json.loads((pathlib.Path(where) / "linked").read_text())), ("{}", False, {"asks": 1}))
 
@@ -614,6 +660,14 @@ class Advise(unittest.TestCase):
         # Nor has the second, which never takes the first's for its own.
         results, azure_, _ = advised([response()], readers=lambda changed: changed["readers"]["kimi"].pop("model"))
         self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1)})
+        # Neither is about to be asked, so the Run still says that it asked nobody.
+
+        def neither(changed: dict) -> None:
+            for lens in ("astra", "kimi"):
+                del changed["readers"][lens]["model"]
+        with mock.patch.object(advise, "replace", wraps=advise.replace) as replaced:
+            results, azure_, _ = advised([], first=True, readers=neither)
+        self.assertEqual((results, azure_.sent, azure_.cost, replaced.call_count), ({}, [], azure_.before, 1))
         # Nor has one whose name `advice/1` refuses, and it is not asked: nothing is paid for an answer no Result holds.
 
         def renamed(changed: dict) -> None:
@@ -658,7 +712,14 @@ class Advise(unittest.TestCase):
     def test_the_step_never_fails_its_job(self):
         with tempfile.TemporaryDirectory() as where:
             self.assertEqual(advise.main([where + "/no-task", where + "/out"], {}), 0)
-        self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
+        # A stop is said on stderr by its code, a fault it did not foresee by its class, and neither by its words.
+        with mock.patch.object(sys, "stderr", io.StringIO()) as told:
+            self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
+        self.assertEqual(told.getvalue(), "harness.advise: path_outside\n")
+        with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
+                mock.patch.object(advise, "job", side_effect=RuntimeError("words of " + NAME)):
+            self.assertEqual(advise.main(["task", "advice"], {}), 0)
+        self.assertEqual(told.getvalue(), "harness.advise: RuntimeError\n")
         with mock.patch.object(sys, "stderr", Unwritable()):        # nor where its stderr cannot be written
             self.assertEqual(advise.main(["../outside", "advice"], {}), 0)
         # Nor on a fault that is no refusal of a step's: a folder with no Run in it, read where the step runs. And for
@@ -673,8 +734,8 @@ class Advise(unittest.TestCase):
                 os.chdir(where)
                 self.assertEqual(advise.main(["task", "advice"], {}), 0)
                 self.assertEqual(os.listdir(where), ["task"])
-                # Nor does it take for its folder a file, or a link to one elsewhere.
                 os.chdir(here)
+        # Nor does it take for its folder a file, or a link to one elsewhere.
         with tempfile.TemporaryDirectory() as where:
             base = pathlib.Path(where)
             folder(base)
@@ -686,6 +747,9 @@ class Advise(unittest.TestCase):
                         advise.job("task", out, FIRST, base=base)
                 self.assertEqual(os.listdir(base / "there"), ["advice-cost.json"])
                 (base / "advice").unlink()
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is one made by a name not plain
+                advise.job("task", "advice/", FIRST, base=base)
+            self.assertFalse(os.path.lexists(base / "advice"))
             # Nor a folder that holds anything but the first step's file, a Result or a link planted there among them,
             # nor the task's own folder; and nothing is asked.
             stand_in = Azure([])
@@ -785,11 +849,10 @@ class Unasked(unittest.TestCase):
             with support.releasing({"RELEASE": "main"}):
                 self.assertEqual(unasked.main([], environ), 0)
             self.assertEqual(os.listdir(where), [])
-            # A stop is said on stderr by its kind alone, never by its words.
+            # A stop is said on stderr by its code, a fault it did not foresee by its class, and neither by its words.
             with mock.patch.object(sys, "stderr", io.StringIO()) as told:
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
-            self.assertEqual(told.getvalue(), "harness.unasked: Stop\n")
-            # And so is a fault it did not foresee.
+            self.assertEqual(told.getvalue(), "harness.unasked: run_name_unreadable\n")
             with mock.patch.object(sys, "stderr", io.StringIO()) as told, \
                     mock.patch.object(unasked, "job", side_effect=RuntimeError("words of " + NAME)):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)

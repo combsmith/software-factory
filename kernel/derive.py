@@ -659,6 +659,34 @@ def overdue(lifecycle, work_item: str, state: str, moved, passes_since, now: str
     return stale(lifecycle, state, moved, passes_since, now)
 
 
+def lasting(lifecycle, work_item: str, facts: dict, passes_since, now: str) -> bool:
+    """Whether a deferral on facts read short has lasted past its Lifecycle's bound (issue 1313): over at least
+    `deferred_after_passes` passes in a row, and more than `deferred_after_minutes` since it began. It began at
+    `deferred_since`, as the pass records carry it, and no earlier than the last push: where the record before could not
+    be read, the start is null and the push, older, calls sooner. It counts no earlier than `passes_since`, as a stale
+    wait does. A count of passes that cannot be read, or one below a pass bound that can, calls no one: only the records
+    say it lasted. Any other bound, a Lifecycle, a `now` or a start that cannot be read shows it as lasting: that shows
+    more, never less."""
+    count = facts.get("deferred_passes")
+    if type(count) is not int or count < 1:
+        return False
+    if not isinstance(lifecycle, dict) or lifecycle.get("work_item") != work_item:
+        return True
+    cap, least = lifecycle.get("deferred_after_minutes"), lifecycle.get("deferred_after_passes")
+    if type(least) is not int:
+        return True
+    if count < least:
+        return False
+    if type(cap) not in (int, float) or not abs(cap) < float("inf") or not is_time(now):
+        return True
+    # A push time the port could not read is given as the read's own time (adapters/facts.py), so it starts no wait.
+    pushed = facts.get("last_push_at") if facts.get("last_push_at") != facts.get("read_at") else None
+    starts = [x for x in (facts.get("deferred_since"), pushed, passes_since) if is_time(x) and x <= now]
+    if not starts:
+        return True
+    return seconds(now) - seconds(max(starts)) > cap * t.SECONDS_PER_MINUTE
+
+
 def run_deferral(_decision, facts: dict, state, evidence: list, context: dict, now: str, limits: dict, role,
                  pushers):
     """The deferral that keeps a Run of either kind of Work item from starting now, or None. Capacity and the org's

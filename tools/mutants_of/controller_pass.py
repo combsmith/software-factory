@@ -9,6 +9,8 @@ S3_ROW10 = ("tests.test_controller.Issues.test_with_no_app_declared_for_factory_
 F849_ALERTS = ("tests.test_controller.Issues.test_an_issue_left_unread_by_the_budget_raises_its_own_alert_and_no_other",)
 F849_BUDGET = ("tests.test_controller.Entry.test_the_issue_reads_stop_at_the_passs_budget_and_those_left_out_by_it_are_read_first_by_the_next",)
 F849_UNLISTED = ("tests.test_controller.Issues.test_an_issue_list_read_short_raises_its_own_alert_and_no_other",)
+LASTED = ("tests.test_controller.Record.test_the_records_carry_how_long_a_deferral_on_facts_read_short_has_lasted",)
+LASTED_ISSUE = ("tests.test_controller.Record.test_the_records_carry_how_long_an_issues_deferral_on_facts_read_short_has_lasted",)
 HAND_PASS = ('tests.test_controller.Record.test_a_hand_approval_merged_between_passes_stays_information',)
 GITHUB_WAIT = ("tests.test_controller.Context.test_a_github_limit_defers_a_pushing_roles_runs_in_its_installation_until_its_reset",)
 TARGETS = ("controller/pass_.py",)
@@ -538,4 +540,52 @@ MUTANTS = [
     ("a yes with no Run is carried", 'controller/pass_.py',
      '        if type(rid) is str and seconds(now, at) is not None and seconds(now, at) >= 0:',
      '        if seconds(now, at) is not None and seconds(now, at) >= 0:', ('tests.test_controller.Record.test_a_review_told_yes_a_pass_before_counts_until_its_run_is_listed',)),
+    # Issue 1313: the records carry since when, and for how many passes, a pull request has deferred on facts read short.
+    ("a deferral's count is not carried", 'controller/pass_.py', '"deferred_passes": count + 1}', '"deferred_passes": 1}', LASTED),
+    ("a deferral's start is not carried", 'controller/pass_.py', '{"deferred_since": found[0]["facts"].get("deferred_since"), ',
+     '{"deferred_since": now, ', LASTED),
+    ("a new head carries the deferral", 'controller/pass_.py', ' and before.get("read_head") == head', '', LASTED),
+    ("a push after the last pass carries the deferral", 'controller/pass_.py',
+     '\n            and not (moment(pushed) is not None and pushed != entry["facts"].get("read_at") and pushed > when))\n',
+     ')\n', LASTED),
+    ("a push time the port could not read restarts the count", 'controller/pass_.py',
+     ' and pushed != entry["facts"].get("read_at") and pushed > when', ' and pushed > when', LASTED),
+    ("a push in the second of the last pass restarts the count", 'controller/pass_.py',
+     'and pushed > when))\n', 'and pushed >= when))\n', LASTED),
+    ("a head that is no commit is recorded as read", 'controller/pass_.py',
+     '    return {"read_head": entry["head"]} if COMMIT.fullmatch(str(entry.get("head"))) else {}',
+     '    return {"read_head": entry.get("head")}', LASTED),
+    ("a push time that is no moment restarts the count", 'controller/pass_.py',
+     'and not (moment(pushed) is not None and pushed', 'and not (type(pushed) is str and pushed', LASTED),
+    ("a pass that did not defer carries the deferral", 'controller/pass_.py',
+     ' and found[0]["decision"]["reason"] in DEFERRING):', '):', LASTED),
+    ("a pass that acted carries the deferral", 'controller/pass_.py',
+     'and found[0]["decision"]["outcome"] == t.DEFER and found[0]["decision"]["reason"]', 'and found[0]["decision"]["reason"]', LASTED),
+    ("a lasting deferral starts again", 'controller/pass_.py',
+     'DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")', 'DEFERRING = ("facts_incomplete",)', LASTED),
+    ("another pull request's deferral is carried", 'controller/pass_.py',
+     'found = entries.get(key(entry["facts"]["item"]), [])', 'found = [e for listed in entries.values() for e in listed][-1:]', LASTED),
+    ("an entry listed twice is carried", 'controller/pass_.py', 'if (len(found) == 1 and unmoved(', 'if (found and unmoved(', LASTED),
+    ("records unread give a start", 'controller/pass_.py', '    if not read:\n        return {"deferred_since": None',
+     '    if False:\n        return {"deferred_since": None', LASTED),
+    ("no head read carries the deferral", 'controller/pass_.py', 'return (COMMIT.fullmatch(str(head)) is not None and before', 'return (before',
+     LASTED),
+    ("the head read is not recorded", 'controller/pass_.py', '    return {"read_head": entry["head"]} if', '    return {} if', LASTED),
+    ("an issue's entry keeps the head read", 'controller/pass_.py', 'if a["decide"] is pull_request.decide else {}))', 'if True else {}))',
+     LASTED),
+    ("the deferral is not given to the facts", 'controller/pass_.py',
+     '        entry["facts"].update(deferral(entry, last, previous is not None, now))\n', '        pass\n', LASTED),
+    # Issue 1313: an issue's entry carries them too, with no head and no push to start them again.
+    ("an issue is given no deferral", 'controller/pass_.py', '    for entry in pulls + issues:\n        entry["facts"].update(deferral(',
+     '    for entry in pulls:\n        entry["facts"].update(deferral(', LASTED_ISSUE),
+    ("an issue's last entry is not read", 'controller/pass_.py', 'for e in before[-1]["pull_requests"] + before[-1]["issues"]:',
+     'for e in before[-1]["pull_requests"]:', LASTED_ISSUE),
+    ("an issue moves as a pull request does", 'controller/pass_.py',
+     '    if entry["facts"]["item"]["type"] == "issue":\n        return True\n', '', LASTED_ISSUE),
+    ("an issue moves when it is closed or reopened", 'controller/pass_.py',
+     '    if entry["facts"]["item"]["type"] == "issue":\n        return True\n',
+     '    if entry["facts"]["item"]["type"] == "issue":\n        return entry["facts"]["state"] == before["facts"]["state"]\n',
+     LASTED_ISSUE),
+    ("an issue's last entry is read only beside no pull request", 'controller/pass_.py',
+     'before[-1]["pull_requests"] + before[-1]["issues"]:', 'before[-1]["pull_requests"] or before[-1]["issues"]:', LASTED_ISSUE),
 ]

@@ -8,9 +8,10 @@ and written to the folder `OUT` for the pass job's next steps (#193's ruling 10 
    began (decision 0043).
 3. It reads what started the pass from its own run, `GITHUB_RUN_ID`; `FACTORY_PAUSED` on the org and the repo; the
    run records, with the outcomes the records before it read (`records.known`) and when their Runs began
-   (`records.begun`), the jobs of the rest asked for the open pull requests' Runs alone, 50 at most (decisions 0193
-   and 0196); the facts of each open pull request; the open issues updated since `issues.served_from`, none while it is
-   null, and each one's own facts by `adapters/issues.py`, with the accounts and the dating the pull requests' have;
+   (`records.begun`), or with those records unread the newest behind them, for that cache alone (issue 1491), the jobs
+   of the rest asked for the open pull requests' Runs alone, 50 at most (decisions 0193 and 0196); the facts of each
+   open pull request; the open issues updated since `issues.served_from`, none while it is null, and each one's own
+   facts by `adapters/issues.py`, with the accounts and the dating the pull requests' have;
    and, for reconciliation, what each Factory identity wrote and what the Factory recorded (decision 0112). The issues
    are listed and read after the pull requests and the records, without the tracking issue, by the number the passes
    recorded (issue 901). Not read: an issue's Runs' jobs, since no issue rule reads when a Run began (decision 0231).
@@ -457,13 +458,25 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
         counts["count"] = len(numbers)
     if not whole:
         raise Stop("pull_requests_unreadable")
-    earlier = pass_.earlier(reads_.previous_records(previous), now) or []
+    chain = pass_.earlier(reads_.previous_records(previous), now)
+    # With the records unread, the newest behind a pass that lists none still spare the Runs read afresh, which once took
+    # a pass past its step's limit (issue 1491). They reach the cache alone: an outcome, a beginning and an engine's word
+    # are each an attempt's for good, by its Run id and start. The read gap, the yeses, the doubts and the advisory costs
+    # stay on the records alone.
+    earlier = chain or []
+    if chain is None:
+        with stages.stage("records_behind"):
+            behind = passes.behind(transport, home, branch, controller["workflows"]["poller"], int(run_id))
+            while behind and pass_.earlier(reads_.previous_records(behind), now) is None:
+                del behind[0]       # an older record that is not one keeps the newer's (Astra)
+            earlier = pass_.earlier(reads_.previous_records(behind), now) or []
     with stages.stage("runs") as counts:
         try:
             runs = records.runs(transport, home, branch, run_files(controller), dispatcher(controller),
                                 kept=records.known(earlier), began=records.begun(earlier),
                                 engines=records.engines(earlier), sleep=sleep,
-                                advised=records.advised(earlier), day=now[:len("2026-01-01")],
+                                most=records.OUTCOMES,
+                                advised=records.advised(chain or []), day=now[:len("2026-01-01")],
                                 of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers])
         except Unanswered:
             runs = None

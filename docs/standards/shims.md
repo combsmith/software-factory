@@ -54,7 +54,7 @@ on:
 
 poller.yml alone runs on `workflow_run`: it wakes when a workflow of this repo ends, on the completion alone of those
 it names, never its own nor `sf-run`, and reads nothing of the run that woke it: it names the `github` context in no form, in any case, outside a whole-line comment (decision 0043). The pass it calls names it only for its own token, `github.token`. Its
-dispatch takes no input. Its schedule is three lines an hour, none at minute 0. Its job, `pass`, is granted a write,
+dispatch takes no input. Its schedule is six lines an hour, none at minute 0. Its job, `pass`, is granted a write,
 `actions: write`, which starts the Runs and the successor with the job's own token (§4.9, P-9); the id `pass` is
 poller.yml's and pass.yml's alone. Two others hold that grant and no other write: `wake`, a Run's last job in
 run-jobs.yml, approve-job.yml and queue-job.yml, with no secret, environment, checkout or input, since a Run that token
@@ -103,3 +103,18 @@ act's step then reads the item again and acts only on what the Kernel still want
 
 Org standard: none; the org's workflows run no Run.
 Held by: `examples/workflows/invalid/lane.cancels-the-run-in-progress.yml`, `examples/workflows/invalid/lane.one-lane-for-every-item.yml`, `examples/workflows/invalid/lane.a-run-with-no-group.yml`, `examples/workflows/invalid/expression.text-around-the-run-name.yml`, `tests/test_tools.py::test_a_runs_lane_is_its_item_on_the_job_and_cancels_nothing_running`, `tests/test_tools.py::test_every_run_dispatch_carries_an_item_and_the_poller_takes_none`, `tests/test_tools.py::test_a_run_starts_only_from_the_poller_and_never_under_a_pause`, `examples/workflows/invalid/lane.an-act-outside-its-items-lane.yml`, `tests/test_tools.py::test_an_acts_shim_is_the_runs_but_for_its_name_and_the_file_it_calls`, `tests/test_tools.py::test_the_shims_that_dispatch_a_run_stand_as_their_templates_and_their_hashes`
+
+## The daily full mutant run
+
+```yaml
+on:
+  schedule:
+    - cron: "23 9 * * *"     # once a day, in the merge queue's quietest hours
+```
+
+mutants-daily.yml, a shim granted `contents: read`, calls mutants-all.yml at the channel once a day (issue 1583,
+"ci: the merge group runs every mutant, so its shards keep growing"). `full_run_problems` holds that file to `workflow_call`
+and one job, held as `_shards` holds the required check's: every shard runs in full, and a survivor turns main red.
+
+Org standard: none.
+Held by: `tests/test_tools.py::test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held`.

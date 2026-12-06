@@ -21,6 +21,8 @@ it, and as that trial hardened it:
   any other list, or leaves out one of these, is never made. A Run that writes code reads the commit its patch is
   applied to the same way, and is told so in the head's note's place (`BASE`); it has no tool that runs or writes
   (decision 0219);
+- where its Task permits an opening, told the title's rule and the room the issue's number leaves it
+  (`harness/draft.py`), so that a draft `apply` refuses as the Role's attempt is one the model was told of;
 - with `result/1` as the CLI is handed it: references resolved, the fields the Harness fills removed, `status` narrowed
   to what the Engine may write, `reason` to the model's codes (decision 0146), and `effects` to the Task's
   `permitted_effects` (decision 0038), and without `shown`, which the Harness fills from the Task with the Findings it
@@ -41,7 +43,7 @@ import json
 import re
 import subprocess
 
-from harness import shared
+from harness import draft, shared
 from tools.jsonschema_lite import validate
 
 ENGINE = "claude-cli"
@@ -49,7 +51,13 @@ ENGINE = "claude-cli"
 # cost ceiling reached, as the pinned binary names it and no trial has yet recorded (decision 0136). A model reads an
 # item's text, so such a run is the item's, not the Factory's. Any other way it errs stays the Factory's (decision 0122).
 MODEL_ENDED = ("error_max_budget_usd", "error_max_structured_output_retries", "error_max_turns")
-CREDENTIAL_NAME = "CLAUDE_CODE_OAUTH_TOKEN"     # the one name the model credential is held under (issue 287)
+API_KEY_NAME = "ANTHROPIC_API_KEY"
+CREDENTIAL_NAME = "CLAUDE_CODE_OAUTH_TOKEN"     # the subscription fallback when no API key is usable (issue 287)
+CREDENTIALS = (API_KEY_NAME, CREDENTIAL_NAME)
+# How the CLI or the vendor says the API key itself was refused or out of credit (linear, no backtracking).
+UNUSABLE_KEY = re.compile(
+    r"credit balance (?:is )?too low|insufficient (?:credit|funds)|invalid (?:x-)?api[ -]?key|"
+    r"incorrect api key|authentication_error", re.I)
 SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 # Every name the CLI is given, and its value where it is fixed. Nothing else of the job's environment reaches it.
 # The CLI neither updates itself nor offers to, with either name it reads (decision 0147).
@@ -58,6 +66,7 @@ PASSED = ("HOME", "TMPDIR")
 OPTIONS = ["--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands",
            "--permission-prompts", "none"]
 ENGINE_WRITES = ["completed", "incomplete", "refused"]
+OPENING = "open_pull_request"
 # The reason a Result that did not complete gives, one of these codes and never another (decision 0146): the model's,
 # by the status it writes, and the Harness's, with the `failed` Result it writes whole, here or in `harness/run.py`.
 MODEL_REASONS = {"incomplete": ("change_not_reviewed_whole",), "refused": ("task_not_a_review",)}
@@ -193,18 +202,23 @@ def bundled(found: dict):
     return dict(found, effects=dict(found["effects"], **{PUSH: filled}))
 
 
-def environment(job_env: dict) -> dict:
-    """The CLI's whole environment: the fixed names, the passed ones, and the model credential under its one name."""
+def credentials(job_env: dict) -> tuple:
+    """The model credentials `job_env` holds, in the order they are tried: the API key first, then the subscription."""
+    return tuple(n for n in CREDENTIALS if isinstance(job_env.get(n), str) and job_env[n] != "")
+
+
+def environment(job_env: dict, name: str = CREDENTIAL_NAME) -> dict:
+    """The CLI's whole environment: the fixed names, the passed ones, and one model credential under `name`."""
     env = dict(FIXED)
-    env.update({name: job_env[name] for name in PASSED if name in job_env})
-    env[CREDENTIAL_NAME] = job_env[CREDENTIAL_NAME]
+    env.update({n: job_env[n] for n in PASSED if n in job_env})
+    env[name] = job_env[name]
     return env
 
 
 def argv(cli: str, task: dict, model: str, session: str, instructions: str = "", read: bool = False) -> list:
     """The CLI's arguments: the fixed instruction, the Role's instructions and rubric as the Release gives them, then
     the Task as data; with no tool, or, where `read` is asked, the read tools held to the head (decision 0138)."""
-    told = PROMPT + ((BASE if writes(task) else HEAD) if read is True else "") + instructions
+    told = PROMPT + ((BASE if writes(task) else HEAD) if read is True else "") + _draft(task) + instructions
     return ([cli, "-p", told + TASK + json.dumps(task, sort_keys=True), "--json-schema",
              json.dumps(handed(task)),
              "--model", model, "--session-id", session, "--max-turns", str(task["limits"]["turns"]),
@@ -213,6 +227,13 @@ def argv(cli: str, task: dict, model: str, session: str, instructions: str = "",
              # The tier's effort, never the CLI's default (decision 0147)
              "--effort", task["limits"]["effort"]]
             + OPTIONS + (READ if read is True else ["--tools", ""]))
+
+
+def _draft(task: dict) -> str:
+    """What a Run whose Task permits an opening is told of its draft: the title's rule and the room the issue's number
+    leaves it (`harness/draft.py`). A Task of another item is told nothing, as `apply` refuses its opening."""
+    item = task["item"]
+    return draft.told(item["number"]) if OPENING in task["permitted_effects"] and item["type"] == "issue" else ""
 
 
 def _flag(arg: str) -> str:
@@ -316,13 +337,41 @@ def version(cli: str, env: dict, call) -> str:
     return (done.stdout.splitlines() or [""])[0].split(" ")[0]
 
 
+def _credential_unusable(done, said) -> bool:
+    """Whether a failed API-key call says the key itself was refused or out of credit, never that the model ended."""
+    erred = isinstance(said, dict) and said.get("is_error") is not False
+    if (done.returncode == 0 and not erred) or (
+            isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED):
+        return False
+    if isinstance(said, dict) and said.get("is_error") is True and said.get("api_error_status") in (401, "401"):
+        return True
+    texts = (said.get("result") if isinstance(said, dict) else done.stdout, getattr(done, "stderr", None))
+    return any(isinstance(t, str) and UNUSABLE_KEY.search(t) is not None for t in texts)
+
+
+def _with_limits(args: list, turns: int, budget) -> list:
+    out = list(args)
+    out[out.index("--max-turns", 5) + 1], out[out.index("--max-budget-usd", 5) + 1] = str(turns), str(budget)
+    return out
+
+
+def _add_prior(usage: dict, prior: dict) -> dict:
+    out = dict(usage)
+    for k in COUNTS + ("turns", "cost_usd"):
+        if prior[k] is not None:
+            out[k] = prior[k] if out[k] is None else (
+                round(out[k] + prior[k], 6) if k == "cost_usd" else out[k] + prior[k])
+    return out
+
+
 def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session: str, instructions: str = "",
         read: bool = False) -> dict:
     """The Result of one Task, `result/1`, validated: the Engine's, with what the Harness fills, or a failed one."""
     engine = config["engine"]
-    if not isinstance(job_env.get(CREDENTIAL_NAME), str) or job_env[CREDENTIAL_NAME] == "":
+    names = credentials(job_env)
+    if not names:
         return failed(task, "credential_missing", _usage(task, config, session, 0.0))
-    env = environment(job_env)
+    env = environment(job_env, names[0])
     if version(cli, env, call) != engine["version"]:
         return failed(task, "engine_version", _usage(task, config, session, 0.0))
     args = argv(cli, task, engine["model"], session, instructions, read)
@@ -333,21 +382,42 @@ def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session:
     if env.get(SCRUB) == "1" and not (no_tool(args) or (read is True and read_alone(args))):
         return failed(task, "engine_failed", _usage(task, config, session, 0.0))
     began = clock()
-    said, reason = None, None
+    said, first_said, exhausted, reason = None, None, None, None
     try:
         done = call(args, env=env, timeout=task["limits"]["seconds"])
         said = _answer(done.stdout)
+        if len(names) > 1 and names[0] == API_KEY_NAME and _credential_unusable(done, said):
+            if not (isinstance(said, dict) and said.get("modelUsage") and answering(said) != engine["model"]):
+                prior = _usage(task, config, session, 0.0, said)
+                left_seconds = task["limits"]["seconds"] - max(clock() - began, 0.0)
+                left_turns = task["limits"]["turns"] - (prior["turns"] or 0)
+                left_budget = (task["limits"]["cost_ceiling_usd"] if not prior["cost_usd"]
+                               else round(task["limits"]["cost_ceiling_usd"] - prior["cost_usd"], 6))
+                if left_seconds <= 0:
+                    exhausted = "engine_timeout"
+                elif left_turns <= 0 or left_budget <= 0:
+                    exhausted = "no_answer"
+                else:
+                    retry_args = _with_limits(args, left_turns, left_budget)
+                    first_said = prior
+                    env, said = environment(job_env, names[1]), None
+                    done = call(retry_args, env=env, timeout=left_seconds)
+                    said = _answer(done.stdout)
         # A run the CLI itself says erred is no answer, whatever its exit: P-13 held is_error false apart from exit 0.
         erred = isinstance(said, dict) and said.get("is_error") is not False
         reason = None if done.returncode == 0 and not erred else "engine_failed"
         if isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED:
             reason = "no_answer"
+        if exhausted is not None:
+            reason = exhausted
     except subprocess.TimeoutExpired:
         reason = "engine_timeout"
     except (OSError, ValueError):       # a call that cannot be made, as an argument Python refuses, is the Engine's fault
         reason = "engine_failed"
     seconds = clock() - began
     usage = _usage(task, config, session, seconds, said)
+    if first_said is not None:
+        usage = _add_prior(usage, first_said)
     # The version is read again after the call: an engine that changed under the Run is not the one pinned.
     if version(cli, env, call) != engine["version"]:
         return failed(task, "engine_version", usage)

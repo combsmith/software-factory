@@ -14,8 +14,9 @@ title, so no title can write a command into a job's log.
 
 The body is held to the template's shape (decision 0246): `.github/pull_request_template.md`'s four headings, each once,
 in that order, each over some text. A heading inside a code fence is no heading, and the template's own scaffolding (a
-comment, an empty list item, the checks-and-readers block) is no text.
+comment, an empty list item, a details block) is no text.
 What the body says is the reviewers' to judge. A pull request opened before BODY_CUTOVER is not read for its body.
+From WORDS_CUTOVER a body is also held to BODY_WORDS words, all but its HTML comments counted.
 
 Run `python3 -m tools.pr_title "TITLE"`, and `python3 -m tools.pr_title --body FILE`, at the desk before opening a pull
 request.
@@ -33,6 +34,10 @@ from adapters.github import Live, Unanswered, request
 LONGEST = 72                        # characters; the Maintainer's "about 70". GitHub's " (#N)" on the squash is not counted
 CUTOVER = "2026-11-22T00:00:00Z"    # a pull request opened before this is not read (issue 1089)
 BODY_CUTOVER = "2026-11-23T00:00:00Z"   # nor, for its body, one opened before this (decision 0246)
+BODY_WORDS = 350                    # the squash message takes the whole body
+WORDS_CUTOVER = "2026-12-08T00:00:00Z"  # after the cap merges, so no body approved before it is caught
+# A comment as a renderer ends one: `<!-->` and `<!--->` at once, else at `-->` or `--!>`, or the end if left open.
+HTML_COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))", re.S)
 # The body's headings, from .github/pull_request_template.md, in their order.
 HEADINGS = ("Why", "What changed", "What to look at", "Record and protected edits")
 # A code fence: three or more backticks or tildes, after any indent or list marker, so that a fence in a list item hides
@@ -43,7 +48,7 @@ HEADINGS = ("Why", "What changed", "What to look at", "Record and protected edit
 # the pattern, which is matched whole on one line: 8,000 markers with no fence take under a millisecond.
 FENCE_OPEN = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*(`{3,}|~{3,})([^\n]*)")  # NOSONAR
 FENCE_CLOSE = re.compile(r"[ \t]*(`{3,}|~{3,})[ \t]*")
-# The template's own scaffolding, which is no text and hides any heading in it: its comments, the checks-and-readers
+# The template's own scaffolding, which is no text and hides any heading in it: its comments, a details
 # block (nested, of any case, with attributes), and an empty list item. A comment or a block left open runs to the end.
 DETAILS_OPEN = re.compile(r"<details(?:[ \t][^>\n]{0,200})?>", re.I)
 DETAILS_CLOSE = re.compile(r"</details[ \t]*>", re.I)
@@ -152,6 +157,16 @@ def _visible(line: str, hidden: list) -> str:
     return "".join(seen)
 
 
+def body_words(body: str) -> int:
+    """Words as record 1166 counts them: runs between spaces with a letter or a digit in them."""
+    return sum(1 for word in HTML_COMMENT.sub("", body).split() if any(c.isalpha() or c.isdigit() for c in word))
+
+
+def length_problems(body: str) -> list:
+    words = body_words(body)
+    return ["body_too_long: the body is %d words, and the most is %d" % (words, BODY_WORDS)] if words > BODY_WORDS else []
+
+
 def body_problems(body: str) -> list:
     """Why `body` is not in the template's shape: nothing where it is. No problem holds a word of it."""
     seen, section, fence, column, hidden = [], None, None, 0, [False, 0]
@@ -245,6 +260,8 @@ def check(environ, transport=None) -> list:
     if opened >= BODY_CUTOVER:
         body = pull.get("body")
         found += body_problems(body) if isinstance(body, str) else ["body_unreadable: the pull request's body cannot be read"]
+        if opened >= WORDS_CUTOVER and isinstance(body, str):
+            found += length_problems(body)
     return found
 
 
@@ -258,12 +275,14 @@ def main(argv=None) -> int:
             return 2
         try:
             # NOSONAR on the next line: the desk's own command reads the file its user names, as `cat` would.
-            found = body_problems(pathlib.Path(args[1]).read_text(encoding="utf-8"))  # NOSONAR
+            body = pathlib.Path(args[1]).read_text(encoding="utf-8")  # NOSONAR
         except (OSError, ValueError) as err:
             print("body_unreadable: the file cannot be read: %s" % type(err).__name__)
             return 1
+        found = body_problems(body) + length_problems(body)
         for problem in found:
             print(problem)
+        print("the body is %d words, and the most is %d" % (body_words(body), BODY_WORDS))
         if not found:
             print("the body keeps the template's shape: %s" % ", ".join(HEADINGS))
         return 1 if found else 0

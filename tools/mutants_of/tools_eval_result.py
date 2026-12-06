@@ -3,7 +3,7 @@
 from tools.mutants_of.common import ALSO_AT
 
 SPAN = ("tests.test_evals.Scoring.test_a_result_that_raises_the_expected_finding_passes_and_one_that_does_not_fails",
-        "tests.test_evals.Scoring.test_a_finding_no_finding_cited_says_where_it_went", ALSO_AT[0])
+        "tests.test_evals.Scoring.test_a_finding_no_finding_cited_says_where_it_went", "tests.test_evals.Scoring.test_a_finding_at_any_place_the_case_gives_is_at_the_place")
 CLEAN_CASE = ("tests.test_evals.Scoring.test_a_gating_finding_fails_a_clean_case",)
 SURPLUS = ("tests.test_evals.Scoring.test_a_result_that_hedges_at_the_place_or_gates_elsewhere_fails_its_case",)
 

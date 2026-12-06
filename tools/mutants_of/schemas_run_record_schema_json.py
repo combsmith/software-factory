@@ -31,4 +31,8 @@ MUTANTS = [
     ('a run record may name an attempt past the most a Run may have', 'schemas/run-record.schema.json',
      '      "minimum": 2,\n      "maximum": 100\n',
      '      "minimum": 2\n', ('tests.test_controller.Advisory.test_a_review_run_is_told_yes_only_under_a_ceiling_and_a_worst_case_that_are_configured',)),
+    # Issue 1492: a run record marks a none read whole, and says nothing else of it.
+    ("a run record may say its outcome was not read", "schemas/run-record.schema.json",
+     '      "const": true\n    },\n    "engine_started"', '      "type": "boolean"\n    },\n    "engine_started"',
+     ("tests.test_adapters.Records.test_at_most_a_hundred_failed_runs_outcomes_are_read_newest_first",)),
 ]
