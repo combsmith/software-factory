@@ -7657,11 +7657,18 @@ class Branches(unittest.TestCase):
     def test_the_port_reads_trial_p80s_answers_as_its_pass_needs(self):  # issue 1075
         trial = json.loads((ROOT / "trials" / "P-80.json").read_text())
         self.assertEqual(trial["verdict"], "pass")
-        reads = [e for e in trial["exchanges"] if e["request"]["call"].startswith("GET ")]
+        both = "narrowed to contents: read and pull_requests: read"
+        reads = [e for e in trial["exchanges"] if e["request"]["call"].startswith("GET ") and both in e["request"]["call"]]
         answers = {e["request"]["call"].split(" ")[1]: (e["response"]["status"], e["response"]["body"],
-                                                         e["response"]["headers"]) for e in reads[:10]}
+                                                         e["response"]["headers"]) for e in reads}
         app = (344141469, "Bot")        # the trial-author App
         repo = trial["repo"]
+        lists = [a for path, a in answers.items() if "/pulls?" in path]
+        self.assertEqual([(status, "link" in headers, [(r["state"], r["merged_at"] is not None, r["user"]["id"],
+                                                        r["user"]["type"], r["head"]["repo"]["full_name"]) for r in rows])
+                          for status, rows, headers in lists],
+                         [(200, False, [(state, merged, *app, repo)]) for state, merged in
+                          (("open", False), ("closed", False), ("closed", True))] + [(200, False, [])] * 2)
         self.assertEqual(self.head_of(answers, repo, app), ("e0685a8b66f7a783f99a29146426d99782eca9c5", True,
                                                       "factory-work/issue-80-4"))
         # The open branch; the merged, deleted one; a name never used.
@@ -7677,7 +7684,7 @@ class Branches(unittest.TestCase):
     def head_of(answers: dict, repo: str, opener) -> tuple:
         class Answers:
             def send(self, req):
-                status, body, headers = answers[req["path"]]
+                status, body, headers = answers[req["path"]] if req["method"] == "GET" else (None, None, None)
                 return {"status": status, "headers": headers, "body": body}
         return branches.work_head(Answers(), repo, 80, opener)
 
