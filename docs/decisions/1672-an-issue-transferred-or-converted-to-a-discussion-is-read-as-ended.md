@@ -1,4 +1,4 @@
-# 0000. An issue transferred or converted to a discussion is read as ended
+# 1672. An issue transferred or converted to a discussion is read as ended
 
 Status: accepted. 2026-12-06, the Solution Architect; issue 1670. Narrows decisions 0235 and 1145.
 
@@ -15,7 +15,7 @@ Status: accepted. 2026-12-06, the Solution Architect; issue 1670. Narrows decisi
 
 ## Why
 
-Under 0235 and 1145 both kinds of exit stayed short on every pass until the stamp left the window, so the reconciliation alarm stayed raised for nothing. P-84 showed what REST answers under the Controller's token: a transfer's 301 has an empty address, and its timeline and comments answer 404. A conversion is a closed, locked issue with no `closed` event. Telling a transfer by the repo id in its address was rejected: the address is empty.
+Under 0235 and 1145 both kinds of exit stayed short on every pass until the stamp left the window, so the reconciliation alarm stayed raised for nothing. P-84 showed what REST answers under the Controller's token: a transfer's 301 has an empty address, and its timeline and comments answer 404 (the comments asked without `since`). A conversion is a closed, locked issue with no `closed` event. Telling a transfer by the repo id in its address was rejected: the address is empty.
 
 ## Boundaries
 

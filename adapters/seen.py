@@ -79,7 +79,7 @@ ACTIVITY = {"push": "push", "force_push": "force_push", "branch_creation": "bran
 # the end of the issue only where the same token read its repo in the same pass; else access may be what was lost, and
 # what was seen is short (decision 0235).
 ENDED = (404, 410)
-# What REST answers of an issue transferred out of the repo, read as ENDED is only where its timeline and its comments
+# What REST answers of an issue transferred out of the repo: read as ended only where its timeline and its comments
 # each answer 404 there too (trials/P-84.json). A 302, 307 or 308 is no transfer (issue 1670).
 MOVED = 301
 # The events that close an issue: a conversion to a discussion closes it with no `closed` event (trials/P-84.json).
@@ -427,7 +427,7 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
     timeline, reviews, threads and the check runs on its head are read here, and with them its close or its merge
     (decision 0063). One whose timeline names no close is not one that left, and what was seen of it is short. An issue
     that left is read first by its state: one still open, left out of the issues served, is read as an open one is, with
-    no close; one REST answers 404 or 410 is whole, with nothing read, only where `repo_read`, the same token having read
+    no close; one REST answers 404, 410 or 301 is whole, with nothing read, only where `repo_read`, the same token having read
     its repo in this pass, and is then added to `told` with its answer; any other answer is short (decision 0235)."""
     repo, number = item["repo"], item["number"]
     issue = "/repos/%s/issues/%d" % (repo, number)
@@ -652,7 +652,7 @@ def pushes(transport, repo: str, approver: dict, since: str, clock=_utc) -> tupl
 
 def seen(parts: list, since: str, gone=()) -> dict:
     """`seen/1` from each `read`'s and `pushes`'s answer: whole only when every part was. `gone` is each issue that left
-    read as whole by its 404 or 410, with that answer, carried only where there is one (decision 1145)."""
+    read as whole by its 404, 410 or 301, with that answer, carried only where there is one (decision 1145)."""
     writes, merged, whole = [], [], True
     for part in parts:
         writes += part[0]
