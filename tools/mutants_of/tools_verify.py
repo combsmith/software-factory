@@ -329,7 +329,7 @@ MUTANTS = [
     ("the runner's closure is asked while it is off the list", "tools/verify.py",
      ' if held(RUNNER_FILE) else None\n', ' if True else None\n', RUNNER_CLOSURE),
     ("the runner's import from outside tools/ is followed in silence", "tools/verify.py",
-     '                if not checked and not _standard(parts[0]) and parts[0] != within.rstrip("/"):\n',
+     '                if not checked and at_top and not _standard(parts[0]) and parts[0] != within.rstrip("/"):\n',
      '                if False:\n', OUTSIDE),
     ("a module whose name starts with tools is taken for tools/", "tools/verify.py",
      ' and parts[0] != within.rstrip("/"):\n', ' and not parts[0].startswith(within.rstrip("/")):\n', OUTSIDE),
