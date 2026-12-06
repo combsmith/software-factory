@@ -4,6 +4,7 @@
 BODY_RULE = ("tests.test_tools.PullBody.test_a_body_keeps_the_templates_shape_or_says_which_part_it_breaks",)
 BODY_READ = ("tests.test_tools.PullBody.test_the_body_is_read_on_both_events_from_its_cutover",)
 BODY_WORDS = ("tests.test_tools.PullBody.test_a_body_is_held_to_its_words_from_its_cutover",)
+CHANGED = ("tests.test_tools.PullBody.test_what_changed_is_flat_and_short_from_its_cutover",)
 BODY_DESK = ("tests.test_tools.PullBody.test_the_desk_checks_a_bodys_file",)
 TITLE_RULE = ("tests.test_tools.PullTitle.test_a_title_keeps_the_rule_or_says_which_part_it_breaks",)
 TITLE_READ = ("tests.test_tools.PullTitle.test_the_title_is_read_from_github_on_both_events_and_refuses_where_it_cannot_be",)
@@ -28,7 +29,23 @@ MUTANTS = [
     ('a run of no letter or digit is a word', 'tools/pr_title.py', ' if any(c.isalpha() or c.isdigit() for c in word))', ')', BODY_WORDS),
     ('a body is held to its words before its cutover', 'tools/pr_title.py', '        if opened >= WORDS_CUTOVER and isinstance(body, str):\n', '        if isinstance(body, str):\n', BODY_WORDS),
     ("a body opened at its words' cutover is not held", 'tools/pr_title.py', 'if opened >= WORDS_CUTOVER and', 'if opened > WORDS_CUTOVER and', BODY_WORDS),
-    ('the desk does not hold a body to its words', 'tools/pr_title.py', 'found = body_problems(body) + length_problems(body)', 'found = body_problems(body)', BODY_DESK),
+    # Issue 1621: What changed is flat, at most CHANGED_BULLETS bullets of CHANGED_WORDS words (decision 0000).
+    ('any number of bullets passes', 'tools/pr_title.py', 'if len(words) > CHANGED_BULLETS:', 'if False:', CHANGED),
+    ('the most bullets refuse', 'tools/pr_title.py', 'if len(words) > CHANGED_BULLETS:', 'if len(words) >= CHANGED_BULLETS:', CHANGED),
+    ('a bullet of any length passes', 'tools/pr_title.py', 'if count > CHANGED_WORDS]', 'if False]', CHANGED),
+    ('a bullet of the most words refuses', 'tools/pr_title.py', 'if count > CHANGED_WORDS]', 'if count >= CHANGED_WORDS]', CHANGED),
+    ("a bullet's marker is a word", 'tools/pr_title.py', 'body_words(text[item.end():] if item else text)', 'body_words(text)', CHANGED),
+    ('a bullet runs past a blank line', 'tools/pr_title.py', 'elif not text.strip():', 'elif False:', CHANGED),
+    ('a nested bullet passes', 'tools/pr_title.py', '    if nested:\n', '    if False:\n', CHANGED),
+    ('a bullet one column in is nested', 'tools/pr_title.py', 'len(item.group(1).expandtabs(4)) > 1:', 'len(item.group(1).expandtabs(4)) > 0:', CHANGED),
+    ('a bullet two columns in is flat', 'tools/pr_title.py', 'len(item.group(1).expandtabs(4)) > 1:', 'len(item.group(1).expandtabs(4)) > 2:', CHANGED),
+    ('a tab is one column', 'tools/pr_title.py', 'item.group(1).expandtabs(4)', 'item.group(1).expandtabs(1)', CHANGED),
+    ('every section is read as What changed', 'tools/pr_title.py', ' for words, lines in seen if words == "What changed" for', ' for words, lines in seen for', CHANGED),
+    ('a body not capped is held to the cap', 'tools/pr_title.py', '    if capped:\n', '    if True:\n', CHANGED),
+    ("a body opened at the cap's cutover is not held", 'tools/pr_title.py', 'body_problems(body, opened >= CHANGED_CUTOVER)', 'body_problems(body, opened > CHANGED_CUTOVER)', CHANGED),
+    ("a body opened before the cap's cutover is held", 'tools/pr_title.py', 'body_problems(body, opened >= CHANGED_CUTOVER)', 'body_problems(body, True)', CHANGED),
+    ('the desk does not hold What changed', 'tools/pr_title.py', 'found = body_problems(body, True) + length_problems(body)', 'found = body_problems(body) + length_problems(body)', CHANGED),
+    ('the desk does not hold a body to its words', 'tools/pr_title.py', 'found = body_problems(body, True) + length_problems(body)', 'found = body_problems(body, True)', BODY_DESK),
     ('the desk prints no count', 'tools/pr_title.py', '        print("the body is %d words, and the most is %d" % (body_words(body), BODY_WORDS))\n', '', BODY_DESK),
     # Issue 409: a pull request is opened from this repo by an account the configuration lists (decision 0102).
     ('a numeral may start the phrase', 'tools/pr_title.py', '    if area and not "a" <= phrase[:1] <= "z":\n', '    if area and not (phrase[:1].islower() or phrase[:1].isdigit()):\n', TITLE_RULE),

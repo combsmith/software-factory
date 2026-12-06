@@ -6948,6 +6948,51 @@ class PullBody(unittest.TestCase):
             self.assertEqual(checked(dict(long, body=None), event), ["body_unreadable: the pull request's body cannot be read"])
             self.assertEqual(checked(dict(long, body=words(350)), event), [])
 
+    def test_what_changed_is_flat_and_short_from_its_cutover(self):
+        self.assertEqual((pr_title.CHANGED_BULLETS, pr_title.CHANGED_WORDS, pr_title.CHANGED_CUTOVER),
+                         (4, 35, "2026-12-08T00:00:00Z"))
+
+        def changed(*bullets):
+            return pr_title.body_problems(self.body({"What changed": "\n".join(bullets)}), True)
+
+        say = "what_changed_too_long: "
+        self.assertEqual(changed(*["- one effect."] * 4), [])
+        self.assertEqual(changed(*["- one effect."] * 5), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed("1. " + "w " * 35, "* `a b` " + "w " * 33, "+ w\n" + "w " * 34), [])
+        self.assertEqual(changed("- w", "2) " + "w " * 35 + "`x`"),
+                         [say + "bullet 2 of '## What changed' is 36 words, and the most is 35"])
+        # A bullet runs on to a blank line; a comment, the template's empty items and a later paragraph are not counted.
+        self.assertEqual(changed("- " + "w " * 30, "w " * 6, "", "w " * 40), [say + "bullet 1 of '## What changed' "
+                                                                             "is 36 words, and the most is 35"])
+        self.assertEqual(changed("- w <!-- " + "x " * 40 + "-->", "-", "- ", "- <!-- area -->", "", "w " * 40), [])
+        self.assertEqual(changed("- w", " - w", "  - w", "\t* w", "- w"),
+                         [say + "'## What changed' has 2 nested bullets, and it must be flat"])
+        # Only What changed is read, and only when capped.
+        many = self.body({"Why": "\n".join(["- w"] * 9), "What changed": "\n".join(["- w", "  - w"] * 5)})
+        self.assertEqual(pr_title.body_problems(many, True), [say + "'## What changed' has 5 bullets, and the most is 4",
+                                                              say + "'## What changed' has 5 nested bullets, and it must be flat"])
+        self.assertEqual(pr_title.body_problems(many), [])
+        root = tree({"many.md": many})
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(pr_title.main(["--body", str(root / "many.md")]), 1)
+        self.assertIn("has 5 bullets", printed.getvalue())
+        where = root / "event.json"
+        where.write_text(json.dumps({"pull_request": {"number": 44}, "repository": {"full_name": "o/r"}}))
+
+        class Answer:
+            def __init__(self, body):
+                self.body = body
+
+            def send(self, asked):
+                return {"status": 200, "body": self.body}
+
+        def checked(opened):
+            pull = dict(number=44, title=PullTitle.GOOD, body=many, created_at=opened, base={"repo": {"full_name": "o/r"}})
+            environ = {"EVENT": "pull_request", "GITHUB_EVENT_PATH": str(where), "WORKFLOW_TOKEN": "t"}
+            return len(pr_title.check(environ, Answer(pull)))
+
+        self.assertEqual([checked(opened) for opened in ("2026-12-07T23:59:59Z", pr_title.CHANGED_CUTOVER)], [0, 2])
+
     def test_the_desk_checks_a_bodys_file(self):
         root = tree({"good.md": self.body(), "bad.md": "::error::x\n", "long.md": self.body({"Why": "w " * 400})})
         (root / "latin.md").write_bytes(b"## Why\n\xe9\n")
