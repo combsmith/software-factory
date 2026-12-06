@@ -17849,7 +17849,7 @@ def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0
 
 
 class MutantSelection(unittest.TestCase):
-    """What a merge group's change reaches, printed and not applied (issue 1583, part 2a)."""
+    """What a merge group's change reaches, which is all its shards run (issue 1583)."""
 
     GRAPH = {"k/__init__.py": set(), "tests/__init__.py": set(), "k/a.py": {"k/b.py"}, "k/b.py": {"k/d.py"}, "k/d.py": set(), "k/c.py": set(),
              "tests/test_z.py": {reached.LOADS}, "tools/mutants.py": {reached.LOADS}, "tools/verify.py": {reached.LOADS}, "tests/test_a.py": {"k/c.py"},
@@ -17946,10 +17946,10 @@ class MutantSelection(unittest.TestCase):
         with self.assertRaises(ValueError):
             reached.git(root, "status")
         groups = [("tools/mutants_of/k.py", [("m", "k.py", "x", "y", ())])]
-        self.assertEqual(reached.told(good, tree({"k.py": "def (\n"}), groups, [], git_says("k.py\0")),
-                         "selection, printed and not applied (issue 1583): every mutant, 1 (tree_unreadable:SyntaxError)")
-        self.assertEqual(reached.told(good, root, groups, [], git_says(ancestor=1)),
-                         "selection, printed and not applied (issue 1583): every mutant, 1 (base_not_ancestor)")
+        self.assertEqual(reached.selection(good, tree({"k.py": "def (\n"}), groups, git_says("k.py\0")),
+                         (None, "tree_unreadable:SyntaxError"))
+        self.assertEqual(reached.selection(good, root, groups, git_says(ancestor=1)), (None, "base_not_ancestor"))
+        self.assertEqual(reached.selection(good, tree({"k.py": ""}), groups, git_says("k.py\0")), (groups[0][1], "reached"))
 
     def test_the_change_is_read_from_git_itself_with_each_path_as_git_wrote_it(self):
         root = tree({"k.py": "a\n"})
@@ -17970,31 +17970,40 @@ class MutantSelection(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(reached.changed(environ, root), (["a\rb.txt", "k.py"], "read"))
 
-    def test_a_merge_group_prints_the_selection_and_still_runs_every_mutant_of_its_shard(self):
-        calls = []
-
-        def run(work, first=(), only=None):
-            calls.append(only)
-            return PASSES[1:]
+    def test_a_merge_group_runs_only_what_its_change_reaches_and_every_mutant_on_a_fault(self):
         root = tree({"k.py": "rule\n", "j.py": ""})
         broken = [("m", "k.py", "rule\n", "x\n", ("tests.test_x.T.test_a",)),
-                  ("n", "j.py", "rule\n", "x\n", ("tests.test_x.T.test_a",))]
+                  ("n", "j.py", "rule\n", "x\n", ("tests.test_x.T.test_b",))]
         environ = {"MUTANTS_SHARD": "0", "MUTANTS_SHARDS": "2", "GITHUB_EVENT_PATH": merge_group()}
         with mock.patch.object(mutants, "unnamed", return_value=[]), mock.patch.object(mutants, "main",
-                                                                                       return_value=0) as ran:
-            for event, git, line in (
-                    ("merge_group", git_says("k.py\0"), "1 of 2 mutants, 1 of this shard's 1"),
-                    ("merge_group", git_says("j.py\0"), "1 of 2 mutants, 0 of this shard's 1"),
-                    ("merge_group", git_says("tools/reached.py\0"), "every mutant, 2 (runner_changed:'tools/reached.py')"),
-                    ("merge_group", None, "every mutant (selection_failed:TypeError)"),
-                    ("schedule", git_says("k.py\0"), None)):
+                                                                                       return_value=1) as ran:
+            for event, git, line, share in (
+                    ("merge_group", git_says("k.py\0"), "1 of 2 mutants, 1 of this shard's 1", None),
+                    ("merge_group", git_says("j.py\0"), "1 of 2 mutants, 0 of this shard's 1", "none"),
+                    ("merge_group", git_says("tools/reached.py\0"), "every mutant (runner_changed:'tools/reached.py')",
+                     (broken, 0, 2)),
+                    ("merge_group", None, "every mutant (selection_failed:TypeError)", (broken, 0, 2)),
+                    ("schedule", git_says("j.py\0"), None, (broken, 0, 2))):
+                ran.reset_mock()
                 with contextlib.redirect_stdout(io.StringIO()) as said:
-                    self.assertEqual(mutants.front(dict(environ, GITHUB_EVENT_NAME=event), [], run, root, broken,
-                                                   git=git), 0)
+                    self.assertEqual(mutants.front(dict(environ, GITHUB_EVENT_NAME=event), [], None, root, broken,
+                                                   git=git), 0 if share == "none" else 1, "a survivor still fails")
                 printed = [text for text in said.getvalue().splitlines() if text.startswith("selection")]
-                self.assertEqual(printed, ["selection, printed and not applied (issue 1583): " + line] if line else [])
-                self.assertEqual(ran.call_args[0][0], broken[:1], "the shard runs every mutant it holds, whatever is printed")
-        self.assertEqual(calls, [])
+                self.assertEqual(printed, ["selection (issue 1583): " + line] if line else [])
+                if share == "none":
+                    self.assertFalse(ran.called, "a shard that holds none of what is reached runs nothing")
+                    self.assertIn("holds none of them, and passes", said.getvalue())
+                    continue
+                self.assertEqual(ran.call_args[0][0], broken[:1], event)
+                self.assertEqual(ran.call_args[1]["share"], share, "a selection's baseline is the shard's own; all, shared")
+            # From the catalogue, as CI runs it: one shard holding both mutants keeps only the one reached.
+            with mock.patch.object(mutants, "GROUPS", [("tools/mutants_of/k.py", broken[:1]),
+                                                        ("tools/mutants_of/j.py", broken[1:])]), \
+                    mock.patch.object(mutants, "MUTANTS", broken), contextlib.redirect_stdout(io.StringIO()) as said:
+                mutants.front(dict(environ, MUTANTS_SHARDS="1", GITHUB_EVENT_NAME="merge_group"), [], None, root,
+                              git=git_says("j.py\0"))
+            self.assertEqual(ran.call_args[0][0], broken[1:])
+            self.assertIn("selection (issue 1583): 1 of 2 mutants, 1 of this shard's 2", said.getvalue())
         self.assertEqual(sum(len(mutants) for _, mutants in mutants.GROUPS), len(mutants.MUTANTS))
 
 

@@ -734,7 +734,7 @@ def main(mutants: list = None, root: pathlib.Path = ROOT, run=suite, workers: in
 
 # On a pull request the shards decline and pass: on 2026-11-09 they were 77% of the runner minutes, about three quarters
 # of them on pull requests, and in 94 pull-request runs they caught what the tests did not in 3, and 49 ran on a baseline
-# already red. The merge group runs every shard in full, and a builder still owes the desk run. The event is the runner's
+# already red. The merge group runs what its change reaches, and a builder still owes the desk run. The event is the runner's
 # own GITHUB_EVENT_NAME: the shard job's env is held to MUTANTS_SHARD and MUTANTS_SHARDS alone (tools/check_workflows.py).
 DECLINED = "pull_request"
 
@@ -742,7 +742,7 @@ DECLINED = "pull_request"
 def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: list = None, groups: list = None,
           git=reached.git) -> int:
     """`python3 -m tools.mutants [PATH...]`: the run `selected` reads from `environ` and `paths`, as `main` runs it; on a
-    pull request, nothing, and it passes. On a merge group it first prints what tools/reached.py would select."""
+    pull request, nothing, and it passes. On a merge group, only the mutants tools/reached.py selects."""
     if environ.get("GITHUB_EVENT_NAME") == DECLINED:
         print("the mutants decline on a pull request and pass: the merge group runs every shard, and the desk run is "
               "the builder's")
@@ -755,15 +755,28 @@ def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: l
     if environ.get("GITHUB_EVENT_NAME") == "merge_group":
         if groups is None:
             groups = GROUPS if mutants is None else [("tools/mutants.py", mutants)]
-        print(_reached(environ, root, groups, chosen, git), flush=True)
+        picked, why, every = _reached(environ, root, groups, git)
+        if picked is None:
+            print("selection (issue 1583): every mutant (%s)" % why)
+        else:
+            # Each shard deals every mutant and keeps those picked, so one whose selection failed runs more, never less.
+            print("selection (issue 1583): %d of %d mutants, %d of this shard's %d" % (
+                len(picked), every, sum(mutant in picked for mutant in chosen), len(chosen)))
+            chosen = [mutant for mutant in chosen if mutant in picked]
+            share = None    # each shard's baseline is its own mutants' tests: an empty shard leaves none unrun
+            if not chosen:      # an empty shard passes (issue 1583)
+                print("this shard holds none of them, and passes")
+                return 0
     return main(chosen, root, run, workers=at_once, where=where, share=share)
 
 
-def _reached(environ, root: pathlib.Path, groups: list, shard: list, git) -> str:
+def _reached(environ, root: pathlib.Path, groups: list, git) -> tuple:
+    """(the set of mutants picked or None for every one, a code for why, how many there are in all)."""
     try:
-        return reached.told(environ, root, groups, shard, git)
-    except Exception as err:    # NOSONAR: printed only, so no fault in the selection may fail a shard (issue 1583)
-        return "selection, printed and not applied (issue 1583): every mutant (selection_failed:%s)" % type(err).__name__
+        picked, why = reached.selection(environ, root, groups, git)
+        return None if picked is None else set(picked), why, sum(len(each) for _, each in groups)
+    except Exception as err:    # NOSONAR: any fault in the selection runs every mutant (issue 1583)
+        return None, "selection_failed:" + type(err).__name__, None
 
 
 if __name__ == "__main__":

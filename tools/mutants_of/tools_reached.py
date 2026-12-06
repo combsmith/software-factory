@@ -14,8 +14,6 @@ READ = ("tests.test_tools.MutantSelection."
            "test_the_change_is_read_from_the_merge_group_or_every_mutant_runs",)
 GIT = ("tests.test_tools.MutantSelection."
            "test_the_change_is_read_from_git_itself_with_each_path_as_git_wrote_it",)
-PRINTED = ("tests.test_tools.MutantSelection."
-           "test_a_merge_group_prints_the_selection_and_still_runs_every_mutant_of_its_shard",)
 
 TARGETS = ("tools/reached.py",)
 MUTANTS = [
@@ -130,6 +128,6 @@ MUTANTS = [
     ("git's paths are read with their line ends translated", "tools/reached.py",
      '    return done.returncode, done.stdout.decode("utf-8", "surrogateescape")',
      '    return done.returncode, done.stdout.decode("utf-8", "surrogateescape").replace("\\r", "\\n")', GIT),
-    ("a shard's count is of every mutant", "tools/reached.py",
-     "sum(mutant in reached for mutant in shard)", "len(reached)", PRINTED),
+    ("a change the selection reads is not applied", "tools/reached.py",
+     "        return chosen(paths, groups, graph(root))\n", "        return None, why\n", READ),
 ]
