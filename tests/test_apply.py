@@ -1442,6 +1442,7 @@ class Push(unittest.TestCase):
                     if path not in seen:
                         seen.add(path)
                         todo.append(path)
+            # The runner's marker for a module loaded by name counts as pushable on purpose: it errs toward protecting.
             return any(apply.push_refusal([path], [None], pushed) is None for path in seen)
         three = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
         mutants_of = tuple(sorted(set(three) | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]

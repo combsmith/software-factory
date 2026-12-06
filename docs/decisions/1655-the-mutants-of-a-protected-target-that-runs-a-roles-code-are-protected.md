@@ -8,7 +8,7 @@ A file of `tools/mutants_of/` is protected, at any suffix, where its target is p
 
 Limits:
 - Seven files whose target is only called by pushable code stay reported: the patch and push guards, the list reader, the schema reader, the context and decisions checks, and the walk. Direct tests kill their mutants, so they cannot show a caller routing around the target.
-- The files whose target is a model Lens's input, `harness/` and the like, are not ruled here.
+- The files whose target is a model Lens's input, `harness/` and the like, are not ruled here (issue 1657).
 - The named test modules stay pushable.
 - Revisit when the authoring Role pushes.
 
