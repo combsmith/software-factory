@@ -6997,12 +6997,12 @@ class PullBody(unittest.TestCase):
         self.assertEqual(changed("- w", "  - w", "    2. w", "   3. w", "- w", "- w", "- w"),
                          [say + "'## What changed' has 2 nested bullets, and it must be flat"])
         self.assertEqual(changed(*["- w"] * 4, "", "See record", "* * *", "5. w"), [say + "'## What changed' has 5 bullets, and the most is 4"])
-        for tail in (["2) w"], ["", "  More about item four.", "2. w"], ["", "-", "5. w"]):
+        for tail in (["2) w"], ["", "  More about item four.", "2. w"], ["", "", "  More about item four.", "2. w"], ["", "-", "5. w"]):
             self.assertEqual(changed(*["- w"] * 4, *tail), [say + "'## What changed' has 5 bullets, and the most is 4"])
-        self.assertEqual(changed("1. w", "   w", "2. w", "3. w", "4. w", "5. w"), [say + "'## What changed' has 5 bullets, and the most is 4"])
+        self.assertEqual(changed("1. w", "w", "2. w", "3. w", "4. w", "5. w"), [say + "'## What changed' has 5 bullets, and the most is 4"])
         self.assertEqual(changed(*["- w"] * 4, "\t2. w"), [])
         self.assertEqual(changed("- w", "  1. w"), [say + "'## What changed' has 1 nested bullets, and it must be flat"])
-        self.assertEqual(changed(*["- w"] * 3, "-   w", "  2. w"), [say + "'## What changed' has 1 nested bullets, and it must be flat"])
+        self.assertEqual(changed(*["- w"] * 3, "-    w", "  2. w"), [say + "'## What changed' has 1 nested bullets, and it must be flat"])
         self.assertEqual(changed("- w <!-- " + "x " * 40 + "-->", "-", "- ", "- <!-- area -->", "", "w " * 40), [])
         self.assertEqual(changed("- w", " - w", "  - w", "\t* w", "- w"),
                          [say + "'## What changed' has 2 nested bullets, and it must be flat"])

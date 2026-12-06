@@ -197,7 +197,7 @@ def changed_problems(lines: list) -> list:
             running = ongoing = False
             continue
         item = ITEM.match(text)
-        if not item and not ongoing and (last is None or indent(text) < text_column(last)):
+        if not item and not ongoing and text.strip() and (last is None or indent(text) < text_column(last)):
             last = None
         if item and ongoing and not interrupts(item, last):
             item = None
