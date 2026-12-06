@@ -1485,16 +1485,17 @@ class Push(unittest.TestCase):
 
     def test_a_package_at_the_name_of_a_protected_module_is_refused(self):  # issue 1643
         # Python imports a package ahead of a module of the same name, so a pushed kernel/gate/__init__.py would be
-        # loaded in place of the protected gate. Read from the list, so a new single-file entry is held too.
+        # loaded in place of the protected gate. Read from the list, so a new entry ending in .py is held too.
         modules = [entry["path"][:-len(".py")]
                    for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]
                    if entry["path"].endswith(".py")]
         self.assertLessEqual({"kernel/gate", "kernel/brakes", "kernel/coverage", "sim/world", "sim/issues",
                               "tests/test_simulator", "tests/test_issue_simulator"}, set(modules))
         for name in modules:
-            for path in (name, name + "/__init__.py", name + "/__main__.py", name + "/x/y.py"):
+            for path in (name, name + "/__init__.py", name + "/__init__.pyc", name + "/__main__.py", name + "/x/y.py"):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
-            self.assertIsNone(apply.push_refusal([name + "_x/__init__.py"], [None], own_list()), name)
+            # The entry is the package alone, not every name it begins.
+            self.assertIsNone(apply.push_refusal([name + "_x/__init__.py"], [None], [name + ".py", name + "/"]), name)
 
 
 def own_list() -> list:
