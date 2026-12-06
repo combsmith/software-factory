@@ -42,7 +42,7 @@ CHANGED_CUTOVER = "2026-12-08T00:00:00Z"  # after this cap merges, as WORDS_CUTO
 # A list item with text: a bullet, or nested where indented two columns or more.
 ITEM = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
 BREAK = re.compile(r"[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")    # a thematic break, which is no bullet
-HEADING = re.compile(r" {0,3}(?:#{1,6}(?:[ \t]|\Z)|=+[ \t]*\Z)")    # a heading or its = underline ends a paragraph
+HEADING = re.compile(r" {0,3}(?:#{1,6}(?![^ \t])|=+(?=[ \t]*\Z))")    # a heading or its = underline ends a paragraph
 # A comment as a renderer ends one: `<!-->` and `<!--->` at once, else at `-->` or `--!>`, or the end if left open.
 HTML_COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))", re.S)
 # The body's headings, from .github/pull_request_template.md, in their order.
