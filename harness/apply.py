@@ -127,7 +127,7 @@ def opened(effect_id: str, issue: int, branch: str, back) -> dict:
 
 def gates(finding: dict) -> bool:
     """Whether a raised Finding gates: a `security` one at any severity, any other when blocking or major (section 4.2)."""
-    return finding["category"] == "security" or finding["severity"] in ("blocking", "major")
+    return finding["category"] == gate.SECURITY or finding["severity"] in gate.GATING_SEVERITIES
 
 
 def finding_id(lens: str, surface: dict) -> str:
