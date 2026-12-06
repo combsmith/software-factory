@@ -6713,7 +6713,9 @@ class PullTitle(unittest.TestCase):
                              ("tools: let no second signal cut a clean-up (#1)", (8, 13)),
                              ("tools: make none of the jobs wait (#1)", (8, 16)),
                              ("tools: read nobody's list (#1)", (8, 18)), ("tools: look nowhere else (#1)", (8, 19)),
-                             ("tools: let fail no job on a retry (#1)", (8, 18)), ("tools: make wait no job (#1)", (8, 19))):
+                             ("tools: let fail no job on a retry (#1)", (8, 18)), ("tools: make wait no job (#1)", (8, 19)),
+                             ("tools: re-read no list (#1)", (8, 17)), ("tools: read  No list (#1)", (8, 15)),
+                             ("tools: make as none of it (#1)", (8, 19))):
             self.assertEqual(hidden(title), ["title_hidden_negative: characters %d to %d put a negative after a verb or a "
                                              "preposition; put it on the verb (refuse, skip, stop) or use 'only'" % where],
                              title)
@@ -6723,6 +6725,7 @@ class PullTitle(unittest.TestCase):
             self.assertEqual(len(hidden("harness: read the task files %s no link (#1)" % preposition)), 1, preposition)
         self.assertEqual(len(hidden("kernel: read an admission as none, from nothing (#1)")), 2)
         self.assertEqual(len(hidden("harness: read no files through no link (#1)")), 2)
+        self.assertEqual(len(hidden("harness: read the task files through  NOTHING (#1)")), 1)
         # The negative on the verb, "only", a contrast, a clause with its own subject, and "with no" describing a noun
         # pass; so do "no-op", a word that starts with "no", and a negative later than the first verb's object.
         for title in ("harness: refuse a linked task file in the advise step (#1590)",
@@ -6734,7 +6737,7 @@ class PullTitle(unittest.TestCase):
                       "tools: send nonempty lists to a reader (#1)", "tools: read the list as noted (#1)",
                       "tools: record that no advisory reader was asked (#1)", "tools: read lists, then no more (#1)",
                       "tools: read the list as no_list (#1)", "tools: read the list in no-op mode (#1)",
-                      "tools: hold the veto nobody used (#1)"):
+                      "tools: hold the veto nobody used (#1)", "tools: run the opt-in no flag (#1)"):
             self.assertEqual(hidden(title), [], title)
         self.assertEqual(pr_title.problems("harness: read the task files through no link (#1)"), [])
         # The check holds it from its cutover, on the pull request as GitHub has it; the desk's command holds it always.

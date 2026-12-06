@@ -42,9 +42,9 @@ CHANGED_CUTOVER = "2026-12-08T00:00:00Z"  # after this cap merges, as WORDS_CUTO
 NEGATIVE_CUTOVER = "2026-12-08T00:00:00Z"  # after the hidden negative's check merges, as CHANGED_CUTOVER was
 # A negative that a reader meets after the verb has said "do": right after the phrase's first verb (or the verb after
 # "let" or "make"), or right after a preposition. "no-op" is no negative (issue 1654).
-NEGATIVE = r"(?:no|nothing|none|nobody|nowhere)(?![-\w])"
-VERB_NEGATIVE = re.compile(r"(?:let |make )?[a-z]+ " + NEGATIVE)
-PREPOSITION_NEGATIVE = re.compile(r"\b(?:through|to|by|via|from|into|onto|as|at|on|in|over|under|past) " + NEGATIVE)
+NEGATIVE = r"(?i:no|nothing|none|nobody|nowhere)(?![-\w])"
+VERB_NEGATIVE = re.compile(r"(?:let |make )?[a-z][a-z-]* +" + NEGATIVE)
+PREPOSITION_NEGATIVE = re.compile(r"(?<![-\w])(?:through|to|by|via|from|into|onto|as|at|on|in|over|under|past) +" + NEGATIVE)
 # A list item with text: a bullet, or nested where indented two columns or more.
 ITEM = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
 BREAK = re.compile(r"[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")    # a thematic break, which is no bullet
@@ -87,9 +87,12 @@ def negative_problems(title: str) -> list:
     """Where `title` hides its negative after its first verb or a preposition, by characters only: nothing where not."""
     area = AREA.match(title)
     after = area.end() if area is not None else 0
-    seen = [VERB_NEGATIVE.match(title, after)] + list(PREPOSITION_NEGATIVE.finditer(title, after))
+    seen = {}
+    for one in [VERB_NEGATIVE.match(title, after)] + list(PREPOSITION_NEGATIVE.finditer(title, after)):
+        if one:
+            seen.setdefault(one.end(), one)     # a negative both patterns reach is said once
     return ["title_hidden_negative: characters %d to %d put a negative after a verb or a preposition; put it on the "
-            "verb (refuse, skip, stop) or use 'only'" % (one.start() + 1, one.end()) for one in seen if one]
+            "verb (refuse, skip, stop) or use 'only'" % (one.start() + 1, one.end()) for one in seen.values()]
 
 
 def problems(title: str) -> list:

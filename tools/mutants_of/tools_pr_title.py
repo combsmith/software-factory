@@ -13,22 +13,29 @@ TITLE_LOG = ("tests.test_tools.PullTitle.test_no_title_writes_a_command_into_the
 
 TARGETS = ("tools/pr_title.py",)
 MUTANTS = [
-    # Issue 1654: a negative right after the phrase's first verb or a preposition refuses (decision 1656).
-    ('a verb may take a negative', 'tools/pr_title.py', 'seen = [VERB_NEGATIVE.match(title, after)] + list(', 'seen = list(', NEGATIVE),
+    # Issue 1654: a negative right after the phrase's first verb or a preposition refuses (decision 1656). Two
+    # prepositions stand as samples; the test loops over all fourteen.
+    ('a verb may take a negative', 'tools/pr_title.py', 'for one in [VERB_NEGATIVE.match(title, after)] + list(', 'for one in list(', NEGATIVE),
     ('a preposition may take a negative', 'tools/pr_title.py', '] + list(PREPOSITION_NEGATIVE.finditer(title, after))', ']', NEGATIVE),
     ('any verb of the phrase may lead the negative', 'tools/pr_title.py', '[VERB_NEGATIVE.match(title, after)]', '[VERB_NEGATIVE.search(title, after)]', NEGATIVE),
     ("the area's words are the phrase", 'tools/pr_title.py', '    after = area.end() if area is not None else 0\n', '    after = 0\n', NEGATIVE),
     ('a no-op is a negative', 'tools/pr_title.py', '|nowhere)(?![-\\w])"', '|nowhere)(?!\\w)"', NEGATIVE),
     ('a word that starts with no is a negative', 'tools/pr_title.py', '|nowhere)(?![-\\w])"', '|nowhere)"', NEGATIVE),
-    ('nothing is no negative', 'tools/pr_title.py', '(?:no|nothing|none|', '(?:no|none|', NEGATIVE),
-    ('none is no negative', 'tools/pr_title.py', '(?:no|nothing|none|', '(?:no|nothing|', NEGATIVE),
+    ('nothing is no negative', 'tools/pr_title.py', '(?i:no|nothing|none|', '(?i:no|none|', NEGATIVE),
+    ('none is no negative', 'tools/pr_title.py', '(?i:no|nothing|none|', '(?i:no|nothing|', NEGATIVE),
+    ('a capital negative is no negative', 'tools/pr_title.py', 'r"(?i:no|nothing|', 'r"(?:no|nothing|', NEGATIVE),
     ('nobody is no negative', 'tools/pr_title.py', '|none|nobody|nowhere)', '|none|nowhere)', NEGATIVE),
     ('nowhere is no negative', 'tools/pr_title.py', '|none|nobody|nowhere)', '|none|nobody)', NEGATIVE),
-    ('the verb after let is not read', 'tools/pr_title.py', 're.compile(r"(?:let |make )?[a-z]+ "', 're.compile(r"(?:make )?[a-z]+ "', NEGATIVE),
-    ('the verb after make is not read', 'tools/pr_title.py', 're.compile(r"(?:let |make )?[a-z]+ "', 're.compile(r"(?:let )?[a-z]+ "', NEGATIVE),
-    ('a word ending in a preposition is one', 'tools/pr_title.py', 're.compile(r"\\b(?:through|', 're.compile(r"(?:through|', NEGATIVE),
+    ('the verb after let is not read', 'tools/pr_title.py', 're.compile(r"(?:let |make )?[a-z]', 're.compile(r"(?:make )?[a-z]', NEGATIVE),
+    ('the verb after make is not read', 'tools/pr_title.py', 're.compile(r"(?:let |make )?[a-z]', 're.compile(r"(?:let )?[a-z]', NEGATIVE),
+    ('a verb holds no hyphen', 'tools/pr_title.py', ')?[a-z][a-z-]* +"', ')?[a-z]+ +"', NEGATIVE),
+    ('a verb takes one space only', 'tools/pr_title.py', ')?[a-z][a-z-]* +"', ')?[a-z][a-z-]* "', NEGATIVE),
+    ('a preposition takes one space only', 'tools/pr_title.py', '|over|under|past) +"', '|over|under|past) "', NEGATIVE),
+    ('a word after a hyphen is a preposition', 'tools/pr_title.py', 'r"(?<![-\\w])(?:through|', 'r"(?<!\\w)(?:through|', NEGATIVE),
+    ('one negative is said twice', 'tools/pr_title.py', 'seen.setdefault(one.end(), one)', 'seen.setdefault(one.start(), one)', NEGATIVE),
+    ('a word ending in a preposition is one', 'tools/pr_title.py', 're.compile(r"(?<![-\\w])(?:through|', 're.compile(r"(?:through|', NEGATIVE),
     ('through is no preposition', 'tools/pr_title.py', '(?:through|to|by|', '(?:to|by|', NEGATIVE),
-    ('past is no preposition', 'tools/pr_title.py', '|over|under|past) "', '|over|under) "', NEGATIVE),
+    ('past is no preposition', 'tools/pr_title.py', '|over|under|past) +"', '|over|under) +"', NEGATIVE),
     ("the place is said from 0", 'tools/pr_title.py', '% (one.start() + 1, one.end())', '% (one.start(), one.end())', NEGATIVE),
     ('a hidden negative refuses before its cutover', 'tools/pr_title.py', '        if opened >= NEGATIVE_CUTOVER and isinstance(title, str):\n', '        if isinstance(title, str):\n', NEGATIVE),
     ("a title opened at the negative's cutover is not held", 'tools/pr_title.py', 'if opened >= NEGATIVE_CUTOVER and', 'if opened > NEGATIVE_CUTOVER and', NEGATIVE),
