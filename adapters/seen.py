@@ -519,7 +519,8 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
         whole &= at is not False and _key(c.get("node_id")) is not None
         add(by, "comment", _key(c.get("node_id")), at or None)
     # A conversion locks the issue by its organization: the platform's part of it, no write (trials/P-84.json).
-    converted = any(_object(e).get("event") == "converted_to_discussion" for e in parts["events"])
+    converted = item["type"] == "issue" and any(_object(e).get("event") == "converted_to_discussion"
+                                                for e in parts["events"])
     for e in map(_object, parts["events"]):
         name = e.get("event")
         if not isinstance(name, str):

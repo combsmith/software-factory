@@ -473,6 +473,7 @@ class Override(unittest.TestCase):
         issue = dict(ITEM, type="issue", number=41)
         told = dict(seen(), gone=[{"item": issue, "answer": 404}, {"item": issue, "answer": 404},
                                   {"item": dict(issue, number=43), "answer": 410},
+                                  {"item": dict(issue, number=44), "answer": 301},
                                   {"item": dict(issue, number=44), "answer": 301}])
         assert not validate(told, SCHEMAS["seen"], schemas=SCHEMAS)
         found = check(told)
@@ -1087,6 +1088,10 @@ class SeenPort(unittest.TestCase):
         merged = [{"event": "merged", "actor": PERSON, "created_at": EARLY, "id": 8}]
         github = Pages({path: [old, closed, merged, old]}, {**LEFT_ANSWERS, ("GET", ISSUE): {"number": 42, "state": "closed"}})
         self.assertIs(seen_.read(github, dict(ITEM, type="issue"), seen_.GONE, IDENTITIES, APPS, SINCE)[2], True)
+        # Or at its conversion to a discussion (issue 1670).
+        converted = [{"event": "converted_to_discussion", "actor": PERSON, "created_at": EARLY, "id": 7}]
+        github = Pages({path: [old, converted, old, old]}, {**LEFT_ANSWERS, ("GET", ISSUE): {"number": 42, "state": "closed"}})
+        self.assertIs(seen_.read(github, dict(ITEM, type="issue"), seen_.GONE, IDENTITIES, APPS, SINCE)[2], True)
         # A pull request's merge ends its read back, as a close does (Astra).
         github = Pages({path: [old, old, merged]}, LEFT_ANSWERS)
         self.assertIs(seen_.read(github, ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], True)
@@ -1633,9 +1638,11 @@ class SeenPort(unittest.TestCase):
         none = {**answers, ("GET", ISSUE + "/timeline?per_page=100"): []}
         self.assertIs(seen_.read(GitHub(none), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], False)
         # A conversion to a discussion closes an issue alone (issue 1670).
-        converted = {**answers, ("GET", ISSUE + "/timeline?per_page=100"): [
-            {"event": "converted_to_discussion", "actor": PERSON, "created_at": AT}]}
-        self.assertIs(seen_.read(GitHub(converted), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], False)
+        converted = {"event": "converted_to_discussion", "actor": PERSON, "created_at": AT}
+        for events in ([converted], [P84["exchanges"][6]["response"]["body"][1], converted,
+                                     {"event": "closed", "actor": PERSON, "created_at": AT}]):
+            timeline = {**answers, ("GET", ISSUE + "/timeline?per_page=100"): events}
+            self.assertIs(seen_.read(GitHub(timeline), ITEM, seen_.GONE, IDENTITIES, APPS, SINCE)[2], False)
 
     def test_an_issue_that_left_is_read_with_its_close(self):  # issue 916, decision 0235
         # An issue the pass before served that has left is read first by its state. Closed, it is read as a pull request
@@ -1753,6 +1760,7 @@ class SeenPort(unittest.TestCase):
         # An organization's lock is short beside a close: only a conversion makes it the platform's.
         closed = events[:2] + [dict(events[2], event="closed", actor=PERSON)]
         self.assertIs(read(closed)[2], False)
+        self.assertIs(read([dict(events[1], actor={"type": "Organization"}), events[2]])[2], False)
         # Beside a conversion, a lock by any other account is read as any lock is: the Controller's is its write.
         writes, _, whole = read([dict(events[1], actor=CONTROLLER), events[2]])
         self.assertEqual(([(w["by"], w["kind"]) for w in writes], whole), ([("controller", "lock")], True))

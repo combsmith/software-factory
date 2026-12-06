@@ -670,4 +670,13 @@ MUTANTS = [
      ' and actor.get("type") == "Organization":\n            continue\n', ' and actor.get("type") == "Organization":\n            pass\n', ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
     ("any account's lock beside a conversion is no write", 'adapters/seen.py',
      ' and actor.get("type") == "Organization":', ':', ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
+    ("a pull request's conversion explains an organization's lock", 'adapters/seen.py',
+     'converted = item["type"] == "issue" and any(', 'converted = any(',
+     ('tests.test_reconcile.SeenPort.test_a_pull_request_read_as_left_before_is_read_again_though_its_close_is_older_than_the_window',)),
+    ("an organization's lock by no id beside a conversion is no write", 'adapters/seen.py',
+     'if converted and name == "locked" and _positive(actor.get("id")) and', 'if converted and name == "locked" and',
+     ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
+    ("a conversion does not end an issue's read back", 'adapters/seen.py',
+     'else ISSUE_ENDS) if kept == GONE', 'else ("closed",)) if kept == GONE',
+     ('tests.test_reconcile.SeenPort.test_an_item_read_as_gone_is_read_back_to_its_close',)),
 ]
