@@ -7,7 +7,7 @@ Status: accepted. 2026-12-06, the Factory Builder, on the Solution Architect's r
 On a merge group, a mutant of `kernel/gate.py`, `kernel/brakes.py` or `kernel/coverage.py` is reached by a change to any file that a test module it names imports, directly or through other files. `FOLLOWED` in `tools/reached.py` names the three. Every other target's mutants are reached as record 1618 holds.
 
 Limits:
-- The graph is the head's. A changed file that drops its import of a target is still reached through the test modules, which import `kernel/decide.py`. Only a change to the test module itself breaks that chain, and that change reaches the mutants directly.
+- The graph is the head's. A changed file that drops its import of a target is still reached through the test modules, which import `kernel/decide.py`. A push that changes both a test module's imports and the chain below it escapes the chain, but the test module's own change still reaches the mutants it names.
 - For every other target, a named test module's imports are still not followed. Following them for all targets would bring most merge groups to about 10,000 of 13,804 mutants. Following every importer of every target would take `harness/push.py` from 401 to 7,894. Both were declined on cost.
 
 ## Why
