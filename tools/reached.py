@@ -3,10 +3,9 @@
 A mutant is reached by a change to its target, its target's package or imports, a test module it names (the module
 alone, not its imports), or its own file of mutants or that file's imports. Every mutant is reached by a change that
 cannot be read or touches the runner, by a Python file the head does not hold, by a file that is not Python but in
-NARROW or one under tools/ a mutant of an unchanged file targets, and while a file outside tests/ loads modules by name
-that BY_NAME does not name (the Solution Architect, 2026-12-05). Code a list naming sys.executable runs by "-c" is read,
-a load by name unless written out (issue 1619). Limits: a test module's own imports are not followed, nor a child
-started otherwise.
+NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
+name (the Solution Architect, 2026-12-05). Code a list naming sys.executable runs by "-c" is read, a load by name unless
+written out (issue 1619). Limits: a test module's own imports are not followed, nor a child started otherwise.
 """
 from __future__ import annotations
 
@@ -136,8 +135,7 @@ def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
 def chosen(changed: list, groups: list, graph: dict) -> tuple:
     """(the mutants of `groups`, a list of (the file that defines them, mutants), that the paths `changed` reach, or None
     for every mutant; a code for why). `graph` maps each Python file of the tree to the files it imports."""
-    # A file's claim on a target counts only while that file is unchanged, so as the base holds it: a push cannot make a
-    # script under tools/ its own new mutants' alone (issue 1623).
+    # A claim on a target counts only while its file is unchanged, as the base holds it (issue 1623).
     owned = {owner for owner, _ in groups} | {mutant[1] for owner, mutants in groups if owner not in changed
                                               for mutant in mutants}
     rules = (   # in this order over every path, so that the code printed is the first rule's (SA, 2026-12-05)
