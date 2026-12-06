@@ -285,8 +285,8 @@ def known(previous: list) -> dict:
     in a row read none for that attempt and each read its list whole, its count of active Runs a count, or marks it
     `outcome_read`, read whole for that Run alone: a list read short may have read none where there was one, and an
     outcome GitHub listed late is read the pass after. A record before the mark is read by the list alone. A key
-    either record lists twice is kept by neither. A fault the earlier read is kept where the later does not list its
-    Run, so one failed list read costs no reads again (issue 1628)."""
+    either record lists twice is kept by neither; both are `pass/1` records. A fault the earlier read is kept where the
+    later does not list its Run, so one failed list read costs no reads again; two in a row still do (issue 1628)."""
     def read(record) -> tuple:
         runs_ = record.get("runs") if isinstance(record, dict) else None
         if not isinstance(runs_, list):
@@ -314,9 +314,9 @@ def known(previous: list) -> dict:
 
 def engines(previous: list) -> dict:
     """What each Run's outcome said beside its fault, by its Run id and when its attempt started: whether its Engine
-    step started (issue 757), and when GitHub's limit resets (issue 838). It is read from the last two records as
-    `known` reads faults. Only a true or a false is kept of the one, and a whole number of the other. A key a record
-    lists twice is not kept."""
+    step started (issue 757), and when GitHub's limit resets (issue 838): the last record's word, or the one before's
+    for a Run the last does not list, taken only beside an outcome `known` keeps. Only a true or a false is kept of the
+    one, and a whole number of the other. A key a record lists twice is not kept."""
     def said_in(record) -> tuple:
         rows = record.get("runs") if isinstance(record, dict) else None
         if not isinstance(rows, list):
