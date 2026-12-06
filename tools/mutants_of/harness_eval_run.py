@@ -1,6 +1,8 @@
 """The mutants of `harness/eval/run.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import APART, NO_ANSWER
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1657).
+APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
+NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
 
 TARGETS = ("harness/eval/run.py",)
 MUTANTS = [

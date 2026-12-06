@@ -1429,12 +1429,11 @@ class Push(unittest.TestCase):
                                          "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
                                          "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
                                          "eval_result", "mutants", "desk", "reached"))
-        # And the mutants of each protected target whose imports reach code a Role may push, derived so a check that
-        # gains such an import is held too, and the gate's, which that code calls (issues 1636, 1644).
+        # And the mutants of each target a Role may not push whose imports reach pushable code, derived so a module
+        # that gains such an import is held too, and the gate's, which that code calls (issues 1636, 1644, 1657).
         from tools import mutants, reached
         from tools.hooks import protected
         graph, pushed = reached.graph(ROOT), own_list()
-        kept = [path for path, _ in protected.load()["protected"]]
 
         def reaches_pushed(target):
             seen, todo = {target}, [target]
@@ -1447,11 +1446,11 @@ class Push(unittest.TestCase):
             return any(apply.push_refusal([path], [None], pushed) is None for path in seen)
         three = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
         mutants_of = tuple(sorted(set(three) | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
-                                                if any(target.endswith(".py") and apply.push_refusal([target], [None], kept)
+                                                if any(target.endswith(".py") and apply.push_refusal([target], [None], pushed)
                                                        and reaches_pushed(target) for target in area.TARGETS)}))
-        # The runner and verify import pushable code and load more by name; the worlds run the Kernel.
-        self.assertLessEqual({"tools/mutants_of/" + name for name in ("tools_mutants", "tools_verify", "sim_world")},
-                             set(mutants_of))
+        # The runner and verify import pushable code and load more by name; the worlds, apply and run reach it too.
+        self.assertLessEqual({"tools/mutants_of/" + name for name in ("tools_mutants", "tools_verify", "sim_world",
+                                                                      "harness_apply", "harness_run")}, set(mutants_of))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
         # (Astra's and Carbon's reads).
         source = (ROOT / "tools" / "verify.py").read_text()
@@ -1482,7 +1481,8 @@ class Push(unittest.TestCase):
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
-                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
+                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/harness_task.py",
+                     "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
         listed = {entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]}

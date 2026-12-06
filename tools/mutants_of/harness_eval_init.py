@@ -1,6 +1,10 @@
 """The mutants of `harness/eval/__init__.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import ALSO_AT_JOB, APART, NO_ANSWER, SURPLUS_JOB
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1657).
+ALSO_AT_JOB = ("tests.test_evals.EvalJob.test_a_pass_at_an_alternate_place_alone_is_marked_in_the_report_and_counted",)
+APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
+NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
+SURPLUS_JOB = ("tests.test_evals.EvalJob.test_the_report_counts_each_cases_gating_findings_away_from_the_place",)
 
 SCRATCH_PARTS = ("tests.test_evals.EvalJob.test_a_set_of_no_case_ends_the_run_before_anything_is_read",)
 SURPLUS_GATE = ("tests.test_evals.EvalJob.test_a_gate_set_fails_a_case_on_the_surplus_bound_alone",)
