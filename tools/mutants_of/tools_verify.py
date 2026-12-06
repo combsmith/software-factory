@@ -1,6 +1,7 @@
 """The mutants of `tools/verify.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import MAIN_ROWS
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1644).
+MAIN_ROWS = ("tests.test_tools.Decisions.test_a_row_main_holds_names_no_mutant_until_its_check_changes",)
 
 # Issue 1109: the test of the size note make checks prints.
 DESK_NOTE = ("tests.test_tools.Desk.test_make_checks_note_fails_nothing",)
