@@ -17953,6 +17953,22 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(self.chosen("tools/mutants_of/k_json.json"), ([self.BY_JSON], "reached"), "a file of mutants")
         self.assertEqual(self.chosen("a\n::error::b"), (None, "data_changed:'a\\n::error::b'"), "a path prints on one line")
 
+    def test_a_script_under_tools_reaches_only_its_own_mutants_while_the_file_that_targets_it_is_unchanged(self):
+        self.assertEqual(self.chosen("tools/s.sh"), ([self.BY_SCRIPT], "reached"))
+        self.assertEqual(self.chosen("tools/s.sh", "tools/mutants_of/k_data.py"), (None, "data_changed:'tools/s.sh'"),
+                         "a claim the push itself makes is not the base's")
+
+    def test_text_run_as_code_and_the_builtins_table_load_by_name(self):
+        files = frozenset(("tools/__init__.py", "tools/walk.py"))
+        self.assertLessEqual(verify.RUNS_TEXT, reached.BY_NAME_ALONE)
+        for source in ("exec('import os')\n", "eval(text)\n", "run = compile\n",
+                       "__builtins__.__dict__['__import__']('os')\n", "f = __builtins__['__import__']\n",
+                       "f = sys.modules['os'].__builtins__\n", "f = mod.__import__\n"):
+            self.assertIn(reached.LOADS, reached.imports(source, "k/e.py", files), source)
+        bound = "import re\nre.compile('a')\nx.exec()\nclass O:\n    compile = False\n"
+        self.assertNotIn(reached.LOADS, reached.imports(bound, "k/e.py", files),
+                         "a method, or a name bound and not read, runs no text")
+
     def test_a_file_outside_tests_that_loads_by_name_reaches_every_mutant_until_the_table_names_it(self):
         self.assertEqual(self.chosen("docs/x.md", graph=dict(self.GRAPH, **{"k/e.py": {reached.LOADS}})),
                          (None, "loads_by_name:'k/e.py'"))

@@ -16,6 +16,10 @@ READ = ("tests.test_tools.MutantSelection."
            "test_the_change_is_read_from_the_merge_group_or_every_mutant_runs",)
 GIT = ("tests.test_tools.MutantSelection."
            "test_the_change_is_read_from_git_itself_with_each_path_as_git_wrote_it",)
+SCRIPT = ("tests.test_tools.MutantSelection."
+          "test_a_script_under_tools_reaches_only_its_own_mutants_while_the_file_that_targets_it_is_unchanged",)
+RUNS = ("tests.test_tools.MutantSelection."
+        "test_text_run_as_code_and_the_builtins_table_load_by_name",)
 
 TARGETS = ("tools/reached.py",)
 MUTANTS = [
@@ -73,8 +77,6 @@ MUTANTS = [
      ' and not (path.startswith("tools/") and path in owned)))', " and True))", DATA),
     ("a file a mutant targets reaches only its mutants wherever it is", "tools/reached.py",
      ' and not (path.startswith("tools/") and path in owned)))', " and path not in owned))", DATA),
-    ("a file of mutants that is not Python reaches every mutant", "tools/reached.py",
-     "for path in [owner] + [mutant[1] for mutant in mutants]}", "for path in [mutant[1] for mutant in mutants]}", DATA),
     ("a changed path prints as it is", "tools/reached.py",
      '                return None, "%s:%r" % (code, path)\n', '                return None, "%s:%s" % (code, path)\n', DATA),
     # A file outside tests/ that loads by name reaches every mutant until BY_NAME names it and its edges.
@@ -88,6 +90,23 @@ MUTANTS = [
     ("__import__ is not read as a load by name", "tools/reached.py",
      '            found.add(LOADS)\n        if isinstance(node, ast.Import):', "            pass\n        if isinstance(node, "
      "ast.Import):", BY_NAME),
+    # Issue 1623: text run as code and the builtins' table load by name; a script's claim is the base's.
+    ("text run as code is not read as a load by name", "tools/reached.py",
+     'BY_NAME_ALONE = frozenset(("exec", "eval", "compile", ', 'BY_NAME_ALONE = frozenset((', RUNS),
+    ("the builtins' table by its name is not read as a load by name", "tools/reached.py",
+     '"compile", "__import__", "__builtins__"))', '"compile", "__import__"))', RUNS),
+    ("the builtins' table as an attribute is not read as a load by name", "tools/reached.py",
+     'node.attr in ("__import__", "__builtins__"):', 'node.attr in ("__import__",):', RUNS),
+    ("__import__ as an attribute is not read as a load by name", "tools/reached.py",
+     'node.attr in ("__import__", "__builtins__"):', 'node.attr in ("__builtins__",):', RUNS),
+    ("a name bound, not read, is read as a load by name", "tools/reached.py",
+     "node.id in BY_NAME_ALONE and isinstance(node.ctx, ast.Load)", "node.id in BY_NAME_ALONE", RUNS),
+    ("a method named as text run as code is read as a load by name", "tools/reached.py",
+     'node.attr in ("__import__", "__builtins__"):', "node.attr in BY_NAME_ALONE:", RUNS),
+    ("a push's own claim on a script under tools/ stands", "tools/reached.py",
+     " for owner, mutants in groups if owner not in changed\n", " for owner, mutants in groups\n", SCRIPT),
+    ("a changed file of mutants is not its own", "tools/reached.py",
+     "    owned = {owner for owner, _ in groups} | {", "    owned = {", DATA),
     ("the edges BY_NAME names are not in the graph", "tools/reached.py",
      "            found[rel] |= {other for other in files if other.startswith(folders)}\n", "            pass\n", BY_NAME),
     ("tools/untested.py is not named as loading by name", "tools/reached.py",
