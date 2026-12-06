@@ -173,29 +173,30 @@ def length_problems(body: str) -> list:
     return ["body_too_long: the body is %d words, and the most is %d" % (words, BODY_WORDS)] if words > BODY_WORDS else []
 
 
-def interrupts(mark: str, inner: bool, last: str) -> bool:
-    """CommonMark's 5.2: only a bullet, an ordered 1 or the next item of the same ordered list ends a running paragraph."""
-    number = mark[:-1]
-    return not number or int(number) == 1 or (not inner and last[-1] == mark[-1])
+def interrupts(item, last) -> bool:
+    """CommonMark's 5.2: only a bullet, an ordered 1 or the same ordered list's next item ends a running paragraph.
+    The next item stands left of the running item's text, which starts a column after its marker."""
+    number, mark = item.group(2)[:-1], last.group(2)
+    return not number or int(number) == 1 or (
+        len(item.group(1).expandtabs(4)) < len(last.group(1).expandtabs(4)) + len(mark) + 1 and mark[-1] == item.group(2)[-1])
 
 
 def changed_problems(lines: list) -> list:
     """Why What changed, its visible `lines`, is not flat and short: counts only. A bullet runs to a blank line or a break."""
-    words, nested, running, mark = [], 0, False, ""
+    words, nested, running, last = [], 0, False, None
     for text in lines:
         if BREAK.fullmatch(text):
             running = False
             continue
         item = ITEM.match(text)
-        inner = bool(item) and len(item.group(1).expandtabs(4)) > 1
-        if item and running and not interrupts(item.group(2), inner, mark):
+        if item and running and not interrupts(item, last):
             item = None
-        if inner and item:
+        if item and len(item.group(1).expandtabs(4)) > 1:
             nested, running = nested + 1, False
             continue
         if item:
             words.append(0)
-            running, mark = True, item.group(2)
+            running, last = True, item
         elif not text.strip():
             running = False
         if running:
