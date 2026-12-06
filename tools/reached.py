@@ -3,8 +3,8 @@
 A mutant is reached by a change to its target, its target's package or imports, a test module it names (the module
 alone, not its imports), or its own file of mutants or that file's imports. Every mutant is reached by a change that
 cannot be read or touches the runner, by a Python file the head does not hold, by a file that is not Python but in
-NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
-name (the Solution Architect, 2026-12-05). Limit: a test module's own imports are not followed.
+NARROW or one under tools/ a mutant of an unchanged file targets, and while a file outside tests/ loads modules by name
+that BY_NAME does not name (the Solution Architect, 2026-12-05). Limit: a test module's own imports are not followed.
 """
 from __future__ import annotations
 
@@ -31,6 +31,8 @@ NARROW_NAMES = ("AGENTS.md", "CLAUDE.md", "README.md")
 # files of mutants, tools/verify.py its checks). Any other reaches every mutant until it is named here.
 BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tools/",)}
 LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")     # tools/check_writes.py's
+# What loads by name without an import: text run as code (tools/verify.py's RUNS_TEXT) and the builtins' own table.
+BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
 LOADS = "<loads by name>"
 READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -50,7 +52,8 @@ def imports(source: str, path: str, files: frozenset) -> set:
     package = path.rsplit("/", 1)[0].split("/") if "/" in path else []
     found = set()
     for node in ast.walk(walk.parse(source, path)):
-        if isinstance(node, (ast.Name, ast.Attribute)) and "__import__" in (getattr(node, "id", ""), getattr(node, "attr", "")):
+        if isinstance(node, ast.Name) and node.id in BY_NAME_ALONE \
+                or isinstance(node, ast.Attribute) and node.attr in ("__import__", "__builtins__"):     # not re.compile
             found.add(LOADS)
         if isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
@@ -99,7 +102,10 @@ def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
 def chosen(changed: list, groups: list, graph: dict) -> tuple:
     """(the mutants of `groups`, a list of (the file that defines them, mutants), that the paths `changed` reach, or None
     for every mutant; a code for why). `graph` maps each Python file of the tree to the files it imports."""
-    owned = {path for owner, mutants in groups for path in [owner] + [mutant[1] for mutant in mutants]}
+    # A file's claim on a target counts only while that file is unchanged, so as the base holds it: a push cannot make a
+    # script under tools/ its own new mutants' alone (issue 1623).
+    owned = {owner for owner, _ in groups} | {mutant[1] for owner, mutants in groups if owner not in changed
+                                              for mutant in mutants}
     rules = (   # in this order over every path, so that the code printed is the first rule's (SA, 2026-12-05)
         ("runner_changed", lambda path: path in RUN_ALL),
         ("test_helper_changed", lambda path: path.startswith("tests/") and path.endswith(".py")
