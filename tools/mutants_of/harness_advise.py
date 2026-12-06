@@ -81,7 +81,7 @@ MUTANTS = [
      'for name in (row["path"], row["previous"]) if isinstance(name, str)]',
      'for name in (row["path"],) if isinstance(name, str)]', ADVISE_EACH),
     ('a reader is asked with the response not stored in the background', 'harness/advise.py',
-     '"reasoning": {"effort": effort}, "background": True, "store": True})',
+     '"reasoning": {"effort": effort},\n                             "background": True, "store": True})',
      '"reasoning": {"effort": effort}})', ADVISE_EACH),
     ('the rules the folder holds are not sent', 'harness/advise.py',
      '    held = "\\n\\n".join("--- %s ---\\n%s" % (name, rules[name]) for name in sorted(rules)) or "(none was read)"\n',
