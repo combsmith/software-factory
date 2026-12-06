@@ -28,7 +28,7 @@ MUTANTS = [
      'actor.get("kind") == "human" and actor.get("can_write") is True', 'actor.get("kind") == "human"',
      ("tests.test_adapters.Issues.test_the_writers_last_acts_and_each_apps_latest_comment_are_read",)),
     ("a minor finding gates in what a review is shown", "kernel/gate.py",
-     'th["severity"] in GATING_SEVERITIES', "True",
+     'th["severity"] in GATING_SEVERITIES', 'th["severity"] in GATING_SEVERITIES | {"minor"}',
      ("tests.test_apply.Apply.test_a_review_is_shown_its_lenss_open_findings_that_gate",)),
     # Killed at tests/test_evals.py:202, the aside case's major Finding with criterion None; keep that assertion.
     ("a major finding does not gate an eval case", "kernel/gate.py",
