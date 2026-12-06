@@ -42,6 +42,7 @@ CHANGED_CUTOVER = "2026-12-08T00:00:00Z"  # after this cap merges, as WORDS_CUTO
 # A list item with text: a bullet, or nested where indented two columns or more.
 ITEM = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
 BREAK = re.compile(r"[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")    # a thematic break, which is no bullet
+HEADING = re.compile(r" {0,3}(?:#{1,6}(?:[ \t]|\Z)|=+[ \t]*\Z)")    # a heading or its = underline ends a paragraph
 # A comment as a renderer ends one: `<!-->` and `<!--->` at once, else at `-->` or `--!>`, or the end if left open.
 HTML_COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|\Z))", re.S)
 # The body's headings, from .github/pull_request_template.md, in their order.
@@ -195,6 +196,9 @@ def changed_problems(lines: list) -> list:
     for text in lines:
         if BREAK.fullmatch(text):
             running = ongoing = False
+            continue
+        if HEADING.match(text):    # inside a bullet, its words are not counted, but the bullet runs on
+            ongoing = False
             continue
         item = ITEM.match(text)
         if not item and not ongoing and text.strip() and (last is None or indent(text) < text_column(last)):
