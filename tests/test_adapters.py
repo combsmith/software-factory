@@ -5817,6 +5817,8 @@ REFUSALS = {
     # Azure's answers to the advisory reader, a key it does not know, 401, and a burst's 429: no port asks Azure; the
     # advisory parser reads them (P-76, decision 0224).
     ("P-76", 0): None, ("P-76", 6): None,
+    # The timeline and comments of an issue transferred out of the canary, 404 each; part 3 of issue 1095 reads them.
+    ("P-84", 3): None, ("P-84", 4): None,
 }
 # Every 404 a trial shows for a thing that does not stand, asked as that answer, never as a refusal: the work branch a
 # push reads before it is made, which the push guard reads as the branch admitted none of (P-71, issue 838).
