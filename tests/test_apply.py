@@ -5,6 +5,7 @@ handed to it through a pipe, as the job hands the App's key.
 """
 from __future__ import annotations
 
+import ast
 import base64
 import copy
 import hashlib
@@ -1448,7 +1449,7 @@ class Push(unittest.TestCase):
         mutants_of = tuple(sorted(set(three) | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
                                                 if any(target.endswith(".py") and apply.push_refusal([target], [None], kept)
                                                        and reaches_pushed(target) for target in area.TARGETS)}))
-        # The runner and verify reach the tree by name, the worlds through the Kernel.
+        # The runner and verify import pushable code and load more by name; the worlds run the Kernel.
         self.assertLessEqual({"tools/mutants_of/" + name for name in ("tools_mutants", "tools_verify", "sim_world")},
                              set(mutants_of))
         # Every check verify's list names is among them, read from that list, so a check added to it is held too
@@ -1481,8 +1482,7 @@ class Push(unittest.TestCase):
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
-                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py",
-                     "tools/mutants_of/guards_push.py", "tools/mutants_of/tools_walk.py", "tools/mutants_of/tools_hooks_protected.py"):
+                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
         listed = {entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]}
@@ -1496,9 +1496,12 @@ class Push(unittest.TestCase):
                   if set(area.TARGETS) & {"kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"}}
         self.assertEqual({"tools/mutants_of/" + name for name in owners}, set(three))
         for name in mutants_of:
-            self.assertIsNone(re.search(r"^\s*(from|import)\s", (ROOT / (name + ".py")).read_text(), re.M), name)
-        self.assertEqual([what for _, what in protected.listed(protected.load(), ["tools/mutants_of/kernel_decide.py"])],
-                         [json.loads((ROOT / "config" / "hooks.json").read_text())["reported"][-1]["is"]])
+            tree = ast.parse((ROOT / (name + ".py")).read_text())
+            self.assertFalse([node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))], name)
+        reported = json.loads((ROOT / "config" / "hooks.json").read_text())["reported"][-1]["is"]
+        rest = ["tools/mutants_of/%s.py" % area.name for area in mutants.areas(ROOT)[0]
+                if "tools/mutants_of/" + area.name not in mutants_of]
+        self.assertEqual([what for _, what in protected.listed(protected.load(), rest)], [reported] * len(rest))
         # And what the list refuses, not only how it is spelt: of every file under tools/ in this tree, the hooks aside,
         # a push is refused for these alone, whatever pattern an entry is written as (Astra's read of issue 1048's change).
         def held(path):
