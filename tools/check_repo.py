@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import ast
 import hashlib
-import importlib.machinery
 import json
 import os
 import pathlib
@@ -138,10 +137,12 @@ LINKS = set()
 # Compiled code. Python loads it ahead of the source beside it, or with none there, and no check reads it.
 COMPILED = {".pyc", ".pyo", ".so", ".pyd"}
 EXCHANGES = "release-exchanges.json"     # release/exchanges.py's NAME, at the checkout's root
-# Standard modules some platform lacks, for Python 3.9, which has no sys.stdlib_module_names. Python finds the checkout
-# after the standard library, so where a module is absent a top-level file of its name loads in its place (issue 1615).
+# Python finds the checkout after the standard library, so where a platform lacks a standard module, a top-level file
+# of its name loads in its place (issue 1615). Python 3.9 has no sys.stdlib_module_names: these are the modules some
+# platform lacks, and the frozen ones its standard library's folders do not show.
 ELSEWHERE = {"_frozen_importlib", "_frozen_importlib_external", "_gdbm", "_msi", "_overlapped", "_scproxy", "_tkinter",
-             "_winapi", "_wmi", "msilib", "msvcrt", "nt", "ossaudiodev", "spwd", "winreg", "winsound"}
+             "_winapi", "_wmi", "ensurepip", "idlelib", "lib2to3", "msilib", "msvcrt", "nt", "ossaudiodev", "spwd",
+             "test", "tkinter", "winreg", "winsound"}
 STANDARD = [os.path.dirname(os.__file__), os.path.join(os.path.dirname(os.__file__), "lib-dynload")]
 # The org's secrets baseline opens .gitignore, word for word (combsmith/.github, the
 # gitignore standard, "L1 — Secrets baseline"). When the org changes it, copy the new block in
@@ -288,7 +289,7 @@ def _python(rel: pathlib.PurePath, text: str) -> list:
     return problems
 
 
-def _unloadable(rel: pathlib.PurePath) -> list:
+def _unloadable(rel: pathlib.PurePath, standard: set) -> list:
     """What is wrong with a path by its name alone: code Python loads that no check reads, or local output.
 
     Names in any case: a file system that folds case opens .PYC, __PYCACHE__/ or .GITMODULES as Python or git asks.
@@ -310,19 +311,21 @@ def _unloadable(rel: pathlib.PurePath) -> list:
         problems.append("%s: where the release step writes its own exchanges for its run's artifact; a committed one "
                         "would be uploaded in their place; remove it" % rel)
     top = rel.parts[0] if len(rel.parts) > 1 else rel.stem if rel.suffix == ".py" else ""
-    if top.isidentifier() and _standard(top):
+    if top and top in standard:
         problems.append("%s: named for the standard module %s, which a platform may lack; there Python loads this "
-                        "file in its place; rename it" % (rel, top))
+                        "file or folder in its place; rename it" % (rel, top))
     if len(rel.parts) > 1 and folded[0] in walk.ROOT_ONLY:
         problems.append("%s: in corpus/, local output make_corpus.py writes, committed; nothing reads it from "
                         "git, and the corpus is remade from the Kernel; remove it from git" % rel)
     return problems
 
 
-def _standard(name: str) -> bool:
-    """Whether `name` is a standard module on some platform, or one this interpreter finds in its standard library."""
-    return name in getattr(sys, "stdlib_module_names", ELSEWHERE) or name in sys.builtin_module_names \
-        or importlib.machinery.PathFinder.find_spec(name, STANDARD) is not None
+def _standard() -> set:
+    """The standard modules of any platform, with every name this interpreter's standard library holds."""
+    names = set(getattr(sys, "stdlib_module_names", ELSEWHERE)) | set(sys.builtin_module_names)
+    for where in STANDARD:
+        names |= {entry.split(".")[0] for entry in (os.listdir(where) if os.path.isdir(where) else ())}
+    return names
 
 
 def _pinned(root: pathlib.Path):
@@ -374,6 +377,7 @@ def run(root: pathlib.Path = ROOT) -> list:
     problems = []
     pinned = _pinned(root)
     readers = _reader_pins(root)
+    standard = _standard()
     ignore = root / ".gitignore"
     block = BASELINE.search(ignore.read_text(errors="replace")) if ignore.exists() else None
     if block is None:
@@ -400,7 +404,7 @@ def run(root: pathlib.Path = ROOT) -> list:
                             "sees, and no check reads them; commit the files themselves" % rel)
         elif not os.path.lexists(str(root / rel)):
             # Staged, then deleted with the deletion not staged: the walk below cannot see it, and the next commit takes it.
-            problems += _unloadable(pathlib.PurePosixPath(rel))
+            problems += _unloadable(pathlib.PurePosixPath(rel), standard)
     for path in walk.links(root):
         rel = path.relative_to(root)
         if not path.exists():
@@ -421,7 +425,7 @@ def run(root: pathlib.Path = ROOT) -> list:
             problems.append("%s: a dependency manifest; this repo installs nothing" % rel)
         if VENDORED & set(rel.parts):
             problems.append("%s: third-party code copied in is still third-party code" % rel)
-        problems += _unloadable(rel)
+        problems += _unloadable(rel, standard)
         text = path.read_text(errors="replace")     # every file, whatever it is called
         for shape in SECRETS:
             if shape.search(text):
