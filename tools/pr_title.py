@@ -173,11 +173,20 @@ def length_problems(body: str) -> list:
     return ["body_too_long: the body is %d words, and the most is %d" % (words, BODY_WORDS)] if words > BODY_WORDS else []
 
 
+def indent(text: str) -> int:
+    return len(text[:len(text) - len(text.lstrip(" \t"))].expandtabs(4))
+
+
+def text_column(item) -> int:
+    base = len((item.group(1) + item.group(2)).expandtabs(4))
+    full = len(item.group(0).expandtabs(4))
+    return full if full - base <= 4 else base + 1
+
+
 def interrupts(item, last) -> bool:
     """As GitHub renders it: a number but 1 runs on in a plain paragraph, or right of item `last`'s marker."""
     number = item.group(2)[:-1]
-    return not number or int(number) == 1 or (
-        last is not None and len(item.group(1).expandtabs(4)) < len(last.group(1).expandtabs(4)) + len(last.group(2)) + 1)
+    return not number or int(number) == 1 or (last is not None and indent(item.group(1)) < text_column(last))
 
 
 def changed_problems(lines: list) -> list:
@@ -188,11 +197,11 @@ def changed_problems(lines: list) -> list:
             running = ongoing = False
             continue
         item = ITEM.match(text)
-        if not item and not ongoing:
+        if not item and not ongoing and (last is None or indent(text) < text_column(last)):
             last = None
         if item and ongoing and not interrupts(item, last):
             item = None
-        ongoing = bool(text.strip())
+        ongoing = not EMPTY_ITEM.fullmatch(text.strip())
         if item and len(item.group(1).expandtabs(4)) > 1:
             nested, running, last = nested + 1, False, item
             continue
