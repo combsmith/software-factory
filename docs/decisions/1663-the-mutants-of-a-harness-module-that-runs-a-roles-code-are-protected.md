@@ -17,7 +17,7 @@ Limits:
 
 ## Why
 
-The bypass is record 1655's: `tools/reached.py` runs these mutants on a change to `adapters/rules.py` or `kernel/derive.py`, so only their text was open to a push. One glob for every Harness file was rejected: it breaks the test's row-for-row equality and holds three files for no reason. Making them Lens inputs was rejected too: two recent pull requests would have needed a person, where protection costs one protected edit.
+`tools/reached.py` runs these mutants on a change to pushable code they reach, such as `adapters/rules.py` or `kernel/derive.py`. So a push could weaken that code and its test, and re-word the mutant that would then live. One glob for every Harness file was rejected: it breaks the test's row-for-row equality and holds three files for no reason. Making them Lens inputs was rejected too: two recent pull requests would have needed a person, where protection costs one protected edit.
 
 ## Boundaries
 
