@@ -755,14 +755,13 @@ def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: l
     if environ.get("GITHUB_EVENT_NAME") == "merge_group":
         if groups is None:
             groups = GROUPS if mutants is None else [("tools/mutants.py", mutants)]
-        picked, why = _reached(environ, root, groups, git)
+        picked, why, every = _reached(environ, root, groups, git)
         if picked is None:
-            print("selection (issue 1583): every mutant, %d (%s)" % (sum(len(each) for _, each in groups), why))
+            print("selection (issue 1583): every mutant (%s)" % why)
         else:
             # Each shard deals every mutant and keeps those picked, so one whose selection failed runs more, never less.
-            picked = set(picked)
             print("selection (issue 1583): %d of %d mutants, %d of this shard's %d" % (
-                len(picked), sum(len(each) for _, each in groups), sum(m in picked for m in chosen), len(chosen)))
+                len(picked), every, sum(mutant in picked for mutant in chosen), len(chosen)))
             chosen = [mutant for mutant in chosen if mutant in picked]
             share = None    # each shard's baseline is its own mutants' tests: an empty shard leaves none unrun
             if not chosen:      # an empty shard passes (issue 1583)
@@ -772,10 +771,12 @@ def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: l
 
 
 def _reached(environ, root: pathlib.Path, groups: list, git) -> tuple:
+    """(the set of mutants picked or None for every one, a code for why, how many there are in all)."""
     try:
-        return reached.selection(environ, root, groups, git)
+        picked, why = reached.selection(environ, root, groups, git)
+        return None if picked is None else set(picked), why, sum(len(each) for _, each in groups)
     except Exception as err:    # NOSONAR: any fault in the selection runs every mutant (issue 1583)
-        return None, "selection_failed:" + type(err).__name__
+        return None, "selection_failed:" + type(err).__name__, None
 
 
 if __name__ == "__main__":

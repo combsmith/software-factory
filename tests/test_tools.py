@@ -17976,18 +17976,18 @@ class MutantSelection(unittest.TestCase):
                   ("n", "j.py", "rule\n", "x\n", ("tests.test_x.T.test_b",))]
         environ = {"MUTANTS_SHARD": "0", "MUTANTS_SHARDS": "2", "GITHUB_EVENT_PATH": merge_group()}
         with mock.patch.object(mutants, "unnamed", return_value=[]), mock.patch.object(mutants, "main",
-                                                                                       return_value=0) as ran:
+                                                                                       return_value=1) as ran:
             for event, git, line, share in (
                     ("merge_group", git_says("k.py\0"), "1 of 2 mutants, 1 of this shard's 1", None),
                     ("merge_group", git_says("j.py\0"), "1 of 2 mutants, 0 of this shard's 1", "none"),
-                    ("merge_group", git_says("tools/reached.py\0"), "every mutant, 2 (runner_changed:'tools/reached.py')",
+                    ("merge_group", git_says("tools/reached.py\0"), "every mutant (runner_changed:'tools/reached.py')",
                      (broken, 0, 2)),
-                    ("merge_group", None, "every mutant, 2 (selection_failed:TypeError)", (broken, 0, 2)),
+                    ("merge_group", None, "every mutant (selection_failed:TypeError)", (broken, 0, 2)),
                     ("schedule", git_says("j.py\0"), None, (broken, 0, 2))):
                 ran.reset_mock()
                 with contextlib.redirect_stdout(io.StringIO()) as said:
-                    self.assertEqual(mutants.front(dict(environ, GITHUB_EVENT_NAME=event), [], None, root,
-                                                   broken, git=git), 0)
+                    self.assertEqual(mutants.front(dict(environ, GITHUB_EVENT_NAME=event), [], None, root, broken,
+                                                   git=git), 0 if share == "none" else 1, "a survivor still fails")
                 printed = [text for text in said.getvalue().splitlines() if text.startswith("selection")]
                 self.assertEqual(printed, ["selection (issue 1583): " + line] if line else [])
                 if share == "none":
@@ -17996,6 +17996,14 @@ class MutantSelection(unittest.TestCase):
                     continue
                 self.assertEqual(ran.call_args[0][0], broken[:1], event)
                 self.assertEqual(ran.call_args[1]["share"], share, "a selection's baseline is the shard's own; all, shared")
+            # From the catalogue, as CI runs it: one shard holding both mutants keeps only the one reached.
+            with mock.patch.object(mutants, "GROUPS", [("tools/mutants_of/k.py", broken[:1]),
+                                                        ("tools/mutants_of/j.py", broken[1:])]), \
+                    mock.patch.object(mutants, "MUTANTS", broken), contextlib.redirect_stdout(io.StringIO()) as said:
+                mutants.front(dict(environ, MUTANTS_SHARDS="1", GITHUB_EVENT_NAME="merge_group"), [], None, root,
+                              git=git_says("j.py\0"))
+            self.assertEqual(ran.call_args[0][0], broken[1:])
+            self.assertIn("selection (issue 1583): 1 of 2 mutants, 1 of this shard's 2", said.getvalue())
         self.assertEqual(sum(len(mutants) for _, mutants in mutants.GROUPS), len(mutants.MUTANTS))
 
 
