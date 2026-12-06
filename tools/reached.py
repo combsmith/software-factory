@@ -35,6 +35,8 @@ BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tool
 LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")     # tools/check_writes.py's
 # What loads by name without an import: text run as code (tools/verify.py's RUNS_TEXT) and the builtins' own table.
 BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
+# Protected Kernel targets that pushable code calls (issue 1635): any file importing one reaches their mutants.
+BY_CALLERS = frozenset(("kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))
 LOADS = "<loads by name>"
 READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -117,10 +119,18 @@ def _closure(graph: dict, start: str, memo: dict) -> frozenset:
     return memo[start]
 
 
+def _callers(graph: dict, target: str, memo: dict) -> frozenset:
+    if ("callers", target) not in memo:
+        memo[("callers", target)] = frozenset(path for path in graph if target in _closure(graph, path, memo))
+    return memo[("callers", target)]
+
+
 def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
     """The paths a change to any of which reaches `mutant`, defined in the file `owner`."""
     target = mutant[1]
     paths = set(_closure(graph, target, memo) if target.endswith(".py") else (target,))
+    if target in BY_CALLERS:
+        paths |= _callers(graph, target, memo)
     folders = target.split("/")[:-1]
     for at in range(1, len(folders) + 1):      # Python runs each package's __init__.py before the target
         if "/".join(folders[:at]) + "/__init__.py" in graph:
