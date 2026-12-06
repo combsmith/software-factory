@@ -301,6 +301,8 @@ MUTANTS = [
      '    if answer.get("status") != 429 or not isinstance(body, dict):\n        return False\n',
      '    if answer.get("status") != 429:\n        return False\n    if not isinstance(body, dict):\n        return True\n',
      ADVISE_LIMIT),
+    ('an answer of another status that bills nothing is asked again', 'harness/advise.py',
+     'if answer.get("status") != 429 or not isinstance(body, dict):', 'if not isinstance(body, dict):', ADVISE_LIMIT),
     ('a 429 that counts its tokens as nought is not asked again', 'harness/advise.py',
      'all(type(count) is int and count == 0 for count in usage.values())', 'not usage', ADVISE_LIMIT),
     ("Kimi's cap leaves out its reasoning", 'harness/advise.py',
