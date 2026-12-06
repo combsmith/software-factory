@@ -372,14 +372,19 @@ class Advise(unittest.TestCase):
             results, azure_, _ = advised(slow, clock=late)
             self.assertEqual(codes(results)["kimi"], ("incomplete", "timed_out", 0, 0), past)
             self.assertEqual([sent["act"] for sent in azure_.sent], ["create"], past)
-        # With part of a second left it is still asked, and waits the second Azure is given at least.
-        late = Clock()
+        # With less than the second a wait is given at least, it is sent nothing too; with a second left, it is asked.
+        for left, kimi in ((0.5, ("incomplete", "timed_out", 0, 0)), (0.999, ("incomplete", "timed_out", 0, 0)),
+                           (1, ("completed", None, 0, 1))):
+            late = Clock()
 
-        def nearly(request: dict) -> dict:
-            late.now = advise.WHOLE - 0.5
-            return response() if request["act"] == "create" else completion()
-        results, azure_, _ = advised(nearly, clock=late)
-        self.assertEqual((codes(results), azure_.made[-1][2]), (BOTH, 1))
+            def nearly(request: dict, left=left, late=late) -> dict:
+                late.now = advise.WHOLE - left
+                return response() if request["act"] == "create" else completion()
+            results, azure_, _ = advised(nearly, clock=late)
+            self.assertEqual(codes(results), dict(BOTH, kimi=kimi), left)
+            self.assertEqual([sent["act"] for sent in azure_.sent], ["create"] if left < 1 else ["create", "chat"], left)
+            if left == 1:
+                self.assertEqual(azure_.made[-1][2], 1)
 
     def test_a_result_that_cannot_be_written_is_that_readers_loss_alone(self):
         # None of the reader's files is left, and the next reader is still asked and written.
