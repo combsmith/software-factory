@@ -3,7 +3,7 @@
 Each mutant removes or inverts one rule. A mutant that the tests do not catch
 is a rule nothing is checking. Run with `python3 -m tools.mutants`. The mutants
 of every file, the Kernel's among them (issue 1388), are in tools/mutants_of/,
-one file to a target.
+one file to a target. CI runs it as `python3 -I -S tools/mutants.py` (issue 1612).
 """
 from __future__ import annotations
 
@@ -21,10 +21,12 @@ import tempfile
 import typing
 import unittest
 
-from tools import check_decisions, walk
-from tools.verify import SLOW
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.append(str(ROOT))      # after the standard library: CI runs `python3 -I -S tools/mutants.py` (issue 1612)
+
+from tools import check_decisions, reached, walk     # noqa: E402
+from tools.verify import SLOW               # noqa: E402
 
 
 def moved_after(rel: str, block: str, anchor: str) -> tuple:
@@ -141,6 +143,8 @@ OUTSIDE = [mutant for area in AREAS for mutant in area.MUTANTS]
 
 MUTANTS = ISSUE + OUTSIDE + [
 ]
+# (the file that defines them, mutants), for the selection of tools/reached.py.
+GROUPS = [("tools/mutants.py", ISSUE)] + [("tools/mutants_of/%s.py" % area.name, area.MUTANTS) for area in AREAS]
 
 
 # The classes a mutant may not name whole, nor the module that holds one: each takes long enough, whole and beside the
@@ -251,6 +255,12 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
     return problems
 
 
+def _python(code: str) -> list:
+    """A child Python that runs `code` isolated, its working directory on the path after the standard library: a file
+    at a tree's top named for a standard module is never imported in its place (issue 1612)."""
+    return [sys.executable, "-I", "-S", "-c", "import os, sys\nsys.path.append(os.getcwd())\n" + code]
+
+
 NAMING = """import json, sys
 from tools.mutants import _missing
 print(json.dumps({name: _missing(name) for name in json.loads(sys.stdin.read())}))
@@ -265,7 +275,7 @@ def _missing_apart(tests: list, root: pathlib.Path = ROOT) -> dict:
     found = {}
     if names:
         try:
-            said = subprocess.run([sys.executable, "-c", NAMING], cwd=str(root), input=json.dumps(names),
+            said = subprocess.run(_python(NAMING), cwd=str(root), input=json.dumps(names),
                                   capture_output=True, text=True, timeout=TIMEOUT)
             found = json.loads(said.stdout.strip().splitlines()[-1]) if said.stdout.strip() else {}
         except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -308,10 +318,13 @@ def _missing(test: str) -> str:
     return "" if callable(found) and rest[-1].startswith("test") else "which is not a test method"
 
 
+UNITTEST = "import unittest\nunittest.main(module=None)\n"      # what `python3 -m unittest` runs
+
+
 def _unittest(cwd: pathlib.Path, timeout: float, args: list) -> tuple:
     """(exit status, output) of one run of unittest in `cwd`, the status None if it timed out."""
     env = dict(os.environ, SIM_SEEDS="40", MUTATING="1")
-    with subprocess.Popen([sys.executable, "-m", "unittest"] + args, cwd=str(cwd),
+    with subprocess.Popen(_python(UNITTEST) + args, cwd=str(cwd),
                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           start_new_session=True) as run:
         try:
@@ -630,7 +643,7 @@ def cases(tests: tuple, root: pathlib.Path) -> tuple:
 def read_cases(tests: tuple, root: pathlib.Path) -> tuple:
     """(`cases`, and whether every name was read method by method: False where any is kept whole)."""
     try:
-        listed = subprocess.run([sys.executable, "-c", LISTING], cwd=str(root), input=json.dumps(list(tests)),
+        listed = subprocess.run(_python(LISTING), cwd=str(root), input=json.dumps(list(tests)),
                                 capture_output=True, text=True, timeout=TIMEOUT,
                                 env=dict(os.environ, SIM_SEEDS="40", MUTATING="1"))
         said = json.loads(listed.stdout)
@@ -721,14 +734,15 @@ def main(mutants: list = None, root: pathlib.Path = ROOT, run=suite, workers: in
 
 # On a pull request the shards decline and pass: on 2026-11-09 they were 77% of the runner minutes, about three quarters
 # of them on pull requests, and in 94 pull-request runs they caught what the tests did not in 3, and 49 ran on a baseline
-# already red. The merge group runs every shard in full, and a builder still owes the desk run. The event is the runner's
+# already red. The merge group runs what its change reaches, and a builder still owes the desk run. The event is the runner's
 # own GITHUB_EVENT_NAME: the shard job's env is held to MUTANTS_SHARD and MUTANTS_SHARDS alone (tools/check_workflows.py).
 DECLINED = "pull_request"
 
 
-def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: list = None) -> int:
+def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: list = None, groups: list = None,
+          git=reached.git) -> int:
     """`python3 -m tools.mutants [PATH...]`: the run `selected` reads from `environ` and `paths`, as `main` runs it; on a
-    pull request, nothing, and it passes."""
+    pull request, nothing, and it passes. On a merge group, only the mutants tools/reached.py selects."""
     if environ.get("GITHUB_EVENT_NAME") == DECLINED:
         print("the mutants decline on a pull request and pass: the merge group runs every shard, and the desk run is "
               "the builder's")
@@ -738,7 +752,31 @@ def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: l
     except ValueError as err:
         print(err)
         return 1
+    if environ.get("GITHUB_EVENT_NAME") == "merge_group":
+        if groups is None:
+            groups = GROUPS if mutants is None else [("tools/mutants.py", mutants)]
+        picked, why, every = _reached(environ, root, groups, git)
+        if picked is None:
+            print("selection (issue 1583): every mutant (%s)" % why)
+        else:
+            # Each shard deals every mutant and keeps those picked, so one whose selection failed runs more, never less.
+            print("selection (issue 1583): %d of %d mutants, %d of this shard's %d" % (
+                len(picked), every, sum(mutant in picked for mutant in chosen), len(chosen)))
+            chosen = [mutant for mutant in chosen if mutant in picked]
+            share = None    # each shard's baseline is its own mutants' tests: an empty shard leaves none unrun
+            if not chosen:      # an empty shard passes (issue 1583)
+                print("this shard holds none of them, and passes")
+                return 0
     return main(chosen, root, run, workers=at_once, where=where, share=share)
+
+
+def _reached(environ, root: pathlib.Path, groups: list, git) -> tuple:
+    """(the set of mutants picked or None for every one, a code for why, how many there are in all)."""
+    try:
+        picked, why = reached.selection(environ, root, groups, git)
+        return None if picked is None else set(picked), why, sum(len(each) for _, each in groups)
+    except Exception as err:    # NOSONAR: any fault in the selection runs every mutant (issue 1583)
+        return None, "selection_failed:" + type(err).__name__, None
 
 
 if __name__ == "__main__":
