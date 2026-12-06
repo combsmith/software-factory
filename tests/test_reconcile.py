@@ -2236,9 +2236,7 @@ class CommentsGrant(unittest.TestCase):
 
 class ReviewOrderTrial(unittest.TestCase):
     def test_a_review_left_pending_is_placed_by_its_submission_and_read_whole(self):
-        # trials/P-81.json: a review started, left pending past an issue comment and submitted a minute later. The
-        # timeline the port reads from its end places it by its submission, dated by submitted_at, and its last
-        # two-a-page pages, as recorded, read whole through _tail (issue 1219).
+        # trials/P-81.json, issue 1219.
         fixture = json.loads((ROOT / "trials" / "P-81.json").read_text())
         self.assertEqual(fixture["verdict"], "pass")
         exchanges = fixture["exchanges"]
@@ -2255,8 +2253,8 @@ class ReviewOrderTrial(unittest.TestCase):
             review = ids.index(("reviewed", submitted["id"]))
             self.assertLess(ids.index(("commented", pending["id"])), review, i)
             self.assertEqual(body[i][review]["submitted_at"], submitted["submitted_at"])
-        self.assertLess(ids.index(("reviewed", submitted["id"])), ids.index(("commented", after["id"])))
-        # The review's place on the pages is its submission's moment.
+        last = [(e["event"], e.get("id")) for e in body[13]]
+        self.assertLess(last.index(("reviewed", submitted["id"])), last.index(("commented", after["id"])))
         self.assertEqual(seen_._moments(body[17]), [pending["created_at"], submitted["submitted_at"]])
         pages = {exchanges[i]["request"]["call"].split(" ", 1)[1]: exchanges[i]["response"] for i in (15, 16, 17, 18)}
 
@@ -2266,11 +2264,11 @@ class ReviewOrderTrial(unittest.TestCase):
                 return {"status": answer["status"], "headers": {"link": answer["headers"].get("link", "")},
                         "body": copy.deepcopy(answer["body"])}
 
+        # Each page answers the same when read again, so the replay is steady by construction.
         path = exchanges[15]["request"]["call"].split(" ", 1)[1]
         kept, whole = seen_._tail(Recorded(), path, fixture["ran_at"])
         self.assertIs(whole, True)
-        self.assertEqual([(e["event"], e.get("id")) for e in kept], ids)
-
+        self.assertEqual([(e["event"], e.get("id")) for e in kept], last)
 
 if __name__ == "__main__":
     unittest.main()
