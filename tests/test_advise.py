@@ -278,8 +278,8 @@ class Advise(unittest.TestCase):
         results, azure_, clock = advised([dict(response(), headers={"retry-after": "20"}), DOWN])
         self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("failed", "transport", 0, 1)})
         self.assertEqual((clock.slept, len(azure_.sent)), ([], 2))
-        # A 429 that counts tokens may have been billed, and is not asked again: a reader is billed one ask at most, as
-        # the Run's worst case prices it (decision 0243). Nor is one whose body or counts cannot be read.
+        # A 429 that counts tokens, or whose body or counts cannot be read, may have been billed: no second ask, so a
+        # reader is billed one ask at most (decision 0243).
         billed = dict(LIMITED, body=dict(LIMITED["body"], usage={"prompt_tokens": 1000, "completion_tokens": 0}))
         results, azure_, clock = advised([response(), billed, completion()])
         self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("incomplete", "rate_limited", 0, 1)})

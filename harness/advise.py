@@ -4,33 +4,30 @@
 
 TASK is what `harness.read` wrote; OUT what `harness.unasked` made, or one this step makes. For a review of a change
 that is no dependency's, it asks each reader `config/harness.json` configures, in `advisory`'s order, once, and again
-only after the wait of a rate limit that billed nothing. It reads the diff and the Run's files, nothing from GitHub, and holds one secret,
-`ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader that can be
+only after an unbilled rate limit's wait. It reads the diff and the Run's files, nothing from GitHub, and holds one
+secret, `ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader that can be
 asked; one whose settings build no `advice/1` is not asked.
 
-`advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19).
-Before the first request it says two asks a reader to be asked and a null cost, counted at the worst case; at the end,
-the asks sent and their cost, null where an asked reader gave no count. A signal that runs no `finally` leaves the
-first. An existing OUT is taken only holding the first step's file alone, saying no ask (2026-12-02). An unreadable
-`GITHUB_RUN_ATTEMPT` asks nobody and writes nothing (2026-11-28).
+`advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19): two
+asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, null where one
+gave no count. A signal that runs no `finally` leaves the first. An existing OUT is taken only holding the first step's
+file alone, saying no ask (2026-12-02).
 
-Attempts. The pass's yes grants the Run's first attempt alone, which the ceiling was checked for. A later attempt,
-as `GITHUB_RUN_ATTEMPT` names it, asks no reader: each Result is `rerun` and the cost nought (the Solution Architect,
-2026-11-28). Who wants advice again starts a new Run through the Controller.
+The yes grants the first attempt alone: a later one, as `GITHUB_RUN_ATTEMPT` names it, asks no reader, each Result
+`rerun`, the cost nought (the Solution Architect, 2026-11-28); an unreadable one asks nobody and writes nothing.
 
 The step never fails its job. A reader not asked or not answering has a Result whose code says why; anything
-unforeseen is `transport`, for that reader alone. Nothing is asked unless the pass record says the day's ceiling admits
-it, else `budget`. A prompt past `prompt_characters`, in UTF-8 bytes (decision 0243), is `too_large`.
+unforeseen is `transport`, for that reader alone. Without the pass record's yes nothing is asked: `budget`. A prompt
+past `prompt_characters` UTF-8 bytes (decision 0243) is `too_large`.
 
 Time. The readers share WHOLE seconds, one after another: a reader's turn ends where only the `share` of each later
 reader to be asked is left, and the last runs to the end (trial P-78); an unreadable share is none. Each request waits
-the reader's `seconds`, or what is left of its turn if less. A reader whose turn is spent unasked is sent nothing:
-`timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least, as `adapters/azure.py`
-takes; a wait bounds one socket read, not the whole answer (issue 1609); an unanswered ask gives no id to cancel. No
-workflow runs the step yet.
+the reader's `seconds`, or the rest of its turn if less. A reader whose turn is spent unasked is sent nothing:
+`timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`)
+and bounds one socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. No workflow runs it yet.
 
-A reader is sent the Release's `roles/pr-review/advisory-reader.md`, the base's rules where TASK holds them, and the
-whole diff, as data, and no tool.
+A reader gets the Release's `roles/pr-review/advisory-reader.md`, the base's rules where TASK has them, the diff as
+data, and no tool.
 """
 from __future__ import annotations
 
@@ -92,11 +89,8 @@ def turn_of(later: list, until: float) -> float:
 
 
 def unbilled(answer: dict) -> bool:
-    """Whether an answer is a rate limit that billed nothing: a 429 whose body is read and counts no tokens, or counts
-    each as nought. Azure bills no request it refuses for its rate, so the one more ask after it keeps a reader within
-    the one billed ask a Run's worst case prices (decision 0243). A 429 that counts tokens, or whose body or counts
-    cannot be read, may have been billed, and is not asked again (the Factory Builder, 2026-11-28). Limits: that a 429
-    with no count billed nothing is Azure's word, which nothing here can check."""
+    """Whether an answer is a 429 that billed nothing: its body read, counting no tokens or each as nought. Any other
+    429 may have been billed, so is not asked again (the Factory Builder, 2026-11-28; decision 0243)."""
     body = answer.get("body")
     if answer.get("status") != 429 or not isinstance(body, dict):
         return False
