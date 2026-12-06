@@ -1483,6 +1483,19 @@ class Push(unittest.TestCase):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()),
                                  "push_protected" if held(path) else None, path)
 
+    def test_a_package_at_the_name_of_a_protected_module_is_refused(self):  # issue 1643
+        # Python imports a package ahead of a module of the same name, so a pushed kernel/gate/__init__.py would be
+        # loaded in place of the protected gate. Read from the list, so a new single-file entry is held too.
+        modules = [entry["path"][:-len(".py")]
+                   for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]
+                   if entry["path"].endswith(".py")]
+        self.assertLessEqual({"kernel/gate", "kernel/brakes", "kernel/coverage", "sim/world", "sim/issues",
+                              "tests/test_simulator", "tests/test_issue_simulator"}, set(modules))
+        for name in modules:
+            for path in (name, name + "/__init__.py", name + "/__main__.py", name + "/x/y.py"):
+                self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
+            self.assertIsNone(apply.push_refusal([name + "_x/__init__.py"], [None], own_list()), name)
+
 
 def own_list() -> list:
     """What a push may not touch, as this checkout holds it: config/hooks.json read with config/defaults.json's model
