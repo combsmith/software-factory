@@ -1,7 +1,8 @@
 """The mutants of `kernel/brakes.py`: tools/mutants.py runs them."""
 
-from tools.mutants_of.common import PERSON_RUN, ROUNDS_OWN
-
+# Written out, not imported from common.py: this file is protected and common.py is not (issue 1636).
+ROUNDS_OWN = ("tests.test_issue.Outcomes.test_the_implementing_rounds_have_a_limit_of_their_own_read_from_no_other_key",)
+PERSON_RUN = ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt',)
 ROUNDS_APART = ("tests.test_decide.Ceilings.test_the_approval_and_queue_loops_are_held_at_max_attempts_never_at_the_rounds_key",)
 TARGETS = ("kernel/brakes.py",)
 MUTANTS = [
