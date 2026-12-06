@@ -164,7 +164,9 @@ def unclosed(checks: list, root: pathlib.Path = ROOT) -> list:
     """Why a protected check could run a file a push can change: for each entry of `checks` whose own file is on the
     protected list, the file of tools/ its import closure reaches that is not, the import of tools/ it cannot follow,
     or a file of it that starts a process but git (`_started`); and, once it is protected, the file of tools/ the
-    runner's closure reaches that is not. Verify fails on any before the first phase starts, so a
+    runner's closure reaches that is not, or its import from outside tools/. The runner's closure is followed through
+    imports at the top of each file only: one made inside a function is not seen (issue 1623). Verify fails on any
+    before the first phase starts, so a
     protected check never moves to the later phase in silence (issue 1377). Raises ValueError when the list cannot be
     read."""
     held, why = _held(root), []
@@ -194,7 +196,8 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
     naming the file. Given `within`, only the files under it are followed, and an import of any other is not read. An
     import relative to its package, or of `*`, cannot be followed: it leaves. Unless `checked` is False, as for the
     runner, so does a file that imports by a name worked out as it runs, runs text as code, or starts a process but
-    git."""
+    git. When it is False, only the imports at the top of each file are followed, and one from outside `within`
+    leaves."""
     from tools import walk      # after ROOT joins the path; it bounds what ast.parse is given (issue 1537)
     found = _found(start, root)
     if len(found) != start.count(".") + 1:
@@ -216,7 +219,7 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
         if started:
             return "%s starts a process by %s; a protected check starts only git, as subprocess.run([\"git\", ...])" \
                 % (rel, started)
-        for node in ast.walk(tree):
+        for node in ast.walk(tree) if checked else _top(tree):
             if isinstance(node, ast.ImportFrom) and (node.level or "*" in [a.name for a in node.names]) \
                     or checked and isinstance(node, ast.Attribute) and node.attr in DYNAMIC \
                     or checked and isinstance(node, ast.Name) and (node.id in DYNAMIC or node.id in RUNS_TEXT):
@@ -229,9 +232,21 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
                 parts = name.split(".")
                 if checked and (any(part in DYNAMIC for part in parts) or parts[0] == "builtins" and parts[-1] in RUNS_TEXT):
                     return "%s imports %s, so its imports cannot be followed" % (rel, name)
+                if not checked and not _standard(parts[0]) and parts[0] != within.rstrip("/"):
+                    return "%s imports %s, which is outside %s" % (rel, name, within)
                 if not _standard(parts[0]):
                     todo += [(found, rel) for found in _found(name, root)]
     return None
+
+
+def _top(tree):
+    """The nodes of `tree` that run when it is imported: all but those inside a function."""
+    todo = [tree]
+    while todo:
+        node = todo.pop()
+        yield node
+        todo += [child for child in ast.iter_child_nodes(node)
+                 if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))]
 
 
 def _started(tree):
