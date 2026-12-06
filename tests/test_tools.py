@@ -3889,6 +3889,24 @@ class Repo(unittest.TestCase):
         root = commit(tree({"kernel/__pycache__/x.pyc": ""}), {"kernel/__PYCACHE__/x.pyc": FILE})
         self.assertTrue(caught(check_repo.run(root), "kernel/__pycache__/x.pyc: in __pycache__/"))
 
+    def test_a_compiled_form_of_a_protected_module_is_refused(self):  # issue 1647
+        # The protected list holds each module's source and package; this check refuses the forms Python would load
+        # in their place, before any Role code runs, so the list need not name them.
+        modules = [entry["path"][:-len(".py")]
+                   for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]
+                   if entry["path"].endswith(".py")]
+        self.assertLessEqual({"kernel/gate", "sim/world", "tests/test_simulator"}, set(modules))
+        forms = {}
+        for name in modules:
+            folder, _, stem = name.rpartition("/")
+            forms[name] = (name + ".abi3.so", name + ".pyc", folder + "/__pycache__/" + stem + ".cpython-312.pyc")
+        paths = [path for each in forms.values() for path in each]
+        problems = check_repo.run(commit(tree(dict.fromkeys(paths, "")), dict.fromkeys(paths, FILE)))
+        for so, pyc, cached in forms.values():
+            for path in (so, pyc, cached):
+                self.assertTrue(caught(problems, path + ": compiled code"), path)
+            self.assertTrue(caught(problems, cached + ": in __pycache__/"), cached)
+
     def test_a_top_level_name_of_a_standard_module_is_refused_on_any_platform(self):  # issue 1615
         root = tree({"msvcrt.py": "", "winreg/README.md": "", "json.py": "", "sys.py": "", "nt.txt": "", "docs/nt.py": "",
                      "kernel/x.py": ""})

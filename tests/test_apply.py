@@ -1459,7 +1459,7 @@ class Push(unittest.TestCase):
             self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
         for path in ("tools/mutants_of/kernel_decide.py", "tools/mutants_of/common.py", "tools/check_workflows_x.py", "sub/tools/check_writes.py",
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
-                     "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
+                     "tools/x/verify.py", "Makefile.md", "docs/Makefile", "adapters/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
                      "tools/mutants_of/guards_workflows.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
@@ -1498,7 +1498,7 @@ class Push(unittest.TestCase):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()),
                                  "push_protected" if held(path) else None, path)
 
-    def test_a_package_at_the_name_of_a_protected_module_is_refused(self):  # issue 1643
+    def test_a_package_at_the_name_of_a_protected_module_is_refused(self):  # issues 1643, 1647
         # Python imports a package ahead of a module of the same name, so a pushed kernel/gate/__init__.py would be
         # loaded in place of the protected gate. Read from the list, so a new entry ending in .py is held too.
         modules = [entry["path"][:-len(".py")]
@@ -1511,6 +1511,12 @@ class Push(unittest.TestCase):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
             # The entry is the package alone, not every name it begins.
             self.assertIsNone(apply.push_refusal([name + "_x/__init__.py"], [None], [name + ".py", name + "/"]), name)
+            # The init of each package above it runs before the module is loaded, at whatever suffix Python takes.
+            folders = name.split("/")[:-1]
+            for depth in range(1, len(folders) + 1):
+                for init in ("__init__.py", "__init__.pyc", "__init__.abi3.so"):
+                    path = "/".join(folders[:depth] + [init])
+                    self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
 
 
 def own_list() -> list:
