@@ -5,29 +5,30 @@
 
 TASK is the folder `python3 -m harness.read` wrote; OUT the folder `python3 -m harness.unasked` made, or one this step
 makes. For a review of a change that is no dependency's, the step asks each reader `config/harness.json` configures, in
-the order `advisory` names them, once. It reads the diff and the Run's own files and nothing from GitHub, and it holds
-one secret, the Azure key, under `ADVISORY_AZURE_KEY`. It writes
-`advice.<lens>.json`, an `advice/1`, and its digest beside it, for every reader that can be asked: `completed`,
-`incomplete` or `failed`. A reader whose name or settings build no `advice/1` is not asked, and has none.
+`advisory`'s order, once, and again only after the wait a rate limit names. It reads the diff and the Run's own files,
+nothing from GitHub, and holds one secret, `ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and
+its digest beside it, for every reader that can be asked: `completed`, `incomplete` or `failed`. A reader whose name or
+settings build no `advice/1` is not asked, and has none.
 
-Before its first request the step removes `advice-cost.json`, the `advice-cost/1` that `harness.unasked` wrote with
-no asks, so a pass finding none counts the Run's worst case (decision 0224, Spend); a later change writes the Run's own
-cost there. A Run that asks nobody leaves it as it was.
+Before its first request the step removes `advice-cost.json`, the no-asks `advice-cost/1` of `harness.unasked`, so a
+pass finding none counts the Run's worst case (decision 0224, Spend). A Run asking nobody leaves it.
 
-The step never fails its job. A reader that cannot be asked, or does not answer, has a Result that says why by a code,
-and anything this file did not foresee is the code `transport`, for that reader alone; the review then runs without
-that reader. It asks nothing unless the pass record says the day's ceiling admits it, beside the Run's Decision: with
-no such word the Result is `budget` (decision 0224, Spend). A prompt past the reader's `prompt_characters`, in bytes of
-UTF-8 as decision 0243 prices it, is not asked: `too_large`.
+The step never fails its job. A reader that cannot be asked or does not answer has a Result whose code says why;
+anything unforeseen is `transport`, for that reader alone, and the review runs without it. It asks nothing unless the
+pass record says the day's ceiling admits it, else `budget`. A prompt past the reader's `prompt_characters`, in UTF-8
+bytes (decision 0243), is not asked: `too_large`.
 
-Time. The readers share WHOLE seconds from the step's start, asked one after another: a reader's turn ends where only
-the `share` of each reader after it that is to be asked is left, and the last runs to the step's end (trial P-78). A
-share that cannot be read is none. A request waits the reader's `seconds`, or what is left of its turn where that is
-less. Limits: a read of a response, and its cancel, wait as long as the ask that made it, so one sent near its turn's
-end may run past it. No workflow runs the step yet.
+Time. The readers share WHOLE seconds from the step's start, one after another: a reader's turn ends where only the
+`share` of each later reader to be asked is left, and the last runs to the step's end (trial P-78); an unreadable share
+is none. A request waits the reader's `seconds`, or what is left of its turn if less; each later request (a read, a
+cancel, an ask after a rate limit) is rebuilt and waits only what is left then. A reader whose turn is spent unasked
+is sent nothing: `timed_out`. An unwritable Result leaves none of its files; the next reader is still asked. Limits:
+a wait is a second at least, as `adapters/azure.py` takes, so a request in its turn's last second or past it waits a
+second; a wait bounds one socket read, not the whole answer (issue 1609); an unanswered ask gives no id to cancel. No
+workflow runs the step yet.
 
-What a reader is sent: a fixed instruction, `roles/pr-review/advisory-reader.md` of the Release, then the base's rules
-where TASK holds them, then the whole diff, as data. It is given no tool.
+A reader is sent the Release's `roles/pr-review/advisory-reader.md`, the base's rules where TASK holds them, and the
+whole diff, as data, and no tool.
 """
 from __future__ import annotations
 
@@ -49,7 +50,9 @@ INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # tools/check_examples.py holds the readers' shares to. The workflow that runs the step is to give it a limit past it.
 WHOLE = 1440
 POLL = 10               # seconds between two reads of a response still running
+LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
 RUNNING = ("queued", "in_progress")
+ENDED = ("completed", "incomplete", "failed", "cancelled")      # a response in any other state may still be billed
 # Where a change is read at the highest effort: the Kernel, the guards, the Harness, the hooks, the workflows, the
 # Release's rules, and the files that hold a credential's or an App's reach (the desk's rule, the Maintainer's ruling 8).
 CRITICAL = ("kernel/", "guards/", "harness/", "tools/hooks/", ".github/workflows/", "release/", "config/apps.json",
@@ -86,6 +89,14 @@ def turn_of(later: list, until: float) -> float:
     return until - sum(share_of(reader) for reader in later)
 
 
+def waited(answer: dict, left: float):
+    """The seconds a rate limit says to wait, where a 429 names a whole number that is short enough and leaves POLL of
+    the reader's time for the ask after it; else None."""
+    said = answer.get("headers", {}).get("retry-after", "") if answer.get("status") == 429 else ""
+    seconds = int(said) if isinstance(said, str) and said.isascii() and said.isdigit() and len(said) < 4 else None
+    return seconds if seconds is not None and seconds <= LONGEST_WAIT and seconds + POLL <= left else None
+
+
 def lasted(began: float, clock) -> float:
     return round(clock() - began, 1)
 
@@ -96,22 +107,38 @@ def asks_of(sent: list) -> int:
 
 
 def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tuple:
-    """`(answer, asks)` for one reader: the request sent once; a
-    response of the Responses API read until it has ended, and cancelled where it has not by `until`."""
-    asks, answer = 1, send(request)
+    """`(answer, asks)` for one reader: the request sent once, and once more after the wait a rate limit names; a
+    response of the Responses API read until it has ended, and cancelled wherever this leaves it not known to have."""
+    asks, answer = 0, None
+    while True:
+        asks += 1
+        answer = send(request)
+        wait = waited(answer, until - clock()) if asks < 2 else None
+        if wait is None:
+            break
+        sleep(wait)
+        if clock() + POLL > until:
+            break       # the wait left less than POLL of the turn: the rate limit is the Result
     body = answer.get("body")
     if reader["api"] != "responses" or answer.get("status") != 200 or not isinstance(body, dict):
         return answer, asks
-    ident = body.get("id")
-    while body.get("status") in RUNNING:
-        if clock() + POLL >= until:
-            send(azure.cancel(ident))       # not left to run on and be billed
-            break
-        sleep(POLL)
-        answer = send(azure.read(ident))
-        body = answer.get("body")
-        if answer.get("status") != 200 or not isinstance(body, dict):
-            break
+    ident, state = body.get("id"), body.get("status")
+    try:
+        while state in RUNNING and clock() + POLL < until:
+            sleep(POLL)
+            state = None        # not known again until this read is answered whole
+            answer = send(azure.read(ident))
+            body = answer.get("body")
+            if answer.get("status") != 200 or not isinstance(body, dict):
+                break
+            state = body.get("status")
+    finally:
+        # Out of time, a read that failed or one not answered: the response is not left to run on and be billed.
+        if state not in ENDED:
+            try:
+                send(azure.cancel(ident))
+            except Exception:       # NOSONAR best effort: what a cancel answers, or that it does not, changes nothing
+                pass
     return answer, asks
 
 
@@ -140,12 +167,19 @@ def one(reader: dict, told: dict, prompt: str, admitted: bool, key, until: float
     why = refusal(reader, prompt, admitted, key)
     if why is not None:
         return advice.unasked(told, why, 0, 0, shared.SCHEMAS)
+    if until <= clock():
+        return advice.unasked(told, "timed_out", 0, 0, shared.SCHEMAS)     # its turn is spent: nothing is sent
 
-    live = transport(reader["host"], key, min(reader["seconds"], max(1, int(until - began))))
+    def limited():
+        """A transport that waits the reader's `seconds`, or what is left of its turn where that is less."""
+        return transport(reader["host"], key, min(reader["seconds"], max(1, int(until - clock()))))
+    live = [limited()]
 
     def send(request: dict) -> dict:
+        if sent:
+            live[0] = limited()     # a later request waits only what is left of its turn, never the whole of its seconds
         sent.append(request["act"])
-        return live.send(request)
+        return live[0].send(request)
     answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep)
     return advice.read(told, answer, asks, lasted(began, clock), shared.SCHEMAS)
 
@@ -167,9 +201,8 @@ HELD = (unasked.COST,)      # what OUT may hold when the step takes it: what the
 
 
 def folder_of(base, out: str) -> steps.Folder:
-    """OUT: the folder `harness.unasked` made, or one made new, held by its descriptor (issue 1409); Stop `out_exists`
-    for a link, a file, or a folder that holds anything but what that step left, a Result planted there or the task's
-    own files among them."""
+    """OUT: the folder `harness.unasked` made, or a new one, held by its descriptor (issue 1409); Stop `out_exists`
+    for a link, a file, or a folder holding anything but what that step left (a planted Result, the task's files)."""
     steps.inside(base, out)
     if os.path.normpath(out) != out:    # "advice/" would follow a link at its last name
         raise steps.Stop("out_exists")
@@ -201,7 +234,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             return      # no reader is asked, and what the first step said of the Run stands
         config = json.loads((root / "config" / "harness.json").read_text())
         readers = config.get("readers", {})
-        names = [name for name in config["advisory"] if name in readers]
+        # A reader listed twice is asked once, and never deletes its own Result writing a second.
+        names = list(dict.fromkeys(name for name in config["advisory"] if name in readers))
 
         def told_of(lens: str):
             # What a reader's Result says of it, or None: a reader no advice/1 can be built for is not asked.
@@ -244,8 +278,19 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                     continue
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
-            steps.write(made, "advice.%s.json" % lens, data)
-            steps.write(made, "advice.%s.sha256" % lens, (digest + "\n").encode())
+            begun = []
+            try:
+                pair = (("advice.%s.json" % lens, data), ("advice.%s.sha256" % lens, (digest + "\n").encode()))
+                for name, body in pair:
+                    begun.append(name)
+                    steps.write(made, name, body)
+            except Exception:       # NOSONAR a Result not written is that reader's loss alone, none of it left
+                for name in begun:      # only the files this reader began, never another's
+                    try:
+                        os.unlink(name, dir_fd=made.fd)
+                    except OSError:
+                        pass
+                continue
             written.append((lens, digest))
     ask()
     return written
