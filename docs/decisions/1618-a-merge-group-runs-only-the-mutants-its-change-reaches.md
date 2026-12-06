@@ -4,12 +4,12 @@ Status: accepted. 2026-12-05, the Maintainer, on the Solution Architect's two ru
 
 ## Decision
 
-On a merge group each shard still deals every mutant, then runs only those it holds that `tools/reached.py` selects from the group's base and head. Its baseline is its share of the tests the selected mutants name. A shard that holds none of them passes. Any fault in the selection, of the payload, the clone, the diff or the tree, or any exception, runs every mutant of the shard. A daily run on main still runs every mutant. `tools/mutants.py` holds the form.
+On a merge group each shard still deals every mutant, then runs only those it holds that `tools/reached.py` selects from the group's base and head. Its baseline is then the tests its own mutants name, so a shard that runs nothing leaves no test unchecked. A shard that holds none of them passes. Any fault in the selection, of the payload, the clone, the diff or the tree, or any exception, runs every mutant of the shard. A daily run on main still runs every mutant. `tools/mutants.py` holds the form.
 
 Limits:
 - The head computes its own selection, as it runs its own runner (record 0023). A change to the selection or the runner reaches every mutant, but that guards an honest change only. A forged one is held as `tools/mutants.py` is now: both are reported paths, and the Lenses read the diff.
 - A test module's own imports are not followed. The daily full run catches what this misses, after the merge.
-- A shard whose selection fails runs more than the others, never less.
+- A shard whose selection fails runs every mutant it holds, and its share of the baseline of every mutant. If another shard's selection succeeds, a test may then go unchecked before its mutant runs. The tests legs still run every test.
 
 ## Why
 

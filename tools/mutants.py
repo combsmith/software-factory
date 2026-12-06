@@ -764,7 +764,7 @@ def front(environ, paths: list, run=suite, root: pathlib.Path = ROOT, mutants: l
             print("selection (issue 1583): %d of %d mutants, %d of this shard's %d" % (
                 len(picked), sum(len(each) for _, each in groups), sum(m in picked for m in chosen), len(chosen)))
             chosen = [mutant for mutant in chosen if mutant in picked]
-            share = share and ([mutant for mutant in share[0] if mutant in picked], share[1], share[2])
+            share = None    # each shard's baseline is its own mutants' tests: an empty shard leaves none unrun
             if not chosen:      # an empty shard passes (issue 1583)
                 print("this shard holds none of them, and passes")
                 return 0

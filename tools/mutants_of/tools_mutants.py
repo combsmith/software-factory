@@ -37,7 +37,7 @@ MUTANTS = [
     ("a shard runs what it holds, not what is selected", "tools/mutants.py",
      "            chosen = [mutant for mutant in chosen if mutant in picked]\n", "", SELECTION_TESTS),
     ("the baseline is shared of every mutant", "tools/mutants.py",
-     "            share = share and ([mutant for mutant in share[0] if mutant in picked], share[1], share[2])\n", "",
+     "            share = None    # each shard's baseline", "            share = share    # each shard's baseline",
      SELECTION_TESTS),
     ("a shard that holds none of what is reached fails", "tools/mutants.py",
      '                print("this shard holds none of them, and passes")\n                return 0\n',
