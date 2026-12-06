@@ -19,6 +19,7 @@ STARTS_GIT = ("tests.test_tools.Verify.test_a_protected_check_that_starts_a_proc
 STOPS = ("tests.test_tools.Verify.test_a_check_that_runs_no_role_code_and_fails_stops_verify_and_its_own_step",)
 RUNNER_CLOSURE = ("tests.test_tools.Verify.test_the_runners_closure_over_tools_is_held_once_the_runner_is_protected",)
 CLOSED = ("tests.test_tools.Verify.test_a_protected_check_whose_closure_leaves_the_list_fails_verify_naming_the_file",)
+OUTSIDE = ("tests.test_tools.Verify.test_the_runners_closure_fails_on_an_import_from_outside_tools_at_the_top_of_a_file",)
 BESIDE = ("tests.test_tools.Verify.test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase",)
 
 TARGETS = ("tools/verify.py",)
@@ -72,7 +73,7 @@ MUTANTS = [
      'isinstance(node, ast.ImportFrom) and (node.level or "*" in [a.name for a in node.names])',
      "isinstance(node, ast.ImportFrom) and node.level", CLOSED),
     ("the package's __init__.py is not read before the check", "tools/verify.py",
-     '    seen, todo = set(), [(rel, "") for rel in found]\n', '    seen, todo = set(), [(found[-1], "")]\n', BESIDE),
+     '    seen, todo = {}, [(rel, "", True) for rel in found]\n', '    seen, todo = {}, [(found[-1], "", True)]\n', BESIDE),
     ("a check that cannot be found is read as closed", "tools/verify.py",
      '    if len(found) != start.count(".") + 1:\n        return "%s cannot be found" % start\n', "", BESIDE),
     ("a file beside a package is read in its place", "tools/verify.py",
@@ -328,4 +329,27 @@ MUTANTS = [
      ', "tools/", checked=False) if held(RUNNER_FILE)', ', "tools/") if held(RUNNER_FILE)', RUNNER_CLOSURE),
     ("the runner's closure is asked while it is off the list", "tools/verify.py",
      ' if held(RUNNER_FILE) else None\n', ' if True else None\n', RUNNER_CLOSURE),
+    ("the runner's import from outside tools/ is followed in silence", "tools/verify.py",
+     '                if not checked and at_top and not _standard(parts[0]) and parts[0] != within.rstrip("/"):\n',
+     '                if False:\n', OUTSIDE),
+    ("a module whose name starts with tools is taken for tools/", "tools/verify.py",
+     ' and parts[0] != within.rstrip("/"):\n', ' and not parts[0].startswith(within.rstrip("/")):\n', OUTSIDE),
+    ("the runner's late import of tools/ is not followed", "tools/verify.py",
+     "        for node in ast.walk(tree):\n", "        for node in ast.walk(tree) if checked else _top(tree):\n",
+     OUTSIDE),
+    ("an import from outside tools/ inside a function fails verify", "tools/verify.py",
+     "if not checked and at_top and not _standard", "if not checked and not _standard", OUTSIDE),
+    ("a file a late import reaches is held to tools/ at its top", "tools/verify.py",
+     "upper = {id(node) for node in _top(tree)} if top else set()", "upper = {id(node) for node in _top(tree)}",
+     OUTSIDE),
+    ("a file a late import reaches counts as reached at the top", "tools/verify.py",
+     "todo += [(found, rel, at_top) for", "todo += [(found, rel, True) for", OUTSIDE),
+    ("a file read late is not read again once reached at the top", "tools/verify.py",
+     "if rel in seen and (seen[rel] or not top) or", "if rel in seen or", OUTSIDE),
+    ("an import inside a function is read as one at the top", "tools/verify.py",
+     "(ast.FunctionDef, ast.AsyncFunctionDef))]", "(ast.AsyncFunctionDef,))]", OUTSIDE),
+    ("an import inside an async function is read as one at the top", "tools/verify.py",
+     "(ast.FunctionDef, ast.AsyncFunctionDef))]", "(ast.FunctionDef,))]", OUTSIDE),
+    ("an import in a class's body is not followed", "tools/verify.py",
+     "(ast.FunctionDef, ast.AsyncFunctionDef))]", "(ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]", OUTSIDE),
 ]

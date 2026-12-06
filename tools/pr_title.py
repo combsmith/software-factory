@@ -1,16 +1,16 @@
 """A pull request's title is `area: plain verb phrase (#issue)`, in at most LONGEST characters (issue 1089).
 
-The squash commit takes the title as its subject, so what a pull request is called is main's log for good. The
-`commits` job of the required check calls `check` through `commits_are_the_maintainers.py`, from the base, so a change
-cannot make its own title pass (decision 0244). `check` reads the title from GitHub, never from the event's payload, so
-a title edited before review is read again when the failed job is re-run; on a merge group it reads the pull request the
-queue's ref names, as it is when it merges. A title that cannot be read refuses.
+The `commits` job of the required check calls `check` through `commits_are_the_maintainers.py`, from the base, so a
+change cannot make its own title pass (decision 0244). `check` reads the title from GitHub, never from the event's
+payload, so a title edited before review is read again when the failed job is re-run; on a merge group it reads the pull
+request the queue's ref names, as it is when it merges. A title that cannot be read refuses.
 
 Only the mechanical half of the rule is held here: the length, the area, a phrase that starts with a lowercase letter
-and ends with no stop, the issue and the part's numbers, and the marks of a name from inside the code. Whether a title
-names one change, and in words a newcomer can read, is judgment: the reviewers'. A pull request opened before CUTOVER
-is not read. The title is text from outside: what this prints names a rule's code and a position, never a word of the
-title, so no title can write a command into a job's log.
+and ends with no stop, the issue and the part's numbers, the marks of a name from inside the code, and from
+NEGATIVE_CUTOVER a negative right after a verb or a preposition. Whether a title names one change, and in words a
+newcomer can read, is judgment: the reviewers'. A pull request opened before CUTOVER is not read. The title is text from
+outside: what this prints names a rule's code and a position, never a word of the title, so no title can write a command
+into a job's log.
 
 The body is held to the template's shape (decision 0246): `.github/pull_request_template.md`'s four headings, each once,
 in that order, each over some text. A heading inside a code fence is no heading, and the template's own scaffolding (a
@@ -39,6 +39,12 @@ WORDS_CUTOVER = "2026-12-08T00:00:00Z"  # after the cap merges, so no body appro
 CHANGED_BULLETS = 4                 # What changed is one plain sentence per effect a reader sees
 CHANGED_WORDS = 35
 CHANGED_CUTOVER = "2026-12-08T00:00:00Z"  # after this cap merges, as WORDS_CUTOVER was
+NEGATIVE_CUTOVER = "2026-12-08T00:00:00Z"  # after the hidden negative's check merges, as CHANGED_CUTOVER was
+# A negative that a reader meets after the verb has said "do": right after the phrase's first verb (or the verb after
+# "let" or "make"), or right after a preposition. "no-op" is no negative (issue 1654).
+NEGATIVE = r"(?i:no|nothing|none|nobody|nowhere)(?![-\w])"
+VERB_NEGATIVE = re.compile(r"(?:let |make )?[a-z][a-z-]* +" + NEGATIVE)
+PREPOSITION_NEGATIVE = re.compile(r"(?<![-\w])(?:through|to|by|via|from|into|onto|as|at|on|in|over|under|past) +" + NEGATIVE)
 # A list item with text: a bullet, or nested where indented two columns or more.
 ITEM = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])[ \t]+(?=\S)")
 BREAK = re.compile(r"[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")    # a thematic break, which is no bullet
@@ -75,6 +81,18 @@ INTERNAL = (("a backtick", re.compile(r"`")),
 QUEUED = re.compile(r"refs/heads/gh-readonly-queue/[^/]+/pr-([1-9][0-9]*)-[0-9a-f]{40}")
 DIGITS = 4                          # a part's number and its count, at most; a longer one is not converted
 MOMENT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
+
+def negative_problems(title: str) -> list:
+    """Where `title` hides its negative after its first verb or a preposition, by characters only: nothing where not."""
+    area = AREA.match(title)
+    after = area.end() if area is not None else 0
+    seen = {}
+    for one in [VERB_NEGATIVE.match(title, after)] + list(PREPOSITION_NEGATIVE.finditer(title, after)):
+        if one:
+            seen.setdefault(one.end(), one)     # a negative both patterns reach is said once
+    return ["title_hidden_negative: characters %d to %d put a negative after a verb or a preposition; put it on the "
+            "verb (refuse, skip, stop) or use 'only'" % (one.start() + 1, one.end()) for one in seen.values()]
 
 
 def problems(title: str) -> list:
@@ -320,6 +338,8 @@ def check(environ, transport=None) -> list:
     if opened >= CUTOVER:
         title = pull.get("title")
         found += problems(title) if isinstance(title, str) and title else ["title_unreadable: the pull request's title cannot be read"]
+        if opened >= NEGATIVE_CUTOVER and isinstance(title, str):
+            found += negative_problems(title)
     if opened >= BODY_CUTOVER:
         body = pull.get("body")
         found += body_problems(body, opened >= CHANGED_CUTOVER) if isinstance(body, str) else ["body_unreadable: the pull request's body cannot be read"]
@@ -352,7 +372,7 @@ def main(argv=None) -> int:
     if len(args) != 1:
         print("usage: python3 -m tools.pr_title \"area: plain verb phrase (#issue)\" | --body FILE")
         return 2
-    found = problems(args[0])
+    found = problems(args[0]) + negative_problems(args[0])
     for problem in found:
         print(problem)
     if not found:

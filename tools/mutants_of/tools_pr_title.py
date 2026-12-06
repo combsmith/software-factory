@@ -8,10 +8,42 @@ CHANGED = ("tests.test_tools.PullBody.test_what_changed_is_flat_and_short_from_i
 BODY_DESK = ("tests.test_tools.PullBody.test_the_desk_checks_a_bodys_file",)
 TITLE_RULE = ("tests.test_tools.PullTitle.test_a_title_keeps_the_rule_or_says_which_part_it_breaks",)
 TITLE_READ = ("tests.test_tools.PullTitle.test_the_title_is_read_from_github_on_both_events_and_refuses_where_it_cannot_be",)
+NEGATIVE = ("tests.test_tools.PullTitle.test_a_title_keeps_its_negative_on_the_verb_from_its_cutover",)
 TITLE_LOG = ("tests.test_tools.PullTitle.test_no_title_writes_a_command_into_the_jobs_log",)
 
 TARGETS = ("tools/pr_title.py",)
 MUTANTS = [
+    # Issue 1654: a negative right after the phrase's first verb or a preposition refuses (decision 1656). Two
+    # prepositions stand as samples; the test loops over all fourteen.
+    ('a verb may take a negative', 'tools/pr_title.py', 'for one in [VERB_NEGATIVE.match(title, after)] + list(', 'for one in list(', NEGATIVE),
+    ('a preposition may take a negative', 'tools/pr_title.py', '] + list(PREPOSITION_NEGATIVE.finditer(title, after))', ']', NEGATIVE),
+    ('any verb of the phrase may lead the negative', 'tools/pr_title.py', '[VERB_NEGATIVE.match(title, after)]', '[VERB_NEGATIVE.search(title, after)]', NEGATIVE),
+    ("the area's words are the phrase", 'tools/pr_title.py', '    after = area.end() if area is not None else 0\n', '    after = 0\n', NEGATIVE),
+    ('a no-op is a negative', 'tools/pr_title.py', '|nowhere)(?![-\\w])"', '|nowhere)(?!\\w)"', NEGATIVE),
+    ('a word that starts with no is a negative', 'tools/pr_title.py', '|nowhere)(?![-\\w])"', '|nowhere)"', NEGATIVE),
+    ('nothing is no negative', 'tools/pr_title.py', '(?i:no|nothing|none|', '(?i:no|none|', NEGATIVE),
+    ('none is no negative', 'tools/pr_title.py', '(?i:no|nothing|none|', '(?i:no|nothing|', NEGATIVE),
+    ('a capital negative is no negative', 'tools/pr_title.py', 'r"(?i:no|nothing|', 'r"(?:no|nothing|', NEGATIVE),
+    ('nobody is no negative', 'tools/pr_title.py', '|none|nobody|nowhere)', '|none|nowhere)', NEGATIVE),
+    ('nowhere is no negative', 'tools/pr_title.py', '|none|nobody|nowhere)', '|none|nobody)', NEGATIVE),
+    ('the verb after let is not read', 'tools/pr_title.py', 're.compile(r"(?:let |make )?[a-z]', 're.compile(r"(?:make )?[a-z]', NEGATIVE),
+    ('the verb after make is not read', 'tools/pr_title.py', 're.compile(r"(?:let |make )?[a-z]', 're.compile(r"(?:let )?[a-z]', NEGATIVE),
+    ('a verb holds no hyphen', 'tools/pr_title.py', ')?[a-z][a-z-]* +"', ')?[a-z]+ +"', NEGATIVE),
+    ('a verb takes one space only', 'tools/pr_title.py', ')?[a-z][a-z-]* +"', ')?[a-z][a-z-]* "', NEGATIVE),
+    ('a preposition takes one space only', 'tools/pr_title.py', '|over|under|past) +"', '|over|under|past) "', NEGATIVE),
+    ('a word after a hyphen is a preposition', 'tools/pr_title.py', 'r"(?<![-\\w])(?:through|', 'r"(?<!\\w)(?:through|', NEGATIVE),
+    ('one negative is said twice', 'tools/pr_title.py', 'seen.setdefault(one.end(), one)', 'seen.setdefault(one.start(), one)', NEGATIVE),
+    ('a word ending in a preposition is one', 'tools/pr_title.py', 're.compile(r"(?<![-\\w])(?:through|', 're.compile(r"(?:through|', NEGATIVE),
+    ('through is no preposition', 'tools/pr_title.py', '(?:through|to|by|', '(?:to|by|', NEGATIVE),
+    ('past is no preposition', 'tools/pr_title.py', '|over|under|past) +"', '|over|under) +"', NEGATIVE),
+    ("the place is said from 0", 'tools/pr_title.py', '% (one.start() + 1, one.end())', '% (one.start(), one.end())', NEGATIVE),
+    ('a hidden negative refuses before its cutover', 'tools/pr_title.py', '        if opened >= NEGATIVE_CUTOVER and isinstance(title, str):\n', '        if isinstance(title, str):\n', NEGATIVE),
+    ("a title opened at the negative's cutover is not held", 'tools/pr_title.py', 'if opened >= NEGATIVE_CUTOVER and', 'if opened > NEGATIVE_CUTOVER and', NEGATIVE),
+    ('a title that cannot be read is read for its negative', 'tools/pr_title.py', 'if opened >= NEGATIVE_CUTOVER and isinstance(title, str):', 'if opened >= NEGATIVE_CUTOVER:', NEGATIVE),
+    ("the negative drops the title's other problems", 'tools/pr_title.py', '            found += negative_problems(title)\n', '            found = negative_problems(title)\n', NEGATIVE),
+    ('the negative is held on a pull request only', 'tools/pr_title.py', '        if opened >= NEGATIVE_CUTOVER and isinstance(title, str):\n', '        if opened >= NEGATIVE_CUTOVER and isinstance(title, str) and environ.get("EVENT") == "pull_request":\n', NEGATIVE),
+    ('a hidden negative says the title', 'tools/pr_title.py', '% (one.start() + 1, one.end()) for one in seen.values()]', '% (one.start() + 1, one.end()) + title for one in seen.values()]', NEGATIVE),
+    ("the desk's command lets a hidden negative pass", 'tools/pr_title.py', '    found = problems(args[0]) + negative_problems(args[0])\n', '    found = problems(args[0])\n', NEGATIVE),
     # Issue 1600: a body is held to BODY_WORDS words (decision 1601).
     ('a body of any length passes', 'tools/pr_title.py', 'if words > BODY_WORDS else []', 'if False else []', BODY_WORDS),
     ('a body at the most refuses', 'tools/pr_title.py', 'if words > BODY_WORDS else []', 'if words >= BODY_WORDS else []', BODY_WORDS),

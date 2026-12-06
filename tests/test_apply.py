@@ -1479,7 +1479,7 @@ class Push(unittest.TestCase):
             self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
         for path in ("tools/mutants_of/kernel_decide.py", "tools/mutants_of/common.py", "tools/check_workflows_x.py", "sub/tools/check_writes.py",
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
-                     "tools/x/verify.py", "Makefile.md", "docs/Makefile", "kernel/__init__.py",
+                     "tools/x/verify.py", "Makefile.md", "docs/Makefile", "adapters/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
                      "tools/mutants_of/guards_workflows.py", "tools/mutants_of/harness_task.py",
                      "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
@@ -1521,6 +1521,33 @@ class Push(unittest.TestCase):
             if not path.startswith("tools/hooks/"):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()),
                                  "push_protected" if held(path) else None, path)
+
+    def test_a_package_at_the_name_of_a_protected_module_is_refused(self):  # issues 1643, 1647
+        # Python imports a package ahead of a module of the same name, so a pushed kernel/gate/__init__.py would be
+        # loaded in place of the protected gate. Read from the list, so a new entry ending in .py is held too.
+        modules = [entry["path"][:-len(".py")]
+                   for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]
+                   if entry["path"].endswith(".py")]
+        self.assertLessEqual({"kernel/gate", "kernel/brakes", "kernel/coverage", "sim/world", "sim/issues",
+                              "tests/test_simulator", "tests/test_issue_simulator"}, set(modules))
+        for name in modules:
+            for path in (name, name + "/__init__.py", name + "/__init__.pyc", name + "/__main__.py", name + "/x/y.py"):
+                self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
+            # The entry is the package alone, not every name it begins.
+            self.assertIsNone(apply.push_refusal([name + "_x/__init__.py"], [None], [name + ".py", name + "/"]), name)
+        # Each package init above a protected module runs first: refused, and on disk. mutants_of is data (record 1608).
+        protected = [entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]]
+        loaded = [path.rpartition(".")[0] for path in protected
+                  if path.endswith((".py", ".*")) and not path.startswith("tools/mutants_of/")]
+        self.assertLessEqual({"kernel/gate", "sim/world", "tests/test_simulator", "tools/check_repo"}, set(loaded))
+        for name in loaded:
+            folders = name.split("/")[:-1]
+            for depth in range(1, len(folders) + 1):
+                package = "/".join(folders[:depth])
+                self.assertTrue((ROOT / package / "__init__.py").is_file(), package)
+                for init in ("__init__.py", "__init__.pyc", "__init__.abi3.so", "__init__.pyd", "__init__.notes"):
+                    path = package + "/" + init
+                    self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
 
 
 def own_list() -> list:
