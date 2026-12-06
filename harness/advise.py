@@ -296,7 +296,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     base = pathlib.Path.cwd() if base is None else base
     folder = steps.inside(base, task_folder)
     try:    # the task folder held, and each of its files read through no link (issue 1590)
-        folder = steps.Folder(folder, os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))
+        folder = steps.Folder(folder, os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))  # NOSONAR confined by steps.inside, opened O_NOFOLLOW
         run = bytes_in(folder, "run", 64)
         if len(run) > 64:
             raise ValueError("a longer one is no Run's name")
