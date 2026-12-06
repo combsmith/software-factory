@@ -229,10 +229,10 @@ def folder_of(base, out: str) -> steps.Folder:
     if os.path.normpath(out) != out:    # "advice/" would follow a link at its last name
         raise steps.Stop("out_exists")
     path = os.path.join(os.path.realpath(str(base)), out)
-    if not os.path.lexists(path):
-        return steps.new_folder(base, out)
     if real != path:
         raise steps.Stop("out_exists")
+    if not os.path.lexists(path):
+        return steps.new_folder(base, out)
     folder = steps.held(path)
     # What an earlier start of the step left may have asked: no yes is asked on twice (the Factory Builder, 2026-12-02).
     if os.listdir(folder.fd) != [unasked.COST] or not unasked_in(folder):

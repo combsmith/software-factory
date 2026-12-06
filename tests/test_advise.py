@@ -511,7 +511,8 @@ class Advise(unittest.TestCase):
             # Nor is a pipe at its name waited on, or taken where it holds a file that says nought, nor a file past
             # 4096 bytes read as its first 4096.
             for left in ("link", dict(zero, asks=4, cost_usd=None), dict(zero, asks=2), dict(zero, cost_usd=None),
-                         dict(zero, cost_usd=0.5), dict(zero, asks=True), "{", "beside", "none", "pipe", "pipe held",
+                         dict(zero, cost_usd=0.5), dict(zero, asks=True), dict(zero, asks=False), dict(zero, cost_usd=False),
+                         dict(zero, cost_usd=0.0), "{", "beside", "none", "pipe", "pipe held",
                          "long"):
                 shutil.rmtree(base / "advice")
                 (base / "advice").mkdir()
@@ -544,6 +545,9 @@ class Advise(unittest.TestCase):
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                 advise.job("task", "through/advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
             self.assertEqual((stand_in.made, (base / "elsewhere").read_text()), ([], json.dumps(zero)))
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is a new one made through a link above it
+                advise.job("task", "through/new", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+            self.assertFalse(os.path.lexists(base / "beyond" / "new"))
             # One whose file says no ask and no cost, in 4096 bytes, is taken, and the file is replaced whole: nothing is
             # left beside it.
             cost.write_text(json.dumps(zero).ljust(4096))
