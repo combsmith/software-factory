@@ -22,6 +22,7 @@
 # ran_at. A refused mint, a failed call, a read not answered 200, a reviews list not read as none before the first
 # write, a review not started pending, a later write refused, a timeline with a next page past the bound or a revocation
 # not answered 204 stops the run, with no "Done"; a token that may be live is told.
+# OUT may also hold finish.log, the script's own words alone on a token that may be live (issue 1338).
 set -eu
 # Nothing of the shell's environment steers it: no assignment is exported unasked, and no cd looks along CDPATH
 # (issue 1215).
@@ -36,12 +37,14 @@ if [ "$#" -ne 5 ]; then
     exit 2
 fi
 root=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+# The shell the token trials share, written once (issue 1494).
+. "$root/tools/token_trial.sh"
 if [ -e "$1" ] || [ -L "$1" ]; then
     echo "trial_p81_review_order: $1 exists; name a new directory" >&2
     exit 2
 fi
 # OUT is read as the file system resolves it, every link and .. followed, before it is held to be outside the repo.
-if ! parent=$(CDPATH= cd "$(dirname -- "$1")" 2>/dev/null && pwd -P); then
+if ! parent=$(near=$(dirname -- "$1") && CDPATH= cd -P -- "$near/." 2>/dev/null && pwd -P); then
     echo "trial_p81_review_order: the directory that would hold $1 does not exist; make it first" >&2
     exit 2
 fi
@@ -128,15 +131,18 @@ revoke() {
         -H "$ACCEPT" -H "$VERSION" "$API/installation/token"
 }
 
+failed=""  # a revocation noted as failed, for a later one that succeeds to undo (issue 1338)
 unrevoked() {
+    failed=1
     live "trial_p81_review_order: $1: its revocation returned $2, not 204. The token may be live for up to an hour;" \
-        "the Maintainer must revoke it by hand."
+        "no one holds it to revoke, so to end it sooner the Maintainer suspends the App's installation, or it" \
+        "lapses on its own within the hour."
 }
 
 # A token in an answer that may be cut short: the first "token" field's value, found without parsing the whole.
 # It is read as bytes, so an answer cut inside a character still gives up its token (issue 502).
 token_in() {
-    printf '%s\n' "$1" | python3 -I -c '
+    printf '%s\n' "$1" | python3 -I -S -c '
 import re, sys
 found = re.search(r"\"token\"\s*:\s*\"([^\"]+)\"", sys.stdin.buffer.read().decode("utf-8", "replace"))
 print(found.group(1) if found else "")' 2>/dev/null || true
@@ -153,8 +159,13 @@ finish() {
     fi
     if [ -n "$token" ]; then
         last=$(revoke || true)
-        echo "trial_p81_review_order: stopped with a token live; revoking it returned $last" >&2
-        [ "$last" = 204 ] || unrevoked "the token live when the script stopped" "$last"
+        if [ "$last" = 204 ] && [ -n "$failed" ]; then
+            # A failure noted before is undone in the note too, so OUT asks for no revocation made since.
+            live "trial_p81_review_order: stopped with a token live; revoking it returned 204, so it is revoked after all."
+        else
+            echo "trial_p81_review_order: stopped with a token live; revoking it returned $last" >&2
+            [ "$last" = 204 ] || unrevoked "the token live when the script stopped" "$last"
+        fi
         token=""
     elif [ -n "${minting:-}" ]; then
         # Stopped while the mint was asked: its answer never came back here, and GitHub may have minted one.
@@ -167,12 +178,10 @@ finish() {
 trap finish EXIT
 trap "trap '' HUP INT TERM QUIT PIPE; exit 1" HUP INT TERM QUIT PIPE
 
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
 # The pr-review App's name, id and installation, as the data and P-39's first reads give them; REPO must be one the data
 # installs it on, and the Factory's own repo is not asked. Checked once the exit trap stands: python3 may write to
 # TMPDIR as it starts.
-ids=$(cd "$root" && python3 -I -c '
+ids=$(cd "$root" && python3 -I -S -c '
 import json, sys
 app = json.load(open("config/apps.json", encoding="utf-8"))["apps"]["pr-review"]
 if sys.argv[1] not in app["installed_on"] or sys.argv[1] == "combsmith/software-factory":
@@ -205,12 +214,12 @@ ask() {   # METHOD PATH [BODY]
     at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     # curl is the last command of the pipeline, so its exit is the pipeline's; nothing after it hides a failure.
     # shellcheck disable=SC2086  # the body's two words stand only when there is a body
-    printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS -i -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
+    printf 'Authorization: Bearer %s\n' "$token" | curl -q --max-time 30 -sS -i --suppress-connect-headers -X "$1" -H @- -H "$ACCEPT" -H "$VERSION" \
         ${3:+-d} ${3:+"@$out/sent-$3"} "$API/$2" > "$scratch/crlf-$n" || call_ok=0
-    tr -d '\r' < "$scratch/crlf-$n" > "$scratch/raw-$n"
+    crlf_off < "$scratch/crlf-$n" > "$scratch/raw-$n"
     rm -f "$scratch/crlf-$n"
-    # The last head's status: a proxy's block, or an interim answer, comes first and is no answer to this call.
-    status=$(awk 'BEGIN { head = 1 } head && /^HTTP\// { found = "" } { sub(/\r$/, "") } head && $0 != "" { if (/^HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/) found = $2; else exit } { head = ($0 == "") } END { print found }' "$scratch/raw-$n")
+    # The last head's status: an interim answer comes first and is no answer to this call.
+    status=$(head_status "$scratch/raw-$n")
     if [ "$call_ok" = 0 ] || [ -z "$status" ]; then
         drop "$scratch/raw-$n"
         # A curl that failed, or a whole answer whose status line cannot be read, as a proxy's odd answer may be.
@@ -226,7 +235,7 @@ ask() {   # METHOD PATH [BODY]
            echo "trial_p81_review_order: $1 /$2: answered no status of three digits; nothing of it reaches OUT" >&2
            exit 1 ;;
     esac
-    (cd "$root" && python3 -m tools.redact_trial < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
+    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"
     drop "$scratch/raw-$n"
     asked="$asked{\"n\": $n, \"as\": \"${slug}[bot]\", \"call\": \"$1 /$2\", \"body\": \"${3:-}\", \"at\": \"$at\","
     asked="$asked \"status\": $status},"
@@ -251,7 +260,7 @@ reads() {
 
 # The body of call N's clean answer, as JSON, read past every head; nothing where it cannot be read.
 body_of() {   # N
-    python3 -I -c '
+    python3 -I -S -c '
 import json, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 while text.startswith("HTTP/"):    # each head, a proxy'"'"'s block among them, comes before the answer
@@ -261,14 +270,14 @@ print(json.dumps(json.loads(text)))' "$out/clean-$1" 2>/dev/null || true
 
 # Whether the clean answer of call N names a next page: its link header, which the redaction keeps, says so.
 names_next() {   # N
-    python3 -I -c '
+    python3 -I -S -c '
 import re, sys
 sys.exit(0 if re.search(r"(?im)^link:.*rel=\"next\"", open(sys.argv[1], encoding="utf-8").read()) else 1)' "$out/clean-$1"
 }
 
 # The bodies, OUT's sent-NAME, trial text only, written once a token is minted.
 bodies() {
-    python3 -I - "$out" "$file" <<'BODIES'
+    python3 -I -S - "$out" "$file" <<'BODIES'
 import json, os, sys
 out, path = sys.argv[1:]
 said = {"start": {"body": "Trial P-81: a review started now and submitted later.",
@@ -284,15 +293,14 @@ BODIES
 
 # The token, its mint and each call of the run in order, then its revocation.
 with_token() {   # NARROWED PERMISSIONS
-    now=$(date +%s)
-    header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-    claims=$(printf '{"iat":%d,"exp":%d,"iss":%d}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
-    signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" -binary | b64url)
-    jwt="$header.$claims.$signature"
+    if ! jwt=$(app_jwt "$app_id" "$key"); then
+        echo "trial_p81_review_order: openssl could not sign a JWT with the key given; no token was asked for with it" >&2
+        exit 1
+    fi
     # GitHub's answer and its status are held in a variable, never a file, since a minted token is in the answer.
     # curl's own exit code comes last: a transfer that failed is never trusted, however whole its answer reads.
     minting=1
-    minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
+    minted=$(printf 'Authorization: Bearer %s\n' "$jwt" | curl -q --max-time 30 -sS -w '\n%{http_code}' -X POST -H @- -H "$ACCEPT" \
         -H "$VERSION" -d "{\"repositories\":[\"$name\"],\"permissions\":{$2}}" \
         "$API/app/installations/$installation/access_tokens" && printf '\n0' || printf '\n%s' "$?")
     jwt="" signature=""
@@ -301,7 +309,7 @@ with_token() {   # NARROWED PERMISSIONS
     minted_status=$(printf '%s\n' "$minted" | tail -n 1)
     # Three whole digits, or none: a last line curl did not write is the answer's (issue 1245).
     case "$minted_status" in [0-9][0-9][0-9]) ;; *) minted_status="" ;; esac
-    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -c '
+    token=$(printf '%s\n' "$minted" | sed '$d' | python3 -I -S -c '
 import json, sys
 answer = json.load(sys.stdin)
 print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/null || true)
@@ -313,11 +321,12 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         minted=""
         if [ -n "$token" ]; then
             revoked=$(revoke || true)
-            token=""
-            [ "$revoked" = 204 ] || unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"
+            # A revocation that fails leaves the token set, for the exit trap to try once more (issue 1399).
+            if [ "$revoked" = 204 ]; then token=""; else unrevoked "a token, narrowed to $1, whose answer was cut short" "$revoked"; fi
         else
             live "trial_p81_review_order: $slug: GitHub minted a token, narrowed to $1, and its answer was cut short; the" \
-                "token may be live for up to an hour, and the Maintainer must revoke it by hand."
+                "token may be live for up to an hour; no one holds it to revoke, so to end it sooner the" \
+                "Maintainer suspends the App's installation."
         fi
         minting=""
         echo "trial_p81_review_order: $slug: nothing read, and nothing of the answer kept." >&2
@@ -344,7 +353,7 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         [ -z "$minting" ] || note "trial_p81_review_order: $slug: $refused"
         echo "trial_p81_review_order: $slug: $refused;" \
             "GitHub answered, redacted:" >&2
-        if shown=$(printf '%s\n' "$minted" | sed '$d' | (cd "$root" && python3 -m tools.redact_trial) 2>/dev/null); then
+        if shown=$(printf '%s\n' "$minted" | sed '$d' | (cd "$root" && python3 -I -S "$root/tools/redact_trial.py") 2>/dev/null); then
             printf '%s\n' "$shown" >&2
         else
             echo "(an answer the redaction could not read, so it is not shown)" >&2
@@ -362,7 +371,7 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
     fi
     ask POST "repos/$repo/pulls/$number/reviews" start
     # The review's id, if GitHub left it pending: every later step needs it.
-    review=$(body_of "$n" | python3 -I -c '
+    review=$(body_of "$n" | python3 -I -S -c '
 import json, sys
 held = json.load(sys.stdin)
 print(held["id"] if isinstance(held, dict) and held.get("state") == "PENDING" else "")' 2>/dev/null || true)

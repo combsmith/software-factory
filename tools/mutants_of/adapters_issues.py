@@ -1,23 +1,6 @@
 """The mutants of `adapters/issues.py`: tools/mutants.py runs them."""
 
-import pathlib
-
 from tools.mutants_of.common import F849_PORT, F849_SAID, F901_ROLE, S3_NAMED, S3_PORT, S3_RIVAL
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent.parent      # the tree, above tools/mutants_of/
-
-
-def moved_before(rel: str, block: str, anchor: str) -> tuple:
-    """(old, new) for a mutant that moves `block` up to just before the `anchor` that comes ahead of it in `rel`;
-    STALE, as `moved_after`, if either is not found."""
-    text = (ROOT / rel).read_text()
-    end = text.find(block)
-    start = text.rfind(anchor, 0, end) if end >= 0 else -1
-    if start < 0:
-        return anchor + block, block + anchor
-    middle = text[start:end]
-    return middle + block, block + middle
-
 
 # The issues port's tests (decision 0218).
 ISSUE_WHOLE = ("tests.test_adapters.Issues.test_an_issues_timeline_is_whole_only_when_its_last_page_names_no_next",)
@@ -53,6 +36,10 @@ MUTANTS = [
     ('a timeline read short is handed on as whole for how an issue stands', 'adapters/issues.py',
      '"complete": {"timeline": whole}}',
      '"complete": {"timeline": True}}', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+    # Issue 1132: the issue read for how it stands reads its timeline to `timeline.BOUND` pages, as `read` does.
+    ("an issue's timeline is read past its bound for how it stands", 'adapters/issues.py',
+     '    events, whole, _cut = timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})\n    labels',
+     '    events, whole = timeline.events(transport, {"number": number, "base": {"repo": {"full_name": repo}}})\n    labels', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
     ("an issue's labels are not told by the account reader it is handed", 'adapters/issues.py',
      '    labels = timeline.label_events(events, accounts)\n    again = own(',
      '    labels = timeline.label_events(events, timeline.Accounts(transport, repo, (0, "User"), {}))\n    again = own(', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
@@ -190,7 +177,8 @@ MUTANTS = [
      '    if problems:\n        raise Unanswered("the issue\'s facts',
      '    if False:\n        raise Unanswered("the issue\'s facts', ISSUE_OWN),
     ("an issue's facts are timed before its last read", 'adapters/issues.py',
-     *moved_before("adapters/issues.py", "    now = clock()\n", "    lived = life("), ISSUE_OWN),
+     '    lived = life(',
+     '    stamp = clock()\n    clock = lambda: stamp\n    lived = life(', ISSUE_OWN),
     ("an issue's content is its title alone", 'adapters/issues.py',
      'json.dumps([title, body or ""], ensure_ascii=False)',
      'json.dumps([title], ensure_ascii=False)', ('tests.test_adapters.Issues.test_the_issues_own_facts_hold_to_the_schema_with_its_linked_pull_requests',)),

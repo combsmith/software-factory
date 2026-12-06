@@ -1,0 +1,18 @@
+# The daily full mutant run's shim, frozen: once a day at 09:23 UTC, the quietest hours of the merge queue, it calls
+# mutants-all.yml at the channel, which runs every mutant on main's head in full and goes red when one survives (issue
+# 1583). It holds nothing else, as every shim (docs/standards/shims.md), and grants no write. It is live only once a
+# Release cut carries mutants-all.yml. tools/check_workflows.py holds it word for word by its hash in SHIMS.
+name: sf-mutants-daily
+on:
+  schedule:
+    - cron: "23 9 * * *"
+permissions: {}
+jobs:
+  mutants:
+    permissions:
+      contents: read
+    concurrency:
+      group: sf-mutants-daily
+      cancel-in-progress: false
+    uses: combsmith/software-factory/.github/workflows/mutants-all.yml@factory/v0-next
+    secrets: inherit

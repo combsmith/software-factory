@@ -37,13 +37,21 @@ def install(env: dict, call=subprocess.run) -> int:
     return call(["bash", "-e", "-c", "\n".join(check_workflows.CLI_INSTALL_RUN)], env=given, check=False).returncode
 
 
+def _redacted(text: str, env: dict) -> str:
+    """`text` with every model credential `env` holds replaced before any slice is printed."""
+    for name in engine.CREDENTIALS:
+        if env.get(name):
+            text = text.replace(env[name], "***")
+    return text
+
+
 def told(call):
     """`call`, the CLI's, saying the end of what the CLI said when it failed, its credential taken out first: the log is
     public, and a slice could start inside the value, where a runner's masking would not know it."""
     def asked(args, env, timeout, **given):
         done = call(args, env, timeout, **given)
         if done.returncode != 0:
-            said = done.stderr.replace(env[engine.CREDENTIAL_NAME], "***")
+            said = _redacted(done.stderr, env)
             print("the CLI exited %d: %s" % (done.returncode, said[-TAIL:]))
         return done
     return asked

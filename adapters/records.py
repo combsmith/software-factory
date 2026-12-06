@@ -13,7 +13,8 @@ keeps the answer's `date` and `age` for the pass record, which never reach the K
 only when every page was read, each run once, as many as the count GitHub gives, with every row readable and every
 counted run's outcome read (L-53). A Run that did not succeed has its outcome read from its artifact by
 `adapters/artifacts.py`, once the list is final, and for no other Run (decisions 0039 and 0049): one it cannot read
-leaves the list not whole, so that no failed Run is ever read as no attempt.
+leaves the list not whole, so that no failed Run is ever read as no attempt. The pass reads at most `OUTCOMES` in one
+read of the records, the newest first, and one past them leaves the list not whole (issue 1492).
 
 When a Run began is read from its jobs, for a caller that asks (decision 0193): `run_started_at` is the run's
 creation even while it waits in its item's lane, and so is a job's `started_at` until the job is `in_progress`, or
@@ -35,6 +36,8 @@ PAGE = 100           # runs on one page of a workflow's list
 SERVED = 1000        # the most of a list's runs GitHub serves, however many it counts (L-53)
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
+OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)
+READ = "outcome_read"    # on a failed Run whose outcome, none, was read whole or kept as none (issue 1492)
 NAME = re.compile(r"sf ([A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})#([1-9][0-9]{0,8}) ([a-z][a-z-]{0,60}[a-z]) "
                   r"([a-z][a-z-]{0,60}[a-z]) (sha256:[0-9a-f]{4,64}) (r_[0-9A-Z]{6,26})")
 # The Intents a pull request's Runs carry, as kernel/decide.py admits them, and an issue's, as kernel/issue.py does.
@@ -279,8 +282,9 @@ def known(previous: list) -> dict:
 
     An outcome is written once, by its attempt's final step, so one that named a fault is that attempt's for good; a
     re-run starts again, at another time, and is read afresh. A Run that left none is kept as none only once two passes
-    in a row read none for that attempt and each read its list whole, its count of active Runs a count: a list read
-    short may have read none where there was one, and an outcome GitHub listed late is read the pass after. A key
+    in a row read none for that attempt and each read its list whole, its count of active Runs a count, or marks it
+    `outcome_read`, read whole for that Run alone: a list read short may have read none where there was one, and an
+    outcome GitHub listed late is read the pass after. A record before the mark is read by the list alone. A key
     either record lists twice, whatever its status, is kept by neither, and nothing is kept from a record that is not
     a `pass/1` record's runs."""
     def read(record) -> dict:
@@ -296,7 +300,8 @@ def known(previous: list) -> dict:
             listed.append((r["run"], r["started_at"]))
             outcome = r.get("outcome")
             if not (r.get("status") == "completed" and r.get("conclusion") not in (None, "success")
-                    and (outcome in CONCLUDED if isinstance(outcome, str) else outcome is None and whole)):
+                    and (outcome in CONCLUDED if isinstance(outcome, str)
+                         else outcome is None and (whole or r.get(READ) is True))):
                 continue
             found[(r["run"], r["started_at"])] = outcome
         return {k: v for k, v in found.items() if listed.count(k) == 1}
@@ -381,14 +386,20 @@ def advised(previous: list) -> dict:
 
 
 def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, per_page: int = PAGE,
-         sleep=time.sleep, kept=None, began=None, of=None, on=None, engines=None, advised=None, day=None) -> dict:
+         sleep=time.sleep, kept=None, began=None, of=None, on=None, engines=None, advised=None, day=None,
+         most=None) -> dict:
     """The run records of the Factory's Role workflows, the ids of counted Runs not yet named, whether the list was
     read whole, and each read's date and age for the pass record. `dispatcher` is the pass job's own token's account,
     by its id and type, `(id, "Bot")`: only a run it dispatched is a Run.
 
     `outcome` is the fault a completed Run that did not succeed names in its artifact, and null on every other record
     and on one that left none. `kept` is what `known` read from the pass records before: an outcome held there is not
-    read again, for a row that names when its attempt started, and once in this list, whatever its status. Each outcome read is stamped
+    read again, for a row that names when its attempt started, and once in this list, whatever its status. Of the
+    rest, `most`, the pass's `OUTCOMES`, are read, the newest by their start, the higher GitHub id first where two
+    start at once, and a Run `kept` could never hold last; any older has a null outcome, no `outcome_read`, and leaves the list not whole, so a pass with no
+    record before it works the list off over a few passes. None reads all of them, as the Harness reads its item's
+    Runs: a Run there keeps nothing from one read to the next, so a cap would never be worked off. `outcome_read` marks
+    a none read whole or kept, for `known` to keep it although the list was not whole. Each outcome read is stamped
     beside the list's reads, `read` `outcome`: one stamp for each Run's read, its artifacts listed and, where an
     outcome is listed, downloaded, so the pass record says how many outcomes a pass read. `github_ids` names each Run
     id's GitHub runs, which no run record holds, so that `adapters/applied.py` reads a Run's `applied/1` by the one
@@ -447,10 +458,23 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
         sleep(WAIT)
         records, unnamed, again, whole, failed, ids, ran = read()
         reads += again
-    for record, github_id, keyed in failed:
-        if keyed and (record["run"], record["started_at"]) in kept:
-            record["outcome"] = kept[(record["run"], record["started_at"])]
+    # What was kept is not asked again, and does not count: of the rest, the newest are asked, in the list's order. A
+    # Run that can never be kept, its start unnamed or its key listed twice, is asked after the rest, so that it never
+    # holds the cap from a Run that can.
+    held = {n: kept[(record["run"], record["started_at"])] for n, (record, _, keyed) in enumerate(failed)
+            if keyed and (record["run"], record["started_at"]) in kept}
+    fresh = [n for n in range(len(failed)) if n not in held]
+    asking = set(sorted(fresh, key=lambda n: (failed[n][2], failed[n][0]["started_at"], failed[n][1]),
+                        reverse=True)[:most])
+    for n, (record, github_id, keyed) in enumerate(failed):
+        if n in held:
+            record["outcome"] = held[n]
             record.update(engines.get((record["run"], record["started_at"]), {}))
+            if record["outcome"] is None:
+                record[READ] = True
+            continue
+        if n not in asking:
+            whole = False
             continue
         told, reset = [], []
         record["outcome"], read_whole = artifacts.outcome(
@@ -460,6 +484,8 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
             record["engine_started"] = told[0]
         if reset and record["outcome"] == GITHUB_CAPACITY:
             record["github_reset"] = reset[0]
+        if record["outcome"] is None and read_whole:
+            record[READ] = True
         whole = whole and read_whole
     asked = 0
     for record, github_id, attempt, keyed in ran if began is not None else []:
