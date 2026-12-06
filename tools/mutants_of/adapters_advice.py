@@ -369,6 +369,8 @@ MUTANTS = [
     ('a model named in another case is the pinned one', ADVICE,
      '    if reason is None and model != told["model"]:\n',
      '    if reason is None and str(model).casefold() != told["model"].casefold():\n', ADVICE_READ),
+    ('a re-run is no reason a read never asked may give', ADVICE,
+     '"rate_limited", "rerun")', '"rate_limited")', ADVICE_COST),
     # Issue 1066: what Azure answered in trial P-76, replayed, one mutant to each reading.
     ("Azure's 401 for a key it does not know is a fault of the transport", ADVICE,
      '"no_key" if status in (401, 403) else ',

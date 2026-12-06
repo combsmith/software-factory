@@ -4,29 +4,30 @@
 
 TASK is what `harness.read` wrote; OUT what `harness.unasked` made, or one this step makes. For a review of a change
 that is no dependency's, it asks each reader `config/harness.json` configures, in `advisory`'s order, once, and again
-only after a rate limit's wait. It reads the diff and the Run's files, nothing from GitHub, and holds one secret,
-`ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader that can be
+only after an unbilled rate limit's wait. It reads the diff and the Run's files, nothing from GitHub, and holds one
+secret, `ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader that can be
 asked; one whose settings build no `advice/1` is not asked.
 
-`advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19).
-Before the first request it says two asks a reader to be asked and a null cost, counted at the worst case; at the end,
-the asks sent and their cost, null where an asked reader gave no count. A signal that runs no `finally` leaves the
-first. An existing OUT is taken only holding the first step's file alone, saying no ask (2026-12-02). An unreadable
-`GITHUB_RUN_ATTEMPT` asks nobody and writes nothing (2026-11-28).
+`advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19): two
+asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, null where one
+gave no count. A signal that runs no `finally` leaves the first. An existing OUT is taken only holding the first step's
+file alone, saying no ask (2026-12-02).
+
+The yes grants the first attempt alone: a later one, as `GITHUB_RUN_ATTEMPT` names it, asks no reader, each Result
+`rerun`, the cost nought (the Solution Architect, 2026-11-28); an unreadable one asks nobody and writes nothing.
 
 The step never fails its job. A reader not asked or not answering has a Result whose code says why; anything
-unforeseen is `transport`, for that reader alone. Nothing is asked unless the pass record says the day's ceiling admits
-it, else `budget`. A prompt past `prompt_characters`, in UTF-8 bytes (decision 0243), is `too_large`.
+unforeseen is `transport`, for that reader alone. Without the pass record's yes nothing is asked: `budget`. A prompt
+past `prompt_characters` UTF-8 bytes (decision 0243) is `too_large`.
 
 Time. The readers share WHOLE seconds, one after another: a reader's turn ends where only the `share` of each later
 reader to be asked is left, and the last runs to the end (trial P-78); an unreadable share is none. Each request waits
-the reader's `seconds`, or what is left of its turn if less. A reader whose turn is spent unasked is sent nothing:
-`timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least, as `adapters/azure.py`
-takes; a wait bounds one socket read, not the whole answer (issue 1609); an unanswered ask gives no id to cancel. No
-workflow runs the step yet.
+the reader's `seconds`, or the rest of its turn if less. A reader whose turn is spent unasked is sent nothing:
+`timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`)
+and bounds one socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. No workflow runs it yet.
 
-A reader is sent the Release's `roles/pr-review/advisory-reader.md`, the base's rules where TASK holds them, and the
-whole diff, as data, and no tool.
+A reader gets the Release's `roles/pr-review/advisory-reader.md`, the base's rules where TASK has them, the diff as
+data, and no tool.
 """
 from __future__ import annotations
 
@@ -87,10 +88,20 @@ def turn_of(later: list, until: float) -> float:
     return until - sum(share_of(reader) for reader in later)
 
 
+def unbilled(answer: dict) -> bool:
+    """Whether an answer is a 429 that billed nothing: its body read, counting no tokens or each as nought. Any other
+    429 may have been billed, so is not asked again (the Factory Builder, 2026-11-28; decision 0243)."""
+    body = answer.get("body")
+    if answer.get("status") != 429 or not isinstance(body, dict):
+        return False
+    usage = body.get("usage", {})
+    return isinstance(usage, dict) and all(type(count) is int and count == 0 for count in usage.values())
+
+
 def waited(answer: dict, left: float):
-    """The seconds a rate limit says to wait, where a 429 names a whole number that is short enough and leaves POLL of
-    the reader's time for the ask after it; else None."""
-    said = answer.get("headers", {}).get("retry-after", "") if answer.get("status") == 429 else ""
+    """The seconds a rate limit says to wait, where an unbilled 429 names a whole number that is short enough and
+    leaves POLL of the reader's time for the ask after it; else None."""
+    said = answer.get("headers", {}).get("retry-after", "") if unbilled(answer) else ""
     seconds = int(said) if isinstance(said, str) and said.isascii() and said.isdigit() and len(said) < 4 else None
     return seconds if seconds is not None and seconds <= LONGEST_WAIT and seconds + POLL <= left else None
 
@@ -140,10 +151,11 @@ def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tupl
     return answer, asks
 
 
-def refusal(reader: dict, prompt: str, admitted: bool, key):
-    """The code a reader is refused by before anything is sent, or None."""
-    if not admitted:
-        return "budget"
+def refusal(reader: dict, prompt: str, barred, key):
+    """The code a reader is refused by before anything is sent, or None. `barred` is the code the step bars every
+    reader by, `rerun` or `budget`, or None."""
+    if barred is not None:
+        return barred
     if len(prompt.encode("utf-8")) > reader["prompt_characters"]:
         return "too_large"
     if not isinstance(key, str) or not key:
@@ -151,18 +163,18 @@ def refusal(reader: dict, prompt: str, admitted: bool, key):
     return None
 
 
-def due(reader, prompt, admitted: bool, key) -> bool:
+def due(reader, prompt, barred, key) -> bool:
     try:
-        return refusal(reader, prompt, admitted, key) is None
+        return refusal(reader, prompt, barred, key) is None
     except Exception:       # NOSONAR a reader that cannot be read is not about to be asked
         return False
 
 
-def one(reader: dict, told: dict, prompt: str, admitted: bool, key, until: float, sent: list, transport, clock,
+def one(reader: dict, told: dict, prompt: str, barred, key, until: float, sent: list, transport, clock,
         sleep) -> dict:
     """One reader's Result. `sent` is given each request's act as it is sent, for the caller that must count them."""
     began = clock()
-    why = refusal(reader, prompt, admitted, key)
+    why = refusal(reader, prompt, barred, key)
     if why is not None:
         return advice.unasked(told, why, 0, 0, shared.SCHEMAS)
     if until <= clock():
@@ -292,9 +304,11 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 prompt = prompt_of(root, folder, f.read().decode("utf-8", errors="replace"))
         except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
             prompt = None
-        admitted, key = entry.get("advisory_ask") is True, env.get(KEY)
+        # The yes grants the Run's first attempt alone (the Solution Architect, 2026-11-28).
+        barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
+        key = env.get(KEY)
         tolds = {lens: told_of(lens) for lens in names}
-        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, admitted, key)]
+        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, key)]
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
@@ -306,7 +320,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             try:
                 reader = readers[lens]
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
-                result = one(reader, told, prompt, admitted, key, turn, sent, transport, clock, sleep)
+                result = one(reader, told, prompt, barred, key, turn, sent, transport, clock, sleep)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS)
