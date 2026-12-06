@@ -52,7 +52,7 @@ def imports(source: str, path: str, files: frozenset) -> set:
     package = path.rsplit("/", 1)[0].split("/") if "/" in path else []
     found = set()
     for node in ast.walk(walk.parse(source, path)):
-        if isinstance(node, ast.Name) and node.id in BY_NAME_ALONE \
+        if isinstance(node, ast.Name) and node.id in BY_NAME_ALONE and isinstance(node.ctx, ast.Load) \
                 or isinstance(node, ast.Attribute) and node.attr in ("__import__", "__builtins__"):     # not re.compile
             found.add(LOADS)
         if isinstance(node, ast.Import):
