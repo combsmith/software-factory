@@ -286,11 +286,12 @@ def known(previous: list) -> dict:
     `outcome_read`, read whole for that Run alone: a list read short may have read none where there was one, and an
     outcome GitHub listed late is read the pass after. A record before the mark is read by the list alone. A key
     either record lists twice, whatever its status, is kept by neither, and nothing is kept from a record that is not
-    a `pass/1` record's runs."""
-    def read(record) -> dict:
+    a `pass/1` record's runs. A fault the earlier record read is kept where the later does not list its Run: a list
+    read that failed would otherwise make the next passes read every outcome again, a hundred a pass (issue 1628)."""
+    def read(record) -> tuple:
         runs_ = record.get("runs") if isinstance(record, dict) else None
         if not isinstance(runs_, list):
-            return {}
+            return {}, []
         context = record.get("context") if isinstance(record.get("context"), dict) else {}
         whole = type(context.get("active_runs")) is int
         found, listed = {}, []
@@ -304,18 +305,19 @@ def known(previous: list) -> dict:
                          else outcome is None and (whole or r.get(READ) is True))):
                 continue
             found[(r["run"], r["started_at"])] = outcome
-        return {k: v for k, v in found.items() if listed.count(k) == 1}
+        return {k: v for k, v in found.items() if listed.count(k) == 1}, listed
     records_ = list(previous[-2:]) if isinstance(previous, list) else []
-    last = read(records_[-1]) if records_ else {}
-    before = read(records_[-2]) if len(records_) == 2 else {}
-    return {k: v for k, v in last.items() if v is not None or (k in before and before[k] is None)}
+    last, listed = read(records_[-1]) if records_ else ({}, [])
+    before = read(records_[-2])[0] if len(records_) == 2 else {}
+    faults = {k: v for k, v in before.items() if v is not None and k not in listed}
+    return {**faults, **{k: v for k, v in last.items() if v is not None or (k in before and before[k] is None)}}
 
 
 def engines(previous: list) -> dict:
     """What each Run's outcome said beside its fault, as the last pass record before this one read it, by its Run id
     and when its attempt started: whether its Engine step started (issue 757), and when GitHub's limit resets (issue
-    838), each a field of the run record. It is read only beside an outcome `known` keeps, and `known` keeps a fault
-    from the last record alone, so no earlier record's word is needed. Only a true or a false is kept of the one, and a
+    838), each a field of the run record. It is read only beside an outcome `known` keeps, so the record before the
+    last is read for a Run the last does not list, as `known` reads it. Only a true or a false is kept of the one, and a
     whole number of the other: an outcome is written once, so what it said stands for its attempt. A key the record
     lists twice is not kept, and nothing is kept from what lists no runs."""
     def said_in(record) -> tuple:
@@ -332,7 +334,11 @@ def engines(previous: list) -> dict:
             if told:
                 said[key] = told
         return {key: told for key, told in said.items() if keys.count(key) == 1}, keys
-    return said_in(previous[-1])[0] if isinstance(previous, list) and previous else {}
+    if not (isinstance(previous, list) and previous):
+        return {}
+    said, listed = said_in(previous[-1])
+    before = said_in(previous[-2])[0] if len(previous) > 1 else {}
+    return {**{key: told for key, told in before.items() if key not in listed}, **said}
 
 
 REVIEWING = "review-change"
