@@ -10,7 +10,7 @@ They are protected, not Lens inputs. A pull request that changes only these file
 
 Limits:
 - The mutants of `harness/passes.py`, `harness/shared.py` and `harness/task.py` stay reported: their imports reach no pushable code.
-- The mutants of the review Role's prompt and settings stay reported: their targets are not Python.
+- The mutants of a target that is not Python stay reported, as the review Role's prompt and settings do.
 - A change to the twenty-five alone is the Factory's to approve, not a person's.
 - The test modules that kill them stay pushable.
 - Revisit when the authoring Role pushes.

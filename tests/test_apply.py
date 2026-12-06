@@ -1498,7 +1498,10 @@ class Push(unittest.TestCase):
         for name in mutants_of:
             tree = ast.parse((ROOT / (name + ".py")).read_text())
             self.assertFalse([node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))], name)
-        reported = json.loads((ROOT / "config" / "hooks.json").read_text())["reported"][-1]["is"]
+        hooks = json.loads((ROOT / "config" / "hooks.json").read_text())
+        reported = hooks["reported"][-1]["is"]
+        # Protected, never a model Lens's input: a change to them alone is still the Factory's to approve (issue 1657).
+        self.assertFalse([entry for entry in hooks["lens_inputs"] if entry["path"].startswith("tools/mutants_of/")])
         rest = ["tools/mutants_of/%s.py" % area.name for area in mutants.areas(ROOT)[0]
                 if "tools/mutants_of/" + area.name not in mutants_of]
         self.assertEqual([what for _, what in protected.listed(protected.load(), rest)], [reported] * len(rest))
