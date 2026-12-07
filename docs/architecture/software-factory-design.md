@@ -2706,7 +2706,7 @@ numbers, no path, no title, no label name, no person.
 | Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
 | Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
 | Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
-| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human` |
+| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human`; a verdict for the Lens `human` |
 
 **Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
 
@@ -2716,7 +2716,7 @@ numbers, no path, no title, no label name, no person.
 | Non-gating annotation | Its Lens stopped reporting it on a later content, and that push changed its lines | `dropped` (stopped, lines unchanged), `standing` (still reported at merge) |
 | Third-party thread | Adopted by `pr-review` (`adopted_from`) and that Finding acted on; or its lines changed by a later push before merge | `unadopted` |
 | Deterministic check | Never | `not_scored`: left out of every share, counted under escaped defects |
-| `human` | Never | `not_scored`: one Lens `human`, no actor, no share; no person is scored on a public feed |
+| `human` | Never | `not_scored`: one Lens `human`, no actor, no share, no verdict; no person is scored on a public feed |
 | Any, source unreadable | Never | `unreadable`, never a guess |
 
 An item closed and not merged has its outcomes recorded; shares count merged items alone.
@@ -2750,8 +2750,7 @@ or a partial one, is not a revert; a change elsewhere in a file that is the exac
 a change of a file's mode alone has no lines and is not measured; a revert that is itself reverted counts as `reverted`.
 
 **Escaped defects,** per merge. A merge both reverted and fixed forward counts once, as `reverted`; of several that
-qualify, the first to merge is the event. The job records,
-per Lens, in the event:
+qualify, the first to merge is the event. The job records, per Lens except `human`, in the event:
 
 | Verdict | Rule |
 |---|---|
@@ -2762,7 +2761,7 @@ per Lens, in the event:
 | `unreadable` | The Lens's Run could not be read |
 | Beside, `unmapped` | The Lens's Findings on M with no lines, counted per Lens in every event; for a fix forward they are neither a miss nor a credit |
 
-Deterministic checks and the one Lens `human` are given a verdict under both kinds, like any other Lens. No miss is computed for `changed`. A third-party thread left `unadopted` and later `fixed_forward` at its lines is
+Deterministic checks are given a verdict under both kinds, like any other Lens. No miss is computed for `changed`. A third-party thread left `unadopted` and later `fixed_forward` at its lines is
 the strong form of "later proved right", with `changed` the weak form; both are shown, apart.
 
 **The measures,** per Lens and per rubric criterion, over merged items.
@@ -2777,7 +2776,8 @@ the strong form of "later proved right", with `changed` the weak form; both are 
 
 **Which Lenses.** A Lens is measured only where its Findings reach a Run's artifact or a thread the facts port reads:
 `pr-review`, the advisory readers inside the review Run, third-party reviewers, deterministic checks, and `human` as
-one row. A desk reader whose tally is written by hand in a pull request is text from outside, and is not measured.
+one row with counts only, no share and no verdict. A desk reader whose tally is written by hand in a pull request is
+text from outside, and is not measured.
 
 **Guardrails.**
 
