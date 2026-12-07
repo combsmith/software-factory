@@ -34,7 +34,7 @@ import re
 import urllib.parse
 
 from adapters import records, threads, timeline
-from adapters.github import Unanswered, request
+from adapters.github import RedirectRefused, Unanswered, request
 
 LEFT = "left"      # what `kept` is for an item the pass before served that is no longer open: nothing kept, read here
 # What `kept` is for a pull request a pass before read as left, inside the window: read as one that left, its close
@@ -77,8 +77,13 @@ ACTIVITY = {"push": "push", "force_push": "force_push", "branch_creation": "bran
 
 # What REST answers of an issue that left once nothing more can be read there: 404, not found, or 410, deleted. Each is
 # the end of the issue only where the same token read its repo in the same pass; else access may be what was lost, and
-# what was seen is short. A transfer's 301 is not among them: the transport keeps no redirect's code (decision 0235).
+# what was seen is short (decision 0235).
 ENDED = (404, 410)
+# What REST answers of an issue transferred out of the repo: read as ended only where its timeline and its comments
+# each answer 404 there too (trials/P-84.json). A 302, 307 or 308 is no transfer (issue 1670).
+MOVED = 301
+# The events that close an issue: a conversion to a discussion closes it with no `closed` event (trials/P-84.json).
+ISSUE_ENDS = ("closed", "converted_to_discussion")
 # A list's link header, as trials/P-43.json recorded one: entries `<...&page=12>; rel="last"`, each with its
 # parameters, quoted, as GitHub's deprecation notice has more (trials/P-1.json), and no white space in its address,
 # which urllib would drop (Carbon); the relations that page a list.
@@ -377,10 +382,12 @@ def _check_runs(transport, item: dict) -> tuple:
 
 
 def _state(transport, issue: str, number: int):
-    """What REST's read of an issue that left answers: `open` or `closed`, a status of `ENDED`, or None for any other
-    answer, a body of another number, of a pull request, or none at all (decision 0235)."""
+    """What REST's read of an issue that left answers: `open` or `closed`, a status of `ENDED` or `MOVED`, or None for
+    any other answer, a body of another number, of a pull request, or none at all (decision 0235)."""
     try:
         answer = transport.send(request("GET", issue))
+    except RedirectRefused as refused:
+        return MOVED if refused.status == MOVED else None
     except Unanswered:
         return None
     if answer.get("status") in ENDED:
@@ -388,6 +395,17 @@ def _state(transport, issue: str, number: int):
     body = _object(answer.get("body")) if answer.get("status") == 200 else {}
     own = type(body.get("number")) is int and body["number"] == number and "pull_request" not in body
     return body.get("state") if own and body.get("state") in ("open", "closed") else None
+
+
+def _unread(transport, paths) -> bool:
+    """Whether REST answers 404 to each of `paths`: nothing more of a transferred issue can be read where it was."""
+    for path in paths:
+        try:
+            if transport.send(request("GET", path)).get("status") != 404:
+                return False
+        except Unanswered:
+            return False
+    return True
 
 
 def repo_read(transport, repo: str) -> bool:
@@ -409,7 +427,7 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
     timeline, reviews, threads and the check runs on its head are read here, and with them its close or its merge
     (decision 0063). One whose timeline names no close is not one that left, and what was seen of it is short. An issue
     that left is read first by its state: one still open, left out of the issues served, is read as an open one is, with
-    no close; one REST answers 404 or 410 is whole, with nothing read, only where `repo_read`, the same token having read
+    no close; one REST answers 404, 410 or 301 is whole, with nothing read, only where `repo_read`, the same token having read
     its repo in this pass, and is then added to `told` with its answer; any other answer is short (decision 0235)."""
     repo, number = item["repo"], item["number"]
     issue = "/repos/%s/issues/%d" % (repo, number)
@@ -417,9 +435,11 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
     ending = kept in (LEFT, GONE)
     if item["type"] == "issue" and ending:
         state = _state(transport, issue, number)
-        if state in ENDED:
-            # Whole only where the end can be told: with nowhere to tell it, the issue would end unseen.
-            ended = repo_read is True and told is not None
+        if state in ENDED or state == MOVED:
+            # Whole only where the end can be told: with nowhere to tell it, the issue would end unseen. A 301 says only
+            # that the issue moved; its timeline's and comments' 404s say nothing more can be read here.
+            ended = repo_read is True and told is not None and (state != MOVED or _unread(transport, (
+                issue + "/timeline?per_page=%d" % PAGE, issue + "/comments?since=%s&per_page=%d" % (since, PAGE))))
             if ended:
                 told.append({"item": dict(item), "answer": state})
             return [], [], ended
@@ -428,7 +448,7 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
         ending = state == "closed"
     # One read as gone is whole only with its close, of any age: its timeline is read back until the close is found.
     # One read as gone that is open again has no close to find, and is read back to `since` alone (Carbon).
-    gone = ((("closed", "merged") if item["type"] == "pull_request" else ("closed",)) if kept == GONE and ending else ())
+    gone = ((("closed", "merged") if item["type"] == "pull_request" else ISSUE_ENDS) if kept == GONE and ending else ())
     if item["type"] == "pull_request" and kept not in (LEFT, GONE):
         parts = dict(kept) if isinstance(kept, dict) else {}
         # A timeline the snapshot cut at its bound is read again from its end, where the writes are; a reviews list
@@ -452,7 +472,7 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
     # One that left is read with its close: an issue's close, or a pull request's close or merge, in the window, or any
     # for one a pass before read as gone (issues 787 and 916).
     if ending:
-        ends = ("closed", "merged") if item["type"] == "pull_request" else ("closed",)
+        ends = ("closed", "merged") if item["type"] == "pull_request" else ISSUE_ENDS
         whole &= any(_object(e).get("event") in ends
                      and (kept == GONE or _at(_object(e).get("created_at"), since)) for e in parts["events"])
 
@@ -498,10 +518,16 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
             continue
         whole &= at is not False and _key(c.get("node_id")) is not None
         add(by, "comment", _key(c.get("node_id")), at or None)
+    # A conversion locks the issue by its organization: the platform's part of it, no write (trials/P-84.json).
+    converted = item["type"] == "issue" and any(_object(e).get("event") == "converted_to_discussion"
+                                                for e in parts["events"])
     for e in map(_object, parts["events"]):
         name = e.get("event")
         if not isinstance(name, str):
             whole = False
+            continue
+        actor = _object(e.get("actor"))
+        if converted and name == "locked" and _positive(actor.get("id")) and actor.get("type") == "Organization":
             continue
         kind = EVENTS.get(name)
         if kind is None and name in NOT_WRITES:
@@ -627,7 +653,7 @@ def pushes(transport, repo: str, approver: dict, since: str, clock=_utc) -> tupl
 
 def seen(parts: list, since: str, gone=()) -> dict:
     """`seen/1` from each `read`'s and `pushes`'s answer: whole only when every part was. `gone` is each issue that left
-    read as whole by its 404 or 410, with that answer, carried only where there is one (decision 1145)."""
+    read as whole by its 404, 410 or 301, with that answer, carried only where there is one (decision 1145)."""
     writes, merged, whole = [], [], True
     for part in parts:
         writes += part[0]

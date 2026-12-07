@@ -465,7 +465,7 @@ def reconcile(seen, effects, runs, before, accounts) -> dict:
                         state = e["decision"]["state"]
         if state is not None and state not in MERGEABLE:
             override.append({"item": m["item"]})
-    # An issue read whole by its 404 or 410 is named once, as information (decision 0235).
+    # An issue read whole by its 404, 410 or 301 is named once, as information (decision 0235).
     gone = [g for g in seen.get("gone", []) if isinstance(g, dict)] if readable else []
     return {"unmatched": unmatched, "override": override, "unjudged": waved, "hand": hand, "taken": seconds,
             "short": short, "gone": gone}
@@ -483,7 +483,7 @@ def alerts(found: dict) -> list:
 
 def entries(found: dict) -> list:
     """What the view says of a reconciliation, ids and codes alone: each unmatched write, each Override, each hand
-    approval, and each issue read whole by its 404 or 410, its answer as its key (decision 0235), once each, since two
+    approval, and each issue read whole by its 404, 410 or 301, that answer its key (decision 0235), once each, since two
     writes GitHub gives no key for read the same."""
     out = []
     for e in [{"alert": "hand_unmatched" if u["by"] == HAND else "write_unmatched", "by": u["by"], "write": u["kind"],
