@@ -132,8 +132,8 @@ MUTANTS = [
      '"check_runs": _check_runs(transport, item)}',
      '"check_runs": ([], True)}', ("tests.test_reconcile",)),
     ('a left item need not have closed', 'adapters/seen.py',
-     '        whole &= any(at is not False',
-     '        whole &= True or any(at is not False', ("tests.test_reconcile",)),
+     'whole &= False not in times and any(kept == GONE or at for at in times)',
+     'whole &= False not in times', ("tests.test_reconcile",)),
     ('a dismissal of no positive id is paired', 'adapters/seen.py',
      '            if _positive(ident) and isinstance(state, str):',
      '            if isinstance(state, str):', ("tests.test_reconcile",)),
@@ -342,7 +342,7 @@ MUTANTS = [
     ('an App with no account is told', 'adapters/seen.py', 'if code in apps and isinstance(roles.get(code, accounts.get(code)), dict)}', 'if code in apps}', WIRE_ENTRY),
     # Issue 787: a pull request that left the open set is read for the window, so a write nobody matched keeps its alert.
     ("a close older than the window ends none read before", 'adapters/seen.py',
-     'at is not False and (kept == GONE or at)', 'at is not False and at', ("tests.test_reconcile.SeenPort.test_a_pull_request_read_as_left_before_is_read_again_though_its_close_is_older_than_the_window",)),
+     'any(kept == GONE or at for at in times)', 'any(at for at in times)', ("tests.test_reconcile.SeenPort.test_a_pull_request_read_as_left_before_is_read_again_though_its_close_is_older_than_the_window",)),
     # Decision 0235: an issue a pass served that has left is read with its close, and one read short is owed (issue 916).
     # An issue that left is read first by its state: open needs no close, 404 or 410 ends it where its repo was read.
     ("a 404 is whole with the repo unread", 'adapters/seen.py',
@@ -664,7 +664,7 @@ MUTANTS = [
     ("a conversion is no close", 'adapters/seen.py',
      'ISSUE_ENDS = ("closed", "converted_to_discussion")', 'ISSUE_ENDS = ("closed",)', ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
     ("an end at an unreadable time closes one read as gone", 'adapters/seen.py',
-     'whole &= any(at is not False and (kept == GONE or at)', 'whole &= any((kept == GONE or at)', ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
+     'whole &= False not in times and ', 'whole &= ', ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
     ("a conversion closes a pull request", 'adapters/seen.py',
      'ends = ("closed", "merged") if item["type"] == "pull_request" else ISSUE_ENDS',
      'ends = ("closed", "merged", "converted_to_discussion") if item["type"] == "pull_request" else ISSUE_ENDS', ('tests.test_reconcile.SeenPort.test_a_pull_request_read_as_left_before_is_read_again_though_its_close_is_older_than_the_window',)),
