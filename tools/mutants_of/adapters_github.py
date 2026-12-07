@@ -312,6 +312,8 @@ MUTANTS = [
     # Issue 1095: a redirect refused keeps its status, never the address.
     ("a refused redirect keeps no status", 'adapters/github.py',
      '        self.status = status\n', '        self.status = None\n', ('tests.test_adapters.Transport.test_a_refused_redirect_keeps_its_status_never_its_address',)),
+    ("a refused redirect keeps more than its status", 'adapters/github.py',
+     '        self.status = status\n', '        self.status = status\n        self.repo_id = 77\n', ('tests.test_adapters.Transport.test_a_refused_redirect_keeps_its_status_never_its_address',)),
     ("Live's refused redirect keeps no status", 'adapters/github.py',
      '            raise RedirectRefused(code)', '            raise RedirectRefused(301)', ('tests.test_adapters.Transport.test_a_refused_redirect_keeps_its_status_never_its_address',)),
     ("a replay's refused redirect keeps no status", 'adapters/github.py',

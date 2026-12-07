@@ -660,25 +660,28 @@ class Transport(unittest.TestCase):
         self.assertTrue(issubclass(github.RedirectRefused, github.Unanswered))
         path = "/repos/o/r/issues/12"
         for status, location in ((301, moved), (301, "/repositories/77/issues/12"), (302, moved),
-                                 (301, "https://api.github.com/repos/o/s/issues/12"), (307, None), (301, "")):
+                                 (301, "https://api.github.com/repos/o/s/issues/12"), (307, None), (301, None), (301, "")):
             exchange = {"request": {"via": "rest", "call": "GET " + path, "headers": {}},
                         "response": {"status": status, "headers": {} if location is None else {"Location": location},
                                      "body": None}}
             with self.assertRaises(github.RedirectRefused) as refused:
                 github.Replay([exchange]).send(github.request("GET", path))
-            self.assertEqual(refused.exception.status, status)
+            self.assertEqual(vars(refused.exception), {"status": status})
             self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
-            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12", "77")))
         # Headers a fixture holds as no object are refused alike.
         exchange["response"]["headers"] = [["Location", moved]]
         with self.assertRaises(github.RedirectRefused) as refused:
             github.Replay([exchange]).send(github.request("GET", path))
-        self.assertEqual(refused.exception.status, 301)
+        self.assertEqual(vars(refused.exception), {"status": 301})
         # The live transport, at each way a redirect reaches it: the handler's, and a 308 handed on as an error.
         asked = github.urllib.request.Request("https://api.github.com" + path)
         with self.assertRaises(github.Redirected) as caught:
             github._NoRedirect().http_error_302(asked, None, 301, "Moved", {"Location": "/repositories/77/issues/12"})
         self.assertEqual((caught.exception.code, caught.exception.location), (301, moved))
+        with self.assertRaises(github.Redirected) as caught:
+            github._NoRedirect().http_error_302(asked, None, 301, "Moved", {})
+        self.assertEqual((caught.exception.code, caught.exception.location), (301, None))
         with self.assertRaises(github.Redirected) as caught:
             github._NoRedirect().http_error_302(asked, None, 307, "Temporary", {"Location": "repositories/77/issues/12"})
         self.assertEqual((caught.exception.code, caught.exception.location),
@@ -704,9 +707,9 @@ class Transport(unittest.TestCase):
             live.opener = Opener(raised)
             with self.assertRaises(github.RedirectRefused) as refused:
                 live.send(github.request("GET", path))
-            self.assertEqual(refused.exception.status, status)
+            self.assertEqual(vars(refused.exception), {"status": status})
             self.assertEqual(str(refused.exception), "GitHub answered %d, a redirect; the transport follows none" % status)
-            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12")))
+            self.assertFalse(any(word in held(refused.exception) for word in ("repositories", "issues", "o/s", "12", "77")))
 
     def test_a_header_sent_on_two_lines_is_read_as_both(self):  # issue 1218
         # GitHub may send a notice's Link on a line of its own beside the one that pages a list: both are read, joined
