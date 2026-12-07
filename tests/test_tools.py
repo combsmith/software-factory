@@ -406,7 +406,7 @@ class Examples(unittest.TestCase):
         self.assertTrue(caught(check_examples.run(root), "was accepted, and must be rejected"))
 
     def test_an_outcome_line_holds_codes_alone(self):  # issue 1674
-        self.assertEqual([p for p in check_examples.run() if p.startswith(("finding-outcome", "invalid/finding-outcome"))], [])
+        self.assertEqual([p for p in check_examples.run() if p.startswith(("finding-outcome", "invalid/finding-outcome", "schema finding-outcome "))], [])
 
     def test_the_facts_hold_no_score(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])

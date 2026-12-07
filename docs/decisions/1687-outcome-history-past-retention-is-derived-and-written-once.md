@@ -12,7 +12,7 @@ Status: accepted. 2026-12-07, the Solution Architect, on the Maintainer's ruling
 | Whole reads | A date is written only when every read for it was whole; otherwise it is tried again later. |
 | Read nothing back | The writer reads nothing from the control room, so 0002's "writes and never reads" holds whole. |
 | Scores | No score is a Kernel input; a score changes the required Lenses or a rubric only by a pull request. |
-| Held out | An escaped defect made a held-out case goes to the private set; no outcome field marks one. |
+| Held out | Events are published in full; a held-out case is chosen so that showing it tells nothing, and only its content stays private. |
 | Limits | A Run expired before its file is written is `unreadable`, so the job may not stop for four weeks. That GitHub refuses a second create is assumed until issue 1686's trial. |
 
 Design section 8.7 holds the measures; `schemas/finding-outcome.schema.json` holds a line's form.
@@ -25,7 +25,7 @@ Run artifacts expire after 90 days, and the first of the Factory's go about 2027
 
 | Boundary | Check |
 |---|---|
-| No decision reads an outcome or a score: facts have no field for one | `tests/test_tools.py::Examples.test_the_facts_hold_no_score`, `examples/invalid/facts.carries-a-score.json`, `schemas/facts.schema.json`; mutant: "the facts may carry a score" |
+| Facts carry no score | `tests/test_tools.py::Examples.test_the_facts_hold_no_score`, `examples/invalid/facts.carries-a-score.json`, `schemas/facts.schema.json`; mutant: "the facts may carry a score" |
 | A Finding's outcome holds codes and numbers alone: no path, no person | `tests/test_tools.py::Examples.test_an_outcome_line_holds_codes_alone`, `examples/invalid/finding-outcome.carries-a-path.json`, `examples/invalid/finding-outcome.names-an-actor.json`, `schemas/finding-outcome.schema.json`; mutant: "a Finding's outcome line may carry any field" |
 | An escaped defect's event names no label and marks no held-out case | `tests/test_tools.py::Examples.test_an_outcome_line_holds_codes_alone`, `examples/invalid/finding-outcome.names-the-defect-label.json`, `examples/invalid/finding-outcome.marks-a-held-out-case.json`, `schemas/finding-outcome.schema.json`; mutant: "an escaped defect's event may carry any field" |
 | An outcome is a code, never words | `tests/test_tools.py::Examples.test_an_outcome_line_holds_codes_alone`, `examples/invalid/finding-outcome.outcome-in-words.json`, `schemas/finding-outcome.schema.json`; mutant: "an outcome may be any words" |

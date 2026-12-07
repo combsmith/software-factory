@@ -2726,14 +2726,14 @@ from M. The codes exclude each other, in this order. A share counts only merges 
 | Code | Rule |
 |---|---|
 | `reverted` | F's diff is the exact inverse of M's: for every file, its removed lines are M's added lines and the reverse, as sequences, context and hunk positions ignored. An escaped defect |
-| `fixed_forward` | F is at M's lines; F's closing references, read whole, list an issue of the same repo that carries the repo's defect label when the file is written and was created after M merged; F is not a revert of M. An escaped defect |
+| `fixed_forward` | F is at M's lines; F's closing references, read whole, list an issue of the same repo that carries the repo's defect label when the file is written, added by a person with write access (a labelled event whose actor can write), and was created after M merged; F is not a revert of M. An escaped defect |
 | `changed` | F is at a Finding's lines and is neither of the above. A weak signal, never called a fix, never counted as an escaped defect |
 | At the lines | F's diff removes or replaces a line M added or changed, or inserts next to one; M's lines are mapped forward through the merges between. A Finding's lines are those of its last report on the merged content, or its thread's current line |
 | Not measured | Where the repo's configuration names no defect label, or M merged before the date it says the label is kept from, `fixed_forward` is `not_measured`: null, never zero |
 
 A Finding's later code is `reverted`, `fixed_forward`, `changed`, `none`, `unmapped` (no lines; counted, never "not
 changed"), `not_measured` or `unreadable`. The label's name is configuration, set by pull request, compared for
-equality and never copied into a file. No commit message, title, body or comment is read, nor a link back to M from
+equality and never copied into a file; a Lens's name is likewise compared to the configured names and never copied. No commit message, title, body or comment is read, nor a link back to M from
 the fix's issue: anyone who can comment can make one.
 
 How precision is kept: place and a person's mark must agree, so a refactor or a follow-up feature at the lines
@@ -2781,7 +2781,7 @@ one row. A desk reader whose tally is written by hand in a pull request is text 
 | No score is a Kernel input | A score changes the required Lenses or a rubric only by a pull request; no fact the Kernel is given reads the defect label |
 | Least sample | A share is null below 20 in its denominator, per Lens and per criterion; the counts still show |
 | Shown together | Acceptance is always shown beside the counts by severity and the escaped defects; the scorecard says whether fix forward is measured, and from what date |
-| Held out | An escaped defect made into a held-out eval case goes to the private set, never to the feed; no field of `finding-outcome/1` marks one |
+| Held out | An escaped defect's event is always published in full. A held-out eval case is chosen so that its appearing on the feed tells nothing; only its content, the prompt and the expected answer, stays private. No field of `finding-outcome/1` marks one |
 
 ## 9. Build order and stopping
 

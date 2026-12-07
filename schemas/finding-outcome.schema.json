@@ -106,7 +106,8 @@
         "lens": {
           "description": "The Lens, by its configured name; every human Finding is the one Lens human, with no actor",
           "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]*$"
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64
         },
         "kind": {
           "enum": [
@@ -240,7 +241,8 @@
             "properties": {
               "lens": {
                 "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
               },
               "verdict": {
                 "enum": [
