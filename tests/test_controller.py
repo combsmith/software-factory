@@ -4136,6 +4136,11 @@ class Outcomes(unittest.TestCase):
             self.assertEqual(self.refused(line), ["$.events[0].issue: a fix forward names no issue, or a revert names one"])
         self.assertEqual(self.refused(self.reverted()), [])
 
+    def test_a_finding_is_given_once_in_a_line(self):
+        line = self.line("finding-outcome.json")
+        line["findings"].append(dict(line["findings"][0]))
+        self.assertEqual(self.refused(line), ["$.findings[3].finding: a Finding is given twice"])
+
     def test_the_lens_human_is_given_no_verdict(self):
         event = self.line("finding-outcome.later.json")["events"][0]
         lenses = event["lenses"] + [{"lens": "human", "verdict": "raised", "unmapped": 0}]
@@ -4193,6 +4198,8 @@ class OutcomesAtClose(unittest.TestCase):
         for said, outcome in ((("rejected",), "overridden"), ((), "overridden"), (("accepted",), "acted"),
                               (("accepted", "rejected"), "overridden")):
             self.assertEqual(self.outcomes([self.seen()], runs=self.ruled(*said), overridden=True), [outcome], said)
+        for said, outcome in ((("rejected",), "unreadable"), ((), "unreadable"), (("accepted",), "acted")):
+            self.assertEqual(self.outcomes([self.seen()], runs=self.ruled(*said), overridden=None), [outcome], said)
 
     def test_a_gating_finding_is_unreadable_where_a_run_of_its_rulings_is_unread_or_rules_twice(self):
         self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("accepted", "unread")), ["unreadable"])
@@ -4203,6 +4210,7 @@ class OutcomesAtClose(unittest.TestCase):
         runs[1] = (runs[1][0], runs[1][1] * 2)
         self.assertEqual(self.outcomes([self.seen()], runs=runs), ["unreadable"])
         from harness.apply import finding_id
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("withdrawn")), ["unreadable"])
         other = finding_id("pr-review", {"type": "thread", "key": "PRRT_b"})
         self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("accepted", fid=other)), ["standing"])
 
@@ -4228,7 +4236,8 @@ class OutcomesAtClose(unittest.TestCase):
         self.assertEqual(self.outcomes([annotation(self.FINAL)], final=None), ["unreadable"])
         for later, changed, outcome in ((None, None, "unreadable"), (None, True, "unreadable"),
                                         (True, None, "standing"), (True, True, "standing"), (False, True, "acted"),
-                                        (False, False, "dropped"), (False, None, "unreadable")):
+                                        (False, False, "dropped"), (False, None, "unreadable"),
+                                        (False, 1, "unreadable"), ("no", True, "unreadable")):
             self.assertEqual(self.outcomes([annotation(reported_later=later, lines_changed=changed)]), [outcome],
                              (later, changed))
 
@@ -4243,8 +4252,11 @@ class OutcomesAtClose(unittest.TestCase):
             line = self.line([self.seen(lines_changed=changed, **thread), adopter], runs=self.ruled(*said))
             self.assertEqual(line["findings"][0]["outcome"], outcome, (changed, said))
             self.assertEqual(line["findings"][0]["category"], "uncategorised")
-        for changed, outcome in ((False, "unadopted"), (True, "acted"), (None, "unreadable")):
+        for changed, outcome in ((False, "unadopted"), (True, "acted"), (None, "unreadable"), (0, "unreadable")):
             self.assertEqual(self.outcomes([self.seen(lines_changed=changed, **thread)]), [outcome], changed)
+        # An owner's Run unread may hold the adoption: no thread is unadopted then.
+        self.assertEqual(self.outcomes([self.seen(lines_changed=False, **thread)], runs=[("r_01JA5A", None)]),
+                         ["unreadable"])
 
     def test_every_finding_id_is_applys_from_its_lens_and_surface(self):
         from harness.apply import finding_id
@@ -4275,7 +4287,10 @@ class OutcomesAtClose(unittest.TestCase):
         self.assertEqual(self.outcomes([self.seen("coderabbit", "advisory", ("role", "x"), run=None,
                                                   lines_changed=True)]), ["unreadable"])
 
-    def test_a_close_line_carries_no_later_measure(self):
+    def test_a_close_line_carries_no_later_measure_and_the_item_by_its_repo_and_number_alone(self):
+        from controller import outcomes
+        self.assertEqual(outcomes.at_close(dict(self.ITEM, title="t"), self.DATE, "merged", None, False, [], [],
+                                           self.LENSES)["item"], self.ITEM)
         line = self.line([self.seen()], runs=self.ruled("accepted"), ended="closed")
         self.assertEqual((line["stage"], line["date"], line["item"], line["ended"], line["fix_forward"], line["events"],
                           line["findings"][0]["later"]), ("close", self.DATE, self.ITEM, "closed", None, None, None))
@@ -4301,7 +4316,15 @@ class OutcomesAtClose(unittest.TestCase):
         self.assertEqual(elsewhere(adopter, other(location=at)), [False, False])
         self.assertEqual(elsewhere(adopter, other(location=at), self.seen("astra", "advisory", ("annotation", "c:1"),
                                                                          run=None)), [True, True, True])
-        self.assertEqual(elsewhere(self.seen(), self.seen("octocat", "human", ("thread", "PRRT_h"))), [True, None])
+        # A person is not another Lens, so that no line hints a person spoke there.
+        self.assertEqual(elsewhere(self.seen(), self.seen("octocat", "human", ("thread", "PRRT_h"))), [False, None])
+
+    def test_raised_elsewhere_is_unknown_where_an_unread_run_may_hold_another_lens(self):
+        at = {"path": "a.py", "start_line": 5, "end_line": 9}
+        for where, said in ((dict(at, start_line=6), [None, None]), (at, [True, True])):
+            line = self.line([self.seen(), self.seen("coderabbit", "advisory", ("thread", "PRRT_c"), run=None,
+                                                     location=where)], runs=self.ruled("unread"))
+            self.assertEqual([f["raised_elsewhere"] for f in line["findings"]], said)
 
 
 if __name__ == "__main__":

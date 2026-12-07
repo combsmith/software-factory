@@ -20,10 +20,11 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
     ids = [finding_id(lens, f["surface"]) for f, lens in zip(kept, named)]
     adopted = [finding_id(f["adopted_from"]["lens"], f["adopted_from"]["surface"]) if f.get("adopted_from") else None
                for f in kept]
-    first = [_outcome(f, fid, final, overridden, runs, ()) for f, fid in zip(kept, ids)]
+    whole = all(rulings is not None for _, rulings in runs)     # an unread Run may hold an adoption or a Finding
+    first = [_outcome(f, fid, final, overridden, runs, (), whole) for f, fid in zip(kept, ids)]
     # A third-party thread is acted on where a Finding adopting it is.
-    outcomes = [_outcome(f, fid, final, overridden, runs, [first[a] for a in range(len(kept)) if adopted[a] == fid])
-                for f, fid in zip(kept, ids)]
+    outcomes = [_outcome(f, fid, final, overridden, runs, [first[a] for a in range(len(kept)) if adopted[a] == fid],
+                         whole) for f, fid in zip(kept, ids)]
     lines = []
     for at, f in enumerate(kept):
         person = f["kind"] == HUMAN
@@ -31,9 +32,9 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
                       "category": HUMAN if person else f["category"] or UNCATEGORISED,
                       "severity": None if person else f["severity"], "criterion": None if person else f["criterion"],
                       "content_id": f["content_id"], "run": None if person else f["run"], "outcome": outcomes[at],
-                      "raised_elsewhere": None if person else _elsewhere(at, kept, named, ids, adopted),
+                      "raised_elsewhere": None if person else _elsewhere(at, kept, named, ids, adopted, whole),
                       "later": None})
-    return {"schema": "finding-outcome/1", "stage": "close", "date": date, "item": dict(item), "ended": ended,
+    return {"schema": "finding-outcome/1", "stage": "close", "date": date, "item": {"repo": item["repo"], "number": item["number"]}, "ended": ended,
             "findings": lines, "fix_forward": None, "events": None}
 
 
@@ -44,7 +45,7 @@ def _named(finding: dict, lenses) -> str:
     return next(name for name in lenses if name == finding["lens"])
 
 
-def _outcome(finding: dict, fid: str, final, overridden: bool, runs: list, adopting: list) -> str:
+def _outcome(finding: dict, fid: str, final, overridden, runs: list, adopting: list, whole: bool) -> str:
     """Section 8.7's outcome at close. `declined`, `deferred` and `not_applicable` need an author's proposal, which no
     Role records yet, so none is given."""
     kind, surface = finding["kind"], finding["surface"]["type"]
@@ -59,7 +60,7 @@ def _outcome(finding: dict, fid: str, final, overridden: bool, runs: list, adopt
     if surface == "thread" and kind == "advisory":
         if "acted" in adopting or finding["lines_changed"] is True:
             return "acted"
-        if finding["lines_changed"] is None or "unreadable" in adopting:
+        if finding["lines_changed"] is not False or "unreadable" in adopting or not whole:
             return "unreadable"
         return "unadopted"
     return "unreadable"
@@ -69,7 +70,7 @@ def _annotation(reported_later, lines_changed) -> str:
     """Still reported is `standing`; stopped is `acted` where that push changed its lines, else `dropped`."""
     if reported_later is True:
         return "standing"
-    if reported_later is None or lines_changed is None:
+    if reported_later is not False or not isinstance(lines_changed, bool):
         return "unreadable"
     return "acted" if lines_changed else "dropped"
 
@@ -85,28 +86,30 @@ def _ruled(run, fid: str, overridden: bool, runs: list) -> str:
         if rulings is None:
             return "unreadable"
         said = [r["result"] for r in rulings if r["finding"] == fid]
-        if len(said) > 1:
+        if len(said) > 1 or not set(said) <= {"accepted", "rejected"}:
             return "unreadable"
         latest = said[0] if said else latest
     if latest == "accepted":
         return "acted"
+    if not isinstance(overridden, bool):
+        return "unreadable"
     return "overridden" if overridden else "standing"
 
 
-def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list):
-    """Another Lens raised it on this content, same path, lines overlapping (decision 0185); an adoption is not
-    another Lens. None where it has no lines."""
+def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list, whole: bool):
+    """Another Lens raised it on this content, same path, lines overlapping (decision 0185); an adoption or a person
+    is not another Lens. None where it has no lines, or an unread Run leaves a no unknown."""
     place = _lines(kept[at])
     if place is None:
         return None
     for other, f in enumerate(kept):
         there = _lines(f)
-        if named[other] == named[at] or f["content_id"] != kept[at]["content_id"] or ids[at] == adopted[other] \
+        if named[other] in (named[at], HUMAN) or f["content_id"] != kept[at]["content_id"] or ids[at] == adopted[other] \
                 or ids[other] == adopted[at] or there is None:
             continue
         if there[0] == place[0] and place[1] <= there[2] and there[1] <= place[2]:
             return True
-    return False
+    return False if whole else None
 
 
 def _lines(finding: dict):
@@ -135,6 +138,8 @@ def unsuited(line: dict) -> list:
         problems.append("$.fix_forward: a fix forward is said not measured where it is measured")
     for at, finding in enumerate(findings):
         person = _person(finding)
+        if finding["finding"] in [f["finding"] for f in findings[:at]]:
+            problems.append("$.findings[%d].finding: a Finding is given twice" % at)
         if person and not finding["kind"] == finding["lens"] == finding["category"]:
             problems.append("$.findings[%d]: its kind, Lens and category disagree on whether it is a person's" % at)
         # A person is never scored on the public feed: no outcome but not_scored, unless it could not be read.
