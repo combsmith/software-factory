@@ -31,4 +31,9 @@ MUTANTS = [
     # Issue 833: a thread a later review of its Lens superseded is said dropped.
     ('a thread may be said dropped in any word', 'schemas/facts.schema.json',
      'a security Finding\'s stays open",\n            "type": "boolean"\n', 'a security Finding\'s stays open"\n', ('tests.test_adapters.Recorded.test_a_thread_a_later_review_of_its_lens_no_longer_records_is_said_dropped',)),
+    # Issue 1674: no score reaches the Kernel; the facts have no field for one.
+    ("the facts may carry a score", "schemas/facts.schema.json",
+     '  "properties": {\n    "schema": {\n      "const": "facts/1"\n    },\n',
+     '  "properties": {\n    "scores": {\n      "type": "object"\n    },\n    "schema": {\n      "const": "facts/1"\n    },\n',
+     ("tests.test_tools.Examples.test_the_facts_hold_no_score",)),
 ]

@@ -101,7 +101,7 @@ Some of it is rule and some of it is record. An implementer builds from the rule
 
 | Rules | Record of how the rules were reached |
 |---|---|
-| §2.4, the four rules; §3, the contracts; §4, behaviour and invariants; §5, Roles and authority; §8.4, the feed; §9.1, the build order; §9.6, the serving channel and cutover | §7, options weighed and the build-or-adopt research; §8.3, what came from another analysis; §9.3 to §9.5 and §9.7 to §9.11, the review passes; §9.12 to §9.14, how it is built; §10, edits made to other documents |
+| §2.4, the four rules; §3, the contracts; §4, behaviour and invariants; §5, Roles and authority; §8.4, the feed; §8.7, how the scorecard is computed; §9.1, the build order; §9.6, the serving channel and cutover | §7, options weighed and the build-or-adopt research; §8.3, what came from another analysis; §9.3 to §9.5 and §9.7 to §9.11, the review passes; §9.12 to §9.14, how it is built; §10, edits made to other documents |
 
 A rule on what a Role's own write lands (§3.6, §4.1, §4.8) is built as a guard: a pure function in
 `guards/`, held as the Kernel is (`tools/check_purity.py`), and called by `apply` with what a port read.
@@ -2550,7 +2550,7 @@ this design changes.
 |---|---|---|
 | CR-1 | Answers "what needs me?" first. Items are ordered by the human action they need, and each states the decision, the evidence and the choices | UJ-2, FR-27 |
 | CR-2 | Shows one definition of State. Every status is computed by the Kernel, the same function that decides. The page computes nothing | FR-2 |
-| CR-3 | Is never a source of truth, and the Factory never reads it. It is rebuilt from GitHub, and the page computes the view's age in the browser, so a stalled Factory shows as stale without anything having to run | FR-43 |
+| CR-3 | Is never a source of truth, and the Factory never reads it. Its view of open items is rebuilt from GitHub; its outcome history past retention is derived, cannot be rebuilt, and is read by no decision (§8.7). The page computes the view's age in the browser, so a stalled Factory shows as stale without anything having to run | FR-43 |
 | CR-4 | Is read-only. A person acts in GitHub, through a declared human transition, and the page links there | FR-22 |
 | CR-5 | Covers every Consumer repo on one page | PRD §1 |
 | CR-6 | Shows cost and capacity: a budget gauge, cost per change, the share that was rework, cost by Role | UJ-8, UJ-9, FR-38 |
@@ -2588,6 +2588,8 @@ board. It is also not where a chat session's output is made terser; that is a se
 | `view/runs/<date>.jsonl` | One line per Run: the run record and the usage and outcome from its artifact |
 | `view/findings.json` | Open Findings with category, severity, owner and Disposition; and per reviewer, how many were adopted and how many unadopted ones were later proved right |
 | `view/scorecard.json` | The success metrics of PRD §9 and the adoption and use measures of §9.2 |
+| `view/outcomes/<date>.jsonl` | What became of each Finding on an item merged or closed that day (UTC), one `finding-outcome/1` line each; written once, the next day (§8.7) |
+| `view/later/<date>.jsonl` | The same lines for that day's merged items, with the revert and the later change filled; written once, when the 30-day window has closed (§8.7) |
 | `view/comparison.json` | The weekly comparison of the POC and the Factory (§9.2) |
 | `view/capacity.json` | Usage per window, the estimate of what is left, and the degradation stage |
 | `view/health.json` | Whether Admission is paused and why, when the last pass ran, when the relay last started a run (decision 0043), and recent capacity and environment faults |
@@ -2682,6 +2684,75 @@ board private. They are reconciled as follows.
   same files.
 
 Decided on 2026-10-10: every panel is public, the budget gauge included.
+
+### 8.7 How the scorecard is computed
+
+A daily job derives what became of each Finding from GitHub's records alone, with no model call, and writes it to
+the control room as dated files (§8.4). The scorecard is computed from those files. Nothing the Factory decides reads
+either: the Kernel is given facts, run records, context, configuration and the time, and nothing else (CR-3).
+
+**The files.** Each line is `finding-outcome/1` (`schemas/finding-outcome.schema.json`): codes and numbers, no path,
+no title, no person.
+
+| File | Holds | Written |
+|---|---|---|
+| `view/outcomes/<date>.jsonl` | Each Finding's outcome at close, `stage` `close`, for items merged or closed that day (UTC); and a line with no Finding for each Lens shown the merged content | Once, from the next day |
+| `view/later/<date>.jsonl` | The same lines for that day's merged items, `stage` `later`, with `revert` and `changed` filled | Once, 31 days after |
+
+| Rule | Detail |
+|---|---|
+| Written once | A file is created without naming an existing blob, so a second write of its path is refused; a run over dates already written changes nothing |
+| Read nothing back | The derivation is a pure function of GitHub's records; it is given nothing from the control room |
+| Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
+| Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
+| Past retention | A Finding whose Run has expired when its file is written is `unreadable` |
+
+**Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
+
+| Finding | `acted` | Otherwise |
+|---|---|---|
+| Gating | Proposal `fixed`, owner's decision accepted | `declined`, `deferred`, `not_applicable`, `overridden` |
+| Non-gating annotation | Its Lens stopped reporting it on a later content, and that push changed its lines | `dropped` (stopped, lines unchanged), `standing` (still reported at merge) |
+| Third-party thread | Adopted by `pr-review` (`adopted_from`) and that Finding acted on; or its lines changed by a later push before merge | `unadopted` |
+| Deterministic check | Never | `not_scored`: left out of every share, counted under escaped defects |
+| `human` | Never | `not_scored`: one Lens `human`, no actor, no share; no person is scored on a public feed |
+| Any, source unreadable | Never | `unreadable`, never a guess |
+
+An item closed and not merged has its outcomes recorded; shares count merged items alone.
+
+**Revert and later change.** Both are counted in a window of 30 days from the merge, which keeps every source inside
+the 90 days of retention. A share counts only merges whose window has closed.
+
+| Measure | Rule |
+|---|---|
+| `reverted` | A later merge on the same base branch whose diff is the exact inverse of the merge's: for every file, its removed lines are the merge's added lines and the reverse, as sequences, context and hunk positions ignored. No commit or pull request text is read |
+| `changed_at_lines` | A later merge whose diff overlaps the Finding's lines, mapped forward through the merges between. It is a change, never called a fix |
+| A Finding's lines | Those of its last report on the merged content, or its thread's current line; with neither, `unmapped`, counted and shown, never "not changed" |
+| Limits | A revert resolved by hand after a conflict, or a partial one, is a change and not a revert. A refactor at the lines counts as a change |
+
+**The measures,** per Lens and per rubric criterion, over merged items.
+
+| Measure | Computed as |
+|---|---|
+| Acted on | `acted` over the Lens's scored Findings |
+| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185). A Finding with no lines is counted beside it |
+| Cost per Finding acted on | The cost of the Lens's Runs over its Findings acted on; null, never zero, where the Factory sees no cost |
+| Escaped defect | A merge later reverted, and nothing else |
+| Shown and missed | For a reverted merge: the Lens was shown the merged content and left no Finding of severity `major` or above not acted on. Never computed for a later change |
+| Not acted on, later changed | Findings not acted on whose lines a later merge changed: the count §4.2 names |
+
+**Which Lenses.** A Lens is measured only where its Findings reach a Run's artifact or a thread the facts port reads:
+`pr-review`, the advisory readers inside the review Run, third-party reviewers, deterministic checks, and `human` as
+one row. A desk reader whose tally is written by hand in a pull request is text from outside, and is not measured.
+
+**Guardrails.**
+
+| Rule | Detail |
+|---|---|
+| No score is a Kernel input | A score changes the required Lenses or a rubric only by a pull request |
+| Least sample | A share is null below 20 Findings in its denominator, per Lens and per criterion; the counts still show |
+| Shown together | Acceptance is always shown beside the counts by severity and the escaped defects |
+| Held out | An escaped defect made into a held-out eval case goes to the private set, never to the feed; no field of `finding-outcome/1` marks one |
 
 ## 9. Build order and stopping
 

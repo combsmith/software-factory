@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "finding-outcome/1: one line of a dated outcome file in the control room (design section 8.7): what became of one Finding, or that a Lens was shown the merged content, in codes and numbers alone. Written once; read by no decision.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "stage",
+    "date",
+    "item",
+    "ended",
+    "finding",
+    "lens",
+    "kind",
+    "category",
+    "severity",
+    "criterion",
+    "content_id",
+    "run",
+    "outcome",
+    "raised_elsewhere",
+    "revert",
+    "changed"
+  ],
+  "properties": {
+    "schema": {
+      "const": "finding-outcome/1"
+    },
+    "stage": {
+      "description": "close: a line of view/outcomes/<date>.jsonl, written from the day after; later: the same line with revert and changed filled, in view/later/<date>.jsonl, written once the 30-day window has closed",
+      "enum": [
+        "close",
+        "later"
+      ]
+    },
+    "date": {
+      "description": "The day, UTC, the item merged or closed: the file's name",
+      "type": "string",
+      "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "number"
+      ],
+      "properties": {
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "ended": {
+      "description": "Shares count merged items alone; a closed item's outcomes are recorded and counted beside them",
+      "enum": [
+        "merged",
+        "closed"
+      ]
+    },
+    "finding": {
+      "description": "The Finding's id, as apply derives it; null on a line that says only that the Lens was shown the merged content",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^f_[0-9a-f]{4,16}$"
+    },
+    "lens": {
+      "description": "The Lens, by its configured name; every human Finding is the one Lens human, with no actor",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "kind": {
+      "enum": [
+        "role",
+        "advisory",
+        "tool",
+        "human"
+      ]
+    },
+    "category": {
+      "enum": [
+        "functional",
+        "security",
+        "architecture",
+        "delivery",
+        "reliability",
+        "requirements",
+        "mechanical",
+        "uncategorised",
+        "human",
+        null
+      ]
+    },
+    "severity": {
+      "enum": [
+        "blocking",
+        "major",
+        "minor",
+        "info",
+        null
+      ]
+    },
+    "criterion": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Z]+-[0-9]+$"
+    },
+    "content_id": {
+      "description": "The content the Finding was raised on, or the merged content the Lens was shown",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{4,64}$"
+    },
+    "run": {
+      "description": "The Run that raised it, whose cost the scorecard counts; null where the Factory sees no Run",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^r_[0-9A-Z]{6,26}$"
+    },
+    "outcome": {
+      "description": "Design section 8.7's table; null on a line with no Finding",
+      "enum": [
+        "acted",
+        "declined",
+        "deferred",
+        "not_applicable",
+        "overridden",
+        "dropped",
+        "standing",
+        "unadopted",
+        "not_scored",
+        "unreadable",
+        null
+      ]
+    },
+    "raised_elsewhere": {
+      "description": "Whether another Lens raised the same Finding: same item, content and path, overlapping lines; null for a Finding with no lines, or no Finding",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "revert": {
+      "description": "The item's merge, within 30 days; null at close, and on a closed item",
+      "enum": [
+        "reverted",
+        "not_reverted",
+        "unreadable",
+        null
+      ]
+    },
+    "changed": {
+      "description": "A later merge within 30 days at the Finding's lines, mapped forward; null at close, on a closed item, or with no Finding",
+      "enum": [
+        "changed_at_lines",
+        "unchanged",
+        "unmapped",
+        "unreadable",
+        null
+      ]
+    }
+  }
+}

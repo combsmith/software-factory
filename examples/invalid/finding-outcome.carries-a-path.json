@@ -1,0 +1,23 @@
+{
+  "schema": "finding-outcome/1",
+  "stage": "close",
+  "date": "2026-12-04",
+  "item": {
+    "repo": "combsmith/software-factory",
+    "number": 42
+  },
+  "ended": "merged",
+  "finding": "f_9c1e",
+  "lens": "pr-review",
+  "kind": "role",
+  "category": "functional",
+  "severity": "major",
+  "criterion": "PR-3",
+  "content_id": "sha256:5d0c",
+  "run": "r_01JA6Z",
+  "outcome": "acted",
+  "raised_elsewhere": false,
+  "revert": null,
+  "changed": null,
+  "path": "kernel/decide.py"
+}
