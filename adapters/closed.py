@@ -317,7 +317,7 @@ def mapped(hunks, start: int, end: int):
 def pushed(transport, repo: str, earlier: str, later: str):
     """`changes` from head `earlier` to `later` by their compare; None unless the later descends from the earlier and
     the JSON and the diff agree on files and counts. P-89: a force push reads `diverged`, its diff adding files whole."""
-    if not all(isinstance(at, str) and pull.SHA.match(at) for at in (earlier, later)):
+    if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):
         return None
     path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
     try:

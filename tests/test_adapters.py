@@ -10925,6 +10925,15 @@ class Closed(unittest.TestCase):
                                         pass_stored(9, pass_zip(self.record("2026-10-11T12:40:10Z"))), either[1]))
 
 
+class Silent:
+    """A transport that fails the test it is given on any request."""
+    def __init__(self, test):
+        self.test = test
+
+    def send(self, request):
+        self.test.fail("asked GitHub %r" % (request,))
+
+
 class PushedLines(unittest.TestCase):
     """An annotation's lines mapped past each push by a compare, and its Lens's next Run read over them (issue 1710)."""
     REPO = json.loads((ROOT / "trials" / "P-89.json").read_text())["repo"]
@@ -10974,8 +10983,8 @@ class PushedLines(unittest.TestCase):
         for change in (lambda r: r.update(status=406), lambda r: r.update(body={"message": "Not Acceptable"}),
                        lambda r: r.update(body=r["body"].replace("@@ -1,3 +1,3 @@", "@@ -1,4 +1,3 @@"))):
             self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, diff=change), change)
-        for earlier, later in ((self.FIRST, None), ("5cc31a1", self.SECOND), (self.FIRST.upper(), self.SECOND)):
-            self.assertIsNone(closed.pushed(github.Replay([]), self.REPO, earlier, later))
+        for earlier, later in ((self.FIRST, None), ("5cc31a1", self.SECOND), (self.FIRST.upper(), self.SECOND), (self.FIRST + "\n", self.SECOND)):
+            self.assertIsNone(closed.pushed(Silent(self), self.REPO, earlier, later))
         self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4))     # the diff unanswered
         short = [copy.deepcopy(exchanges("P-89")[at]) for at in (4, 5)]
         for e in short:
@@ -11085,6 +11094,7 @@ class PushedLines(unittest.TestCase):
                                          {"findings": [{"location": None},
                                                        {"location": {"path": "x", "start_line": 1, "end_line": 1}}]}),
                          {"reported_later": False, "lines_changed": True})
+        self.assertEqual(closed._answers({"path": "x", "start_line": 1}, {"x": None}, {"findings": []}), none)
         self.assertEqual(closed._answers({"path": "x", "start_line": 2, "end_line": 2}, {"x": [(1, 1, ["-"])]},
                                          {"findings": [{"location": None}]}),
                          {"reported_later": False, "lines_changed": False})
