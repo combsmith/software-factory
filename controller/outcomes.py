@@ -1,9 +1,119 @@
-"""The writer of the dated outcome files (design section 8.7): what it refuses to write. Pure: it reads no clock and
-nothing outside what it is given. How an outcome is derived, and the daily job that writes the files, come later
-(issue 1676)."""
+"""The dated outcome files (design section 8.7): how a line at close is derived, and what the writer refuses to write.
+Pure: it reads no clock and nothing outside what it is given. The reads and the daily job that writes the files come
+later (issue 1676)."""
 from __future__ import annotations
 
+from harness.apply import finding_id
+
 HUMAN = "human"
+UNCATEGORISED = "uncategorised"
+
+
+def at_close(item: dict, date: str, ended: str, final, overridden: bool, findings: list, runs: list,
+             lenses) -> dict:
+    """A `close` line for an item merged or closed on `date` at the content `final` (None where unread); `overridden`
+    is the pass record's `merged_by_override`. A Finding of no configured Lens is left out."""
+    # A Finding is finding/1's fields, `run`, and two answers, None where unread: `reported_later` (on a later
+    # content) and `lines_changed` (by a later push). `runs`: the owner's, oldest first, `(id, rulings or None)`.
+    kept = [f for f in findings if f["kind"] == HUMAN or f["lens"] in lenses]
+    named = [_named(f, lenses) for f in kept]
+    ids = [finding_id(lens, f["surface"]) for f, lens in zip(kept, named)]
+    adopted = [finding_id(f["adopted_from"]["lens"], f["adopted_from"]["surface"]) if f.get("adopted_from") else None
+               for f in kept]
+    first = [_outcome(f, fid, final, overridden, runs, ()) for f, fid in zip(kept, ids)]
+    # A third-party thread is acted on where a Finding adopting it is.
+    outcomes = [_outcome(f, fid, final, overridden, runs, [first[a] for a in range(len(kept)) if adopted[a] == fid])
+                for f, fid in zip(kept, ids)]
+    lines = []
+    for at, f in enumerate(kept):
+        person = f["kind"] == HUMAN
+        lines.append({"finding": ids[at], "lens": named[at], "kind": f["kind"],
+                      "category": HUMAN if person else f["category"] or UNCATEGORISED,
+                      "severity": None if person else f["severity"], "criterion": None if person else f["criterion"],
+                      "content_id": f["content_id"], "run": None if person else f["run"], "outcome": outcomes[at],
+                      "raised_elsewhere": None if person else _elsewhere(at, kept, named, ids, adopted),
+                      "later": None})
+    return {"schema": "finding-outcome/1", "stage": "close", "date": date, "item": dict(item), "ended": ended,
+            "findings": lines, "fix_forward": None, "events": None}
+
+
+def _named(finding: dict, lenses) -> str:
+    """A person's Finding is of the Lens `human` and names no one; any other is the configured name it equals."""
+    if finding["kind"] == HUMAN:
+        return HUMAN
+    return next(name for name in lenses if name == finding["lens"])
+
+
+def _outcome(finding: dict, fid: str, final, overridden: bool, runs: list, adopting: list) -> str:
+    """Section 8.7's outcome at close. `declined`, `deferred` and `not_applicable` need an author's proposal, which no
+    Role records yet, so none is given."""
+    kind, surface = finding["kind"], finding["surface"]["type"]
+    if kind in (HUMAN, "tool"):
+        return "not_scored"
+    if surface == "annotation":
+        if final is not None and finding["content_id"] == final:
+            return "standing"
+        return _annotation(finding["reported_later"], finding["lines_changed"])
+    if surface == "thread" and kind == "role":
+        return _ruled(finding["run"], fid, overridden, runs)
+    if surface == "thread" and kind == "advisory":
+        if "acted" in adopting or finding["lines_changed"] is True:
+            return "acted"
+        if finding["lines_changed"] is None or "unreadable" in adopting:
+            return "unreadable"
+        return "unadopted"
+    return "unreadable"
+
+
+def _annotation(reported_later, lines_changed) -> str:
+    """Still reported is `standing`; stopped is `acted` where that push changed its lines, else `dropped`."""
+    if reported_later is True:
+        return "standing"
+    if reported_later is None or lines_changed is None:
+        return "unreadable"
+    return "acted" if lines_changed else "dropped"
+
+
+def _ruled(run, fid: str, overridden: bool, runs: list) -> str:
+    """The owner's latest ruling, from the raising Run on: `accepted` is `acted`; else `overridden` or `standing`. A
+    Run unread, or ruling twice on it, is `unreadable`."""
+    raised = [at for at, (name, _) in enumerate(runs) if name == run]
+    if not raised:
+        return "unreadable"
+    latest = None
+    for _, rulings in runs[raised[0]:]:
+        if rulings is None:
+            return "unreadable"
+        said = [r["result"] for r in rulings if r["finding"] == fid]
+        if len(said) > 1:
+            return "unreadable"
+        latest = said[0] if said else latest
+    if latest == "accepted":
+        return "acted"
+    return "overridden" if overridden else "standing"
+
+
+def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list):
+    """Another Lens raised it on this content, same path, lines overlapping (decision 0185); an adoption is not
+    another Lens. None where it has no lines."""
+    place = _lines(kept[at])
+    if place is None:
+        return None
+    for other, f in enumerate(kept):
+        there = _lines(f)
+        if named[other] == named[at] or f["content_id"] != kept[at]["content_id"] or ids[at] == adopted[other] \
+                or ids[other] == adopted[at] or there is None:
+            continue
+        if there[0] == place[0] and place[1] <= there[2] and there[1] <= place[2]:
+            return True
+    return False
+
+
+def _lines(finding: dict):
+    where = finding.get("location") or {}
+    if "start_line" not in where:
+        return None
+    return where["path"], where["start_line"], where.get("end_line", where["start_line"])
 
 
 def unsuited(line: dict) -> list:

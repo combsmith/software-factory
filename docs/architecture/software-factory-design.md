@@ -2699,6 +2699,8 @@ numbers, no path, no title, no label name, no person.
 | `view/outcomes/<date>.jsonl` | Each item merged or closed that day (UTC), `stage` `close`: each Finding's outcome at close | Once, from the next day |
 | `view/later/<date>.jsonl` | Each item merged that day, `stage` `later`: each Finding's later code, and the merge's escaped-defect event | Once, 61 days after |
 
+A Finding's id is Apply's, from its Lens's configured name and its surface; a person's is of the Lens `human`.
+
 | Rule | Detail |
 |---|---|
 | Written once | A file is created without naming an existing blob, so a second write of its path is refused; a run over dates already written changes nothing |
@@ -2712,7 +2714,7 @@ numbers, no path, no title, no label name, no person.
 
 | Finding | `acted` | Otherwise |
 |---|---|---|
-| Gating | Proposal `fixed`, owner's decision accepted | `declined`, `deferred`, `not_applicable`, `overridden`; `standing` if undecided at close |
+| Gating | Proposal `fixed`, owner's decision accepted; until an author Role records a proposal, the owner's accepted ruling alone | `declined`, `deferred`, `not_applicable`; `overridden` where the merge was an Override; `standing` if rejected or undecided at close |
 | Non-gating annotation | Its Lens stopped reporting it on a later content, and that push changed its lines | `dropped` (stopped, lines unchanged), `standing` (still reported at merge) |
 | Third-party thread | Adopted by `pr-review` (`adopted_from`) and that Finding acted on; or its lines changed by a later push before merge | `unadopted` |
 | Deterministic check | Never | `not_scored`: left out of every share, counted under escaped defects |
