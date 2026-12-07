@@ -3058,7 +3058,8 @@ class Structure(unittest.TestCase):
                               "def test_shadow():\n    f = 0\n\n\ndef helper():\n    f(0)\n"),
         "tests/test_whole.py": "from pkg.mod import f\n\nf(0)\n",
         "tests/test_odd.py": ("import unittest\n\nfrom pkg.mod import f\n\n\nclass T\u00e9st(unittest.TestCase):\n"
-                              "    def test_f(self):\n        f(0)\n\n\ndef test_%s():\n    f(0)\n" % ("x" * 100)),
+                              "    def test_f(self):\n        f(0)\n\n\ndef test_%s():\n    f(0)\n\n\ndef test_plain():\n    f(0)\n"
+                              % ("x" * 100)),
         "README.md": "f\n",
     }
 
@@ -3069,7 +3070,7 @@ class Structure(unittest.TestCase):
             "  called from: pkg/__init__.py, pkg/by_alias.py, pkg/by_as.py, pkg/by_chain.py, pkg/by_module.py, pkg/by_name.py, pkg/by_package.py, "
             "pkg/relative.py, pkg/sub/deep.py\n"
             "  tests: tests/test_mod.py::F, tests/test_mod.py::test_alone, tests/test_mod.py::test_default, "
-            "tests/test_mod.py::test_async, tests/test_odd.py, tests/test_whole.py\n"
+            "tests/test_mod.py::test_async, tests/test_odd.py::test_plain, tests/test_odd.py, tests/test_whole.py\n"
             "Left out: 2 test cases whose names are not plain, so named by their files alone.\n"))
 
     def test_a_method_is_called_by_its_name_from_a_file_that_names_its_class_or_from_its_own(self):
@@ -3106,6 +3107,14 @@ class Structure(unittest.TestCase):
         self.assertEqual(structure.touched(change("a.py", 3, "-x\n\\ No newline at end of file\n+y\n")), ({"a.py": {3}}, 0))
         self.assertEqual(structure.touched(change("a.py", 3, "-x\n") + "@@ -9 +8,1 @@\n+y\n"), ({"a.py": {2, 8}}, 0))
         self.assertEqual(structure.touched(change("a.py", 3, "-x")), ({"a.py": {2}}, 0))
+        # A removal replaced only outside every function and class, or by fewer lines, still shows what it removed from.
+        shown = "a.py:1 %s\n  called from: none found\n  tests: none found\n"
+        self.assertEqual(structure.text({"a.py": "def f(x):\n    y = 1\n# done\n"}, change(
+            "a.py", 1, " def f(x):\n     y = 1\n-    return x\n+# done\n")), structure.HEAD + shown % "f (function)")
+        self.assertIn(shown % "C (class)", structure.text({"a.py": "class C:\n    size = 1\ndef g(): pass\n"}, change(
+            "a.py", 1, " class C:\n     size = 1\n-    def m(self):\n-        pass\n+def g(): pass\n")))
+        self.assertNotIn("C (class)", structure.text({"a.py": "class C:\n    size = 1\ndef g():\n    pass\n"}, change(
+            "a.py", 1, " class C:\n     size = 1\n-    def m(self):\n-        pass\n+def g():\n+    pass\n")))
 
     def test_a_change_to_no_python_or_a_file_removed_is_shown_nothing(self):
         with unittest.mock.patch.object(structure, "parse", side_effect=AssertionError("parsed")):

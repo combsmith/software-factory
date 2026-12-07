@@ -71,9 +71,9 @@ def parse(text: str) -> ast.Module:
         raise Unparsed(type(err).__name__) from None
 
 
-def touched(diff: str) -> tuple:
-    """({a path at the head: the lines of it the change touches}, how many files of Python were left out, their paths
-    not plain). A removal not replaced touches the line before it; git's `+N,0` follows line N."""
+def touched(diff: str, replaced: dict = None) -> tuple:
+    """({a path at the head: the lines the change touches}, how many files of Python with paths not plain were left
+    out). A removal touches the line before it, unless as many lines replace it: `replaced[path]` gains both."""
     found, unsafe = {}, 0
     for part in FILE_START.split(diff):
         new = NEW_PATH.search(part)
@@ -82,25 +82,39 @@ def touched(diff: str) -> tuple:
         if not PATH.fullmatch(new.group(1)):
             unsafe += 1
             continue
-        lines, at, gone = found.setdefault(new.group(1), set()), None, False
+        lines, at, gone, put, before = found.setdefault(new.group(1), set()), None, 0, [], 0
         for row in part.split("\n") + [""]:
             if row.startswith("\\"):
                 continue
             head = HUNK.match(row)
-            if gone and not row.startswith("-"):
-                if not row.startswith("+"):
-                    lines.add(max(at - 1, 1))
-                gone = False
+            if gone and not row.startswith(("-", "+")):
+                if len(put) < gone:
+                    lines.add(before)
+                elif replaced is not None:
+                    replaced.setdefault(new.group(1), []).append((before, put))
+                gone, put = 0, []
             if head:
                 at = int(head.group(1)) + (head.group(2) == "0")
             elif at is not None and row.startswith("+"):
                 lines.add(at)
+                put += [at] if gone else []
                 at += 1
             elif at is not None and row.startswith("-"):
-                gone = True
+                before = before if gone else max(at - 1, 1)
+                gone += 1
             elif at is not None and row.startswith(" "):
                 at += 1
     return found, unsafe
+
+
+def _placed(tree: ast.Module, lines: set, runs: list) -> None:
+    """Add to `lines` the line before each run of `runs` replaced only outside every top-level function or class."""
+    spans = [(min([n.lineno] + [d.lineno for d in n.decorator_list]), n.end_lineno) for n in tree.body
+             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    starts = [first for first, _ in spans]
+    for before, put in runs:
+        if not any(spans[i][1] >= at for at in put for i in [_before(starts, at + 1) - 1] if i >= 0):
+            lines.add(before)
 
 
 def module_of(rel: str) -> str:
@@ -248,7 +262,7 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
         cases = _cases(trees[path], uses)
         plain = [case for case in cases if NAME.fullmatch(case)]
         odd.extend(path + "::" + case for case in cases if case not in plain)
-        tests.extend([path + "::" + case for case in plain] or [path])
+        tests.extend([path + "::" + case for case in plain] + ([path] if len(plain) < len(cases) or not cases else []))
     return callers, tests, odd
 
 
@@ -260,7 +274,8 @@ def _named(found: list) -> str:
 def text(files: dict, diff: str) -> str:
     """The text a review is shown of what `diff` touches in `files`, {a path at the head: its text}; "" where the
     change touches no Python."""
-    lines, unsafe = touched(diff)
+    replaced = {}
+    lines, unsafe = touched(diff, replaced)
     if not lines and not unsafe:
         return ""
     left = ["%d changed files of Python whose paths are not plain" % unsafe] if unsafe else []
@@ -285,6 +300,9 @@ def text(files: dict, diff: str) -> str:
                 trees[path] = parse(body)
             except Unparsed:
                 unread.append(path)
+    for path, runs in replaced.items():
+        if path in trees:
+            _placed(trees[path], lines[path], runs)
     touched_unread = [p for p in unread if p in lines]
     if touched_unread:
         left.append("changed files too deep or too large to parse: " + _named(touched_unread))
