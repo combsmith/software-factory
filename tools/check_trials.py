@@ -82,7 +82,7 @@ CLI_REPO = re.compile(r"(?:--repo|-R|GH_REPO)[ =]?[\"']?(?:https://github\.com/)
                       r"|\bgh repo \w+ ([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
 GH_API = re.compile(r"\bgh api (?:-X \w+ )?([^\s'\"]+)")
 ROOT_FIELD = re.compile(r"^(?:\w+\s*:\s*)?(\w+)\s*(?:\(([^)]*)\))?$")
-ARGUMENT = re.compile(r"\b(owner|name|login)\s*:\s*(?:\"([^\"]*)\"|\$(\w+))")
+ARGUMENT = re.compile(r"\b(owner|name|login|id)\s*:\s*(?:\"([^\"]*)\"|\$(\w+))")
 # A repo's address, wherever a string holds one: the site, its API, or a git remote, with or without .git.
 URL_REPO = re.compile(r"(?:https?://(?:www\.|api\.)?github\.com/(?:repos/)?|git(?:@|://)github\.com[:/])"
                       r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?=$|[/?#\s\"'])")
@@ -567,9 +567,9 @@ def _nodes(value) -> set:
     return out
 
 
-def _asked(request: dict) -> tuple:
+def _asked(request: dict, home=None) -> tuple:
     """({owners}, {repos}, [what is wrong]) a request names, by its query's root fields, its REST path or its
-    command line."""
+    command line; a read by node id is of `home`, the fixture's own repo, alone."""
     owners, repos, wrong = set(), set(), []
     via, call = request.get("via"), request.get("call")
     if via == "graphql":
@@ -597,6 +597,15 @@ def _asked(request: dict) -> tuple:
                     wrong.append("has an organization call whose login cannot be read: %s" % args[:60])
                     continue
                 owners.add(login)
+            elif field == "node":
+                # A node id names its repository (node_repo), so a read by id is held to the fixture's own repo, the
+                # canary or the Factory's, by that id (issue 1718).
+                repo = {CANARY_ID: ORG + "/" + CANARY, FACTORY_ID: FACTORY}.get(node_repo(_bound(args, "id", variables)))
+                if repo is None or repo != home:
+                    wrong.append("has a node call whose id is not a node of this fixture's repo: %s" % args[:60])
+                    continue
+                owners.add(ORG)
+                repos.add(repo)
             elif field != "rateLimit":
                 wrong.append("has a root field the check does not read: %s" % field)
         if not owners and not wrong:
@@ -623,7 +632,7 @@ def _asked(request: dict) -> tuple:
             if not re.fullmatch(r"[A-Z]+ /\S*", call):
                 return owners, repos, ["is a workflow's call with words after its path; it is written as its method and "
                                        "path alone, so that nothing after them names what the check does not read"]
-            return _asked(dict(request, via="rest"))
+            return _asked(dict(request, via="rest"), home)
         if ADDRESS.search(call):
             wrong.append("is a workflow's report that may name an address, by a slash, a backslash, an @, a percent sign, "
                          "a dotted name or a port; a call a workflow's token made is written as its method and path, and is "
@@ -721,7 +730,7 @@ def _repos(data: dict, installed) -> list:
         request = exchange.get("request") if isinstance(exchange, dict) else None
         response = exchange.get("response") if isinstance(exchange, dict) and isinstance(exchange.get("response"), dict) else {}
         if isinstance(request, dict) and _a_read(request) and response.get("status") == 200:
-            owners, repos, wrong = _asked(request)
+            owners, repos, wrong = _asked(request, home)
             if not wrong and repos == {home} and set(_named(response.get("body"))) <= {home}:
                 nodes |= _nodes(response.get("body"))
     for i, exchange in enumerate(data.get("exchanges") or []):
@@ -752,7 +761,7 @@ def _repos(data: dict, installed) -> list:
                 out.append((where, "carries a GraphQL write that is not one of WRITES, sent as a request of its own"))
             elif held[1] not in nodes or node_repo(held[1]) != home_id:
                 out.append((where, "carries a write of %s on a node no read of %s alone answered" % (held[0], place)))
-        owners, repos, wrong = _asked(request)
+        owners, repos, wrong = _asked(request, home)
         out += [(where + ".call", what) for what in wrong]
         forks_named = {r.split("/")[0] for r in repos if fork(r)} - _orgs_named(request)
         for owner in sorted(owners - {ORG} - forks_named):
