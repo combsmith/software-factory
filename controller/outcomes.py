@@ -120,9 +120,10 @@ def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list, whole
 
 def _lines(finding: dict):
     where = finding.get("location") or {}
-    if "start_line" not in where:
+    start, end = where.get("start_line"), where.get("end_line")
+    if not isinstance(start, int):     # a null line is no line
         return None
-    return where["path"], where["start_line"], where.get("end_line", where["start_line"])
+    return where["path"], start, end if isinstance(end, int) else start
 
 
 def unsuited(line: dict) -> list:

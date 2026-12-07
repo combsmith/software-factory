@@ -4353,6 +4353,9 @@ class OutcomesAtClose(unittest.TestCase):
         self.assertEqual(elsewhere(self.seen(), other("pr-review", location=at)), [False, False])     # same Lens
         self.assertEqual(elsewhere(self.seen(), other(location=None)), [False, None])
         self.assertEqual(elsewhere(self.seen(), other(location={"path": "a.py"})), [False, None])
+        self.assertEqual(elsewhere(self.seen(), other(location={"path": "a.py", "start_line": None})), [False, None])
+        self.assertEqual(elsewhere(self.seen(), other(location={"path": "a.py", "start_line": 5, "end_line": None})),
+                         [True, True])
         self.assertEqual(elsewhere(self.seen(location={"path": "a.py", "start_line": 9}), other(location=at)),
                          [True, True])     # one line, no end
         adopter = self.seen(adopted_from={"lens": "coderabbit", "surface": {"type": "thread", "key": "PRRT_c"}})

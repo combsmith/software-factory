@@ -171,8 +171,8 @@ MUTANTS = [
      'if there[0] == place[0] and place[1]',
      'if place[1]', ('tests.test_controller.OutcomesAtClose.test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content',)),
     ('a Finding with one line has none', 'controller/outcomes.py',
-     'return where["path"], where["start_line"], where.get("end_line", where["start_line"])',
-     'return where["path"], where["start_line"], where.get("end_line", 0)', ('tests.test_controller.OutcomesAtClose.test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content',)),
+     'return where["path"], start, end if isinstance(end, int) else start',
+     'return where["path"], start, end if isinstance(end, int) else 0', ('tests.test_controller.OutcomesAtClose.test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content',)),
     ("an unread owner's Run leaves a thread unadopted", 'controller/outcomes.py',
      'or "unreadable" in adopting or not whole:',
      'or "unreadable" in adopting:', ('tests.test_controller.OutcomesAtClose.test_a_third_party_thread_is_acted_on_where_its_adopter_is_or_its_lines_changed',)),
@@ -221,4 +221,7 @@ MUTANTS = [
     ("a human or tool annotation is read as a Lens's", 'controller/outcomes.py',
      'if kind in (HUMAN, "tool"):',
      'if kind in (HUMAN, "tool") and surface != "annotation":', ('tests.test_controller.OutcomesAtClose.test_a_deterministic_check_is_not_scored',)),
+    ("a null line is read as a line", 'controller/outcomes.py',
+     'if not isinstance(start, int):',
+     'if "start_line" not in where:', ('tests.test_controller.OutcomesAtClose.test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content',)),
 ]
