@@ -405,6 +405,12 @@ class Examples(unittest.TestCase):
         root = clone({"examples/invalid/facts.carries-prose.json": fine})
         self.assertTrue(caught(check_examples.run(root), "was accepted, and must be rejected"))
 
+    def test_an_outcome_line_holds_codes_alone(self):  # issue 1674
+        self.assertEqual([p for p in check_examples.run() if p.startswith(("finding-outcome", "invalid/finding-outcome", "schema finding-outcome "))], [])
+
+    def test_the_facts_hold_no_score(self):  # issue 1674
+        self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])
+
     def test_a_counter_example_wrong_in_two_ways_is_caught(self):
         facts = json.loads((ROOT / "examples" / "invalid" / "facts.carries-prose.json").read_text())
         facts["schema"] = "facts/2"

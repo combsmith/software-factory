@@ -80,6 +80,10 @@ depends on them.
   it with `PYTHONDONTWRITEBYTECODE=1` set,** so every Python it starts writes none. A stale compiled
   module can report a false survivor or a false kill.
   `tools/mutants.py` guards against this itself (`docs/decisions/0027-a-mutant-is-killed-by-a-test-that-fails-on-it-twice-and-passes-without-it.md`).
+- **An issue that reports wrong behaviour of merged code carries the label `bug` before its fix
+  merges, and the fix's pull request closes it.** The scorecard counts such a fix as an escaped
+  defect only by that label and that closing reference (`docs/architecture/software-factory-design.md`,
+  section 8.7); a fix without them is not seen.
 
 ## Writing a decision record
 

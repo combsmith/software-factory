@@ -1,0 +1,27 @@
+{
+  "schema": "finding-outcome/1",
+  "stage": "close",
+  "date": "2026-12-04",
+  "item": {
+    "repo": "combsmith/software-factory",
+    "number": 42
+  },
+  "ended": "merged",
+  "findings": [
+    {
+      "finding": "f_9c1e",
+      "lens": "pr-review",
+      "kind": "role",
+      "category": "functional",
+      "severity": "major",
+      "criterion": "PR-3",
+      "content_id": "sha256:5d0c",
+      "run": "r_01JA6Z",
+      "outcome": "accepted by its owner",
+      "raised_elsewhere": false,
+      "later": null
+    }
+  ],
+  "fix_forward": null,
+  "events": null
+}

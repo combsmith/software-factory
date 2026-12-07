@@ -101,7 +101,7 @@ Some of it is rule and some of it is record. An implementer builds from the rule
 
 | Rules | Record of how the rules were reached |
 |---|---|
-| §2.4, the four rules; §3, the contracts; §4, behaviour and invariants; §5, Roles and authority; §8.4, the feed; §9.1, the build order; §9.6, the serving channel and cutover | §7, options weighed and the build-or-adopt research; §8.3, what came from another analysis; §9.3 to §9.5 and §9.7 to §9.11, the review passes; §9.12 to §9.14, how it is built; §10, edits made to other documents |
+| §2.4, the four rules; §3, the contracts; §4, behaviour and invariants; §5, Roles and authority; §8.4, the feed; §8.7, how the scorecard is computed; §9.1, the build order; §9.6, the serving channel and cutover | §7, options weighed and the build-or-adopt research; §8.3, what came from another analysis; §9.3 to §9.5 and §9.7 to §9.11, the review passes; §9.12 to §9.14, how it is built; §10, edits made to other documents |
 
 A rule on what a Role's own write lands (§3.6, §4.1, §4.8) is built as a guard: a pure function in
 `guards/`, held as the Kernel is (`tools/check_purity.py`), and called by `apply` with what a port read.
@@ -2550,7 +2550,7 @@ this design changes.
 |---|---|---|
 | CR-1 | Answers "what needs me?" first. Items are ordered by the human action they need, and each states the decision, the evidence and the choices | UJ-2, FR-27 |
 | CR-2 | Shows one definition of State. Every status is computed by the Kernel, the same function that decides. The page computes nothing | FR-2 |
-| CR-3 | Is never a source of truth, and the Factory never reads it. It is rebuilt from GitHub, and the page computes the view's age in the browser, so a stalled Factory shows as stale without anything having to run | FR-43 |
+| CR-3 | Is never a source of truth, and the Factory never reads it. Its view of open items is rebuilt from GitHub; its outcome history past retention is derived, cannot be rebuilt, and is read by no decision (§8.7). The page computes the view's age in the browser, so a stalled Factory shows as stale without anything having to run | FR-43 |
 | CR-4 | Is read-only. A person acts in GitHub, through a declared human transition, and the page links there | FR-22 |
 | CR-5 | Covers every Consumer repo on one page | PRD §1 |
 | CR-6 | Shows cost and capacity: a budget gauge, cost per change, the share that was rework, cost by Role | UJ-8, UJ-9, FR-38 |
@@ -2588,6 +2588,8 @@ board. It is also not where a chat session's output is made terser; that is a se
 | `view/runs/<date>.jsonl` | One line per Run: the run record and the usage and outcome from its artifact |
 | `view/findings.json` | Open Findings with category, severity, owner and Disposition; and per reviewer, how many were adopted and how many unadopted ones were later proved right |
 | `view/scorecard.json` | The success metrics of PRD §9 and the adoption and use measures of §9.2 |
+| `view/outcomes/<date>.jsonl` | What became of the Findings of each item merged or closed that day (UTC), one `finding-outcome/1` line to an item; written once, the next day (§8.7) |
+| `view/later/<date>.jsonl` | That day's merged items again, with each Finding's later code and any revert or fix forward of the merge; written once, when the 60-day window has closed (§8.7) |
 | `view/comparison.json` | The weekly comparison of the POC and the Factory (§9.2) |
 | `view/capacity.json` | Usage per window, the estimate of what is left, and the degradation stage |
 | `view/health.json` | Whether Admission is paused and why, when the last pass ran, when the relay last started a run (decision 0043), and recent capacity and environment faults |
@@ -2682,6 +2684,109 @@ board private. They are reconciled as follows.
   same files.
 
 Decided on 2026-10-10: every panel is public, the budget gauge included.
+
+### 8.7 How the scorecard is computed
+
+A daily job derives what became of each Finding from GitHub's records alone, with no model call, and writes it to
+the control room as dated files (§8.4). The scorecard is computed from those files. Nothing the Factory decides reads
+either: the Kernel is given facts, run records, context, configuration and the time, and nothing else (CR-3).
+
+**The files.** Each line is one item, `finding-outcome/1` (`schemas/finding-outcome.schema.json`): codes and
+numbers, no path, no title, no label name, no person.
+
+| File | Holds | Written |
+|---|---|---|
+| `view/outcomes/<date>.jsonl` | Each item merged or closed that day (UTC), `stage` `close`: each Finding's outcome at close | Once, from the next day |
+| `view/later/<date>.jsonl` | Each item merged that day, `stage` `later`: each Finding's later code, and the merge's escaped-defect event | Once, 61 days after |
+
+| Rule | Detail |
+|---|---|
+| Written once | A file is created without naming an existing blob, so a second write of its path is refused; a run over dates already written changes nothing |
+| Read nothing back | The derivation is a pure function of GitHub's records; it is given nothing from the control room |
+| Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
+| Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
+| Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
+| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human` |
+
+**Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
+
+| Finding | `acted` | Otherwise |
+|---|---|---|
+| Gating | Proposal `fixed`, owner's decision accepted | `declined`, `deferred`, `not_applicable`, `overridden`; `standing` if undecided at close |
+| Non-gating annotation | Its Lens stopped reporting it on a later content, and that push changed its lines | `dropped` (stopped, lines unchanged), `standing` (still reported at merge) |
+| Third-party thread | Adopted by `pr-review` (`adopted_from`) and that Finding acted on; or its lines changed by a later push before merge | `unadopted` |
+| Deterministic check | Never | `not_scored`: left out of every share, counted under escaped defects |
+| `human` | Never | `not_scored`: one Lens `human`, no actor, no share; no person is scored on a public feed |
+| Any, source unreadable | Never | `unreadable`, never a guess |
+
+An item closed and not merged has its outcomes recorded; shares count merged items alone.
+
+**Later merges.** For a merge M and a later merge F on the same base branch, merged inside one window of 60 days
+from M. The codes exclude each other, in this order. A share counts only merges whose window has closed.
+
+| Code | Rule |
+|---|---|
+| `reverted` | F's diff is the exact inverse of M's: for every file, its removed lines are M's added lines and the reverse, as sequences, context and hunk positions ignored. An escaped defect |
+| `fixed_forward` | F is at M's lines; F's closing references, read whole, list an issue of the same repo that carries the repo's defect label when the file is written, last added by a person with write access (the latest labelled event for it, whose actor can write), and was created after M merged; F is not a revert of M. An escaped defect |
+| `changed` | F is at a Finding's lines and is neither of the above. A weak signal, never called a fix, never counted as an escaped defect |
+| At the lines | F's diff removes or replaces a line M added or changed, or inserts next to one; M's lines are mapped forward through the merges between. A Finding's lines are those of its last report, mapped forward to the merged content, or its thread's current line |
+| Not measured | Where the repo's configuration names no defect label, or M merged before the date it says the label is kept from, `fixed_forward` is `not_measured`: null, never zero |
+
+A Finding's later code is the first of the three whose F is at the Finding's lines, else `none`, `unmapped` (no lines;
+counted, never "not changed"), `not_measured` (fix forward not measured, and a later merge not a revert is at its
+lines) or `unreadable`. The label's name is configuration, set by pull request, compared for
+equality and never copied into a file; a Lens is written by the name the configuration gives it, found by comparison, never copied from GitHub. No commit message, title, body or comment is read, nor a link back to M from
+the fix's issue: anyone who can comment can make one.
+
+How precision is kept: place and a person's mark must agree, so a refactor or a follow-up feature at the lines
+closes no defect issue; an issue older than M drops the second half of an old bug's repair; the three codes are
+shown apart; a miss needs place; and each event counts the lines F reached, so a brush is told from a rewrite.
+Precision is not measured; the least sample is its only guard.
+
+Limits: a fix that only adds lines elsewhere, or whose author wrote no closing keyword, is not seen; a fix to a base
+other than the default branch has no closing reference (P-33); a label placed after the file is written is not
+seen; a fix in several parts counts at the part that closes the issue; a revert resolved by hand after a conflict,
+or a partial one, is not a revert; a change elsewhere in a file that is the exact inverse of M's text counts as one;
+a change of a file's mode alone has no lines and is not measured; a revert that is itself reverted counts as `reverted`.
+
+**Escaped defects,** per merge. A merge both reverted and fixed forward counts once, as `reverted`; of several that
+qualify, the first to merge is the event. The job records,
+per Lens, in the event:
+
+| Verdict | Rule |
+|---|---|
+| `not_shown` | The Lens has no Run on M's merged content, nor, for a Lens with no Run, a review or thread on it; never a miss |
+| `missed`, for a revert | Shown, and left no Finding of severity `major` or above, or of none, not acted on |
+| `missed`, for a fix forward | Shown, and left no Finding on M, of any severity, not acted on, whose lines overlap the lines F fixed. A Finding acted on there before the merge does not save it |
+| `raised` | Shown, and not missed: §4.2's "not adopted and later proved right" |
+| `unreadable` | The Lens's Run could not be read |
+| Beside, `unmapped` | The Lens's Findings on M with no lines, counted per Lens in every event; for a fix forward they are neither a miss nor a credit |
+
+Deterministic checks and the one Lens `human` are given a verdict under both kinds, like any other Lens. No miss is computed for `changed`. A third-party thread left `unadopted` and later `fixed_forward` at its lines is
+the strong form of "later proved right", with `changed` the weak form; both are shown, apart.
+
+**The measures,** per Lens and per rubric criterion, over merged items.
+
+| Measure | Computed as |
+|---|---|
+| Acted on | `acted` over the Lens's scored Findings |
+| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185); a Finding adopted from it (`adopted_from`) is not another Lens raising it. A Finding with no lines is counted beside it |
+| Cost per Finding acted on | The cost of the Lens's Runs over its Findings acted on; null, never zero, where the Factory sees no cost or none was acted on |
+| Missed | Escaped defects missed over those shown, the two kinds together and each merge once; a share for one kind alone only where it reaches the least sample. Counts of `reverted` and `fixed_forward` always shown apart |
+| Not acted on, later changed | Findings not acted on whose later code is `changed`, shown apart from escaped defects |
+
+**Which Lenses.** A Lens is measured only where its Findings reach a Run's artifact or a thread the facts port reads:
+`pr-review`, the advisory readers inside the review Run, third-party reviewers, deterministic checks, and `human` as
+one row. A desk reader whose tally is written by hand in a pull request is text from outside, and is not measured.
+
+**Guardrails.**
+
+| Rule | Detail |
+|---|---|
+| No score is a Kernel input | A score changes the required Lenses or a rubric only by a pull request; no fact the Kernel is given reads the defect label |
+| Least sample | A share is null below 20 in its denominator, per Lens and per criterion; the counts still show |
+| Shown together | Acceptance is always shown beside the counts by severity and the escaped defects; the scorecard says whether fix forward is measured, and from what date |
+| Held out | An escaped defect's event is always published in full. A held-out eval case is chosen so that its appearing on the feed tells nothing; only its content, the prompt and the expected answer, stays private. No field of `finding-outcome/1` marks one |
 
 ## 9. Build order and stopping
 
@@ -2933,7 +3038,7 @@ Found by explaining the design on one page and by comparing it with the PRD grou
 | FR-14, shared-branch safety | The rule is stated; the push guard is to be carried over from the POC |
 | FR-21, FR-36, priority and graceful degradation | Backpressure and the capacity outcome exist. The stages between full service and Pause are not designed |
 | FR-38, complete cost attribution | Met for every Run that ends. A killed Run's cost is an estimate from its duration |
-| FR-42, the scorecard | The feed file is named. How each metric is computed is not designed |
+| FR-42, the scorecard | The feed file is named. Each measure is computed as §8.7 states; the writer and the scorecard are not built |
 | FR-45 to FR-49, release | Channels, rings and rollback are decided. The tooling that cuts and promotes is not designed |
 | FR-55, evals | Required for every gate-deciding and code-writing Intent. None is built |
 
