@@ -106,6 +106,11 @@ def module_of(rel: str) -> str:
     return name[:-len(".__init__")] if name.endswith(".__init__") else name
 
 
+def package_of(rel: str) -> str:
+    """The dotted package a relative import in `rel` starts from: its folder, which for an __init__.py is its own."""
+    return rel.rsplit("/", 1)[0].replace("/", ".") if "/" in rel else ""
+
+
 def hunks(diff: str, rel: str) -> list:
     """Each hunk of `diff`, `git diff -U0` of the one file `rel`, as a dict: its path, the start and count of its lines
     on each side, the base's first, and whether it only removes."""
@@ -324,11 +329,10 @@ def is_data(hunk: dict, head_lines: set, base_lines: set) -> bool:
     return bool(new | old) and new <= head_lines and old <= base_lines
 
 
-def imports(tree: ast.AST, own: str) -> dict:
-    """{the name or dotted chain it binds: the module it names} of each import in `tree`, a module whose dotted name is
-    `own`. A name brought from a module may be a module itself, so both are given."""
+def imports(tree: ast.AST, package: str) -> dict:
+    """{the name or dotted chain it binds: the module it names} of each import in `tree`, a file of the dotted
+    `package`. A name brought from a module may be a module itself, so both are given."""
     bound = {}
-    package = own.rsplit(".", 1)[0] if "." in own else ""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -356,7 +360,7 @@ def reached(root: pathlib.Path, rel: str) -> set:
             tree = walk.parse(path.read_text())
         except (SyntaxError, ValueError, OSError):
             continue
-        for named in imports(tree, module_of(name)).values():
+        for named in imports(tree, package_of(name)).values():
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(name))
     found, todo = set(), [module_of(rel)]
@@ -415,7 +419,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             tree = walk.parse(path.read_text())
         except (SyntaxError, ValueError, OSError):
             continue
-        names = {bound for bound, named in imports(tree, dotted).items()
+        names = {bound for bound, named in imports(tree, package_of(name)).items()
                  if not bound.startswith("from ") and any(p in modules for p in _prefixes(named))}
         if not names and not _reaches(tree, set(), modules):
             continue

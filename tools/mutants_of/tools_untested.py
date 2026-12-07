@@ -317,14 +317,22 @@ MUTANTS = [
      "        walk.parse(new_text, rel)\n", "        ast.parse(new_text, rel)\n", DEEP_EDIT),
     ("an importer is read unbounded", "tools/untested.py",
      "            tree = walk.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
-     "        for named in imports(tree, module_of(name)).values():\n",
+     "        for named in imports(tree, package_of(name)).values():\n",
      "            tree = ast.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
-     "        for named in imports(tree, module_of(name)).values():\n", DEEP_FILE),
+     "        for named in imports(tree, package_of(name)).values():\n", DEEP_FILE),
     ("a test module is read unbounded", "tools/untested.py",
      "            tree = walk.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
      "        names = {bound",
      "            tree = ast.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
      "        names = {bound", DEEP_FILE),
+    ("a relative import in an __init__.py starts above its package", "tools/untested.py",
+     '    return rel.rsplit("/", 1)[0].replace("/", ".") if "/" in rel else ""\n',
+     '    return module_of(rel).rpartition(".")[0]\n',
+     ("tests.test_untested.FirstTests.test_a_relative_import_in_an_init_reaches_the_package_and_its_importers",)),
+    ("a test module's relative import starts from the edited file's package", "tools/untested.py",
+     "        names = {bound for bound, named in imports(tree, package_of(name)).items()\n",
+     "        names = {bound for bound, named in imports(tree, package_of(rel)).items()\n",
+     ("tests.test_untested.FirstTests.test_a_relative_import_in_a_test_module_starts_from_the_tests_package",)),
     # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
     ('a tree too deep for ast.dump ends the check', 'tools/untested.py',
      '    except RecursionError:      # ast.dump spends', '    except ZeroDivisionError:      # ast.dump spends', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
