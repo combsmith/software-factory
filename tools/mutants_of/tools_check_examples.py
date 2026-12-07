@@ -12,6 +12,9 @@ SHAPE_TESTS = ("tests.test_tools.Examples.test_the_feeds_sentences_are_text_only
 
 AGREE_TESTS = ("tests.test_advisory.Schemas.test_an_advisory_results_status_findings_and_texts_agree_as_the_parser_builds_them",)
 
+OUTCOME_CODES = ("tests.test_tools.Examples.test_text_let_into_an_outcome_line_or_a_scorecard_is_caught",)
+SCORECARD = ("tests.test_tools.Examples.test_a_scorecard_shows_no_share_below_the_least_sample_and_no_score_for_human",)
+
 TARGETS = ("tools/check_examples.py",)
 MUTANTS = [
     # Issue 226: the repos a fixture of the canary reads and is answered with, held in the check.
@@ -131,7 +134,8 @@ MUTANTS = [
      '        out += _free(prop, schemas, root, kind, "%s.%s" % (path, name), seen, owner=owner)\n', "        continue\n",
      ("tests.test_tools.Examples.test_text_is_let_through_only_untrusted_or_in_a_body",)),
     ("a body may be an object of strings", "tools/check_examples.py",
-     "        if name == TEXT_FIELD and _string_only(prop):\n", "        if name == TEXT_FIELD:\n",
+     "        if name == TEXT_FIELD and _string_only(prop) and kind not in PUBLISHED:\n",
+     "        if name == TEXT_FIELD and kind not in PUBLISHED:\n",
      ("tests.test_tools.Examples.test_text_is_let_through_only_untrusted_or_in_a_body",)),
     ("a reason that needs a person may have no question", "tools/check_examples.py",
      "    for reason in sorted(needs - set(reasons)):\n", "    for reason in ():\n", FEED_TESTS),
@@ -295,4 +299,13 @@ MUTANTS = [
     ('the least worst case is rounded to the nearest millionth', 'tools/check_examples.py',
      'least = -(-round(most * 1000000, 3) // 1) / 1000000',
      'least = round(most, 6)', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    # Issue 1674: an outcome line and a scorecard are held to codes, though every string in them has a code today.
+    ("finding-outcome/1 is not held to codes alone", 'tools/check_examples.py',
+     '"advice", "advice-cost", "finding-outcome")', '"advice", "advice-cost")', OUTCOME_CODES),
+    ("scorecard/1 is not held to codes alone", 'tools/check_examples.py',
+     '              "scorecard", "pass", "writes",', '              "pass", "writes",', OUTCOME_CODES),
+    ("scorecard/1 is in no class of the envelope", 'tools/check_examples.py',
+     ' "scorecard": "record",', '', SCORECARD),
+    ("a published kind may carry a body", 'tools/check_examples.py',
+     ' and _string_only(prop) and kind not in PUBLISHED:', ' and _string_only(prop):', OUTCOME_CODES),
 ]
