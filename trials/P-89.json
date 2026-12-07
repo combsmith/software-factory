@@ -18,7 +18,8 @@
     "exchanges[13].request.headers.authorization",
     "exchanges[14].request.headers.authorization",
     "exchanges[15].request.headers.authorization",
-    "exchanges[16].request.headers.authorization"
+    "exchanges[16].request.headers.authorization",
+    "exchanges[17].request.headers.authorization"
   ],
   "verdict": "pass",
   "exchanges": [
@@ -647,6 +648,33 @@
               "patch": "@@ -0,0 +1,3 @@\n+line 1 of b, changed\n+line 2 of b\n+line 3 of b, changed"
             }
           ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/branches/trial/p-89, after the branch was deleted",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 18:20:32 GMT",
+          "x-github-request-id": "D8FC:948ED:1A3FADB:4AC17AB:6B16F8F0"
+        },
+        "body": {
+          "message": "Branch not found",
+          "documentation_url": "https://docs.github.com/rest/branches/branches#get-a-branch",
+          "status": "404"
         }
       }
     }

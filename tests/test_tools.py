@@ -9159,7 +9159,7 @@ class Trials(unittest.TestCase):
                  "P-196.md": (good % "196").replace("Yes", ">     [it]: /url"),
                  "P-86.md\n": good % "86"}
         planted = clone({check_trials.PAGES + "/" + k: v for k, v in files.items()})
-        (planted / check_trials.PAGES / "P-89.md").symlink_to(planted / check_trials.PAGES / "P-90.md")
+        (planted / check_trials.PAGES / "P-989.md").symlink_to(planted / check_trials.PAGES / "P-90.md")
         problems = check_trials.run(planted)
         for name in ("P-98.md", "P-99.md"):
             self.assertTrue(caught(problems, "%s/%s: holds a fence or an HTML comment" % (check_trials.PAGES, name)), name)
@@ -9173,7 +9173,7 @@ class Trials(unittest.TestCase):
         # marker are code: each line is shown.
         for name in ("P-188.md", "P-195.md", "P-196.md"):
             self.assertFalse(caught(problems, "%s: holds a link reference definition" % name), name)
-        for name in ("README.md", "P-095.md", "deep/P-96.md", "P-89.md", "P-86.md\n"):
+        for name in ("README.md", "P-095.md", "deep/P-96.md", "P-989.md", "P-86.md\n"):
             self.assertTrue(caught(problems, "%s/%s: only a trial's page" % (check_trials.PAGES, name)), name)
         self.assertTrue(caught(problems, "P-90.md: is headed P-91"), problems)
         for name in ("P-87.md", "P-85.md"):
