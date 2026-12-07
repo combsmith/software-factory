@@ -131,11 +131,13 @@
           ]
         },
         "severity": {
+          "description": "null where the source gives none, as a person's or a third-party reviewer's thread may",
           "enum": [
             "blocking",
             "major",
             "minor",
-            "info"
+            "info",
+            null
           ]
         },
         "criterion": {

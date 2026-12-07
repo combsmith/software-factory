@@ -33,6 +33,19 @@
       "outcome": "unadopted",
       "raised_elsewhere": false,
       "later": "fixed_forward"
+    },
+    {
+      "finding": "f_77d0",
+      "lens": "human",
+      "kind": "human",
+      "category": "human",
+      "severity": null,
+      "criterion": null,
+      "content_id": "sha256:5d0c",
+      "run": null,
+      "outcome": "not_scored",
+      "raised_elsewhere": null,
+      "later": "unmapped"
     }
   ],
   "fix_forward": "measured",
@@ -52,6 +65,11 @@
           "lens": "coderabbit",
           "verdict": "raised",
           "unmapped": 0
+        },
+        {
+          "lens": "human",
+          "verdict": "missed",
+          "unmapped": 1
         }
       ]
     }

@@ -53,8 +53,8 @@
           "verdict": "raised",
           "unmapped": 0
         }
-      ],
-      "held_out": true
+      ]
     }
-  ]
+  ],
+  "held_out": true
 }

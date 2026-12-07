@@ -2706,13 +2706,13 @@ numbers, no path, no title, no label name, no person.
 | Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
 | Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
 | Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
-| The writer's four refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line whose `events` or any `later` is not null; a `fixed_forward` event with no issue; a `reverted` event with an issue |
+| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line where one is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human` |
 
 **Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
 
 | Finding | `acted` | Otherwise |
 |---|---|---|
-| Gating | Proposal `fixed`, owner's decision accepted | `declined`, `deferred`, `not_applicable`, `overridden` |
+| Gating | Proposal `fixed`, owner's decision accepted | `declined`, `deferred`, `not_applicable`, `overridden`; `standing` if undecided at close |
 | Non-gating annotation | Its Lens stopped reporting it on a later content, and that push changed its lines | `dropped` (stopped, lines unchanged), `standing` (still reported at merge) |
 | Third-party thread | Adopted by `pr-review` (`adopted_from`) and that Finding acted on; or its lines changed by a later push before merge | `unadopted` |
 | Deterministic check | Never | `not_scored`: left out of every share, counted under escaped defects |
@@ -2727,13 +2727,14 @@ from M. The codes exclude each other, in this order. A share counts only merges 
 | Code | Rule |
 |---|---|
 | `reverted` | F's diff is the exact inverse of M's: for every file, its removed lines are M's added lines and the reverse, as sequences, context and hunk positions ignored. An escaped defect |
-| `fixed_forward` | F is at M's lines; F's closing references, read whole, list an issue of the same repo that carries the repo's defect label when the file is written, added by a person with write access (a labelled event whose actor can write), and was created after M merged; F is not a revert of M. An escaped defect |
+| `fixed_forward` | F is at M's lines; F's closing references, read whole, list an issue of the same repo that carries the repo's defect label when the file is written, last added by a person with write access (the latest labelled event for it, whose actor can write), and was created after M merged; F is not a revert of M. An escaped defect |
 | `changed` | F is at a Finding's lines and is neither of the above. A weak signal, never called a fix, never counted as an escaped defect |
-| At the lines | F's diff removes or replaces a line M added or changed, or inserts next to one; M's lines are mapped forward through the merges between. A Finding's lines are those of its last report on the merged content, or its thread's current line |
+| At the lines | F's diff removes or replaces a line M added or changed, or inserts next to one; M's lines are mapped forward through the merges between. A Finding's lines are those of its last report, mapped forward to the merged content, or its thread's current line |
 | Not measured | Where the repo's configuration names no defect label, or M merged before the date it says the label is kept from, `fixed_forward` is `not_measured`: null, never zero |
 
-A Finding's later code is `reverted`, `fixed_forward`, `changed`, `none`, `unmapped` (no lines; counted, never "not
-changed"), `not_measured` (only where no `reverted` or `changed` is found) or `unreadable`. The label's name is configuration, set by pull request, compared for
+A Finding's later code is the first of the three whose F is at the Finding's lines, else `none`, `unmapped` (no lines;
+counted, never "not changed"), `not_measured` (fix forward not measured, and a later merge not a revert is at its
+lines) or `unreadable`. The label's name is configuration, set by pull request, compared for
 equality and never copied into a file; a Lens is written by the name the configuration gives it, found by comparison, never copied from GitHub. No commit message, title, body or comment is read, nor a link back to M from
 the fix's issue: anyone who can comment can make one.
 
@@ -2745,14 +2746,16 @@ Precision is not measured; the least sample is its only guard.
 Limits: a fix that only adds lines elsewhere, or whose author wrote no closing keyword, is not seen; a fix to a base
 other than the default branch has no closing reference (P-33); a label placed after the file is written is not
 seen; a fix in several parts counts at the part that closes the issue; a revert resolved by hand after a conflict,
-or a partial one, is not a revert; a revert that is itself reverted counts as `reverted`.
+or a partial one, is not a revert; a change elsewhere in a file that is the exact inverse of M's text counts as one;
+a change of a file's mode alone has no lines and is not measured; a revert that is itself reverted counts as `reverted`.
 
-**Escaped defects,** per merge. A merge both reverted and fixed forward counts once, as `reverted`. The job records,
+**Escaped defects,** per merge. A merge both reverted and fixed forward counts once, as `reverted`; of several that
+qualify, the first to merge is the event. The job records,
 per Lens, in the event:
 
 | Verdict | Rule |
 |---|---|
-| `not_shown` | The Lens has no Run on M's merged content; never a miss |
+| `not_shown` | The Lens has no Run on M's merged content, nor, for a Lens with no Run, a review or thread on it; never a miss |
 | `missed`, for a revert | Shown, and left no Finding of severity `major` or above not acted on |
 | `missed`, for a fix forward | Shown, and left no Finding on M, of any severity, not acted on, whose lines overlap the lines F fixed. A Finding acted on there before the merge does not save it |
 | `raised` | Shown, and not missed: §4.2's "not adopted and later proved right" |
@@ -2767,8 +2770,8 @@ the strong form of "later proved right", with `changed` the weak form; both are 
 | Measure | Computed as |
 |---|---|
 | Acted on | `acted` over the Lens's scored Findings |
-| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185). A Finding with no lines is counted beside it |
-| Cost per Finding acted on | The cost of the Lens's Runs over its Findings acted on; null, never zero, where the Factory sees no cost |
+| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185); a Finding adopted from it (`adopted_from`) is not another Lens raising it. A Finding with no lines is counted beside it |
+| Cost per Finding acted on | The cost of the Lens's Runs over its Findings acted on; null, never zero, where the Factory sees no cost or none was acted on |
 | Missed | Escaped defects missed over those shown, the two kinds together and each merge once; a share for one kind alone only where it reaches the least sample. Counts of `reverted` and `fixed_forward` always shown apart |
 | Not acted on, later changed | Findings not acted on whose later code is `changed`, shown apart from escaped defects |
 
@@ -3035,7 +3038,7 @@ Found by explaining the design on one page and by comparing it with the PRD grou
 | FR-14, shared-branch safety | The rule is stated; the push guard is to be carried over from the POC |
 | FR-21, FR-36, priority and graceful degradation | Backpressure and the capacity outcome exist. The stages between full service and Pause are not designed |
 | FR-38, complete cost attribution | Met for every Run that ends. A killed Run's cost is an estimate from its duration |
-| FR-42, the scorecard | The feed file is named. Each measure is computed as §8.7 states |
+| FR-42, the scorecard | The feed file is named. Each measure is computed as §8.7 states; the writer and the scorecard are not built |
 | FR-45 to FR-49, release | Channels, rings and rollback are decided. The tooling that cuts and promotes is not designed |
 | FR-55, evals | Required for every gate-deciding and code-writing Intent. None is built |
 
