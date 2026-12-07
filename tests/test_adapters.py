@@ -10906,7 +10906,7 @@ class Closed(unittest.TestCase):
         self.assertIsNone(closed.override(github.Replay([]), HOME, "main", POLLER, 42, self.MERGED))
         # A run of another workflow, branch or this repo's fork is no pass, and is not read.
         foreign = [dict(rows[0], head_branch="trial"), dict(rows[1], path=".github/workflows/other.yml")]
-        self.assertIsNone(self.override(foreign, either[1], either[0]))
+        self.assertIsNone(self.override(foreign, *either))
         # Past the records one merge may read, it is unread.
         many = [a_pass(10 + at, created_at="2026-10-11T12:%02d:00Z" % (49 - at), conclusion="cancelled", run_attempt=1)
                 for at in range(closed.RECORDS - 1)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]
