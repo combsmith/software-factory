@@ -428,12 +428,13 @@ class Examples(unittest.TestCase):
         text, null, num = ("string", False), ("string", True), ("integer", True)
         published = {"result/1": {
             "": {"schema": text, "run": text, "release": text, "status": text, "reason": null, "findings": ("array", False),
-                 "dispositions": ("array", False), "coverage": ("array", False), "shown": ("array", False)},
+                 "dispositions": ("array", False), "coverage": ("array", False), "shown": ("array", False),
+                 "usage": ("object", False)},
             "usage": {"engine": text, "engine_version": text, "model": text, "answering_model": null, "effort": text,
                       "session": text, "input_tokens": num, "cache_creation_input_tokens": num,
                       "cache_read_input_tokens": num, "output_tokens": num, "turns": num,
                       "cost_usd": ("number", True), "seconds": ("number", False)}}}
-        required = {"": {"schema", "run", "release", "status", "reason", "findings", "dispositions", "coverage"},
+        required = {"": {"schema", "run", "release", "status", "reason", "findings", "dispositions", "coverage", "usage"},
                     "usage": set(published["result/1"]["usage"])}
         members = {"status": {"completed", "incomplete", "failed", "refused", "superseded"},
                    "effort": {"low", "medium", "high", "xhigh", "max"}}
@@ -443,9 +444,12 @@ class Examples(unittest.TestCase):
             if "$ref" in prop:
                 prop = json.loads((ROOT / "schemas" / prop["$ref"]).read_text())
             given = prop.get("enum", [prop["const"]] if "const" in prop else None)
-            types = prop["type"] if "type" in prop else sorted({{str: "string"}[type(v)] for v in given if v is not None})
-            types = [types] if isinstance(types, str) else types
-            return ([t for t in types if t != "null"][0], "null" in types or None in (given or []))
+            types = prop.get("type", [])
+            types = {types} if isinstance(types, str) else set(types)
+            if given is not None:     # a value set narrows the types: a null it leaves out is no null
+                found = {"null" if v is None else {str: "string"}[type(v)] for v in given}
+                types = types & found if types else found
+            return (" or ".join(sorted(types - {"null"})), "null" in types)
 
         pin = published[schema["properties"]["schema"]["const"]]
         for part, fields in pin.items():

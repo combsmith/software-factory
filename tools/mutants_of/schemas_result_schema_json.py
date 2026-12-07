@@ -56,4 +56,10 @@ MUTANTS = [
     ('result/1 loses a status the org was told of', 'schemas/result.schema.json',
      '        "refused",\n        "superseded"\n      ]', '        "refused"\n      ]',
      ('tests.test_tools.Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published',)),
+    ("a Result's reason may no longer be null", 'schemas/result.schema.json',
+     '"enum": [\n        null,\n        "change_not_reviewed_whole",', '"enum": [\n        "change_not_reviewed_whole",',
+     ('tests.test_tools.Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published',)),
+    ("a Result may leave out its usage", 'schemas/result.schema.json',
+     '    "coverage",\n    "usage"\n  ],', '    "coverage"\n  ],',
+     ('tests.test_tools.Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published',)),
 ]

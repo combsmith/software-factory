@@ -1,4 +1,4 @@
-# 9999. The fields of a Result the org reads are a published contract
+# 1708. The fields of a Result the org reads are a published contract
 
 Status: accepted. 2026-12-07, the Solution Architect, adopted by the Factory Builder; issue 1707. Extends `docs/decisions/1687-outcome-history-past-retention-is-derived-and-written-once.md`.
 
@@ -30,4 +30,4 @@ The Result already says what a Run cost, without prose, so the org needs nothing
 | A status or an effort the org was told of stays listed | `tests/test_tools.py::Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published`, `schemas/result.schema.json`; mutant: "result/1 loses a status the org was told of" |
 | The Result is uploaded as `result`, from the folder result | `tools/check_workflows.py`, `tests/test_tools.py::Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome`; mutant: "the Run's jobs are not held" |
 | The job writes result.json and result.sha256 | `harness/run.py`, `tests/test_harness.py::Job.test_the_job_writes_the_result_and_its_digest_and_nothing_else`; mutant: "the digest is not written" |
-| No code here reaches a host but GitHub's | `tools/check_repo.py`, `tests/test_tools.py::Repo.test_only_the_transport_reaches_the_network`; mutant: "ssl may be imported outside the two transports" |
+| No code here reaches the network but the two transports, `adapters/github.py` and `adapters/azure.py` | `tools/check_repo.py`, `tests/test_tools.py::Repo.test_only_the_transport_reaches_the_network`; mutant: "ssl may be imported outside the two transports" |
