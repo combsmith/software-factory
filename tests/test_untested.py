@@ -495,6 +495,11 @@ class FirstTests(unittest.TestCase):
     def test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones(self):
         self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide",))
 
+    def test_a_relative_import_in_an_init_reaches_the_package_and_its_importers(self):  # issue 1688
+        tree(self.root, {"pkg/__init__.py": "from .mod import f\n", "pkg/mod.py": "def f():\n    pass\n",
+                         "user.py": "from pkg import f\n"})
+        self.assertEqual(untested.reached(self.root, "pkg/mod.py"), {"pkg.mod", "pkg", "user"})
+
     def test_a_file_too_deep_for_ast_parse_is_left_unread(self):  # issue 1537
         importer, test = "from kernel import rule\n" + support.DEEP, "import unittest\nfrom kernel import rule\n" + support.DEEP
         tree(self.root, {"kernel/deep.py": importer, "tests/test_deep.py": test})
