@@ -3,77 +3,36 @@
   "title": "scorecard/1: each Lens's measures over one repo's merged items, as design section 8.7 computes them from the dated outcome files. Counts and shares alone, each share beside its counts; read by no decision.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schema",
-    "repo",
-    "merged_from",
-    "merged_through",
-    "least",
-    "fix_forward_from",
-    "lenses",
-    "tools",
-    "human"
-  ],
+  "required": ["schema", "repo", "merged_from", "merged_through", "least", "fix_forward_from", "lenses", "tools", "human"],
   "properties": {
-    "schema": {
-      "const": "scorecard/1"
-    },
-    "repo": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
-    },
-    "merged_from": {
-      "description": "The first day, UTC, of the merges counted",
-      "type": "string",
-      "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
-    },
-    "merged_through": {
-      "description": "The last day of the merges counted: the last whose later file is written, its window closed",
-      "type": "string",
-      "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
-    },
-    "least": {
-      "description": "The least sample: below it in its denominator a share is null, and its counts still show",
-      "const": 20
-    },
+    "schema": {"const": "scorecard/1"},
+    "repo": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+    "merged_from": {"description": "The first day, UTC, of the merges counted", "type": "string", "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+    "merged_through": {"description": "The last day of the merges counted: the last whose later file is written, its window closed", "type": "string", "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+    "least": {"description": "The least sample: below it in its denominator a share is null, and its counts still show", "const": 20},
     "fix_forward_from": {
       "description": "The day fix forward is measured from; null where the repo names no defect label",
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
     },
     "lenses": {
       "description": "Each scored Lens: a Role, or an advisory or third-party reviewer",
       "type": "array",
-      "items": {
-        "$ref": "#/$defs/lens"
-      }
+      "items": {"$ref": "#/$defs/lens"}
     },
     "tools": {
       "description": "Each deterministic check: not scored, so it has no acceptance and no criteria",
       "type": "array",
-      "items": {
-        "$ref": "#/$defs/tool"
-      }
+      "items": {"$ref": "#/$defs/tool"}
     },
     "human": {
       "description": "The one Lens human: counts alone, with no share, no verdict and no actor, so that no person is scored on a public feed",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "severity",
-        "unreadable"
-      ],
+      "required": ["severity", "unreadable"],
       "properties": {
-        "severity": {
-          "$ref": "#/$defs/severity"
-        },
-        "unreadable": {
-          "type": "integer",
-          "minimum": 0
-        }
+        "severity": {"$ref": "#/$defs/severity"},
+        "unreadable": {"type": "integer", "minimum": 0}
       }
     }
   },
@@ -82,432 +41,183 @@
       "description": "One scored Lens over all its criteria: acceptance, the counts by severity and the escaped defects, each required and never null, so that none is shown alone",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "lens",
-        "kind",
-        "severity",
-        "unreadable",
-        "acted",
-        "alone",
-        "cost",
-        "escaped",
-        "criteria"
-      ],
+      "required": ["lens", "kind", "severity", "unreadable", "acted", "alone", "cost", "escaped", "criteria"],
       "properties": {
-        "lens": {
-          "description": "The Lens, by the name the configuration gives it; never human, whose counts have their own block",
-          "type": "string",
-          "pattern": "^(?!human$)[a-z0-9][a-z0-9-]*$",
-          "maxLength": 64
-        },
+        "lens": {"description": "The Lens, by the name the configuration gives it; never human, whose counts have their own block", "type": "string", "pattern": "^(?!human$)[a-z0-9][a-z0-9-]*$", "maxLength": 64},
         "kind": {
-          "enum": [
-            "role",
-            "advisory"
-          ]
+          "enum": ["role", "advisory"]
         },
-        "severity": {
-          "$ref": "#/$defs/severity"
-        },
-        "unreadable": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Findings whose outcome is unreadable, one seen only in a Run past retention among them; in no share"
-        },
+        "severity": {"$ref": "#/$defs/severity"},
+        "unreadable": {"type": "integer", "minimum": 0, "description": "Findings whose outcome is unreadable, one seen only in a Run past retention among them; in no share"},
         "acted": {
           "description": "Acted on, over the Lens's scored Findings",
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "count",
-            "of",
-            "share"
-          ],
+          "required": ["count", "of", "share"],
           "properties": {
-            "count": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "of": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "share": {
-              "$ref": "#/$defs/share"
-            }
+            "count": {"type": "integer", "minimum": 0},
+            "of": {"type": "integer", "minimum": 0},
+            "share": {"$ref": "#/$defs/share"}
           }
         },
-        "alone": {
-          "$ref": "#/$defs/alone"
-        },
-        "cost": {
-          "$ref": "#/$defs/cost"
-        },
-        "escaped": {
-          "$ref": "#/$defs/escaped"
-        },
+        "alone": {"$ref": "#/$defs/alone"},
+        "cost": {"$ref": "#/$defs/cost"},
+        "escaped": {"$ref": "#/$defs/escaped"},
         "criteria": {
           "description": "The Lens over one criterion each. A miss has no criterion, and a Run's cost is the Lens's, so neither is here",
           "type": "array",
-          "items": {
-            "$ref": "#/$defs/criterion"
-          }
+          "items": {"$ref": "#/$defs/criterion"}
         }
       }
     },
     "criterion": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "criterion",
-        "severity",
-        "unreadable",
-        "acted",
-        "alone",
-        "changed"
-      ],
+      "required": ["criterion", "severity", "unreadable", "acted", "alone", "changed"],
       "properties": {
-        "criterion": {
-          "type": "string",
-          "pattern": "^[A-Z]+-[0-9]+$"
-        },
-        "severity": {
-          "$ref": "#/$defs/severity"
-        },
-        "unreadable": {
-          "type": "integer",
-          "minimum": 0
-        },
+        "criterion": {"type": "string", "pattern": "^[A-Z]+-[0-9]+$"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "unreadable": {"type": "integer", "minimum": 0},
         "acted": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "count",
-            "of",
-            "share"
-          ],
+          "required": ["count", "of", "share"],
           "properties": {
-            "count": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "of": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "share": {
-              "$ref": "#/$defs/share"
-            }
+            "count": {"type": "integer", "minimum": 0},
+            "of": {"type": "integer", "minimum": 0},
+            "share": {"$ref": "#/$defs/share"}
           }
         },
-        "alone": {
-          "$ref": "#/$defs/alone"
-        },
-        "changed": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Findings of this criterion not acted on whose later code is changed"
-        }
+        "alone": {"$ref": "#/$defs/alone"},
+        "changed": {"type": "integer", "minimum": 0, "description": "Findings of this criterion not acted on whose later code is changed"}
       }
     },
     "tool": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "lens",
-        "severity",
-        "unreadable",
-        "alone",
-        "cost",
-        "escaped"
-      ],
+      "required": ["lens", "severity", "unreadable", "alone", "cost", "escaped"],
       "properties": {
-        "lens": {
-          "description": "The Lens, by the name the configuration gives it; never human, whose counts have their own block",
-          "type": "string",
-          "pattern": "^(?!human$)[a-z0-9][a-z0-9-]*$",
-          "maxLength": 64
-        },
-        "severity": {
-          "$ref": "#/$defs/severity"
-        },
-        "unreadable": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "alone": {
-          "$ref": "#/$defs/alone"
-        },
-        "cost": {
-          "$ref": "#/$defs/cost"
-        },
-        "escaped": {
-          "$ref": "#/$defs/escaped"
-        }
+        "lens": {"description": "The Lens, by the name the configuration gives it; never human, whose counts have their own block", "type": "string", "pattern": "^(?!human$)[a-z0-9][a-z0-9-]*$", "maxLength": 64},
+        "severity": {"$ref": "#/$defs/severity"},
+        "unreadable": {"type": "integer", "minimum": 0},
+        "alone": {"$ref": "#/$defs/alone"},
+        "cost": {"$ref": "#/$defs/cost"},
+        "escaped": {"$ref": "#/$defs/escaped"}
       }
     },
     "severity": {
       "description": "Findings on the merged items by severity; none where the source gives no severity",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "blocking",
-        "major",
-        "minor",
-        "info",
-        "none"
-      ],
+      "required": ["blocking", "major", "minor", "info", "none"],
       "properties": {
-        "blocking": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "major": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "minor": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "info": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "none": {
-          "type": "integer",
-          "minimum": 0
-        }
+        "blocking": {"type": "integer", "minimum": 0},
+        "major": {"type": "integer", "minimum": 0},
+        "minor": {"type": "integer", "minimum": 0},
+        "info": {"type": "integer", "minimum": 0},
+        "none": {"type": "integer", "minimum": 0}
       }
     },
     "alone": {
       "description": "Raised by no other Lens, over its Findings with lines; those with none are counted beside",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "count",
-        "of",
-        "share",
-        "unmapped"
-      ],
+      "required": ["count", "of", "share", "unmapped"],
       "properties": {
-        "count": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "of": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "share": {
-          "$ref": "#/$defs/share"
-        },
-        "unmapped": {
-          "type": "integer",
-          "minimum": 0
-        }
+        "count": {"type": "integer", "minimum": 0},
+        "of": {"type": "integer", "minimum": 0},
+        "share": {"$ref": "#/$defs/share"},
+        "unmapped": {"type": "integer", "minimum": 0}
       }
     },
     "cost": {
       "description": "The cost of all the Lens's Runs on the merged items, those that found nothing included",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "runs",
-        "usd",
-        "per_acted"
-      ],
+      "required": ["runs", "usd", "per_acted"],
       "properties": {
-        "runs": {
-          "type": "integer",
-          "minimum": 0
-        },
+        "runs": {"type": "integer", "minimum": 0},
         "usd": {
           "description": "null, never zero, where the Factory sees no cost",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "minimum": 0
         },
         "per_acted": {
           "description": "The cost over the Findings acted on; null below the least sample of them, where the cost is null, or for a deterministic check",
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "additionalProperties": false,
-          "required": [
-            "usd",
-            "of"
-          ],
+          "required": ["usd", "of"],
           "properties": {
-            "usd": {
-              "type": "number",
-              "minimum": 0
-            },
-            "of": {
-              "type": "integer",
-              "minimum": 20
-            }
+            "usd": {"type": "number", "minimum": 0},
+            "of": {"type": "integer", "minimum": 20}
           }
         }
       }
     },
     "share": {
       "description": "count over of, to 4 decimal places, carrying its own denominator, which is never below the least sample; null below it",
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "additionalProperties": false,
-      "required": [
-        "value",
-        "of"
-      ],
+      "required": ["value", "of"],
       "properties": {
-        "value": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "of": {
-          "type": "integer",
-          "minimum": 20
-        }
+        "value": {"type": "number", "minimum": 0, "maximum": 1},
+        "of": {"type": "integer", "minimum": 20}
       }
     },
     "escaped": {
       "description": "The escaped defects of merges the Lens was shown, and its Findings not acted on that a later merge changed",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "reverted",
-        "fixed_forward",
-        "changed",
-        "missed",
-        "missed_reverted",
-        "missed_fixed_forward",
-        "not_shown",
-        "unreadable",
-        "unmapped"
-      ],
+      "required": ["reverted", "fixed_forward", "changed", "missed", "missed_reverted", "missed_fixed_forward", "not_shown", "unreadable", "unmapped"],
       "properties": {
-        "reverted": {
-          "type": "integer",
-          "minimum": 0
-        },
+        "reverted": {"type": "integer", "minimum": 0},
         "fixed_forward": {
           "description": "null where fix forward is not measured; a count always says the day it is measured from",
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "additionalProperties": false,
-          "required": [
-            "count",
-            "from"
-          ],
+          "required": ["count", "from"],
           "properties": {
-            "count": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "from": {
-              "type": "string",
-              "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
-            }
+            "count": {"type": "integer", "minimum": 0},
+            "from": {"type": "string", "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"}
           }
         },
-        "changed": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Findings not acted on whose later code is changed: never an escaped defect"
-        },
+        "changed": {"type": "integer", "minimum": 0, "description": "Findings not acted on whose later code is changed: never an escaped defect"},
         "missed": {
           "description": "Escaped defects missed, over those shown: both kinds together, each merge once",
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "count",
-            "of",
-            "share"
-          ],
+          "required": ["count", "of", "share"],
           "properties": {
-            "count": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "of": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "share": {
-              "$ref": "#/$defs/share"
-            }
+            "count": {"type": "integer", "minimum": 0},
+            "of": {"type": "integer", "minimum": 0},
+            "share": {"$ref": "#/$defs/share"}
           }
         },
         "missed_reverted": {
           "description": "Reverts missed, over those shown",
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "count",
-            "of",
-            "share"
-          ],
+          "required": ["count", "of", "share"],
           "properties": {
-            "count": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "of": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "share": {
-              "$ref": "#/$defs/share"
-            }
+            "count": {"type": "integer", "minimum": 0},
+            "of": {"type": "integer", "minimum": 0},
+            "share": {"$ref": "#/$defs/share"}
           }
         },
         "missed_fixed_forward": {
           "description": "Fixes forward missed, over those shown; null where fix forward is not measured",
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "additionalProperties": false,
-          "required": [
-            "count",
-            "of",
-            "share"
-          ],
+          "required": ["count", "of", "share"],
           "properties": {
-            "count": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "of": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "share": {
-              "$ref": "#/$defs/share"
-            }
+            "count": {"type": "integer", "minimum": 0},
+            "of": {"type": "integer", "minimum": 0},
+            "share": {"$ref": "#/$defs/share"}
           }
         },
-        "not_shown": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "unreadable": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "unmapped": {
-          "type": "integer",
-          "minimum": 0
-        }
+        "not_shown": {"type": "integer", "minimum": 0},
+        "unreadable": {"type": "integer", "minimum": 0},
+        "unmapped": {"type": "integer", "minimum": 0}
       }
     }
   }

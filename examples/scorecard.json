@@ -9,55 +9,22 @@
     {
       "lens": "pr-review",
       "kind": "role",
-      "severity": {
-        "blocking": 1,
-        "major": 6,
-        "minor": 10,
-        "info": 4,
-        "none": 0
-      },
+      "severity": {"blocking": 1, "major": 6, "minor": 10, "info": 4, "none": 0},
       "unreadable": 1,
       "acted": {
         "count": 14,
         "of": 20,
-        "share": {
-          "value": 0.7,
-          "of": 20
-        }
+        "share": {"value": 0.7, "of": 20}
       },
-      "alone": {
-        "count": 9,
-        "of": 18,
-        "share": null,
-        "unmapped": 2
-      },
-      "cost": {
-        "runs": 31,
-        "usd": 12.4,
-        "per_acted": null
-      },
+      "alone": {"count": 9, "of": 18, "share": null, "unmapped": 2},
+      "cost": {"runs": 31, "usd": 12.4, "per_acted": null},
       "escaped": {
         "reverted": 1,
-        "fixed_forward": {
-          "count": 2,
-          "from": "2026-12-07"
-        },
+        "fixed_forward": {"count": 2, "from": "2026-12-07"},
         "changed": 3,
-        "missed": {
-          "count": 1,
-          "of": 3,
-          "share": null
-        },
-        "missed_reverted": {
-          "count": 0,
-          "of": 1,
-          "share": null
-        },
-        "missed_fixed_forward": {
-          "count": 1,
-          "of": 2,
-          "share": null
-        },
+        "missed": {"count": 1, "of": 3, "share": null},
+        "missed_reverted": {"count": 0, "of": 1, "share": null},
+        "missed_fixed_forward": {"count": 1, "of": 2, "share": null},
         "not_shown": 0,
         "unreadable": 0,
         "unmapped": 1
@@ -65,25 +32,10 @@
       "criteria": [
         {
           "criterion": "PR-3",
-          "severity": {
-            "blocking": 0,
-            "major": 3,
-            "minor": 3,
-            "info": 0,
-            "none": 0
-          },
+          "severity": {"blocking": 0, "major": 3, "minor": 3, "info": 0, "none": 0},
           "unreadable": 0,
-          "acted": {
-            "count": 5,
-            "of": 6,
-            "share": null
-          },
-          "alone": {
-            "count": 4,
-            "of": 6,
-            "share": null,
-            "unmapped": 0
-          },
+          "acted": {"count": 5, "of": 6, "share": null},
+          "alone": {"count": 4, "of": 6, "share": null, "unmapped": 0},
           "changed": 1
         }
       ]
@@ -91,61 +43,31 @@
     {
       "lens": "astra",
       "kind": "advisory",
-      "severity": {
-        "blocking": 0,
-        "major": 5,
-        "minor": 14,
-        "info": 6,
-        "none": 0
-      },
+      "severity": {"blocking": 0, "major": 5, "minor": 14, "info": 6, "none": 0},
       "unreadable": 0,
       "acted": {
         "count": 20,
         "of": 25,
-        "share": {
-          "value": 0.8,
-          "of": 25
-        }
+        "share": {"value": 0.8, "of": 25}
       },
       "alone": {
         "count": 7,
         "of": 21,
-        "share": {
-          "value": 0.3333,
-          "of": 21
-        },
+        "share": {"value": 0.3333, "of": 21},
         "unmapped": 4
       },
       "cost": {
         "runs": 31,
         "usd": 4.0,
-        "per_acted": {
-          "usd": 0.2,
-          "of": 20
-        }
+        "per_acted": {"usd": 0.2, "of": 20}
       },
       "escaped": {
         "reverted": 1,
-        "fixed_forward": {
-          "count": 2,
-          "from": "2026-12-07"
-        },
+        "fixed_forward": {"count": 2, "from": "2026-12-07"},
         "changed": 1,
-        "missed": {
-          "count": 2,
-          "of": 3,
-          "share": null
-        },
-        "missed_reverted": {
-          "count": 1,
-          "of": 1,
-          "share": null
-        },
-        "missed_fixed_forward": {
-          "count": 1,
-          "of": 2,
-          "share": null
-        },
+        "missed": {"count": 2, "of": 3, "share": null},
+        "missed_reverted": {"count": 1, "of": 1, "share": null},
+        "missed_fixed_forward": {"count": 1, "of": 2, "share": null},
         "not_shown": 0,
         "unreadable": 0,
         "unmapped": 4
@@ -156,50 +78,21 @@
   "tools": [
     {
       "lens": "verify",
-      "severity": {
-        "blocking": 9,
-        "major": 0,
-        "minor": 0,
-        "info": 0,
-        "none": 0
-      },
+      "severity": {"blocking": 9, "major": 0, "minor": 0, "info": 0, "none": 0},
       "unreadable": 0,
-      "alone": {
-        "count": 2,
-        "of": 9,
-        "share": null,
-        "unmapped": 0
-      },
-      "cost": {
-        "runs": 40,
-        "usd": null,
-        "per_acted": null
-      },
+      "alone": {"count": 2, "of": 9, "share": null, "unmapped": 0},
+      "cost": {"runs": 40, "usd": null, "per_acted": null},
       "escaped": {
         "reverted": 8,
-        "fixed_forward": {
-          "count": 12,
-          "from": "2026-12-07"
-        },
+        "fixed_forward": {"count": 12, "from": "2026-12-07"},
         "changed": 0,
         "missed": {
           "count": 5,
           "of": 20,
-          "share": {
-            "value": 0.25,
-            "of": 20
-          }
+          "share": {"value": 0.25, "of": 20}
         },
-        "missed_reverted": {
-          "count": 2,
-          "of": 8,
-          "share": null
-        },
-        "missed_fixed_forward": {
-          "count": 3,
-          "of": 12,
-          "share": null
-        },
+        "missed_reverted": {"count": 2, "of": 8, "share": null},
+        "missed_fixed_forward": {"count": 3, "of": 12, "share": null},
         "not_shown": 0,
         "unreadable": 0,
         "unmapped": 0
@@ -207,13 +100,7 @@
     }
   ],
   "human": {
-    "severity": {
-      "blocking": 0,
-      "major": 2,
-      "minor": 1,
-      "info": 0,
-      "none": 3
-    },
+    "severity": {"blocking": 0, "major": 2, "minor": 1, "info": 0, "none": 3},
     "unreadable": 0
   }
 }
