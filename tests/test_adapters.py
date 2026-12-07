@@ -10709,22 +10709,31 @@ class Closed(unittest.TestCase):
         for at, a, b in ((4, (False, 3), (False, 8)), (6, (True, None), (False, 8)), (8, (True, None), (False, 8)),
                          (10, (True, None), (False, 9)), (12, (True, None), (False, 9))):
             got = self.places(places_answer(trial_threads("P-88", at)))
-            self.assertEqual(got, {self.A: {"outdated": a[0], "path": "p88/thread.md", "line": a[1]},
-                                   self.B: {"outdated": b[0], "path": "p88/thread.md", "line": b[1]}}, at)
+            self.assertEqual({t: (p["outdated"], p["path"], p["line"]) for t, p in got.items()},
+                             {self.A: (a[0], "p88/thread.md", a[1]), self.B: (b[0], "p88/thread.md", b[1])}, at)
         # trials/P-88.existing.json: a file the base holds, so the line is the head's, never the diff's place.
         got = self.places(places_answer(trial_threads("P-88.existing", 8)))
-        self.assertEqual((got[self.C]["outdated"], got[self.D]), (True, {"outdated": False, "path": "p389/q.sh", "line": 6}))
+        self.assertEqual((got[self.C]["outdated"], got[self.D]),
+                         (True, {"outdated": False, "path": "p389/q.sh", "line": 6, "start": 6, "side": "RIGHT"}))
+        # The query asks each field the trial read, so the fixture is no echo of the query alone.
+        asked = exchanges("P-88")[6]["request"]["body"]["query"]
+        for field in ("isOutdated", "path", "line", "startLine", "diffSide"):
+            self.assertIn(" %s " % field, " %s " % closed.QUERY.replace("{", " ").replace("}", " "), field)
+            self.assertIn(" %s " % field, " %s " % asked.replace("{", " ").replace("}", " "), field)
 
     def test_what_a_finding_is_given_of_a_thread_is_its_being_outdated_and_its_line_on_the_head(self):
         got = self.places(places_answer(trial_threads("P-88", 10)))
         self.assertEqual(closed.answers(got, self.A), {"lines_changed": True, "location": None})
         self.assertEqual(closed.answers(got, self.B), {"lines_changed": False, "location": {
             "path": "p88/thread.md", "start_line": 9, "end_line": 9}})
-        # An outdated thread's line, should GitHub give one, is no line of the head.
-        stale = {self.A: {"outdated": True, "path": "p88/thread.md", "line": 3}}
-        self.assertEqual(closed.answers(stale, self.A), {"lines_changed": True, "location": None})
-        unplaced = {self.A: {"outdated": False, "path": "p88/thread.md", "line": None}}
-        self.assertEqual(closed.answers(unplaced, self.A), {"lines_changed": False, "location": None})
+        # An outdated thread's line, should GitHub give one, a base line, a thread of several lines and none are no
+        # line of the head.
+        placed = got[self.B]
+        for change, changed in (({"outdated": True}, True), ({"side": "LEFT"}, False), ({"start": 7}, False),
+                                ({"line": None, "start": None}, False)):
+            self.assertEqual(closed.answers({self.B: dict(placed, **change)}, self.B),
+                             {"lines_changed": changed, "location": None}, change)
+        self.assertEqual(closed.answers({self.B: dict(placed, start=None)}, self.B)["location"]["start_line"], 9)
         for read, thread in ((got, "PRRT_other"), (None, self.A)):
             self.assertEqual(closed.answers(read, thread), {"lines_changed": None, "location": None})
 
@@ -10747,13 +10756,18 @@ class Closed(unittest.TestCase):
         self.assertIsNone(self.places(places_answer(nodes[:1], total=2, cursor="")))
         self.assertIsNone(self.places())     # GitHub did not answer
         for change in ({"isOutdated": "true"}, {"isOutdated": None}, {"line": 0}, {"line": True}, {"line": "3"},
-                       {"path": ""}, {"path": None}, {"id": ""}, {"id": 7}):
+                       {"startLine": 0}, {"path": ""}, {"path": None}, {"path": 7}, {"id": ""}, {"id": 7}):
             self.assertIsNone(self.places(places_answer([dict(nodes[0], **change)])), change)
+        for field in ("line", "startLine", "diffSide"):     # a field left out is not one GitHub said is null
+            self.assertIsNone(self.places(places_answer([{k: v for k, v in nodes[1].items() if k != field}])), field)
         answer = places_answer(nodes)
         answer["response"]["status"] = 502
         self.assertIsNone(self.places(answer))
+        answer["response"].update(status=200, body={"data": {"repository": [1]}})
+        self.assertIsNone(self.places(answer))
         pages = [places_answer([dict(nodes[0], id="PRRT_%d" % at)], total=closed.PAGES + 1, cursor="c%d" % (at + 1),
-                               after="c%d" % at if at else None) for at in range(closed.PAGES)]
+                               after="c%d" % at if at else None) for at in range(closed.PAGES + 1)]
+        pages[-1] = places_answer([dict(nodes[0], id="PRRT_last")], total=closed.PAGES + 1, after="c%d" % closed.PAGES)
         self.assertIsNone(self.places(*pages))     # more pages than are read
 
     def recorded(self, runs, *found, lenses=("pr-review", "astra")):
@@ -10782,8 +10796,12 @@ class Closed(unittest.TestCase):
                             (listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other)),
                             (listed_runs(lens_run(self.RUN, status="in_progress")),
                              applied_stored("o/r", 39100000000, lens_applied(self.RUN))),
-                            (listed_runs(lens_run(self.RUN), ids={self.RUN: [1, 2]}), []),
-                            (listed_runs(lens_run(self.RUN), lens_run(self.RUN, number=27)), [])):
+                            (listed_runs(lens_run(self.RUN), ids={self.RUN: [1, 2]}),
+                             applied_stored("o/r", 1, lens_applied(self.RUN))),
+                            (listed_runs(lens_run(self.RUN), ids={}), []),
+                            (listed_runs(lens_run(self.RUN, conclusion=None)), applied_stored("o/r", 39100000000, None)),
+                            (listed_runs(lens_run(self.RUN), lens_run(self.RUN, number=27)),
+                             applied_stored("o/r", 39100000001, lens_applied(self.RUN)))):
             got = self.recorded(runs, found)
             self.assertEqual([r["applied"] for r in got if r["run"] == self.RUN], [None], runs)
         got = self.recorded(listed_runs(lens_run(self.RUN), dict(lens_run(self.RUN), started_at="2026-10-21T17:00:00Z")),
@@ -10798,6 +10816,7 @@ class Closed(unittest.TestCase):
     def test_the_runs_are_none_where_the_list_is_not_whole_or_their_order_cannot_be_told(self):
         tied = dict(lens_run(self.LATER))
         for runs in (None, listed_runs(lens_run(self.RUN), complete=False), {"complete": True, "runs": []},
+                     {"complete": True, "github_ids": {}, "runs": {}},
                      listed_runs(lens_run(self.RUN), tied), listed_runs(dict(lens_run(self.RUN), started_at=None)),
                      listed_runs(dict(lens_run(self.RUN), started_at="2026-10-21T25:00:00Z")),
                      listed_runs(dict(lens_run(self.RUN), started_at="2026-02-30T10:00:00Z"))):
@@ -10861,11 +10880,17 @@ class Closed(unittest.TestCase):
                                     pass_stored(30, pass_zip(named))), True)
         for row, found in ((dict(cancelled, conclusion="failure"), pass_stored(25, None)),
                            (dict(cancelled, run_attempt=2), pass_stored(25, None)),
+                           (dict(cancelled, run_attempt=2), pass_stored(25, pass_zip(self.record("2026-10-11T12:49:10Z")))),
+                           (cancelled, pass_stored(25, pass_zip(None))),
                            (rows[1], pass_stored(25, b"{", expired=False)),
                            (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], [])):
             self.assertIsNone(self.override([rows[0], row, rows[2]], found, last, pass_stored(30, pass_zip(named))), row)
+        # A pass that read in the merge's own second may or may not have seen it.
+        self.assertIsNone(self.override(rows, pass_stored(25, pass_zip(self.record(self.MERGED))),
+                                        pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z"))),
+                                        pass_stored(30, pass_zip(named))))
         # No pass after the merge, or none before it, in the window.
         self.assertIsNone(self.override(rows[2:], pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z")))))
         self.assertIsNone(self.override(rows[:1], pass_stored(30, pass_zip(named))))
@@ -10881,11 +10906,11 @@ class Closed(unittest.TestCase):
         self.assertIsNone(closed.override(github.Replay([]), HOME, "main", POLLER, 42, self.MERGED))
         # A run of another workflow, branch or this repo's fork is no pass, and is not read.
         foreign = [dict(rows[0], head_branch="trial"), dict(rows[1], path=".github/workflows/other.yml")]
-        self.assertIsNone(self.override(foreign))
+        self.assertIsNone(self.override(foreign, either[1], either[0]))
         # Past the records one merge may read, it is unread.
         many = [a_pass(10 + at, created_at="2026-10-11T12:%02d:00Z" % (49 - at), conclusion="cancelled", run_attempt=1)
-                for at in range(closed.RECORDS)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]
-        self.assertIsNone(self.override(many, *[pass_stored(10 + at, None) for at in range(closed.RECORDS)],
+                for at in range(closed.RECORDS - 1)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]
+        self.assertIsNone(self.override(many, *[pass_stored(10 + at, None) for at in range(closed.RECORDS - 1)],
                                         pass_stored(9, pass_zip(self.record("2026-10-11T12:40:10Z"))), either[1]))
 
 

@@ -2,8 +2,8 @@
 section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel; a read not whole is None, never fewer.
 
 - `places`: each thread's `isOutdated`, `path` and `line`. Outdated means a later push changed its line; `line` is the
-  head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88),
-  so a thread of several lines is read as one, and overlaps less than it should.
+  head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
+  a thread whose `startLine` differs has no location, since P-88 read no thread of several lines.
 - `recorded`: each Lens Run's `applied/1`, by its start; None where unread or past retention.
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime
 import json
 import re
+import urllib.parse
 
 from adapters import artifacts, passes
 from adapters.github import PASSED, Unanswered, request
@@ -22,6 +23,7 @@ from tools.jsonschema_lite import validate
 PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is not whole
 SPAN = 3600                  # seconds of passes listed on each side of a merge; a pass further off is not looked for
 RECORDS = 6                  # the pass records read for one merge; more is not whole
+NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -29,7 +31,7 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
       reviewThreads(first: %d, after: $after) {
         totalCount
         pageInfo { hasNextPage endCursor }
-        nodes { id isOutdated path line }
+        nodes { id isOutdated path line startLine diffSide }
       }
     }
   }
@@ -37,19 +39,20 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
 
 
 def _place(node) -> tuple:
-    """`(id, {outdated, path, line})` of one thread, or None where a part cannot be read."""
-    if not isinstance(node, dict):
+    """`(id, {outdated, path, line, start, side})` of one thread, or None where a part cannot be read."""
+    if not isinstance(node, dict) or not all(k in node for k in ("line", "startLine", "diffSide")):
         return None
     ident, outdated, path, line = node.get("id"), node.get("isOutdated"), node.get("path"), node.get("line")
+    start = node["startLine"]
     if not isinstance(ident, str) or not ident or type(outdated) is not bool or not isinstance(path, str) or not path \
-            or not (line is None or (type(line) is int and line >= 1)):
+            or not all(at is None or (type(at) is int and at >= 1) for at in (line, start)):
         return None
-    return ident, {"outdated": outdated, "path": path, "line": line}
+    return ident, {"outdated": outdated, "path": path, "line": line, "start": start, "side": node["diffSide"]}
 
 
 def places(transport, repo: str, number: int):
     """`{thread id: {outdated, path, line}}` of every review thread of the pull request, or None if not read whole."""
-    owner, name = repo.split("/")
+    owner, _, name = repo.partition("/")
     found, after, total, cursors = {}, None, None, set()
     for _ in range(PAGES):
         variables = {"owner": owner, "name": name, "number": number, "after": after}
@@ -57,10 +60,11 @@ def places(transport, repo: str, number: int):
             answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
         except Unanswered:
             return None
-        body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
-        listed = (((body.get("data") or {}).get("repository") or {}).get("pullRequest") or {}).get("reviewThreads")
-        if body.get("errors") or not isinstance(listed, dict) or not isinstance(listed.get("nodes"), list) \
-                or not isinstance(listed.get("pageInfo"), dict):
+        listed = answer["body"] if answer["status"] == 200 else None
+        for field in ("data", "repository", "pullRequest", "reviewThreads"):
+            listed = listed.get(field) if isinstance(listed, dict) else None
+        if not isinstance(answer["body"], dict) or answer["body"].get("errors") or not isinstance(listed, dict) \
+                or not isinstance(listed.get("nodes"), list) or not isinstance(listed.get("pageInfo"), dict):
             return None
         counted, page = listed.get("totalCount"), listed["pageInfo"]
         total = counted if total is None else total
@@ -83,16 +87,18 @@ def places(transport, repo: str, number: int):
 
 def answers(read, thread: str) -> dict:
     """What `at_close` is given of a thread: `lines_changed`, its being outdated, and its location on the head, each
-    None where the read did not hold it. An outdated thread has no line on the head."""
+    None where the read did not hold it. An outdated thread has no line on the head, nor one of several lines."""
     place = read.get(thread) if isinstance(read, dict) else None
     if place is None:
         return {"lines_changed": None, "location": None}
-    line = None if place["outdated"] else place["line"]
+    # A line of the base (LEFT) is no line of the head.
+    line = None if place["outdated"] or place["side"] != "RIGHT" or place["start"] not in (None, place["line"]) \
+        else place["line"]
     return {"lines_changed": place["outdated"],
             "location": {"path": place["path"], "start_line": line, "end_line": line} if line is not None else None}
 
 
-def _start(when) -> bool:
+def _moment(when) -> bool:
     if not isinstance(when, str) or not TIME.fullmatch(when):
         return False
     try:
@@ -105,14 +111,15 @@ def _start(when) -> bool:
 def recorded(transport, repo: str, runs, number: int, lenses) -> list:
     """Each Run of `lenses` on the item by start, with its `applied/1`: None where unread, unfinished, expired, named
     twice or holding another Lens's Finding. None for a short list or tied starts."""
-    if not isinstance(runs, dict) or runs.get("complete") is not True or not isinstance(runs.get("github_ids"), dict):
+    if not isinstance(runs, dict) or runs.get("complete") is not True or not isinstance(runs.get("github_ids"), dict) \
+            or not isinstance(runs.get("runs"), list):
         return None
     item = {"repo": repo, "type": "pull_request", "number": number}
+    names = [r["run"] for r in runs["runs"]]     # a name on two items, or two Lenses, is no one Run's
     mine = [r for r in runs["runs"] if r["role"] in lenses and r["item"] == item]
     starts = [r.get("started_at") for r in mine]
-    if not all(_start(s) for s in starts) or len(set(starts)) != len(starts):
+    if not all(_moment(s) for s in starts) or len(set(starts)) != len(starts):
         return None
-    names = [r["run"] for r in mine]
     out = []
     for record in sorted(mine, key=lambda r: r["started_at"]):
         named, done = runs["github_ids"].get(record["run"]), None
@@ -120,7 +127,7 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
                 and len(named) == 1:
             try:
                 held, whole = artifacts.applied(transport, repo, named[0], record["run"],
-                                                required=record["conclusion"] == "success")
+                                                required=record["conclusion"] not in NOT_SUCCEEDED)
             except Unanswered:
                 held, whole = None, False
             if whole and held is not artifacts.EXPIRED:
@@ -149,10 +156,9 @@ def _record(transport, repo: str, row: dict):
         return None
     if not whole:
         return None
-    if record is None:
-        # Past retention, failed or a re-run, it may have recorded: unread. Cancelled or stepless, it is passed over.
-        said, attempt = row.get("conclusion"), row.get("run_attempt")
-        return passes.PASSED_OVER if said in passes.PASSED_OVER and attempt == 1 else None
+    if held is None:
+        # Past retention or failed, it may have recorded: unread. Cancelled or stepless, the next pass reads past it.
+        return passes.PASSED_OVER if row.get("conclusion") in passes.PASSED_OVER else None
     if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS):
         return None
     return record
@@ -164,25 +170,29 @@ def _shifted(at: str, seconds: int) -> str:
 
 
 def override(transport, repo: str, branch: str, poller: str, number: int, merged_at: str):
-    """Whether the pull request's merge at `merged_at` was an Override, as the pass records say it; None if unread."""
-    if not _start(merged_at):
+    """Whether the merge was an Override, as the pass records say; None if unread. `merged_at` is the time of the
+    timeline's `merged` event, which reconciliation reads."""
+    if not _moment(merged_at):
         return None
     try:
         answer = transport.send(request(
             "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&created=%s..%s&per_page=%d"
-            % (repo, poller, branch, _shifted(merged_at, -SPAN), _shifted(merged_at, SPAN), passes.PAGE),
-            headers={"Cache-Control": "no-cache"}))
-    except Unanswered:
+            % (repo, poller, urllib.parse.quote(branch, safe=""), _shifted(merged_at, -SPAN), _shifted(merged_at, SPAN),
+               passes.PAGE), headers={"Cache-Control": "no-cache"}))
+    except (Unanswered, OverflowError):
         return None
     body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
     listed, total = body.get("workflow_runs"), body.get("total_count")
     if not isinstance(listed, list) or type(total) is not int or total != len(listed) \
-            or not all(isinstance(r, dict) and type(r.get("id")) is int and _start(r.get("created_at"))
+            or not all(isinstance(r, dict) and type(r.get("id")) is int and _moment(r.get("created_at"))
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
         return None
     rows = sorted((r for r in listed if passes._is_pass(r, repo, branch, poller, 0)),
                   key=lambda r: (r["created_at"], r["id"]))
+    # The poller's one queue runs passes in the order made, but a re-run reads later than it was made.
+    if any(r.get("run_attempt") != 1 for r in rows):
+        return None
     # A pass reads after it is made, so the last pass before the merge was made before it. Read outward from the
     # merge until both sides are found.
     earlier = [r for r in rows if r["created_at"] < merged_at][::-1]
@@ -202,6 +212,8 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
             return None
         if record is passes.PASSED_OVER:
             continue
+        if record["now"] == merged_at:
+            return None     # read in the merge's second: whether it saw the merge cannot be told
         if record["now"] < merged_at:
             last = last or record
         elif first is None or record["now"] < first["now"]:
