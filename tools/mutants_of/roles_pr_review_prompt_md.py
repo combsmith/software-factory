@@ -63,4 +63,7 @@ MUTANTS = [
      "against no criterion's coverage.", "against the nearest criterion's coverage.", ('tests.test_evals.EvalJob.test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises',)),
     ("a criterion may be met on the diff's face", 'roles/pr-review/prompt.md',
      " Never `met` on the diff's face alone.", '', ('tests.test_evals.EvalJob.test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises',)),
+    # Issue 1684: a merged record's words are fixed, so a Finding on them asks for what the check allows.
+    ("the review asks to rewrite a merged record", 'roles/pr-review/prompt.md', 'never a rewrite of the kept words', 'or a rewrite of the kept words', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    ("an added row that settles a limit does not answer it", 'roles/pr-review/prompt.md', 'it settles the limit answers it', 'it settles the limit leaves it standing', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
 ]

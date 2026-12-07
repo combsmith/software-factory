@@ -37,6 +37,10 @@ request's head, which you may read with Read, Grep and Glob. They write nothing,
   criterion reaches is cited to none, at category `security`: never filed under another category's criterion. A Finding that cites a criterion has that criterion's `severity_if_violated` and its `category`,
   never another; one graded or labelled otherwise, or citing an id the rubric does not have, refuses the whole Result.
   A `security` Finding gates at any severity; any other gates when `blocking` or `major`.
+- A merged decision record's words are fixed: `tools/check_decisions.py` refuses an edit to them (record 1166), so
+  they are dated history, settled by what is written after them. A Finding on such words, a stale limit among them,
+  asks for an added Boundary row or a changed Check cell, never a rewrite of the kept words; an added row that says
+  it settles the limit answers it.
 - `effects`: one `submit_review` holding a comment for each Finding that gates, and its body null or one line; the
   Findings that do not gate as annotations of one `create_check_run`. Each Finding you raise is posted exactly once, so
   when the Task does not permit `create_check_run`, raise no Finding that does not gate. Ask for no other Effect.
