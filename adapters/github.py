@@ -18,9 +18,8 @@ whole body, a GraphQL query's variables among it, and refuses anything else: it 
 (L-51). It refuses a redirect as `Live` does, and follows an artifact's download or a tarball as `Live` does, to the
 exchange recorded next: the storage's, or codeload's, which a trial records as its command line (P-60). A body a trial
 kept as `{"base64": ...}`, since a fixture is JSON and an archive is not text, is answered as `Live` answers those bytes.
-A redirect GitHub answers to a request that follows none raises `RedirectRefused`, alike from both: its status, and
-the repo id its address names where it has the shape of an issue's transfer, never the address itself (issue 1095). A redirect off the
-storage or codeload, a second hop, is refused as plain `Unanswered`.
+A redirect GitHub answers to a request that follows none raises `RedirectRefused`, alike from both: its status alone,
+never the address (issue 1095). A redirect off the storage or codeload, a second hop, is refused as plain `Unanswered`.
 """
 from __future__ import annotations
 
@@ -57,8 +56,6 @@ TREE = re.compile(r"/repos/((?!\.{1,2}/)[A-Za-z0-9_.-]{1,100})/((?!\.{1,2}/)[A-Z
 CODELOAD = "codeload.github.com"
 TARRED = 32 * 1024 * 1024       # bytes a tarball may hold, gzipped: this repo's head is under 5 MiB
 REDIRECTS = {301, 302, 303, 307, 308}
-# An issue's address by its repo's id, and nothing more: the shape a transfer's 301 names (issue 1095).
-TRANSFERRED = re.compile(r"https://api\.github\.com/repositories/([1-9][0-9]{0,18})/issues/[1-9][0-9]{0,18}")
 
 
 class Unanswered(Exception):
@@ -76,24 +73,13 @@ class Redirected(Unanswered):
 
 
 class RedirectRefused(Unanswered):
-    """A redirect GitHub answered to a request that follows none, raised alike by `Live` and `Replay`: its status, and
-    the repo id its address names where it has the shape of an issue's transfer, else None (`transfer`), with
-    `transferred` whether it has. It never holds the address, nor the issue's new number (issue 1095)."""
+    """A redirect GitHub answered to a request that follows none, raised alike by `Live` and `Replay`: its status
+    alone. It never holds the address: a transfer's 301 names none. A 301 alone does not tell a transfer from a repo
+    renamed; the seen port asks for more (issue 1670)."""
 
-    def __init__(self, status: int, repo_id):
+    def __init__(self, status: int):
         super().__init__("GitHub answered %d, a redirect; the transport follows none" % status)
         self.status = status
-        self.repo_id = repo_id
-        self.transferred = repo_id is not None
-
-
-def transfer(location):
-    """The repo id a redirect's address names, as a whole number, where that address, read against the address asked,
-    is an issue's by its repo's id on the API, `https://api.github.com/repositories/{id}/issues/{n}`, and nothing
-    more: the shape a transfer's 301 names. None for any other. A repo renamed or moved to another owner answers the
-    same shape with its own id, so its reader tells the two apart by that id (issue 1095)."""
-    found = TRANSFERRED.fullmatch(location) if isinstance(location, str) else None
-    return int(found.group(1)) if found is not None else None
 
 
 # The only headers a caller may add: a read of the run records keeps no cache (decision 0036, ruling 4).
@@ -297,7 +283,7 @@ class Live:
         if answer is not None:
             return answer
         if not req.get("follow"):
-            raise RedirectRefused(code, transfer(moved))
+            raise RedirectRefused(code)
         # The artifact at the storage address, or the tarball at codeload's: no token, no header of the API's, no
         # second redirect, its bound at most.
         fetched = urllib.request.Request(onward(req["path"], moved), headers={"User-Agent": "software-factory"}, method="GET")
@@ -386,8 +372,7 @@ class Replay:
                 location = ({str(k).lower(): v for k, v in given.items()}.get("location")
                             if isinstance(given, dict) else None)
                 if not req.get("follow"):
-                    raise RedirectRefused(answer["status"],
-                                          transfer(_moved("https://%s%s" % (HOST, req["path"]), location)))
+                    raise RedirectRefused(answer["status"])
                 stored = ("GET", onward(req["path"], _moved("https://%s%s" % (HOST, req["path"]), location)), None,
                           _body(None))
                 if not self._left or self._left[0][0] != stored:
