@@ -13,13 +13,15 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
              lenses) -> dict:
     """A `close` line for an item merged or closed on `date` at the content `final` (None where unread); `overridden`
     is the pass record's `merged_by_override`. A Finding of no configured Lens is left out."""
-    # A Finding is finding/1's fields, `run`, and two answers, None where unread: `reported_later` (on a later
-    # content) and `lines_changed` (by a later push). `runs`: the owner's, oldest first, `(id, rulings or None)`.
+    # A Finding is finding/1's fields, `run`, and two answers of one step, None where unread: `reported_later`, on
+    # the next content its Lens read, and `lines_changed`, by the push to it. `runs`: the owner's, `(id, rulings)`.
     kept = [f for f in findings if f["kind"] == HUMAN or f["lens"] in lenses]
     named = [_named(f, lenses) for f in kept]
     ids = [finding_id(lens, f["surface"]) for f, lens in zip(kept, named)]
-    adopted = [finding_id(f["adopted_from"]["lens"], f["adopted_from"]["surface"]) if f.get("adopted_from") else None
-               for f in kept]
+    adopted = [finding_id(f["adopted_from"]["lens"], f["adopted_from"]["surface"])
+               if f.get("adopted_from") and f["kind"] == "role" else None for f in kept]     # adopted by the Role alone
+    if ended != "merged" and overridden is not False:
+        overridden = None     # an Override of an item that did not merge is no reading
     whole = all(rulings is not None for _, rulings in runs)     # an unread Run may hold an adoption or a Finding
     first = [_outcome(f, fid, final, overridden, runs, (), whole) for f, fid in zip(kept, ids)]
     # A third-party thread is acted on where a Finding adopting it is.
@@ -34,8 +36,9 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
                       "content_id": f["content_id"], "run": None if person else f["run"], "outcome": outcomes[at],
                       "raised_elsewhere": None if person else _elsewhere(at, kept, named, ids, adopted, whole),
                       "later": None})
-    return {"schema": "finding-outcome/1", "stage": "close", "date": date, "item": {"repo": item["repo"], "number": item["number"]}, "ended": ended,
-            "findings": lines, "fix_forward": None, "events": None}
+    return {"schema": "finding-outcome/1", "stage": "close", "date": date,
+            "item": {"repo": item["repo"], "number": item["number"]}, "ended": ended, "findings": lines,
+            "fix_forward": None, "events": None}
 
 
 def _named(finding: dict, lenses) -> str:
@@ -52,11 +55,13 @@ def _outcome(finding: dict, fid: str, final, overridden, runs: list, adopting: l
     if kind in (HUMAN, "tool"):
         return "not_scored"
     if surface == "annotation":
-        if final is not None and finding["content_id"] == final:
+        if final is None:
+            return "unreadable"
+        if finding["content_id"] == final:
             return "standing"
         return _annotation(finding["reported_later"], finding["lines_changed"])
     if surface == "thread" and kind == "role":
-        return _ruled(finding["run"], fid, overridden, runs)
+        return _ruled(finding["run"], fid, finding["surface"]["key"], overridden, runs)
     if surface == "thread" and kind == "advisory":
         if "acted" in adopting or finding["lines_changed"] is True:
             return "acted"
@@ -75,9 +80,9 @@ def _annotation(reported_later, lines_changed) -> str:
     return "acted" if lines_changed else "dropped"
 
 
-def _ruled(run, fid: str, overridden: bool, runs: list) -> str:
+def _ruled(run, fid: str, thread: str, overridden, runs: list) -> str:
     """The owner's latest ruling, from the raising Run on: `accepted` is `acted`; else `overridden` or `standing`. A
-    Run unread, or ruling twice on it, is `unreadable`."""
+    Run unread, ruling twice on it, or naming another thread, is `unreadable`."""
     raised = [at for at, (name, _) in enumerate(runs) if name == run]
     if not raised:
         return "unreadable"
@@ -86,7 +91,8 @@ def _ruled(run, fid: str, overridden: bool, runs: list) -> str:
         if rulings is None:
             return "unreadable"
         said = [r["result"] for r in rulings if r["finding"] == fid]
-        if len(said) > 1 or not set(said) <= {"accepted", "rejected"}:
+        if len(said) > 1 or not set(said) <= {"accepted", "rejected"} or \
+                any(r["thread"] != thread for r in rulings if r["finding"] == fid):
             return "unreadable"
         latest = said[0] if said else latest
     if latest == "accepted":

@@ -2721,7 +2721,8 @@ A Finding's id is Apply's, from its Lens's configured name and its surface; a pe
 | `human` | Never | `not_scored`: one Lens `human`, no actor, no share, no verdict, no later code; no person is scored on a public feed |
 | Any, source unreadable | Never | `unreadable`, never a guess |
 
-An item closed and not merged has its outcomes recorded; shares count merged items alone.
+An item closed and not merged has its outcomes recorded; shares count merged items alone. The table and the ids are
+held by `tests/test_controller.py`'s `OutcomesAtClose`.
 
 **Later merges.** For a merge M and a later merge F on the same base branch, merged inside one window of 60 days
 from M. The codes exclude each other, in this order. A share counts only merges whose window has closed.
