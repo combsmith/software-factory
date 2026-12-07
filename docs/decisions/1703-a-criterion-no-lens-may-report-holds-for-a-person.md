@@ -4,9 +4,9 @@ Status: accepted. 2026-12-07, on the gap the Solution Architect named in ruling 
 
 ## Decision
 
-Where an approved contract has a criterion, not of kind human, whose kind no required deterministic Lens may report, `kernel/derive.py` holds the item under `acceptance_no_reporter`, naming those criteria. The kind may be named null, left out, or named for a Lens that is no required deterministic one (`reporter`).
+Where an approved contract has a criterion, not of kind human, whose kind no required deterministic Lens may report, `kernel/derive.py` holds the item under `acceptance_no_reporter`, naming those criteria. The kind may be named null, left out, or named for a Lens that is no required deterministic one (`reporter`). Under `config/defaults.json` only kind `test` has one, so a criterion of any other kind but human holds.
 
-It is read last among the contract's own readings: after an unapproved or changed contract, and after a result from anyone but its reporter, which defers. Like them it admits no Run and takes a queued item out.
+It is read last among the contract's own readings: after an unapproved or changed contract, and after a result from anyone but its reporter, which defers. A job's result can so turn the Hold into that deferral, which still needs a person and admits nothing. Like them it admits no Run and takes a queued item out.
 
 It is in `NEEDS_YOU_REASONS`, so the feed shows the Maintainer next. `config/feed.json` asks them to approve another contract, fix the configuration, or close.
 

@@ -2959,6 +2959,13 @@ class Acceptance(unittest.TestCase):
             for unapproved, hold in ((dict(acceptance, approved=None), "contract_not_approved"),
                                      (dict(acceptance, head=None), "contract_changed")):
                 self.assertEqual(go(facts(acceptance=unapproved), REVIEWED, cfg=cfg)["reason"], hold)
+        # A reported criterion still lacking its result holds as well; a sibling's result from anyone but its reporter
+        # still defers first.
+        d = go(facts(acceptance=contract(["AC-1", ("AC-2", "scenario")])), REVIEWED)
+        self.assertEqual((d["state"], d["reason"], d["evidence"]), ("held", "acceptance_no_reporter", ["AC-2"]))
+        stranger = [evidence("AC-1", check=dict(REPORTER, app_id=OTHER_APP))]
+        d = go(facts(acceptance=contract(["AC-1", ("AC-2", "scenario")], stranger)), REVIEWED)
+        self.assertEqual((d["state"], d["reason"]), (None, "acceptance_unreadable"))
         asked = {row["reason"]: row for row in table["decision_required"]}
         self.assertEqual((asked["acceptance_no_reporter"]["question"], asked["acceptance_no_reporter"]["choices"]),
                          ("a_criterion_has_no_reporter", ["approve_contract", "fix_the_source", "close"]))
@@ -2985,7 +2992,8 @@ class Acceptance(unittest.TestCase):
                 d = go(facts(**OURS, acceptance=contract(results=given), **over), runs)
                 self.assertEqual((d["reason"], d["outcome"]), (reason, "admit"), (reason, given))
                 for acceptance, hold in ((contract(results=given, by=None), "contract_not_approved"),
-                                         (contract(results=given, head=None), "contract_changed")):
+                                         (contract(results=given, head=None), "contract_changed"),
+                                         (contract(["AC-1", ("AC-2", "scenario")], given), "acceptance_no_reporter")):
                     d = go(facts(acceptance=acceptance, **over), runs)
                     self.assertEqual((d["state"], d["reason"], d["outcome"]), ("held", hold, "hold"), (reason, given))
                     self.assertNotIn("admit", d)

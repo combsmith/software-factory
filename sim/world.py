@@ -941,7 +941,8 @@ class World:
             ok = facts["complete"]["acceptance"] and self.accepted(acceptance, facts["reviews"], facts["content_id"])
             self.check(ok or d["state"] not in (t.CONVERGED, t.QUEUED),
                        "I-31 %s with a criterion lacking passing evidence from its reporter" % d["state"])
-            self.check(d["reason"] not in ("acceptance_unreadable", "contract_not_approved", "contract_changed")
+            self.check(d["reason"] not in ("acceptance_unreadable", "contract_not_approved", "contract_changed",
+                                           "acceptance_no_reporter")
                        or d["attention"] == t.NEEDS_YOU, "%s is not shown as needing a person" % d["reason"])
         # Nothing that changes the list is approved, enqueued or left in the queue without every model Lens's review
         # of its head, whatever its class (I-45). What it changes is the world's own: what it holds now, or for a
