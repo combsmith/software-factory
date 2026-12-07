@@ -2588,8 +2588,8 @@ board. It is also not where a chat session's output is made terser; that is a se
 | `view/runs/<date>.jsonl` | One line per Run: the run record and the usage and outcome from its artifact |
 | `view/findings.json` | Open Findings with category, severity, owner and Disposition; and per reviewer, how many were adopted and how many unadopted ones were later proved right |
 | `view/scorecard.json` | The success metrics of PRD §9 and the adoption and use measures of §9.2 |
-| `view/outcomes/<date>.jsonl` | What became of each Finding on an item merged or closed that day (UTC), one `finding-outcome/1` line each; written once, the next day (§8.7) |
-| `view/later/<date>.jsonl` | The same lines for that day's merged items, with the revert and the later change filled; written once, when the 30-day window has closed (§8.7) |
+| `view/outcomes/<date>.jsonl` | What became of the Findings of each item merged or closed that day (UTC), one `finding-outcome/1` line to an item; written once, the next day (§8.7) |
+| `view/later/<date>.jsonl` | That day's merged items again, with each Finding's later code and any revert or fix forward of the merge; written once, when the 60-day window has closed (§8.7) |
 | `view/comparison.json` | The weekly comparison of the POC and the Factory (§9.2) |
 | `view/capacity.json` | Usage per window, the estimate of what is left, and the degradation stage |
 | `view/health.json` | Whether Admission is paused and why, when the last pass ran, when the relay last started a run (decision 0043), and recent capacity and environment faults |
@@ -2691,13 +2691,13 @@ A daily job derives what became of each Finding from GitHub's records alone, wit
 the control room as dated files (§8.4). The scorecard is computed from those files. Nothing the Factory decides reads
 either: the Kernel is given facts, run records, context, configuration and the time, and nothing else (CR-3).
 
-**The files.** Each line is `finding-outcome/1` (`schemas/finding-outcome.schema.json`): codes and numbers, no path,
-no title, no person.
+**The files.** Each line is one item, `finding-outcome/1` (`schemas/finding-outcome.schema.json`): codes and
+numbers, no path, no title, no label name, no person.
 
 | File | Holds | Written |
 |---|---|---|
-| `view/outcomes/<date>.jsonl` | Each Finding's outcome at close, `stage` `close`, for items merged or closed that day (UTC); and a line with no Finding for each Lens shown the merged content | Once, from the next day |
-| `view/later/<date>.jsonl` | The same lines for that day's merged items, `stage` `later`, with `revert` and `changed` filled | Once, 31 days after |
+| `view/outcomes/<date>.jsonl` | Each item merged or closed that day (UTC), `stage` `close`: each Finding's outcome at close | Once, from the next day |
+| `view/later/<date>.jsonl` | Each item merged that day, `stage` `later`: each Finding's later code, and the merge's escaped-defect event | Once, 61 days after |
 
 | Rule | Detail |
 |---|---|
@@ -2705,7 +2705,7 @@ no title, no person.
 | Read nothing back | The derivation is a pure function of GitHub's records; it is given nothing from the control room |
 | Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
 | Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
-| Past retention | A Finding whose Run has expired when its file is written is `unreadable` |
+| Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
 
 **Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
 
@@ -2720,15 +2720,45 @@ no title, no person.
 
 An item closed and not merged has its outcomes recorded; shares count merged items alone.
 
-**Revert and later change.** Both are counted in a window of 30 days from the merge, which keeps every source inside
-the 90 days of retention. A share counts only merges whose window has closed.
+**Later merges.** For a merge M and a later merge F on the same base branch, merged inside one window of 60 days
+from M. The codes exclude each other, in this order. A share counts only merges whose window has closed.
 
-| Measure | Rule |
+| Code | Rule |
 |---|---|
-| `reverted` | A later merge on the same base branch whose diff is the exact inverse of the merge's: for every file, its removed lines are the merge's added lines and the reverse, as sequences, context and hunk positions ignored. No commit or pull request text is read |
-| `changed_at_lines` | A later merge whose diff overlaps the Finding's lines, mapped forward through the merges between. It is a change, never called a fix |
-| A Finding's lines | Those of its last report on the merged content, or its thread's current line; with neither, `unmapped`, counted and shown, never "not changed" |
-| Limits | A revert resolved by hand after a conflict, or a partial one, is a change and not a revert. A refactor at the lines counts as a change |
+| `reverted` | F's diff is the exact inverse of M's: for every file, its removed lines are M's added lines and the reverse, as sequences, context and hunk positions ignored. An escaped defect |
+| `fixed_forward` | F is at M's lines; F's closing references, read whole, list an issue of the same repo that carries the repo's defect label when the file is written and was created after M merged; F is not a revert of M. An escaped defect |
+| `changed` | F is at a Finding's lines and is neither of the above. A weak signal, never called a fix, never counted as an escaped defect |
+| At the lines | F's diff removes or replaces a line M added or changed, or inserts next to one; M's lines are mapped forward through the merges between. A Finding's lines are those of its last report on the merged content, or its thread's current line |
+| Not measured | Where the repo's configuration names no defect label, or M merged before the date it says the label is kept from, `fixed_forward` is `not_measured`: null, never zero |
+
+A Finding's later code is `reverted`, `fixed_forward`, `changed`, `none`, `unmapped` (no lines; counted, never "not
+changed"), `not_measured` or `unreadable`. The label's name is configuration, set by pull request, compared for
+equality and never copied into a file. No commit message, title, body or comment is read, nor a link back to M from
+the fix's issue: anyone who can comment can make one.
+
+How precision is kept: place and a person's mark must agree, so a refactor or a follow-up feature at the lines
+closes no defect issue; an issue older than M drops the second half of an old bug's repair; the three codes are
+shown apart; a miss needs place; and each event counts the lines F reached, so a brush is told from a rewrite.
+Precision is not measured; the least sample is its only guard.
+
+Limits: a fix that only adds lines elsewhere, or whose author wrote no closing keyword, is not seen; a fix to a base
+other than the default branch has no closing reference (P-33); a label placed after the file is written is not
+seen; a fix in several parts counts at the part that closes the issue; a revert resolved by hand after a conflict,
+or a partial one, is not a revert; a revert that is itself reverted counts as `reverted`.
+
+**Escaped defects,** per merge. A merge both reverted and fixed forward counts once, as `reverted`. The job records,
+per Lens, in the event:
+
+| Verdict | Rule |
+|---|---|
+| `not_shown` | The Lens has no Run on M's merged content; never a miss |
+| `missed`, for a revert | Shown, and left no Finding of severity `major` or above not acted on |
+| `missed`, for a fix forward | Shown, and left no Finding on M, of any severity, not acted on, whose lines overlap the lines F fixed. A Finding acted on there before the merge does not save it |
+| `raised` | Shown, and not missed: §4.2's "not adopted and later proved right" |
+| `unreadable` | The Lens's Run could not be read |
+
+No miss is computed for `changed`. A third-party thread left `unadopted` and later `fixed_forward` at its lines is
+the strong form of "later proved right", with `changed` the weak form; both are shown, apart.
 
 **The measures,** per Lens and per rubric criterion, over merged items.
 
@@ -2737,9 +2767,8 @@ the 90 days of retention. A share counts only merges whose window has closed.
 | Acted on | `acted` over the Lens's scored Findings |
 | Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185). A Finding with no lines is counted beside it |
 | Cost per Finding acted on | The cost of the Lens's Runs over its Findings acted on; null, never zero, where the Factory sees no cost |
-| Escaped defect | A merge later reverted, and nothing else |
-| Shown and missed | For a reverted merge: the Lens was shown the merged content and left no Finding of severity `major` or above not acted on. Never computed for a later change |
-| Not acted on, later changed | Findings not acted on whose lines a later merge changed: the count §4.2 names |
+| Missed | Escaped defects missed over those shown, the two kinds together and each merge once; a share for one kind alone only where it reaches the least sample. Counts of `reverted` and `fixed_forward` always shown apart |
+| Not acted on, later changed | Findings not acted on whose later code is `changed`, shown apart from escaped defects |
 
 **Which Lenses.** A Lens is measured only where its Findings reach a Run's artifact or a thread the facts port reads:
 `pr-review`, the advisory readers inside the review Run, third-party reviewers, deterministic checks, and `human` as
@@ -2749,9 +2778,9 @@ one row. A desk reader whose tally is written by hand in a pull request is text 
 
 | Rule | Detail |
 |---|---|
-| No score is a Kernel input | A score changes the required Lenses or a rubric only by a pull request |
-| Least sample | A share is null below 20 Findings in its denominator, per Lens and per criterion; the counts still show |
-| Shown together | Acceptance is always shown beside the counts by severity and the escaped defects |
+| No score is a Kernel input | A score changes the required Lenses or a rubric only by a pull request; no fact the Kernel is given reads the defect label |
+| Least sample | A share is null below 20 in its denominator, per Lens and per criterion; the counts still show |
+| Shown together | Acceptance is always shown beside the counts by severity and the escaped defects; the scorecard says whether fix forward is measured, and from what date |
 | Held out | An escaped defect made into a held-out eval case goes to the private set, never to the feed; no field of `finding-outcome/1` marks one |
 
 ## 9. Build order and stopping

@@ -1,0 +1,58 @@
+{
+  "schema": "finding-outcome/1",
+  "stage": "later",
+  "date": "2026-12-04",
+  "item": {
+    "repo": "combsmith/software-factory",
+    "number": 42
+  },
+  "ended": "merged",
+  "findings": [
+    {
+      "finding": "f_9c1e",
+      "lens": "pr-review",
+      "kind": "role",
+      "category": "functional",
+      "severity": "major",
+      "criterion": "PR-3",
+      "content_id": "sha256:5d0c",
+      "run": "r_01JA6Z",
+      "outcome": "acted",
+      "raised_elsewhere": false,
+      "later": "none"
+    },
+    {
+      "finding": "f_3b7a",
+      "lens": "coderabbit",
+      "kind": "advisory",
+      "category": "functional",
+      "severity": "minor",
+      "criterion": null,
+      "content_id": "sha256:5d0c",
+      "run": null,
+      "outcome": "unadopted",
+      "raised_elsewhere": null,
+      "later": "fixed_forward"
+    }
+  ],
+  "fix_forward": "measured",
+  "events": [
+    {
+      "code": "fixed_forward",
+      "by": 57,
+      "issue": 55,
+      "lines": 3,
+      "lenses": [
+        {
+          "lens": "pr-review",
+          "verdict": "missed"
+        },
+        {
+          "lens": "coderabbit",
+          "verdict": "raised"
+        }
+      ],
+      "label": "bug"
+    }
+  ]
+}
