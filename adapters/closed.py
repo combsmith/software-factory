@@ -225,8 +225,10 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
     if any(e["alert"] == "merged_by_override" and e["item"] == page
            for e in first.get("reconciliation", ())):
         return True
-    read = any((p["facts"]["item"]["repo"], p["facts"]["item"]["type"], p["facts"]["item"]["number"])
-               == (repo, "pull_request", number) for p in last["pull_requests"])
-    whole = "reconciliation" in first and isinstance(first.get("alerts"), list) \
+    def lists(record) -> bool:
+        return any((p["facts"]["item"]["repo"], p["facts"]["item"]["type"], p["facts"]["item"]["number"])
+                   == (repo, "pull_request", number) for p in record["pull_requests"])
+    # A first pass that still read it open read GitHub before the merge reached it, and reconciled no merge.
+    whole = "reconciliation" in first and isinstance(first.get("alerts"), list) and not lists(first) \
         and "reconciliation_unreadable" not in first["alerts"] and first["context"]["passes_since"] is not None
-    return False if read and whole else None
+    return False if lists(last) and whole else None

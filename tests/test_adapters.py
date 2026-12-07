@@ -10828,9 +10828,10 @@ class Closed(unittest.TestCase):
                                     "&created=2026-10-11T11:50:00Z..2026-10-11T13:50:00Z&per_page=100" % (HOME, POLLER))
         return found
 
-    def record(self, now, entries=(), alerts=(), listed=True, since="2026-10-11T12:00:00Z", **change):
+    def record(self, now, entries=(), alerts=(), listed=None, since="2026-10-11T12:00:00Z", **change):
+        """A pass record read at `now`, listing the item open where it read before the merge, unless `listed` says."""
         found = a_record(now)
-        found["pull_requests"] = found["pull_requests"] if listed else []
+        found["pull_requests"] = found["pull_requests"] if (now < self.MERGED if listed is None else listed) else []
         found.update(reconciliation=[{"alert": e, "by": None, "write": "merge", "item": self.PAGE, "key": None}
                                      for e in entries], alerts=list(alerts))
         found["context"] = dict(found["context"], passes_since=since)
@@ -10861,6 +10862,7 @@ class Closed(unittest.TestCase):
         before, after = self.record("2026-10-11T12:47:10Z"), self.record("2026-10-11T12:53:10Z")
         self.assertIs(self.around(before, after), False)
         for last, first in ((self.record("2026-10-11T12:47:10Z", listed=False), after),
+                            (before, self.record("2026-10-11T12:53:10Z", listed=True)),     # it still read the item open
                             (before, self.record("2026-10-11T12:53:10Z", alerts=["reconciliation_unreadable"])),
                             (before, self.record("2026-10-11T12:53:10Z", since=None)),
                             (before, {k: v for k, v in after.items() if k != "alerts"}),
