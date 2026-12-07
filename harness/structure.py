@@ -16,8 +16,8 @@ import re
 import tokenize
 
 FILES = 5000                # files read at most: this repo's head holds about 400 of Python
-FILE_BYTES = 4 * 1024 * 1024    # the most one file read may hold: this repo's largest is under 2 MiB
-BYTES = 64 * 1024 * 1024    # the most all files read may hold, as harness/head.py unpacks at most
+FILE_BYTES = 4 * 1024 * 1024    # the most characters one file read may hold: this repo's largest is under 2 MiB
+BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as harness/head.py unpacks at most
 SYMBOLS = 30                # what the change touches, shown at most
 NAMED = 10                  # callers, and tests, named for each at most
 CHARS = 12000               # the text's length at most
@@ -32,10 +32,11 @@ PATH = re.compile(r"(?=.{1,200}$)(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-]
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 FILE_START = re.compile(r"(?=^diff --git )", re.M)
 NEW_PATH = re.compile(r"^\+\+\+ (?:b/(.*)|/dev/null)$", re.M)
-HUNK = re.compile(r"@@ -\d{1,9}(?:,\d{1,9})? \+(\d{1,9})(?:,\d{1,9})? @@")
+HUNK = re.compile(r"@@ -\d{1,9}(?:,\d{1,9})? \+(\d{1,9})(?:,(\d{1,9}))? @@")
+CHAIN = 10      # parts of a dotted chain kept, at most, so that a long chain costs no more than a short one
 TESTS = "tests/"
 HEAD = ("What this change touches in Python, read from the head by ast and never run; a caller is found by the names its"
-        " imports bind, so one may be missed.\n")
+        " imports bind, so one may be missed or named in error.\n")
 
 
 class Unparsed(SyntaxError):
@@ -72,7 +73,7 @@ def parse(text: str) -> ast.Module:
 
 def touched(diff: str) -> tuple:
     """({a path at the head: the lines of it the change touches}, how many files of Python were left out for a path
-    that is not plain). A removal touches the head's line before it."""
+    that is not plain). A removal touches the head's line before it; git's `+N,0` follows line N."""
     found, unsafe = {}, 0
     for part in FILE_START.split(diff):
         new = NEW_PATH.search(part)
@@ -85,7 +86,7 @@ def touched(diff: str) -> tuple:
         for row in part.split("\n"):
             head = HUNK.match(row)
             if head:
-                at = int(head.group(1))
+                at = int(head.group(1)) + (head.group(2) == "0")
             elif at is not None and row.startswith("+"):
                 lines.add(at)
                 at += 1
@@ -102,11 +103,10 @@ def module_of(rel: str) -> str:
     return name[:-len(".__init__")] if name.endswith(".__init__") else name
 
 
-def imports(tree: ast.AST, own: str) -> dict:
-    """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a module
-    whose dotted name is `own`, as tools/untested.py reads them."""
+def imports(tree: ast.AST, package: str) -> dict:
+    """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a file
+    of the dotted `package`, as tools/untested.py reads them."""
     bound = {}
-    package = own.rsplit(".", 1)[0] if "." in own else ""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -158,24 +158,36 @@ def symbols(tree: ast.Module, lines: set) -> list:
 
 
 def index(tree: ast.Module, rel: str) -> dict:
-    """What the file `rel` imports, and the lines of each name, dotted chain and attribute it uses, walked once."""
-    found = {"imports": imports(tree, module_of(rel)), "name": {}, "chain": {}, "attr": {}}
+    """What the file `rel` imports, and the lines of each name, dotted chain and attribute it uses, walked once. A
+    chain is read from its outermost attribute alone, its first CHAIN parts kept."""
+    package = rel.rsplit("/", 1)[0].replace("/", ".") if "/" in rel else ""
+    found, inner = {"imports": imports(tree, package), "name": {}, "chain": {}, "attr": {}}, set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):
             found["name"].setdefault(node.id, []).append(node.lineno)
         elif isinstance(node, ast.Attribute):
             found["attr"].setdefault(node.attr, []).append(node.lineno)
-            found["chain"].setdefault(_chain(node), []).append(node.lineno)
+            if isinstance(node.value, ast.Attribute):
+                inner.add(id(node.value))
+            if id(node) not in inner:
+                parts = _chain(node).split(".")
+                for end in range(2, min(len(parts), CHAIN) + 1):
+                    found["chain"].setdefault(".".join(parts[:end]), []).append(node.lineno)
     return found
 
 
-def _uses(found: dict, names: set, chains: set, attr: str, own: bool, skip: tuple, window: tuple) -> bool:
-    """Whether a file's `index` names a symbol, by a name in `names` or a chain in `chains`, on a line in `window`
-    outside `skip`; a method's `attr` must be used too, and alone suffices where it is defined."""
-    def hit(table, keys):
-        return any(window[0] <= at <= window[1] and not skip[0] <= at <= skip[1] for key in keys for at in table.get(key, ()))
-    named = hit(found["name"], names) or hit(found["chain"], chains)
-    return hit(found["attr"], (attr,)) and (named or own) if attr else named
+def _lines(table: dict, keys, skip: tuple) -> list:
+    """The lines, in order, on which `table` holds a key of `keys`, those `skip` spans left out."""
+    return sorted(at for key in keys for at in table.get(key, ()) if not skip[0] <= at <= skip[1])
+
+
+def _within(lines: list, window: tuple) -> bool:
+    """Whether `lines`, in order, hold one in `window`, found by halving."""
+    at, end = 0, len(lines)
+    while at < end:
+        middle = (at + end) // 2
+        at, end = (middle + 1, end) if lines[middle] < window[0] else (at, middle)
+    return at < len(lines) and lines[at] <= window[1]
 
 
 def _bindings(found: dict, module: str, top: str) -> tuple:
@@ -194,7 +206,8 @@ def _cases(tree: ast.Module, uses) -> list:
     return [node.name for node in tree.body if (
         isinstance(node, ast.ClassDef) and any(isinstance(m, ast.FunctionDef) and m.name.startswith("test")
                                                for m in node.body)
-        or isinstance(node, ast.FunctionDef) and node.name.startswith("test")) and uses((node.lineno, node.end_lineno))]
+        or isinstance(node, ast.FunctionDef) and node.name.startswith("test")) and NAME.fullmatch(node.name)
+            and uses((node.lineno, node.end_lineno))]
 
 
 def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple:
@@ -205,10 +218,13 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
     for path in sorted(trees):
         own = path == rel
         names, chains = ({top}, set()) if own else _bindings(indexes[path], module, top)
-        skip = span if own else (0, -1)
+        skip, found = span if own else (0, -1), indexes[path]
+        named = sorted(_lines(found["name"], names, skip) + _lines(found["chain"], chains, skip))
+        called = _lines(found["attr"], (attr,), skip)
 
-        def uses(window, found=indexes[path], names=names, chains=chains, own=own, skip=skip):
-            return _uses(found, names, chains, attr, own, skip, window)
+        # A method is used where its name is, beside its class's, or alone in the file that defines it.
+        def uses(window, named=named, called=called, own=own):
+            return _within(called, window) and (own or _within(named, window)) if attr else _within(named, window)
         if not uses((1, float("inf"))):
             continue
         if not path.startswith(TESTS):
@@ -235,19 +251,19 @@ def text(files: dict, diff: str) -> str:
         body = files.get(path)
         if not isinstance(body, str) or not PATH.fullmatch(path):
             continue
-        if len(trees) >= FILES or size + len(body) > BYTES:
+        if len(trees) + len(unread) >= FILES or size + len(body) > BYTES:
             past += 1
             continue
         if len(body) > FILE_BYTES:
             unread.append(path)
             continue
+        size += len(body)
         try:
             trees[path] = parse(body)
-            size += len(body)
         except Unparsed:
             unread.append(path)
     if past:
-        left.append("%d files past the bound of %d files or %d bytes, so not searched" % (past, FILES, BYTES))
+        left.append("%d files past the bound of %d files or %d characters, so not searched" % (past, FILES, BYTES))
     touched_unread = [p for p in unread if p in lines]
     if touched_unread:
         left.append("changed files too deep or too large to parse: " + _named(touched_unread))
