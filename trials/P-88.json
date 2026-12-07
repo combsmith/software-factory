@@ -778,8 +778,8 @@
     "exchanges[10].request.headers.authorization",
     "exchanges[12].request.headers.authorization",
     "exchanges[*].response.headers, all but date, location, x-accepted-github-permissions and x-github-request-id",
-    "exchanges[*].response.body of the pull request's opening, all but its number, node id, state, head, base and user, not kept to fit the review's size bound",
-    "exchanges[*].response.body of each comment's opening, all but the fields listed in its call, not kept to fit the review's size bound",
+    "exchanges[1].response.body, all but its number, node id, state, head, base and user, not kept to fit the review's size bound",
+    "exchanges[2].response.body and exchanges[3].response.body, all but the fields their calls list, not kept to fit the review's size bound",
     "exchanges[*].response.body.user, all but login, id and type"
   ],
   "verdict": "pass"
