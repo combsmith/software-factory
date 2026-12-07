@@ -2848,6 +2848,20 @@ class EvalJob(unittest.TestCase):
                      "When `findings` is empty, give no `dispositions`"):
             self.assertIn(said, prompt)
 
+    def test_the_review_asks_only_for_what_a_merged_record_allows(self):  # issue 1684
+        # Pull request 1673 was held two passes on a Finding asking to rewrite a merged record's limit row.
+        prompt = " ".join((ROOT / "roles" / "pr-review" / "prompt.md").read_text().split())
+        for said in ("Where the head holds `tools/check_decisions.py`, or the change removes it, a merged "
+                     "decision record's title, "
+                     "Decision, Why and Boundary cells are kept as written: dated history, superseded only by a later row or record "
+                     "whose check holds it",
+                     "A change that alters them is answered by restoring them",
+                     "A Finding on such words, a stale limit among them, asks for an added Boundary row, a changed Check "
+                     "cell or a new record that replaces it, never a rewrite of the kept words",
+                     "Any of these answers it only when it states what now holds and names a check or test in the head "
+                     "that holds it; words alone settle nothing"):
+            self.assertIn(said, prompt)
+
     def test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises(self):  # 0138
         # The private replay's misses, as counts alone: the right problem placed in another changed file or a few lines
         # off, a Finding cited to no criterion while that criterion was met, and nothing raised with it met. The review

@@ -63,4 +63,12 @@ MUTANTS = [
      "against no criterion's coverage.", "against the nearest criterion's coverage.", ('tests.test_evals.EvalJob.test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises',)),
     ("a criterion may be met on the diff's face", 'roles/pr-review/prompt.md',
      " Never `met` on the diff's face alone.", '', ('tests.test_evals.EvalJob.test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises',)),
+    # Issue 1684: a merged record's words are fixed, so a Finding on them asks for what the check allows.
+    ("a stale limit is left out of what a merged record allows", 'roles/pr-review/prompt.md', 'a stale limit among them, asks', 'except a stale limit, asks', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    ("a change that alters a merged record is not asked to restore it", 'roles/pr-review/prompt.md', '\n  A change that alters them is answered by restoring them.', '', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    ("a change that removes the record check escapes the rule", 'roles/pr-review/prompt.md', '`tools/check_decisions.py`, or the change removes it,', '`tools/check_decisions.py`,', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    ("the review asks to rewrite a merged record", 'roles/pr-review/prompt.md', 'never a rewrite of the kept words', 'or a rewrite of the kept words', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    ("an added row's words alone answer a Finding on a limit", 'roles/pr-review/prompt.md', 'Any of these answers it only when it states what now holds and names a check or test in the head that holds it;', 'Any of these answers it;', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    ("a changed Check cell or a new record answers a Finding with no check", 'roles/pr-review/prompt.md', 'Any of these answers it only when', 'An added row answers it only when', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    ("later words alone supersede a merged record", 'roles/pr-review/prompt.md', 'superseded only by a later row or record whose check holds it', 'settled by what is written after them', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
 ]
