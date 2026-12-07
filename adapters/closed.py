@@ -148,9 +148,10 @@ def rulings(read: list, owner: str) -> list:
 
 def _record(transport, repo: str, row: dict):
     """A pass's record, `passes.PASSED_OVER` for one that lists none and says it ran no step, or None if unread."""
+    told = []
     try:
         held, whole = artifacts.read(transport, repo, row["id"], name=passes.NAME, member=passes.MEMBER,
-                                     zipped_most=PASSED, held_most=passes.HELD)
+                                     zipped_most=PASSED, held_most=passes.HELD, expired=told)
         record = json.loads(held.decode("utf-8")) if held is not None else None
     except (Unanswered, ValueError, RecursionError):
         return None
@@ -158,7 +159,7 @@ def _record(transport, repo: str, row: dict):
         return None
     if held is None:
         # Past retention or failed, it may have recorded: unread. Cancelled or stepless, the next pass reads past it.
-        return passes.PASSED_OVER if row.get("conclusion") in passes.PASSED_OVER else None
+        return passes.PASSED_OVER if row.get("conclusion") in passes.PASSED_OVER and not told else None
     if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS):
         return None
     return record
@@ -222,7 +223,7 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
         return None
     page = "https://github.com/%s/pull/%d" % (repo, number)
     if any(e["alert"] == "merged_by_override" and e["item"] == page
-           for r in (last, first) for e in r.get("reconciliation", ())):
+           for e in first.get("reconciliation", ())):
         return True
     read = any((p["facts"]["item"]["repo"], p["facts"]["item"]["type"], p["facts"]["item"]["number"])
                == (repo, "pull_request", number) for p in last["pull_requests"])

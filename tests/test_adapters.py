@@ -10849,8 +10849,9 @@ class Closed(unittest.TestCase):
     def test_a_merge_is_an_override_where_a_pass_record_beside_it_names_one(self):
         before, after = self.record("2026-10-11T12:47:10Z"), self.record("2026-10-11T12:53:10Z")
         self.assertIs(self.around(before, self.record("2026-10-11T12:53:10Z", ["merged_by_override"])), True)
-        # A pass that began before the merge may read it, and name the Override.
-        self.assertIs(self.around(self.record("2026-10-11T12:47:10Z", ["merged_by_override"]), after), True)
+        # The last pass before judges a merge it saw against older passes: only the first after judges it against the
+        # last Decision before it.
+        self.assertIs(self.around(self.record("2026-10-11T12:47:10Z", ["merged_by_override"]), after), False)
         other = self.record("2026-10-11T12:53:10Z", ["merged_by_override"])
         other["reconciliation"][0]["item"] = "https://github.com/%s/pull/43" % HOME
         self.assertIs(self.around(before, other), False)
@@ -10882,6 +10883,7 @@ class Closed(unittest.TestCase):
                            (dict(cancelled, run_attempt=2), pass_stored(25, None)),
                            (dict(cancelled, run_attempt=2), pass_stored(25, pass_zip(self.record("2026-10-11T12:49:10Z")))),
                            (cancelled, pass_stored(25, pass_zip(None))),
+                           (cancelled, pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], pass_stored(25, b"{", expired=False)),
                            (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
