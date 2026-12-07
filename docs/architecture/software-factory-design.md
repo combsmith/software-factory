@@ -2750,8 +2750,7 @@ or a partial one, is not a revert; a change elsewhere in a file that is the exac
 a change of a file's mode alone has no lines and is not measured; a revert that is itself reverted counts as `reverted`.
 
 **Escaped defects,** per merge. A merge both reverted and fixed forward counts once, as `reverted`; of several that
-qualify, the first to merge is the event. The job records,
-per Lens, in the event:
+qualify, the first to merge is the event. The job records, per Lens except `human`, in the event:
 
 | Verdict | Rule |
 |---|---|
@@ -2777,7 +2776,8 @@ the strong form of "later proved right", with `changed` the weak form; both are 
 
 **Which Lenses.** A Lens is measured only where its Findings reach a Run's artifact or a thread the facts port reads:
 `pr-review`, the advisory readers inside the review Run, third-party reviewers, deterministic checks, and `human` as
-one row. A desk reader whose tally is written by hand in a pull request is text from outside, and is not measured.
+one row with counts only, no share and no verdict. A desk reader whose tally is written by hand in a pull request is
+text from outside, and is not measured.
 
 **Guardrails.**
 
