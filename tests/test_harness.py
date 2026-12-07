@@ -2115,12 +2115,14 @@ class Head(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(d, "head")), ["a"])
 
     def test_a_folder_at_a_links_path_is_refused_as_one_its_commit_lacks(self):
-        # Issue 1679: a link's own path is no folder its commit holds, though the folders above it are.
-        _, into = self.unpacked(support.tarball(self.SHA, [("a.md", b"0", b"a"), ("l/", b"5", b""), ("l/x", b"2", b"")]))
-        os.mkdir(os.path.join(into, "l", "x"))
-        with self.assertRaises(head.Refused) as refused:
-            head.held(into, {"files": {"a.md": ("2e65efe2a145dda7ee51d1741299f848e5bf752e", 1)}, "links": {"l/x"}})
-        self.assertIn("a folder its commit lacks", str(refused.exception))
+        # Issue 1679: a link's own path is no folder its commit holds, though the folders above it are; at the top too.
+        for link in ("l/x", "x"):
+            members = [("a.md", b"0", b"a"), ("l/", b"5", b"")] if "/" in link else [("a.md", b"0", b"a")]
+            _, into = self.unpacked(support.tarball(self.SHA, members + [(link, b"2", b"")]))
+            os.mkdir(os.path.join(into, link))
+            with self.assertRaises(head.Refused) as refused:
+                head.held(into, {"files": {"a.md": ("2e65efe2a145dda7ee51d1741299f848e5bf752e", 1)}, "links": {link}})
+            self.assertIn("a folder its commit lacks", str(refused.exception))
 
     def test_a_file_put_in_place_after_it_was_listed_is_held_as_what_it_is(self):
         """The security read of #1473: a FIFO swapped in for an empty file after the listing is opened without waiting,
