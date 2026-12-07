@@ -26,7 +26,8 @@ RECORDS = 6                  # the pass records read for one merge; more is not 
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
 GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
-HEADER = re.compile(r"@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
+HEADER = re.compile(r"@@ -([0-9]{1,10})(?:,([0-9]{1,10}))? \+([0-9]{1,10})(?:,([0-9]{1,10}))? @@")
+NONE = {"reported_later": None, "lines_changed": None}
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -242,7 +243,7 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
 def changes(text: str):
     """`{path: hunks}` of a compare's diff, a hunk `(old start, new start, marks)`; a file added, deleted, binary or of
     another mode is None. None for a diff unread, or one that renames, which moves a file off its path."""
-    files, path, old, new = {}, None, 0, 0
+    files, ends, path, old, new = {}, {}, None, 0, 0
     for line in text.split("\n"):
         if old or new:
             mark = line[:1]
@@ -253,13 +254,14 @@ def changes(text: str):
             old, new = old - (mark != "+"), new - (mark != "-")     # past its counts, a hunk never ends: None
             if files[path] is not None:
                 files[path][-1][2].append(mark)
+                ends[path] = (ends[path][0] + (mark != "+"), ends[path][1] + (mark != "-"))
             continue
         if line.startswith("diff --git "):
             named = GIT.fullmatch(line)
             if named is None or named.group(1) != named.group(2) or named.group(2) in files:
                 return None
             path = named.group(2)
-            files[path] = []
+            files[path], ends[path] = [], (1, 1)
             continue
         hunk = HEADER.match(line)
         if not line or line.startswith("\\"):     # the diff's last newline, or a hunk's last line's
@@ -270,11 +272,17 @@ def changes(text: str):
             first, born = int(hunk.group(1)), int(hunk.group(3))
             old, new = [1 if n is None else int(n) for n in hunk.group(2, 4)]
             # A side of no lines names the line before it.
+            first, born = first + (old == 0), born + (new == 0)
+            # Lines before a hunk are the same lines on both sides, never fewer than none.
+            if files[path] is not None and (first - ends[path][0] != born - ends[path][1] or first < ends[path][0]):
+                return None
             if files[path] is not None:
-                files[path].append((first + (old == 0), born + (new == 0), []))
+                files[path].append((first, born, []))
+                ends[path] = (first, born)
         elif files[path] is not None and not line.startswith(("index ", "--- a/", "+++ b/")):
             files[path] = None
-    return None if old or new else files
+    # A file named with no hunk shows no change of its text.
+    return None if old or new else {k: v or None for k, v in files.items()}
 
 
 def mapped(hunks, start: int, end: int):
@@ -290,14 +298,16 @@ def mapped(hunks, start: int, end: int):
         o, n, touched = first, born, False
         for mark in marks:
             if mark == " ":
-                kept += [n] if start <= o <= end else []
+                if start <= o <= end:
+                    kept.append(n)
                 o, n, touched = o + 1, n + 1, False
             elif mark == "-":
                 touched = touched or start <= o <= end
                 changed, o = changed or start <= o <= end, o + 1
             else:
                 if touched or start < o <= end:
-                    changed, kept = True, kept + [n]
+                    changed = True
+                    kept.append(n)
                 n += 1
     if max(start, o) <= end:
         kept += [max(start, o) + n - o, end + n - o]
@@ -314,7 +324,7 @@ def pushed(transport, repo: str, earlier: str, later: str):
         answer = transport.send(request("GET", path))
         body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
         files, base = body.get("files"), body.get("merge_base_commit")
-        if body.get("status") not in DESCENDS or body.get("behind_by") != 0 or not isinstance(base, dict) \
+        if body.get("status") not in DESCENDS or (body["status"] == "identical") != (earlier == later) or type(body.get("behind_by")) is not int or body["behind_by"] != 0 or not isinstance(base, dict) \
                 or base.get("sha") != earlier or not isinstance(files, list) \
                 or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
                            and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
@@ -326,9 +336,10 @@ def pushed(transport, repo: str, earlier: str, later: str):
     if text["status"] != 200 or not isinstance(text["body"], str):
         return None
     found = changes(text["body"])
-    # The JSON lists 300 files at most, and the diff every one: past 300 they disagree.
-    counts = (len(files), sum(f["additions"] for f in files), sum(f["deletions"] for f in files))
-    if found is None or sorted(found) != sorted(f["filename"] for f in files) or pull._counts(text["body"]) != counts:
+    # The JSON lists 300 files at most, and the diff every one: past 300 they disagree. A file not mapped needs no count.
+    if found is None or sorted(found) != sorted(f["filename"] for f in files) \
+            or any(found[f["filename"]] is not None and [sum(m == k for h in found[f["filename"]] for m in h[2])
+                                                         for k in "+-"] != [f["additions"], f["deletions"]] for f in files):
         return None
     return found
 
@@ -356,7 +367,7 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
         notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
         after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]), None)
         if not notes or after is None:
-            out.update({f["id"]: {"reported_later": None, "lines_changed": None} for f in notes})
+            out.update({f["id"]: NONE for f in notes})
             continue
         found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
         shown = after["applied"]

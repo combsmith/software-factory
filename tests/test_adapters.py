@@ -10962,7 +10962,9 @@ class PushedLines(unittest.TestCase):
     def test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree(self):
         self.assertIsNotNone(self.pushed(self.FIRST, self.SECOND, 4, 5))
         for change in (lambda b: b.update(status="diverged"), lambda b: b.update(behind_by=1),
-                       lambda b: b.update(behind_by=None), lambda b: b.update(merge_base_commit={"sha": "0" * 40}),
+                       lambda b: b.update(behind_by=None), lambda b: b.update(behind_by=False), lambda b: b.update(status="identical"),
+                       lambda b: [f.update(additions=f["additions"] + d, deletions=f["deletions"] + d)
+                                  for f, d in zip(b["files"], (1, -1))], lambda b: b.update(merge_base_commit={"sha": "0" * 40}),
                        lambda b: b.update(merge_base_commit=None), lambda b: b.update(files=None),
                        lambda b: b.update(files=b["files"] * 150), lambda b: b["files"][0].update(additions=True),
                        lambda b: b["files"][0].update(deletions=-1), lambda b: b["files"][0].update(filename=None),
@@ -11002,11 +11004,13 @@ class PushedLines(unittest.TestCase):
         for unread in ("diff --git a/x b/y\nrename from x\nrename to y\n", modified + "@@ -1,2 +1,2 @@\n a\n",
                        modified + "@@ -1 +1 @@\n*a\n+b\n", "junk\n" + modified, modified + modified,
                        'diff --git "a/x y" "b/x y"\n',
-                       modified + "@@ -1 +1,2 @@\n-a\n-x\n+b\n+c\n", modified + "@@ -1,2 +1,2 @@\n a"):
+                       modified + "@@ -1 +1,2 @@\n-a\n-x\n+b\n+c\n", modified + "@@ -1,2 +1,2 @@\n a",
+                       modified + "@@ -2 +9 @@\n-a\n+b\n", modified + "@@ -3 +3 @@\n-a\n+b\n@@ -2 +2 @@\n-a\n+b\n"):
             self.assertIsNone(closed.changes(unread), unread)
         self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n"),
                          {"x": [(1, 1, ["-", "+"])]})
         self.assertEqual(closed.changes(""), {})
+        self.assertEqual(closed.changes("diff --git a/x b/x\n"), {"x": None})     # named, with no hunk
         self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n"),
                          {"x": [(1, 1, ["-", "+"])]})
         self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n+b\n+c\n"), {"x": None})   # a line past its hunk
@@ -11038,7 +11042,7 @@ class PushedLines(unittest.TestCase):
 
     def test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped(self):
         compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
-        again = [self.annotation("f_6", "p89/a.md", 6), self.annotation("f_x", "p89/b.md", 3, 9),
+        again = [self.annotation("f_6", "p89/a.md", 4, 7), self.annotation("f_x", "p89/b.md", 3, 9),
                  self.annotation("f_y", "p89/c.md", 5)]
         got = self.later(compare, self.outcome(39100000002, self.LATER), later=again,
                          between=[lens_run("r_01JA6Z5", role="pr-review")])
