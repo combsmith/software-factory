@@ -2699,6 +2699,8 @@ numbers, no path, no title, no label name, no person.
 | `view/outcomes/<date>.jsonl` | Each item merged or closed that day (UTC), `stage` `close`: each Finding's outcome at close | Once, from the next day |
 | `view/later/<date>.jsonl` | Each item merged that day, `stage` `later`: each Finding's later code, and the merge's escaped-defect event | Once, 61 days after |
 
+A Finding's id is Apply's, from its Lens's configured name and its surface; a person's is of the Lens `human`.
+
 | Rule | Detail |
 |---|---|
 | Written once | A file is created without naming an existing blob, so a second write of its path is refused; a run over dates already written changes nothing |
@@ -2706,20 +2708,21 @@ numbers, no path, no title, no label name, no person.
 | Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
 | Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
 | Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
-| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`, or a later code `not_measured` while it is; a `later` line for an item closed and not merged; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` but a `human` Finding's is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a Finding whose kind, Lens and category do not all say `human` where one does; a `human` Finding given an outcome but `not_scored` or `unreadable`, or a later code; a verdict for the Lens `human`. Held by `tests/test_controller.py`'s `Outcomes` |
+| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`, or a later code `not_measured` while it is; a `later` line for an item closed and not merged; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` but a `human` Finding's is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a Finding whose kind, Lens and category do not all say `human` where one does; a `human` Finding given an outcome but `not_scored` or `unreadable`, or a later code; a verdict for the Lens `human`; a Finding given twice in one line. Held by `tests/test_controller.py`'s `Outcomes` |
 
 **Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
 
 | Finding | `acted` | Otherwise |
 |---|---|---|
-| Gating | Proposal `fixed`, owner's decision accepted | `declined`, `deferred`, `not_applicable`, `overridden`; `standing` if undecided at close |
+| Gating | Proposal `fixed`, owner's decision accepted; until an author Role records a proposal, the owner's accepted ruling alone | `declined`, `deferred`, `not_applicable`; `overridden` where the merge was an Override; `standing` if rejected or undecided at close |
 | Non-gating annotation | Its Lens stopped reporting it on a later content, and that push changed its lines | `dropped` (stopped, lines unchanged), `standing` (still reported at merge) |
 | Third-party thread | Adopted by `pr-review` (`adopted_from`) and that Finding acted on; or its lines changed by a later push before merge | `unadopted` |
 | Deterministic check | Never | `not_scored`: left out of every share, counted under escaped defects |
 | `human` | Never | `not_scored`: one Lens `human`, no actor, no share, no verdict, no later code; no person is scored on a public feed |
 | Any, source unreadable | Never | `unreadable`, never a guess |
 
-An item closed and not merged has its outcomes recorded; shares count merged items alone.
+An item closed and not merged has its outcomes recorded; shares count merged items alone. The table and the ids are
+held by `tests/test_controller.py`'s `OutcomesAtClose`.
 
 **Later merges.** For a merge M and a later merge F on the same base branch, merged inside one window of 60 days
 from M. The codes exclude each other, in this order. A share counts only merges whose window has closed.
@@ -2769,7 +2772,7 @@ the strong form of "later proved right", with `changed` the weak form; both are 
 | Measure | Computed as |
 |---|---|
 | Acted on | `acted` over the Lens's scored Findings |
-| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185); a Finding adopted from it (`adopted_from`) is not another Lens raising it. A Finding with no lines is counted beside it |
+| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185); a Finding adopted from it (`adopted_from`) is not another Lens raising it, nor is a person. A Finding with no lines, or whose owner's Runs were not all read, is null and counted beside it |
 | Cost per Finding acted on | The cost of all the Lens's Runs on the merged items, those that found nothing included, over its Findings acted on; null, never zero, where the Factory sees no cost or none was acted on |
 | Missed | Escaped defects missed over those shown, the two kinds together and each merge once; a share for one kind alone only where it reaches the least sample. Counts of `reverted` and `fixed_forward` always shown apart. A miss has no criterion: it is counted in the Lens's row over all its criteria alone |
 | Not acted on, later changed | Findings not acted on whose later code is `changed`, shown apart from escaped defects |

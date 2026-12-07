@@ -4136,11 +4136,243 @@ class Outcomes(unittest.TestCase):
             self.assertEqual(self.refused(line), ["$.events[0].issue: a fix forward names no issue, or a revert names one"])
         self.assertEqual(self.refused(self.reverted()), [])
 
+    def test_a_finding_is_given_once_in_a_line(self):
+        line = self.line("finding-outcome.json")
+        line["findings"].append(dict(line["findings"][0]))
+        self.assertEqual(self.refused(line), ["$.findings[3].finding: a Finding is given twice"])
+
     def test_the_lens_human_is_given_no_verdict(self):
         event = self.line("finding-outcome.later.json")["events"][0]
         lenses = event["lenses"] + [{"lens": "human", "verdict": "raised", "unmapped": 0}]
         line = self.line("finding-outcome.later.json", events=[dict(event, lenses=lenses)])
         self.assertEqual(self.refused(line), ["$.events[0].lenses: the Lens human is given a verdict"])
+
+
+class OutcomesAtClose(unittest.TestCase):
+    """`controller/outcomes.at_close`: each Finding's outcome at close, as design section 8.7 and Amendment 4 of issue
+    1676 say, from what the reads gave it."""
+
+    ITEM, DATE, FINAL, EARLIER = {"repo": "combsmith/software-factory", "number": 42}, "2026-12-04", "sha256:f1a1", \
+        "sha256:0e01"
+    LENSES = ("pr-review", "coderabbit", "astra", "verify")
+    RUN, LATER_RUN = "r_01JA6Z", "r_01JA7Q"
+
+    @classmethod
+    def seen(cls, lens="pr-review", kind="role", surface=("thread", "PRRT_a"), **change) -> dict:
+        found = {"lens": lens, "kind": kind, "surface": {"type": surface[0], "key": surface[1]},
+                 "category": "functional", "severity": "major", "criterion": "PR-3", "content_id": cls.EARLIER,
+                 "run": cls.RUN, "location": {"path": "a.py", "start_line": 3, "end_line": 5}, "adopted_from": None,
+                 "reported_later": None, "lines_changed": None}
+        return dict(found, **change)
+
+    def line(self, findings, runs=(), ended="merged", overridden=False, final=FINAL) -> dict:
+        from controller import outcomes
+        line = outcomes.at_close(self.ITEM, self.DATE, ended, final, overridden, findings, list(runs), self.LENSES)
+        self.assertEqual(shared.errors(line, "finding-outcome"), [])
+        self.assertEqual(outcomes.unsuited(line), [])     # every line derived is one the writer writes
+        return line
+
+    def outcomes(self, findings, **given) -> list:
+        return [f["outcome"] for f in self.line(findings, **given)["findings"]]
+
+    def ruled(self, *said, fid=None) -> list:
+        """The owner's Runs, the raising one first, each ruling as `said` gives it: a code, None for no ruling, or
+        "unread" for a Run that could not be read."""
+        from harness.apply import finding_id
+        fid = fid or finding_id("pr-review", {"type": "thread", "key": "PRRT_a"})
+        runs = [(self.RUN, [])]
+        for at, ruling in enumerate(said):
+            name = "r_01JA8%s" % "ABCDEFGH"[at]
+            runs.append((name, None if ruling == "unread" else
+                         [] if ruling is None else [{"finding": fid, "thread": "PRRT_a", "result": ruling}]))
+        return runs
+
+    def test_a_gating_finding_is_acted_on_by_the_owners_latest_accepted_ruling(self):
+        for said, outcome in ((("accepted",), "acted"), (("rejected", "accepted"), "acted"),
+                              (("accepted", None), "acted"), (("accepted", "rejected"), "standing"),
+                              (("rejected",), "standing"), ((), "standing"), ((None,), "standing")):
+            self.assertEqual(self.outcomes([self.seen()], runs=self.ruled(*said)), [outcome], said)
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("accepted"), ended="closed"), ["acted"])
+
+    def test_a_gating_finding_left_standing_is_overridden_where_the_merge_was_an_override(self):
+        for said, outcome in ((("rejected",), "overridden"), ((), "overridden"), (("accepted",), "acted"),
+                              (("accepted", "rejected"), "overridden")):
+            self.assertEqual(self.outcomes([self.seen()], runs=self.ruled(*said), overridden=True), [outcome], said)
+        for said, outcome in ((("rejected",), "unreadable"), ((), "unreadable"), (("accepted",), "acted")):
+            self.assertEqual(self.outcomes([self.seen()], runs=self.ruled(*said), overridden=None), [outcome], said)
+        # An Override of an item that closed unmerged is no reading.
+        for overridden, outcome in ((True, "unreadable"), (None, "unreadable"), (False, "standing")):
+            self.assertEqual(self.outcomes([self.seen()], runs=self.ruled(), ended="closed", overridden=overridden),
+                             [outcome], overridden)
+
+    def test_a_gating_finding_is_unreadable_where_a_run_of_its_rulings_is_unread_or_rules_twice(self):
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("accepted", "unread")), ["unreadable"])
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("unread", "accepted")), ["unreadable"])
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled()[1:]), ["unreadable"])     # its own Run unread
+        # A Run unread before the one that raised it held no ruling on it.
+        self.assertEqual(self.outcomes([self.seen()], runs=[("r_01JA5A", None)] + self.ruled("accepted")), ["acted"])
+        runs = self.ruled("accepted")
+        runs[1] = (runs[1][0], runs[1][1] * 2)
+        self.assertEqual(self.outcomes([self.seen()], runs=runs), ["unreadable"])
+        from harness.apply import finding_id
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("withdrawn")), ["unreadable"])
+        fid = finding_id("pr-review", {"type": "thread", "key": "PRRT_a"})
+        accepted = {"finding": fid, "thread": "PRRT_a", "result": "accepted"}
+        self.assertEqual(self.outcomes([self.seen()], runs=[(self.RUN, None)]), ["unreadable"])
+        self.assertEqual(self.outcomes([self.seen()], runs=[(self.RUN, [accepted])]), ["acted"])
+        self.assertEqual(self.outcomes([self.seen()], runs=[(self.RUN, [dict(accepted, thread="PRRT_b")])]),
+                         ["unreadable"])     # the ruling names another thread
+        b = {"finding": finding_id("pr-review", {"type": "thread", "key": "PRRT_b"}), "thread": "PRRT_b",
+             "result": "rejected"}
+        self.assertEqual(self.outcomes([self.seen()], runs=[(self.RUN, [accepted, b])]), ["acted"])
+        other = finding_id("pr-review", {"type": "thread", "key": "PRRT_b"})
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("accepted", fid=other)), ["standing"])
+
+    def test_no_outcome_that_needs_an_authors_proposal_is_ever_given(self):
+        given = set()
+        for said in ((), ("accepted",), ("rejected",), ("unread",)):
+            for answers in ((None, None), (True, False), (False, True), (False, False), (False, None)):
+                for overridden, ended in ((False, "merged"), (True, "merged"), (False, "closed")):
+                    findings = [self.seen(), self.seen("astra", "advisory", ("annotation", "c:1"), run=None,
+                                                       reported_later=answers[0], lines_changed=answers[1]),
+                                self.seen("coderabbit", "advisory", ("thread", "PRRT_c"), run=None,
+                                          lines_changed=answers[1])]
+                    given |= set(self.outcomes(findings, runs=self.ruled(*said), ended=ended, overridden=overridden))
+        self.assertFalse(given & {"declined", "deferred", "not_applicable"}, given)
+        self.assertEqual(given, {"acted", "standing", "overridden", "unreadable", "dropped", "unadopted"})
+
+    def test_an_annotation_on_the_final_content_is_standing_and_any_other_is_read_from_its_two_answers(self):
+        def annotation(at=self.EARLIER, **answers):
+            return self.seen("pr-review", "role", ("annotation", "c:1"), severity="minor", content_id=at, **answers)
+
+        self.assertEqual(self.outcomes([annotation(self.FINAL)]), ["standing"])
+        self.assertEqual(self.outcomes([annotation(self.FINAL)], ended="closed"), ["standing"])
+        self.assertEqual(self.outcomes([annotation(self.FINAL)], overridden=True), ["standing"])     # gating alone
+        self.assertEqual(self.outcomes([annotation(self.FINAL)], final=None), ["unreadable"])
+        self.assertEqual(self.outcomes([annotation(reported_later=False, lines_changed=False)], final=None),
+                         ["unreadable"])
+        for later, changed, outcome in ((None, None, "unreadable"), (None, True, "unreadable"),
+                                        (True, None, "standing"), (True, True, "standing"),
+                                        (True, False, "standing"), (False, True, "acted"),
+                                        (False, False, "dropped"), (False, None, "unreadable"),
+                                        (False, 1, "unreadable"), ("no", True, "unreadable")):
+            self.assertEqual(self.outcomes([annotation(reported_later=later, lines_changed=changed)]), [outcome],
+                             (later, changed))
+
+    def test_a_third_party_thread_is_acted_on_where_its_adopter_is_or_its_lines_changed(self):
+        thread = {"lens": "coderabbit", "kind": "advisory", "surface": ("thread", "PRRT_c"), "run": None,
+                  "category": None, "severity": None, "criterion": None}
+        adopter = self.seen(adopted_from={"lens": "coderabbit", "surface": {"type": "thread", "key": "PRRT_c"}})
+        for changed, said, outcome in ((False, ("accepted",), "acted"), (True, ("rejected",), "acted"),
+                                       (False, ("rejected",), "unadopted"), (None, ("rejected",), "unreadable"),
+                                       (False, ("unread",), "unreadable"), (True, ("unread",), "acted"),
+                                       (None, ("accepted",), "acted")):
+            line = self.line([self.seen(lines_changed=changed, **thread), adopter], runs=self.ruled(*said))
+            self.assertEqual(line["findings"][0]["outcome"], outcome, (changed, said))
+            self.assertEqual(line["findings"][0]["category"], "uncategorised")
+        for changed, outcome in ((False, "unadopted"), (True, "acted"), (None, "unreadable"), (0, "unreadable")):
+            self.assertEqual(self.outcomes([self.seen(lines_changed=changed, **thread)]), [outcome], changed)
+        other = dict(thread, surface=("thread", "PRRT_d"))
+        line = self.line([self.seen(lines_changed=False, **thread), self.seen(lines_changed=False, **other), adopter],
+                         runs=self.ruled("accepted"))
+        self.assertEqual([f["outcome"] for f in line["findings"]], ["acted", "unadopted", "acted"])
+        # Only the Role adopts: an advisory thread claiming to adopt one gives it nothing.
+        claim = self.seen("astra", "advisory", ("thread", "PRRT_e"), run=None, lines_changed=True,
+                          adopted_from=adopter["adopted_from"])
+        self.assertEqual(self.outcomes([self.seen(lines_changed=False, **thread), claim]), ["unadopted", "acted"])
+        lost = dict(adopter, run="r_01JA9Z")     # its own Run not among the owner's read
+        self.assertEqual(self.line([self.seen(lines_changed=False, **thread), lost])["findings"][0]["outcome"],
+                         "unreadable")
+        # An owner's Run unread may hold the adoption: no thread is unadopted then.
+        self.assertEqual(self.outcomes([self.seen(lines_changed=False, **thread)], runs=[("r_01JA5A", None)]),
+                         ["unreadable"])
+
+    def test_every_finding_id_is_applys_from_its_lens_and_surface(self):
+        from harness.apply import finding_id
+        findings = [self.seen(), self.seen("coderabbit", "advisory", ("thread", "PRRT_c"), run=None),
+                    self.seen("octocat", "human", ("thread", "PRRT_h"), run=None)]
+        self.assertEqual([f["finding"] for f in self.line(findings, runs=self.ruled("accepted"))["findings"]],
+                         [finding_id("pr-review", {"type": "thread", "key": "PRRT_a"}),
+                          finding_id("coderabbit", {"type": "thread", "key": "PRRT_c"}),
+                          finding_id("human", {"type": "thread", "key": "PRRT_h"})])
+
+    def test_a_lenss_finding_carries_its_own_fields(self):
+        from harness.apply import finding_id
+        line = self.line([self.seen(), self.seen("astra", "advisory", ("annotation", "c:1"), category="security",
+                                                 severity="minor", criterion=None, content_id=self.FINAL,
+                                                 run=self.LATER_RUN, location=None)], runs=self.ruled("accepted"))
+        self.assertEqual(line["findings"], [
+            {"finding": finding_id("pr-review", {"type": "thread", "key": "PRRT_a"}), "lens": "pr-review",
+             "kind": "role", "category": "functional", "severity": "major", "criterion": "PR-3",
+             "content_id": self.EARLIER, "run": self.RUN, "outcome": "acted", "raised_elsewhere": False, "later": None},
+            {"finding": finding_id("astra", {"type": "annotation", "key": "c:1"}), "lens": "astra", "kind": "advisory",
+             "category": "security", "severity": "minor", "criterion": None, "content_id": self.FINAL,
+             "run": self.LATER_RUN, "outcome": "standing", "raised_elsewhere": None, "later": None}])
+
+    def test_a_persons_finding_is_the_lens_human_unscored_and_names_no_one(self):
+        line = self.line([self.seen("octocat", "human", ("thread", "PRRT_h"), lines_changed=True)])
+        self.assertEqual({k: line["findings"][0][k] for k in ("lens", "kind", "category", "severity", "criterion", "run",
+                                                             "outcome", "raised_elsewhere", "later")},
+                         {"lens": "human", "kind": "human", "category": "human", "severity": None, "criterion": None,
+                          "run": None, "outcome": "not_scored", "raised_elsewhere": None, "later": None})
+        self.assertNotIn("octocat", json.dumps(line))
+
+    def test_a_deterministic_check_is_not_scored(self):
+        self.assertEqual(self.outcomes([self.seen("verify", "tool", ("check", "verify"), run=None)]), ["not_scored"])
+        for kind, lens in (("tool", "verify"), ("human", "octocat")):
+            self.assertEqual(self.outcomes([self.seen(lens, kind, ("annotation", "c:9"), run=None,
+                                                      reported_later=False, lines_changed=True)]), ["not_scored"])
+
+    def test_a_finding_of_no_configured_lens_is_left_out(self):
+        line = self.line([self.seen("somebot", "advisory", ("thread", "PRRT_s"), run=None), self.seen()])
+        self.assertEqual([(f["lens"], f["raised_elsewhere"]) for f in line["findings"]], [("pr-review", False)])
+
+    def test_a_finding_of_a_role_on_no_thread_or_annotation_is_unreadable(self):
+        self.assertEqual(self.outcomes([self.seen(surface=("alert", "1"))], runs=self.ruled()), ["unreadable"])
+        self.assertEqual(self.outcomes([self.seen("coderabbit", "advisory", ("role", "x"), run=None,
+                                                  lines_changed=True)]), ["unreadable"])
+
+    def test_a_close_line_carries_no_later_measure_and_the_item_by_its_repo_and_number_alone(self):
+        from controller import outcomes
+        self.assertEqual(outcomes.at_close(dict(self.ITEM, title="t"), self.DATE, "merged", None, False, [], [],
+                                           self.LENSES)["item"], self.ITEM)
+        line = self.line([self.seen()], runs=self.ruled("accepted"), ended="closed")
+        self.assertEqual((line["stage"], line["date"], line["item"], line["ended"], line["fix_forward"], line["events"],
+                          line["findings"][0]["later"]), ("close", self.DATE, self.ITEM, "closed", None, None, None))
+
+    def test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content(self):
+        def other(lens="coderabbit", **change):
+            return self.seen(lens, "advisory", ("thread", "PRRT_c"), run=None, **change)
+
+        def elsewhere(*findings):
+            return [f["raised_elsewhere"] for f in self.line(list(findings))["findings"]]
+
+        at = {"path": "a.py", "start_line": 5, "end_line": 9}
+        self.assertEqual(elsewhere(self.seen(), other(location=at)), [True, True])     # touching at line 5
+        self.assertEqual(elsewhere(self.seen(), other(location=dict(at, start_line=6))), [False, False])
+        self.assertEqual(elsewhere(self.seen(), other(location=dict(at, path="b.py"))), [False, False])
+        self.assertEqual(elsewhere(self.seen(), other(location=at, content_id=self.FINAL)), [False, False])
+        self.assertEqual(elsewhere(self.seen(), other("pr-review", location=at)), [False, False])     # same Lens
+        self.assertEqual(elsewhere(self.seen(), other(location=None)), [False, None])
+        self.assertEqual(elsewhere(self.seen(), other(location={"path": "a.py"})), [False, None])
+        self.assertEqual(elsewhere(self.seen(), other(location={"path": "a.py", "start_line": None})), [False, None])
+        self.assertEqual(elsewhere(self.seen(), other(location={"path": "a.py", "start_line": 5, "end_line": None})),
+                         [True, True])
+        self.assertEqual(elsewhere(self.seen(location={"path": "a.py", "start_line": 9}), other(location=at)),
+                         [True, True])     # one line, no end
+        adopter = self.seen(adopted_from={"lens": "coderabbit", "surface": {"type": "thread", "key": "PRRT_c"}})
+        self.assertEqual(elsewhere(adopter, other(location=at)), [False, False])
+        self.assertEqual(elsewhere(adopter, other(location=at), self.seen("astra", "advisory", ("annotation", "c:1"),
+                                                                         run=None)), [True, True, True])
+        # A person is not another Lens, so that no line hints a person spoke there.
+        self.assertEqual(elsewhere(self.seen(), self.seen("octocat", "human", ("thread", "PRRT_h"))), [False, None])
+
+    def test_raised_elsewhere_is_unknown_where_an_unread_run_may_hold_another_lens(self):
+        at = {"path": "a.py", "start_line": 5, "end_line": 9}
+        for where, said in ((dict(at, start_line=6), [None, None]), (at, [True, True])):
+            line = self.line([self.seen(), self.seen("coderabbit", "advisory", ("thread", "PRRT_c"), run=None,
+                                                     location=where)], runs=self.ruled("unread"))
+            self.assertEqual([f["raised_elsewhere"] for f in line["findings"]], said)
 
 
 if __name__ == "__main__":
