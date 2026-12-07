@@ -4254,6 +4254,9 @@ class OutcomesAtClose(unittest.TestCase):
             self.assertEqual(line["findings"][0]["category"], "uncategorised")
         for changed, outcome in ((False, "unadopted"), (True, "acted"), (None, "unreadable"), (0, "unreadable")):
             self.assertEqual(self.outcomes([self.seen(lines_changed=changed, **thread)]), [outcome], changed)
+        lost = dict(adopter, run="r_01JA9Z")     # its own Run not among the owner's read
+        self.assertEqual(self.line([self.seen(lines_changed=False, **thread), lost])["findings"][0]["outcome"],
+                         "unreadable")
         # An owner's Run unread may hold the adoption: no thread is unadopted then.
         self.assertEqual(self.outcomes([self.seen(lines_changed=False, **thread)], runs=[("r_01JA5A", None)]),
                          ["unreadable"])
