@@ -1,0 +1,682 @@
+{
+  "schema": "trial/1",
+  "trial": "P-89",
+  "question": "In the canary, a branch whose first head adds two files, `p89/a.md` of ten lines and `p89/b.md` of three. Three pushes follow: the second head inserts one line after line 2 of `a.md`, changes its line 7 and changes line 1 of `b.md`; the third head changes only `b.md`; and the fourth is a force push of one commit on the base with the same tree as the third head, so that the earlier commits leave the branch, as a rebase does. What do `GET /repos/{repo}/compare/{earlier}...{later}`, read as JSON and read as a diff, show of two heads where the later descends from the earlier, of two heads one push apart and two pushes apart, of a head with itself, and of the third and fourth heads, and what do the contents of `a.md` read at the first two heads hold? (issue 1710)",
+  "pass": "Stated before the run, from Amendment 4 of the Solution Architect (issue 1676, A4-2 and A4-4), which asks for the compare of two heads where the later descends from the earlier, anything else unreadable; every JSON read lists all its files, and every diff read is whole, not 406. (1) The compare of the first and second heads reads `status` `ahead`, `ahead_by` 1, `behind_by` 0 and `merge_base_commit.sha` the first head, and its JSON and its diff name the same two files; in the diff's hunk headers for `a.md`, line 5 of the first head maps to line 6 of the second, whose text, read by the contents API at each head, is the same, and line 7 of the first head is among a hunk's removed lines. (2) The compare of the first and third heads reads `ahead`, `ahead_by` 2, `behind_by` 0 and `merge_base_commit.sha` the first head, and its diff maps line 5 and line 7 of `a.md` as (1) does. (3) The diff of the second and third heads names only `b.md`. (4) The compare of a head with itself reads `identical`, no file, and an empty diff. (5) After the force push, the compare of the third and fourth heads reads a `status` other than `ahead` and `identical`, or a `merge_base_commit.sha` other than the third head. A fail of (1) or (2) means a compare's diff cannot map an annotation's lines, and the read answers both `reported_later` and `lines_changed` null for every annotation until the Solution Architect rules again; a fail of (3) or (4) is read as a fail of (1); a fail of (5) means descent cannot be told from the compare, and the read answers null wherever the later head was force-pushed. Recorded, deciding nothing: `total_commits`, each file's `status`, `additions`, `deletions` and whether it carries a `patch`; the compare of the first and fourth heads, after the first left the branch. Not asked: a file renamed, deleted or binary; a compare of more than 300 files, or one GitHub will not serve as a diff; a rebase onto a base that moved, which needs a merge on the canary's protected default branch; a fork's head. Runs through the Maintainer's login in the canary alone; it opens no pull request, and the branch is deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-07T17:53:36Z",
+  "removed": [
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization",
+    "exchanges[10].request.headers.authorization",
+    "exchanges[11].request.headers.authorization",
+    "exchanges[12].request.headers.authorization",
+    "exchanges[13].request.headers.authorization",
+    "exchanges[14].request.headers.authorization",
+    "exchanges[15].request.headers.authorization",
+    "exchanges[16].request.headers.authorization",
+    "exchanges[17].request.headers.authorization"
+  ],
+  "verdict": "pass",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push --porcelain HEAD:refs/heads/trial/p-89, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: first head: p89/a.md, ten lines, and p89/b.md, three lines",
+        "headers": {},
+        "body": {
+          "commit": "5cc31a1b0a527e530f8d569a04db0fa4576d96c8",
+          "parent": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372",
+          "force": false,
+          "tree": "38121505d1a4bc50898e7061c551a5586900a0d9",
+          "files": [
+            {
+              "path": "p89/a.md",
+              "status": "added",
+              "lines": 10
+            },
+            {
+              "path": "p89/b.md",
+              "status": "added",
+              "lines": 3
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": "remote: \nremote: Create a pull request for 'trial/p-89' on GitHub by visiting:        \nremote:      https://github.com/combsmith/software-factory-canary/pull/new/trial/p-89        \nremote: \nDone"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push --porcelain HEAD:refs/heads/trial/p-89, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: second head: a line inserted after line 2 of p89/a.md, its line 7 changed, and line 1 of p89/b.md changed",
+        "headers": {},
+        "body": {
+          "commit": "8cb0087e401bebc78c011c45954c26ef453cb80a",
+          "parent": "5cc31a1b0a527e530f8d569a04db0fa4576d96c8",
+          "force": false,
+          "tree": "67cb8759ec857a5d306b657f26b83e54e91e4c62",
+          "files": [
+            {
+              "path": "p89/a.md",
+              "status": "modified",
+              "lines": 11
+            },
+            {
+              "path": "p89/b.md",
+              "status": "modified",
+              "lines": 3
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": "Done"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push --porcelain HEAD:refs/heads/trial/p-89, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: third head: line 3 of p89/b.md changed",
+        "headers": {},
+        "body": {
+          "commit": "c5327dc3ce904444ed06c396f648f58722440b5a",
+          "parent": "8cb0087e401bebc78c011c45954c26ef453cb80a",
+          "force": false,
+          "tree": "4ac3fd43126de6e90f56c9bddf9d0d4e7d8f1e27",
+          "files": [
+            {
+              "path": "p89/b.md",
+              "status": "modified",
+              "lines": 3
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": "Done"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push --porcelain --force <fourth head>:refs/heads/trial/p-89, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: fourth head, force-pushed: one commit on the base with the third head's tree",
+        "headers": {},
+        "body": {
+          "commit": "000981951beb32a32e9dede7c95a34bc55150ff8",
+          "parent": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372",
+          "force": true,
+          "tree": "4ac3fd43126de6e90f56c9bddf9d0d4e7d8f1e27",
+          "files": []
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": "Done"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/5cc31a1b0a527e530f8d569a04db0fa4576d96c8...8cb0087e401bebc78c011c45954c26ef453cb80a (of the answer, its status, ahead_by, behind_by, total_commits, merge base, each commit's sha and parents, and each file's name, status, counts and patch are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:45 GMT",
+          "x-github-request-id": "CF0E:1F216C:16305A9:3F4E21E:6B16F2A8"
+        },
+        "body": {
+          "status": "ahead",
+          "ahead_by": 1,
+          "behind_by": 0,
+          "total_commits": 1,
+          "merge_base_commit": {
+            "sha": "5cc31a1b0a527e530f8d569a04db0fa4576d96c8"
+          },
+          "commits": [
+            {
+              "sha": "8cb0087e401bebc78c011c45954c26ef453cb80a",
+              "parents": [
+                {
+                  "sha": "5cc31a1b0a527e530f8d569a04db0fa4576d96c8"
+                }
+              ]
+            }
+          ],
+          "files": [
+            {
+              "filename": "p89/a.md",
+              "status": "modified",
+              "additions": 2,
+              "deletions": 1,
+              "changes": 3,
+              "patch": "@@ -1,10 +1,11 @@\n line 1 of a\n line 2 of a\n+inserted after line 2\n line 3 of a\n line 4 of a\n line 5 of a\n line 6 of a\n-line 7 of a\n+line 7 of a, changed\n line 8 of a\n line 9 of a\n line 10 of a"
+            },
+            {
+              "filename": "p89/b.md",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 1,
+              "changes": 2,
+              "patch": "@@ -1,3 +1,3 @@\n-line 1 of b\n+line 1 of b, changed\n line 2 of b\n line 3 of b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/5cc31a1b0a527e530f8d569a04db0fa4576d96c8...8cb0087e401bebc78c011c45954c26ef453cb80a",
+        "headers": {
+          "accept": "application/vnd.github.diff"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "457",
+          "content-type": "application/vnd.github.diff; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:45 GMT",
+          "x-github-request-id": "CF10:879F0:176CD7B:42CCC5C:6B16F2A9"
+        },
+        "body": "diff --git a/p89/a.md b/p89/a.md\nindex bfc6966..c1c5a9c 100644\n--- a/p89/a.md\n+++ b/p89/a.md\n@@ -1,10 +1,11 @@\n line 1 of a\n line 2 of a\n+inserted after line 2\n line 3 of a\n line 4 of a\n line 5 of a\n line 6 of a\n-line 7 of a\n+line 7 of a, changed\n line 8 of a\n line 9 of a\n line 10 of a\ndiff --git a/p89/b.md b/p89/b.md\nindex 7bffcb9..7083b40 100644\n--- a/p89/b.md\n+++ b/p89/b.md\n@@ -1,3 +1,3 @@\n-line 1 of b\n+line 1 of b, changed\n line 2 of b\n line 3 of b\n"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/p89/a.md?ref=5cc31a1b0a527e530f8d569a04db0fa4576d96c8 (of the answer, its path, blob, size, encoding and content are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "1211",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:54:16 GMT",
+          "x-github-request-id": "CF41:284B3A:174E891:427B88B:6B16F2C7"
+        },
+        "body": {
+          "path": "p89/a.md",
+          "sha": "bfc69669eb94273897835430724fb20c3e50be00",
+          "size": 121,
+          "encoding": "base64",
+          "content": "bGluZSAxIG9mIGEKbGluZSAyIG9mIGEKbGluZSAzIG9mIGEKbGluZSA0IG9m\nIGEKbGluZSA1IG9mIGEKbGluZSA2IG9mIGEKbGluZSA3IG9mIGEKbGluZSA4\nIG9mIGEKbGluZSA5IG9mIGEKbGluZSAxMCBvZiBhCg==\n"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/p89/a.md?ref=8cb0087e401bebc78c011c45954c26ef453cb80a (of the answer, its path, blob, size, encoding and content are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "1253",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:54:16 GMT",
+          "x-github-request-id": "CF42:A1A4F:15B720F:3DC81A3:6B16F2C8"
+        },
+        "body": {
+          "path": "p89/a.md",
+          "sha": "c1c5a9c50f4dbf7cf3b2cd667744451eacead7cb",
+          "size": 152,
+          "encoding": "base64",
+          "content": "bGluZSAxIG9mIGEKbGluZSAyIG9mIGEKaW5zZXJ0ZWQgYWZ0ZXIgbGluZSAy\nCmxpbmUgMyBvZiBhCmxpbmUgNCBvZiBhCmxpbmUgNSBvZiBhCmxpbmUgNiBv\nZiBhCmxpbmUgNyBvZiBhLCBjaGFuZ2VkCmxpbmUgOCBvZiBhCmxpbmUgOSBv\nZiBhCmxpbmUgMTAgb2YgYQo=\n"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/5cc31a1b0a527e530f8d569a04db0fa4576d96c8...c5327dc3ce904444ed06c396f648f58722440b5a (of the answer, its status, ahead_by, behind_by, total_commits, merge base, each commit's sha and parents, and each file's name, status, counts and patch are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:46 GMT",
+          "x-github-request-id": "CF16:121035:1667D0F:3FF0003:6B16F2AA"
+        },
+        "body": {
+          "status": "ahead",
+          "ahead_by": 2,
+          "behind_by": 0,
+          "total_commits": 2,
+          "merge_base_commit": {
+            "sha": "5cc31a1b0a527e530f8d569a04db0fa4576d96c8"
+          },
+          "commits": [
+            {
+              "sha": "8cb0087e401bebc78c011c45954c26ef453cb80a",
+              "parents": [
+                {
+                  "sha": "5cc31a1b0a527e530f8d569a04db0fa4576d96c8"
+                }
+              ]
+            },
+            {
+              "sha": "c5327dc3ce904444ed06c396f648f58722440b5a",
+              "parents": [
+                {
+                  "sha": "8cb0087e401bebc78c011c45954c26ef453cb80a"
+                }
+              ]
+            }
+          ],
+          "files": [
+            {
+              "filename": "p89/a.md",
+              "status": "modified",
+              "additions": 2,
+              "deletions": 1,
+              "changes": 3,
+              "patch": "@@ -1,10 +1,11 @@\n line 1 of a\n line 2 of a\n+inserted after line 2\n line 3 of a\n line 4 of a\n line 5 of a\n line 6 of a\n-line 7 of a\n+line 7 of a, changed\n line 8 of a\n line 9 of a\n line 10 of a"
+            },
+            {
+              "filename": "p89/b.md",
+              "status": "modified",
+              "additions": 2,
+              "deletions": 2,
+              "changes": 4,
+              "patch": "@@ -1,3 +1,3 @@\n-line 1 of b\n+line 1 of b, changed\n line 2 of b\n-line 3 of b\n+line 3 of b, changed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/5cc31a1b0a527e530f8d569a04db0fa4576d96c8...c5327dc3ce904444ed06c396f648f58722440b5a",
+        "headers": {
+          "accept": "application/vnd.github.diff"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "479",
+          "content-type": "application/vnd.github.diff; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:47 GMT",
+          "x-github-request-id": "CF19:17BE74:1653515:3FB7FC9:6B16F2AA"
+        },
+        "body": "diff --git a/p89/a.md b/p89/a.md\nindex bfc6966..c1c5a9c 100644\n--- a/p89/a.md\n+++ b/p89/a.md\n@@ -1,10 +1,11 @@\n line 1 of a\n line 2 of a\n+inserted after line 2\n line 3 of a\n line 4 of a\n line 5 of a\n line 6 of a\n-line 7 of a\n+line 7 of a, changed\n line 8 of a\n line 9 of a\n line 10 of a\ndiff --git a/p89/b.md b/p89/b.md\nindex 7bffcb9..a993e94 100644\n--- a/p89/b.md\n+++ b/p89/b.md\n@@ -1,3 +1,3 @@\n-line 1 of b\n+line 1 of b, changed\n line 2 of b\n-line 3 of b\n+line 3 of b, changed\n"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/8cb0087e401bebc78c011c45954c26ef453cb80a...c5327dc3ce904444ed06c396f648f58722440b5a (of the answer, its status, ahead_by, behind_by, total_commits, merge base, each commit's sha and parents, and each file's name, status, counts and patch are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:47 GMT",
+          "x-github-request-id": "CF1A:1ACD2:163D865:3F4F05E:6B16F2AB"
+        },
+        "body": {
+          "status": "ahead",
+          "ahead_by": 1,
+          "behind_by": 0,
+          "total_commits": 1,
+          "merge_base_commit": {
+            "sha": "8cb0087e401bebc78c011c45954c26ef453cb80a"
+          },
+          "commits": [
+            {
+              "sha": "c5327dc3ce904444ed06c396f648f58722440b5a",
+              "parents": [
+                {
+                  "sha": "8cb0087e401bebc78c011c45954c26ef453cb80a"
+                }
+              ]
+            }
+          ],
+          "files": [
+            {
+              "filename": "p89/b.md",
+              "status": "modified",
+              "additions": 1,
+              "deletions": 1,
+              "changes": 2,
+              "patch": "@@ -1,3 +1,3 @@\n line 1 of b, changed\n line 2 of b\n-line 3 of b\n+line 3 of b, changed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/8cb0087e401bebc78c011c45954c26ef453cb80a...c5327dc3ce904444ed06c396f648f58722440b5a",
+        "headers": {
+          "accept": "application/vnd.github.diff"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "179",
+          "content-type": "application/vnd.github.diff; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:48 GMT",
+          "x-github-request-id": "CF1D:1D76E4:1721A54:41C349B:6B16F2AB"
+        },
+        "body": "diff --git a/p89/b.md b/p89/b.md\nindex 7083b40..a993e94 100644\n--- a/p89/b.md\n+++ b/p89/b.md\n@@ -1,3 +1,3 @@\n line 1 of b, changed\n line 2 of b\n-line 3 of b\n+line 3 of b, changed\n"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/8cb0087e401bebc78c011c45954c26ef453cb80a...8cb0087e401bebc78c011c45954c26ef453cb80a (of the answer, its status, ahead_by, behind_by, total_commits, merge base, each commit's sha and parents, and each file's name, status, counts and patch are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:48 GMT",
+          "x-github-request-id": "CF1E:284B3A:173FB39:4251009:6B16F2AC"
+        },
+        "body": {
+          "status": "identical",
+          "ahead_by": 0,
+          "behind_by": 0,
+          "total_commits": 0,
+          "merge_base_commit": {
+            "sha": "8cb0087e401bebc78c011c45954c26ef453cb80a"
+          },
+          "commits": [],
+          "files": []
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/8cb0087e401bebc78c011c45954c26ef453cb80a...8cb0087e401bebc78c011c45954c26ef453cb80a",
+        "headers": {
+          "accept": "application/vnd.github.diff"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "0",
+          "content-type": "application/vnd.github.diff; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:49 GMT",
+          "x-github-request-id": "CF20:3D96E:15E366D:3E5D3B2:6B16F2AC"
+        },
+        "body": ""
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/c5327dc3ce904444ed06c396f648f58722440b5a...000981951beb32a32e9dede7c95a34bc55150ff8 (of the answer, its status, ahead_by, behind_by, total_commits, merge base, each commit's sha and parents, and each file's name, status, counts and patch are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:52 GMT",
+          "x-github-request-id": "CF28:1CB7C4:135DCAC:378462B:6B16F2AF"
+        },
+        "body": {
+          "status": "diverged",
+          "ahead_by": 1,
+          "behind_by": 3,
+          "total_commits": 1,
+          "merge_base_commit": {
+            "sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"
+          },
+          "commits": [
+            {
+              "sha": "000981951beb32a32e9dede7c95a34bc55150ff8",
+              "parents": [
+                {
+                  "sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"
+                }
+              ]
+            }
+          ],
+          "files": [
+            {
+              "filename": "p89/a.md",
+              "status": "added",
+              "additions": 11,
+              "deletions": 0,
+              "changes": 11,
+              "patch": "@@ -0,0 +1,11 @@\n+line 1 of a\n+line 2 of a\n+inserted after line 2\n+line 3 of a\n+line 4 of a\n+line 5 of a\n+line 6 of a\n+line 7 of a, changed\n+line 8 of a\n+line 9 of a\n+line 10 of a"
+            },
+            {
+              "filename": "p89/b.md",
+              "status": "added",
+              "additions": 3,
+              "deletions": 0,
+              "changes": 3,
+              "patch": "@@ -0,0 +1,3 @@\n+line 1 of b, changed\n+line 2 of b\n+line 3 of b, changed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/c5327dc3ce904444ed06c396f648f58722440b5a...000981951beb32a32e9dede7c95a34bc55150ff8",
+        "headers": {
+          "accept": "application/vnd.github.diff"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-length": "465",
+          "content-type": "application/vnd.github.diff; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:52 GMT",
+          "x-github-request-id": "CF29:16A16E:13AF2CA:38604B0:6B16F2B0"
+        },
+        "body": "diff --git a/p89/a.md b/p89/a.md\nnew file mode 100644\nindex 0000000..c1c5a9c\n--- /dev/null\n+++ b/p89/a.md\n@@ -0,0 +1,11 @@\n+line 1 of a\n+line 2 of a\n+inserted after line 2\n+line 3 of a\n+line 4 of a\n+line 5 of a\n+line 6 of a\n+line 7 of a, changed\n+line 8 of a\n+line 9 of a\n+line 10 of a\ndiff --git a/p89/b.md b/p89/b.md\nnew file mode 100644\nindex 0000000..a993e94\n--- /dev/null\n+++ b/p89/b.md\n@@ -0,0 +1,3 @@\n+line 1 of b, changed\n+line 2 of b\n+line 3 of b, changed\n"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/5cc31a1b0a527e530f8d569a04db0fa4576d96c8...000981951beb32a32e9dede7c95a34bc55150ff8 (of the answer, its status, ahead_by, behind_by, total_commits, merge base, each commit's sha and parents, and each file's name, status, counts and patch are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 17:53:53 GMT",
+          "x-github-request-id": "CF2B:3F2947:15365A3:3CCF3C9:6B16F2B0"
+        },
+        "body": {
+          "status": "diverged",
+          "ahead_by": 1,
+          "behind_by": 1,
+          "total_commits": 1,
+          "merge_base_commit": {
+            "sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"
+          },
+          "commits": [
+            {
+              "sha": "000981951beb32a32e9dede7c95a34bc55150ff8",
+              "parents": [
+                {
+                  "sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"
+                }
+              ]
+            }
+          ],
+          "files": [
+            {
+              "filename": "p89/a.md",
+              "status": "added",
+              "additions": 11,
+              "deletions": 0,
+              "changes": 11,
+              "patch": "@@ -0,0 +1,11 @@\n+line 1 of a\n+line 2 of a\n+inserted after line 2\n+line 3 of a\n+line 4 of a\n+line 5 of a\n+line 6 of a\n+line 7 of a, changed\n+line 8 of a\n+line 9 of a\n+line 10 of a"
+            },
+            {
+              "filename": "p89/b.md",
+              "status": "added",
+              "additions": 3,
+              "deletions": 0,
+              "changes": 3,
+              "patch": "@@ -0,0 +1,3 @@\n+line 1 of b, changed\n+line 2 of b\n+line 3 of b, changed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/branches/trial/p-89, after the branch was deleted",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 18:20:32 GMT",
+          "x-github-request-id": "D8FC:948ED:1A3FADB:4AC17AB:6B16F8F0"
+        },
+        "body": {
+          "message": "Branch not found",
+          "documentation_url": "https://docs.github.com/rest/branches/branches#get-a-branch",
+          "status": "404"
+        }
+      }
+    }
+  ]
+}
