@@ -109,6 +109,12 @@ MUTANTS = [
     ("a ruler's name may run on into a longer word", 'tools/check_context.py',
      'Solution Architect)\\b")\n', 'Solution Architect)")\n',
      ('tests.test_tools.Context.test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect',)),
+    ("a ruler's name may end a longer word", 'tools/check_context.py',
+     'RULER = re.compile(r"\\b[Tt]he', 'RULER = re.compile(r"[Tt]he',
+     ('tests.test_tools.Context.test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect',)),
+    ("a Status that opens with the word replaced need name no ruler", 'tools/check_context.py',
+     'REPLACED_BY = re.compile(r"\\AStatus: replaced by `")', 'REPLACED_BY = re.compile(r"\\AStatus: replaced")',
+     ('tests.test_tools.Context.test_from_the_cutover_a_records_status_names_the_maintainer_or_the_solution_architect',)),
     # Decision 1166: from the cutover a record is held to a budget of words, rows and mutants.
     ("a new record's Status may be any length", 'tools/check_context.py',
      '    if said > STATUS_WORDS:\n', '    if False:\n',
