@@ -469,12 +469,12 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
         got = parts.get(name)
         whole &= isinstance(got, tuple) and len(got) == 2 and isinstance(got[0], list) and got[1] is True
         parts[name] = got[0] if isinstance(got, tuple) and len(got) == 2 and isinstance(got[0], list) else []
-    # One that left is read with its close: an issue's close, or a pull request's close or merge, in the window, or any
-    # for one a pass before read as gone (issues 787 and 916).
+    # One that left is read with its close or merge, in the window, or any once read as gone; an end at an unreadable
+    # time is short (issues 787, 916 and 1693).
     if ending:
         ends = ("closed", "merged") if item["type"] == "pull_request" else ISSUE_ENDS
-        whole &= any(_object(e).get("event") in ends
-                     and (kept == GONE or _at(_object(e).get("created_at"), since)) for e in parts["events"])
+        times = [_at(_object(e).get("created_at"), since) for e in parts["events"] if _object(e).get("event") in ends]
+        whole &= False not in times and any(kept == GONE or at for at in times)
 
     def add(by, kind, key, at, commit=NO_COMMIT):
         write = {"by": by, "kind": kind, "item": dict(item), "key": key, "at": at}

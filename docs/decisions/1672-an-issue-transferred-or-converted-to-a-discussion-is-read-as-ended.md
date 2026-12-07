@@ -23,5 +23,6 @@ Under 0235 and 1145 both kinds of exit stayed short on every pass until the stam
 |---|---|
 | A 301 with its timeline and comments not found ends the issue and is told; any other redirect or answer, or an unread repo, is short | `tests/test_reconcile.py::test_a_transferred_issue_ends_where_its_timeline_and_comments_are_not_found`, `adapters/seen.py`, mutant: "a 301 ends with its timeline answered" |
 | A conversion closes an issue in the window, or of any age once read as gone; a pull request's does not | `tests/test_reconcile.py::test_a_converted_issue_is_read_as_closed_by_its_conversion`, `adapters/seen.py`, mutant: "a conversion is no close" |
+| A conversion at a time that cannot be read is short, even once read as gone | `tests/test_reconcile.py::test_a_converted_issue_is_read_as_closed_by_its_conversion`, `adapters/seen.py`, mutant: "an end at an unreadable time closes one read as gone" |
 | An organization's lock is no write beside a conversion and short elsewhere | `tests/test_reconcile.py::test_a_converted_issue_is_read_as_closed_by_its_conversion`, `adapters/seen.py`, mutant: "an organization's lock is no write anywhere" |
 | The view names a transfer once, its key `301` | `tests/test_reconcile.py::test_an_issue_read_whole_by_its_end_is_named_once_as_information`, `controller/reconcile.py`, mutant: "an issue gone is named as a close" |
