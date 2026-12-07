@@ -1323,7 +1323,7 @@ class Opening(unittest.TestCase):
                            (self.BODY.replace("The glossary's first line.", "word " * room), None),
                            (self.BODY.replace("The glossary's first line.", "word " * (room + 1)),
                             "body_too_long"),
-                           (self.BODY.replace("The glossary's first line.", "word " * (room + 1)).replace(
+                           (self.BODY.replace("The glossary's first line.", "word " * (room + 3)).replace(
                                "The line now ends with a stop.", "- A.\n- B.\n- C.\n- D.\n- E."),
                             "what_changed_too_long")):
             problems = (pr_title.body_problems(draft.CLOSING % 838 + said, True)
