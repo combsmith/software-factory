@@ -7564,6 +7564,8 @@ class Context(unittest.TestCase):
                        "Status: accepted. 2026-12-05, the Main`x`tainer.",
                        "Status: accepted. 2026-12-05, the Solution Architecture team.",
                        "Status: accepted. 2026-12-05, the Maintainers.",
+                       "Status: accepted. 2026-12-05, soothe Maintainer.",
+                       "Status: replaced by the Factory Builder.",
                        "Status: accepted. 2026-12-05, the Factory Builder.\n\nAsk the Maintainer."):
             self.assertTrue(caught(ruled(status), "names neither the Maintainer nor the Solution Architect"), status)
         self.assertTrue(caught(ruled("Status: accepted. The Factory Builder.", decision="Tell the Maintainer."),
