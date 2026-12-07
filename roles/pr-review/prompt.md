@@ -37,7 +37,7 @@ request's head, which you may read with Read, Grep and Glob. They write nothing,
   criterion reaches is cited to none, at category `security`: never filed under another category's criterion. A Finding that cites a criterion has that criterion's `severity_if_violated` and its `category`,
   never another; one graded or labelled otherwise, or citing an id the rubric does not have, refuses the whole Result.
   A `security` Finding gates at any severity; any other gates when `blocking` or `major`.
-- Where the head holds `tools/check_decisions.py` (record 1166), or the change removes it, a merged decision record's
+- Where the head holds `tools/check_decisions.py`, or the change removes it, a merged decision record's
   title, Decision, Why and Boundary cells are kept as written: dated history,
   superseded only by a later row or record whose check holds it.
   A change that alters them is answered by restoring them. A Finding on such words, a stale limit among them, asks

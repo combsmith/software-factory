@@ -2851,7 +2851,7 @@ class EvalJob(unittest.TestCase):
     def test_the_review_asks_only_for_what_a_merged_record_allows(self):  # issue 1684
         # Pull request 1673 was held two passes on a Finding asking to rewrite a merged record's limit row.
         prompt = " ".join((ROOT / "roles" / "pr-review" / "prompt.md").read_text().split())
-        for said in ("Where the head holds `tools/check_decisions.py` (record 1166), or the change removes it, a merged "
+        for said in ("Where the head holds `tools/check_decisions.py`, or the change removes it, a merged "
                      "decision record's title, "
                      "Decision, Why and Boundary cells are kept as written: dated history, superseded only by a later row or record "
                      "whose check holds it",
