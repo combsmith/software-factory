@@ -3107,7 +3107,7 @@ class Structure(unittest.TestCase):
         self.assertEqual(structure.touched(change("a.py", 3, "-x\n\\ No newline at end of file\n+y\n")), ({"a.py": {3}}, 0))
         self.assertEqual(structure.touched(change("a.py", 3, "-x\n") + "@@ -9 +8,1 @@\n+y\n"), ({"a.py": {2, 8}}, 0))
         self.assertEqual(structure.touched(change("a.py", 3, "-x")), ({"a.py": {2}}, 0))
-        # A removal replaced only outside every function and class, or by fewer lines, still shows what it removed from.
+        # A removal replaced outside every symbol, or by fewer lines, is shown; one replaced by a new symbol is not.
         shown = "a.py:1 %s\n  called from: none found\n  tests: none found\n"
         self.assertEqual(structure.text({"a.py": "def f(x):\n    y = 1\n# done\n"}, change(
             "a.py", 1, " def f(x):\n     y = 1\n-    return x\n+# done\n")), structure.HEAD + shown % "f (function)")
