@@ -24,6 +24,7 @@ NEEDS_YOU_REASONS = frozenset({
     "run_unreadable", "model_lens_input_needs_person",
     "description_edited_after_approval", "description_unreadable",
     "path_needs_person",
+    "acceptance_needs_person",
     "run_needs_person",
     "closes_another_issue",
     "facts_incomplete_lasting",

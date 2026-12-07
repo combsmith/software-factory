@@ -1571,6 +1571,22 @@ MUTANTS = [
      '    if said == "missing":\n', "    if False:\n", ("tests.test_decide.Acceptance",)),
     ("a failing criterion converges", "kernel/derive.py",
      '    if said == "failing":\n', "    if False:\n", ("tests.test_decide.Acceptance",)),
+    # Issue 1698: only human criteria lacking wait for a person; beside a reported one, for its reporter.
+    ("a human criterion lacking is named as evidence missing", "kernel/derive.py",
+     '        return "person", lacking\n', '        return "missing", lacking\n', ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
+    ("a reported criterion lacking beside a human one calls the person", "kernel/derive.py",
+     '    if lacking and all(c["kind"] == t.HUMAN_KIND for c in criteria if "passing" not in said[c["id"]]):\n',
+     '    if lacking and any(c["kind"] == t.HUMAN_KIND for c in criteria if "passing" not in said[c["id"]]):\n', ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
+    ("a criterion waiting for a person converges", "kernel/derive.py",
+     '    if said == "person":\n', "    if False:\n", ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
+    ("a criterion waiting for a person is read before a failing one", "kernel/derive.py",
+     '    fails = [c for c in ids if "failing" in said[c]]\n',
+     '    fails = [c for c in ids if "failing" in said[c]]\n'
+     '    lacking = [c for c in ids if "passing" not in said[c]]\n'
+     '    if lacking and all(c["kind"] == t.HUMAN_KIND for c in criteria if "passing" not in said[c["id"]]):\n'
+     '        return "person", lacking\n', ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
+    ("a queued item waiting for a person stays in the queue", "kernel/derive.py",
+     '    if said == "person":\n', '    if said == "person" and "awaiting_review" not in past:\n', ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
     # Issue 445, decision 0149: a result's check is read as any check is, so one a job created is foreign to its reporter.
     ("a queued item waiting for its evidence stays in the queue", "kernel/derive.py",
      '    if said == "missing":\n', '    if said == "missing" and "awaiting_review" not in past:\n',

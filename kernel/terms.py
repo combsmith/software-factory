@@ -66,6 +66,7 @@ QUEUE_WAITS = ("mergeable_unreadable", "awaiting_checks", "awaiting_review", "re
 # one, and each member is given by a Decision of its kind (tests/test_reasons.py). A new reason goes in one of them.
 REASONS = frozenset({
     "acceptance_bounded", "acceptance_evidence_missing", "acceptance_failed", "acceptance_reporters_unreadable",
+    "acceptance_needs_person",
     "acceptance_unreadable", "act_ceiling", "acts_unreadable", "approval_due", "approval_lost", "approved",
     "approver_is_author_or_last_pusher",
     "attempts_exhausted", "awaiting_checks", "awaiting_human", "awaiting_review", "base_not_protected", "capacity",
