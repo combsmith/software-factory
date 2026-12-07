@@ -1,4 +1,4 @@
-# 9999. Only human criteria lacking wait for a person, under their own code
+# 1702. Only human criteria lacking wait for a person, under their own code
 
 Status: accepted. 2026-12-07, ruled by the Solution Architect; issue 1698. Follows `docs/decisions/0207-a-change-that-touches-only-paths-a-person-decides-waits-under-its-own-code.md`.
 
