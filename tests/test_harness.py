@@ -3043,6 +3043,7 @@ class Structure(unittest.TestCase):
         "pkg/by_chain.py": "import pkg.mod\n\npkg.mod.f(1)\n",
         "pkg/by_package.py": "import pkg\n\npkg.mod.f(1)\n",
         "pkg/by_long.py": "import pkg.mod\n\npkg.mod.C.m()\n",
+        "pkg/by_as.py": "import pkg.mod as m\n\nm.f(1)\n",
         "pkg/relative.py": "from .mod import f\n\nf(1)\n",
         "pkg/unused.py": "from pkg.mod import f\n",
         "pkg/own_f.py": "def f(x):\n    return x\n\nf(1)\n",
@@ -3052,7 +3053,9 @@ class Structure(unittest.TestCase):
         "tests/test_mod.py": ("import unittest\n\nfrom pkg.mod import C, f\n\n\nclass F(unittest.TestCase):\n"
                               "    def test_f(self):\n        f(0)\n\n\nclass M(unittest.TestCase):\n"
                               "    def test_m(self):\n        C.m()\n\n\nclass Helper:\n    def run(self):\n        f(0)\n\n\n"
-                              "def test_alone():\n    f(0)\n\n\ndef test_default(g=f):\n    pass\n\n\ndef helper():\n    f(0)\n"),
+                              "def test_alone():\n    f(0)\n\n\ndef test_default(g=f):\n    pass\n\n\n"
+                              "@unittest.skipIf(f(0), '')\nasync def test_async():\n    pass\n\n\n"
+                              "def test_shadow():\n    f = 0\n\n\ndef helper():\n    f(0)\n"),
         "tests/test_whole.py": "from pkg.mod import f\n\nf(0)\n",
         "tests/test_odd.py": ("import unittest\n\nfrom pkg.mod import f\n\n\nclass T\u00e9st(unittest.TestCase):\n"
                               "    def test_f(self):\n        f(0)\n\n\ndef test_%s():\n    f(0)\n" % ("x" * 100)),
@@ -3063,10 +3066,10 @@ class Structure(unittest.TestCase):
         text = structure.text(self.FILES, change("pkg/mod.py", 4, "-    return 0\n+    return f(x - 1) if x else 0\n"))
         self.assertEqual(text, structure.HEAD + (
             "pkg/mod.py:3 f (function)\n"
-            "  called from: pkg/__init__.py, pkg/by_alias.py, pkg/by_chain.py, pkg/by_module.py, pkg/by_name.py, pkg/by_package.py, "
+            "  called from: pkg/__init__.py, pkg/by_alias.py, pkg/by_as.py, pkg/by_chain.py, pkg/by_module.py, pkg/by_name.py, pkg/by_package.py, "
             "pkg/relative.py, pkg/sub/deep.py\n"
-            "  tests: tests/test_mod.py::F, tests/test_mod.py::test_alone, tests/test_mod.py::test_default, tests/test_odd.py, "
-            "tests/test_whole.py\n"
+            "  tests: tests/test_mod.py::F, tests/test_mod.py::test_alone, tests/test_mod.py::test_default, "
+            "tests/test_mod.py::test_async, tests/test_odd.py, tests/test_whole.py\n"
             "Left out: 2 test cases whose names are not plain, so named by their files alone.\n"))
 
     def test_a_method_is_called_by_its_name_from_a_file_that_names_its_class_or_from_its_own(self):
@@ -3080,6 +3083,8 @@ class Structure(unittest.TestCase):
                       "  tests: tests/test_mod.py::M\n", text)
         self.assertEqual(structure.text({"a.py": "def f():\n    return f()\n"}, change("a.py", 2, "+    return f()\n")),
                          structure.HEAD + "a.py:1 f (function)\n  called from: none found\n  tests: none found\n")
+        self.assertEqual(structure.text({"a.py": "async def g():\n    pass\n"}, change("a.py", 2, "+    pass\n")),
+                         structure.HEAD + "a.py:1 g (function)\n  called from: none found\n  tests: none found\n")
         # A package's own file is imported by the package's name.
         self.assertEqual(structure.text(self.FILES, change("pkg/__init__.py", 2, "+    pass\n")), structure.HEAD + (
             "pkg/__init__.py:1 h (function)\n  called from: pkg/sub/deep.py\n  tests: none found\n"))
@@ -3095,20 +3100,30 @@ class Structure(unittest.TestCase):
         self.assertEqual(structure.touched(change("a.py", 3, " a\n+b\n\\ No newline at end of file\n c\n+d\n")),
                          ({"a.py": {4, 6}}, 0))
         self.assertEqual(structure.touched("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n+x\n"), ({"a.py": set()}, 0))
+        # A line replaced touches itself alone, and a removal before a hunk or a context line touches the line before.
+        self.assertEqual(structure.touched(change("a.py", 1, " class C:\n-    def m(self): pass\n+    def m(self, x=0): pass\n")),
+                         ({"a.py": {2}}, 0))
+        self.assertEqual(structure.touched(change("a.py", 3, "-x\n\\ No newline at end of file\n+y\n")), ({"a.py": {3}}, 0))
+        self.assertEqual(structure.touched(change("a.py", 3, "-x\n") + "@@ -9 +8,1 @@\n+y\n"), ({"a.py": {2, 8}}, 0))
+        self.assertEqual(structure.touched(change("a.py", 3, "-x")), ({"a.py": {2}}, 0))
 
     def test_a_change_to_no_python_or_a_file_removed_is_shown_nothing(self):
-        self.assertEqual(structure.text(self.FILES, change("README.md", 1, "+f\n")), "")
+        with unittest.mock.patch.object(structure, "parse", side_effect=AssertionError("parsed")):
+            self.assertEqual(structure.text(self.FILES, change("README.md", 1, "+f\n")), "")
         self.assertEqual(structure.text(self.FILES, change("", 1, "-x = 1\n", old="pkg/gone.py")), "")
         self.assertEqual(structure.text(self.FILES, change("pkg/mod.py", 2, "+\n")), "")
         self.assertEqual(structure.text(self.FILES, ""), "")
-        self.assertEqual(structure.text(self.FILES, change("pkg/absent.py", 1, "+x = 1\n")), "")
+        self.assertEqual(structure.text(self.FILES, change("pkg/absent.py", 1, "+x = 1\n")),
+                         structure.HEAD + "Left out: 1 changed files of Python the head's files lack.\n")
 
     def test_a_changed_file_too_deep_to_parse_is_left_out_and_named(self):
         deep = "x = " + "1+" * (structure.DEEPEST + 1) + "1\n"
         files = dict(self.FILES, **{"pkg/mod.py": deep, "pkg/deep.py": deep, "pkg/bad.py": "def (:\n"})
         text = structure.text(files, change("pkg/mod.py", 1, "+x\n"))
-        self.assertEqual(text, structure.HEAD + "Left out: changed files too deep or too large to parse: pkg/mod.py; "
-                                                "2 other files too deep or too large to parse, so not searched.\n")
+        self.assertEqual(text, structure.HEAD + "Left out: changed files too deep or too large to parse: pkg/mod.py.\n")
+        files["pkg/mod.py"] = self.MOD
+        self.assertIn("Left out: 2 other files too deep or too large to parse, so not searched;",
+                      structure.text(files, change("pkg/mod.py", 4, "+    return 1\n")))
         # Within the bound, the same line parses.
         structure.parse("x = (" + "-1, " * (structure.DEEPEST - 2) + ")\n")
 
@@ -3129,6 +3144,10 @@ class Structure(unittest.TestCase):
         # counted.
         for text in (line + line, "x = [" + "1, " * (structure.DEEPEST + 5) + "]\n", 'x = f"{(1)}"\n' * structure.DEEPEST):
             self.assertIsInstance(structure.parse(text), structure.ast.Module)
+        with unittest.mock.patch.object(structure, "DEEPEST", 3):
+            self.assertIsInstance(structure.parse("x = not not y\n"), structure.ast.Module)
+            with self.assertRaises(structure.Unparsed):
+                structure.parse("x = not not not y\n")
         # As many elif as a text may hold, at a bound low enough for any Python's ast.parse to read.
         with unittest.mock.patch.object(structure, "DEEPEST", 50):
             self.assertIsInstance(structure.parse("if x:\n    pass\n" + "elif x:\n    pass\n" * 50), structure.ast.Module)
@@ -3141,6 +3160,12 @@ class Structure(unittest.TestCase):
             "ok.py:4 g (function)\n  called from: none found\n  tests: none found\n"
             "Left out: 1 changed files of Python whose paths are not plain; "
             "1 changed functions or classes whose names are not plain.\n"))
+        quoted = ('+++ "b/a\\tb.py"', "+++ b/a b.py\t", '+++ "b/\\303\\251.py"')
+        self.assertEqual(structure.touched("".join("diff --git x\n%s\n@@ -1 +1 @@\n+x\n" % row for row in quoted)), ({}, 3))
+        names = {"a.py": "def %s():\n    pass\n\ndef %s():\n    pass\n" % ("f" * 100, "g" * 101)}
+        self.assertEqual(structure.text(names, change("a.py", 1, "+x\n+x\n+x\n+x\n+x\n")), structure.HEAD + (
+            "a.py:1 %s (function)\n  called from: none found\n  tests: none found\n"
+            "Left out: 1 changed functions or classes whose names are not plain.\n" % ("f" * 100)))
         for path in ("a.py", "a/b_c-d.e.py", "-x/_y.py", "x" * 197 + ".py"):
             self.assertTrue(structure.PATH.fullmatch(path), path)
         for path in ("a.pyc", "../a.py", "a/../b.py", "./a.py", "/a.py", "a//b.py", "a\n.py", "x" * 198 + ".py", ".py",
@@ -3174,6 +3199,7 @@ class Structure(unittest.TestCase):
         with unittest.mock.patch.multiple(structure, FILES=2):
             self.assertIn("called from: b.py\n", structure.text(files, diff))
             self.assertIn("Left out: 2 files past the bound of 2 files", structure.text(files, diff))
+            self.assertEqual(structure.text(files, change("d.py", 1, "+x = 1\n")), "")
         # A file that fails to parse counts against the bounds as one read does.
         with unittest.mock.patch.multiple(structure, FILES=2):
             self.assertIn("z.py:1 f0 (function)\n  called from: none found\n",
@@ -3185,7 +3211,7 @@ class Structure(unittest.TestCase):
             self.assertIn("called from: b.py\n", structure.text(files, diff))
         with unittest.mock.patch.multiple(structure, FILE_BYTES=len(many), NAMED=2):
             self.assertIn("called from: b.py, c.py\n", structure.text(files, diff))
-        with unittest.mock.patch.multiple(structure, FILE_BYTES=len(many) - 1):
+        with unittest.mock.patch.multiple(structure, FILE_BYTES=len(many) - 1, BYTES=len(many) - 1):
             self.assertEqual(structure.text(files, diff), structure.HEAD + (
                 "Left out: changed files too deep or too large to parse: z.py.\n"))
         names = ["p%d.py" % i for i in range(3)]
