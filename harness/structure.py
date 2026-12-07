@@ -206,15 +206,14 @@ def _cases(tree: ast.Module, uses) -> list:
     return [node.name for node in tree.body if (
         isinstance(node, ast.ClassDef) and any(isinstance(m, ast.FunctionDef) and m.name.startswith("test")
                                                for m in node.body)
-        or isinstance(node, ast.FunctionDef) and node.name.startswith("test")) and NAME.fullmatch(node.name)
-            and uses((node.lineno, node.end_lineno))]
+        or isinstance(node, ast.FunctionDef) and node.name.startswith("test")) and uses((node.lineno, node.end_lineno))]
 
 
 def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple:
     """([each file but tests that calls `name`, defined in `rel` over the lines `span`], [each test that reaches it, as
-    path::case, or a path alone where no one case does]), from `trees` and their `indexes`, by path."""
+    path::case, or a path alone where no one case does], [each such case not plain]), from `trees` and `indexes`."""
     top, _, attr = name.partition(".")
-    module, callers, tests = module_of(rel), [], []
+    module, callers, tests, odd = module_of(rel), [], [], []
     for path in sorted(trees):
         own = path == rel
         names, chains = ({top}, set()) if own else _bindings(indexes[path], module, top)
@@ -231,8 +230,10 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
             callers.append(path)
             continue
         cases = _cases(trees[path], uses)
-        tests.extend([path + "::" + case for case in cases] or [path])
-    return callers, tests
+        plain = [case for case in cases if NAME.fullmatch(case)]
+        odd.extend(path + "::" + case for case in cases if case not in plain)
+        tests.extend([path + "::" + case for case in plain] or [path])
+    return callers, tests, odd
 
 
 def _named(found: list) -> str:
@@ -276,11 +277,14 @@ def text(files: dict, diff: str) -> str:
     if len(named) > SYMBOLS:
         left.append("%d changed functions or classes past the first %d" % (len(named) - SYMBOLS, SYMBOLS))
     indexes = {path: index(tree, path) for path, tree in trees.items()} if named else {}
-    entries = []
+    entries, odd = [], set()
     for path, (name, kind, first, last) in named[:SYMBOLS]:
-        callers, tests = reach(trees, indexes, path, name, (first, last))
+        callers, tests, unshown = reach(trees, indexes, path, name, (first, last))
+        odd.update(unshown)
         entries.append("%s:%d %s (%s)\n  called from: %s\n  tests: %s\n" % (path, first, name, kind, _named(callers),
                                                                             _named(tests)))
+    if odd:
+        left.append("%d test cases whose names are not plain, so named by their files alone" % len(odd))
     if not entries and not left:
         return ""
     cut = "%d changed functions or classes past the text's %d characters"

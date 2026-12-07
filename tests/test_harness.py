@@ -3042,6 +3042,7 @@ class Structure(unittest.TestCase):
         "pkg/by_module.py": "from pkg import mod\n\nmod.f(1)\n",
         "pkg/by_chain.py": "import pkg.mod\n\npkg.mod.f(1)\n",
         "pkg/by_package.py": "import pkg\n\npkg.mod.f(1)\n",
+        "pkg/by_long.py": "import pkg.mod\n\npkg.mod.C.m()\n",
         "pkg/relative.py": "from .mod import f\n\nf(1)\n",
         "pkg/unused.py": "from pkg.mod import f\n",
         "pkg/own_f.py": "def f(x):\n    return x\n\nf(1)\n",
@@ -3051,7 +3052,7 @@ class Structure(unittest.TestCase):
         "tests/test_mod.py": ("import unittest\n\nfrom pkg.mod import C, f\n\n\nclass F(unittest.TestCase):\n"
                               "    def test_f(self):\n        f(0)\n\n\nclass M(unittest.TestCase):\n"
                               "    def test_m(self):\n        C.m()\n\n\nclass Helper:\n    def run(self):\n        f(0)\n\n\n"
-                              "def test_alone():\n    f(0)\n\n\ndef helper():\n    f(0)\n"),
+                              "def test_alone():\n    f(0)\n\n\ndef test_default(g=f):\n    pass\n\n\ndef helper():\n    f(0)\n"),
         "tests/test_whole.py": "from pkg.mod import f\n\nf(0)\n",
         "tests/test_odd.py": ("import unittest\n\nfrom pkg.mod import f\n\n\nclass T\u00e9st(unittest.TestCase):\n"
                               "    def test_f(self):\n        f(0)\n\n\ndef test_%s():\n    f(0)\n" % ("x" * 100)),
@@ -3064,16 +3065,18 @@ class Structure(unittest.TestCase):
             "pkg/mod.py:3 f (function)\n"
             "  called from: pkg/__init__.py, pkg/by_alias.py, pkg/by_chain.py, pkg/by_module.py, pkg/by_name.py, pkg/by_package.py, "
             "pkg/relative.py, pkg/sub/deep.py\n"
-            "  tests: tests/test_mod.py::F, tests/test_mod.py::test_alone, tests/test_odd.py, tests/test_whole.py\n"))
+            "  tests: tests/test_mod.py::F, tests/test_mod.py::test_alone, tests/test_mod.py::test_default, tests/test_odd.py, "
+            "tests/test_whole.py\n"
+            "Left out: 2 test cases whose names are not plain, so named by their files alone.\n"))
 
     def test_a_method_is_called_by_its_name_from_a_file_that_names_its_class_or_from_its_own(self):
         text = structure.text(self.FILES, change("pkg/mod.py", 11, "-        return 1\n+        return 2\n"))
         self.assertEqual(text, structure.HEAD + (
-            "pkg/mod.py:9 C.m (method)\n  called from: pkg/mod.py, pkg/uses_c.py\n  tests: tests/test_mod.py::M\n"))
+            "pkg/mod.py:9 C.m (method)\n  called from: pkg/by_long.py, pkg/mod.py, pkg/uses_c.py\n  tests: tests/test_mod.py::M\n"))
         # A line of the class outside its methods touches the class; a call within a method's own lines is not its own.
         text = structure.text(self.FILES, change("pkg/mod.py", 7, "+    size = 1\n") + change(
             "pkg/mod.py", 4, " " * 4 + "return f(x - 1) if x else 0\n+\n"))
-        self.assertIn("pkg/mod.py:6 C (class)\n  called from: pkg/names_c.py, pkg/uses_c.py\n"
+        self.assertIn("pkg/mod.py:6 C (class)\n  called from: pkg/by_long.py, pkg/names_c.py, pkg/uses_c.py\n"
                       "  tests: tests/test_mod.py::M\n", text)
         self.assertEqual(structure.text({"a.py": "def f():\n    return f()\n"}, change("a.py", 2, "+    return f()\n")),
                          structure.HEAD + "a.py:1 f (function)\n  called from: none found\n  tests: none found\n")
