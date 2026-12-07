@@ -4272,7 +4272,8 @@ class OutcomesAtClose(unittest.TestCase):
 
     def test_a_finding_of_a_role_on_no_thread_or_annotation_is_unreadable(self):
         self.assertEqual(self.outcomes([self.seen(surface=("alert", "1"))]), ["unreadable"])
-        self.assertEqual(self.outcomes([self.seen("coderabbit", "advisory", ("role", "x"), run=None)]), ["unreadable"])
+        self.assertEqual(self.outcomes([self.seen("coderabbit", "advisory", ("role", "x"), run=None,
+                                                  lines_changed=True)]), ["unreadable"])
 
     def test_a_close_line_carries_no_later_measure(self):
         line = self.line([self.seen()], runs=self.ruled("accepted"), ended="closed")
