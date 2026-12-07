@@ -10891,6 +10891,9 @@ class Closed(unittest.TestCase):
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], [])):
             self.assertIsNone(self.override([rows[0], row, rows[2]], found, last, pass_stored(30, pass_zip(named))), row)
+        # A pass whose record was read before it was made has a clock that cannot be compared with GitHub's.
+        self.assertIsNone(self.override(rows, pass_stored(25, pass_zip(self.record("2026-10-11T12:48:59Z"))),
+                                        pass_stored(30, pass_zip(named))))
         # A pass that read in the merge's own second may or may not have seen it.
         self.assertIsNone(self.override(rows, pass_stored(25, pass_zip(self.record(self.MERGED))),
                                         pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z"))),
@@ -10905,12 +10908,14 @@ class Closed(unittest.TestCase):
                   pass_stored(30, pass_zip(self.record("2026-10-11T12:53:10Z"))))
         self.assertIsNone(self.override(rows, *either, total=3))
         self.assertIsNone(self.override(rows + rows[1:], *either))
-        self.assertIsNone(self.override([dict(rows[0], created_at=None)] + rows[1:]))
+        self.assertIsNone(self.override([dict(rows[0], created_at=None)] + rows[1:], *either))
         self.assertIsNone(self.override(rows, merged="2026-10-11 12:50"))
         self.assertIsNone(closed.override(github.Replay([]), HOME, "main", POLLER, 42, self.MERGED))
         # A run of another workflow, branch or this repo's fork is no pass, and is not read.
-        foreign = [dict(rows[0], head_branch="trial"), dict(rows[1], path=".github/workflows/other.yml")]
-        self.assertIsNone(self.override(foreign, *either))
+        for foreign in ({"head_branch": "trial"}, {"path": ".github/workflows/other.yml"},
+                        {"head_repository": {"full_name": "fork/software-factory"}}):
+            self.assertIsNone(self.override([dict(rows[0], **foreign), rows[1]], *either), foreign)
+            self.assertIsNone(self.override([rows[0], dict(rows[1], **foreign)], *either), foreign)
         # Past the records one merge may read, it is unread.
         many = [a_pass(10 + at, created_at="2026-10-11T12:%02d:00Z" % (49 - at), conclusion="cancelled", run_attempt=1)
                 for at in range(closed.RECORDS - 1)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]

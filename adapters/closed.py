@@ -213,8 +213,8 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
             return None
         if record is passes.PASSED_OVER:
             continue
-        if record["now"] == merged_at:
-            return None     # read in the merge's second: whether it saw the merge cannot be told
+        if record["now"] < row["created_at"] or record["now"] == merged_at:     # a runner clock behind GitHub's,
+            return None     # or a read in the merge's second: whether it saw the merge cannot be told
         if record["now"] < merged_at:
             last = last or record
         elif first is None or record["now"] < first["now"]:
