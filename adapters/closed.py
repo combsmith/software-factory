@@ -365,8 +365,10 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     out = {}
     for at, run in enumerate(read or ()):
         notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
-        after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]), None)
-        if not notes or after is None:
+        # The next content its Lens read: a re-run on the same content is passed over; an unread content tells nothing.
+        after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]
+                      and r["content_id"] != run["content_id"]), None)
+        if not notes or after is None or after["content_id"] is None or run["content_id"] is None:
             out.update({f["id"]: NONE for f in notes})
             continue
         found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
@@ -390,7 +392,7 @@ def _answers(where, found, shown) -> dict:
     if shown is None:
         return {"reported_later": None, "lines_changed": changed}
     again = lines is not None and any(
-        g.get("location", {}).get("path") == where["path"] and _span(g.get("location"))[0] is not None
+        (g.get("location") or {}).get("path") == where["path"] and _span(g.get("location"))[0] is not None
         and _span(g["location"])[0] <= lines[1] and lines[0] <= _span(g["location"])[1] for g in shown["findings"])
     return {"reported_later": again, "lines_changed": changed}
 

@@ -10966,7 +10966,7 @@ class PushedLines(unittest.TestCase):
                        lambda b: [f.update(additions=f["additions"] + d, deletions=f["deletions"] + d)
                                   for f, d in zip(b["files"], (1, -1))], lambda b: b.update(merge_base_commit={"sha": "0" * 40}),
                        lambda b: b.update(merge_base_commit=None), lambda b: b.update(files=None),
-                       lambda b: b.update(files=b["files"] * 150), lambda b: b["files"][0].update(additions=True),
+                       lambda b: b.update(files=b["files"] * 150), lambda b: b["files"][1].update(additions=True),
                        lambda b: b["files"][0].update(deletions=-1), lambda b: b["files"][0].update(filename=None),
                        lambda b: b["files"].pop(), lambda b: b["files"][0].update(additions=3),
                        lambda b: b["files"][1].update(filename="p89/c.md"), lambda b: b.clear()):
@@ -10995,6 +10995,8 @@ class PushedLines(unittest.TestCase):
         self.assertEqual(closed.mapped(hunks, 10, 12), ((9, 11), False))   # between hunks, moved by the counts before
         self.assertEqual(closed.mapped(hunks, 20, 20), ((19, 19), True))
         self.assertEqual(closed.mapped(hunks, 30, 31), ((29, 30), False))  # after the last hunk
+        self.assertEqual(closed.mapped([(1, 1, ["-", "+"])], 2, 2), ((2, 2), False))
+        self.assertEqual(closed.mapped([(1, 1, ["-", "+", " ", "+", " "])], 1, 1), ((1, 1), True))
         self.assertEqual(closed.mapped([], 4, 6), ((4, 6), False))
         self.assertIsNone(closed.mapped(None, 4, 6))
         for other in ("new file mode 100644\n", "deleted file mode 100644\n", "old mode 100644\nnew mode 100755\n"):
@@ -11024,18 +11026,19 @@ class PushedLines(unittest.TestCase):
                   "reason": None if said is None else "result_invalid"}
         return stored(self.REPO, github_id, outcome_zip(record))
 
-    def later(self, *found, later=(), heads=None, effect="applied", between=()):
+    def later(self, *found, later=(), heads=None, effect="applied", between=(),
+              contents=("sha256:5d0c", "sha256:5d0c", "sha256:5d0d")):
         first = dict(lens_run(self.RUN, role="astra"), started_at="2026-10-21T15:00:00Z")
         runs = listed_runs(first, *between, lens_run(self.LATER, role="astra"))
-        read = [{"lens": "astra", "run": self.RUN, "content_id": "sha256:5d0c", "applied": lens_applied(
+        read = [{"lens": "astra", "run": self.RUN, "content_id": contents[0], "applied": lens_applied(
                     self.RUN, self.annotation("f_5", "p89/a.md", 5), self.annotation("f_7", "p89/a.md", 7),
                     self.annotation("f_b", "p89/b.md", 2, 3), self.annotation("f_c", "p89/c.md", 4),
                     dict(finding_on("PRRT_7", lens="astra"), id="f_t"))}]
-        read += [{"lens": r["role"], "run": r["run"], "content_id": "sha256:5d0c", "applied": None} for r in between]
+        read += [{"lens": r["role"], "run": r["run"], "content_id": contents[1], "applied": None} for r in between]
         shown = lens_applied(self.LATER, *(later or ()))
         shown["effects"][1]["state"] = effect
         shown = {"findings": [], "rulings": []} if later == "bare" else shown     # a Run that uploaded none
-        read.append({"lens": "astra", "run": self.LATER, "content_id": "sha256:5d0d",
+        read.append({"lens": "astra", "run": self.LATER, "content_id": contents[2],
                      "applied": None if later is None else shown})
         heads = {self.RUN: self.FIRST, self.LATER: self.SECOND} if heads is None else heads
         return closed.later(github.Replay([e for f in found for e in f]), self.REPO, runs, read, heads)
@@ -11045,7 +11048,8 @@ class PushedLines(unittest.TestCase):
         again = [self.annotation("f_6", "p89/a.md", 4, 7), self.annotation("f_x", "p89/b.md", 3, 9),
                  self.annotation("f_y", "p89/c.md", 5)]
         got = self.later(compare, self.outcome(39100000002, self.LATER), later=again,
-                         between=[lens_run("r_01JA6Z5", role="pr-review")])
+                         between=[lens_run("r_01JA6Z5", role="pr-review")],
+                         contents=("sha256:5d0c", "sha256:5d0e", "sha256:5d0d"))
         none = {"reported_later": None, "lines_changed": None}
         self.assertEqual(got, {"f_5": {"reported_later": True, "lines_changed": False},
                                "f_7": {"reported_later": False, "lines_changed": True},
@@ -11075,12 +11079,37 @@ class PushedLines(unittest.TestCase):
         shown = {"findings": [{"location": {"path": "p89/a.md", "start_line": 9, "end_line": 4}}, {}]}
         self.assertEqual(closed._answers({"path": "p89/a.md", "start_line": 5}, found, shown),
                          {"reported_later": False, "lines_changed": False})
+        # Lines all removed are not reported again; a later Finding with no location is on no path.
+        self.assertEqual(closed._answers({"path": "x", "start_line": 1, "end_line": 1}, {"x": [(1, 1, ["-"])]},
+                                         {"findings": [{"location": None},
+                                                       {"location": {"path": "x", "start_line": 1, "end_line": 1}}]}),
+                         {"reported_later": False, "lines_changed": True})
+        self.assertEqual(closed._answers({"path": "x", "start_line": 2, "end_line": 2}, {"x": [(1, 1, ["-"])]},
+                                         {"findings": [{"location": None}]}),
+                         {"reported_later": False, "lines_changed": False})
+        self.assertEqual(closed._answers({"path": "x", "start_line": 5}, {}, {"findings": [
+            {"location": {"path": "x", "start_line": 3, "end_line": 5}}]}), {"reported_later": True, "lines_changed": False})
         # Two GitHub runs named by one Run, or an outcome of another Run, is no outcome.
         for runs, found in ((listed_runs(lens_run(self.LATER), ids={self.LATER: [1, 2]}), self.outcome(1, self.LATER)),
                             (listed_runs(lens_run(self.LATER)), self.outcome(39100000000, self.RUN))):
             self.assertFalse(closed._reviewed(github.Replay(list(found)), self.REPO, runs, self.LATER))
         self.assertTrue(closed._reviewed(github.Replay(self.outcome(39100000000, self.LATER)), self.REPO,
                                          listed_runs(lens_run(self.LATER)), self.LATER))
+
+    def test_an_annotation_is_answered_against_its_lenss_next_content_and_none_where_a_content_is_unread(self):
+        compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
+        again = [self.annotation("f_6", "p89/a.md", 4, 7)]
+        rerun = [lens_run("r_01JA6Z6", role="astra")]
+        got = self.later(compare, self.outcome(39100000002, self.LATER), later=again, between=rerun)
+        self.assertEqual((got["f_5"], got["f_7"]), ({"reported_later": True, "lines_changed": False},
+                                                   {"reported_later": False, "lines_changed": True}))
+        none = {"reported_later": None, "lines_changed": None}
+        for contents in ((None, "sha256:5d0c", "sha256:5d0d"), ("sha256:5d0c", None, "sha256:5d0d"),
+                         ("sha256:5d0c", "sha256:5d0c", None)):
+            got = self.later(compare, self.outcome(39100000002, self.LATER), later=again, between=rerun,
+                             contents=contents, heads={self.RUN: self.FIRST, "r_01JA6Z6": self.SECOND,
+                                                       self.LATER: self.SECOND})
+            self.assertEqual((got["f_5"], got["f_7"]), (none, none), contents)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ P89 = ("tests.test_adapters.PushedLines.test_a_compare_maps_lines_past_a_push_as
 DESCENT = ("tests.test_adapters.PushedLines.test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree",)
 HUNKS = ("tests.test_adapters.PushedLines.test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed",)
 NEXT = ("tests.test_adapters.PushedLines.test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped",)
+CONTENT = ("tests.test_adapters.PushedLines.test_an_annotation_is_answered_against_its_lenss_next_content_and_none_where_a_content_is_unread",)
 
 TARGETS = ("adapters/closed.py",)
 MUTANTS = [
@@ -183,7 +184,25 @@ MUTANTS = [
     ("a removed line is read as unchanged", 'adapters/closed.py',
      'changed, o = changed or start <= o <= end, o + 1', 'o = o + 1', HUNKS),
     ("the next Run of another Lens is read as the annotation's", 'adapters/closed.py',
-     'for r in read[at + 1:] if r["lens"] == run["lens"]', 'for r in read[at + 1:]', NEXT),
+     'if r["lens"] == run["lens"]\n                      and r["content_id"]', 'if r["content_id"]', NEXT),
+    ("a re-run on the same content is read as the next content", 'adapters/closed.py',
+     '\n                      and r["content_id"] != run["content_id"]), None)', '), None)', CONTENT),
+    ("a later Run of unread content is answered against", 'adapters/closed.py',
+     ' or after["content_id"] is None or run', ' or run', CONTENT),
+    ("an annotation of unread content is answered", 'adapters/closed.py',
+     ' or run["content_id"] is None:', ':', CONTENT),
+    ("a line put after a kept line in a replacing hunk is among the lines", 'adapters/closed.py',
+     'o, n, touched = o + 1, n + 1, False', 'o, n = o + 1, n + 1', HUNKS),
+    ("the first line after the last hunk is left out", 'adapters/closed.py',
+     '    if max(start, o) <= end:\n', '    if max(start, o) < end:\n', HUNKS),
+    ("lines all removed are compared with a later Finding", 'adapters/closed.py',
+     'again = lines is not None and any(', 'again = any(', NEXT),
+    ("a count that is true or false is read as a number", 'adapters/closed.py',
+     'all(type(f.get(k)) is int and', 'all(isinstance(f.get(k), int) and', DESCENT),
+    ("a later Finding ending on the annotation's first line is not reported again", 'adapters/closed.py',
+     'lines[0] <= _span(g["location"])[1]', 'lines[0] < _span(g["location"])[1]', NEXT),
+    ("a later Finding with a null location is read as a place", 'adapters/closed.py',
+     '(g.get("location") or {}).get("path")', 'g.get("location", {}).get("path")', NEXT),
     ("a later Run whose Effect failed shows what it found", 'adapters/closed.py',
      '                or any(e["state"] not in ("applied", "already_applied") for e in shown["effects"]) \\\n', '', NEXT),
     ("a later Run that ended otherwise shows what it found", 'adapters/closed.py',
@@ -191,7 +210,7 @@ MUTANTS = [
     ("a later Run with no outcome shows what it found", 'adapters/closed.py',
      '    return whole and isinstance(record, dict)', '    return record is None or isinstance(record, dict)', NEXT),
     ("a later Finding on another path is reported again", 'adapters/closed.py',
-     'g.get("location", {}).get("path") == where["path"] and ', '', NEXT),
+     '(g.get("location") or {}).get("path") == where["path"] and ', '', NEXT),
     ("a later Finding over the lines unmapped is reported again", 'adapters/closed.py',
      '_span(g["location"])[0] <= lines[1] and lines[0] <=', '_span(g["location"])[0] <= where["start_line"] and where["start_line"] <=',
      NEXT),
