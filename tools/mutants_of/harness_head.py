@@ -303,4 +303,11 @@ MUTANTS = [
     ('an entry whose kind cannot be read stops the removal', 'harness/head.py',
      '        return entry.is_dir(follow_symlinks=False)\n    except OSError:',
      '        return entry.is_dir(follow_symlinks=False)\n    except RuntimeError:', ('tests.test_harness.Head.test_a_folder_of_links_alone_is_held_and_a_name_that_cannot_be_written_refuses_the_head',)),
+    # Issue 1679: Carbon's read of #1593.
+    ('a head is removed through a negative descriptor, which may name the working folder', 'harness/head.py',
+     '    if dir_fd is None or dir_fd < 0 or not _named(into, dir_fd):',
+     '    if dir_fd is None or not _named(into, dir_fd):', ('tests.test_harness.Head.test_remove_given_a_negative_descriptor_removes_nothing_from_the_working_folder',)),
+    ("a folder at a link's own path is held as the commit's", 'harness/head.py',
+     '               for end in range(1, path.count("/") + 1)}',
+     '               for end in range(1, path.count("/") + 2)}', ('tests.test_harness.Head.test_a_folder_at_a_links_path_is_refused_as_one_its_commit_lacks',)),
 ]
