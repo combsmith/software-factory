@@ -5,29 +5,41 @@ SCORECARD = ("tests.test_tools.Examples.test_a_scorecard_shows_no_share_below_th
 TARGETS = ("schemas/scorecard.schema.json",)
 MUTANTS = [
     # Issue 1674: no share below the least sample; acceptance beside the escaped defects; human gets counts alone.
-    ("a share may stand on fewer than 20", "schemas/scorecard.schema.json",
+    ("a share may stand on 19", "schemas/scorecard.schema.json",
      '          "maximum": 1\n        },\n        "of": {\n          "type": "integer",\n          "minimum": 20\n',
-     '          "maximum": 1\n        },\n        "of": {\n          "type": "integer",\n          "minimum": 0\n',
+     '          "maximum": 1\n        },\n        "of": {\n          "type": "integer",\n          "minimum": 19\n',
      SCORECARD),
-    ("a cost per Finding acted on may stand on fewer than 20", "schemas/scorecard.schema.json",
-     '                  "minimum": 0\n                },\n                "of": {\n                  "type": "integer",\n'
-     '                  "minimum": 20\n',
-     '                  "minimum": 0\n                },\n                "of": {\n                  "type": "integer",\n'
-     '                  "minimum": 0\n',
+    ("a share must stand on 21", "schemas/scorecard.schema.json",
+     '          "maximum": 1\n        },\n        "of": {\n          "type": "integer",\n          "minimum": 20\n',
+     '          "maximum": 1\n        },\n        "of": {\n          "type": "integer",\n          "minimum": 21\n',
      SCORECARD),
-    ("a row may show escaped defects without acceptance", "schemas/scorecard.schema.json",
-     '        "unreadable",\n        "acted",\n        "alone",', '        "unreadable",\n        "alone",', SCORECARD),
+    ("a cost per Finding acted on may stand on 19", "schemas/scorecard.schema.json",
+     '              "minimum": 0\n            },\n            "of": {\n              "type": "integer",\n'
+     '              "minimum": 20\n',
+     '              "minimum": 0\n            },\n            "of": {\n              "type": "integer",\n'
+     '              "minimum": 19\n',
+     SCORECARD),
+    ("a Lens's acceptance may be null", "schemas/scorecard.schema.json",
+     '"description": "Acted on, over the Lens\'s scored Findings",\n          "type": "object",',
+     '"description": "Acted on, over the Lens\'s scored Findings",\n          "type": ["object", "null"],', SCORECARD),
+    ("a Lens's escaped defects may be null", "schemas/scorecard.schema.json",
+     'that a later merge changed",\n      "type": "object",', 'that a later merge changed",\n      "type": ["object", "null"],',
+     SCORECARD),
     ("a fix-forward count need not say the day it is measured from", "schemas/scorecard.schema.json",
-     '          "type": [\n            "object",\n            "null"\n          ],\n          "additionalProperties": false,\n'
-     '          "required": [\n            "count",\n            "from"',
-     '          "type": [\n            "object",\n            "integer",\n            "null"\n          ],\n'
-     '          "additionalProperties": false,\n          "required": [\n            "count",\n            "from"',
-     SCORECARD),
+     '            "count",\n            "from"\n', '            "count"\n', SCORECARD),
     ("human may be given a share", "schemas/scorecard.schema.json",
-     '      "type": "object",\n      "additionalProperties": false,\n      "required": [\n        "severity",\n'
-     '        "unreadable"\n      ],',
-     '      "type": "object",\n      "required": [\n        "severity",\n        "unreadable"\n      ],', SCORECARD),
-    ("human may be a Lens's row", "schemas/scorecard.schema.json",
-     '            "advisory",\n            "tool"\n', '            "advisory",\n            "tool",\n            "human"\n',
+     'no person is scored on a public feed",\n      "type": "object",\n      "additionalProperties": false,',
+     'no person is scored on a public feed",\n      "type": "object",', SCORECARD),
+    ("a scored Lens may be named human", "schemas/scorecard.schema.json",
+     '"pattern": "^(?!human$)[a-z0-9][a-z0-9-]*$",\n          "maxLength": 64\n        },\n        "kind"',
+     '"pattern": "^[a-z0-9][a-z0-9-]*$",\n          "maxLength": 64\n        },\n        "kind"', SCORECARD),
+    ("a scored Lens may be of kind human", "schemas/scorecard.schema.json",
+     '            "role",\n            "advisory"\n', '            "role",\n            "advisory",\n            "human"\n',
+     SCORECARD),
+    ("a deterministic check may be given acceptance", "schemas/scorecard.schema.json",
+     '"additionalProperties": false,\n      "required": [\n        "lens",\n        "severity",',
+     '"required": [\n        "lens",\n        "severity",', SCORECARD),
+    ("a criterion's row may carry a cost", "schemas/scorecard.schema.json",
+     '"additionalProperties": false,\n      "required": [\n        "criterion",', '"required": [\n        "criterion",',
      SCORECARD),
 ]

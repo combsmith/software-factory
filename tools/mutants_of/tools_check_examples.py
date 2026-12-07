@@ -305,4 +305,6 @@ MUTANTS = [
      '              "scorecard", "pass", "writes",', '              "pass", "writes",', OUTCOME_CODES),
     ("scorecard/1 is in no class of the envelope", 'tools/check_examples.py',
      ' "scorecard": "record",', '', SCORECARD),
+    ("a published kind may carry a body", 'tools/check_examples.py',
+     ' and _string_only(prop) and kind not in PUBLISHED:', ' and _string_only(prop):', OUTCOME_CODES),
 ]

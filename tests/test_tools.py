@@ -415,8 +415,10 @@ class Examples(unittest.TestCase):
         for kind in ("finding-outcome", "scorecard"):
             schema = json.loads((ROOT / "schemas" / ("%s.schema.json" % kind)).read_text())
             schema["properties"]["note"] = {"type": "string"}
-            root = clone({"schemas/%s.schema.json" % kind: json.dumps(schema)})
-            self.assertTrue(caught(check_examples.run(root), "schema %s admits text at $.note" % kind), kind)
+            schema["properties"]["body"] = {"type": "string"}
+            problems = check_examples.run(clone({"schemas/%s.schema.json" % kind: json.dumps(schema)}))
+            for name in ("note", "body"):
+                self.assertTrue(caught(problems, "schema %s admits text at $.%s" % (kind, name)), (kind, name))
 
     def test_the_facts_hold_no_score(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])

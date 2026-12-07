@@ -64,6 +64,8 @@ RECORDS = (("pass", "facts"), ("pass", "decision"), ("pass", "issue-facts"), ("p
 SPACES = ("\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009"
           "\u200a\u2028\u2029\u202f\u205f\u3000")
 TEXT_FIELD = "body"
+# What the control room publishes holds no body either: its repo is public (issue 1674).
+PUBLISHED = ("finding-outcome", "scorecard")
 UNTRUSTED_FIELD = "untrusted"
 UNTRUSTED_KIND = "view-item"
 # The feed's one plain sentence for each reason a pull request's Decision carries, shown to a person beside the codes
@@ -284,7 +286,7 @@ def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: 
     for name, prop in schema.get("properties", {}).items():
         # A body is one string, and what is untrusted is marked only on the feed: neither exempts an object of strings
         # under its name in a Task.
-        if name == TEXT_FIELD and _string_only(prop):
+        if name == TEXT_FIELD and _string_only(prop) and kind not in PUBLISHED:
             continue
         if name == UNTRUSTED_FIELD and kind == UNTRUSTED_KIND:
             continue

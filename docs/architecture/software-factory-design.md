@@ -2779,15 +2779,16 @@ items whose window has closed. The file's other measures (§8.4) join it in slic
 
 | Part | Holds |
 |---|---|
-| A Lens's row | Over all its criteria, or one. Acceptance, the counts by severity and the escaped defects are required together; the Findings `unreadable`, a Run past retention among them, are counted beside, in no share |
-| A share | Its own denominator beside its value, never below 20; null below it, the counts beside it still shown |
-| Fix forward | A count of `fixed_forward` carries the day it is measured from; null where it is not measured |
-| `human` | A block of its own, counts by severity alone: no share, no verdict, no actor. No Lens's row is of kind `human` |
-| The writer's refusals | A share whose denominator is not its measure's; a null share at 20 or more; acceptance for a deterministic check; a cost or escaped defects in a criterion's row; days of fix forward that differ from the configuration's |
+| A scored Lens | Acceptance, the counts by severity, the cost and the escaped defects, each required and never null, so that none is shown alone; the Findings `unreadable`, a Run past retention among them, counted beside, in no share. Its criteria nested below it, each without cost or escaped defects, since a miss has no criterion |
+| A deterministic check | Its own list, with no acceptance and no criteria: it is not scored |
+| A share | Its own denominator beside its value, to four places, never below 20; null below it, the counts beside it still shown. The missed share for each kind sits beside the one over both |
+| Fix forward | The card says the day it is measured from, or null; a count of `fixed_forward` carries that day too |
+| `human` | A block of its own, counts by severity alone: no share, no verdict, no actor. No scored Lens is named `human` or of that kind |
+| The writer's refusals | A share whose denominator is not its measure's, or whose value is not its count over it; a null share at 20 or more; a cost per Finding acted on where the cost is null; two rows for one Lens or criterion; a day of fix forward not the configuration's; a Lens the configuration does not name, so that a person is only ever `human`; a repo not configured as public |
 
 **Which Lenses.** A Lens is measured only where its Findings reach a Run's artifact or a thread the facts port reads:
 `pr-review`, the advisory readers inside the review Run, third-party reviewers, deterministic checks, and `human` as
-one row with counts only, no share and no verdict. A desk reader whose tally is written by hand in a pull request is
+a block of its own with counts only, no share and no verdict. A desk reader whose tally is written by hand in a pull request is
 text from outside, and is not measured.
 
 **Guardrails.**

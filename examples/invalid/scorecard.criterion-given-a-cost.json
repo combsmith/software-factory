@@ -4,11 +4,11 @@
   "merged_from": "2026-11-11",
   "merged_through": "2026-11-30",
   "least": 20,
+  "fix_forward_from": null,
   "lenses": [
     {
-      "lens": "human",
-      "kind": "human",
-      "criterion": null,
+      "lens": "pr-review",
+      "kind": "role",
       "severity": {
         "blocking": 0,
         "major": 2,
@@ -42,12 +42,49 @@
           "of": 1,
           "share": null
         },
+        "missed_reverted": {
+          "count": 1,
+          "of": 1,
+          "share": null
+        },
+        "missed_fixed_forward": null,
         "not_shown": 0,
         "unreadable": 0,
         "unmapped": 0
-      }
+      },
+      "criteria": [
+        {
+          "criterion": "PR-3",
+          "severity": {
+            "blocking": 0,
+            "major": 1,
+            "minor": 0,
+            "info": 0,
+            "none": 0
+          },
+          "unreadable": 0,
+          "acted": {
+            "count": 1,
+            "of": 1,
+            "share": null
+          },
+          "alone": {
+            "count": 1,
+            "of": 1,
+            "share": null,
+            "unmapped": 0
+          },
+          "changed": 0,
+          "cost": {
+            "runs": 9,
+            "usd": 3.6,
+            "per_acted": null
+          }
+        }
+      ]
     }
   ],
+  "tools": [],
   "human": {
     "severity": {
       "blocking": 0,

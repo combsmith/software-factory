@@ -4,11 +4,11 @@
   "merged_from": "2026-11-11",
   "merged_through": "2026-11-30",
   "least": 20,
+  "fix_forward_from": null,
   "lenses": [
     {
       "lens": "pr-review",
       "kind": "role",
-      "criterion": null,
       "severity": {
         "blocking": 0,
         "major": 2,
@@ -42,12 +42,20 @@
           "of": 1,
           "share": null
         },
+        "missed_reverted": {
+          "count": 1,
+          "of": 1,
+          "share": null
+        },
+        "missed_fixed_forward": null,
         "not_shown": 0,
         "unreadable": 0,
         "unmapped": 0
-      }
+      },
+      "criteria": []
     }
   ],
+  "tools": [],
   "human": {
     "severity": {
       "blocking": 0,
@@ -57,7 +65,7 @@
       "none": 1
     },
     "unreadable": 0,
-    "missed": {
+    "acted": {
       "count": 1,
       "of": 1,
       "share": null
