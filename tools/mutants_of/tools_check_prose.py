@@ -41,6 +41,8 @@ MUTANTS = [
      '.replace("\\r\\n", "\\n").replace("\\r", "\\n")', "", CAPS),
     ("a shebang joins the block below it", "tools/check_prose.py",
      ' \\\n                and not (token.start[0] == 1 and token.string.startswith("#!")):', ":", CAPS),
+    ("a comment that opens with #! on any line is skipped", "tools/check_prose.py",
+     'and not (token.start[0] == 1 and token.string.startswith("#!"))', 'and not (token.string.startswith("#!"))', CAPS),
     ("a file that opens with a mark of its order is not read", "tools/check_prose.py",
      '    text = text[1:] if text.startswith("\\ufeff") else text\n', "", CAPS),
     ("a linked file is read", "tools/check_prose.py", ' or path.is_symlink() or', " or", READ),
