@@ -98,6 +98,8 @@ MUTANTS = [
      '    "path_needs_person",\n',
      '',
      ('tests.test_decide.TheFactorysOwnRules.test_a_change_to_a_path_only_a_person_decides_waits_for_a_person',)),
+    ("a criterion waiting for a person is nobody's to see", 'kernel/decide.py', '    "acceptance_needs_person",\n', '',
+     ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
     # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
     ("a Run that ended person is nobody's to see", 'kernel/decide.py', '    "run_needs_person",\n', '', PERSON_RUN),
     ("a Run that ended person is run again", 'kernel/decide.py',

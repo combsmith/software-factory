@@ -1154,9 +1154,9 @@ def confirmed_by_a_person(facts: dict) -> bool:
 
 
 def acceptance_reading(facts: dict) -> tuple:
-    """What Convergence's fourth condition says (§4.2 item 4, §4.8, I-31), as (reading, criteria): 'none' where the item
-    has no acceptance contract, 'failing' with the criteria that failed, 'missing' with those that have no passing
-    evidence, or 'passing'. The contract is read first, and counts (contract_reading).
+    """What Convergence's fourth condition says (§4.2 item 4, §4.8, I-31), as (reading, criteria): 'none' with no
+    contract, 'failing' with those that failed, 'person' with those lacking passing evidence if all are human, else
+    'missing', or 'passing'. The contract is read first, and counts (contract_reading).
 
     Only a result given on this content counts, from its criterion's reporter. A failure on it is read first, as a
     failed check is: any failing result for a criterion fails it, whatever else was given for it. A criterion of kind
@@ -1177,6 +1177,8 @@ def acceptance_reading(facts: dict) -> tuple:
     if fails:
         return "failing", fails
     lacking = [c for c in ids if "passing" not in said[c]]
+    if lacking and all(c["kind"] == t.HUMAN_KIND for c in criteria if c["id"] in lacking):
+        return "person", lacking
     if lacking:
         return "missing", lacking
     return "passing", []
@@ -1495,13 +1497,18 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
         return {"state": t.ADDRESSING, "reason": "awaiting_human", "evidence": sorted(turns)}
 
     # Then the acceptance contract's evidence, where the item has one: every criterion has passing evidence on this
-    # content (I-31). The contract itself was read above. Neither reading is a wait a queued item is read past: the
+    # content (I-31). The contract itself was read above. No reading is a wait a queued item is read past: the
     # merge queue knows nothing of the contract.
     said, criteria = acceptance_reading(facts)
     if said == "failing":
         return {"state": t.ADDRESSING, "reason": "acceptance_failed", "evidence": criteria}
     if said == "missing":
         return {"state": t.VERIFYING, "reason": "acceptance_evidence_missing", "evidence": criteria}
+
+    # Only human criteria lacking: a person's wait. Beside a reported one the reporter goes first, since its push
+    # would end the person's approval (issue 1698).
+    if said == "person":
+        return {"state": t.VERIFYING, "reason": "acceptance_needs_person", "evidence": criteria}
 
     # A change to a model Lens's own inputs needs a person as well as every model Lens's review: with one model family,
     # the only judge that is not the Lens is a person (issue 140). It is no wait a queued item is read past.

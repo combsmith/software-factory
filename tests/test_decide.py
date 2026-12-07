@@ -12,6 +12,7 @@ import subprocess
 import sys
 import unittest
 
+from controller import feed
 from kernel import brakes, derive
 from kernel.decide import _decision, decide, left_alone, still_wanted, stuck_runs, unnamed_scope
 from tests.support import (COMMIT, CONFIG, DIGEST, GREEN, LENS_OF, MAINTAINER, NOW, OTHER_APP, OTHER_WORKFLOW, QUEUE_APP,
@@ -3063,8 +3064,8 @@ class Acceptance(unittest.TestCase):
                   [review("commented", kind="human", name=MAINTAINER["name"])])
         for reviews in others:
             d = go(f(reviews), REVIEWED)
-            self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"]),
-                             ("verifying", "acceptance_evidence_missing", ["AC-1", "AC-3"], "nothing"), reviews)
+            self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"]),
+                             ("verifying", "acceptance_needs_person", ["AC-1", "AC-3"], "nothing", "needs_you"), reviews)
         # A check's result for it is unreadable, from any check, even beside a person's approval; and whatever the
         # configuration names for the kind, only a person passes it.
         for check in (REPORTER, dict(REPORTER, app_id=OTHER_APP)):
@@ -3076,6 +3077,32 @@ class Acceptance(unittest.TestCase):
         # It never fails: a person objects with a request for changes, which gates as it always did.
         d = go(f([review("changes_requested", kind="human", name=MAINTAINER["name"])]), REVIEWED)
         self.assertEqual((d["reason"], d["outcome"]), ("human_finding", "admit"))
+
+    def test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter(self):  # issue 1698
+        # The person is asked last, once: a reported result still missing needs a push, which would end their approval.
+        def f(given, reviews=(), **over):
+            return facts(acceptance=contract([("AC-1", "human"), "AC-2", ("AC-3", "human")], given),
+                         reviews=list(reviews), **dict(AGENT, **over))
+
+        table = json.loads((ROOT / "config" / "feed.json").read_text())
+        alone = go(f([evidence("AC-2")]), REVIEWED)
+        self.assertEqual((alone["state"], alone["reason"], alone["evidence"], alone["outcome"], alone["attention"]),
+                         ("verifying", "acceptance_needs_person", ["AC-1", "AC-3"], "nothing", "needs_you"))
+        self.assertEqual(feed.next_actor(alone, table), "maintainer")
+        beside = go(f([]), REVIEWED)
+        self.assertEqual((beside["state"], beside["reason"], beside["evidence"], beside["outcome"], beside["attention"]),
+                         ("verifying", "acceptance_evidence_missing", ["AC-1", "AC-2", "AC-3"], "nothing", "review"))
+        self.assertEqual(feed.next_actor(beside, table), "lens")
+        # A person's approval of this content passes them, and nothing waits on a person.
+        person = review(kind="human", name=MAINTAINER["name"])
+        d = go(f([evidence("AC-2")], [person]), REVIEWED)
+        self.assertEqual((d["state"], d["reason"]), ("converged", "approval_due"))
+        # Queued, a person's approval a person dismissed takes it out under the new code.
+        d = go(f([evidence("AC-2")], [dismissed(person, MAINTAINER, "approved")] + APPROVED, queue=True), REVIEWED)
+        self.assertEqual((d["reason"], d["outcome"], d["action"]), ("acceptance_needs_person", "act", "dequeue"))
+        asked = {row["reason"]: row for row in table["decision_required"]}
+        self.assertEqual((asked["acceptance_needs_person"]["question"], asked["acceptance_needs_person"]["choices"]),
+                         ("a_criterion_needs_you", ["approve", "close"]))
 
     def test_an_unreadable_contract_admits_nothing(self):  # I-13
         # A contract whose approval or criteria cannot be read is read early, as an unreadable fact is, so it admits no
