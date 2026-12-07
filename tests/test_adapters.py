@@ -10925,5 +10925,135 @@ class Closed(unittest.TestCase):
                                         pass_stored(9, pass_zip(self.record("2026-10-11T12:40:10Z"))), either[1]))
 
 
+class PushedLines(unittest.TestCase):
+    """An annotation's lines mapped past each push by a compare, and its Lens's next Run read over them (issue 1710)."""
+    REPO = "combsmith/software-factory-canary"
+    FIRST, SECOND, THIRD, FORCED = ("5cc31a1b0a527e530f8d569a04db0fa4576d96c8", "8cb0087e401bebc78c011c45954c26ef453cb80a",
+                                    "c5327dc3ce904444ed06c396f648f58722440b5a", "000981951beb32a32e9dede7c95a34bc55150ff8")
+    RUN, LATER = "r_01JA6Z", "r_01JA7Z"
+
+    def pushed(self, earlier, later, *at, json_body=None, diff=None):
+        found = exchanges("P-89")
+        asked = [copy.deepcopy(found[i]) for i in at]
+        if json_body is not None:
+            json_body(asked[0]["response"]["body"])
+        if diff is not None:
+            diff(asked[1]["response"])
+        return closed.pushed(github.Replay(asked), self.REPO, earlier, later)
+
+    def test_a_compare_maps_lines_past_a_push_as_the_trial_recorded(self):
+        # trials/P-89.json: a line put after line 2 of a.md and its line 7 changed; then b.md alone; then a force push.
+        once = self.pushed(self.FIRST, self.SECOND, 4, 5)
+        self.assertEqual(sorted(once), ["p89/a.md", "p89/b.md"])
+        self.assertEqual(closed.mapped(once["p89/a.md"], 5, 5), ((6, 6), False))
+        self.assertEqual(closed.mapped(once["p89/a.md"], 7, 7), ((8, 8), True))
+        # Line 5 of the first head reads as line 6 of the second, by the contents API at each.
+        texts = [base64.b64decode(body("P-89", at)["content"]).decode().split("\n") for at in (6, 7)]
+        self.assertEqual(texts[0][4], texts[1][5])
+        twice = self.pushed(self.FIRST, self.THIRD, 8, 9)
+        self.assertEqual(closed.mapped(twice["p89/a.md"], 5, 7), ((6, 8), True))
+        self.assertEqual(closed.mapped(twice["p89/b.md"], 2, 2), ((2, 2), False))
+        self.assertEqual(sorted(self.pushed(self.SECOND, self.THIRD, 10, 11)), ["p89/b.md"])
+        self.assertEqual(self.pushed(self.SECOND, self.SECOND, 12, 13), {})
+        # After the force push the later head descends from neither: diverged, so nothing is mapped.
+        self.assertIsNone(self.pushed(self.THIRD, self.FORCED, 14, 15))
+        self.assertIsNone(self.pushed(self.FIRST, self.FORCED, 16))
+
+    def test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree(self):
+        self.assertIsNotNone(self.pushed(self.FIRST, self.SECOND, 4, 5))
+        for change in (lambda b: b.update(status="diverged"), lambda b: b.update(behind_by=1),
+                       lambda b: b.update(behind_by=None), lambda b: b.update(merge_base_commit={"sha": "0" * 40}),
+                       lambda b: b.update(merge_base_commit=None), lambda b: b.update(files=None),
+                       lambda b: b.update(files=b["files"] * 150), lambda b: b["files"][0].update(additions=True),
+                       lambda b: b["files"][0].update(deletions=-1), lambda b: b["files"][0].update(filename=None),
+                       lambda b: b["files"].pop(), lambda b: b["files"][0].update(additions=3),
+                       lambda b: b["files"][1].update(filename="p89/c.md"), lambda b: b.clear()):
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=change), change)
+        for change in (lambda r: r.update(status=406), lambda r: r.update(body={"message": "Not Acceptable"}),
+                       lambda r: r.update(body=r["body"].replace("@@ -1,3 +1,3 @@", "@@ -1,4 +1,3 @@"))):
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, diff=change), change)
+        for earlier, later in ((self.FIRST, None), ("5cc31a1", self.SECOND), (self.FIRST.upper(), self.SECOND)):
+            self.assertIsNone(closed.pushed(github.Replay([]), self.REPO, earlier, later))
+        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4))     # the diff unanswered
+
+    def test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed(self):
+        modified = "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n"
+        diff = modified + "@@ -2,0 +3,1 @@\n+put\n@@ -5,2 +5,0 @@\n-gone\n-gone\n@@ -20 +19 @@\n-was\n+is\n"
+        hunks = closed.changes(diff)["x"]
+        self.assertEqual(closed.mapped(hunks, 1, 2), ((1, 2), False))      # a line put after line 2 is past them
+        self.assertEqual(closed.mapped(hunks, 2, 3), ((2, 4), True))       # but between 2 and 3 it is among them
+        self.assertEqual(closed.mapped(hunks, 3, 4), ((4, 5), False))
+        self.assertEqual(closed.mapped(hunks, 5, 6), (None, True))         # every line removed
+        self.assertEqual(closed.mapped(hunks, 4, 8), ((5, 7), True))
+        self.assertEqual(closed.mapped(hunks, 10, 12), ((9, 11), False))   # between hunks, moved by the counts before
+        self.assertEqual(closed.mapped(hunks, 20, 20), ((19, 19), True))
+        self.assertEqual(closed.mapped(hunks, 30, 31), ((29, 30), False))  # after the last hunk
+        self.assertEqual(closed.mapped([], 4, 6), ((4, 6), False))
+        self.assertIsNone(closed.mapped(None, 4, 6))
+        for other in ("new file mode 100644\n", "deleted file mode 100644\n", "old mode 100644\nnew mode 100755\n"):
+            self.assertEqual(closed.changes("diff --git a/x b/x\n" + other + "index 0..1\n--- a/x\n+++ b/x\n"
+                                            "@@ -1 +1 @@\n-a\n+b\n"), {"x": None}, other)
+        self.assertEqual(closed.changes("diff --git a/x b/x\nindex 1..2\nBinary files a/x and b/x differ\n"), {"x": None})
+        for unread in ("diff --git a/x b/y\nrename from x\nrename to y\n", modified + "@@ -1,2 +1,2 @@\n a\n",
+                       modified + "@@ -1 +1 @@\n*a\n+b\n", "junk\n" + modified, modified + modified,
+                       'diff --git "a/x y" "b/x y"\n'):
+            self.assertIsNone(closed.changes(unread), unread)
+        self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n"),
+                         {"x": [(1, 1, ["-", "+"])]})
+        self.assertEqual(closed.changes(""), {})
+        self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n+b\n+c\n"), {"x": None})   # a line past its hunk
+
+    def annotation(self, ident, path, start, end=None):
+        return dict(finding_on("CR_kwDOA7:n1", lens="astra", surface="annotation"), id=ident,
+                    location={"path": path, "start_line": start, "end_line": start if end is None else end})
+
+    def outcome(self, github_id, run, said=None):
+        record = {"schema": "outcome/1", "run": run, "release": "factory/v0.3.1", "outcome": said,
+                  "reason": None if said is None else "result_invalid"}
+        return stored(self.REPO, github_id, outcome_zip(record))
+
+    def later(self, *found, later=(), heads=None, effect="applied", between=()):
+        first = dict(lens_run(self.RUN, role="astra"), started_at="2026-10-21T15:00:00Z")
+        runs = listed_runs(first, *between, lens_run(self.LATER, role="astra"))
+        read = [{"lens": "astra", "run": self.RUN, "content_id": "sha256:5d0c", "applied": lens_applied(
+                    self.RUN, self.annotation("f_5", "p89/a.md", 5), self.annotation("f_7", "p89/a.md", 7),
+                    self.annotation("f_b", "p89/b.md", 2, 3), self.annotation("f_c", "p89/c.md", 4),
+                    dict(finding_on("PRRT_7", lens="astra"), id="f_t"))}]
+        read += [{"lens": r["role"], "run": r["run"], "content_id": "sha256:5d0c", "applied": None} for r in between]
+        shown = lens_applied(self.LATER, *(later or ()))
+        shown["effects"][1]["state"] = effect
+        read.append({"lens": "astra", "run": self.LATER, "content_id": "sha256:5d0d",
+                     "applied": None if later is None else shown})
+        heads = {self.RUN: self.FIRST, self.LATER: self.SECOND} if heads is None else heads
+        return closed.later(github.Replay([e for f in found for e in f]), self.REPO, runs, read, heads)
+
+    def test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped(self):
+        compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
+        again = [self.annotation("f_6", "p89/a.md", 6), self.annotation("f_x", "p89/b.md", 3, 9),
+                 self.annotation("f_y", "p89/c.md", 5)]
+        got = self.later(compare, self.outcome(39100000002, self.LATER), later=again,
+                         between=[lens_run("r_01JA6Z5", role="pr-review")])
+        none = {"reported_later": None, "lines_changed": None}
+        self.assertEqual(got, {"f_5": {"reported_later": True, "lines_changed": False},
+                               "f_7": {"reported_later": False, "lines_changed": True},
+                               "f_b": {"reported_later": True, "lines_changed": False},
+                               "f_c": {"reported_later": False, "lines_changed": False},
+                               "f_6": none, "f_x": none, "f_y": none})
+        # A Run that ended otherwise, recorded nothing, or whose Effect did not land, shows nothing it found.
+        for found, kwargs in (((compare, self.outcome(39100000001, self.LATER, said="item")), {}),
+                              ((compare, self.outcome(39100000001, self.LATER, said="item")[:1]), {}),
+                              ((compare,), {"later": None}),
+                              ((compare,), {"effect": "failed"})):
+            got = self.later(*found, **kwargs)
+            self.assertEqual((got["f_5"], got["f_7"]), ({"reported_later": None, "lines_changed": False},
+                                                       {"reported_later": None, "lines_changed": True}), kwargs)
+        # No head, or a later head forced past the earlier: neither answer.
+        for heads, found in (({self.RUN: self.FIRST}, ()), ({self.RUN: self.THIRD, self.LATER: self.FORCED},
+                                                            ([exchanges("P-89")[14]],))):
+            got = self.later(*found, later=again, heads=heads)
+            self.assertEqual([got[f] for f in ("f_5", "f_7", "f_b", "f_c")], [none] * 4, heads)
+        self.assertEqual(closed.later(github.Replay([]), self.REPO, {}, None, {}), {})
+
+
 if __name__ == "__main__":
     unittest.main()

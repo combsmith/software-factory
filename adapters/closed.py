@@ -8,6 +8,9 @@ section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
   item, and the first's reconciliation whole.
+- `later`: each annotation's two answers against the next Run of its Lens (issue 1710): its lines mapped through the
+  compare of the two Runs' heads, read only where the later descends from the earlier (trials/P-89.json). A Run's
+  head is its check run's commit, which apply posts on: neither the run record nor `applied/1` keeps one.
 """
 from __future__ import annotations
 
@@ -16,14 +19,18 @@ import json
 import re
 import urllib.parse
 
-from adapters import artifacts, passes
-from adapters.github import PASSED, Unanswered, request
+from adapters import artifacts, passes, pull
+from adapters.github import DIFF, PASSED, Unanswered, request
 from tools.jsonschema_lite import validate
 
 PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is not whole
 SPAN = 3600                  # seconds of passes listed on each side of a merge; a pass further off is not looked for
 RECORDS = 6                  # the pass records read for one merge; more is not whole
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
+COMPARED = 300               # the files a compare lists at most; one that lists so many may hold more
+DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
+GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
+HEADER = re.compile(r"@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -234,3 +241,154 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
     whole = "reconciliation" in first and isinstance(first.get("alerts"), list) and not lists(first) \
         and "reconciliation_unreadable" not in first["alerts"] and first["context"]["passes_since"] is not None
     return False if lists(last) and whole else None
+
+
+def changes(text: str):
+    """`{path: hunks}` of each file a compare's diff names, a hunk `(old start, new start, marks)`; None for a file
+    added, deleted, binary or of another mode (P-89 saw none). None for a diff unread, or one that renames or copies,
+    which can move an annotation's file out of its path."""
+    files, path, old, new = {}, None, 0, 0
+    for line in text.split("\n"):
+        if old or new:
+            mark = line[:1]
+            if mark == "\\":
+                continue
+            if mark not in (" ", "-", "+"):
+                return None
+            old, new = old - (mark != "+"), new - (mark != "-")
+            if old < 0 or new < 0:
+                return None
+            if files[path] is not None:
+                files[path][-1][2].append(mark)
+            continue
+        if line.startswith("diff --git "):
+            named = GIT.fullmatch(line)
+            if named is None or named.group(1) != named.group(2) or named.group(2) in files:
+                return None
+            path = named.group(2)
+            files[path] = []
+            continue
+        hunk = HEADER.match(line)
+        if not line:     # the diff's last newline
+            continue
+        if path is None:
+            return None
+        if hunk:
+            first, born = int(hunk.group(1)), int(hunk.group(3))
+            old, new = [1 if n is None else int(n) for n in hunk.group(2, 4)]
+            # A side of no lines names the line before it.
+            if files[path] is not None:
+                files[path].append((first + (old == 0), born + (new == 0), []))
+        elif files[path] is not None and not line.startswith(("index ", "--- a/", "+++ b/")):
+            files[path] = None
+    return None if old or new else files
+
+
+def mapped(hunks, start: int, end: int):
+    """`(lines, changed)` of the earlier head's lines `start` to `end` at the later: `(first, last)`, None where every
+    one was removed; changed where one was removed or replaced, or a line was put between two of them. None for a file
+    `changes` cannot map."""
+    if hunks is None:
+        return None
+    kept, changed, o, n = [], False, 1, 1
+    for first, born, marks in hunks:
+        # Lines between hunks only move.
+        if max(start, o) < min(end + 1, first):
+            kept += [max(start, o) + n - o, min(end, first - 1) + n - o]
+        o, n, touched = first, born, False
+        for mark in marks:
+            if mark == " ":
+                kept += [n] if start <= o <= end else []
+                o, n, touched = o + 1, n + 1, False
+            elif mark == "-":
+                touched = touched or start <= o <= end
+                changed, o = changed or start <= o <= end, o + 1
+            else:
+                if touched or start < o <= end:
+                    changed, kept = True, kept + [n]
+                n += 1
+    if max(start, o) <= end:
+        kept += [max(start, o) + n - o, end + n - o]
+    return ((min(kept), max(kept)) if kept else None), changed
+
+
+def pushed(transport, repo: str, earlier: str, later: str):
+    """`changes` from the head `earlier` to `later`, by their compare, read as JSON and as a diff; None unless the later
+    descends from the earlier (P-89: a force push reads `diverged`, and its diff adds each file whole) and both reads
+    name the same files with the same counts."""
+    if not all(isinstance(at, str) and pull.SHA.match(at) for at in (earlier, later)):
+        return None
+    path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
+    try:
+        answer = transport.send(request("GET", path))
+        body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
+        files, base = body.get("files"), body.get("merge_base_commit")
+        if body.get("status") not in DESCENDS or body.get("behind_by") != 0 or not isinstance(base, dict) \
+                or base.get("sha") != earlier or not isinstance(files, list) or len(files) >= COMPARED \
+                or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
+                           and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
+                           for f in files):
+            return None
+        text = transport.send(request("GET", path, accept=DIFF))
+    except Unanswered:
+        return None
+    if text["status"] != 200 or not isinstance(text["body"], str):
+        return None
+    found = changes(text["body"])
+    counts = (len(files), sum(f["additions"] for f in files), sum(f["deletions"] for f in files))
+    if found is None or sorted(found) != sorted(f["filename"] for f in files) or pull._counts(text["body"]) != counts:
+        return None
+    return found
+
+
+def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
+    """Whether the Run left `outcome/1` saying it succeeded: one that ended otherwise reported nothing it read."""
+    named = runs["github_ids"].get(run)
+    if not isinstance(named, list) or len(named) != 1:
+        return False
+    try:
+        held, whole = artifacts.read(transport, repo, named[0])
+        record = json.loads(held.decode("utf-8")) if held is not None else None
+    except (Unanswered, ValueError, RecursionError):
+        return False
+    return whole and isinstance(record, dict) and not validate(record, artifacts.SCHEMA) and record["run"] == run \
+        and record["outcome"] is None
+
+
+def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
+    """`{finding id: {reported_later, lines_changed}}` of each annotation of a Run in `read`, `recorded`'s list, against
+    the next Run of its Lens: by decision 0185, that Run reports a Finding on its path over its lines mapped forward.
+    `heads` names each Run's head commit. Each answer is None where it cannot be read."""
+    out = {}
+    for at, run in enumerate(read or ()):
+        notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
+        after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]), None)
+        if not notes or after is None:
+            out.update({f["id"]: {"reported_later": None, "lines_changed": None} for f in notes})
+            continue
+        found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
+        shown = after["applied"]
+        # A later Run shows all it found only where each Effect it asked for landed and it ended as it should.
+        if shown is None or found is None \
+                or any(e["state"] not in ("applied", "already_applied") for e in shown["effects"]) \
+                or not _reviewed(transport, repo, runs, after["run"]):
+            shown = None
+        for f in notes:
+            out[f["id"]] = _answers(f["location"], found, shown)
+    return out
+
+
+def _answers(where: dict, found, shown) -> dict:
+    start = where.get("start_line")
+    moved = mapped(found.get(where["path"], []), start, where.get("end_line", start)) \
+        if found is not None and isinstance(start, int) else None
+    if moved is None:
+        return {"reported_later": None, "lines_changed": None}
+    lines, changed = moved
+    if shown is None:
+        return {"reported_later": None, "lines_changed": changed}
+    again = lines is not None and any(
+        g["location"]["path"] == where["path"] and isinstance(g["location"].get("start_line"), int)
+        and g["location"]["start_line"] <= lines[1] and lines[0] <= g["location"].get("end_line", g["location"]["start_line"])
+        for g in shown["findings"])
+    return {"reported_later": again, "lines_changed": changed}
