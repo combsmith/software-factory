@@ -1762,7 +1762,8 @@ class SeenPort(unittest.TestCase):
         # A conversion at a time that cannot be read is short, as a close at one is, even once read as gone.
         unread = events[:2] + [dict(events[2], created_at="yesterday")]
         self.assertEqual((read(unread)[2], read(unread, seen_.GONE)[2]), (False, False))
-        self.assertIs(read([dict(events[2], event="closed", actor=PERSON)] + unread[2:])[2], False)
+        closed_then_unread = [dict(events[2], event="closed", actor=PERSON)] + unread[2:]
+        self.assertEqual((read(closed_then_unread)[2], read(closed_then_unread, seen_.GONE)[2]), (False, False))
         # An organization's lock is short beside a close: only a conversion makes it the platform's.
         closed = events[:2] + [dict(events[2], event="closed", actor=PERSON)]
         self.assertIs(read(closed)[2], False)
