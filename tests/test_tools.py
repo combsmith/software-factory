@@ -408,6 +408,16 @@ class Examples(unittest.TestCase):
     def test_an_outcome_line_holds_codes_alone(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith(("finding-outcome", "invalid/finding-outcome", "schema finding-outcome "))], [])
 
+    def test_a_scorecard_shows_no_share_below_the_least_sample_and_no_score_for_human(self):  # issue 1674
+        self.assertEqual([p for p in check_examples.run() if p.startswith(("scorecard", "invalid/scorecard", "schema scorecard "))], [])
+
+    def test_text_let_into_an_outcome_line_or_a_scorecard_is_caught(self):  # issue 1674
+        for kind in ("finding-outcome", "scorecard"):
+            schema = json.loads((ROOT / "schemas" / ("%s.schema.json" % kind)).read_text())
+            schema["properties"]["note"] = {"type": "string"}
+            root = clone({"schemas/%s.schema.json" % kind: json.dumps(schema)})
+            self.assertTrue(caught(check_examples.run(root), "schema %s admits text at $.note" % kind), kind)
+
     def test_the_facts_hold_no_score(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])
 

@@ -2587,7 +2587,7 @@ board. It is also not where a chat session's output is made terser; that is a se
 | `view/items.json` | Every open Work item: computed State, reason, attention class, next actor, the decision required, age, attempts, Runs so far against the budget of 10 a merge, cost, links |
 | `view/runs/<date>.jsonl` | One line per Run: the run record and the usage and outcome from its artifact |
 | `view/findings.json` | Open Findings with category, severity, owner and Disposition; and per reviewer, how many were adopted and how many unadopted ones were later proved right |
-| `view/scorecard.json` | The success metrics of PRD §9 and the adoption and use measures of §9.2 |
+| `view/scorecard.json` | The success metrics of PRD §9, the adoption and use measures of §9.2, and each Lens's measures (§8.7, `scorecard/1`) |
 | `view/outcomes/<date>.jsonl` | What became of the Findings of each item merged or closed that day (UTC), one `finding-outcome/1` line to an item; written once, the next day (§8.7) |
 | `view/later/<date>.jsonl` | That day's merged items again, with each Finding's later code and any revert or fix forward of the merge; written once, when the 60-day window has closed (§8.7) |
 | `view/comparison.json` | The weekly comparison of the POC and the Factory (§9.2) |
@@ -2770,9 +2770,20 @@ the strong form of "later proved right", with `changed` the weak form; both are 
 |---|---|
 | Acted on | `acted` over the Lens's scored Findings |
 | Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185); a Finding adopted from it (`adopted_from`) is not another Lens raising it. A Finding with no lines is counted beside it |
-| Cost per Finding acted on | The cost of the Lens's Runs over its Findings acted on; null, never zero, where the Factory sees no cost or none was acted on |
-| Missed | Escaped defects missed over those shown, the two kinds together and each merge once; a share for one kind alone only where it reaches the least sample. Counts of `reverted` and `fixed_forward` always shown apart |
+| Cost per Finding acted on | The cost of all the Lens's Runs on the merged items, those that found nothing included, over its Findings acted on; null, never zero, where the Factory sees no cost or none was acted on |
+| Missed | Escaped defects missed over those shown, the two kinds together and each merge once; a share for one kind alone only where it reaches the least sample. Counts of `reverted` and `fixed_forward` always shown apart. A miss has no criterion: it is counted in the Lens's row over all its criteria alone |
 | Not acted on, later changed | Findings not acted on whose later code is `changed`, shown apart from escaped defects |
+
+**The scorecard,** `scorecard/1` (`schemas/scorecard.schema.json`), holds each Lens's measures over one repo's merged
+items whose window has closed. The file's other measures (§8.4) join it in slice 4.
+
+| Part | Holds |
+|---|---|
+| A Lens's row | Over all its criteria, or one. Acceptance, the counts by severity and the escaped defects are required together; the Findings `unreadable`, a Run past retention among them, are counted beside, in no share |
+| A share | Its own denominator beside its value, never below 20; null below it, the counts beside it still shown |
+| Fix forward | A count of `fixed_forward` carries the day it is measured from; null where it is not measured |
+| `human` | A block of its own, counts by severity alone: no share, no verdict, no actor. No Lens's row is of kind `human` |
+| The writer's refusals | A share whose denominator is not its measure's; a null share at 20 or more; acceptance for a deterministic check; a cost or escaped defects in a criterion's row; days of fix forward that differ from the configuration's |
 
 **Which Lenses.** A Lens is measured only where its Findings reach a Run's artifact or a thread the facts port reads:
 `pr-review`, the advisory readers inside the review Run, third-party reviewers, deterministic checks, and `human` as
@@ -2784,7 +2795,7 @@ text from outside, and is not measured.
 | Rule | Detail |
 |---|---|
 | No score is a Kernel input | A score changes the required Lenses or a rubric only by a pull request; no fact the Kernel is given reads the defect label |
-| Least sample | A share is null below 20 in its denominator, per Lens and per criterion; the counts still show |
+| Least sample | A share, or a cost per Finding acted on, is null below 20 in its denominator, per Lens and per criterion; the counts still show |
 | Shown together | Acceptance is always shown beside the counts by severity and the escaped defects; the scorecard says whether fix forward is measured, and from what date |
 | Held out | An escaped defect's event is always published in full. A held-out eval case is chosen so that its appearing on the feed tells nothing; only its content, the prompt and the expected answer, stays private. No field of `finding-outcome/1` marks one |
 
@@ -3038,7 +3049,7 @@ Found by explaining the design on one page and by comparing it with the PRD grou
 | FR-14, shared-branch safety | The rule is stated; the push guard is to be carried over from the POC |
 | FR-21, FR-36, priority and graceful degradation | Backpressure and the capacity outcome exist. The stages between full service and Pause are not designed |
 | FR-38, complete cost attribution | Met for every Run that ends. A killed Run's cost is an estimate from its duration |
-| FR-42, the scorecard | The feed file is named. Each measure is computed as §8.7 states; the writer and the scorecard are not built |
+| FR-42, the scorecard | The feed file is named. Each measure is computed as §8.7 states, an outcome line is `finding-outcome/1` and the scorecard `scorecard/1`; the writer and the scorecard are not built |
 | FR-45 to FR-49, release | Channels, rings and rollback are decided. The tooling that cuts and promotes is not designed |
 | FR-55, evals | Required for every gate-deciding and code-writing Intent. None is built |
 

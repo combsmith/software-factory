@@ -1,0 +1,363 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "scorecard/1: each Lens's measures over one repo's merged items, as design section 8.7 computes them from the dated outcome files. Counts and shares alone, each share beside its counts; read by no decision.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "repo",
+    "merged_from",
+    "merged_through",
+    "least",
+    "lenses",
+    "human"
+  ],
+  "properties": {
+    "schema": {
+      "const": "scorecard/1"
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "merged_from": {
+      "description": "The first day, UTC, of the merges counted",
+      "type": "string",
+      "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "merged_through": {
+      "description": "The last day of the merges counted: the last whose later file is written, its window closed",
+      "type": "string",
+      "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "least": {
+      "description": "The least sample: below it in its denominator a share is null, and its counts still show",
+      "const": 20
+    },
+    "lenses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      }
+    },
+    "human": {
+      "description": "The one Lens human: counts alone, with no share, no verdict and no actor, so that no person is scored on a public feed",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "severity",
+        "unreadable"
+      ],
+      "properties": {
+        "severity": {
+          "$ref": "#/$defs/severity"
+        },
+        "unreadable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "$defs": {
+    "row": {
+      "description": "One Lens over all its criteria, or over one. Acceptance, the counts by severity and the escaped defects are required together, so that none is shown alone",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lens",
+        "kind",
+        "criterion",
+        "severity",
+        "unreadable",
+        "acted",
+        "alone",
+        "cost",
+        "escaped"
+      ],
+      "properties": {
+        "lens": {
+          "description": "The Lens, by the name the configuration gives it",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64
+        },
+        "kind": {
+          "description": "Never human: the one Lens human has its own block, of counts alone",
+          "enum": [
+            "role",
+            "advisory",
+            "tool"
+          ]
+        },
+        "criterion": {
+          "description": "null: the Lens over all its criteria, the one row that counts a miss, its cost and its escaped defects",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z]+-[0-9]+$"
+        },
+        "severity": {
+          "$ref": "#/$defs/severity"
+        },
+        "unreadable": {
+          "description": "Findings whose outcome is unreadable, one seen only in a Run past retention among them; in no share",
+          "type": "integer",
+          "minimum": 0
+        },
+        "acted": {
+          "description": "Acted on, over the Lens's scored Findings; null for a deterministic check, which is not scored",
+          "$ref": "#/$defs/measure_or_null"
+        },
+        "alone": {
+          "description": "Raised by no other Lens, over its Findings with lines; those with none are counted beside",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "of",
+            "share",
+            "unmapped"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "share": {
+              "$ref": "#/$defs/share"
+            },
+            "unmapped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "cost": {
+          "description": "The cost of all the Lens's Runs on the merged items, those that found nothing included; null in a criterion's row, since a Run's cost is the Lens's",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "runs",
+            "usd",
+            "per_acted"
+          ],
+          "properties": {
+            "runs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "usd": {
+              "description": "null, never zero, where the Factory sees no cost",
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "per_acted": {
+              "description": "The cost over the Findings acted on; null below the least sample of them, or where the cost is null",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "required": [
+                "usd",
+                "of"
+              ],
+              "properties": {
+                "usd": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "of": {
+                  "type": "integer",
+                  "minimum": 20
+                }
+              }
+            }
+          }
+        },
+        "escaped": {
+          "$ref": "#/$defs/escaped"
+        }
+      }
+    },
+    "severity": {
+      "description": "Findings on the merged items by severity; none where the source gives no severity",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blocking",
+        "major",
+        "minor",
+        "info",
+        "none"
+      ],
+      "properties": {
+        "blocking": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "major": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "info": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "none": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "measure_or_null": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "of",
+        "share"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "share": {
+          "$ref": "#/$defs/share"
+        }
+      }
+    },
+    "share": {
+      "description": "count over of, carrying its own denominator, which is never below the least sample; null below it",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "of"
+      ],
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 20
+        }
+      }
+    },
+    "escaped": {
+      "description": "The escaped defects of merges the Lens was shown, and its Findings not acted on that a later merge changed; null in a criterion's row, since a miss has no criterion",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "reverted",
+        "fixed_forward",
+        "changed",
+        "missed",
+        "not_shown",
+        "unreadable",
+        "unmapped"
+      ],
+      "properties": {
+        "reverted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fixed_forward": {
+          "description": "null where fix forward is not measured; a count always says the day it is measured from",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "from"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+            }
+          }
+        },
+        "changed": {
+          "description": "Findings not acted on whose later code is changed: never an escaped defect",
+          "type": "integer",
+          "minimum": 0
+        },
+        "missed": {
+          "description": "Escaped defects missed, over those shown: both kinds together, each merge once",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "of",
+            "share"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "share": {
+              "$ref": "#/$defs/share"
+            }
+          }
+        },
+        "not_shown": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unreadable": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unmapped": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

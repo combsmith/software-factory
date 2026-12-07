@@ -36,7 +36,7 @@ ENVELOPE = {"task": ("document", "run"), "result": ("document", "run"), "applied
             "view-items": ("document", "pass"), "health": ("document", "pass"),
             "eval-report": ("document", "commit"), "eval-aggregate": ("document", "commit"), "eval-ledger": ("document", "commit"),
             "facts": "record", "issue-facts": "record", "seen": "record", "decision": "record", "issue-decision": "record", "finding": "record",
-            "advice-answer": "record", "finding-outcome": "record",
+            "advice-answer": "record", "finding-outcome": "record", "scorecard": "record",
             "effect": "part", "disposition": "part", "coverage": "part", "run-name": "part", "run-record": "part",
             "view-item": "part",
             "config": "data", "hooks": "data", "lifecycle": "data", "authority": "data", "apps": "data", "rubric": "data", "checklist": "data",
@@ -50,7 +50,7 @@ RELEASE = "^factory/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 # untrusted is marked for whatever reads the feed, and only view-item has it. A reference out of this set reaches only
 # a record RECORDS names, held by that kind's own rules, so the existing records are not swept.
 CODES_ONLY = ("task", "result", "effect", "disposition", "run-name", "coverage", "run-record",
-              "pass", "writes", "written", "applied", "outcome", "view-meta", "view-items", "view-item", "health", "role", "feed",
+              "scorecard", "pass", "writes", "written", "applied", "outcome", "view-meta", "view-items", "view-item", "health", "role", "feed",
               "eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice", "advice-cost", "finding-outcome")
 # The references out of CODES_ONLY into a record, each by the kind that makes it and the record whole, as they stand: the
 # pass record keeps facts and decisions as the ports and the Kernel made them, and the applied artifact keeps each
