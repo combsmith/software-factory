@@ -415,6 +415,12 @@ def _advice_unsuited(result: dict) -> list:
     return advice.unsuited(result)
 
 
+def _outcome_unsuited(line: dict) -> list:
+    """What no schema here can say of a line of a dated outcome file: section 8.7's refusals, as its writer holds them."""
+    from controller import outcomes
+    return outcomes.unsuited(line)
+
+
 def _held(found: dict) -> list:
     """A manifest's example as the eval job and the gate read it, `harness.eval.held`, and not by its schema alone: a
     gate set's groups, bars and least of a kind among it (the Claude review of issue 613)."""
@@ -491,6 +497,7 @@ def run(root: pathlib.Path = ROOT) -> list:
             errors = _uncovered(value, root)
         errors = errors or (_reason_unsuited(value) if kind == "result" else [])
         errors = errors or (_advice_unsuited(value) if kind == "advice" else [])
+        errors = errors or (_outcome_unsuited(value) if kind == "finding-outcome" else [])
         errors = errors or (_held(value) if kind == "eval-set" else [])
         errors = errors or (_unprotected(value) if kind == "consumer" else [])
         for err in errors:
@@ -524,6 +531,8 @@ def run(root: pathlib.Path = ROOT) -> list:
             errors = _reason_unsuited(value)
         if kind == "advice" and not errors:
             errors = _advice_unsuited(value)
+        if kind == "finding-outcome" and not errors:
+            errors = _outcome_unsuited(value)
         if kind == "config" and not errors:
             # A Role named to open pull requests before open_pull_request has its writer (issue 808), and then before
             # the issues port reads the work branch's head (issue 1059), is tools/check_authority.py's to refuse: the

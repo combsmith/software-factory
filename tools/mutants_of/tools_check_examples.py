@@ -13,6 +13,7 @@ SHAPE_TESTS = ("tests.test_tools.Examples.test_the_feeds_sentences_are_text_only
 AGREE_TESTS = ("tests.test_advisory.Schemas.test_an_advisory_results_status_findings_and_texts_agree_as_the_parser_builds_them",)
 
 OUTCOME_CODES = ("tests.test_tools.Examples.test_text_let_into_an_outcome_line_or_a_scorecard_is_caught",)
+OUTCOME_REFUSED = ("tests.test_tools.Examples.test_an_outcome_line_its_writer_refuses_is_caught_as_an_example_and_as_a_counter_example",)
 SCORECARD = ("tests.test_tools.Examples.test_a_scorecard_shows_no_share_below_the_least_sample_and_no_score_for_human",)
 
 TARGETS = ("tools/check_examples.py",)
@@ -252,6 +253,11 @@ MUTANTS = [
      '        errors = errors or (_advice_unsuited(value) if kind == "advice" else [])\n', '', AGREE_TESTS),
     ("an advisory counter-example is held to its schema alone", 'tools/check_examples.py',
      '        if kind == "advice" and not errors:\n            errors = _advice_unsuited(value)\n', '', AGREE_TESTS),
+    # Issue 1676: a line of a dated outcome file, an example's or a counter-example's, is held to its writer's refusals.
+    ("an outcome example is held to its schema alone", 'tools/check_examples.py',
+     '        errors = errors or (_outcome_unsuited(value) if kind == "finding-outcome" else [])\n', '', OUTCOME_REFUSED),
+    ("an outcome counter-example is held to its schema alone", 'tools/check_examples.py',
+     '        if kind == "finding-outcome" and not errors:\n            errors = _outcome_unsuited(value)\n', '', OUTCOME_REFUSED),
     # Decision 0224: a reader's model and deployment are pinned under readers in the pin's file.
     ('a reader may be no advisory Lens', 'tools/check_examples.py',
      '        if name not in harness["advisory"]:\n',

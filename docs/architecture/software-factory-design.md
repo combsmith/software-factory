@@ -2706,7 +2706,7 @@ numbers, no path, no title, no label name, no person.
 | Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
 | Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
 | Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
-| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human`; a verdict for the Lens `human` |
+| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` but a `human` Finding's is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human`; a later code for a `human` Finding; a verdict for the Lens `human`. `controller/outcomes.py` holds them |
 
 **Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
 
@@ -2716,7 +2716,7 @@ numbers, no path, no title, no label name, no person.
 | Non-gating annotation | Its Lens stopped reporting it on a later content, and that push changed its lines | `dropped` (stopped, lines unchanged), `standing` (still reported at merge) |
 | Third-party thread | Adopted by `pr-review` (`adopted_from`) and that Finding acted on; or its lines changed by a later push before merge | `unadopted` |
 | Deterministic check | Never | `not_scored`: left out of every share, counted under escaped defects |
-| `human` | Never | `not_scored`: one Lens `human`, no actor, no share, no verdict; no person is scored on a public feed |
+| `human` | Never | `not_scored`: one Lens `human`, no actor, no share, no verdict, no later code; no person is scored on a public feed |
 | Any, source unreadable | Never | `unreadable`, never a guess |
 
 An item closed and not merged has its outcomes recorded; shares count merged items alone.
@@ -2734,7 +2734,7 @@ from M. The codes exclude each other, in this order. A share counts only merges 
 
 A Finding's later code is the first of the three whose F is at the Finding's lines, else `none`, `unmapped` (no lines;
 counted, never "not changed"), `not_measured` (fix forward not measured, and a later merge not a revert is at its
-lines) or `unreadable`. The label's name is configuration, set by pull request, compared for
+lines) or `unreadable`; a `human` Finding's is null. The label's name is configuration, set by pull request, compared for
 equality and never copied into a file; a Lens is written by the name the configuration gives it, found by comparison, never copied from GitHub. No commit message, title, body or comment is read, nor a link back to M from
 the fix's issue: anyone who can comment can make one.
 

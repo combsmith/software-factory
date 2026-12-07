@@ -182,7 +182,7 @@
           ]
         },
         "later": {
-          "description": "What a later merge inside the window did at its lines; null at close and on a closed item",
+          "description": "What a later merge inside the window did at its lines; null at close, on a closed item, and for a human Finding at every stage (the writer refuses one, controller/outcomes.py)",
           "enum": [
             "reverted",
             "fixed_forward",
