@@ -1100,9 +1100,9 @@ def contract_reading(facts: dict, config: dict):
     author's. So a contract no person approved, the machine user's or an App's approval among them, is a Hold; and so
     is a head whose contract differs from the approved one, a deleted one included, since a digest covers every path
     the contract protects (I-29, I-30). Before them, a contract that cannot be read; after them, a result on this
-    content that was misread, or that its criterion's reporter did not report (foreign_results). Each admits nothing.
-    Whether there is a contract at all is the linked issue's, never the head's: null is no contract, read in full. A
-    fact read from outside is never given a default, so facts with no `acceptance` at all are unreadable."""
+    content misread, or not from its criterion's reporter (foreign_results); last, a Hold for a criterion no Lens may
+    report. Each admits nothing. Whether there is a contract is the linked issue's, never the head's: null is none. A
+    fact from outside gets no default, so facts with no `acceptance` are unreadable."""
     unreadable = {"state": None, "reason": "acceptance_unreadable", "evidence": []}
     if "acceptance" not in facts:
         return unreadable
@@ -1125,6 +1125,11 @@ def contract_reading(facts: dict, config: dict):
     impostors = foreign_results(contract, facts, config)
     if impostors:
         return {"state": None, "reason": "acceptance_unreadable", "evidence": impostors}
+    # Nothing can ever pass a criterion no Lens may report, so it is a person's to mend, never a wait (issue 1699).
+    unreported = [c["id"] for c in approved["criteria"]
+                  if c["kind"] != t.HUMAN_KIND and reporter(c["kind"], config) is None]
+    if unreported:
+        return {"state": t.HELD, "reason": "acceptance_no_reporter", "evidence": unreported}
     return None
 
 

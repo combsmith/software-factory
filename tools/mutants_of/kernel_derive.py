@@ -1587,6 +1587,12 @@ MUTANTS = [
      '        return "person", lacking\n', ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
     ("a queued item waiting for a person stays in the queue", "kernel/derive.py",
      '    if said == "person":\n', '    if said == "person" and "awaiting_review" not in past:\n', ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
+    # Issue 1699: a criterion of a kind but human that no Lens may report is a Hold, never a wait on its reporter.
+    ("a criterion no Lens may report waits for its result", "kernel/derive.py",
+     '    if unreported:\n', "    if False:\n", ("tests.test_decide.Acceptance.test_a_criterion_no_lens_may_report_is_a_hold",)),
+    ("a human criterion is held as having no reporter", "kernel/derive.py",
+     '                  if c["kind"] != t.HUMAN_KIND and reporter(c["kind"], config) is None]\n',
+     '                  if reporter(c["kind"], config) is None]\n', ("tests.test_decide.Acceptance.test_a_criterion_no_lens_may_report_is_a_hold",)),
     # Issue 445, decision 0149: a result's check is read as any check is, so one a job created is foreign to its reporter.
     ("a queued item waiting for its evidence stays in the queue", "kernel/derive.py",
      '    if said == "missing":\n', '    if said == "missing" and "awaiting_review" not in past:\n',
