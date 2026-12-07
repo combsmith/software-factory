@@ -1,6 +1,6 @@
-# 0000. A criterion no Lens may report holds for a person
+# 1703. A criterion no Lens may report holds for a person
 
-Status: accepted. 2026-12-07, ruled by the Factory Builder; issue 1699. Closes the limit `docs/decisions/1702-only-human-criteria-lacking-wait-for-a-person-under-their-own-code.md` names.
+Status: accepted. 2026-12-07, on the gap the Solution Architect named in ruling on issue 1698, ruled by the Factory Builder; issue 1699. Closes the limit `docs/decisions/1702-only-human-criteria-lacking-wait-for-a-person-under-their-own-code.md` names.
 
 ## Decision
 
