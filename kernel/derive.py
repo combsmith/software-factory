@@ -1409,9 +1409,9 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     foreign = foreign_checks(facts["checks"], config)
     if foreign:
         return {"state": t.VERIFYING, "reason": "check_unreadable", "evidence": foreign}
-    # Then the acceptance contract's own identity, before anything admits a Run (I-29): one unapproved, changed, or with
-    # a criterion no Lens may report is a Hold; one unreadable, or a result from anyone but its reporter, defers. Each
-    # admits nothing, so it is read before a conflict or any Lens's failure, which admit the author's fix Run.
+    # Then the acceptance contract's own identity, before anything admits a Run (I-29): one no person approved, or one
+    # changed since, is a Hold, and one that cannot be read, or a result from anyone but its reporter, defers. Each
+    # admits nothing, so it is read before a conflict and before any Lens's failure, which admit the author's fix Run.
     stop = contract_reading(facts, config)
     if stop is not None:
         return stop
