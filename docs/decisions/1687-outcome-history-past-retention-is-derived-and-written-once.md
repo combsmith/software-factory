@@ -1,4 +1,4 @@
-# 0000. Outcome history past retention is derived and written once
+# 1687. Outcome history past retention is derived and written once
 
 Status: accepted. 2026-12-07, the Solution Architect, on the Maintainer's rulings of 2026-12-06 and 2026-12-07; issue 1674. Extends decision 0002, which stands as it is.
 
