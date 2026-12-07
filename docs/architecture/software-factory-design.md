@@ -2734,7 +2734,7 @@ from M. The codes exclude each other, in this order. A share counts only merges 
 
 A Finding's later code is `reverted`, `fixed_forward`, `changed`, `none`, `unmapped` (no lines; counted, never "not
 changed"), `not_measured` (only where no `reverted` or `changed` is found) or `unreadable`. The label's name is configuration, set by pull request, compared for
-equality and never copied into a file; a Lens's name is likewise compared to the configured names and never copied. No commit message, title, body or comment is read, nor a link back to M from
+equality and never copied into a file; a Lens is written by the name the configuration gives it, found by comparison, never copied from GitHub. No commit message, title, body or comment is read, nor a link back to M from
 the fix's issue: anyone who can comment can make one.
 
 How precision is kept: place and a person's mark must agree, so a refactor or a follow-up feature at the lines
@@ -2757,7 +2757,7 @@ per Lens, in the event:
 | `missed`, for a fix forward | Shown, and left no Finding on M, of any severity, not acted on, whose lines overlap the lines F fixed. A Finding acted on there before the merge does not save it |
 | `raised` | Shown, and not missed: §4.2's "not adopted and later proved right" |
 | `unreadable` | The Lens's Run could not be read |
-| Beside, `unmapped` | For a fix forward, the Lens's Findings on M with no lines are neither a miss nor a credit; the event counts them per Lens |
+| Beside, `unmapped` | The Lens's Findings on M with no lines, counted per Lens in every event; for a fix forward they are neither a miss nor a credit |
 
 Deterministic checks and the one Lens `human` are given a verdict under both kinds, like any other Lens. No miss is computed for `changed`. A third-party thread left `unadopted` and later `fixed_forward` at its lines is
 the strong form of "later proved right", with `changed` the weak form; both are shown, apart.
