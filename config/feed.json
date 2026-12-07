@@ -486,7 +486,7 @@
   "sentences": {
     "acceptance_bounded": "A person checks an issue this closes: it has more comments than the Factory reads.",
     "facts_incomplete_lasting": "A person checks why reads of this pull request keep coming back incomplete.",
-    "acceptance_evidence_missing": "Each acceptance criterion waits on its reporter's passing result, or a person's approval if human.",
+    "acceptance_evidence_missing": "A criterion waits on its reporter passing it or, if human, on a person approving this version.",
     "acceptance_failed": "The author fixes the change: it failed an acceptance criterion on this version.",
     "acceptance_reporters_unreadable": "A person checks why the Factory could not read who may report acceptance results.",
     "acceptance_unreadable": "A person checks why the Factory could not read the acceptance criteria or their results.",
