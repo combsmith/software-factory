@@ -4207,6 +4207,7 @@ class OutcomesAtClose(unittest.TestCase):
 
     def test_a_gating_finding_is_unreadable_where_a_run_of_its_rulings_is_unread_or_rules_twice(self):
         self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("accepted", "unread")), ["unreadable"])
+        self.assertEqual(self.outcomes([self.seen()], runs=self.ruled("unread", "accepted")), ["unreadable"])
         self.assertEqual(self.outcomes([self.seen()], runs=self.ruled()[1:]), ["unreadable"])     # its own Run unread
         # A Run unread before the one that raised it held no ruling on it.
         self.assertEqual(self.outcomes([self.seen()], runs=[("r_01JA5A", None)] + self.ruled("accepted")), ["acted"])
@@ -4246,6 +4247,7 @@ class OutcomesAtClose(unittest.TestCase):
 
         self.assertEqual(self.outcomes([annotation(self.FINAL)]), ["standing"])
         self.assertEqual(self.outcomes([annotation(self.FINAL)], ended="closed"), ["standing"])
+        self.assertEqual(self.outcomes([annotation(self.FINAL)], overridden=True), ["standing"])     # gating alone
         self.assertEqual(self.outcomes([annotation(self.FINAL)], final=None), ["unreadable"])
         self.assertEqual(self.outcomes([annotation(reported_later=False, lines_changed=False)], final=None),
                          ["unreadable"])
@@ -4323,7 +4325,7 @@ class OutcomesAtClose(unittest.TestCase):
 
     def test_a_finding_of_no_configured_lens_is_left_out(self):
         line = self.line([self.seen("somebot", "advisory", ("thread", "PRRT_s"), run=None), self.seen()])
-        self.assertEqual([f["lens"] for f in line["findings"]], ["pr-review"])
+        self.assertEqual([(f["lens"], f["raised_elsewhere"]) for f in line["findings"]], [("pr-review", False)])
 
     def test_a_finding_of_a_role_on_no_thread_or_annotation_is_unreadable(self):
         self.assertEqual(self.outcomes([self.seen(surface=("alert", "1"))], runs=self.ruled()), ["unreadable"])
