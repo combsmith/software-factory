@@ -1320,6 +1320,10 @@ class Opening(unittest.TestCase):
                             "what_changed_too_long"),
                            (self.BODY.replace("The line now ends with a stop.", "- One.\n  - Nested."),
                             "what_changed_too_long"),
+                           (self.BODY.replace("The line now ends with a stop.", "- " + "word " * pr_title.CHANGED_WORDS),
+                            None),
+                           (self.BODY.replace("The line now ends with a stop.", "- " + "word " * (pr_title.CHANGED_WORDS + 1)),
+                            "what_changed_too_long"),
                            (self.BODY.replace("The glossary's first line.", "word " * room), None),
                            (self.BODY.replace("The glossary's first line.", "word " * (room + 1)),
                             "body_too_long"),
@@ -1343,6 +1347,7 @@ class Opening(unittest.TestCase):
             "The line now ends with a stop.", "- A.\n- B.\n- C.\n- D.\n- E.")
         for title, body in ((None, None), ("docs: read the glossary through no link", None),
                             ("docs: read the glossary through no link.", None), (None, both),
+                            ("docs: read the glossary through no link", "No headings."),
                             ("Docs: end it", None), (None, "No headings."),
                             (None, self.BODY.replace("The line now ends with a stop.", "- A.\n- B.\n- C.\n- D.\n- E.")),
                             (None, self.BODY.replace("The glossary's first line.", "word " * pr_title.BODY_WORDS))):
@@ -1381,12 +1386,15 @@ class Opening(unittest.TestCase):
                 for said in ("at most %d characters" % room, "a lowercase word, a colon and a space",
                              "starts with a lowercase letter and ends with no stop", "close, fix or resolve",
                              "Never put no, nothing, none, nobody or nowhere right after the first verb",
-                             "(or the verb after 'let' or 'make') or after a preposition",
+                             "(or the verb after 'let' or 'make') or after through,",
                              "at most %d words" % (pr_title.BODY_WORDS - 2),
                              "at most 4 bullets, none nested, each at most 35 words"):
                     self.assertIn(said, told)
                 for what, _ in pr_title.INTERNAL:
                     self.assertIn(what, told)
+                # Each preposition the hidden negative's rule reads is named, so a 'with no' title is not ruled out.
+                named = re.search(r"\(\?:([a-z|]+)\)", pr_title.PREPOSITION_NEGATIVE.pattern).group(1).split("|")
+                self.assertIn(", ".join(named[:-1]) + " or " + named[-1] + ";", told)
                 # The body's headings in the template's own order, the order the rule holds the body to.
                 self.assertIn(": " + ", ".join("## " + name for name in pr_title.HEADINGS) + ".", told)
         for task in (the_task(), dict(permits, item=dict(support.ITEM)),

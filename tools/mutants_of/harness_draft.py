@@ -52,6 +52,16 @@ MUTANTS = [
     ("a draft's body is held to its word cap before its headings", 'harness/draft.py',
      'pr_title.body_problems(written, True) + pr_title.length_problems(written)',
      'pr_title.length_problems(written) + pr_title.body_problems(written, True)', (BODY, PARITY)),
+    ("a draft's body is held before the hidden negative's rule", 'harness/draft.py',
+     'pr_title.problems(whole) + pr_title.negative_problems(whole)\n'
+     '             or pr_title.body_problems(written, True) + pr_title.length_problems(written))',
+     'pr_title.problems(whole)\n'
+     '             or pr_title.body_problems(written, True) + pr_title.length_problems(written)'
+     ' + pr_title.negative_problems(whole))', (PARITY,)),
+    ("a draft's words are counted without its closing line", 'harness/draft.py',
+     'pr_title.length_problems(written))', 'pr_title.length_problems(body))', (BODY,)),
+    ("a Run that opens a draft is not told the prepositions", 'harness/draft.py',
+     "or after through, to,", "or after to,", (TOLD,)),
     ("a Run that opens a draft is not told the body's word cap", 'harness/draft.py',
      'headings, words(issue),', 'headings, 0,', (TOLD,)),
     ("a Run that opens a draft is told the body's cap with the closing line's words in it", 'harness/draft.py',

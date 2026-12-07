@@ -48,7 +48,7 @@ def told(issue: int) -> str:
     return ("\n\nYour draft's title is held to the rule for a pull request's title: its area, a lowercase word, a colon "
             "and a space, then a plain verb phrase that starts with a lowercase letter and ends with no stop, holding "
             "none of these: %s. Never put no, nothing, none, nobody or nowhere right after the first verb (or the "
-            "verb after 'let' or 'make') or after a preposition; use a negative verb (refuse, skip, stop) or 'only' "
+            "verb after 'let' or 'make') or after through, to, by, via, from, into, onto, as, at, on, in, over, under or past; use a negative verb (refuse, skip, stop) or 'only' "
             "instead. It is at most %d characters, since the Harness adds the issue's number "
             "after it. The Harness writes the line that closes the issue, before your body. Your body has these "
             "headings, each once, in this order, each over some text of your own: %s. It is at most %d words; What "
