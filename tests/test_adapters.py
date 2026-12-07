@@ -10996,6 +10996,7 @@ class PushedLines(unittest.TestCase):
         self.assertEqual(closed.mapped(hunks, 20, 20), ((19, 19), True))
         self.assertEqual(closed.mapped(hunks, 30, 31), ((29, 30), False))  # after the last hunk
         self.assertEqual(closed.mapped([(1, 1, ["-", "+"])], 2, 2), ((2, 2), False))
+        self.assertEqual(closed.mapped([(1, 1, [" ", "+", " "])], 1, 1), ((1, 1), False))   # a kept line in a hunk
         self.assertEqual(closed.mapped([(1, 1, ["-", "+", " ", "+", " "])], 1, 1), ((1, 1), True))
         self.assertEqual(closed.mapped([], 4, 6), ((4, 6), False))
         self.assertIsNone(closed.mapped(None, 4, 6))

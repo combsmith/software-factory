@@ -11,7 +11,6 @@ NOT = ("tests.test_adapters.Closed.test_a_merge_is_not_an_override_only_where_th
 SIDES = ("tests.test_adapters.Closed.test_the_passes_either_side_are_found_by_when_they_read",)
 LISTED = ("tests.test_adapters.Closed.test_the_passes_listed_must_be_whole_and_their_records_few",)
 # Issue 1710, part 2: an annotation's lines mapped past a push, against its Lens's next Run.
-P89 = ("tests.test_adapters.PushedLines.test_a_compare_maps_lines_past_a_push_as_the_trial_recorded",)
 DESCENT = ("tests.test_adapters.PushedLines.test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree",)
 HUNKS = ("tests.test_adapters.PushedLines.test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed",)
 NEXT = ("tests.test_adapters.PushedLines.test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped",)
@@ -197,6 +196,12 @@ MUTANTS = [
      '    if max(start, o) <= end:\n', '    if max(start, o) < end:\n', HUNKS),
     ("lines all removed are compared with a later Finding", 'adapters/closed.py',
      'again = lines is not None and any(', 'again = any(', NEXT),
+    ("a compare behind by a whole number is read", 'adapters/closed.py',
+     ' or body["behind_by"] != 0 or', ' or', DESCENT),
+    ("a kept line inside a hunk is left out", 'adapters/closed.py',
+     '                if start <= o <= end:\n                    kept.append(n)\n', '', HUNKS),
+    ("a later Finding starting on the annotation's last line is not reported again", 'adapters/closed.py',
+     '_span(g["location"])[0] <= lines[1]', '_span(g["location"])[0] < lines[1]', NEXT),
     ("a count that is true or false is read as a number", 'adapters/closed.py',
      'all(type(f.get(k)) is int and', 'all(isinstance(f.get(k), int) and', DESCENT),
     ("a later Finding ending on the annotation's first line is not reported again", 'adapters/closed.py',
