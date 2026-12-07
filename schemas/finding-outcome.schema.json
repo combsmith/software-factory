@@ -236,7 +236,8 @@
             "additionalProperties": false,
             "required": [
               "lens",
-              "verdict"
+              "verdict",
+              "unmapped"
             ],
             "properties": {
               "lens": {
@@ -251,6 +252,11 @@
                   "not_shown",
                   "unreadable"
                 ]
+              },
+              "unmapped": {
+                "description": "The Lens's Findings on the merge with no lines: neither a miss nor a credit, counted beside the verdict",
+                "type": "integer",
+                "minimum": 0
               }
             }
           }

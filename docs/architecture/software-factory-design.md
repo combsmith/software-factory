@@ -2706,6 +2706,7 @@ numbers, no path, no title, no label name, no person.
 | Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
 | Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
 | Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
+| The writer's four refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line whose `events` or any `later` is not null; a `fixed_forward` event with no issue; a `reverted` event with an issue |
 
 **Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
 
@@ -2732,7 +2733,7 @@ from M. The codes exclude each other, in this order. A share counts only merges 
 | Not measured | Where the repo's configuration names no defect label, or M merged before the date it says the label is kept from, `fixed_forward` is `not_measured`: null, never zero |
 
 A Finding's later code is `reverted`, `fixed_forward`, `changed`, `none`, `unmapped` (no lines; counted, never "not
-changed"), `not_measured` or `unreadable`. The label's name is configuration, set by pull request, compared for
+changed"), `not_measured` (only where no `reverted` or `changed` is found) or `unreadable`. The label's name is configuration, set by pull request, compared for
 equality and never copied into a file; a Lens's name is likewise compared to the configured names and never copied. No commit message, title, body or comment is read, nor a link back to M from
 the fix's issue: anyone who can comment can make one.
 
@@ -2756,8 +2757,9 @@ per Lens, in the event:
 | `missed`, for a fix forward | Shown, and left no Finding on M, of any severity, not acted on, whose lines overlap the lines F fixed. A Finding acted on there before the merge does not save it |
 | `raised` | Shown, and not missed: §4.2's "not adopted and later proved right" |
 | `unreadable` | The Lens's Run could not be read |
+| Beside, `unmapped` | For a fix forward, the Lens's Findings on M with no lines are neither a miss nor a credit; the event counts them per Lens |
 
-No miss is computed for `changed`. A third-party thread left `unadopted` and later `fixed_forward` at its lines is
+Deterministic checks and the one Lens `human` are given a verdict under both kinds, like any other Lens. No miss is computed for `changed`. A third-party thread left `unadopted` and later `fixed_forward` at its lines is
 the strong form of "later proved right", with `changed` the weak form; both are shown, apart.
 
 **The measures,** per Lens and per rubric criterion, over merged items.
@@ -3033,7 +3035,7 @@ Found by explaining the design on one page and by comparing it with the PRD grou
 | FR-14, shared-branch safety | The rule is stated; the push guard is to be carried over from the POC |
 | FR-21, FR-36, priority and graceful degradation | Backpressure and the capacity outcome exist. The stages between full service and Pause are not designed |
 | FR-38, complete cost attribution | Met for every Run that ends. A killed Run's cost is an estimate from its duration |
-| FR-42, the scorecard | The feed file is named. How each metric is computed is not designed |
+| FR-42, the scorecard | The feed file is named. Each measure is computed as §8.7 states |
 | FR-45 to FR-49, release | Channels, rings and rollback are decided. The tooling that cuts and promotes is not designed |
 | FR-55, evals | Required for every gate-deciding and code-writing Intent. None is built |
 

@@ -31,7 +31,7 @@
       "content_id": "sha256:5d0c",
       "run": null,
       "outcome": "unadopted",
-      "raised_elsewhere": null,
+      "raised_elsewhere": false,
       "later": "fixed_forward"
     }
   ],
@@ -45,11 +45,13 @@
       "lenses": [
         {
           "lens": "pr-review",
-          "verdict": "missed"
+          "verdict": "missed",
+          "unmapped": 0
         },
         {
           "lens": "coderabbit",
-          "verdict": "raised"
+          "verdict": "raised",
+          "unmapped": 0
         }
       ],
       "label": "bug"
