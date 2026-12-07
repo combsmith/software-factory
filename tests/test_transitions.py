@@ -274,8 +274,8 @@ BASES = {
     "contract_changed, queued": base([reviewed()], reviews=APPROVED, queue=True, acts_since_writer=2,
                                      acceptance=contract(results=ACCEPTED, head=None)),
     # A criterion only a person passes, by approving this content, on an agent's pull request.
-    "acceptance_evidence_missing, for a person": base([reviewed()], acceptance=contract([("AC-1", "human"), "AC-2"],
-                                                                                      [evidence("AC-2")]), **AGENT),
+    "acceptance_needs_person": base([reviewed()], acceptance=contract([("AC-1", "human"), "AC-2"], [evidence("AC-2")]),
+                                    **AGENT),
 }
 
 

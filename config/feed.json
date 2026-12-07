@@ -232,6 +232,14 @@
       ]
     },
     {
+      "reason": "acceptance_needs_person",
+      "question": "a_criterion_needs_you",
+      "choices": [
+        "approve",
+        "close"
+      ]
+    },
+    {
       "reason": "contract_not_approved",
       "question": "contract_needs_approval",
       "choices": [
@@ -487,6 +495,7 @@
     "acceptance_bounded": "A person checks an issue this closes: it has more comments than the Factory reads.",
     "facts_incomplete_lasting": "A person checks why reads of this pull request keep coming back incomplete.",
     "acceptance_evidence_missing": "A criterion waits on its reporter passing it or, if human, on a person approving this version.",
+    "acceptance_needs_person": "A person approves this: an acceptance criterion passes only on a person's approval.",
     "acceptance_failed": "The author fixes the change: it failed an acceptance criterion on this version.",
     "acceptance_reporters_unreadable": "A person checks why the Factory could not read who may report acceptance results.",
     "acceptance_unreadable": "A person checks why the Factory could not read the acceptance criteria or their results.",

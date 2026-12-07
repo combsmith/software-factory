@@ -24,4 +24,12 @@ MUTANTS = [
      '      "question": "a_path_needs_you",\n      "choices": [\n        "approve",\n',
      '      "question": "a_path_needs_you",\n      "choices": [\n',
      ('tests.test_decide.TheFactorysOwnRules.test_a_change_to_a_path_only_a_person_decides_waits_for_a_person',)),
+    # Issue 1698: a criterion only a person passes waits for a person, who is asked to approve or close.
+    ('the feed asks nothing of a criterion waiting for a person', 'config/feed.json',
+     '    {\n      "reason": "acceptance_needs_person",\n      "question": "a_criterion_needs_you",\n      "choices": [\n        "approve",\n        "close"\n      ]\n    },\n',
+     '',
+     ('tests.test_tools.Examples.test_every_reason_that_needs_a_person_says_what_is_asked',)),
+    ("the feed asks of a criterion waiting for a person what it asks of a person-only path", 'config/feed.json',
+     '      "question": "a_criterion_needs_you",\n', '      "question": "a_path_needs_you",\n',
+     ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
 ]

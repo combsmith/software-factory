@@ -37,7 +37,8 @@ DELETED_SEED = 47
 # A seed past 40 that serves its case, for at least every case of that test that falls on three seeds or fewer in 1 to
 # 40. A run of forty seeds then has one more, and the test holds each to its case, so a world change that moves it fails
 # at 300 too (issue 1505). The test finds the thin cases itself, so a case that grows thin needs a witness here.
-WITNESSES = {"acceptance_evidence_missing": 45, "acceptance_failed": 91, "contract_changed": 63,
+WITNESSES = {"acceptance_evidence_missing": 45, "acceptance_needs_person": 182, "acceptance_failed": 91,
+             "contract_changed": 63,
              "the push changed the contract": DELETED_SEED, "the push deleted the contract": DELETED_SEED,
              "another workflow gave a result": 45, "another App gave a result": 59,
              "the reporter's check gave a result": 42}
@@ -1234,8 +1235,8 @@ class Simulation(unittest.TestCase):
         # criterion only a person passes. With every invariant holding, some merge once the faults stop. The others
         # carry none.
         reasons, contracts, notes, behind, merged = set(), set(), set(), False, False
-        held = ("acceptance_evidence_missing", "acceptance_failed", "acceptance_unreadable", "contract_not_approved",
-                "contract_changed")
+        held = ("acceptance_evidence_missing", "acceptance_needs_person", "acceptance_failed", "acceptance_unreadable",
+                "contract_not_approved", "contract_changed")
         happened = ("expired", "a second result", "withdrew the contract's approval", "the push changed the contract",
                     "the push deleted the contract", "another App gave a result", "another workflow gave a result",
                     "the reporter's check gave a result")
