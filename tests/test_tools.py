@@ -436,13 +436,15 @@ class Examples(unittest.TestCase):
                       "cost_usd": ("number", True), "seconds": ("number", False)}}}
         required = {"": {"schema", "run", "release", "status", "reason", "findings", "dispositions", "coverage", "usage"},
                     "usage": set(published["result/1"]["usage"])}
-        members = {"status": {"completed", "incomplete", "failed", "refused", "superseded"},
-                   "effort": {"low", "medium", "high", "xhigh", "max"}}
+        members = {("", "status"): {"completed", "incomplete", "failed", "refused", "superseded"},
+                   ("usage", "effort"): {"low", "medium", "high", "xhigh", "max"}}
         schema = json.loads((ROOT / "schemas" / "result.schema.json").read_text())
 
+        def resolved(prop):
+            return json.loads((ROOT / "schemas" / prop["$ref"]).read_text()) if "$ref" in prop else prop
+
         def kind(prop):
-            if "$ref" in prop:
-                prop = json.loads((ROOT / "schemas" / prop["$ref"]).read_text())
+            prop = resolved(prop)
             given = prop.get("enum", [prop["const"]] if "const" in prop else None)
             types = prop.get("type", [])
             types = {types} if isinstance(types, str) else set(types)
@@ -455,13 +457,15 @@ class Examples(unittest.TestCase):
         for part, fields in pin.items():
             held = schema["properties"][part] if part else schema
             self.assertEqual({name: kind(held["properties"][name]) for name in fields}, fields, part)
+            if part:      # every field of usage is read, so a new one joins the pin
+                self.assertEqual(set(held["properties"]), set(fields))
             self.assertEqual({name for name in fields if name in held["required"]}, required[part], part)
             for name in ("result.json", "result.failed.json"):
                 example = json.loads((ROOT / "examples" / name).read_text())
                 self.assertLessEqual(required[part], set(example[part] if part else example), (name, part))
-        for name, codes in members.items():
-            held = schema["properties"][name] if name in schema["properties"] else schema["properties"]["usage"]["properties"][name]
-            self.assertLessEqual(codes, set(held["enum"]), name)
+        for (part, name), codes in members.items():
+            held = schema["properties"][part] if part else schema
+            self.assertLessEqual(codes, set(resolved(held["properties"][name])["enum"]), name)
 
     def test_a_counter_example_wrong_in_two_ways_is_caught(self):
         facts = json.loads((ROOT / "examples" / "invalid" / "facts.carries-prose.json").read_text())

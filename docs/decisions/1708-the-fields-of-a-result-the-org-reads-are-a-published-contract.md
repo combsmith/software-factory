@@ -16,7 +16,7 @@ The org's observability pipeline reads each Run's `result` artifact, read-only, 
 
 The pin is a literal in the test below, so a change must edit it in view of this record.
 
-Limits: retention, the reader's token, and what the reader drops or keeps are not held here.
+Limits: retention, the reader's token, and what the reader drops or keeps are not held here. That nothing here reads the org's output is held only in part: the network rule keeps every read to the two transports.
 
 ## Why
 
