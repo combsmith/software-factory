@@ -1717,16 +1717,14 @@ class SeenPort(unittest.TestCase):
         path = "/repos/%s/issues/134" % P84["repo"]
         timeline, comments = ("GET", path + "/timeline?per_page=100"), ("GET", path + "/comments?since=%s&per_page=100" % SINCE)
 
-        def read(status=301, kept=seen_.LEFT, repo_read=True, told=(), moved_to=None, **over):
-            answers = {("GET", path): RedirectRefused(status, moved_to), timeline: exchanges[3]["response"],
+        def read(status=301, kept=seen_.LEFT, repo_read=True, told=(), **over):
+            answers = {("GET", path): RedirectRefused(status), timeline: exchanges[3]["response"],
                        comments: exchanges[4]["response"]}
             answers.update({timeline if k == "timeline" else comments: v for k, v in over.items()})
             told = list(told) if told is not None else None
             return seen_.read(GitHub(answers), issue, kept, IDENTITIES, APPS, SINCE, repo_read=repo_read, told=told), told
         for kept in (seen_.LEFT, seen_.GONE):
             self.assertEqual(read(kept=kept), (([], [], True), [{"item": issue, "answer": 301}]), kept)
-        # The repo id an address names is not read: the status and the 404s are what end it.
-        self.assertEqual(read(moved_to=77), (([], [], True), [{"item": issue, "answer": 301}]))
         told = read()[1]
         self.assertFalse(validate(seen_.seen([([], [], True)], SINCE, told), SCHEMAS["seen"], schemas=SCHEMAS))
         # Short with the repo unread, with nowhere to tell it, or on any other redirect.
@@ -1737,7 +1735,7 @@ class SeenPort(unittest.TestCase):
         # Short where its timeline or comments answer anything but a 404, redirect or give no answer: a destination the
         # token can read may still hold the Factory's writes.
         for where in ("timeline", "comments"):
-            for answer in ({"status": 200, "body": []}, {"status": 410, "body": {}}, None, RedirectRefused(301, None)):
+            for answer in ({"status": 200, "body": []}, {"status": 410, "body": {}}, None, RedirectRefused(301)):
                 self.assertEqual(read(**{where: answer}), (([], [], False), []), (where, answer))
 
     def test_a_converted_issue_is_read_as_closed_by_its_conversion(self):  # issue 1670

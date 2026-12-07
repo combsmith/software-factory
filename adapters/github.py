@@ -74,7 +74,7 @@ class Redirected(Unanswered):
 
 class RedirectRefused(Unanswered):
     """A redirect GitHub answered to a request that follows none, raised alike by `Live` and `Replay`: its status
-    alone. It never holds the address: a transfer's 301 names none, and is read by its status (issue 1095)."""
+    alone. It never holds the address: a transfer's 301 names none, and is read by its status (issue 1670)."""
 
     def __init__(self, status: int):
         super().__init__("GitHub answered %d, a redirect; the transport follows none" % status)
