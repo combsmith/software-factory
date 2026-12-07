@@ -15882,6 +15882,7 @@ class Prose(unittest.TestCase):
         self.assertEqual(check_prose.excess("def f():\n    # %s\n    return 1\n" % ("w " * 45)), 5)
         self.assertEqual(check_prose.excess("x = 1\r# %s\ry = 2\r" % ("w " * 45)), 5)
         self.assertEqual(check_prose.excess("#!/usr/bin/env python3\n# %s\n" % ("w " * 40)), 0)
+        self.assertEqual(check_prose.excess("x = 1\n#!/bin/sh %s\n" % ("w " * 40)), 1)
         self.assertEqual(check_prose.excess("\ufeff" + prose(41)), 1)
 
     def test_a_file_over_its_caps_may_not_grow_past_its_excess_at_the_base(self):
