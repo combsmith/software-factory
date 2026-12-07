@@ -10821,6 +10821,7 @@ class Closed(unittest.TestCase):
                      listed_runs(dict(lens_run(self.RUN), started_at="2026-10-21T25:00:00Z")),
                      listed_runs(dict(lens_run(self.RUN), started_at="2026-02-30T10:00:00Z"))):
             self.assertIsNone(self.recorded(runs), runs)
+        self.assertIsNone(closed.rulings(None, "pr-review"))
 
     def window(self, rows, total=None):
         found = passes_listed(rows, total)

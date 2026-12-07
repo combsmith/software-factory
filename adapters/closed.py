@@ -142,6 +142,8 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
 def rulings(read: list, owner: str) -> list:
     """The owner's Runs, as `at_close` is given them: `(run, its rulings)`, None where its record was not read. A record
     of an earlier Release holds no rulings: it ruled on nothing."""
+    if read is None:     # the Runs were not read whole
+        return None
     return [(r["run"], None if r["applied"] is None else list(r["applied"].get("rulings", ())))
             for r in read if r["lens"] == owner]
 
