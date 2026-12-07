@@ -1253,6 +1253,7 @@ class Opening(unittest.TestCase):
                                   ("docs: write effect/1 in the glossary", 838, "title_internal_term"),
                                   ("harness: read the task files through no link", 838, "title_hidden_negative"),
                                   ("docs: send nothing to the glossary", 838, "title_hidden_negative"),
+                                  ("docs: send nothing to the glossary.", 838, "title_ends_with_stop"),
                                   ("docs: refuse a title with no area", 838, None),
                                   ("docs: " + "a" * (draft.room(838) - 6), 838, None),
                                   ("docs: " + "a" * (draft.room(838) - 5), 838, "title_too_long"),
@@ -1300,11 +1301,12 @@ class Opening(unittest.TestCase):
                              said)
 
     def test_a_drafts_body_is_refused_on_any_problem_of_the_templates_headings(self):
-        # Shared cases: the draft is refused exactly where tools/pr_title.py finds the whole body, its closing line
-        # first, out of the template's shape, by the first problem's own code; the title is held first.
+        # Shared cases: the draft is refused exactly where tools/pr_title.py, as CI from its last cutover, finds a
+        # problem in the whole body, its closing line first: the template's shape, What changed's cap, then the words.
         why, changed = self.BODY.split("\n\n## What changed\n\n")
         # The words a body may still hold in place of its four-word What to look at, its closing line counted.
         room = pr_title.BODY_WORDS - pr_title.body_words(draft.CLOSING % 838 + self.BODY) + 4
+        self.assertEqual(draft.words(838), pr_title.body_words(self.BODY) - 4 + room)
         for said, code in ((self.BODY, None),
                            ("The glossary's first line now ends with a stop.", "body_heading_missing"),
                            ("```\n" + self.BODY, "body_heading_missing"),
@@ -1320,7 +1322,10 @@ class Opening(unittest.TestCase):
                             "what_changed_too_long"),
                            (self.BODY.replace("The glossary's first line.", "word " * room), None),
                            (self.BODY.replace("The glossary's first line.", "word " * (room + 1)),
-                            "body_too_long")):
+                            "body_too_long"),
+                           (self.BODY.replace("The glossary's first line.", "word " * (room + 1)).replace(
+                               "The line now ends with a stop.", "- A.\n- B.\n- C.\n- D.\n- E."),
+                            "what_changed_too_long")):
             problems = (pr_title.body_problems(draft.CLOSING % 838 + said, True)
                         + pr_title.length_problems(draft.CLOSING % 838 + said))
             self.assertEqual(problems[0].split(":")[0] if problems else None, code, said)
@@ -1334,7 +1339,10 @@ class Opening(unittest.TestCase):
     def test_a_draft_is_refused_where_ci_refuses_a_pull_request_opened_after_every_cutover(self):
         last = max(pr_title.CUTOVER, pr_title.BODY_CUTOVER, pr_title.WORDS_CUTOVER, pr_title.CHANGED_CUTOVER,
                    pr_title.NEGATIVE_CUTOVER)
+        both = self.BODY.replace("The glossary's first line.", "word " * pr_title.BODY_WORDS).replace(
+            "The line now ends with a stop.", "- A.\n- B.\n- C.\n- D.\n- E.")
         for title, body in ((None, None), ("docs: read the glossary through no link", None),
+                            ("docs: read the glossary through no link.", None), (None, both),
                             ("Docs: end it", None), (None, "No headings."),
                             (None, self.BODY.replace("The line now ends with a stop.", "- A.\n- B.\n- C.\n- D.\n- E.")),
                             (None, self.BODY.replace("The glossary's first line.", "word " * pr_title.BODY_WORDS))):
@@ -1372,7 +1380,9 @@ class Opening(unittest.TestCase):
                 told = engine.argv("/opt/claude", task, "claude-x", "s", "", read=read)[2]
                 for said in ("at most %d characters" % room, "a lowercase word, a colon and a space",
                              "starts with a lowercase letter and ends with no stop", "close, fix or resolve",
-                             "never right after the first verb or a preposition", "at most 350 words",
+                             "Never put no, nothing, none, nobody or nowhere right after the first verb",
+                             "(or the verb after 'let' or 'make') or after a preposition",
+                             "at most %d words" % (pr_title.BODY_WORDS - 2),
                              "at most 4 bullets, none nested, each at most 35 words"):
                     self.assertIn(said, told)
                 for what, _ in pr_title.INTERNAL:
