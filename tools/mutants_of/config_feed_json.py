@@ -32,4 +32,8 @@ MUTANTS = [
     ("the feed asks of a criterion waiting for a person what it asks of a person-only path", 'config/feed.json',
      '      "question": "a_criterion_needs_you",\n', '      "question": "a_path_needs_you",\n',
      ("tests.test_decide.Acceptance.test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter",)),
+    # Issue 1699: a criterion no Lens may report holds for a person, who names a reporter or approves another contract.
+    ("the feed asks of a criterion with no reporter what it asks of one waiting for a person", 'config/feed.json',
+     '      "question": "a_criterion_has_no_reporter",\n', '      "question": "a_criterion_needs_you",\n',
+     ("tests.test_decide.Acceptance.test_a_criterion_no_lens_may_report_is_a_hold",)),
 ]

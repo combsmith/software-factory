@@ -276,6 +276,9 @@ BASES = {
     # A criterion only a person passes, by approving this content, on an agent's pull request.
     "acceptance_needs_person": base([reviewed()], acceptance=contract([("AC-1", "human"), "AC-2"], [evidence("AC-2")]),
                                     **AGENT),
+    # A criterion of a kind no Lens may report: a Hold until a person names one or approves a contract without it.
+    "acceptance_no_reporter": base([reviewed()],
+                                   acceptance=contract([("AC-1", "scenario"), "AC-2"], [evidence("AC-2")])),
 }
 
 
@@ -996,7 +999,8 @@ HOLD_BOUNDS = {"run_ceiling": "max_runs_per_item", "environment_ceiling": "max_e
                "issue_stopped": check_lifecycle.PERSON,
                "hands_off": check_lifecycle.PERSON, "approver_is_author_or_last_pusher": "max_runs_per_item",
                "contract_not_approved": check_lifecycle.PERSON, "contract_changed": check_lifecycle.PERSON,
-               "description_edited_after_approval": check_lifecycle.PERSON}
+               "description_edited_after_approval": check_lifecycle.PERSON,
+               "acceptance_no_reporter": check_lifecycle.PERSON}
 # What a label holds.
 LABEL_HOLDS = ("human_hold", "hands_off")
 # Transitions the Lifecycle declares that nothing here makes, each with why it is kept.

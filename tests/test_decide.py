@@ -2936,6 +2936,40 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(go(facts(acceptance=contract(results=self.BOTH, head=DIGEST)), REVIEWED)["reason"],
                          "approval_due")
 
+    def test_a_criterion_no_lens_may_report_is_a_hold(self):  # issue 1699
+        # Nothing can ever pass a criterion whose kind has no reporter, so it holds for a person, admitting no Run,
+        # rather than waiting on a Lens that never comes. Read after a result from anyone, which defers.
+        table = json.loads((ROOT / "config" / "feed.json").read_text())
+        nobody = config(acceptance_reporters=dict(CONFIG["acceptance_reporters"], test="pr-review"))
+        cases = [(contract([("AC-1", kind), "AC-2"], [evidence("AC-2")]), None, ["AC-1"])
+                 for kind in ("scenario", "mutation", "static", "role")]
+        cases += [(contract(), config(acceptance_reporters={}), ["AC-1", "AC-2"]),
+                  (contract([("AC-1", "human"), "AC-2"]), nobody, ["AC-2"])]
+        for acceptance, cfg, lacking in cases:
+            for over, runs in (({}, REVIEWED), (dict(mergeable=False), REVIEWED), ({}, ())):
+                d = go(facts(acceptance=acceptance, **over), runs, cfg=cfg)
+                self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"]),
+                                 ("held", "acceptance_no_reporter", lacking, "hold", "needs_you"), (acceptance, over))
+                self.assertNotIn("admit", d)
+            self.assertEqual(feed.next_actor(d, table), "maintainer")
+            d = go(facts(acceptance=acceptance, queue=True, reviews=APPROVED), REVIEWED, cfg=cfg)
+            self.assertEqual((d["state"], d["reason"], d["outcome"], d["action"]),
+                             ("held", "acceptance_no_reporter", "act", "dequeue"), acceptance)
+            # A contract no person approved, or one changed since, is read first.
+            for unapproved, hold in ((dict(acceptance, approved=None), "contract_not_approved"),
+                                     (dict(acceptance, head=None), "contract_changed")):
+                self.assertEqual(go(facts(acceptance=unapproved), REVIEWED, cfg=cfg)["reason"], hold)
+        asked = {row["reason"]: row for row in table["decision_required"]}
+        self.assertEqual((asked["acceptance_no_reporter"]["question"], asked["acceptance_no_reporter"]["choices"]),
+                         ("a_criterion_has_no_reporter", ["approve_contract", "fix_the_source", "close"]))
+        # The other side: a human criterion has no reporter and waits for a person; a kind the configuration names a
+        # required deterministic Lens for waits for its result.
+        d = go(facts(acceptance=contract([("AC-1", "human"), "AC-2"], [evidence("AC-2")]), **AGENT), REVIEWED)
+        self.assertEqual((d["reason"], d["evidence"]), ("acceptance_needs_person", ["AC-1"]))
+        named = config(acceptance_reporters=dict(CONFIG["acceptance_reporters"], scenario="verify"))
+        d = go(facts(acceptance=contract([("AC-1", "scenario"), "AC-2"], [evidence("AC-2")])), REVIEWED, cfg=named)
+        self.assertEqual((d["state"], d["reason"], d["evidence"]), ("verifying", "acceptance_evidence_missing", ["AC-1"]))
+
     def test_no_run_is_admitted_on_a_contract_not_approved(self):  # I-29
         # Every implementing Run is barred until a person has approved the contract, and while the head differs from it.
         # A conflict, a failed check, an open Finding, a failing criterion and a wait for the model review each admit a
@@ -3025,9 +3059,9 @@ class Acceptance(unittest.TestCase):
                     self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"]),
                                      (None, "acceptance_unreadable", ["AC-1:no_reporter"], "defer", "needs_you"),
                                      (kind, check, result))
-            # With no result, it waits for one, as any criterion does.
+            # With no result, nothing can ever pass it: a Hold (issue 1699).
             d = go(facts(acceptance=contract([("AC-1", kind), "AC-2"], [evidence("AC-2")])), REVIEWED)
-            self.assertEqual((d["reason"], d["evidence"]), ("acceptance_evidence_missing", ["AC-1"]), kind)
+            self.assertEqual((d["reason"], d["evidence"]), ("acceptance_no_reporter", ["AC-1"]), kind)
             # The other side: once the configuration names a Lens for the kind, a result from its check counts.
             given = [evidence("AC-1", check=REPORTER), evidence("AC-2")]
             named = config(acceptance_reporters=dict(CONFIG["acceptance_reporters"], **{kind: "verify"}))

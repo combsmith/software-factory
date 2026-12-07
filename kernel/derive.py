@@ -1125,6 +1125,11 @@ def contract_reading(facts: dict, config: dict):
     impostors = foreign_results(contract, facts, config)
     if impostors:
         return {"state": None, "reason": "acceptance_unreadable", "evidence": impostors}
+    # Nothing can ever pass a criterion no Lens may report, so it is a person's to mend, never a wait (issue 1699).
+    unreported = [c["id"] for c in approved["criteria"]
+                  if c["kind"] != t.HUMAN_KIND and reporter(c["kind"], config) is None]
+    if unreported:
+        return {"state": t.HELD, "reason": "acceptance_no_reporter", "evidence": unreported}
     return None
 
 
@@ -1404,9 +1409,9 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     foreign = foreign_checks(facts["checks"], config)
     if foreign:
         return {"state": t.VERIFYING, "reason": "check_unreadable", "evidence": foreign}
-    # Then the acceptance contract's own identity, before anything admits a Run (I-29): one no person approved, or one
-    # changed since, is a Hold, and one that cannot be read, or a result from anyone but its reporter, defers. Each
-    # admits nothing, so it is read before a conflict and before any Lens's failure, which admit the author's fix Run.
+    # Then the acceptance contract's own identity, before anything admits a Run (I-29): one unapproved, changed, or with
+    # a criterion no Lens may report is a Hold; one unreadable, or a result from anyone but its reporter, defers. Each
+    # admits nothing, so it is read before a conflict or any Lens's failure, which admit the author's fix Run.
     stop = contract_reading(facts, config)
     if stop is not None:
         return stop
