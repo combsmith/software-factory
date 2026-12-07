@@ -12,6 +12,8 @@ def unsuited(line: dict) -> list:
     problems = []
     findings, events = line["findings"], line["events"]
     settled = line["stage"] == "close" or line["ended"] == "closed"
+    if line["stage"] == "later" and line["ended"] == "closed":
+        problems.append("$.stage: a later line for an item that did not merge")     # view/later holds merges alone
     if settled and (line["fix_forward"] is not None or events is not None):
         problems.append("$: a close line, or a closed item's, carries a later measure")
     if not settled and (line["fix_forward"] is None or events is None):
@@ -19,6 +21,8 @@ def unsuited(line: dict) -> list:
     codes = [event["code"] for event in events or []] + [finding["later"] for finding in findings if not _person(finding)]
     if not settled and "fixed_forward" in codes and line["fix_forward"] == "not_measured":
         problems.append("$.fix_forward: a fix forward is given where it is not measured")
+    if not settled and "not_measured" in codes and line["fix_forward"] == "measured":
+        problems.append("$.fix_forward: a fix forward is said not measured where it is measured")
     for at, finding in enumerate(findings):
         person = _person(finding)
         if person and not finding["kind"] == finding["lens"] == finding["category"]:
