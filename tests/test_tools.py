@@ -423,6 +423,50 @@ class Examples(unittest.TestCase):
     def test_the_facts_hold_no_score(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])
 
+    def test_the_fields_the_org_reads_of_a_result_stand_as_published(self):  # issue 1707
+        # The org's pipeline reads these under the const; a change to one is result/2, so edit this pin only with that.
+        text, null, num = ("string", False), ("string", True), ("integer", True)
+        published = {"result/1": {
+            "": {"schema": text, "run": text, "release": text, "status": text, "reason": null, "findings": ("array", False),
+                 "dispositions": ("array", False), "coverage": ("array", False), "shown": ("array", False),
+                 "usage": ("object", False)},
+            "usage": {"engine": text, "engine_version": text, "model": text, "answering_model": null, "effort": text,
+                      "session": text, "input_tokens": num, "cache_creation_input_tokens": num,
+                      "cache_read_input_tokens": num, "output_tokens": num, "turns": num,
+                      "cost_usd": ("number", True), "seconds": ("number", False)}}}
+        required = {"": {"schema", "run", "release", "status", "reason", "findings", "dispositions", "coverage", "usage"},
+                    "usage": set(published["result/1"]["usage"])}
+        members = {("", "status"): {"completed", "incomplete", "failed", "refused", "superseded"},
+                   ("usage", "effort"): {"low", "medium", "high", "xhigh", "max"}}
+        schema = json.loads((ROOT / "schemas" / "result.schema.json").read_text())
+
+        def resolved(prop):
+            return json.loads((ROOT / "schemas" / prop["$ref"]).read_text()) if "$ref" in prop else prop
+
+        def kind(prop):
+            prop = resolved(prop)
+            given = prop.get("enum", [prop["const"]] if "const" in prop else None)
+            types = prop.get("type", [])
+            types = {types} if isinstance(types, str) else set(types)
+            if given is not None:     # a value set narrows the types: a null it leaves out is no null
+                found = {"null" if v is None else {str: "string"}[type(v)] for v in given}
+                types = types & found if types else found
+            return (" or ".join(sorted(types - {"null"})), "null" in types)
+
+        pin = published[schema["properties"]["schema"]["const"]]
+        for part, fields in pin.items():
+            held = schema["properties"][part] if part else schema
+            self.assertEqual({name: kind(held["properties"][name]) for name in fields}, fields, part)
+            if part:      # every field of usage is read, so a new one joins the pin
+                self.assertEqual(set(held["properties"]), set(fields))
+            self.assertEqual({name for name in fields if name in held["required"]}, required[part], part)
+            for name in ("result.json", "result.failed.json"):
+                example = json.loads((ROOT / "examples" / name).read_text())
+                self.assertLessEqual(required[part], set(example[part] if part else example), (name, part))
+        for (part, name), codes in members.items():
+            held = schema["properties"][part] if part else schema
+            self.assertLessEqual(codes, set(resolved(held["properties"][name])["enum"]), name)
+
     def test_a_counter_example_wrong_in_two_ways_is_caught(self):
         facts = json.loads((ROOT / "examples" / "invalid" / "facts.carries-prose.json").read_text())
         facts["schema"] = "facts/2"

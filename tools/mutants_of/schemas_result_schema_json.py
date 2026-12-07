@@ -49,4 +49,17 @@ MUTANTS = [
      '"end_line": {\n              "type": "integer",\n              "minimum": 1\n', ('tests.test_apply.Apply.test_a_finding_names_a_place_in_the_change_and_is_adopted_only_from_an_advisory_thread_on_it',)),
     ("an adopted reviewer's name has no bound", 'schemas/result.schema.json', '{0,63}$"', '*$"', ('tests.test_apply.Apply.test_a_finding_names_a_place_in_the_change_and_is_adopted_only_from_an_advisory_thread_on_it',)),
     ("an adopted surface's key has no bound", 'schemas/result.schema.json', '{1,64}$"', '+$"', ('tests.test_apply.Apply.test_a_finding_names_a_place_in_the_change_and_is_adopted_only_from_an_advisory_thread_on_it',)),
+    # Issue 1707: the fields of a Result the org reads keep their names, types, nulls and required-ness under result/1.
+    ("a Result's usage may leave out its session", 'schemas/result.schema.json',
+     '        "effort",\n        "session",\n        "input_tokens",', '        "effort",\n        "input_tokens",',
+     ('tests.test_tools.Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published',)),
+    ('result/1 loses a status the org was told of', 'schemas/result.schema.json',
+     '        "refused",\n        "superseded"\n      ]', '        "refused"\n      ]',
+     ('tests.test_tools.Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published',)),
+    ("a Result's reason may no longer be null", 'schemas/result.schema.json',
+     '"enum": [\n        null,\n        "change_not_reviewed_whole",', '"enum": [\n        "change_not_reviewed_whole",',
+     ('tests.test_tools.Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published',)),
+    ("a Result may leave out its usage", 'schemas/result.schema.json',
+     '    "coverage",\n    "usage"\n  ],', '    "coverage"\n  ],',
+     ('tests.test_tools.Examples.test_the_fields_the_org_reads_of_a_result_stand_as_published',)),
 ]
