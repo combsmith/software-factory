@@ -1177,7 +1177,7 @@ def acceptance_reading(facts: dict) -> tuple:
     if fails:
         return "failing", fails
     lacking = [c for c in ids if "passing" not in said[c]]
-    if lacking and all(c["kind"] == t.HUMAN_KIND for c in criteria if c["id"] in lacking):
+    if lacking and all(c["kind"] == t.HUMAN_KIND for c in criteria if "passing" not in said[c["id"]]):
         return "person", lacking
     if lacking:
         return "missing", lacking

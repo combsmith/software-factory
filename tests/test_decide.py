@@ -3093,6 +3093,19 @@ class Acceptance(unittest.TestCase):
         self.assertEqual((beside["state"], beside["reason"], beside["evidence"], beside["outcome"], beside["attention"]),
                          ("verifying", "acceptance_evidence_missing", ["AC-1", "AC-2", "AC-3"], "nothing", "review"))
         self.assertEqual(feed.next_actor(beside, table), "lens")
+        # A second reported criterion lacking keeps the reporter's wait though the first passed; a human one alone, the
+        # person's. A failure is still read first, though only a human criterion lacks.
+        def g(criteria, given):
+            return facts(acceptance=contract(criteria, given), **AGENT)
+
+        d = go(g([("AC-1", "human"), "AC-2", "AC-3"], [evidence("AC-2")]), REVIEWED)
+        self.assertEqual((d["reason"], d["evidence"], feed.next_actor(d, table)),
+                         ("acceptance_evidence_missing", ["AC-1", "AC-3"], "lens"))
+        d = go(g([("AC-1", "human")], []), REVIEWED)
+        self.assertEqual((d["reason"], d["evidence"], feed.next_actor(d, table)),
+                         ("acceptance_needs_person", ["AC-1"], "maintainer"))
+        d = go(g([("AC-1", "human"), "AC-2"], [evidence("AC-2"), evidence("AC-2", "failing")]), REVIEWED)
+        self.assertEqual((d["reason"], d["evidence"]), ("acceptance_failed", ["AC-2"]))
         # A person's approval of this content passes them, and nothing waits on a person.
         person = review(kind="human", name=MAINTAINER["name"])
         d = go(f([evidence("AC-2")], [person]), REVIEWED)
