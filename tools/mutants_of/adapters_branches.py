@@ -2,6 +2,8 @@
 
 # The work branch's head, a commit, no branch, or not told (decision 0242, issue 1059).
 HEAD_READ = ("tests.test_adapters.Branches.test_the_head_is_a_commit_no_branch_or_not_told_and_the_branch_is_named_from_the_factorys_pull_requests",)
+# What GitHub answered trial P-80 under the Controller App's token (issue 1075).
+P80 = ("tests.test_adapters.Branches.test_the_port_reads_trial_p80s_answers_as_its_pass_needs",)
 TARGETS = ("adapters/branches.py",)
 MUTANTS = [
     ("an untold opener's count is asked", 'adapters/branches.py',
@@ -79,4 +81,6 @@ MUTANTS = [
      HEAD_READ),
     ("the branch whose head stands is not named", 'adapters/branches.py', '    return sha, True, branch\n', '    return sha, True, None\n',
      HEAD_READ),
+    ("the branch's pull requests are listed open alone", 'adapters/branches.py',
+     '{"state": "all", ', '{"state": "open", ', P80),
 ]
