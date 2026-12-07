@@ -13,16 +13,19 @@ def unsuited(line: dict) -> list:
     findings, events = line["findings"], line["events"]
     settled = line["stage"] == "close" or line["ended"] == "closed"
     if settled and (line["fix_forward"] is not None or events is not None):
-        problems.append("$.events: a close line, or a closed item's, carries a later measure")
+        problems.append("$: a close line, or a closed item's, carries a later measure")
     if not settled and (line["fix_forward"] is None or events is None):
-        problems.append("$.events: a merged item's later line leaves a later measure null")
-    codes = [event["code"] for event in events or []] + [finding["later"] for finding in findings]
-    if "fixed_forward" in codes and line["fix_forward"] != "measured":
+        problems.append("$: a merged item's later line leaves a later measure null")
+    codes = [event["code"] for event in events or []] + [finding["later"] for finding in findings if not _person(finding)]
+    if not settled and "fixed_forward" in codes and line["fix_forward"] == "not_measured":
         problems.append("$.fix_forward: a fix forward is given where it is not measured")
     for at, finding in enumerate(findings):
-        person = finding["kind"] == HUMAN
-        if person and finding["lens"] != HUMAN:
-            problems.append("$.findings[%d].lens: a person's Finding not under the one Lens human" % at)
+        person = _person(finding)
+        if person and not finding["kind"] == finding["lens"] == finding["category"]:
+            problems.append("$.findings[%d]: its kind, Lens and category disagree on whether it is a person's" % at)
+        # A person is never scored on the public feed: no outcome but not_scored, unless it could not be read.
+        if person and finding["outcome"] not in ("not_scored", "unreadable"):
+            problems.append("$.findings[%d].outcome: a person's Finding is given a score" % at)
         # A later code on a person's Finding is a verdict on one person, per item (Amendment 3 of issue 1674).
         if person and finding["later"] is not None:
             problems.append("$.findings[%d].later: a person's Finding is given a later code" % at)
@@ -36,3 +39,8 @@ def unsuited(line: dict) -> list:
         if any(verdict["lens"] == HUMAN for verdict in event["lenses"]):
             problems.append("$.events[%d].lenses: the Lens human is given a verdict" % at)
     return problems
+
+
+def _person(finding: dict) -> bool:
+    """A person's Finding: its kind, its Lens or its category says human, so that one saying it is never scored."""
+    return HUMAN in (finding["kind"], finding["lens"], finding["category"])

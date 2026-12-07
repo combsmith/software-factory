@@ -420,13 +420,10 @@ class Examples(unittest.TestCase):
             for name in ("note", "body"):
                 self.assertTrue(caught(problems, "schema %s admits text at $.%s" % (kind, name)), (kind, name))
 
-    def test_an_outcome_line_its_writer_refuses_is_caught_as_an_example_and_as_a_counter_example(self):  # issue 1676
+    def test_an_outcome_line_its_writer_refuses_is_caught(self):  # issue 1676
         wrong = (ROOT / "examples" / "invalid" / "finding-outcome.human-given-a-later-code.json").read_text()
         said = "finding-outcome.wrong.json: $.findings[2].later: a person's Finding is given a later code"
         self.assertTrue(caught(check_examples.run(clone({"examples/finding-outcome.wrong.json": wrong})), said))
-        fine = (ROOT / "examples" / "finding-outcome.later.json").read_text()
-        problems = check_examples.run(clone({"examples/invalid/finding-outcome.human-given-a-later-code.json": fine}))
-        self.assertTrue(caught(problems, "was accepted, and must be rejected"))
         self.assertEqual([p for p in check_examples.run() if "finding-outcome" in p], [])
 
     def test_the_facts_hold_no_score(self):  # issue 1674

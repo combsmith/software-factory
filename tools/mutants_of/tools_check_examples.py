@@ -13,7 +13,7 @@ SHAPE_TESTS = ("tests.test_tools.Examples.test_the_feeds_sentences_are_text_only
 AGREE_TESTS = ("tests.test_advisory.Schemas.test_an_advisory_results_status_findings_and_texts_agree_as_the_parser_builds_them",)
 
 OUTCOME_CODES = ("tests.test_tools.Examples.test_text_let_into_an_outcome_line_or_a_scorecard_is_caught",)
-OUTCOME_REFUSED = ("tests.test_tools.Examples.test_an_outcome_line_its_writer_refuses_is_caught_as_an_example_and_as_a_counter_example",)
+OUTCOME_REFUSED = ("tests.test_tools.Examples.test_an_outcome_line_its_writer_refuses_is_caught",)
 SCORECARD = ("tests.test_tools.Examples.test_a_scorecard_shows_no_share_below_the_least_sample_and_no_score_for_human",)
 
 TARGETS = ("tools/check_examples.py",)
