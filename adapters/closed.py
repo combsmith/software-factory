@@ -8,9 +8,6 @@ section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
   item, and the first's reconciliation whole.
-- `later`: each annotation's two answers against the next Run of its Lens (issue 1710): its lines mapped through the
-  compare of the two Runs' heads, read only where the later descends from the earlier (trials/P-89.json). A Run's
-  head is its check run's commit, which apply posts on: neither the run record nor `applied/1` keeps one.
 """
 from __future__ import annotations
 
@@ -27,7 +24,6 @@ PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is 
 SPAN = 3600                  # seconds of passes listed on each side of a merge; a pass further off is not looked for
 RECORDS = 6                  # the pass records read for one merge; more is not whole
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
-COMPARED = 300               # the files a compare lists at most; one that lists so many may hold more
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
 GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 HEADER = re.compile(r"@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
@@ -244,9 +240,8 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
 
 
 def changes(text: str):
-    """`{path: hunks}` of each file a compare's diff names, a hunk `(old start, new start, marks)`; None for a file
-    added, deleted, binary or of another mode (P-89 saw none). None for a diff unread, or one that renames or copies,
-    which can move an annotation's file out of its path."""
+    """`{path: hunks}` of a compare's diff, a hunk `(old start, new start, marks)`; a file added, deleted, binary or of
+    another mode is None. None for a diff unread, or one that renames, which moves a file off its path."""
     files, path, old, new = {}, None, 0, 0
     for line in text.split("\n"):
         if old or new:
@@ -285,9 +280,8 @@ def changes(text: str):
 
 
 def mapped(hunks, start: int, end: int):
-    """`(lines, changed)` of the earlier head's lines `start` to `end` at the later: `(first, last)`, None where every
-    one was removed; changed where one was removed or replaced, or a line was put between two of them. None for a file
-    `changes` cannot map."""
+    """`(lines, changed)` of lines `start` to `end` mapped forward: `(first, last)`, or None where all were removed;
+    changed where one was removed or replaced, or a line put between two. None for an unmapped file."""
     if hunks is None:
         return None
     kept, changed, o, n = [], False, 1, 1
@@ -313,9 +307,8 @@ def mapped(hunks, start: int, end: int):
 
 
 def pushed(transport, repo: str, earlier: str, later: str):
-    """`changes` from the head `earlier` to `later`, by their compare, read as JSON and as a diff; None unless the later
-    descends from the earlier (P-89: a force push reads `diverged`, and its diff adds each file whole) and both reads
-    name the same files with the same counts."""
+    """`changes` from head `earlier` to `later` by their compare; None unless the later descends from the earlier and
+    the JSON and the diff agree on files and counts. P-89: a force push reads `diverged`, its diff adding files whole."""
     if not all(isinstance(at, str) and pull.SHA.match(at) for at in (earlier, later)):
         return None
     path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
@@ -324,7 +317,7 @@ def pushed(transport, repo: str, earlier: str, later: str):
         body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
         files, base = body.get("files"), body.get("merge_base_commit")
         if body.get("status") not in DESCENDS or body.get("behind_by") != 0 or not isinstance(base, dict) \
-                or base.get("sha") != earlier or not isinstance(files, list) or len(files) >= COMPARED \
+                or base.get("sha") != earlier or not isinstance(files, list) \
                 or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
                            and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
                            for f in files):
@@ -335,6 +328,7 @@ def pushed(transport, repo: str, earlier: str, later: str):
     if text["status"] != 200 or not isinstance(text["body"], str):
         return None
     found = changes(text["body"])
+    # The JSON lists 300 files at most, and the diff every one: past 300 they disagree.
     counts = (len(files), sum(f["additions"] for f in files), sum(f["deletions"] for f in files))
     if found is None or sorted(found) != sorted(f["filename"] for f in files) or pull._counts(text["body"]) != counts:
         return None
@@ -356,9 +350,9 @@ def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
 
 
 def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
-    """`{finding id: {reported_later, lines_changed}}` of each annotation of a Run in `read`, `recorded`'s list, against
-    the next Run of its Lens: by decision 0185, that Run reports a Finding on its path over its lines mapped forward.
-    `heads` names each Run's head commit. Each answer is None where it cannot be read."""
+    """`{finding id: {reported_later, lines_changed}}` of each annotation in `recorded`'s list, against its Lens's next
+    Run, which reports it again where a Finding overlaps its mapped lines (decision 0185); None where unread."""
+    # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
     out = {}
     for at, run in enumerate(read or ()):
         notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]

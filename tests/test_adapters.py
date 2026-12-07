@@ -10927,7 +10927,7 @@ class Closed(unittest.TestCase):
 
 class PushedLines(unittest.TestCase):
     """An annotation's lines mapped past each push by a compare, and its Lens's next Run read over them (issue 1710)."""
-    REPO = "combsmith/software-factory-canary"
+    REPO = json.loads((ROOT / "trials" / "P-89.json").read_text())["repo"]
     FIRST, SECOND, THIRD, FORCED = ("5cc31a1b0a527e530f8d569a04db0fa4576d96c8", "8cb0087e401bebc78c011c45954c26ef453cb80a",
                                     "c5327dc3ce904444ed06c396f648f58722440b5a", "000981951beb32a32e9dede7c95a34bc55150ff8")
     RUN, LATER = "r_01JA6Z", "r_01JA7Z"
@@ -11042,8 +11042,9 @@ class PushedLines(unittest.TestCase):
         # A Run that ended otherwise, recorded nothing, or whose Effect did not land, shows nothing it found.
         for found, kwargs in (((compare, self.outcome(39100000001, self.LATER, said="item")), {}),
                               ((compare, self.outcome(39100000001, self.LATER, said="item")[:1]), {}),
+                              ((compare, stored(self.REPO, 39100000001, None)), {}),
                               ((compare,), {"later": None}),
-                              ((compare,), {"effect": "failed"})):
+                              ((compare, self.outcome(39100000001, self.LATER)), {"effect": "failed"})):
             got = self.later(*found, **kwargs)
             self.assertEqual((got["f_5"], got["f_7"]), ({"reported_later": None, "lines_changed": False},
                                                        {"reported_later": None, "lines_changed": True}), kwargs)

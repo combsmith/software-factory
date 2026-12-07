@@ -10,6 +10,11 @@ NAMED = ("tests.test_adapters.Closed.test_a_merge_is_an_override_where_a_pass_re
 NOT = ("tests.test_adapters.Closed.test_a_merge_is_not_an_override_only_where_the_pass_after_it_reconciled_it_whole",)
 SIDES = ("tests.test_adapters.Closed.test_the_passes_either_side_are_found_by_when_they_read",)
 LISTED = ("tests.test_adapters.Closed.test_the_passes_listed_must_be_whole_and_their_records_few",)
+# Issue 1710, part 2: an annotation's lines mapped past a push, against its Lens's next Run.
+P89 = ("tests.test_adapters.PushedLines.test_a_compare_maps_lines_past_a_push_as_the_trial_recorded",)
+DESCENT = ("tests.test_adapters.PushedLines.test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree",)
+HUNKS = ("tests.test_adapters.PushedLines.test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed",)
+NEXT = ("tests.test_adapters.PushedLines.test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped",)
 
 TARGETS = ("adapters/closed.py",)
 MUTANTS = [
@@ -146,4 +151,51 @@ MUTANTS = [
      '        if asked == RECORDS:\n            return None\n', '', LISTED),
     ("a merge time that is no moment is read", 'adapters/closed.py',
      '    if not _moment(merged_at):\n        return None\n', '', LISTED),
+    ("a force-pushed head is read as one that descends", 'adapters/closed.py',
+     'DESCENDS = ("ahead", "identical")', 'DESCENDS = ("ahead", "identical", "diverged")', DESCENT),
+    ("a compare behind the earlier head is read", 'adapters/closed.py',
+     ' or body.get("behind_by") != 0 ', ' ', DESCENT),
+    ("a merge base other than the earlier head is read", 'adapters/closed.py',
+     'or base.get("sha") != earlier or', 'or', DESCENT),
+    ("a diff that disagrees with its compare's counts is read", 'adapters/closed.py',
+     ' or pull._counts(text["body"]) != counts:', ':', DESCENT),
+    ("a diff that names other files than its compare is read", 'adapters/closed.py',
+     ' or sorted(found) != sorted(f["filename"] for f in files)', '', DESCENT),
+    ("a diff GitHub did not serve is read", 'adapters/closed.py',
+     '    if text["status"] != 200 or not isinstance(text["body"], str):\n        return None\n', '', DESCENT),
+    ("a renamed file is mapped under its new path", 'adapters/closed.py',
+     'named is None or named.group(1) != named.group(2) or', 'named is None or', HUNKS),
+    ("an added or deleted file is mapped", 'adapters/closed.py',
+     '        elif files[path] is not None and not line.startswith(("index ", "--- a/", "+++ b/")):\n'
+     '            files[path] = None\n', '', HUNKS),
+    ("a side of no lines is read as starting at the line it names", 'adapters/closed.py',
+     'files[path].append((first + (old == 0), born + (new == 0), []))', 'files[path].append((first, born, []))', HUNKS),
+    ("a line put between two of an annotation's lines changes none of them", 'adapters/closed.py',
+     'if touched or start < o <= end:', 'if touched:', HUNKS),
+    ("a line put just before an annotation's first line changes it", 'adapters/closed.py',
+     'if touched or start < o <= end:', 'if touched or start <= o <= end:', HUNKS),
+    ("a removed line replaced is not among the mapped lines", 'adapters/closed.py',
+     '                touched = touched or start <= o <= end\n', '', HUNKS),
+    ("lines between hunks are not moved", 'adapters/closed.py',
+     'kept += [max(start, o) + n - o, min(end, first - 1) + n - o]', 'kept += [max(start, o), min(end, first - 1)]', HUNKS),
+    ("lines after the last hunk are left out", 'adapters/closed.py',
+     '    if max(start, o) <= end:\n        kept += [max(start, o) + n - o, end + n - o]\n', '', HUNKS),
+    ("a removed line is read as unchanged", 'adapters/closed.py',
+     'changed, o = changed or start <= o <= end, o + 1', 'o = o + 1', HUNKS),
+    ("the next Run of another Lens is read as the annotation's", 'adapters/closed.py',
+     'for r in read[at + 1:] if r["lens"] == run["lens"]', 'for r in read[at + 1:]', NEXT),
+    ("a later Run whose Effect failed shows what it found", 'adapters/closed.py',
+     '                or any(e["state"] not in ("applied", "already_applied") for e in shown["effects"]) \\\n', '', NEXT),
+    ("a later Run that ended otherwise shows what it found", 'adapters/closed.py',
+     '        and record["outcome"] is None', '', NEXT),
+    ("a later Run with no outcome shows what it found", 'adapters/closed.py',
+     '    return whole and isinstance(record, dict)', '    return record is None or isinstance(record, dict)', NEXT),
+    ("a later Finding on another path is reported again", 'adapters/closed.py',
+     'g["location"]["path"] == where["path"] and ', '', NEXT),
+    ("a later Finding over the lines unmapped is reported again", 'adapters/closed.py',
+     'g["location"]["start_line"] <= lines[1] and lines[0] <=', 'g["location"]["start_line"] <= where["start_line"] and where["start_line"] <=',
+     NEXT),
+    ("an answer is given where no later head was compared", 'adapters/closed.py',
+     '    if moved is None:\n        return {"reported_later": None, "lines_changed": None}\n',
+     '    if moved is None:\n        moved = ((start, start), False)\n', NEXT),
 ]
