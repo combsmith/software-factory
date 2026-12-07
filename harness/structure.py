@@ -2,10 +2,9 @@
 that call it and the tests that reach it (issue 1677).
 
 `text(files, diff)` reads `files`, {a path at the head: its text}, through ast and never runs them, and `diff`, git's
-diff of the change. The text is capped and says what it left out; a file too deep or too large to parse is left out
-and named. A caller is found as tools/untested.py finds a module's importers, by the names its imports bind: copied,
-not imported, since a file of tools/ this imported would be a review input that lens_inputs does not list. A name is
-matched as text, so a call through a name bound any other way is missed. Each path and name shown is held to plain
+diff of the change. The text is capped and says what it left out, a file too deep or large to parse among it. A caller is found as tools/untested.py finds a module's importers, by the names its imports bind: copied,
+not imported, since a file of tools/ imported here would be a review input lens_inputs does not list. A call through a
+name bound any other way is missed. Each path and name shown is held to plain
 characters, since the head's author wrote them. Nothing here reads a clock, a file or the network.
 """
 from __future__ import annotations
@@ -171,8 +170,8 @@ def index(tree: ast.Module, rel: str) -> dict:
 
 
 def _uses(found: dict, names: set, chains: set, attr: str, own: bool, skip: tuple, window: tuple) -> bool:
-    """Whether a file, by its `index`, names a symbol by a name in `names` or a chain in `chains` on a line in `window`
-    and outside `skip`; a method, named `attr`, must be used by it too, and alone in the file defining it."""
+    """Whether a file's `index` names a symbol, by a name in `names` or a chain in `chains`, on a line in `window`
+    outside `skip`; a method's `attr` must be used too, and alone suffices where it is defined."""
     def hit(table, keys):
         return any(window[0] <= at <= window[1] and not skip[0] <= at <= skip[1] for key in keys for at in table.get(key, ()))
     named = hit(found["name"], names) or hit(found["chain"], chains)
@@ -234,7 +233,7 @@ def text(files: dict, diff: str) -> str:
     trees, unread, size, past = {}, [], 0, 0
     for path in order:
         body = files.get(path)
-        if not isinstance(body, str) or not path.endswith(".py") or not PATH.fullmatch(path):
+        if not isinstance(body, str) or not PATH.fullmatch(path):
             continue
         if len(trees) >= FILES or size + len(body) > BYTES:
             past += 1
