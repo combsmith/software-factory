@@ -250,9 +250,7 @@ def changes(text: str):
                 continue
             if mark not in (" ", "-", "+"):
                 return None
-            old, new = old - (mark != "+"), new - (mark != "-")
-            if old < 0 or new < 0:
-                return None
+            old, new = old - (mark != "+"), new - (mark != "-")     # past its counts, a hunk never ends: None
             if files[path] is not None:
                 files[path][-1][2].append(mark)
             continue
@@ -264,7 +262,7 @@ def changes(text: str):
             files[path] = []
             continue
         hunk = HEADER.match(line)
-        if not line:     # the diff's last newline
+        if not line or line.startswith("\\"):     # the diff's last newline, or a hunk's last line's
             continue
         if path is None:
             return None
@@ -362,27 +360,32 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
             continue
         found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
         shown = after["applied"]
-        # A later Run shows all it found only where each Effect it asked for landed and it ended as it should.
-        if shown is None or found is None \
+        # A later Run shows all it found only where it uploaded applied/1, each Effect landed and it ended as it should.
+        if shown is None or found is None or "effects" not in shown \
                 or any(e["state"] not in ("applied", "already_applied") for e in shown["effects"]) \
                 or not _reviewed(transport, repo, runs, after["run"]):
             shown = None
         for f in notes:
-            out[f["id"]] = _answers(f["location"], found, shown)
+            out[f["id"]] = _answers(f.get("location") or {}, found, shown)
     return out
 
 
-def _answers(where: dict, found, shown) -> dict:
-    start = where.get("start_line")
-    moved = mapped(found.get(where["path"], []), start, where.get("end_line", start)) \
-        if found is not None and isinstance(start, int) else None
+def _answers(where, found, shown) -> dict:
+    start, end = _span(where)
+    moved = mapped(found.get(where["path"], []), start, end) if found is not None and start is not None else None
     if moved is None:
         return {"reported_later": None, "lines_changed": None}
     lines, changed = moved
     if shown is None:
         return {"reported_later": None, "lines_changed": changed}
     again = lines is not None and any(
-        g["location"]["path"] == where["path"] and isinstance(g["location"].get("start_line"), int)
-        and g["location"]["start_line"] <= lines[1] and lines[0] <= g["location"].get("end_line", g["location"]["start_line"])
-        for g in shown["findings"])
+        g.get("location", {}).get("path") == where["path"] and _span(g.get("location"))[0] is not None
+        and _span(g["location"])[0] <= lines[1] and lines[0] <= _span(g["location"])[1] for g in shown["findings"])
     return {"reported_later": again, "lines_changed": changed}
+
+
+def _span(where) -> tuple:
+    """A location's first and last lines, `(None, None)` where it has none or they run backwards."""
+    start = where.get("start_line") if isinstance(where, dict) else None
+    end = where.get("end_line", start) if isinstance(start, int) else None
+    return (start, end) if isinstance(end, int) and start <= end else (None, None)
