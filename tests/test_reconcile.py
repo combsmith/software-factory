@@ -1759,6 +1759,9 @@ class SeenPort(unittest.TestCase):
         self.assertIs(read(events[:2])[2], False)
         later = "2026-12-07T00:00:00Z"
         self.assertEqual((read(events, since=later)[2], read(events, seen_.GONE, since=later)[2]), (False, True))
+        # A conversion at a time that cannot be read is short, as a close at one is, even once read as gone.
+        unread = events[:2] + [dict(events[2], created_at="yesterday")]
+        self.assertEqual((read(unread)[2], read(unread, seen_.GONE)[2]), (False, False))
         # An organization's lock is short beside a close: only a conversion makes it the platform's.
         closed = events[:2] + [dict(events[2], event="closed", actor=PERSON)]
         self.assertIs(read(closed)[2], False)
