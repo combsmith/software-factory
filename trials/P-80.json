@@ -1,0 +1,629 @@
+{
+ "schema": "trial/1",
+ "trial": "P-80",
+ "question": "Under the Controller App's installation token, narrowed to contents: read and pull_requests: read on the canary alone, what do the two reads `adapters/branches.py` makes of a work branch answer: REST's pull request list filtered by head, `GET /repos/{repo}/pulls?state=all&head={owner}:{branch}&per_page=100`, and the branch's ref, `GET /repos/{repo}/git/ref/heads/{branch}`, for a branch whose one pull request the trial-author App opened and left open, closed unmerged, or merged with its branch then deleted; for a branch that stands with no pull request; and for a name no branch ever had? (issue 1075)",
+ "pass": "The list of each of the three branches the App opened a pull request on is 200 with exactly one pull request: its `head.ref` the branch, its `head.repo.full_name` the canary, its `user.id` the trial-author App's bot account's whole number and its `user.type` `Bot`, which the port compares, in the state it was left in; the list of the bare branch and of the name never used is 200 and empty; no list's `link` header names a next page; the ref of the open pull request's branch and of the bare branch is 200, its `ref` `refs/heads/` and the branch, its `object` of type `commit` with a whole sha; the ref of the merged and deleted branch and of the name never used is 404; otherwise `adapters/branches.py` miscounts the Factory's pull requests or misreads a branch as absent (decision 0242's limit row). Recorded, deciding nothing: the ref of the closed pull request's branch, which the port never reads, since it reads only the branch past the last one the opener's pull request is on; and what a token, narrowed to pull_requests: read alone is answered for the bare branch's ref; the canary is public, so a grant the token lacks may not show there (decision 0068), and a private repo is not asked. Limit: a pull request from a fork's branch of the same name is not asked, since no account the Maintainer holds can fork the canary (the Maintainer, 2026-11-25). The unfavourable answer is taken in its place: the head filter lists such a pull request. `adapters/branches.py` already reads a branch whose pull requests are none of the opener's, or hold the opener's from another repo, as not told, so a branch from a fork is never the Factory's (`tests/test_adapters.py::test_the_head_is_a_commit_no_branch_or_not_told_and_the_branch_is_named_from_the_factorys_pull_requests`). What it costs: anyone may fork a public repo, and a stranger's pull request from a fork named like an issue's next work branch defers that issue's opening, `branch_unreadable`, for as long as GitHub lists it, which is in every state, so the issue goes stale past its State's limit and a person decides; a filter that in fact leaves forks out costs nothing. Result: pass. Each of the three lists of the branches the trial-author App opened a pull request on, 137 left open, 138 closed unmerged and 140 merged with its branch then deleted, is 200 with that one pull request, its head.ref the branch, its head.repo.full_name the canary, its user.id 344141469 and its user.type Bot, in state open, closed with no merged_at, and closed with a merged_at. The lists of the bare branch and of factory-work/issue-80-5 are 200 and empty. No list has a link header. The refs of the open and the bare branch are 200, each its own refs/heads/ name and a commit with a whole sha; the refs of the merged and deleted branch and of the name never used are 404. Recorded: the closed pull request's branch's ref is 200, and under a token, narrowed to pull_requests: read alone the bare branch's ref is 200 too, on this public canary. Both tokens were revoked with status 204.",
+ "repo": "combsmith/software-factory-canary",
+ "ran_at": "2026-12-06T22:40:24Z",
+ "exchanges": [
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "POST /app/installations/172571513/access_tokens",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": {
+     "repositories": [
+      "software-factory-canary"
+     ],
+     "permissions": {
+      "contents": "read",
+      "pull_requests": "read"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {},
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/pulls?state=all&head=combsmith%3Afactory-work%2Fissue-80-1&per_page=100 (the open branch, narrowed to contents: read and pull_requests: read; of each pull request listed, its number, state, merged_at, closed_at, user (login, id, type), head (ref, sha, repo's full_name) and base's ref are kept; the rest of the answer as GitHub gave it)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "content-length": "21640",
+     "content-type": "application/json; charset=utf-8",
+     "date": "Sun, 06 Dec 2026 22:40:24 GMT",
+     "etag": "\"3bb4526e7c9ab7ca55cb8d3dbb637efdc6c1ab69465bd6d3aef42b2f869f73f7\"",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+     "x-accepted-github-permissions": "pull_requests=read",
+     "x-github-media-type": "github.v3; format=json",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "470",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4530",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA1B:2ACA8D:1B2E9E4:4CBAC7A:6B15E458"
+    },
+    "body": [
+     {
+      "number": 137,
+      "state": "open",
+      "merged_at": null,
+      "closed_at": null,
+      "user": {
+       "login": "combsmith-sf-trial-author[bot]",
+       "id": 344141469,
+       "type": "Bot"
+      },
+      "head": {
+       "ref": "factory-work/issue-80-1",
+       "sha": "925897fa258c013318ad50f3ade3beab4f1a07ac",
+       "repo": {
+        "full_name": "combsmith/software-factory-canary"
+       }
+      },
+      "base": {
+       "ref": "main"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/factory-work/issue-80-1 (the open branch, narrowed to contents: read and pull_requests: read)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Sun, 06 Dec 2026 22:40:25 GMT",
+     "content-type": "application/json; charset=utf-8",
+     "content-length": "469",
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+     "etag": "\"7c34ab1c603da5bce51de2eb6600b6d44337b4dc2db683b60ade92a2049b6a5b\"",
+     "last-modified": "Mon, 09 Nov 2026 13:48:49 GMT",
+     "x-github-media-type": "github.v3; format=json",
+     "x-accepted-github-permissions": "contents=read",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "468",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4532",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA1C:29D19F:1B78BBA:4D47657:6B15E459"
+    },
+    "body": {
+     "ref": "refs/heads/factory-work/issue-80-1",
+     "node_id": "REF_kwDOVFD679oAInJlZnMvaGVhZHMvZmFjdG9yeS13b3JrL2lzc3VlLTgwLTE",
+     "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/factory-work/issue-80-1",
+     "object": {
+      "sha": "925897fa258c013318ad50f3ade3beab4f1a07ac",
+      "type": "commit",
+      "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/925897fa258c013318ad50f3ade3beab4f1a07ac"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/pulls?state=all&head=combsmith%3Afactory-work%2Fissue-80-2&per_page=100 (the closed branch, narrowed to contents: read and pull_requests: read; of each pull request listed, its number, state, merged_at, closed_at, user (login, id, type), head (ref, sha, repo's full_name) and base's ref are kept; the rest of the answer as GitHub gave it)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "content-length": "21660",
+     "content-type": "application/json; charset=utf-8",
+     "date": "Sun, 06 Dec 2026 22:40:26 GMT",
+     "etag": "\"23c937c8c566da290a400f624e504ca5767b7299f828c9537d100e6d79644229\"",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+     "x-accepted-github-permissions": "pull_requests=read",
+     "x-github-media-type": "github.v3; format=json",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "465",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4535",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA1E:14F918:1B87F60:4DACD1E:6B15E459"
+    },
+    "body": [
+     {
+      "number": 138,
+      "state": "closed",
+      "merged_at": null,
+      "closed_at": "2026-12-06T22:33:39Z",
+      "user": {
+       "login": "combsmith-sf-trial-author[bot]",
+       "id": 344141469,
+       "type": "Bot"
+      },
+      "head": {
+       "ref": "factory-work/issue-80-2",
+       "sha": "e984e681e8e6262555368ad8f74e0881911c23bc",
+       "repo": {
+        "full_name": "combsmith/software-factory-canary"
+       }
+      },
+      "base": {
+       "ref": "main"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/factory-work/issue-80-2 (the closed branch, narrowed to contents: read and pull_requests: read)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Sun, 06 Dec 2026 22:40:26 GMT",
+     "content-type": "application/json; charset=utf-8",
+     "content-length": "469",
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+     "etag": "\"be56b89ee55685b3bf6112dd2b636bcafaf2c0f506402f966c9b06e23eb63283\"",
+     "last-modified": "Mon, 09 Nov 2026 13:48:49 GMT",
+     "x-github-media-type": "github.v3; format=json",
+     "x-accepted-github-permissions": "contents=read",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "463",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4537",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA1F:4C343:1DFE301:5494927:6B15E45A"
+    },
+    "body": {
+     "ref": "refs/heads/factory-work/issue-80-2",
+     "node_id": "REF_kwDOVFD679oAInJlZnMvaGVhZHMvZmFjdG9yeS13b3JrL2lzc3VlLTgwLTI",
+     "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/factory-work/issue-80-2",
+     "object": {
+      "sha": "e984e681e8e6262555368ad8f74e0881911c23bc",
+      "type": "commit",
+      "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/e984e681e8e6262555368ad8f74e0881911c23bc"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/pulls?state=all&head=combsmith%3Afactory-work%2Fissue-80-3&per_page=100 (the merged branch, narrowed to contents: read and pull_requests: read; of each pull request listed, its number, state, merged_at, closed_at, user (login, id, type), head (ref, sha, repo's full_name) and base's ref are kept; the rest of the answer as GitHub gave it)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "content-length": "21678",
+     "content-type": "application/json; charset=utf-8",
+     "date": "Sun, 06 Dec 2026 22:40:27 GMT",
+     "etag": "\"a7cbd4223a032b98ce2bfa315a5f49abefa043e96459e99f49f263a7cacb5863\"",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+     "x-accepted-github-permissions": "pull_requests=read",
+     "x-github-media-type": "github.v3; format=json",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "461",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4539",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA20:16C91E:1A13747:49594BE:6B15E45A"
+    },
+    "body": [
+     {
+      "number": 140,
+      "state": "closed",
+      "merged_at": "2026-12-06T22:39:56Z",
+      "closed_at": "2026-12-06T22:39:56Z",
+      "user": {
+       "login": "combsmith-sf-trial-author[bot]",
+       "id": 344141469,
+       "type": "Bot"
+      },
+      "head": {
+       "ref": "factory-work/issue-80-3",
+       "sha": "f79523bd17670f47c186d93ca7ba655a66f1902c",
+       "repo": {
+        "full_name": "combsmith/software-factory-canary"
+       }
+      },
+      "base": {
+       "ref": "main"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/factory-work/issue-80-3 (the merged branch, narrowed to contents: read and pull_requests: read)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "date": "Sun, 06 Dec 2026 22:40:27 GMT",
+     "content-type": "application/json; charset=utf-8",
+     "content-length": "128",
+     "x-github-media-type": "github.v3; format=json",
+     "x-accepted-github-permissions": "contents=read",
+     "vary": "Accept-Encoding, Accept, X-Requested-With",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "459",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4541",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA21:1A1D02:1B7136F:4D5863E:6B15E45B"
+    },
+    "body": {
+     "message": "Not Found",
+     "documentation_url": "https://docs.github.com/rest/git/refs#get-a-reference",
+     "status": "404"
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/pulls?state=all&head=combsmith%3Afactory-work%2Fissue-80-4&per_page=100 (the bare branch, narrowed to contents: read and pull_requests: read; of each pull request listed, its number, state, merged_at, closed_at, user (login, id, type), head (ref, sha, repo's full_name) and base's ref are kept; the rest of the answer as GitHub gave it)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "content-length": "3",
+     "content-type": "application/json; charset=utf-8",
+     "date": "Sun, 06 Dec 2026 22:40:28 GMT",
+     "etag": "\"d7ec6f56c125db87bba84c531d8eac627de31db7fcbc60da0eaca9e6b191d293\"",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+     "x-accepted-github-permissions": "pull_requests=read",
+     "x-github-media-type": "github.v3; format=json",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "457",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4543",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA22:37DB81:1C0BC77:4ED8888:6B15E45B"
+    },
+    "body": []
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/factory-work/issue-80-4 (the bare branch, narrowed to contents: read and pull_requests: read)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Sun, 06 Dec 2026 22:40:28 GMT",
+     "content-type": "application/json; charset=utf-8",
+     "content-length": "469",
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+     "etag": "\"7227e89b7038c991fa39f161267fb4209435983c1eda379ab9778bfdd1088b48\"",
+     "last-modified": "Mon, 09 Nov 2026 13:48:49 GMT",
+     "x-github-media-type": "github.v3; format=json",
+     "x-accepted-github-permissions": "contents=read",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "456",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4544",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA23:33513C:1B97D1E:4DDB2D8:6B15E45C"
+    },
+    "body": {
+     "ref": "refs/heads/factory-work/issue-80-4",
+     "node_id": "REF_kwDOVFD679oAInJlZnMvaGVhZHMvZmFjdG9yeS13b3JrL2lzc3VlLTgwLTQ",
+     "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/factory-work/issue-80-4",
+     "object": {
+      "sha": "e0685a8b66f7a783f99a29146426d99782eca9c5",
+      "type": "commit",
+      "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/e0685a8b66f7a783f99a29146426d99782eca9c5"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/pulls?state=all&head=combsmith%3Afactory-work%2Fissue-80-5&per_page=100 (the never branch, narrowed to contents: read and pull_requests: read; of each pull request listed, its number, state, merged_at, closed_at, user (login, id, type), head (ref, sha, repo's full_name) and base's ref are kept; the rest of the answer as GitHub gave it)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "content-length": "3",
+     "content-type": "application/json; charset=utf-8",
+     "date": "Sun, 06 Dec 2026 22:40:28 GMT",
+     "etag": "\"d7ec6f56c125db87bba84c531d8eac627de31db7fcbc60da0eaca9e6b191d293\"",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+     "x-accepted-github-permissions": "pull_requests=read",
+     "x-github-media-type": "github.v3; format=json",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "453",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4547",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA24:2B7AE8:1C64079:4FD49E1:6B15E45C"
+    },
+    "body": []
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/factory-work/issue-80-5 (the never branch, narrowed to contents: read and pull_requests: read)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "date": "Sun, 06 Dec 2026 22:40:29 GMT",
+     "content-type": "application/json; charset=utf-8",
+     "content-length": "128",
+     "x-github-media-type": "github.v3; format=json",
+     "x-accepted-github-permissions": "contents=read",
+     "vary": "Accept-Encoding, Accept, X-Requested-With",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "452",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4548",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA25:1CF065:1A5ABDF:4A369B1:6B15E45D"
+    },
+    "body": {
+     "message": "Not Found",
+     "documentation_url": "https://docs.github.com/rest/git/refs#get-a-reference",
+     "status": "404"
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "DELETE /installation/token",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 204,
+    "headers": {},
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "POST /app/installations/172571513/access_tokens",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": {
+     "repositories": [
+      "software-factory-canary"
+     ],
+     "permissions": {
+      "pull_requests": "read"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {},
+    "body": null
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/factory-work/issue-80-4 (the bare branch, narrowed to pull_requests: read)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Sun, 06 Dec 2026 22:40:30 GMT",
+     "content-type": "application/json; charset=utf-8",
+     "content-length": "469",
+     "cache-control": "private, max-age=60, s-maxage=60",
+     "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+     "etag": "\"f9e680ac6ef3d28b6a4fbe520b9bae60cdc9e81eab597eae8d20f6fc1ddb428a\"",
+     "last-modified": "Mon, 09 Nov 2026 13:48:49 GMT",
+     "x-github-media-type": "github.v3; format=json",
+     "x-accepted-github-permissions": "contents=read",
+     "server": "github.com",
+     "x-ratelimit-limit": "5000",
+     "x-ratelimit-remaining": "447",
+     "x-ratelimit-reset": "1796597392",
+     "x-ratelimit-used": "4553",
+     "x-ratelimit-resource": "core",
+     "x-github-request-id": "EA28:E8CCB:1C45289:4FE41DA:6B15E45E"
+    },
+    "body": {
+     "ref": "refs/heads/factory-work/issue-80-4",
+     "node_id": "REF_kwDOVFD679oAInJlZnMvaGVhZHMvZmFjdG9yeS13b3JrL2lzc3VlLTgwLTQ",
+     "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/factory-work/issue-80-4",
+     "object": {
+      "sha": "e0685a8b66f7a783f99a29146426d99782eca9c5",
+      "type": "commit",
+      "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/e0685a8b66f7a783f99a29146426d99782eca9c5"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "app",
+     "name": "combsmith-sf-controller"
+    },
+    "via": "rest",
+    "call": "DELETE /installation/token",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "x-github-api-version": "2022-11-28"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 204,
+    "headers": {},
+    "body": null
+   }
+  }
+ ],
+ "removed": [
+  "exchanges[0].request.headers.authorization",
+  "exchanges[1].request.headers.authorization",
+  "exchanges[2].request.headers.authorization",
+  "exchanges[3].request.headers.authorization",
+  "exchanges[4].request.headers.authorization",
+  "exchanges[5].request.headers.authorization",
+  "exchanges[6].request.headers.authorization",
+  "exchanges[7].request.headers.authorization",
+  "exchanges[8].request.headers.authorization",
+  "exchanges[9].request.headers.authorization",
+  "exchanges[10].request.headers.authorization",
+  "exchanges[11].request.headers.authorization",
+  "exchanges[12].request.headers.authorization",
+  "exchanges[13].request.headers.authorization",
+  "exchanges[14].request.headers.authorization"
+ ],
+ "verdict": "pass"
+}

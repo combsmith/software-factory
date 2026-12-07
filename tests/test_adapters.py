@@ -5791,7 +5791,7 @@ REFUSALS = {
 }
 # Every 404 a trial shows for a thing that does not stand, asked as that answer, never as a refusal: the work branch a
 # push reads before it is made, which the push guard reads as the branch admitted none of (P-71, issue 838).
-ABSENCES = {("P-71", 4): "push"}
+ABSENCES = {("P-71", 4): "push", ("P-80", 6): "branches", ("P-80", 10): "branches"}
 
 
 class Contract(unittest.TestCase):
@@ -6715,10 +6715,10 @@ class Contract(unittest.TestCase):
         self.assertEqual(found, set(REFUSALS) | set(ABSENCES))
         self.assertFalse(set(REFUSALS) & set(ABSENCES))
         # Each absence is asked by a port this test holds to its answer.
-        self.assertEqual(set(ABSENCES.values()), {"push"})
+        self.assertEqual(set(ABSENCES.values()), {"push", "branches"})
         self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["diff", "dispatch", "graphql", "push", "runs"])
         # The push port hands back each refusal it asks, and the absent branch's 404, as GitHub gave it.
-        for name, at in ABSENCES:
+        for name, at in (k for k, port in ABSENCES.items() if port == "push"):
             absent = exchanges(name)[at]
             self.assertEqual(absent["request"]["call"].split()[:2], ["GET", "/repos/%s/git/ref/heads/%s" % (PUSHED, WORK)])
             self.assertEqual(absent["response"]["status"], 404)
@@ -7624,6 +7624,40 @@ class Branches(unittest.TestCase):
             self.assertIsNone(self.named, answer)
         self.assertEqual(self.head({self.pulls(1): none})[0], (None, False))
         self.assertIsNone(self.named)
+
+    def test_the_port_reads_trial_p80s_answers_as_its_pass_needs(self):  # issue 1075
+        trial = json.loads((ROOT / "trials" / "P-80.json").read_text())
+        self.assertEqual(trial["verdict"], "pass")
+        both = "narrowed to contents: read and pull_requests: read"
+        reads = [e for e in trial["exchanges"] if e["request"]["call"].startswith("GET ") and both in e["request"]["call"]]
+        answers = {e["request"]["call"].split(" ")[1]: (e["response"]["status"], e["response"]["body"],
+                                                         e["response"]["headers"]) for e in reads}
+        app = (344141469, "Bot")        # the trial-author App
+        repo = trial["repo"]
+        lists = [a for path, a in answers.items() if "/pulls?" in path]
+        self.assertEqual([(status, "link" in headers, [(r["state"], r["merged_at"] is not None, r["user"]["id"],
+                                                        r["user"]["type"], r["head"]["repo"]["full_name"]) for r in rows])
+                          for status, rows, headers in lists],
+                         [(200, False, [(state, merged, *app, repo)]) for state, merged in
+                          (("open", False), ("closed", False), ("closed", True))] + [(200, False, [])] * 2)
+        self.assertEqual(self.head_of(answers, repo, app), ("e0685a8b66f7a783f99a29146426d99782eca9c5", True,
+                                                      "factory-work/issue-80-4"))
+        # The open branch; the merged, deleted one; a name never used.
+        for count, told in ((0, ("925897fa258c013318ad50f3ade3beab4f1a07ac", True, "factory-work/issue-80-1")),
+                            (2, (None, True, "factory-work/issue-80-3")), (4, (None, True, "factory-work/issue-80-5"))):
+            with mock.patch.object(branches, "opened_count", lambda *a, c=count: c):
+                self.assertEqual(self.head_of(answers, repo, app), told, count)
+        self.assertEqual({k for k, port in ABSENCES.items() if port == "branches"}, {("P-80", 6), ("P-80", 10)})
+        # Another opener: not told.
+        self.assertEqual(self.head_of(answers, repo, self.OPENER), (None, False, None))
+
+    @staticmethod
+    def head_of(answers: dict, repo: str, opener) -> tuple:
+        class Answers:
+            def send(self, req):
+                status, body, headers = answers[req["path"]] if req["method"] == "GET" else (None, None, None)
+                return {"status": status, "headers": headers, "body": body}
+        return branches.work_head(Answers(), repo, 80, opener)
 
     def test_the_issues_port_hands_the_work_branchs_head_and_whether_it_was_told(self):
         told = []
