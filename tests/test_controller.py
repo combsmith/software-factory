@@ -4023,5 +4023,125 @@ class Advisory(unittest.TestCase):
         self.assertNotIn("advisory_ask", entry["required"])
 
 
+class Outcomes(unittest.TestCase):
+    """`controller/outcomes.py`: what the writer of the dated outcome files refuses (design section 8.7)."""
+
+    @staticmethod
+    def line(name: str, **change) -> dict:
+        found = json.loads((ROOT / "examples" / name).read_text(encoding="utf-8"))
+        return dict(found, **change)
+
+    def reverted(self, **change) -> dict:
+        """The later example, its merge reverted rather than fixed forward, so that no fix forward is in it."""
+        line = self.line("finding-outcome.later.json", **change)
+        if line["events"]:
+            line["events"] = [dict(line["events"][0], code="reverted", issue=None)]
+        line["findings"][1]["later"] = "changed"
+        return line
+
+    def refused(self, line: dict) -> list:
+        self.assertEqual(shared.errors(line, "finding-outcome"), [])     # the schema alone takes it
+        from controller import outcomes
+        return outcomes.unsuited(line)
+
+    def test_the_examples_are_lines_the_writer_writes(self):
+        for name in ("finding-outcome.json", "finding-outcome.later.json", "finding-outcome.closed-not-merged.json"):
+            self.assertEqual(self.refused(self.line(name)), [], name)
+
+    def test_a_close_line_or_a_closed_items_carries_no_later_measure(self):
+        for stage, ended in (("close", "merged"), ("close", "closed")):
+            for change in ({"fix_forward": "measured"}, {"events": []}):
+                line = dict(self.line("finding-outcome.json", stage=stage, ended=ended), **change)
+                self.assertEqual(self.refused(line), ["$: a close line, or a closed item's, carries a later measure"])
+            line = self.line("finding-outcome.json", stage=stage, ended=ended)
+            line["findings"][0]["later"] = "fixed_forward"     # refused once, for the stage, and not as a fix forward
+            self.assertEqual(self.refused(line),
+                             ["$.findings[0].later: a close line, or a closed item's, carries a later code"])
+        self.assertEqual(self.refused(dict(self.reverted(), stage="close", fix_forward=None, events=None)),
+                         ["$.findings[%d].later: a close line, or a closed item's, carries a later code" % at for at in (0, 1)])
+
+    def test_a_merged_items_later_line_leaves_no_later_measure_null(self):
+        for change in ({"fix_forward": None}, {"events": None}):
+            self.assertEqual(self.refused(self.reverted(**change)),
+                             ["$: a merged item's later line leaves a later measure null"])
+        line = self.line("finding-outcome.later.json")
+        line["findings"][0]["later"] = None
+        self.assertEqual(self.refused(line), ["$.findings[0].later: a merged item's later line leaves it null"])
+        line["findings"][0]["later"] = "unmapped"       # null was the person's alone, and the rest may hold any code
+        self.assertEqual(self.refused(line), [])
+        self.assertEqual(self.refused(self.reverted(events=[])), [])      # no event in the window is a whole measure
+
+    def test_a_later_line_is_written_for_a_merge_alone(self):
+        line = self.line("finding-outcome.json", stage="later", ended="closed")
+        self.assertEqual(self.refused(line), ["$.stage: a later line for an item that did not merge"])
+
+    def test_a_fix_forward_is_given_only_where_it_is_measured(self):
+        said = ["$.fix_forward: a fix forward is given where it is not measured"]
+        line = self.reverted(fix_forward="not_measured")
+        self.assertEqual(self.refused(line), [])        # no fix forward in it: none is measured
+        line["findings"][1]["later"] = "fixed_forward"
+        self.assertEqual(self.refused(line), said)
+        line["findings"][1]["later"] = "changed"
+        line["events"] = self.line("finding-outcome.later.json")["events"]
+        self.assertEqual(self.refused(line), said)
+        line["fix_forward"] = None          # refused once, for the measure left null
+        self.assertEqual(self.refused(line), ["$: a merged item's later line leaves a later measure null"])
+        line = self.line("finding-outcome.json", fix_forward="not_measured")
+        line["findings"][0]["later"] = "fixed_forward"     # and on a close line, once each, for the stage alone
+        self.assertEqual(self.refused(line), ["$: a close line, or a closed item's, carries a later measure",
+                                              "$.findings[0].later: a close line, or a closed item's, carries a later code"])
+
+    def test_a_fix_forward_is_said_not_measured_only_where_it_is_not(self):
+        line = self.reverted(fix_forward="not_measured")
+        line["findings"][0]["later"] = "not_measured"
+        self.assertEqual(self.refused(line), [])
+        line["fix_forward"] = "measured"
+        self.assertEqual(self.refused(line), ["$.fix_forward: a fix forward is said not measured where it is measured"])
+
+    def test_a_persons_finding_is_human_in_its_kind_its_lens_and_its_category_alike(self):
+        said = "$.findings[%d]: its kind, Lens and category disagree on whether it is a person's"
+        for at, field, value in ((2, "lens", "don-petry"), (2, "category", "functional"), (2, "kind", "advisory"),
+                                 (0, "kind", "human"), (0, "lens", "human"), (0, "category", "human")):
+            line = self.line("finding-outcome.json")
+            line["findings"][at][field] = value
+            if at == 0:         # one Finding that says human anywhere is a person's, and so is not scored
+                line["findings"][0]["outcome"] = "not_scored"
+            self.assertEqual(self.refused(line), [said % at], (field, value))
+            line = self.line("finding-outcome.later.json")
+            line["findings"][at][field] = value
+            line["findings"][at].update(outcome="not_scored", later=None)
+            self.assertEqual(self.refused(line), [said % at], (field, value))      # its later code null, as a person's
+
+    def test_a_persons_finding_is_given_no_score(self):
+        for outcome in ("acted", "declined", "standing", "unadopted"):
+            line = self.line("finding-outcome.json")
+            line["findings"][2]["outcome"] = outcome
+            self.assertEqual(self.refused(line), ["$.findings[2].outcome: a person's Finding is given a score"], outcome)
+        line["findings"][2]["outcome"] = "unreadable"
+        self.assertEqual(self.refused(line), [])
+
+    def test_a_persons_finding_carries_no_later_code_at_any_stage(self):
+        for name in ("finding-outcome.later.json", "finding-outcome.json"):
+            line = self.line(name)
+            line["findings"][2]["later"] = "none"
+            self.assertEqual(self.refused(line), ["$.findings[2].later: a person's Finding is given a later code"], name)
+        line = self.reverted(fix_forward="not_measured")
+        line["findings"][2]["later"] = "fixed_forward"      # refused once, as a person's, and never read as a fix forward
+        self.assertEqual(self.refused(line), ["$.findings[2].later: a person's Finding is given a later code"])
+
+    def test_a_fix_forward_names_its_issue_and_a_revert_none(self):
+        event = self.line("finding-outcome.later.json")["events"][0]
+        for code, issue in (("fixed_forward", None), ("reverted", 55)):
+            line = self.line("finding-outcome.later.json", events=[dict(event, code=code, issue=issue)])
+            self.assertEqual(self.refused(line), ["$.events[0].issue: a fix forward names no issue, or a revert names one"])
+        self.assertEqual(self.refused(self.reverted()), [])
+
+    def test_the_lens_human_is_given_no_verdict(self):
+        event = self.line("finding-outcome.later.json")["events"][0]
+        lenses = event["lenses"] + [{"lens": "human", "verdict": "raised", "unmapped": 0}]
+        line = self.line("finding-outcome.later.json", events=[dict(event, lenses=lenses)])
+        self.assertEqual(self.refused(line), ["$.events[0].lenses: the Lens human is given a verdict"])
+
+
 if __name__ == "__main__":
     unittest.main()
