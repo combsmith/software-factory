@@ -2706,7 +2706,7 @@ numbers, no path, no title, no label name, no person.
 | Whole reads only | A date is written only when every read for it was whole; otherwise it is skipped and tried again |
 | Range | The job covers a trailing few days and takes a range of dates, which is also the backfill from 2026-11-11 |
 | Retention | The Run on the merged content is read between 61 and about 89 days after the merge, so the job may not be down more than four weeks. A Run made more than about four weeks before its item merged, or expired when its file is written, is `unreadable` |
-| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line where one is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human` |
+| The writer's refusals | The schema holds each field alone; the writer refuses what it cannot state: `fixed_forward` while `fix_forward` is not `measured`; a `close` line, or a closed item's, whose `fix_forward`, `events` or any `later` is not null, and a merged item's `later` line whose `fix_forward`, `events` or any `later` is null; a `fixed_forward` event with no issue; a `reverted` event with an issue; a `human` Finding whose Lens is not `human` |
 
 **Outcome at close.** Read from the Disposition, the Lens's report and the thread, never from text.
 
@@ -2756,7 +2756,7 @@ per Lens, in the event:
 | Verdict | Rule |
 |---|---|
 | `not_shown` | The Lens has no Run on M's merged content, nor, for a Lens with no Run, a review or thread on it; never a miss |
-| `missed`, for a revert | Shown, and left no Finding of severity `major` or above not acted on |
+| `missed`, for a revert | Shown, and left no Finding of severity `major` or above, or of none, not acted on |
 | `missed`, for a fix forward | Shown, and left no Finding on M, of any severity, not acted on, whose lines overlap the lines F fixed. A Finding acted on there before the merge does not save it |
 | `raised` | Shown, and not missed: §4.2's "not adopted and later proved right" |
 | `unreadable` | The Lens's Run could not be read |
