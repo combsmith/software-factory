@@ -21,7 +21,7 @@ import urllib.parse
 import zipfile
 from unittest import mock
 
-from adapters import acceptance, applied, artifacts, base, branches, checks, draft_checks, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
+from adapters import acceptance, applied, artifacts, base, branches, checks, closed, draft_checks, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
     opening, passes, pull, push, records, pause, rules, texts, threads, timeline
 from controller import shared
 from guards import patch
@@ -10677,6 +10677,216 @@ class Base(unittest.TestCase):
             kept = self.Kept()
             self.assertEqual(base.on_default(kept, repo, admitted), (None, None), (repo, admitted))
             self.assertEqual(kept.sent, [], (repo, admitted))
+
+
+def places_answer(nodes: list, total=None, after=None, cursor=None, number: int = 26, more=None) -> dict:
+    """An exchange of the outcome job's threads query: `nodes` as GitHub gives them, a page of `total`."""
+    page = {"hasNextPage": cursor is not None, "endCursor": cursor}
+    listed = {"totalCount": len(nodes) if total is None else total, "pageInfo": page, "nodes": nodes}
+    asked = {"query": closed.QUERY, "variables": {"owner": "o", "name": "r", "number": number, "after": after}}
+    body = {"data": {"repository": {"pullRequest": {"reviewThreads": listed}}}}
+    body.update(more or {})
+    return {"request": {"via": "graphql", "call": "POST /graphql", "headers": {}, "body": asked},
+            "response": {"status": 200, "headers": {}, "body": body}}
+
+
+def trial_threads(name: str, at: int) -> list:
+    return body(name, at)["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+
+
+class Closed(unittest.TestCase):
+    """What the outcome job reads of a pull request that merged or closed (design section 8.7, issue 1676)."""
+    A, B, C, D = "PRRT_kwDOVFD6787Apqxw", "PRRT_kwDOVFD6787Apqzw", "PRRT_kwDOVFD6787AqeTg", "PRRT_kwDOVFD6787AqeVx"
+    RUN, LATER = "r_01JA6Z", "r_01JA7Z"
+    MERGED = "2026-10-11T12:50:00Z"
+    PAGE = "https://github.com/%s/pull/42" % HOME
+
+    def places(self, *pages):
+        return closed.places(github.Replay(list(pages)), "o/r", 26)
+
+    def test_a_threads_line_changed_by_a_later_push_reads_outdated_as_the_trial_recorded(self):
+        # trials/P-88.json: A's line changed by the first push, B's moved down by the third, a force push last.
+        for at, a, b in ((4, (False, 3), (False, 8)), (6, (True, None), (False, 8)), (8, (True, None), (False, 8)),
+                         (10, (True, None), (False, 9)), (12, (True, None), (False, 9))):
+            got = self.places(places_answer(trial_threads("P-88", at)))
+            self.assertEqual(got, {self.A: {"outdated": a[0], "path": "p88/thread.md", "line": a[1]},
+                                   self.B: {"outdated": b[0], "path": "p88/thread.md", "line": b[1]}}, at)
+        # trials/P-88.existing.json: a file the base holds, so the line is the head's, never the diff's place.
+        got = self.places(places_answer(trial_threads("P-88.existing", 8)))
+        self.assertEqual((got[self.C]["outdated"], got[self.D]), (True, {"outdated": False, "path": "p389/q.sh", "line": 6}))
+
+    def test_what_a_finding_is_given_of_a_thread_is_its_being_outdated_and_its_line_on_the_head(self):
+        got = self.places(places_answer(trial_threads("P-88", 10)))
+        self.assertEqual(closed.answers(got, self.A), {"lines_changed": True, "location": None})
+        self.assertEqual(closed.answers(got, self.B), {"lines_changed": False, "location": {
+            "path": "p88/thread.md", "start_line": 9, "end_line": 9}})
+        # An outdated thread's line, should GitHub give one, is no line of the head.
+        stale = {self.A: {"outdated": True, "path": "p88/thread.md", "line": 3}}
+        self.assertEqual(closed.answers(stale, self.A), {"lines_changed": True, "location": None})
+        unplaced = {self.A: {"outdated": False, "path": "p88/thread.md", "line": None}}
+        self.assertEqual(closed.answers(unplaced, self.A), {"lines_changed": False, "location": None})
+        for read, thread in ((got, "PRRT_other"), (None, self.A)):
+            self.assertEqual(closed.answers(read, thread), {"lines_changed": None, "location": None})
+
+    def test_threads_places_are_whole_only_when_every_one_counted_was_read_once(self):
+        nodes = trial_threads("P-88", 6)
+        two = self.places(places_answer(nodes[:1], total=2, cursor="c1"), places_answer(nodes[1:], total=2, after="c1"))
+        self.assertEqual(sorted(two), [self.A, self.B])
+        short = (places_answer(nodes[:1], total=2),
+                 places_answer(nodes + nodes[:1], total=2),
+                 places_answer(nodes, more={"errors": [{"type": "RATE_LIMITED"}]}),
+                 places_answer(nodes, total=True))
+        for answer in short:
+            self.assertIsNone(self.places(answer))
+        self.assertIsNone(self.places(places_answer(nodes[:1], total=2, cursor="c1"),
+                                      places_answer(nodes[1:], total=3, after="c1")))
+        third = [dict(nodes[0], id="PRRT_third")]
+        self.assertIsNone(self.places(places_answer(nodes[:1], total=3, cursor="c1"),
+                                      places_answer(nodes[1:], total=3, after="c1", cursor="c1"),
+                                      places_answer(third, total=3, after="c1")))
+        self.assertIsNone(self.places(places_answer(nodes[:1], total=2, cursor="")))
+        self.assertIsNone(self.places())     # GitHub did not answer
+        for change in ({"isOutdated": "true"}, {"isOutdated": None}, {"line": 0}, {"line": True}, {"line": "3"},
+                       {"path": ""}, {"path": None}, {"id": ""}, {"id": 7}):
+            self.assertIsNone(self.places(places_answer([dict(nodes[0], **change)])), change)
+        answer = places_answer(nodes)
+        answer["response"]["status"] = 502
+        self.assertIsNone(self.places(answer))
+        pages = [places_answer([dict(nodes[0], id="PRRT_%d" % at)], total=closed.PAGES + 1, cursor="c%d" % (at + 1),
+                               after="c%d" % at if at else None) for at in range(closed.PAGES)]
+        self.assertIsNone(self.places(*pages))     # more pages than are read
+
+    def recorded(self, runs, *found, lenses=("pr-review", "astra")):
+        return closed.recorded(github.Replay([e for f in found for e in f]), "o/r", runs, 26, lenses)
+
+    def test_each_lens_runs_record_is_read_by_its_start_and_one_that_cannot_be_read_is_none(self):
+        early = dict(lens_run(self.LATER), started_at="2026-10-21T15:00:00Z")
+        ruled = dict(lens_applied(self.LATER, finding_on("PRRT_7")),
+                     rulings=[{"finding": "f_" + "a" * 16, "thread": "PRRT_7", "result": "accepted"}])
+        got = self.recorded(listed_runs(lens_run(self.RUN), early),
+                            applied_stored("o/r", 39100000001, ruled), applied_stored("o/r", 39100000000, None))
+        self.assertEqual([(r["run"], r["lens"], r["content_id"]) for r in got],
+                         [(self.LATER, "pr-review", "sha256:5d0c"), (self.RUN, "pr-review", "sha256:5d0c")])
+        self.assertEqual((got[0]["applied"], got[1]["applied"]), (ruled, None))     # one that succeeded lists one
+        self.assertEqual(closed.rulings(got, "pr-review"), [(self.LATER, ruled["rulings"]), (self.RUN, None)])
+        # A Run that did not succeed and listed none recorded nothing; a record of an earlier Release ruled on nothing.
+        got = self.recorded(listed_runs(lens_run(self.RUN, conclusion="failure")), applied_stored("o/r", 39100000000, None))
+        self.assertEqual(closed.rulings(got, "pr-review"), [(self.RUN, [])])
+        bare = {k: v for k, v in lens_applied(self.RUN).items() if k != "rulings"}
+        got = self.recorded(listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, bare))
+        self.assertEqual(closed.rulings(got, "pr-review"), [(self.RUN, [])])
+        # Past retention, unanswered, holding another Lens's Finding, not completed, or named by two GitHub runs: unknown.
+        other = lens_applied(self.RUN, finding_on("PRRT_7", lens="astra"))
+        for runs, found in ((listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other, expired=True)[:1]),
+                            (listed_runs(lens_run(self.RUN)), []),
+                            (listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other)),
+                            (listed_runs(lens_run(self.RUN, status="in_progress")),
+                             applied_stored("o/r", 39100000000, lens_applied(self.RUN))),
+                            (listed_runs(lens_run(self.RUN), ids={self.RUN: [1, 2]}), []),
+                            (listed_runs(lens_run(self.RUN), lens_run(self.RUN, number=27)), [])):
+            got = self.recorded(runs, found)
+            self.assertEqual([r["applied"] for r in got if r["run"] == self.RUN], [None], runs)
+        got = self.recorded(listed_runs(lens_run(self.RUN), dict(lens_run(self.RUN), started_at="2026-10-21T17:00:00Z")),
+                            applied_stored("o/r", 39100000001, lens_applied(self.RUN)))
+        self.assertEqual([r["applied"] for r in got], [None, None])     # one Run listed twice
+        # Only the item's Runs of the Lenses asked are read.
+        for run in (lens_run(self.RUN, role="dev-lead"), lens_run(self.RUN, number=27), lens_run(self.RUN, repo="o/x")):
+            self.assertEqual(self.recorded(listed_runs(run)), [], run)
+        got = self.recorded(listed_runs(lens_run(self.RUN, role="astra")), applied_stored("o/r", 39100000000, None))
+        self.assertEqual(([r["lens"] for r in got], closed.rulings(got, "pr-review")), (["astra"], []))
+
+    def test_the_runs_are_none_where_the_list_is_not_whole_or_their_order_cannot_be_told(self):
+        tied = dict(lens_run(self.LATER))
+        for runs in (None, listed_runs(lens_run(self.RUN), complete=False), {"complete": True, "runs": []},
+                     listed_runs(lens_run(self.RUN), tied), listed_runs(dict(lens_run(self.RUN), started_at=None)),
+                     listed_runs(dict(lens_run(self.RUN), started_at="2026-10-21T25:00:00Z")),
+                     listed_runs(dict(lens_run(self.RUN), started_at="2026-02-30T10:00:00Z"))):
+            self.assertIsNone(self.recorded(runs), runs)
+
+    def window(self, rows, total=None):
+        found = passes_listed(rows, total)
+        found["request"]["call"] = ("GET /repos/%s/actions/workflows/%s/runs?branch=main&status=completed"
+                                    "&created=2026-10-11T11:50:00Z..2026-10-11T13:50:00Z&per_page=100" % (HOME, POLLER))
+        return found
+
+    def record(self, now, entries=(), alerts=(), listed=True, since="2026-10-11T12:00:00Z", **change):
+        found = a_record(now)
+        found["pull_requests"] = found["pull_requests"] if listed else []
+        found.update(reconciliation=[{"alert": e, "by": None, "write": "merge", "item": self.PAGE, "key": None}
+                                     for e in entries], alerts=list(alerts))
+        found["context"] = dict(found["context"], passes_since=since)
+        found.update(change)
+        return found
+
+    def override(self, rows, *found, total=None, merged=MERGED):
+        exchanges_ = [self.window(rows, total)] + [e for f in found for e in f]
+        return closed.override(github.Replay(exchanges_), HOME, "main", POLLER, 42, merged)
+
+    def around(self, last, first, *more):
+        """Two passes either side of the merge, the last before made at 12:47 and the first after at 12:53."""
+        rows = [a_pass(30, created_at="2026-10-11T12:53:00Z"), a_pass(20, created_at="2026-10-11T12:47:00Z")]
+        return self.override(rows, pass_stored(20, pass_zip(last)), pass_stored(30, pass_zip(first)), *more)
+
+    def test_a_merge_is_an_override_where_a_pass_record_beside_it_names_one(self):
+        before, after = self.record("2026-10-11T12:47:10Z"), self.record("2026-10-11T12:53:10Z")
+        self.assertIs(self.around(before, self.record("2026-10-11T12:53:10Z", ["merged_by_override"])), True)
+        # A pass that began before the merge may read it, and name the Override.
+        self.assertIs(self.around(self.record("2026-10-11T12:47:10Z", ["merged_by_override"]), after), True)
+        other = self.record("2026-10-11T12:53:10Z", ["merged_by_override"])
+        other["reconciliation"][0]["item"] = "https://github.com/%s/pull/43" % HOME
+        self.assertIs(self.around(before, other), False)
+        self.assertIs(self.around(before, self.record("2026-10-11T12:53:10Z", ["hand_unmatched"])), False)
+
+    def test_a_merge_is_not_an_override_only_where_the_pass_after_it_reconciled_it_whole(self):
+        before, after = self.record("2026-10-11T12:47:10Z"), self.record("2026-10-11T12:53:10Z")
+        self.assertIs(self.around(before, after), False)
+        for last, first in ((self.record("2026-10-11T12:47:10Z", listed=False), after),
+                            (before, self.record("2026-10-11T12:53:10Z", alerts=["reconciliation_unreadable"])),
+                            (before, self.record("2026-10-11T12:53:10Z", since=None)),
+                            (before, {k: v for k, v in after.items() if k != "alerts"}),
+                            (before, {k: v for k, v in after.items() if k != "reconciliation"})):
+            self.assertIsNone(self.around(last, first))
+
+    def test_the_passes_either_side_are_found_by_when_they_read(self):
+        # A pass made before the merge that read after it is the first after; the one before it is the last before.
+        rows = [a_pass(30, created_at="2026-10-11T12:53:00Z"), a_pass(25, created_at="2026-10-11T12:49:00Z"),
+                a_pass(20, created_at="2026-10-11T12:44:00Z"), a_pass(10, created_at="2026-10-11T12:40:00Z")]
+        self.assertIs(self.override(rows, pass_stored(25, pass_zip(self.record("2026-10-11T12:50:30Z"))),
+                                    pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z")))), False)
+        named = self.record("2026-10-11T12:53:10Z", ["merged_by_override"])
+        # One that ran no step is passed over; one failed, past retention or unreadable leaves it unread.
+        cancelled = a_pass(25, created_at="2026-10-11T12:49:00Z", conclusion="cancelled", run_attempt=1)
+        last = pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z")))
+        self.assertIs(self.override([rows[0], cancelled, rows[2]], pass_stored(25, None), last,
+                                    pass_stored(30, pass_zip(named))), True)
+        for row, found in ((dict(cancelled, conclusion="failure"), pass_stored(25, None)),
+                           (dict(cancelled, run_attempt=2), pass_stored(25, None)),
+                           (rows[1], pass_stored(25, b"{", expired=False)),
+                           (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
+                           (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
+                           (rows[1], [])):
+            self.assertIsNone(self.override([rows[0], row, rows[2]], found, last, pass_stored(30, pass_zip(named))), row)
+        # No pass after the merge, or none before it, in the window.
+        self.assertIsNone(self.override(rows[2:], pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z")))))
+        self.assertIsNone(self.override(rows[:1], pass_stored(30, pass_zip(named))))
+
+    def test_the_passes_listed_must_be_whole_and_their_records_few(self):
+        rows = [a_pass(30, created_at="2026-10-11T12:53:00Z"), a_pass(20, created_at="2026-10-11T12:47:00Z")]
+        either = (pass_stored(20, pass_zip(self.record("2026-10-11T12:47:10Z"))),
+                  pass_stored(30, pass_zip(self.record("2026-10-11T12:53:10Z"))))
+        self.assertIsNone(self.override(rows, *either, total=3))
+        self.assertIsNone(self.override(rows + rows[1:], *either))
+        self.assertIsNone(self.override([dict(rows[0], created_at=None)] + rows[1:]))
+        self.assertIsNone(self.override(rows, merged="2026-10-11 12:50"))
+        self.assertIsNone(closed.override(github.Replay([]), HOME, "main", POLLER, 42, self.MERGED))
+        # A run of another workflow, branch or this repo's fork is no pass, and is not read.
+        foreign = [dict(rows[0], head_branch="trial"), dict(rows[1], path=".github/workflows/other.yml")]
+        self.assertIsNone(self.override(foreign))
+        # Past the records one merge may read, it is unread.
+        many = [a_pass(10 + at, created_at="2026-10-11T12:%02d:00Z" % (49 - at), conclusion="cancelled", run_attempt=1)
+                for at in range(closed.RECORDS)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]
+        self.assertIsNone(self.override(many, *[pass_stored(10 + at, None) for at in range(closed.RECORDS)],
+                                        pass_stored(9, pass_zip(self.record("2026-10-11T12:40:10Z"))), either[1]))
 
 
 if __name__ == "__main__":
