@@ -12,7 +12,8 @@ UNCATEGORISED = "uncategorised"
 def at_close(item: dict, date: str, ended: str, final, overridden: bool, findings: list, runs: list,
              lenses) -> dict:
     """A `close` line for an item merged or closed on `date` at the content `final` (None where unread); `overridden`
-    is the pass record's `merged_by_override`. A Finding of no configured Lens is left out."""
+    is the pass record's `merged_by_override`. A Finding of no configured Lens is left out. The caller gives whole reads
+    alone."""
     # A Finding is finding/1's fields, `run`, and two answers of one step, None where unread: `reported_later`, on
     # the next content its Lens read, and `lines_changed`, by the push to it. `runs`: the owner's, `(id, rulings)`.
     kept = [f for f in findings if f["kind"] == HUMAN or f["lens"] in lenses]
@@ -104,7 +105,7 @@ def _ruled(run, fid: str, thread: str, overridden, runs: list) -> str:
 
 def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list, whole: bool):
     """Another Lens raised it on this content, same path, lines overlapping (decision 0185); an adoption or a person
-    is not another Lens. None where it has no lines, or an unread Run leaves a no unknown."""
+    is not another Lens. None where it has no lines, or an unread Run leaves a false unknown."""
     place = _lines(kept[at])
     if place is None:
         return None
