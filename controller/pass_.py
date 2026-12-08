@@ -318,14 +318,17 @@ DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")
 
 
 def last_entries(before: list) -> tuple:
-    """`(entries, when)`: the last record's entries, a pull request's or an issue's, by their item's page, each a list,
-    and when that pass ran; none and None with no record before. Built once a pass, for `deferral` (issue 1313)."""
+    """`(entries, when, skipped)`: the last record's entries and its `issue_budget` left-out entries, each by page as a
+    list, and when that pass ran. Built once a pass, for `deferral` (issues 1313 and 1459)."""
     if not before:
-        return {}, None
-    entries = {}
+        return {}, None, {}
+    entries, skipped = {}, {}
     for e in before[-1]["pull_requests"] + before[-1]["issues"]:
         entries.setdefault(key(e["facts"]["item"]), []).append(e)
-    return entries, before[-1]["now"]
+    for e in before[-1].get("left_out") or []:
+        if e["code"] == reads_.BUDGET and e["item"] is not None and e["item"]["type"] == "issue":
+            skipped.setdefault(key(e["item"]), []).append(e)
+    return entries, before[-1]["now"], skipped
 
 
 def deferral(entry: dict, last: tuple, read: bool, now: str) -> dict:
@@ -337,14 +340,36 @@ def deferral(entry: dict, last: tuple, read: bool, now: str) -> dict:
     facts."""
     if not read:
         return {"deferred_since": None, "deferred_passes": 1}
-    entries, when = last
+    found = last_deferral(entry, last)
+    if found is None:
+        return {"deferred_since": now, "deferred_passes": 1}
+    return {"deferred_since": found[0], "deferred_passes": found[1] + 1}
+
+
+def last_deferral(entry: dict, last: tuple):
+    """`(since, count)` from the item's one entry in the last record, while it deferred so unmoved; with no entry, from
+    its one carrying `issue_budget` entry (issue 1459); else None."""
+    entries, when, skipped = last
     found = entries.get(key(entry["facts"]["item"]), [])
     if (len(found) == 1 and unmoved(entry, found[0], when)
             and found[0]["decision"]["outcome"] == t.DEFER and found[0]["decision"]["reason"] in DEFERRING):
         count = found[0]["facts"].get("deferred_passes")
         if type(count) is int:
-            return {"deferred_since": found[0]["facts"].get("deferred_since"), "deferred_passes": count + 1}
-    return {"deferred_since": now, "deferred_passes": 1}
+            return found[0]["facts"].get("deferred_since"), count
+    held = [] if found else skipped.get(key(entry["facts"]["item"]), [])
+    if len(held) == 1 and type(held[0].get("deferred_passes")) is int:
+        return held[0].get("deferred_since"), held[0]["deferred_passes"]
+    return None
+
+
+def left_entry(found, code: str, last: tuple) -> dict:
+    """An entry of `left_out`: an issue the budget skips keeps its deferral unchanged, as a skip is no read (issue 1459)."""
+    entry = {"item": reads_.item(found), "code": code}
+    held = last_deferral({"facts": {"item": entry["item"]}}, last) \
+        if code == reads_.BUDGET and entry["item"] is not None and entry["item"]["type"] == "issue" else None
+    if held is not None:
+        entry.update(deferred_since=held[0], deferred_passes=held[1])
+    return entry
 
 
 def unmoved(entry: dict, before: dict, when: str) -> bool:
@@ -553,7 +578,7 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
               "reads": (copy.deepcopy(records["reads"]) if listed else [])
               + [dict(r, read="facts") if isinstance(r, dict) else r for r in reads.get("facts_reads") or []],
               "pull_requests": pull_requests, "issues": issues_,
-              "left_out": [{"item": reads_.item(i), "code": code} for i, code in zip(left_out, why)],
+              "left_out": [left_entry(i, code, last) for i, code in zip(left_out, why)],
               "reconciliation": reconcile_.entries(found),
               "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),
                                                reads.get("gone") or (), reads.get("unread_issues") or (),
