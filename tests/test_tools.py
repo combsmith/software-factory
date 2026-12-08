@@ -5190,8 +5190,7 @@ class Workflows(unittest.TestCase):
     def test_each_record_a_pull_request_adds_is_numbered_by_it(self):
         # Decision 1121: a decision record takes the number of the pull request that adds it, and a pull request adds
         # one at most. The commits' job reads the records the head adds in git, the head fetched, and the number from
-        # the event's payload, or on a merge group from the queue's ref; until it drains, the chain numbered before
-        # this rule, from 0235, stands as well.
+        # the event's payload, or on a merge group from the queue's ref.
         origin = tree({"docs/decisions/0001-a.md": "# 0001. A\n", "docs/decisions/0002-b.md": "# 0002. B\n"})
         env = dict(os.environ, GIT_AUTHOR_NAME="A", GIT_AUTHOR_EMAIL="a@example.com", GIT_COMMITTER_NAME="A",
                    GIT_COMMITTER_EMAIL="a@example.com", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
@@ -5263,7 +5262,8 @@ class Workflows(unittest.TestCase):
         for name in ("01130-x.md", "1130.md", "1130x.md", "x-1130.md"):
             refused(said(head(["docs/decisions/" + name])), "'docs/decisions/%s' is a decision record" % name)
         refused(said(head(["docs/decisions/0999-x.md"]), 9999), "0999-x.md' is a decision record")
-        # The numbers once handed out in advance, 0235 to 0253, have all merged: such a record is now refused (issue 1115).
+        # The numbers once handed out in advance, 0235 to 0253, have all merged or been given up: such a record is
+        # now refused (issue 1115).
         self.assertFalse(hasattr(commits_are_the_maintainers, "CHAINED"))
         for handed in ("0235", "0247", "0253"):
             refused(said(head(["docs/decisions/%s-x.md" % handed])), "%s-x.md' is a decision record" % handed)

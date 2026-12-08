@@ -18,8 +18,8 @@ retargeted to main is caught there.
 
 And it reads the decision records the pull request adds, between BASE_SHA and HEAD_SHA in the head's own tree: at most
 one, numbered by the pull request itself, its number from the payload or, on a merge group, from the queue's ref, whose
-base is the entry before it. A rename adds a record too. Until the chain numbered before this rule has merged, a record
-numbered in that range stands as well (decision 1121). Run with `python3 -m tools.commits_are_the_maintainers`.
+base is the entry before it. A rename adds a record too (decision 1121). Run with
+`python3 -m tools.commits_are_the_maintainers`.
 """
 from __future__ import annotations
 
