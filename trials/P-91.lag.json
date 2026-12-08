@@ -58,7 +58,7 @@
      "name": "p91-completed-at, run 48059237641, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147453526460 (gh api, in the job): read back after the create",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147453526460 (gh api, in the job): read back after the create (the answer's body is kept whole; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -394,7 +394,7 @@
      "name": "don-petry"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147453526460 (gh api, at the desk): read back about a minute after the run's last write (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147453526460 (gh api, at the desk): read back about 46 seconds after the run's last write (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -429,7 +429,7 @@
      "name": "don-petry"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147453946733 (gh api, at the desk): read back about a minute after the run's last write (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147453946733 (gh api, at the desk): read back about 46 seconds after the run's last write (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
