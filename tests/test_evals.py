@@ -3254,6 +3254,41 @@ class EvalJob(unittest.TestCase):
         self.assertIsNone(anonymous._token)
         self.assertIsInstance(anonymous, github.Live)
 
+    def test_a_heads_folder_swapped_for_a_link_writes_and_removes_nothing_outside_it(self):  # issue 1509
+        # The heads folder is swapped for a link to a sibling while the head is read: before it is held, after, and
+        # with the case's head refused. Nothing of the sibling is written or removed, and the head lands where it was held.
+        from harness import eval as job
+        case = json.loads(next(iter(self.cases.values())))
+        for sha, when, refused in (("1" * 40, "read", False), ("2" * 40, "read", True), ("3" * 40, "held", False)):
+            self.clean()
+            heads, moved, sibling = self.temp / "heads", self.temp / "moved", self.temp / "sibling"
+            shutil.rmtree(str(moved), ignore_errors=True)
+            shutil.rmtree(str(sibling), ignore_errors=True)
+            heads.mkdir()
+            (sibling / "kept").mkdir(parents=True)
+            (sibling / "kept" / "file").write_text("kept")
+
+            def swap():
+                os.rename(str(heads), str(moved))
+                os.symlink(str(sibling), str(heads))
+
+            class Swapping(Heads):
+                def send(self, req: dict) -> dict:
+                    if when == "read":
+                        swap()
+                    return super().send(req)
+
+            if when == "held":
+                swap()
+            ident = "kept" if refused else "poc-one"
+            code = job.head_of(json.dumps(dict(case, head=sha)).encode(), heads, ident,
+                               Swapping(refused={sha} if refused else ()))
+            self.assertEqual(code, None if (when, refused) == ("read", False) else "head_unreadable", (sha, when))
+            self.assertEqual(sorted(p.name for p in sibling.iterdir()), ["kept"], (sha, when))
+            self.assertEqual((sibling / "kept" / "file").read_text(), "kept", (sha, when))
+            self.assertEqual(sorted(p.name for p in moved.iterdir()), [] if refused or when == "held" else ["poc-one"])
+            os.unlink(str(heads))
+
     def test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run(self):  # issue 309, ruling 5
         # Through the step as the workflow runs it: each case's Task names the Release the dispatch named, which plan
         # kept, and a Run id of its own, in the form a pass mints one; the time is counted from the plan's.
