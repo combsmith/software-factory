@@ -1,0 +1,726 @@
+{
+  "schema": "trial/1",
+  "trial": "P-94",
+  "question": "In the canary, one workflow's two runs on one branch, A and then B, each completed with success; the Maintainer then re-runs A whole. Where does the list adapters/passes.py's records reads, GET /repos/{repo}/actions/workflows/{workflow}/runs?branch={branch}&status=completed&per_page=100 with Cache-Control: no-cache, place A while attempt 2 is queued, while it runs and once it has completed, relative to B; and which of A's created_at, run_started_at and updated_at move from attempt 1's? (issue 1751)",
+  "pass": "Stated before the run, from the security read of issue 1368's part 2 and the Solution Architect's ruling of 2026-12-08 that a trial comes before the fix (issue 1751). Pass if (1) every read of the list answers 200 and a total_count equal to the rows it lists, A and B among them before the re-run, B first; and (2) once attempt 2 has completed, the list gives A with run_attempt 2 and status completed, before B, so the newest pass by its latest attempt is listed first and records reads attempt 2's record as the newest. A fail of (2) with A listed after B means the list keeps a re-run at its first place, and the port must order the passes it reads by a field that moves, or bound what it reads otherwise; a fail with A not listed means the port loses attempt 2 altogether. Recorded, deciding nothing: whether A is listed while attempt 2 is queued and while it runs, and with what status, run_attempt and times; A's created_at, run_started_at and updated_at at each read against attempt 1's; the same list without status=completed once attempt 2 runs; and what GET /repos/{repo}/actions/runs/{run_id} gives for A at each step. Not asked: a re-run of failed jobs alone; more than one page; a list past 1,000; the artifacts each attempt uploads (trial P-83). Every read is through the Maintainer's login in the canary alone; the runs are a trial workflow's on a branch of its own, permissions: {}, no secret, no artifact; the branch and its workflow runs are deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-08T16:18:05Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p94-rerun-order.yml/runs?branch=trial/p-94&status=completed&per_page=100 (gh api, at 2026-12-08T16:18:56Z): the records' list after A and B completed, before the re-run (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:18:56 GMT",
+          "x-github-request-id": "F6F9:3989ED:C6C28C:234C61A:6B182DF0"
+        },
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {
+              "id": 48104317793,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 2,
+              "created_at": "2026-12-08T16:18:40Z",
+              "updated_at": "2026-12-08T16:18:49Z",
+              "run_started_at": "2026-12-08T16:18:40Z",
+              "previous_attempt_url": null
+            },
+            {
+              "id": 48104228387,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 1,
+              "created_at": "2026-12-08T16:18:13Z",
+              "updated_at": "2026-12-08T16:18:20Z",
+              "run_started_at": "2026-12-08T16:18:13Z",
+              "previous_attempt_url": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48104228387 (gh api, at 2026-12-08T16:18:56Z): run A, before the re-run (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:18:57 GMT",
+          "x-github-request-id": "F6FA:1A32AA:BE7AEE:21DEFD0:6B182DF0"
+        },
+        "body": {
+          "id": 48104228387,
+          "name": "p94-rerun-order",
+          "path": ".github/workflows/p94-rerun-order.yml",
+          "head_branch": "trial/p-94",
+          "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+          "event": "push",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "run_number": 1,
+          "created_at": "2026-12-08T16:18:13Z",
+          "updated_at": "2026-12-08T16:18:20Z",
+          "run_started_at": "2026-12-08T16:18:13Z",
+          "previous_attempt_url": null
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48104317793 (gh api, at 2026-12-08T16:18:57Z): run B, before the re-run (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:18:57 GMT",
+          "x-github-request-id": "F6FB:3845CB:BD6804:21C32EC:6B182DF1"
+        },
+        "body": {
+          "id": 48104317793,
+          "name": "p94-rerun-order",
+          "path": ".github/workflows/p94-rerun-order.yml",
+          "head_branch": "trial/p-94",
+          "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+          "event": "push",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "run_number": 2,
+          "created_at": "2026-12-08T16:18:40Z",
+          "updated_at": "2026-12-08T16:18:49Z",
+          "run_started_at": "2026-12-08T16:18:40Z",
+          "previous_attempt_url": null
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/actions/runs/48104228387/rerun (gh api, at 2026-12-08T16:18:57Z): the re-run of the whole of run A",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:18:58 GMT",
+          "x-github-request-id": "F6FC:3DEC8:BC3862:2176430:6B182DF1"
+        },
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p94-rerun-order.yml/runs?branch=trial/p-94&status=completed&per_page=100 (gh api, at 2026-12-08T16:18:58Z): the records' list at once after the re-run, attempt 2 queued or just started (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:18:58 GMT",
+          "x-github-request-id": "F6FD:30CAB6:B3B242:1FFAF3B:6B182DF2"
+        },
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {
+              "id": 48104317793,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 2,
+              "created_at": "2026-12-08T16:18:40Z",
+              "updated_at": "2026-12-08T16:18:49Z",
+              "run_started_at": "2026-12-08T16:18:40Z",
+              "previous_attempt_url": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48104228387 (gh api, at 2026-12-08T16:18:58Z): run A, at once after the re-run (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:18:59 GMT",
+          "x-github-request-id": "F6FE:3EF47:C12C02:225637D:6B182DF3"
+        },
+        "body": {
+          "id": 48104228387,
+          "name": "p94-rerun-order",
+          "path": ".github/workflows/p94-rerun-order.yml",
+          "head_branch": "trial/p-94",
+          "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+          "event": "push",
+          "status": "queued",
+          "conclusion": null,
+          "run_attempt": 1,
+          "run_number": 1,
+          "created_at": "2026-12-08T16:18:13Z",
+          "updated_at": "2026-12-08T16:18:58Z",
+          "run_started_at": "2026-12-08T16:18:58Z",
+          "previous_attempt_url": null
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p94-rerun-order.yml/runs?branch=trial/p-94&status=completed&per_page=100 (gh api, at 2026-12-08T16:19:11Z): the records' list while attempt 2 runs, in its wait (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:19:11 GMT",
+          "x-github-request-id": "F704:2F604C:BD3E66:21B116B:6B182DFF"
+        },
+        "body": {
+          "total_count": 1,
+          "workflow_runs": [
+            {
+              "id": 48104317793,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 2,
+              "created_at": "2026-12-08T16:18:40Z",
+              "updated_at": "2026-12-08T16:18:49Z",
+              "run_started_at": "2026-12-08T16:18:40Z",
+              "previous_attempt_url": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p94-rerun-order.yml/runs?branch=trial/p-94&per_page=100 (gh api, at 2026-12-08T16:19:11Z): the same list without status=completed, while attempt 2 runs (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:19:12 GMT",
+          "x-github-request-id": "F705:1FC69:BCDF8B:21A484C:6B182DFF"
+        },
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {
+              "id": 48104317793,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 2,
+              "created_at": "2026-12-08T16:18:40Z",
+              "updated_at": "2026-12-08T16:18:49Z",
+              "run_started_at": "2026-12-08T16:18:40Z",
+              "previous_attempt_url": null
+            },
+            {
+              "id": 48104228387,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+              "event": "push",
+              "status": "in_progress",
+              "conclusion": null,
+              "run_attempt": 2,
+              "run_number": 1,
+              "created_at": "2026-12-08T16:18:13Z",
+              "updated_at": "2026-12-08T16:19:05Z",
+              "run_started_at": "2026-12-08T16:18:58Z",
+              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48104228387/attempts/1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48104228387 (gh api, at 2026-12-08T16:19:12Z): run A, while attempt 2 runs (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:19:12 GMT",
+          "x-github-request-id": "F707:1C4096:BA8707:21312E4:6B182E00"
+        },
+        "body": {
+          "id": 48104228387,
+          "name": "p94-rerun-order",
+          "path": ".github/workflows/p94-rerun-order.yml",
+          "head_branch": "trial/p-94",
+          "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "run_attempt": 2,
+          "run_number": 1,
+          "created_at": "2026-12-08T16:18:13Z",
+          "updated_at": "2026-12-08T16:19:05Z",
+          "run_started_at": "2026-12-08T16:18:58Z",
+          "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48104228387/attempts/1"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48104228387/attempts/2/jobs (gh api, at 2026-12-08T16:19:12Z): attempt 2's job, while it runs (of each job, its id, run_id, run_attempt, name, status, conclusion, created_at, started_at, completed_at and its steps' number, name, status and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:19:13 GMT",
+          "x-github-request-id": "F708:1FC69:BCE963:21A63DD:6B182E00"
+        },
+        "body": {
+          "total_count": 1,
+          "jobs": [
+            {
+              "id": 147612047210,
+              "run_id": 48104228387,
+              "run_attempt": 2,
+              "name": "p94 / pass",
+              "status": "in_progress",
+              "conclusion": null,
+              "created_at": "2026-12-08T16:19:02Z",
+              "started_at": "2026-12-08T16:19:04Z",
+              "completed_at": null,
+              "steps": [
+                {
+                  "number": 2,
+                  "name": "Say the attempt",
+                  "status": "completed",
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "name": "Wait, on a re-run",
+                  "status": "in_progress",
+                  "conclusion": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p94-rerun-order.yml/runs?branch=trial/p-94&status=completed&per_page=100 (gh api, at 2026-12-08T16:21:42Z): the records' list at once after attempt 2 completed (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:21:42 GMT",
+          "x-github-request-id": "F753:14A4C3:CB54ED:24249FE:6B182E96"
+        },
+        "body": {
+          "total_count": 1,
+          "workflow_runs": [
+            {
+              "id": 48104317793,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 2,
+              "created_at": "2026-12-08T16:18:40Z",
+              "updated_at": "2026-12-08T16:18:49Z",
+              "run_started_at": "2026-12-08T16:18:40Z",
+              "previous_attempt_url": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48104228387 (gh api, at 2026-12-08T16:21:42Z): run A, after attempt 2 completed (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:21:43 GMT",
+          "x-github-request-id": "F754:D256D:C47F77:22F16BF:6B182E96"
+        },
+        "body": {
+          "id": 48104228387,
+          "name": "p94-rerun-order",
+          "path": ".github/workflows/p94-rerun-order.yml",
+          "head_branch": "trial/p-94",
+          "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+          "event": "push",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 2,
+          "run_number": 1,
+          "created_at": "2026-12-08T16:18:13Z",
+          "updated_at": "2026-12-08T16:21:40Z",
+          "run_started_at": "2026-12-08T16:18:58Z",
+          "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48104228387/attempts/1"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48104228387/attempts/1 (gh api, at 2026-12-08T16:21:43Z): attempt 1 of run A, after attempt 2 completed (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:21:43 GMT",
+          "x-github-request-id": "F755:16D9CF:C115E6:2261BE3:6B182E97"
+        },
+        "body": {
+          "id": 48104228387,
+          "name": "p94-rerun-order",
+          "path": ".github/workflows/p94-rerun-order.yml",
+          "head_branch": "trial/p-94",
+          "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+          "event": "push",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "run_number": 1,
+          "created_at": "2026-12-08T16:18:13Z",
+          "updated_at": "2026-12-08T16:18:20Z",
+          "run_started_at": "2026-12-08T16:18:13Z",
+          "previous_attempt_url": null
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p94-rerun-order.yml/runs?branch=trial/p-94&status=completed&per_page=100 (gh api, at 2026-12-08T16:22:43Z): the records' list a minute after attempt 2 completed (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:22:44 GMT",
+          "x-github-request-id": "F78B:381A21:B6ACAC:2091AEF:6B182ED4"
+        },
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {
+              "id": 48104317793,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 2,
+              "created_at": "2026-12-08T16:18:40Z",
+              "updated_at": "2026-12-08T16:18:49Z",
+              "run_started_at": "2026-12-08T16:18:40Z",
+              "previous_attempt_url": null
+            },
+            {
+              "id": 48104228387,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 2,
+              "run_number": 1,
+              "created_at": "2026-12-08T16:18:13Z",
+              "updated_at": "2026-12-08T16:21:40Z",
+              "run_started_at": "2026-12-08T16:18:58Z",
+              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48104228387/attempts/1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p94-rerun-order.yml/runs?branch=trial/p-94&status=completed&per_page=100 (gh api, at 2026-12-08T16:22:44Z): the same list with no Cache-Control sent, a minute after attempt 2 completed (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:22:45 GMT",
+          "x-github-request-id": "F78C:3869B6:C63826:23631BF:6B182ED4"
+        },
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {
+              "id": 48104317793,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 1,
+              "run_number": 2,
+              "created_at": "2026-12-08T16:18:40Z",
+              "updated_at": "2026-12-08T16:18:49Z",
+              "run_started_at": "2026-12-08T16:18:40Z",
+              "previous_attempt_url": null
+            },
+            {
+              "id": 48104228387,
+              "name": "p94-rerun-order",
+              "path": ".github/workflows/p94-rerun-order.yml",
+              "head_branch": "trial/p-94",
+              "head_sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea",
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "run_attempt": 2,
+              "run_number": 1,
+              "created_at": "2026-12-08T16:18:13Z",
+              "updated_at": "2026-12-08T16:21:40Z",
+              "run_started_at": "2026-12-08T16:18:58Z",
+              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48104228387/attempts/1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p94-rerun-order.yml?ref=9f6fea323d5826a4d7bbf3758483b2d8bc0395ff (gh api, at 2026-12-08T16:23:09Z): the trial workflow at run B's head_sha, which holds run A's file unchanged, read before the clean-up (the whole file is kept)",
+        "headers": {
+          "accept": "application/vnd.github.raw"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/vnd.github.raw; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:23:09 GMT",
+          "x-github-request-id": "F79E:294F85:11DACB8:33388F7:6B182EED"
+        },
+        "body": "# Platform trial P-94 (combsmith/software-factory#1751): where the runs list places a re-run of an older run.\n# Each push to the branch makes one run that succeeds at once. A re-run waits, so the Maintainer can list while it runs.\nname: p94-rerun-order\non:\n  push:\n    branches: [\"trial/p-94\"]\n    paths: [\"p94/**\", \".github/workflows/p94-rerun-order.yml\"]\npermissions: {}\njobs:\n  pass:\n    name: p94 / pass\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    steps:\n      - name: Say the attempt\n        env:\n          ATTEMPT: ${{ github.run_attempt }}\n        run: echo \"attempt $ATTEMPT\"\n      - name: Wait, on a re-run\n        if: github.run_attempt != '1'\n        run: sleep 150\n"
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization",
+    "exchanges[10].request.headers.authorization",
+    "exchanges[11].request.headers.authorization",
+    "exchanges[12].request.headers.authorization",
+    "exchanges[13].request.headers.authorization",
+    "exchanges[14].request.headers.authorization",
+    "exchanges[15].request.headers.authorization"
+  ],
+  "verdict": "fail"
+}

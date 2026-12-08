@@ -7464,6 +7464,52 @@ class PassRecords(unittest.TestCase):
             self.assertEqual(sent.sent, [], bad)
         self.assertIsNone(passes.started(github.Replay([]), repo, str(ident)))
 
+    def test_trial_p94_shows_the_runs_list_keeps_a_rerun_at_its_first_place(self):  # issue 1751
+        # Asked as the records port asks, the list left run A out from its re-run until after it completed, then gave it
+        # behind B, the run created after it: a re-run's created_at stays, and only run_started_at and updated_at move.
+        found = exchanges("P-94")
+        repo = json.loads((ROOT / "trials" / "P-94.json").read_text())["repo"]
+        a, b, workflow, branch = 48104228387, 48104317793, "p94-rerun-order.yml", "trial/p-94"
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 3 + [201] + [200] * 12)
+        self.assertEqual(found[3]["request"]["call"].split()[:2],
+                         ["POST", "/repos/%s/actions/runs/%d/rerun" % (repo, a)])
+        lists = [0, 4, 6, 10, 13, 14]
+        self.assertEqual([i for i, e in enumerate(found) if "status=completed" in e["request"]["call"].split()[1]], lists)
+        for at in lists:
+            sent = Recording(github.Replay([found[at]]))
+            got = passes.records(sent, repo, branch, workflow, 0)
+            self.assertEqual(sent.sent[0]["path"], found[at]["request"]["call"].split()[1], at)
+            # Its rows are trimmed of their repository, so no row is a pass: only a torn count is refused.
+            self.assertEqual(got, None if at == 4 else [], at)
+        self.assertEqual([found[at]["request"]["headers"].get("cache-control") for at in lists], ["no-cache"] * 5 + [None])
+        rows = {at: body("P-94", at)["workflow_runs"] for at in lists + [7]}
+        self.assertEqual([[r["id"] for r in rows[at]] for at in lists], [[b, a], [b], [b], [b], [b, a], [b, a]])
+        self.assertEqual([body("P-94", at)["total_count"] for at in lists], [2, 2, 1, 1, 2, 2])
+        self.assertEqual([(r["id"], r["run_attempt"], r["status"]) for r in rows[7]],
+                         [(b, 1, "completed"), (a, 2, "in_progress")])
+        self.assertNotIn("status=", found[7]["request"]["call"].split()[1])
+        first, queued, running, after, attempt_1 = (body("P-94", at) for at in (1, 5, 8, 11, 12))
+        self.assertEqual([(r["run_attempt"], r["status"]) for r in (first, queued, running, after, attempt_1)],
+                         [(1, "completed"), (1, "queued"), (2, "in_progress"), (2, "completed"), (1, "completed")])
+        last = rows[14][1]
+        self.assertEqual((last["run_attempt"], last["conclusion"]), (2, "success"))
+        self.assertEqual({r["created_at"] for r in (first, queued, running, after, attempt_1, last)}, {first["created_at"]})
+        self.assertLess(first["run_started_at"], queued["run_started_at"])
+        self.assertEqual(queued["run_started_at"], last["run_started_at"])
+        self.assertLess(first["updated_at"], last["updated_at"])
+        self.assertEqual((attempt_1["run_started_at"], attempt_1["updated_at"]), (first["run_started_at"], first["updated_at"]))
+        # The list is newest first by created_at; by run_started_at or updated_at, A's re-run would come first.
+        later = rows[14][0]
+        self.assertGreater(later["created_at"], last["created_at"])
+        self.assertGreater(last["run_started_at"], later["run_started_at"])
+        self.assertGreater(last["updated_at"], later["updated_at"])
+        # The trial workflow at the runs' head: a one-job run, and a wait on a re-run alone.
+        said = body("P-94", 15)
+        self.assertTrue(found[15]["request"]["call"].split()[1].startswith(
+            "/repos/%s/contents/%s?ref=%s" % (repo, last["path"], later["head_sha"])))
+        self.assertIn("permissions: {}\n", said)
+        self.assertIn("if: github.run_attempt != '1'\n        run: sleep 150\n", said)
+
 
 def open_page(numbers: list, total=None, more: bool = False, after=None, cursor="Y3Vyc29y", repo=HOME) -> dict:
     """A page of open pull requests, in the answer's shape `trials/P-32.json` recorded, asked as the items port asks."""
