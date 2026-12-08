@@ -3240,11 +3240,11 @@ class Entry(unittest.TestCase):
         self.assertEqual([s for s in spied if s[1] == 41], [])
         self.assertNotIn("left_issues", record["reconciled"])
         # The issues not listed, for want of the tracking issue's number: every issue served, owed or kept as left before
-        # is owed again, none is read, and reconciliation is short.
+        # is owed again, those owed before first, none is read, and reconciliation is short.
         both = dict(before, reconciled=dict(held, owed_issues=[9], left_issues=[{"number": 12, "at": "2026-10-12T10:00:00Z"}]))
         record = entry_with(both, recorded=False)
         self.assertEqual([s for s in spied if s[0] == "issue"], [])
-        self.assertEqual(record["reconciled"]["owed_issues"], [5, 9, 12, 41])
+        self.assertEqual(record["reconciled"]["owed_issues"], [9, 5, 12, 41])
         self.assertIn("reconciliation_unreadable", record["alerts"])
         # So with issues served no more, its records read whole: the issues served before are owed, and it is short.
         record = entry_with(before, serving=None)
@@ -3371,7 +3371,7 @@ class Entry(unittest.TestCase):
                                                                                  item=dict(example["pull_requests"][0]["facts"]["item"], number=7)))]
         held = {"runs": [], "passes": [], "keys": [], "items": [], "dispatched": [], "owed": []}
 
-        def run(before, budget, issue_cost=0, short=(), cost=1):
+        def run(before, budget, issue_cost=0, short=(), cost=1, whole=True):
             del spied[:]
 
             def served(root, release):
@@ -3403,7 +3403,7 @@ class Entry(unittest.TestCase):
             with unittest.mock.patch.object(entry, "configuration", served), \
                     unittest.mock.patch.object(entry.seen_, "repo_read", lambda *a: True), \
                     unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
-                    unittest.mock.patch.object(entry.items, "open_issues", lambda *a, **k: ([5], True)), \
+                    unittest.mock.patch.object(entry.items, "open_issues", lambda *a, **k: ([5], whole)), \
                     unittest.mock.patch.object(entry.issues_, "read", issue_read), \
                     unittest.mock.patch.object(entry.passes, "records", lambda *a: [before]), \
                     unittest.mock.patch.object(entry.seen_, "read", read), \
@@ -3441,8 +3441,12 @@ class Entry(unittest.TestCase):
         stuck = dict(before, issues=[issue(5)], reconciled=dict(held, owed_issues=[60, 61]))
         record = run(stuck, 1, short=(60,))
         self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(60, entry.seen_.LEFT)], [61, 60]))
-        record = run(dict(record, now="2026-10-12T11:00:00Z"), 1, short=(60,))
+        rotated = dict(record, now="2026-10-12T11:00:00Z")
+        record = run(rotated, 1, short=(60,))
         self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(61, entry.seen_.LEFT)], [60]))
+        # A pass that cannot list the issues owes them all again in that order, the rest after.
+        unlisted = run(rotated, 1, whole=False)
+        self.assertEqual(unlisted["reconciled"]["owed_issues"], [61, 60, 5])
         # It counts requests, not issues: at two a read, the second starts at two of three and the third does not.
         run(before, 3, cost=2)
         self.assertEqual(spied, [(41, entry.seen_.LEFT), (42, entry.seen_.LEFT)])
@@ -3450,8 +3454,12 @@ class Entry(unittest.TestCase):
         kept = dict(before, issues=[issue(5)], reconciled=dict(held, left_issues=[
             {"number": n, "at": "2026-10-12T10:00:00Z"} for n in (30, 31)]))
         record = run(kept, 1)
-        self.assertEqual((spied, record["reconciled"]["owed_issues"], [e["number"] for e in record["reconciled"]["left_issues"]]),
-                         ([(30, entry.seen_.GONE)], [31], [30, 31]))
+        self.assertEqual((spied, record["reconciled"]["owed_issues"], record["reconciled"]["left_issues"]),
+                         ([(30, entry.seen_.GONE)], [31], kept["reconciled"]["left_issues"]))
+        self.assertIn("reconciliation_unreadable", record["alerts"])
+        # The owed are read in the order owed, not by number, within one kind too.
+        run(dict(before, issues=[issue(5)], reconciled=dict(held, owed_issues=[61, 60])), 1)
+        self.assertEqual(spied, [(61, entry.seen_.LEFT)])
         # The issues' own reads spend none of it.
         record = run(before, 3, issue_cost=5)
         self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(n, entry.seen_.LEFT) for n in (41, 42, 43)], [44]))
