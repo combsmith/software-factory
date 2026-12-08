@@ -247,6 +247,10 @@ MUTANTS = [
      'os.replace(beside, name, src_dir_fd=folder.fd, dst_dir_fd=folder.fd)',
      '__import__("shutil").copyfile(os.path.join(folder, beside), os.path.join(folder, name)); os.unlink(beside, dir_fd=folder.fd)',
      ADVISE_COST),
+    # Issue 1409: a folder swapped for a link after its check.
+    ('the cost file is replaced through the folder by its path', 'harness/advise.py',
+     'os.replace(beside, name, src_dir_fd=folder.fd, dst_dir_fd=folder.fd)',
+     'os.replace(os.path.join(folder, beside), os.path.join(folder, name))', ADVISE_COST),
     # The Factory Builder, 2026-12-02: a second start of the step in one job never asks again on the same yes.
     ('the step takes a folder whose cost file says an ask', 'harness/advise.py',
      'said["asks"] == 0', 'said["asks"] >= 0', ADVISE_COST),

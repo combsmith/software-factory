@@ -707,6 +707,21 @@ class Advise(unittest.TestCase):
             advise.replace(steps.held(where), "linked", {"asks": 1})
             self.assertEqual(((pathlib.Path(where) / "elsewhere").read_text(), os.path.islink(os.path.join(where, "linked")),
                               json.loads((pathlib.Path(where) / "linked").read_text())), ("{}", False, {"asks": 1}))
+        # Issue 1409: the folder swapped for a link to a sibling after its check moves nothing the step replaces.
+        with tempfile.TemporaryDirectory() as where:
+            advice_ = steps.new_folder(where, "advice")
+            sibling, moved = os.path.join(where, "sibling"), os.path.join(where, "moved")
+            steps.write(advice_, "advice-cost.json", {"asks": 0})
+            os.mkdir(sibling)
+            for name, asks in (("advice-cost.json", 9), ("advice-cost.json.new", 7)):
+                steps.write(steps.held(sibling), name, {"asks": asks})
+            os.rename(advice_, moved)
+            os.symlink(sibling, advice_)
+            advise.replace(advice_, "advice-cost.json", {"asks": 1})
+            left = (sorted(os.listdir(sibling)), json.loads(pathlib.Path(sibling, "advice-cost.json").read_text()))
+            self.assertEqual(left, (["advice-cost.json", "advice-cost.json.new"], {"asks": 9}))
+            self.assertEqual((os.listdir(moved), json.loads(pathlib.Path(moved, "advice-cost.json").read_text())),
+                             (["advice-cost.json"], {"asks": 1}))
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
