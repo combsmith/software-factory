@@ -1895,10 +1895,10 @@ class Job(unittest.TestCase):
                 errors, here = io.StringIO(), pathlib.Path.cwd()
                 module, name, stand_in = patched or (None, None, None)
                 original = getattr(module, name) if patched else None
-                if patched:
-                    setattr(module, name, stand_in)
-                os.chdir(where)
                 try:
+                    if patched:
+                        setattr(module, name, stand_in)
+                    os.chdir(where)
                     with contextlib.redirect_stderr(errors):
                         self.assertEqual(run.main(paths, JOB), 1, why)
                 finally:

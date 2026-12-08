@@ -306,7 +306,7 @@ def from_folder(folder: str, out: str, base=None) -> list:
 
 
 def why(err) -> str:
-    """A refusal's or Stop's own words, written from codes and ids (issue 1779); another fault's class alone."""
+    """A refusal's or Stop's own words, the code's sentences and ids (issue 1779); another fault's class alone."""
     if isinstance(err, (task.Refused, steps.Stop)):
         # A schema's complaints, after the colon, can quote a value read.
         return "%s: %s" % (type(err).__name__, str(err).partition(":")[0])
