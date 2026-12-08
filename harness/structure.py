@@ -18,7 +18,7 @@ import tokenize
 FILES = 5000                # files read at most: this repo's head holds about 400 of Python
 FILE_BYTES = 4 * 1024 * 1024    # the most characters one file read may hold: this repo's largest is under 2 MiB
 BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as harness/head.py unpacks at most
-# The most tokens one file, and all trees kept, may hold (issue 1725). Lines of `lambda:a` peaked at 1.5 GB on Python
+# The most tokens one file, and all trees kept, may hold (issue 1725). Lines of `lambda:a` peaked near 1.6 GB on Python
 # 3.12, the worst found, `a.b` at 1.1 GB. This repo's head holds 1.9 million.
 FILE_TOKENS = 500000
 TOKENS = 3000000

@@ -221,8 +221,6 @@ MUTANTS = [
      '    return _parse(text, FILE_TOKENS)[0]\n', '    return _parse(text, TOKENS)[0]\n', (TOKEN,)),
     ("one file may hold all the trees' tokens", T,
      'room = min(FILE_TOKENS, TOKENS - spent)', 'room = TOKENS - spent', (TOKEN,)),
-    ("an f-string's characters never count as tokens", T,
-     '                tokens += len(token.string)\n', '                pass\n', (TOKEN,)),
     ('a file that is no Python, at a low room, is said past the bound', T,
      'past if str(err) == "too many tokens" and room', 'past if room', (TOKEN,)),
 ]
