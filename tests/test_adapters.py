@@ -5925,7 +5925,7 @@ ABSENCES = {("P-71", 4): "push", ("P-80", 6): "branches", ("P-80", 10): "branche
 
 class Contract(unittest.TestCase):
     def test_trial_p93_shows_the_check_run_list_can_lag_a_create(self):  # issue 1748
-        # Per round, whether the list at once after the create held that run alone, and how many lists it took.
+        # Per round, each list after the create: how many seconds after it, and whether it held that run alone.
         rounds = []
         for e in exchanges("P-93"):
             method, answer = e["request"]["call"].split()[0], e["response"]
@@ -5939,8 +5939,9 @@ class Contract(unittest.TestCase):
                     self.assertEqual(answer["body"], {"total_count": 0, "check_runs": []})
                 else:
                     held = [(r["id"], r["external_id"]) for r in answer["body"]["check_runs"]]
-                    lists.append(answer["body"]["total_count"] == 1 and held == [(made["id"], made["external_id"])])
-        self.assertEqual(rounds, [[True]] * 6 + [[False, True]] + [[True]])
+                    after = e["request"]["call"].split(" s after the create answered")[0].rsplit(", ", 1)[1]
+                    lists.append((after, answer["body"]["total_count"] == 1 and held == [(made["id"], made["external_id"])]))
+        self.assertEqual(rounds, [[("0.0", True)]] * 6 + [[("0.0", False), ("3.0", True)]] + [[("0.0", True)]])
 
     def p38_reviews(self) -> list:
         pull = {"number": 61, "base": {"repo": {"full_name": canary()}}}
@@ -6880,6 +6881,24 @@ class Contract(unittest.TestCase):
         written, _ = sending.send(*found)
         self.assertEqual([(w["state"], w["reason"]) for w in written["writes"] if w["type"] in effects.DISPATCHES],
                          [("failed", "dispatch_refused"), ("sent", None), ("sent", None)])
+        # A check run read by id just after its create, which P-91.lag recorded as 404 although the write was kept, is
+        # a write sent that claims nothing, never one applied.
+        from tests import test_apply
+        req = apply.requests(test_apply.the_task(), test_apply.result(), test_apply.HEAD, test_apply.ROLE)[1][2]
+        made = {"id": 77, "node_id": "CR_kwDOA7", "external_id": "%s:e2" % test_apply.RUN, "head_sha": test_apply.HEAD,
+                "name": "factory / pr-review", "status": "completed", "conclusion": "success",
+                "app": {"slug": "combsmith-sf-pr-review"}, "output": {"annotations_count": 1}}
+        repo = test_apply.ITEM["repo"]
+        for name, at in (k for k, port in REFUSALS.items() if port == "apply"):
+            lag = copy.deepcopy(exchanges(name)[at]["response"])
+            self.assertEqual((lag["status"], exchanges(name)[at]["request"]["call"].split()[0]), (404, "GET"))
+            hub = test_apply.GitHub(
+                (("GET", "/repos/%s/commits/%s/check-runs?check_name=factory%%20%%2F%%20pr-review&filter=all&per_page=100"
+                  % (repo, test_apply.HEAD)), test_apply.ok({"total_count": 0, "check_runs": []})),
+                (("POST", "/repos/%s/check-runs" % repo), test_apply.ok(made, 201)),
+                (("GET", "/repos/%s/check-runs/77" % repo), test_apply.ok(lag["body"], lag["status"])))
+            self.assertEqual(effects.role_write(hub, test_apply.ITEM, "create_check_run", req, test_apply.LOGIN),
+                             {"state": "sent", "key": None, "surfaces": {}, "reason": None})
         # A GraphQL read GitHub answers 200 with errors, as P-8 recorded over its resource limits, is no answer to any
         # port that reads GraphQL, even where the data it gave beside them would read: the checks, the threads and the
         # closing references.
