@@ -5915,6 +5915,7 @@ REFUSALS = {
     ("P-84", 3): None, ("P-84", 4): None,
     ("P-89", 17): None,                # the trial branch read back after its deletion, 404: the trial's own check
     ("P-90", 14): None,                # the trial branch read back after its deletion, 404: the trial's own check
+    ("P-91.lag", 1): None,             # a check run read by id at once after its create, 404: no port reads it so
 }
 # Every 404 a trial shows for a thing that does not stand, asked as that answer, never as a refusal: the work branch a
 # push reads before it is made, which the push guard reads as the branch admitted none of (P-71, issue 838).
