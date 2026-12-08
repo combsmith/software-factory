@@ -2025,7 +2025,8 @@ The flow is one pull request, with two authors in sequence on separate files:
    on that commit, and that is the record.
 4. The implementing Role adds its commits to the same branch. `apply` refuses any change to the
    contract or to a test it names.
-5. `verify` and the Consumer's own checks run them. The Kernel reads one result per criterion.
+5. The Consumer's own checks run them on the item's head; no job of the Factory's does (record
+   0219). The Kernel reads one result per criterion.
 
 Failing tests therefore never reach the default branch, where they would break every other pull
 request's checks and the merge queue. "One author per change" holds file by file: no file in the
