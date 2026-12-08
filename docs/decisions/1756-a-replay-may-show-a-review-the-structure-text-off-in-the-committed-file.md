@@ -1,4 +1,4 @@
-# 0000. A replay may show a review the structure text, off in the committed file
+# 1756. A replay may show a review the structure text, off in the committed file
 
 Status: accepted. 2026-12-06, the Solution Architect (SA-9, SA-10); issue 1677. Extends `docs/decisions/0185-a-private-replay-may-switch-on-four-review-approaches-each-off-in-the-committed-configuration.md`.
 
