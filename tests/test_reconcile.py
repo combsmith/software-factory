@@ -2084,9 +2084,10 @@ class Carried(unittest.TestCase):
         # One that leaves again is stamped anew, once (Muse).
         anew = reconcile.carried(before, self.effects(), seen(), self.NEXT, gone_issues=[41])
         self.assertEqual(anew["left_issues"], [{"number": 41, "at": self.NEXT}])
-        # Two owed and two left in one pass are each carried, and read back (Astra).
-        two = reconcile.carried([], self.effects(), seen(), self.NOW, unread_issues=[10, 9], gone_issues=[42, 41])
-        self.assertEqual((two["owed_issues"], two["left_issues"]), ([9, 10], [{"number": 41, "at": self.NOW}, {"number": 42, "at": self.NOW}]))
+        # Two owed and two left in one pass are each carried, and read back (Astra); the owed once each, in the order the
+        # pass owed them, which is the order the next reads them in (issue 997).
+        two = reconcile.carried([], self.effects(), seen(), self.NOW, unread_issues=[10, 9, 10], gone_issues=[42, 41])
+        self.assertEqual((two["owed_issues"], two["left_issues"]), ([10, 9], [{"number": 41, "at": self.NOW}, {"number": 42, "at": self.NOW}]))
         self.assertEqual(reconcile.left_issues([{"now": self.NOW, "pull_requests": [], "reconciled": two}]), [41, 42])
         # Another that leaves keeps the first one's stamp beside its own (Astra).
         other = reconcile.carried(before, self.effects(), seen(), self.NEXT, gone_issues=[42])
