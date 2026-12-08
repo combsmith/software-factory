@@ -5897,6 +5897,8 @@ REFUSALS = {
     ("P-4", 2): None, ("P-4", 3): None, ("P-4", 9): None,   # a trial's own writes and reads of a file
     ("P-43", 3): None,                 # a review written by the trial, which no port writes yet
     ("P-44", 3): "runs",               # a list of runs GitHub did not find
+    # A check run read back by id at once after its create, 404, the write kept: the read Apply asks (P-93).
+    ("P-93", 7): "apply", ("P-93", 27): "apply",
     ("P-52", 2): None,                 # the org's own variable, refused the Controller's token: no port asks it (issue 362)
     # The queue's writes refused an App without contents: write, which no port makes until it is granted (P-2).
     ("P-2.least", 3): None, ("P-2.least", 8): None, ("P-2.least", 13): None, ("P-2.least", 19): None,
@@ -5922,6 +5924,24 @@ ABSENCES = {("P-71", 4): "push", ("P-80", 6): "branches", ("P-80", 10): "branche
 
 
 class Contract(unittest.TestCase):
+    def test_trial_p93_shows_the_check_run_list_can_lag_a_create(self):  # issue 1748
+        # Per round, whether the list at once after the create held that run alone, and how many lists it took.
+        rounds = []
+        for e in exchanges("P-93"):
+            method, answer = e["request"]["call"].split()[0], e["response"]
+            if method == "POST":
+                self.assertEqual(answer["status"], 201)
+                made, lists = answer["body"], []
+                rounds.append(lists)
+            elif "/commits/" in e["request"]["call"]:
+                self.assertEqual(answer["status"], 200)
+                if "before the create" in e["request"]["call"]:
+                    self.assertEqual(answer["body"], {"total_count": 0, "check_runs": []})
+                else:
+                    held = [(r["id"], r["external_id"]) for r in answer["body"]["check_runs"]]
+                    lists.append(answer["body"]["total_count"] == 1 and held == [(made["id"], made["external_id"])])
+        self.assertEqual(rounds, [[True]] * 6 + [[False, True]] + [[True]])
+
     def p38_reviews(self) -> list:
         pull = {"number": 61, "base": {"repo": {"full_name": canary()}}}
         events, _ = timeline.events(replay("P-38", 6), pull)
@@ -6835,7 +6855,7 @@ class Contract(unittest.TestCase):
         self.assertFalse(set(REFUSALS) & set(ABSENCES))
         # Each absence is asked by a port this test holds to its answer.
         self.assertEqual(set(ABSENCES.values()), {"push", "branches"})
-        self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["diff", "dispatch", "graphql", "push", "runs"])
+        self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["apply", "diff", "dispatch", "graphql", "push", "runs"])
         # The push port hands back each refusal it asks, and the absent branch's 404, as GitHub gave it.
         for name, at in (k for k, port in ABSENCES.items() if port == "push"):
             absent = exchanges(name)[at]
