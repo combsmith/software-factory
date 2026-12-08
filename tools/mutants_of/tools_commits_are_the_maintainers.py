@@ -99,6 +99,8 @@ MUTANTS = [
     # Decision 1121: a decision record takes the number of the pull request that adds it, one at most; no two share one.
     ("a record of another number than its pull request's stands", "tools/commits_are_the_maintainers.py",
      "        if named is None or named.group(1) != number:\n", "        if named is None:\n", ("tests.test_tools.Workflows.test_each_record_a_pull_request_adds_is_numbered_by_it",)),
+    ("a record whose number is a part of its pull request's stands", "tools/commits_are_the_maintainers.py",
+     "named.group(1) != number:", "named.group(1) not in number:", ("tests.test_tools.Workflows.test_each_record_a_pull_request_adds_is_numbered_by_it",)),
     ("a record of five digits is not read by the commits' job", "tools/commits_are_the_maintainers.py",
      'RECORD = re.compile(r"docs/decisions/([0-9]{4,})-', 'RECORD = re.compile(r"docs/decisions/([0-9]{4})-', ("tests.test_tools.Workflows.test_each_record_a_pull_request_adds_is_numbered_by_it",)),
     ("a pull request may add two records", "tools/commits_are_the_maintainers.py",

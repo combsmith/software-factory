@@ -5259,14 +5259,16 @@ class Workflows(unittest.TestCase):
         refused(said(one, 1131), "'docs/decisions/1130-x.md' is a decision record the pull request adds, and a record is "
                                  "numbered by the pull request that adds it, 1131")
         refused(said(one, 1131, "merge_group"), "numbered by the pull request that adds it, 1131")
+        # The number is the whole of the pull request's, never a part of it.
+        refused(said(one, 11130), "numbered by the pull request that adds it, 11130")
         for name in ("01130-x.md", "1130.md", "1130x.md", "x-1130.md"):
             refused(said(head(["docs/decisions/" + name])), "'docs/decisions/%s' is a decision record" % name)
         refused(said(head(["docs/decisions/0999-x.md"]), 9999), "0999-x.md' is a decision record")
         # The numbers once handed out in advance, 0235 to 0253, have all merged or been given up: such a record is
         # now refused (issue 1115).
         self.assertFalse(hasattr(commits_are_the_maintainers, "CHAINED"))
-        for handed in ("0235", "0247", "0253"):
-            refused(said(head(["docs/decisions/%s-x.md" % handed])), "%s-x.md' is a decision record" % handed)
+        for handed in range(235, 254):
+            refused(said(head(["docs/decisions/%04d-x.md" % handed])), "%04d-x.md' is a decision record" % handed)
         # One record at most, though each is numbered as it may be.
         two = head(["docs/decisions/1130-x.md", "docs/decisions/1130-y.md"])
         refused(said(two), "the pull request adds 2 decision records, 'docs/decisions/1130-x.md', "
