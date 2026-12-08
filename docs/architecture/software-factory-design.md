@@ -780,10 +780,13 @@ is no longer the one the Run was admitted for, `apply` writes nothing and the Ru
 bind.
 
 Two bindings stop `apply` being steered. An approval is submitted for exactly the commit of the
-content the Decision admitted, never for a pull request by number alone. And the Result and its
-commit bundle are taken by the identifier and digest that the `run` job reported, never by name, so
-an artifact uploaded under the same name cannot stand in for them. No job of the Factory's runs the
-item's code (record 0219); the item's own required checks run it, on what `apply` pushed.
+content the Decision admitted, never for a pull request by number alone. And the Result is taken
+by the identifier and digest that the `run` job reported, and its commit bundle by the digest the
+Result names, never by name: any step that reaches the workflow run's artifact token can upload
+under one of the Run's names (record 0219).
+
+No job of the Factory's runs the item's code. The item's own required checks run it, holding no
+credential of the Factory's; for a Run that writes code, on the head `apply` pushed (record 0219).
 
 There is no Effect that starts a Run. Only Admission does that.
 
