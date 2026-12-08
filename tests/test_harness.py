@@ -3117,7 +3117,7 @@ class Structure(unittest.TestCase):
             "a.py", 1, " class C:\n     size = 1\n-    def m(self):\n-        pass\n+def g():\n+    pass\n")))
 
     def test_a_change_to_no_python_or_a_file_removed_is_shown_nothing(self):
-        with unittest.mock.patch.object(structure, "parse", side_effect=AssertionError("parsed")):
+        with unittest.mock.patch.object(structure, "_parse", side_effect=AssertionError("parsed")):
             self.assertEqual(structure.text(self.FILES, change("README.md", 1, "+f\n")), "")
         self.assertEqual(structure.text(self.FILES, change("", 1, "-x = 1\n", old="pkg/gone.py")), "")
         self.assertEqual(structure.text(self.FILES, change("pkg/mod.py", 2, "+\n")), "")
@@ -3225,7 +3225,8 @@ class Structure(unittest.TestCase):
                           structure.text(dict(files, **{"a.py": "def (:\n"}), diff))
         size = len(many) + len(files["b.py"])
         with unittest.mock.patch.multiple(structure, BYTES=size):
-            self.assertIn("Left out: 2 files past the bound of %d files or %d characters" % (structure.FILES, size),
+            self.assertIn("Left out: 2 files past the bound of %d files, %d characters or %d tokens" % (
+                structure.FILES, size, structure.TOKENS),
                           structure.text(files, diff))
             self.assertIn("called from: b.py\n", structure.text(files, diff))
         with unittest.mock.patch.multiple(structure, FILE_BYTES=len(many), NAMED=2):
@@ -3237,6 +3238,28 @@ class Structure(unittest.TestCase):
         with unittest.mock.patch.multiple(structure, NAMED=2, FILE_BYTES=1):
             text = structure.text({p: "x = 1\n" for p in names}, "".join(change(p, 1, "+x = 1\n") for p in names))
         self.assertIn("too large to parse: p0.py, p1.py, and 1 more.\n", text)
+
+    def test_a_file_past_a_bound_of_tokens_is_left_out_and_said(self):
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=5):
+            self.assertIsInstance(structure.parse("x = 1\n"), structure.ast.Module)     # five tokens, the last its end
+            with self.assertRaises(structure.Unparsed):
+                structure.parse("x = 12\n" * 2)
+        files = {"a.py": "def f():\n    pass\n", "b.py": "import a\na.f()\n", "c.py": "import a\na.f()\n"}   # 11, 10, 10
+        diff = change("a.py", 2, "+    pass\n")
+        with unittest.mock.patch.multiple(structure, TOKENS=21):
+            self.assertTrue(structure.text(files, diff).endswith("called from: b.py\n  tests: none found\nLeft out: 1 files"
+                                                                 " past the bound of %d files, %d characters or 21 tokens,"
+                                                                 " so not searched.\n" % (structure.FILES, structure.BYTES)))
+        with unittest.mock.patch.multiple(structure, TOKENS=20):
+            self.assertIn("Left out: 2 files past the bound", structure.text(files, diff))
+        with unittest.mock.patch.multiple(structure, TOKENS=11):
+            self.assertIn("not parsed: b.py; 1 files", structure.text(files, diff + change("b.py", 1, "+import a\n")))
+        # Within the trees' bound, a file past its own is too large to parse, never past the bound.
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=10, TOKENS=21):
+            self.assertEqual(structure.text(files, diff), structure.HEAD + (
+                "Left out: changed files too deep or too large to parse: a.py.\n"))
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=11, TOKENS=21):
+            self.assertIn("called from: b.py\n", structure.text(files, diff))
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
@@ -3271,14 +3294,15 @@ class Structure(unittest.TestCase):
         for bound in ({"FILES": 1}, {"BYTES": len(files["a.py"])}):
             with unittest.mock.patch.multiple(structure, **bound):
                 self.assertEqual(structure.text(files, diff), structure.HEAD + (
-                    "Left out: changed files past the bound of %d files or %d characters, so not parsed: b.py.\n"
-                    % (structure.FILES, structure.BYTES)), bound)
+                    "Left out: changed files past the bound of %d files, %d characters or %d tokens, so not parsed: "
+                    "b.py.\n" % (structure.FILES, structure.BYTES, structure.TOKENS)), bound)
         files = {"a.py": "def f():\n    pass\n", "b.py": "def g():\n    pass\n", "c.py": "x = 1\n", "d.py": "x = 1\n"}
         diff = change("a.py", 2, "+    pass\n") + change("b.py", 2, "+    pass\n") + change("c.py", 1, "+x = 1\n")
         with unittest.mock.patch.multiple(structure, FILES=1):
             self.assertTrue(structure.text(files, diff).endswith(
-                "Left out: changed files past the bound of 1 files or %d characters, so not parsed: b.py, c.py; "
-                "1 files past the bound of 1 files or %d characters, so not searched.\n" % (structure.BYTES, structure.BYTES)))
+                "Left out: changed files past the bound of 1 files, %d characters or %d tokens, so not parsed: b.py, "
+                "c.py; 1 files past the bound of 1 files, %d characters or %d tokens, so not searched.\n"
+                % ((structure.BYTES, structure.TOKENS) * 2)))
             self.assertTrue(structure.text({"a.py": files["a.py"], "b.py": files["b.py"]}, diff).endswith(
                 "so not parsed: b.py.\n"))
 
@@ -3314,9 +3338,29 @@ class StructureCost(unittest.TestCase):
         n = 64000
         files = {"p.py": "def f():\n    pass\n",
                  "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
-        self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=structure.TOKENS):      # 768,000 tokens
+            self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
         self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
         self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
+
+    def test_a_head_built_to_exhaust_memory_keeps_no_more_trees_than_the_token_bounds_allow(self):
+        # Kept whole, these trees took 360 to 540 MB on the desk, by Python's version; a tree's memory grows with its tokens.
+        crafted = "a.b\n" * 12000      # 48,001 tokens
+        files = dict({"c%02d.py" % i: crafted for i in range(40)}, **{"a.py": "def f():\n    pass\n"})
+        asked, kept, real = [], [], structure._parse
+
+        def counted(text, most):
+            asked.append(most)
+            tree, tokens = real(text, most)
+            kept.append(tokens)
+            return tree, tokens
+        with unittest.mock.patch.multiple(structure, TOKENS=200000, FILE_TOKENS=50000, _parse=counted):
+            shown = structure.text(files, change("a.py", 2, "+    pass\n"))
+        self.assertIn("a.py:1 f (function)\n", shown)
+        self.assertIn("Left out: 36 files past the bound of %d files, %d characters or 200000 tokens, so not searched"
+                      % (structure.FILES, structure.BYTES), shown)
+        self.assertEqual((len(asked), max(asked), len(kept)), (41, 50000, 5))
+        self.assertLessEqual(sum(kept), 200000)
 
 
 if __name__ == "__main__":

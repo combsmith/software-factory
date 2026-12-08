@@ -18,6 +18,10 @@ import tokenize
 FILES = 5000                # files read at most: this repo's head holds about 400 of Python
 FILE_BYTES = 4 * 1024 * 1024    # the most characters one file read may hold: this repo's largest is under 2 MiB
 BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as harness/head.py unpacks at most
+# The most tokens one file, and all trees kept, may hold (issue 1725). A tree keeps up to 280 bytes a token, a parse
+# peaks near 800: about 1.5 GB at most. This repo's head holds 1.9 million.
+FILE_TOKENS = 500000
+TOKENS = 4000000
 SYMBOLS = 30                # what the change touches, shown at most
 NAMED = 10                  # callers, and tests, named for each at most
 CHARS = 12000               # the text's length at most
@@ -44,11 +48,19 @@ class Unparsed(SyntaxError):
 
 
 def parse(text: str) -> ast.Module:
-    """`ast.parse(text)` once the text is within tools/walk.py's bounds. Raises Unparsed."""
-    count, elifs, blanks = 0, 0, 0
+    """`ast.parse(text)` once the text is within tools/walk.py's bounds and FILE_TOKENS. Raises Unparsed."""
+    return _parse(text, FILE_TOKENS)[0]
+
+
+def _parse(text: str, most: int) -> tuple:
+    """(the tree, its tokens) of a text of at most `most` tokens. Raises Unparsed."""
+    count, elifs, blanks, tokens = 0, 0, 0, 0
     lines = io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n")).readline
     try:
         for token in tokenize.generate_tokens(lines):
+            tokens += 1
+            if tokens > most:
+                raise Unparsed("too many tokens")
             blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()
             blanks = blanks + 1 if blank else 0
             if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \
@@ -64,7 +76,7 @@ def parse(text: str) -> ast.Module:
                 count += sum(1 for _ in INNER.finditer(token.string))
             if count > DEEPEST or elifs > DEEPEST:
                 raise Unparsed("too deep")
-        return ast.parse(text)
+        return ast.parse(text), tokens
     except Unparsed:
         raise
     except (SyntaxError, ValueError, RecursionError, MemoryError, tokenize.TokenError) as err:
@@ -290,7 +302,7 @@ def text(files: dict, diff: str) -> str:
     if absent:
         left.append("%d changed files of Python the head's files lack" % absent)
     order = sorted(lines) + sorted(p for p in files if p not in lines)
-    trees, unread, size, past, hidden = {}, [], 0, [], 0
+    trees, unread, size, past, hidden, spent = {}, [], 0, [], 0, 0
     for path in order:
         body = files.get(path)
         if not isinstance(body, str):
@@ -306,10 +318,12 @@ def text(files: dict, diff: str) -> str:
             past.append(path)
         else:
             size += len(body)
+            room = min(FILE_TOKENS, TOKENS - spent)
             try:
-                trees[path] = parse(body)
-            except Unparsed:
-                unread.append(path)
+                trees[path], tokens = _parse(body, room)
+                spent += tokens
+            except Unparsed as err:     # refused for the trees' room alone: past the bound
+                (past if str(err) == "too many tokens" and room < FILE_TOKENS else unread).append(path)
     for path, runs in replaced.items():
         if path in trees:
             _placed(trees[path], lines[path], runs)
@@ -319,16 +333,16 @@ def text(files: dict, diff: str) -> str:
     # A changed file past the bounds is said whether or not anything was found, so its changes are never lost unsaid.
     touched_past = [p for p in past if p in lines]
     if touched_past:
-        left.append("changed files past the bound of %d files or %d characters, so not parsed: %s" % (
-            FILES, BYTES, _named(touched_past)))
+        left.append("changed files past the bound of %d files, %d characters or %d tokens, so not parsed: %s" % (
+            FILES, BYTES, TOKENS, _named(touched_past)))
     found = [(path, sym) for path in sorted(lines) if path in trees for sym in symbols(trees[path], lines[path])]
     named = [(path, sym) for path, sym in found if all(NAME.fullmatch(part) for part in sym[0].split("."))]
     if len(named) < len(found):
         left.append("%d changed functions or classes whose names are not plain" % (len(found) - len(named)))
     # Unsearched files matter only where something was searched for.
     if len(past) > len(touched_past) and named:
-        left.append("%d files past the bound of %d files or %d characters, so not searched" % (
-            len(past) - len(touched_past), FILES, BYTES))
+        left.append("%d files past the bound of %d files, %d characters or %d tokens, so not searched" % (
+            len(past) - len(touched_past), FILES, BYTES, TOKENS))
     if hidden and named:    # the changed ones among them too, since the diff's count of those may not match
         left.append("%d files of Python whose paths are not plain, changed or not, so not searched" % hidden)
     if len(unread) > len(touched_unread) and named:

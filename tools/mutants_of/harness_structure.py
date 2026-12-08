@@ -14,6 +14,8 @@ CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_costs_no_mor
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
+TOKEN = 'tests.test_harness.Structure.test_a_file_past_a_bound_of_tokens_is_left_out_and_said'
+MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_keeps_no_more_trees_than_the_token_bounds_allow'
 DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
 MUTANTS = [
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
@@ -118,7 +120,7 @@ MUTANTS = [
     ('a file too large to parse is read', T,
      '        elif len(body) > FILE_BYTES:\n', '        elif False:\n', (BOUND,)),
     ('a changed file too deep to parse is not named', T,
-     '            except Unparsed:\n                unread.append(path)\n', '            except Unparsed:\n                pass\n', (DEEP,)),
+     '                (past if str(err) == "too many tokens" and room < FILE_TOKENS else unread).append(path)\n', '                pass\n', (DEEP,)),
     ('files past the bound are not said to be', T,
      '    if len(past) > len(touched_past) and named:\n', '    if False:\n', (BOUND,)),
     ('other files too deep to parse are not said to be', T,
@@ -204,4 +206,19 @@ MUTANTS = [
      '    if hidden and named:', '    if unsafe and hidden and named:', (PLAIN,)),
     ('none past the bound but changed files is said as nought', T,
      '    if len(past) > len(touched_past) and named:\n', '    if past and named:\n', (PAST,)),
+    ('a file of exactly the bound of tokens is refused', T,
+     '            if tokens > most:\n', '            if tokens >= most:\n', (TOKEN,)),
+    ('a file of any number of tokens is parsed', T,
+     '            if tokens > most:\n', '            if False:\n', (TOKEN, MEMORY)),
+    ("the trees' tokens never count against their bound", T, '                spent += tokens\n', '                pass\n', (TOKEN, MEMORY)),
+    ("a file past the trees' bound of tokens is said too large to parse", T,
+     '(past if str(err) == "too many tokens" and room < FILE_TOKENS else unread).append(path)', 'unread.append(path)', (TOKEN,)),
+    ("a file past its own bound of tokens, at the trees' room, is said past the bound", T,
+     'and room < FILE_TOKENS else', 'and room <= FILE_TOKENS else', (TOKEN,)),
+    ("a file past its own bound of tokens is said past the trees' bound", T,
+     ' and room < FILE_TOKENS else', ' else', (TOKEN,)),
+    ("a parse ignores the bound of a file's tokens", T,
+     '    return _parse(text, FILE_TOKENS)[0]\n', '    return _parse(text, TOKENS)[0]\n', (TOKEN,)),
+    ("one file may hold all the trees' tokens", T,
+     'room = min(FILE_TOKENS, TOKENS - spent)', 'room = TOKENS - spent', (TOKEN,)),
 ]
