@@ -3173,7 +3173,7 @@ class Structure(unittest.TestCase):
             "ok.py:4 g (function)\n  called from: none found\n  tests: none found\n"
             "Left out: 1 changed files of Python whose paths are not plain; "
             "1 changed functions or classes whose names are not plain; "
-            "3 files of Python whose paths are not plain, so not searched.\n"))
+            "2 other files of Python whose paths are not plain, so not searched.\n"))
         self.assertEqual(structure.text(files, change("a b.py", 2, "+    pass\n")),
                          structure.HEAD + "Left out: 1 changed files of Python whose paths are not plain.\n")
         quoted = ('+++ "b/a\\tb.py"', "+++ b/a b.py\t", '+++ "b/\\303\\251.py"')
@@ -3240,6 +3240,9 @@ class Structure(unittest.TestCase):
                  "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n"}
         self.assertEqual(structure.text(files, change("a.py", 3, "+        self.x = x\n")), structure.HEAD + (
             "a.py:2 Foo.__init__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo\n"))
+        files["a.py"] += "\n    def __helper(self):\n        pass\n"
+        self.assertIn("Foo.__helper (method)\n  called from: none found\n",
+                      structure.text(files, change("a.py", 6, "+        pass\n")))
 
     def test_a_relative_import_past_the_top_package_binds_nothing(self):
         files = dict(self.FILES, **{"pkg/sub/far.py": "from .... import mod\n\nmod.f(1)\n",
@@ -3284,8 +3287,8 @@ class StructureCost(unittest.TestCase):
         self.assertIn("tests: tests/test_p.py\n", self.shown)
 
     def test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count(self):
-        # Each case looked up in a list of the others took about 14 s on the desk.
-        n = 48000
+        # Each case looked up in a list of the others took about 25 s on the desk.
+        n = 64000
         files = {"p.py": "def f():\n    pass\n",
                  "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
         self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)

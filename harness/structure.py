@@ -292,8 +292,10 @@ def text(files: dict, diff: str) -> str:
     trees, unread, size, past, hidden = {}, [], 0, [], 0
     for path in order:
         body = files.get(path)
-        if not isinstance(body, str) or not PATH.fullmatch(path):
-            hidden += isinstance(body, str) and path.endswith(".py")
+        if not isinstance(body, str):
+            continue
+        if not PATH.fullmatch(path):
+            hidden += path.endswith(".py")
             continue
         if len(trees) + len(unread) >= FILES:
             past.append(path)
@@ -326,8 +328,9 @@ def text(files: dict, diff: str) -> str:
     if len(past) > len(touched_past) and named:
         left.append("%d files past the bound of %d files or %d characters, so not searched" % (
             len(past) - len(touched_past), FILES, BYTES))
-    if hidden and named:
-        left.append("%d files of Python whose paths are not plain, so not searched" % hidden)
+    # The changed ones among them are counted above as `unsafe`, each a file at the head.
+    if hidden > unsafe and named:
+        left.append("%d other files of Python whose paths are not plain, so not searched" % (hidden - unsafe))
     if len(unread) > len(touched_unread) and named:
         left.append("%d other files too deep or too large to parse, so not searched" % (len(unread) - len(touched_unread)))
     if len(named) > SYMBOLS:
