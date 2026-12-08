@@ -649,6 +649,87 @@ class Transport(unittest.TestCase):
                 b"Retry-After: %s\r\n\r\n" % (b"application/json" if kept else last, last)))
             self.assertEqual(live(Capture(b"{}", Odd)).send(azure.read(ID))["headers"], kept, last)
 
+    def test_an_azure_answer_that_trickles_ends_at_its_whole_deadline(self):  # issue 1609
+        # A stand-in socket that takes or gives one byte a second, on a clock of its own.
+        class Trickle:
+            def __init__(self, raw: bytes, clock: list, takes: int = 1 << 20):
+                self.raw, self.clock, self.takes, self.waits, self.sent, self.closed = raw, clock, takes, [], b"", False
+
+            def settimeout(self, seconds):
+                self.waits.append(seconds)
+
+            def recv_into(self, b):
+                if self.closed:
+                    raise OSError("a closed socket is read")
+                self.clock[0] += 1
+                got, self.raw = self.raw[:1], self.raw[1:]
+                b[:len(got)] = got
+                return len(got)
+
+            def send(self, data):
+                self.clock[0] += 1
+                self.sent += bytes(data[:self.takes])
+                return min(len(data), self.takes)
+
+            def close(self):
+                self.closed = True
+
+        raw = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+
+        def asked(seconds: int, req, takes: int = 1 << 20):
+            clock = [0]
+            sock = Trickle(raw, clock, takes)
+            with mock.patch.object(azure, "monotonic", lambda: clock[0]), \
+                    mock.patch.object(azure.http.client.HTTPSConnection, "connect", lambda c: setattr(c, "sock", sock)):
+                try:
+                    return azure.Live(HOST, KEY, seconds).send(req), sock
+                except azure.Unanswered as err:
+                    return str(err), sock
+
+        # Each send and read waits only the time left, and none begins once none is left: an answer of more bytes than
+        # seconds is refused at its deadline, never read on, and its connection is closed.
+        sent = len(b"GET /openai/v1/responses/%s HTTP/1.1\r\n" % ID.encode())
+        got, sock = asked(30, azure.read(ID))
+        self.assertIn("within the seconds", got)
+        self.assertEqual(sock.waits, [30 - t for t in range(30)])
+        self.assertTrue(sock.sent.startswith(b"GET ") and len(sock.sent) > sent and sock.closed)
+        # Given time enough, the same trickle is read whole.
+        got, sock = asked(azure.LONGEST, azure.read(ID))
+        self.assertEqual((got["status"], got["body"], sock.raw, sock.closed), (200, {}, b"", True))
+        # A request whose body the far end takes a byte at a time ends at its deadline too, before any answer is read.
+        got, sock = asked(30, azure.create(ASKED), takes=1)
+        self.assertIn("within the seconds", got)
+        self.assertEqual((len(sock.sent), sock.raw), (30, raw))
+        # The connection is made in the time left, and the handshake after it is given only the time left then; none
+        # left is a refusal, and the socket made is closed.
+        class Made:
+            def __init__(self, took):
+                self.took, self.waits, self.closed = took, [], False
+
+            def settimeout(self, seconds):
+                self.waits.append(seconds)
+
+            def close(self):
+                self.closed = True
+
+        for took, waits in ((10, [15]), (25, [])):
+            clock, made, given = [0], Made(took), []
+
+            def connected(address, timeout, source=None):
+                given.append(timeout)
+                clock[0] += made.took
+                return made
+            with mock.patch.object(azure, "monotonic", lambda: clock[0]), \
+                    mock.patch.object(azure.http.client.socket, "create_connection", connected):
+                connection = azure._Connection(HOST, timeout=30)
+                clock[0] += 5
+                if waits:
+                    self.assertIs(connection._create_connection((HOST, 443), 30), made)
+                else:
+                    with self.assertRaisesRegex(azure.Unanswered, "within the seconds"):
+                        connection._create_connection((HOST, 443), 30)
+            self.assertEqual((given, made.waits, made.closed), ([25], waits, not waits))
+
 
 def loaded(rel: str):
     return json.loads((ROOT / rel).read_text())
