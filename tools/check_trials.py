@@ -83,6 +83,7 @@ CLI_REPO = re.compile(r"(?:--repo|-R|GH_REPO)[ =]?[\"']?(?:https://github\.com/)
                       r"|\bgh repo \w+ ([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
 GH_API = re.compile(r"\bgh api (?:-X \w+ )?([^\s'\"]+)")
 ROOT_FIELD = re.compile(r"^(?:\w+\s*:\s*)?(\w+)\s*(?:\(([^)]*)\))?$")
+ALIAS = re.compile(r"^(\w+)\s*:")
 ARGUMENT = re.compile(r"\b(owner|name|login|id)\s*:\s*(?:\"([^\"]*)\"|\$(\w+))")
 # A repo's address, wherever a string holds one: the site, its API, or a git remote, with or without .git.
 URL_REPO = re.compile(r"(?:https?://(?:www\.|api\.)?github\.com/(?:repos/)?|git(?:@|://)github\.com[:/])"
@@ -389,7 +390,7 @@ def _askers(data) -> list:
     return out
 
 
-def _roots(query: str):
+def _roots(query: str, keyed: bool = False):
     """([(root field, its arguments)] of the one operation in `query`, what is wrong or None). A string is read whole,
     an escaped quote inside it included, a block string to its closing three quotes, and a comment to the end of its
     line; a fragment on another type is skipped, since its fields hang off a root field of the operation; a fragment
@@ -450,7 +451,10 @@ def _roots(query: str):
         field = ROOT_FIELD.match(item.strip())
         if not field:
             return [], "has a root field that cannot be read: %r" % item[:60]
-        out.append((field.group(1), field.group(2) or ""))
+        # Keyed, each root also names the key its answer comes under: its alias, or else its name.
+        alias = ALIAS.match(item.strip())
+        key = (alias.group(1) if alias else field.group(1),) if keyed else ()
+        out.append((field.group(1), field.group(2) or "") + key)
     return out, None
 
 
@@ -555,6 +559,38 @@ def _a_read(request: dict) -> bool:
         body = request.get("body") if isinstance(request.get("body"), dict) else {}
         return isinstance(body.get("query"), str) and body["query"].lstrip().startswith(("query", "{"))
     return request.get("via") == "rest" and isinstance(request.get("call"), str) and request["call"].startswith("GET ")
+
+
+# A REST read of one check run, workflow run or job by its id; its answer is that one's (issue 1722).
+BY_ID = re.compile(r"^GET /repos/[^/?\s]+/[^/?\s]+/(?:check-runs|actions/runs|actions/jobs)/([0-9]+)(?=[\s?,]|$)")
+
+
+def _answered(data) -> list:
+    """(path, what is wrong) for each read answered with another node than it asked for: a `node` root by its id, a
+    REST read by its path's id. Else one read's answer could stand for another's, and ground a write."""
+    out = []
+    exchanges = data.get("exchanges") if isinstance(data, dict) else None
+    for i, exchange in enumerate(exchanges if isinstance(exchanges, list) else []):
+        request = exchange.get("request") if isinstance(exchange, dict) else None
+        response = exchange.get("response") if isinstance(exchange, dict) else None
+        if not (isinstance(request, dict) and isinstance(response, dict) and response.get("status") == 200
+                and _a_read(request)):
+            continue
+        body, where = response.get("body"), "exchanges[%d].response.body" % i
+        if request.get("via") == "graphql":
+            variables = request["body"].get("variables") if isinstance(request["body"].get("variables"), dict) else {}
+            answers = body.get("data") if isinstance(body, dict) and isinstance(body.get("data"), dict) else {}
+            for field, args, key in _roots(request["body"]["query"], keyed=True)[0]:
+                node, asked = answers.get(key), _bound(args, "id", variables)
+                if field == "node" and isinstance(node, dict) and node.get("id") != asked:
+                    out.append(("%s.data.%s.id" % (where, key), "is %s, not %s, the node its read asked for; keep each "
+                                "read with its own answer" % (node.get("id"), asked)))
+            continue
+        asked = BY_ID.match(request["call"])
+        if asked and (not isinstance(body, dict) or body.get("id") != int(asked.group(1))):
+            out.append((where + ".id", "is %s, not %s, the id its read asked for; keep each read with its own answer"
+                        % (body.get("id") if isinstance(body, dict) else None, asked.group(1))))
+    return out
 
 
 def _nodes(value) -> set:
@@ -809,7 +845,8 @@ def _of_the_factory(data: dict) -> list:
 def fixture_problems(data: dict, root: pathlib.Path = ROOT) -> list:
     """Every problem with one fixture beyond its schema, as the check finds them: who asked, the repos it reads and is
     answered with, credentials and headers. A counter-example under examples/invalid is held to this."""
-    out = ["%s %s" % (where, what) for where, what in _askers(data) + _of_the_factory(data) + _stored(data)]
+    out = ["%s %s" % (where, what) for where, what in _askers(data) + _of_the_factory(data) + _stored(data)
+           + _answered(data)]
     if not out and data.get("repo") in ("%s/%s" % (ORG, CANARY), FACTORY):
         out += ["%s %s" % (where, what) for where, what in _repos(data, _installed(root))]
     out += ["%s %s" % (where, what) for where, what in _credentials(data, "") + _headers(data)]
