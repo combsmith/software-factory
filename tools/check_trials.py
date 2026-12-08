@@ -614,8 +614,9 @@ def _answered(data) -> list:
             # A run's attempt is answered with that run at that attempt; ids are held to their type, so true is not 1.
             body = body if isinstance(body, dict) else {}
             found = (body.get("id"), None if asked[1] is None else body.get("run_attempt"))
-            if any(type(n) is not type(a) for n, a in zip(found, asked)) or found != asked:
-                out.append((where + ".id", "is not the id its read asked for" + ANSWER))
+            for field, n, a in zip(("id", "run_attempt"), found, asked):
+                if type(n) is not type(a) or n != a:
+                    out.append(("%s.%s" % (where, field), "is not the one its read asked for" + ANSWER))
     return out
 
 

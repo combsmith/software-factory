@@ -10328,6 +10328,7 @@ class Trials(unittest.TestCase):
             found = problems(lambda e: e[11]["response"].update(body=body))
             self.assertEqual([where for where, _ in found], ["exchanges[11].response.body"], body)
         self.assertEqual(problems(lambda e: e[11]["response"].update(body={"data": None, "errors": []})), [])
+        self.assertEqual(problems(lambda e: e[11]["response"]["body"].update(extensions={})), [])
         unread = "query($p:ID!){posted:node(id:$p) @include(if:true){id}}"
         directive = json.loads(json.dumps(data))
         directive["exchanges"][11]["request"]["body"]["query"] = unread
@@ -10345,10 +10346,11 @@ class Trials(unittest.TestCase):
         one = "GET /repos/%s/%s/check-runs/1" % (check_trials.ORG, check_trials.CANARY)
         true = lambda e: (e[9]["request"].update(call=one), e[9]["response"]["body"].update(id=True))
         self.assertEqual(len(problems(true)), 1)
+        self.assertEqual(len(problems(lambda e: e[9]["response"]["body"].update(id=147073665412.0))), 1)
         self.assertEqual(problems(lambda e: e[9]["response"].update(status=404, body={"message": "Not Found"})), [])
         repo = "/repos/%s/%s/" % (check_trials.ORG, check_trials.CANARY)
         for call, via in (("GET %sactions/runs/7" % repo, "rest"), ("GET  %sactions/jobs/7/: words" % repo, "rest"),
-                          ("GET %sactions/runs/7/attempts/1?x=1" % repo, "rest"),
+                          ("GET %sactions/runs/7?x=1" % repo, "rest"),
                           ("GET %scheck-runs/7#a" % repo, "rest"), ("GET %scheck-runs/7" % repo, "workflow"),
                           ("GET https://api.github.com%scheck-runs/7" % repo, "rest"),
                           ("GET %scheck-runs/7" % repo[1:], "rest"), ("GET %scheck-runs/7." % repo, "rest"),
@@ -10358,8 +10360,8 @@ class Trials(unittest.TestCase):
         attempt = "GET %sactions/runs/%d/attempts/%%d" % (repo, data["exchanges"][9]["response"]["body"]["id"])
         at = lambda n, value: lambda e: (e[9]["request"].update(call=attempt % n),
                                          e[9]["response"]["body"].update(run_attempt=value))
-        for n, value in ((2, 1), (1, True), (1, None)):
-            self.assertEqual([where for where, _ in problems(at(n, value))], ["exchanges[9].response.body.id"])
+        for n, value in ((2, 1), (1, True), (1, None), (1, 1.0)):
+            self.assertEqual([where for where, _ in problems(at(n, value))], ["exchanges[9].response.body.run_attempt"])
         self.assertEqual(problems(at(1, 1)), [])
         for call in ("GET %scheck-runs/7/annotations" % repo, "GET %scheck-runs/%s" % (repo, "9" * 5000)):
             self.assertEqual(problems(lambda e: e[9]["request"].update(call=call)), [])
