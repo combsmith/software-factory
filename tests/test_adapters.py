@@ -6895,6 +6895,31 @@ class Contract(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=port):
                 read(github.Replay([answer]))
 
+    def test_trial_p91_shows_an_edit_moves_a_check_runs_completed_time(self):  # issue 890
+        self.assertEqual(self.p91_moved("P-91"), [True])
+        self.assertEqual(self.p91_moved("P-91.lag"), [False])
+
+    def p91_moved(self, name: str) -> list:
+        # For each edit that sent a later completed_at than the run read before it, whether every read that followed,
+        # up to the next edit, gave that completed_at to the second with started_at unchanged (issue 890).
+        found, before, sent, reads = [], None, None, []
+        for e in exchanges(name) + [None]:
+            method = e and e["request"]["call"].split()[0]
+            if e is None or method in ("PATCH", "POST"):
+                if sent is not None:
+                    found.append(bool(reads) and all(r["completed_at"] == sent and r["started_at"] == before["started_at"]
+                                                     and r["id"] == before["id"] for r in reads))
+                sent, reads = None, []
+                body = e and e["request"]["body"] or {}
+                if method == "PATCH" and before and body.get("completed_at", "") > before["completed_at"]:
+                    sent = body["completed_at"]
+            elif method == "GET" and e["response"]["status"] == 200:
+                if sent is not None:
+                    reads.append(e["response"]["body"])
+                elif e["request"]["as"]["kind"] == "workflow":
+                    before = e["response"]["body"]
+        return found
+
 
 HOME = "combsmith/software-factory"
 POLLER = "poller.yml"
