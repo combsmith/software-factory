@@ -7,13 +7,13 @@ Status: accepted. The Solution Architect's ruling of 2026-12-08 on issue 1025, p
 | What | Decided |
 |---|---|
 | What is read at once | The writes of pull requests newly left and gone, in `controller/__main__.py::writes_seen`, through 1138's pool of four. The open pull requests' writes and the issues' stay one at a time. |
-| Its rules | 1138's: kept in the listed order, each thread timing its own reads, and no read begun in a thread once these reads see a rate limit. |
+| Its rules | 1138's: kept in the listed order, each thread timing its own reads, and no read begun in a thread once any read of the pass has met a rate limit (issue 1747). |
 | A rate limit | Leaves that pull request short and owed to the next pass, as a read not answered is, even where its read went on. |
 | What is still read | Every pull request that left, on every pass, until the window passes its leaving (decisions 0061 and 0241, issue 787). |
 | Held | Stopping or thinning these reads, until a whole pass's 90th percentile passes 360 seconds. `seen_gone`'s logged seconds add up each thread's time (1138), so they measure no wall time. |
 | 1138's last row | This replaces its deferred half; its rejection stands. |
 
-Limits: a rate limit seen earlier in the pass, by the open pull requests' reads, does not stop these reads from beginning at once.
+Limits: a rate limit makes the later reads serial, never fewer; the next pass begins at four again.
 
 ## Why
 
@@ -27,3 +27,4 @@ Limits: a rate limit seen earlier in the pass, by the open pull requests' reads,
 | Their parts are kept in the listed order | `tests/test_controller.py::test_the_pull_requests_that_left_are_read_four_at_once_and_kept_in_the_listed_order`, `controller/__main__.py`, mutant: "a part that left is kept in the order its read ends" |
 | A rate limit leaves that one short and owed, and reconciliation short | `tests/test_controller.py::test_the_pull_requests_that_left_are_read_four_at_once_and_kept_in_the_listed_order`, `controller/__main__.py`, mutant: "a rate limit on a pull request that left is an answer" |
 | No read begins in a thread after a rate limit | `tests/test_controller.py::test_the_pull_requests_that_left_are_read_four_at_once_and_kept_in_the_listed_order`, `controller/__main__.py`, mutant: "a read begins in a thread after a rate limit" |
+| A rate limit any read of the pass met before begins none of them in a thread | `tests/test_controller.py::test_a_rate_limit_any_read_of_the_pass_meets_reaches_the_reads_of_the_pull_requests_that_left`, `controller/__main__.py`, mutant: "a read of the pass tells no rate limit" |
