@@ -195,7 +195,7 @@
         "properties": {
           "host": {
             "type": "string",
-            "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.(openai\\.azure\\.com|services\\.ai\\.azure\\.com|cognitiveservices\\.azure\\.com)$"
+            "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.(openai\\.azure\\.com|services\\.ai\\.azure\\.com|cognitiveservices\\.azure\\.com)|bedrock-runtime\\.[a-z]{2}-[a-z]+-[0-9]\\.amazonaws\\.com)$"
           },
           "deployment": {
             "type": "string",

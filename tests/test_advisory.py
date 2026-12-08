@@ -18,6 +18,7 @@ from tools import check_examples, jsonschema_lite
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 HOST = "factory-readers.openai.azure.com"
+BEDROCK = "bedrock-runtime.us-west-2.amazonaws.com"
 KEY = "k" * 32
 ID = "resp_0123456789abcdef"
 ASKED = {"model": "a-deployment", "input": "the prompt", "background": True, "store": True}
@@ -228,6 +229,32 @@ class Transport(unittest.TestCase):
             with self.assertRaises(azure.Unanswered, msg=req):
                 live(opener).send(req)
         self.assertEqual(opener.sent, [])
+
+    def test_a_bedrock_host_is_asked_a_chat_alone_under_a_bearer_key(self):
+        # Bedrock's runtime host of one region, matched whole, is the second family; its key goes as a Bearer token and
+        # never under Azure's header, and it is asked a chat completion alone (the Solution Architect, 2026-12-08).
+        class Text(str):
+            def __str__(self):
+                return BEDROCK
+        self.assertEqual([azure.family(h) for h in (HOST, BEDROCK, "bedrock-runtime.eu-central-1.amazonaws.com")],
+                         ["azure", "bedrock", "bedrock"])
+        for host in ("bedrock-runtime.amazonaws.com", "bedrock.us-west-2.amazonaws.com", "x." + BEDROCK, BEDROCK + ".example.com",
+                     "bedrock-runtime-fips.us-west-2.amazonaws.com", "bedrock-runtime.us-gov-west-1.amazonaws.com",
+                     "bedrock-runtime.cn-north-1.amazonaws.com.cn", BEDROCK + ":443", "u@" + BEDROCK, BEDROCK.title(),
+                     BEDROCK + "\n", "bedrock-runtime.us-west-22.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws-com",
+                     "", None, Text(BEDROCK)):
+            self.assertEqual(azure.family(host), "", msg=repr(host))
+            with self.assertRaises(azure.Unanswered, msg=repr(host)):
+                azure.Live(host, KEY, 30)
+        opener = Capture()
+        live(opener, BEDROCK).send(azure.chat(ASKED))
+        sent, timeout = opener.sent[0]
+        self.assertEqual((sent.full_url, sent.get_method(), sent.get_header("Authorization"), sent.get_header("Api-key"), timeout),
+                         ("https://%s/openai/v1/chat/completions" % BEDROCK, "POST", "Bearer " + KEY, None, 30))
+        for req in (azure.create(ASKED), azure.read(ID), azure.cancel(ID), azure.delete(ID)):
+            with self.assertRaises(azure.Unanswered, msg=req):
+                live(opener, BEDROCK).send(req)
+        self.assertEqual(len(opener.sent), 1)
 
     def test_the_azure_transport_takes_its_key_from_its_caller_and_sends_it_nowhere_else(self):
         # The key is one word of printable ASCII, given by the caller; nothing is read from the environment.
