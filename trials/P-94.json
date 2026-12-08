@@ -702,6 +702,51 @@
         },
         "body": "# Platform trial P-94 (combsmith/software-factory#1751): where the runs list places a re-run of an older run.\n# Each push to the branch makes one run that succeeds at once. A re-run waits, so the Maintainer can list while it runs.\nname: p94-rerun-order\non:\n  push:\n    branches: [\"trial/p-94\"]\n    paths: [\"p94/**\", \".github/workflows/p94-rerun-order.yml\"]\npermissions: {}\njobs:\n  pass:\n    name: p94 / pass\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    steps:\n      - name: Say the attempt\n        env:\n          ATTEMPT: ${{ github.run_attempt }}\n        run: echo \"attempt $ATTEMPT\"\n      - name: Wait, on a re-run\n        if: github.run_attempt != '1'\n        run: sleep 150\n"
       }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/d51ff307b883c47d1c715e2db29a4c70b1a9e3ea...9f6fea323d5826a4d7bbf3758483b2d8bc0395ff (gh api, at 2026-12-08T16:34:23Z): run A's head_sha against run B's, read after the clean-up, to show B changed p94/b.txt alone and so ran A's workflow file (its status, ahead_by, behind_by, total_commits, the base commit's and each commit's sha, and each file's filename, status, additions, deletions and changes are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 16:34:23 GMT",
+          "x-github-request-id": "FA47:18457C:D5E9FA:2608BB7:6B18318F"
+        },
+        "body": {
+          "status": "ahead",
+          "ahead_by": 1,
+          "behind_by": 0,
+          "total_commits": 1,
+          "base_commit": {
+            "sha": "d51ff307b883c47d1c715e2db29a4c70b1a9e3ea"
+          },
+          "commits": [
+            {
+              "sha": "9f6fea323d5826a4d7bbf3758483b2d8bc0395ff"
+            }
+          ],
+          "files": [
+            {
+              "filename": "p94/b.txt",
+              "status": "added",
+              "additions": 1,
+              "deletions": 0,
+              "changes": 1
+            }
+          ]
+        }
+      }
     }
   ],
   "removed": [
@@ -720,7 +765,8 @@
     "exchanges[12].request.headers.authorization",
     "exchanges[13].request.headers.authorization",
     "exchanges[14].request.headers.authorization",
-    "exchanges[15].request.headers.authorization"
+    "exchanges[15].request.headers.authorization",
+    "exchanges[16].request.headers.authorization"
   ],
   "verdict": "fail"
 }
