@@ -149,7 +149,7 @@
       "pattern": "^[a-z0-9][a-z0-9-]*$"
     },
     "review": {
-      "description": "What a private replay may switch on, one approach at a time, in its own copy of this file, to measure the review Role's recall (issue 581): a pass per changed file, the whole Task asked more than once and joined, a fault checklist per criterion, or reading the head before a criterion is met. The committed file never gives it, so a review is asked once, whole, as it always was.",
+      "description": "What a private replay may switch on, one approach at a time, in its own copy of this file, to measure the review Role's recall (issue 581): a pass per changed file, the whole Task asked more than once and joined, a fault checklist per criterion, reading the head before a criterion is met, or a text of what the change touches in Python (issue 1677). The committed file never gives it, so a review is asked once, whole, as it always was.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -168,6 +168,9 @@
           "type": "boolean"
         },
         "read_head": {
+          "type": "boolean"
+        },
+        "structure": {
           "type": "boolean"
         }
       }

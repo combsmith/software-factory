@@ -22,8 +22,8 @@ MUTANTS = [
      ("tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was",)),
     ('a review is told the checklist by default', 'harness/passes.py', '"runs": 1, "checklist": False,', '"runs": 1, "checklist": True,',
      ("tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was",)),
-    ('a review is told to read the head first by default', 'harness/passes.py', '"checklist": False, "read_head": False}',
-     '"checklist": False, "read_head": True}', ("tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was",)),
+    ('a review is told to read the head first by default', 'harness/passes.py', '"checklist": False, "read_head": False,',
+     '"checklist": False, "read_head": True,', ("tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was",)),
     ('a review block harness/1 refuses is read as none', 'harness/passes.py',
      '        raise ValueError("the configuration\'s review block is not as harness/1 allows")\n', '        return dict(DEFAULTS)\n',
      ("tests.test_harness.Passes.test_each_switch_asks_as_its_approach_says",)),
@@ -90,4 +90,9 @@ MUTANTS = [
      ("tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule",)),
     ('a kept Finding is posted nowhere', 'harness/passes.py', '            items[post[0]].append({"finding": ref, "body": post[1]})\n',
      '            pass\n', ("tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule",)),
+    # Issue 1677, SA-10: the structure text is a fifth switch, off unless a replay's copy turns it on, a boolean alone.
+    ("the structure text is shown by default", 'harness/passes.py',
+     '"read_head": False, "structure": False}', '"read_head": False, "structure": True}', ('tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was',)),
+    ("a structure switch harness/1 refuses is read", 'harness/passes.py',
+     '           "structure": lambda v: v is True or v is False}', '           "structure": lambda v: True}', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
 ]
