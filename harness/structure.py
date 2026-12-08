@@ -258,7 +258,7 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
         # A method is used where its name is, beside its class's, or alone in the file that defines it.
         def uses(window, named=named, called=called, own=own):
             if dunder:      # called by its class's syntax, Foo(1) or len(x), or by its name in a file naming its class
-                return _within(named, window) or _within(called, window) and _within(named, (1, float("inf")))
+                return _within(named, window) or _within(called, window) and (own or _within(named, (1, float("inf"))))
             return _within(called, window) and (own or _within(named, window)) if attr else _within(named, window)
         if not uses((1, float("inf"))):
             continue
@@ -330,7 +330,7 @@ def text(files: dict, diff: str) -> str:
         left.append("%d files past the bound of %d files or %d characters, so not searched" % (
             len(past) - len(touched_past), FILES, BYTES))
     if hidden and named:    # the changed ones among them too, since the diff's count of those may not match
-        left.append("%d files of Python whose paths are not plain, so not searched" % hidden)
+        left.append("%d files of Python whose paths are not plain, changed or not, so not searched" % hidden)
     if len(unread) > len(touched_unread) and named:
         left.append("%d other files too deep or too large to parse, so not searched" % (len(unread) - len(touched_unread)))
     if len(named) > SYMBOLS:

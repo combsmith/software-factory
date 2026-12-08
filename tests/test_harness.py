@@ -3173,7 +3173,10 @@ class Structure(unittest.TestCase):
             "ok.py:4 g (function)\n  called from: none found\n  tests: none found\n"
             "Left out: 1 changed files of Python whose paths are not plain; "
             "1 changed functions or classes whose names are not plain; "
-            "3 files of Python whose paths are not plain, so not searched.\n"))
+            "3 files of Python whose paths are not plain, changed or not, so not searched.\n"))
+        self.assertIn("Left out: 1 files of Python whose paths are not plain, changed or not, so not searched.\n",
+                      structure.text({"ok.py": "def f():\n    pass\n", "odd caller.py": "from ok import f\nf()\n"},
+                                     change("ok.py", 2, "+    pass\n")))
         self.assertEqual(structure.text(files, change("a b.py", 2, "+    pass\n")),
                          structure.HEAD + "Left out: 1 changed files of Python whose paths are not plain.\n")
         quoted = ('+++ "b/a\\tb.py"', "+++ b/a b.py\t", '+++ "b/\\303\\251.py"')
@@ -3252,6 +3255,9 @@ class Structure(unittest.TestCase):
                       structure.text(files, change("a.py", 9, "+        pass\n")))
         self.assertIn("Foo.helper__ (method)\n  called from: none found\n",
                       structure.text(files, change("a.py", 12, "+        pass\n")))
+        files["a.py"] += "\n    def size(self):\n        return self.__len__()\n"
+        self.assertIn("Foo.__len__ (method)\n  called from: a.py, b.py\n",
+                      structure.text(files, change("a.py", 6, "+        return 1\n")))
 
     def test_a_relative_import_past_the_top_package_binds_nothing(self):
         files = {"pkg/mod.py": "def f():\n    pass\n", "pkg/sub/far.py": "from .... import mod\n\nmod.f()\n",
@@ -3273,6 +3279,8 @@ class Structure(unittest.TestCase):
             self.assertTrue(structure.text(files, diff).endswith(
                 "Left out: changed files past the bound of 1 files or %d characters, so not parsed: b.py, c.py; "
                 "1 files past the bound of 1 files or %d characters, so not searched.\n" % (structure.BYTES, structure.BYTES)))
+            self.assertTrue(structure.text({"a.py": files["a.py"], "b.py": files["b.py"]}, diff).endswith(
+                "so not parsed: b.py.\n"))
 
 
 class StructureCost(unittest.TestCase):
@@ -3308,6 +3316,7 @@ class StructureCost(unittest.TestCase):
                  "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
         self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
         self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
+        self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
 
 
 if __name__ == "__main__":
