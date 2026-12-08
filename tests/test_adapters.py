@@ -7627,30 +7627,29 @@ class PassRecords(unittest.TestCase):
                                   pass_stored(self.A, pass_zip(first), expired=True)), [second])
 
     def test_on_p94s_rows_a_list_naming_a_run_twice_is_unread(self):  # issue 1764
-        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
         twice = p94_listed(13, self.own())
-        twice["response"]["body"]["workflow_runs"].insert(1, copy.deepcopy(twice["response"]["body"]["workflow_runs"][2]))
+        rows = twice["response"]["body"]["workflow_runs"]
+        rows.insert(1, copy.deepcopy(rows[2]))
         twice["response"]["body"]["total_count"] += 1
-        self.assertIsNone(self.p94(twice, pass_stored(self.A, pass_zip(rerun)), pass_stored(self.A, pass_zip(rerun))))
+        self.assertIsNone(self.p94(twice, pass_stored(self.A, pass_zip(a_record("2026-12-08T16:21:40Z"))) * 2))
 
     def test_on_p94s_rows_passes_started_together_are_ordered_by_id(self):  # issue 1764
-        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        newer, older = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
         tied = p94_listed(13, self.own())
         rows = tied["response"]["body"]["workflow_runs"]
         rows[1:] = [dict(rows[2], run_attempt=1, run_started_at=rows[1]["run_started_at"]), rows[1]]
-        self.assertEqual(self.p94(tied, pass_stored(self.B, pass_zip(rerun)), pass_stored(self.A, pass_zip(second))),
-                         [second, rerun])
+        self.assertEqual(self.p94(tied, pass_stored(self.B, pass_zip(newer)), pass_stored(self.A, pass_zip(older))),
+                         [older, newer])
 
     def test_on_p94s_rows_runs_past_the_page_asked_for_are_unread(self):  # issue 1764
+        at, late = "2026-12-08T16:00:00Z", 48104600000
+        filler = [a_pass(late - 9 - i, conclusion="cancelled", created_at=at, run_started_at=at) for i in range(97)]
         rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
-        filler = [a_pass(48100000000 - i, conclusion="cancelled", created_at="2026-12-08T16:00:00Z",
-                         run_started_at="2026-12-08T16:00:00Z") for i in range(passes.PAGE - 3)]
-        late = a_pass(48104600000, created_at="2026-12-08T16:30:00Z", run_started_at="2026-12-08T16:30:00Z")
         held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
         self.assertEqual(self.p94(p94_listed(13, self.own(), *filler), held), [second, rerun])
-        self.assertIsNone(self.p94(p94_listed(13, self.own(), *filler, late), pass_stored(48104600000, pass_zip(a_record("2026-12-08T16:31:00Z"))),
-                                   held))
-
+        last = a_pass(late, created_at="2026-12-08T16:30:00Z", run_started_at="2026-12-08T16:30:00Z")
+        self.assertIsNone(self.p94(p94_listed(13, self.own(), *filler, last),
+                                   pass_stored(late, pass_zip(a_record("2026-12-08T16:31:00Z"))), held))
 
 def open_page(numbers: list, total=None, more: bool = False, after=None, cursor="Y3Vyc29y", repo=HOME) -> dict:
     """A page of open pull requests, in the answer's shape `trials/P-32.json` recorded, asked as the items port asks."""
