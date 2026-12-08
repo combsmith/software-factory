@@ -2122,9 +2122,13 @@ class Carried(unittest.TestCase):
         # Short only while a stamp is older than the window's start; one exactly at it is whole.
         self.assertEqual((reconcile.aged(waiting, "2026-10-01T00:00:00Z"), reconcile.aged(waiting, "2026-10-01T00:00:01Z")),
                          (False, True))
+        self.assertFalse(reconcile.aged([], "2026-10-01T00:00:00Z"))  # none waits: whole (Astra)
         # The next pass carries what it hands, not what the record before held: none waits, none is carried.
-        self.assertNotIn("waiting_issues", reconcile.carried(before, self.effects(), seen(), self.NEXT))
+        after = reconcile.carried(before, self.effects(), seen(), self.NEXT)
+        self.assertNotIn("waiting_issues", after)
         self.assertEqual(reconcile.waiting_issues([]), [])
+        # The last record is read, not the first (Astra).
+        self.assertEqual(reconcile.waiting_issues(before + [{"now": self.NEXT, "pull_requests": [], "reconciled": after}]), [])
 
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
         read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed")),
