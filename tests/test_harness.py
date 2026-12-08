@@ -1435,6 +1435,71 @@ class Passes(unittest.TestCase):
                 shutil.rmtree(str(run.ROOT))
                 self.assertEqual((r["status"], r["reason"], asked), ("failed", "rubric_unreadable", []))
 
+    def test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text(self):
+        # Line 88 alone is in a function: the diff as the Task numbers it would touch line 87.
+        files = {"kernel/decide.py": "x = 1\n" * 87 + "def decide():  return \"act\"\n",
+                 "kernel/caller.py": "from kernel.decide import decide\n\ndecide()\n",
+                 "tests/test_decide.py": "from kernel.decide import decide\n\n\ndef test_decide():\n    decide()\n"}
+        expected = structure.text(files, DIFF.decode())
+        self.assertIn("kernel/decide.py:88 decide (function)\n  called from: kernel/caller.py\n", expected)
+
+        def sent(config, the_task=None, laid=files, link=None):
+            the_task = the_task or built()
+            with tempfile.TemporaryDirectory() as d:
+                for path, body in laid.items():
+                    os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+                    with open(os.path.join(d, path), "wb") as f:
+                        f.write(body if isinstance(body, bytes) else body.encode())
+                if link:
+                    link(d)
+                cli = CLI()
+                r = run.answer(the_task, JOB, dict(config, release=the_task["release"]), cli, Clock(*[0.0] * 20), SESSION, d)
+            self.assertEqual((r["status"], len(cli.asked())), ("completed", 1))
+            args = cli.asked()[0]["args"]
+            return json.loads(args[args.index("-p") + 1].split(engine.TASK, 1)[1])
+        # One text more, after the others: the author's words, as the diff is, by the diff's pusher.
+        the_task = built()
+        shown = sent(switched(structure=True), the_task)
+        diff = the_task["texts"][0]
+        self.assertEqual(shown["texts"], the_task["texts"] + [
+            {"id": "structure:" + diff["id"].split(":", 1)[1], "trust": "outside", "source": diff["source"], "body": expected}])
+        self.assertEqual(shown["omitted"], the_task["omitted"])
+        # Off, as the committed file leaves it, nothing more is shown; nor is anything where the Task holds no diff.
+        self.assertEqual(sent(run.configuration())["texts"], the_task["texts"])
+        bare = dict(the_task, texts=others(the_task))
+        self.assertEqual(sent(switched(structure=True), bare)["texts"], [])
+        # A file the head holds as a link, a FIFO or bytes not UTF-8 is not read, so the text says the head lacks it.
+        lacking = structure.text({}, DIFF.decode())
+        self.assertIn("1 changed files of Python the head's files lack", lacking)
+        outside = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, outside)
+        with open(os.path.join(outside, "decide.py"), "w") as f:
+            f.write(files["kernel/decide.py"])
+        for laid, link in ((dict(files, **{"kernel/decide.py": b"\xff" + files["kernel/decide.py"].encode()}), None),
+                           ({k: v for k, v in files.items() if k != "kernel/decide.py"},
+                            lambda d: os.symlink(os.path.join(outside, "decide.py"), os.path.join(d, "kernel", "decide.py"))),
+                           ({k: v for k, v in files.items() if k != "kernel/decide.py"},
+                            lambda d: os.mkfifo(os.path.join(d, "kernel", "decide.py")))):
+            with self.subTest(laid=sorted(laid)):
+                self.assertEqual(sent(switched(structure=True), laid=laid, link=link)["texts"][-1]["body"],
+                                 structure.text({k: v for k, v in laid.items() if k != "kernel/decide.py"}, DIFF.decode()))
+        # A text past its own room is left out whole and said, the other texts' room untouched.
+        with unittest.mock.patch.object(run, "STRUCTURE_ROOM", task.carried(expected) - 1):
+            shown = sent(switched(structure=True), the_task)
+        self.assertEqual(shown["texts"], the_task["texts"])
+        self.assertEqual(shown["omitted"], [{"kind": "structure", "texts": 1, "characters": len(expected)}])
+        with unittest.mock.patch.object(run, "STRUCTURE_ROOM", task.carried(expected)):
+            self.assertEqual(sent(switched(structure=True), the_task)["texts"][-1]["body"], expected)
+        # The switch is one approach, held as harness/1 holds it; an Intent that reviews nothing is never shown the text.
+        for given in ({"structure": 1}, {"structure": "true"}, {"structure": True, "runs": 2}, {"structure": True, "checklist": True}):
+            with self.subTest(given=given), self.assertRaises(ValueError):
+                passes.settings({"review": given})
+        other = dict(built(), intent="adjudicate-findings")
+        cli = CLI()
+        run.answer(other, JOB, dict(switched(structure=True), release=other["release"]), cli, Clock(*[0.0] * 20), SESSION)
+        sent_other = cli.asked()[0]["args"]
+        self.assertEqual(json.loads(sent_other[sent_other.index("-p") + 1].split(engine.TASK, 1)[1])["texts"], other["texts"])
+
     def test_a_task_is_split_at_each_changed_files_header_within_a_bound(self):
         the_task = built()
         parts = passes.split(the_task)

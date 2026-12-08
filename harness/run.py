@@ -30,7 +30,7 @@ import tempfile
 import time
 import uuid
 
-from harness import engine, passes, shared, steps, task
+from harness import engine, passes, shared, steps, structure, task
 from kernel.coverage import readable_rubric
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -171,6 +171,54 @@ def handed_over(result: dict) -> tuple:
     return dict(result, effects=dict(result["effects"], **{engine.PUSH: [kept]})), data
 
 
+# A row of the Task's diff led by its number at the head and the separator (decision 0137). Git starts no row of its own
+# with a digit, so taking the lead off each gives back the diff git wrote.
+NUMBER = re.compile(r"^[0-9]+" + re.escape(task.SEPARATOR), re.M)
+# The structure text's own room, as the Task carries it, apart from the texts' and the diff's, so that it never crowds
+# them (issue 1677). structure.CHARS holds the text near it; one longer is left out whole and said.
+STRUCTURE_ROOM = 13000
+
+
+def head_files(head: str) -> dict:
+    """{path: text} of each file of Python in the folder `head`, opened through no link and never waited on; one not
+    a regular file or not UTF-8 is left out. harness/head.py bounds what the head holds."""
+    files = {}
+    for top, folders, names in os.walk(head):
+        folders.sort()
+        for name in sorted(n for n in names if n.endswith(".py")):
+            path = os.path.join(top, name)
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except OSError:
+                continue
+            with os.fdopen(fd, "rb") as f:
+                if not os.path.isfile(fd):
+                    continue
+                data = f.read()
+            try:
+                files[os.path.relpath(path, head).replace(os.sep, "/")] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+    return files
+
+
+def with_structure(the_task: dict, head: str) -> dict:
+    """The Task with one text more, kind `structure`: what its change touches in Python. It is the author's words, so
+    `outside` and by the diff's pusher (SA-10). A text past STRUCTURE_ROOM is left out whole and said."""
+    change = [t for t in the_task["texts"] if t["id"].startswith("diff:")]
+    if len(change) != 1:
+        return the_task
+    body = structure.text(head_files(head), NUMBER.sub("", change[0]["body"]))
+    if not body:
+        return the_task
+    if task.carried(body) > STRUCTURE_ROOM:
+        left = {"kind": "structure", "texts": 1, "characters": len(body)}
+        return dict(the_task, omitted=sorted(the_task["omitted"] + [left], key=lambda o: o["kind"]))
+    shown = {"id": "structure:" + change[0]["id"].split(":", 1)[1], "trust": "outside", "source": change[0]["source"],
+             "body": body}
+    return dict(the_task, texts=the_task["texts"] + [shown])
+
+
 def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.monotonic, session: str = None,
            head: str = None) -> dict:
     """The Result of `the_task`: the Engine's, or a failed one for the Factory's own fault read before the CLI starts.
@@ -212,6 +260,10 @@ def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.mo
         # A fault read before the CLI is started, the Factory's or, `findings_not_shown`, the item's own (decision 0227):
         # a failed Result, and no model call spent (issue 330).
         return engine.failed(the_task, fault, engine.usage_of(the_task, config["harness"], session))
+    if review["structure"] is True:
+        # Made here, where a live Run and a held-out case meet with the head unpacked, so a replay measures what a live
+        # Run would be shown (the Solution Architect's SA-9).
+        the_task = with_structure(the_task, head)
     asked = call or cli_call
 
     def called(args, env, timeout):
