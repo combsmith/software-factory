@@ -785,8 +785,9 @@ by the identifier and digest that the `run` job reported, and its commit bundle 
 Result names, never by name: any step that reaches the workflow run's artifact token can upload
 under one of the Run's names (record 0219).
 
-No job of the Factory's runs the item's code. The item's own required checks run it, holding no
-credential of the Factory's; for a Run that writes code, on the head `apply` pushed (record 0219).
+No job of the Factory's runs the item's code. The item's own required checks run it on its head,
+holding no credential of the Factory's; for a Run that writes code, on the head `apply` pushed
+(record 0219).
 
 There is no Effect that starts a Run. Only Admission does that.
 
