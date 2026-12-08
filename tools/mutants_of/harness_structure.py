@@ -11,6 +11,8 @@ DEEP = 'tests.test_harness.Structure.test_a_changed_file_too_deep_to_parse_is_le
 PLAIN = 'tests.test_harness.Structure.test_a_path_or_a_name_that_is_not_plain_is_never_shown'
 BOUND = 'tests.test_harness.Structure.test_each_bound_leaves_out_what_is_past_it_and_says_so'
 CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_costs_no_more_than_its_length'
+PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
+CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 MUTANTS = [
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
     ("a use on a window's last line is missed", T, 'window[1] + 1)', 'window[1])', (SHOWN,)),
@@ -115,7 +117,8 @@ MUTANTS = [
      '        elif len(body) > FILE_BYTES:\n', '        elif False:\n', (BOUND,)),
     ('a changed file too deep to parse is not named', T,
      '            except Unparsed:\n                unread.append(path)\n', '            except Unparsed:\n                pass\n', (DEEP,)),
-    ('files past the bound are not said to be', T, '    if past and named:\n', '    if False:\n', (BOUND,)),
+    ('files past the bound are not said to be', T,
+     '    if len(past) > len(touched_past) and named:\n', '    if False:\n', (BOUND,)),
     ('other files too deep to parse are not said to be', T,
      '    if len(unread) > len(touched_unread) and named:\n', '    if False:\n', (DEEP,)),
     ('a name that is not plain is shown', T,
@@ -159,12 +162,14 @@ MUTANTS = [
      '    if not lines and not unsafe:\n        return ""\n', '', (NOTHING,)),
     ('a changed file the head lacks is not said to be', T, '    if absent:\n', '    if False:\n', (NOTHING,)),
     ('a file past the bound of characters is never too large to parse', T,
-     '        elif len(body) > FILE_BYTES:\n            unread.append(path)\n        elif size + len(body) > BYTES:\n            past += 1\n', '        elif size + len(body) > BYTES:\n            past += 1\n        elif len(body) > FILE_BYTES:\n            unread.append(path)\n', (BOUND,)),
+     '        elif len(body) > FILE_BYTES:\n            unread.append(path)\n        elif size + len(body) > BYTES:\n            past.append(path)\n', '        elif size + len(body) > BYTES:\n            past.append(path)\n        elif len(body) > FILE_BYTES:\n            unread.append(path)\n', (BOUND,)),
     ('a name longer than its bound is shown', T, '{0,99}', '{0,100}', (PLAIN,)),
     ("a keyword counts toward no line's bound", T,
      '                count += 1\n', '                count += token.type == tokenize.OP\n', (P,)),
     ('files past the bound are said to be where nothing was searched for', T,
-     '    if past and named:\n', '    if past:\n', (BOUND,)),
+     '    if len(past) > len(touched_past) and named:\n', '    if len(past) > len(touched_past):\n', (BOUND,)),
     ('other files too deep are said to be where nothing was searched for', T,
      '    if len(unread) > len(touched_unread) and named:\n', '    if len(unread) > len(touched_unread):\n', (DEEP,)),
+    ('a changed file past the bounds is not named', T, '    if touched_past:\n', '    if False:\n', (PAST,)),
+    ('a test case is looked up in a list of the others', T, '        shown = set(plain)\n', '        shown = plain\n', (CASES,)),
 ]

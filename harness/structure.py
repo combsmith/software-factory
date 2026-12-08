@@ -261,7 +261,8 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
             continue
         cases = _cases(trees[path], uses)
         plain = [case for case in cases if NAME.fullmatch(case)]
-        odd.extend(path + "::" + case for case in cases if case not in plain)
+        shown = set(plain)
+        odd.extend(path + "::" + case for case in cases if case not in shown)
         tests.extend([path + "::" + case for case in plain] + ([path] if len(plain) < len(cases) or not cases else []))
     return callers, tests, odd
 
@@ -283,17 +284,17 @@ def text(files: dict, diff: str) -> str:
     if absent:
         left.append("%d changed files of Python the head's files lack" % absent)
     order = sorted(lines) + sorted(p for p in files if p not in lines)
-    trees, unread, size, past = {}, [], 0, 0
+    trees, unread, size, past = {}, [], 0, []
     for path in order:
         body = files.get(path)
         if not isinstance(body, str) or not PATH.fullmatch(path):
             continue
         if len(trees) + len(unread) >= FILES:
-            past += 1
+            past.append(path)
         elif len(body) > FILE_BYTES:
             unread.append(path)
         elif size + len(body) > BYTES:
-            past += 1
+            past.append(path)
         else:
             size += len(body)
             try:
@@ -306,13 +307,19 @@ def text(files: dict, diff: str) -> str:
     touched_unread = [p for p in unread if p in lines]
     if touched_unread:
         left.append("changed files too deep or too large to parse: " + _named(touched_unread))
+    # A changed file past the bounds is said whether or not anything was found, so its changes are never lost unsaid.
+    touched_past = [p for p in past if p in lines]
+    if touched_past:
+        left.append("changed files past the bound of %d files or %d characters, so not parsed: %s" % (
+            FILES, BYTES, _named(touched_past)))
     found = [(path, sym) for path in sorted(lines) if path in trees for sym in symbols(trees[path], lines[path])]
     named = [(path, sym) for path, sym in found if all(NAME.fullmatch(part) for part in sym[0].split("."))]
     if len(named) < len(found):
         left.append("%d changed functions or classes whose names are not plain" % (len(found) - len(named)))
     # Unsearched files matter only where something was searched for.
-    if past and named:
-        left.append("%d files past the bound of %d files or %d characters, so not searched" % (past, FILES, BYTES))
+    if len(past) > len(touched_past) and named:
+        left.append("%d files past the bound of %d files or %d characters, so not searched" % (
+            len(past) - len(touched_past), FILES, BYTES))
     if len(unread) > len(touched_unread) and named:
         left.append("%d other files too deep or too large to parse, so not searched" % (len(unread) - len(touched_unread)))
     if len(named) > SYMBOLS:

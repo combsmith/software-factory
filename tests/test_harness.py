@@ -3228,6 +3228,15 @@ class Structure(unittest.TestCase):
             text = structure.text({p: "x = 1\n" for p in names}, "".join(change(p, 1, "+x = 1\n") for p in names))
         self.assertIn("too large to parse: p0.py, p1.py, and 1 more.\n", text)
 
+    def test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found(self):
+        files = {"a.py": "x = 1\n", "b.py": "def f():\n    pass\n"}
+        diff = change("a.py", 1, "+x = 1\n") + change("b.py", 2, "+    pass\n")
+        for bound in ({"FILES": 1}, {"BYTES": len(files["a.py"])}):
+            with unittest.mock.patch.multiple(structure, **bound):
+                self.assertEqual(structure.text(files, diff), structure.HEAD + (
+                    "Left out: changed files past the bound of %d files or %d characters, so not parsed: b.py.\n"
+                    % (structure.FILES, structure.BYTES)), bound)
+
 
 class StructureCost(unittest.TestCase):
     """The work harness/structure.py does grows with its input's size, never with its square (issue 1677)."""
@@ -3251,6 +3260,13 @@ class StructureCost(unittest.TestCase):
                  "tests/test_p.py": "from p import f\n" + "".join(
                      "def test_%d():\n    pass\n" % i for i in range(n)) + "f\n" * n}
         self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 3)
+
+    def test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count(self):
+        # Each case looked up in a list of the others took about 14 s on the desk.
+        n = 48000
+        files = {"p.py": "def f():\n    pass\n",
+                 "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
+        self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
 
 
 if __name__ == "__main__":
