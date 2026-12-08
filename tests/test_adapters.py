@@ -5925,7 +5925,7 @@ ABSENCES = {("P-71", 4): "push", ("P-80", 6): "branches", ("P-80", 10): "branche
 
 class Contract(unittest.TestCase):
     def test_trial_p93_shows_the_check_run_list_can_lag_a_create(self):  # issue 1748
-        # Per round, each list after the create: how many seconds after it, and whether it held that run alone.
+        # Per round, each list Apply reads after the create: how many seconds after it, its count, and what it held.
         rounds = []
         for e in exchanges("P-93"):
             method, answer = e["request"]["call"].split()[0], e["response"]
@@ -5938,10 +5938,15 @@ class Contract(unittest.TestCase):
                 if "before the create" in e["request"]["call"]:
                     self.assertEqual(answer["body"], {"total_count": 0, "check_runs": []})
                 else:
+                    self.assertTrue(e["request"]["call"].startswith(
+                        "GET /repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100 "
+                        % (canary(), made["head_sha"], made["name"])))
                     held = [(r["id"], r["external_id"]) for r in answer["body"]["check_runs"]]
                     after = e["request"]["call"].split(" s after the create answered")[0].rsplit(", ", 1)[1]
-                    lists.append((after, answer["body"]["total_count"] == 1 and held == [(made["id"], made["external_id"])]))
-        self.assertEqual(rounds, [[("0.0", True)]] * 6 + [[("0.0", False), ("3.0", True)]] + [[("0.0", True)]])
+                    lists.append((after, answer["body"]["total_count"],
+                                  {(): "none", ((made["id"], made["external_id"]),): "the run"}.get(tuple(held), held)))
+        once = [("0.0", 1, "the run")]
+        self.assertEqual(rounds, [once] * 6 + [[("0.0", 0, "none"), ("3.0", 1, "the run")]] + [once])
 
     def p38_reviews(self) -> list:
         pull = {"number": 61, "base": {"repo": {"full_name": canary()}}}
