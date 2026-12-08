@@ -787,7 +787,7 @@ under one of the Run's names (record 0219).
 
 No job of the Factory's runs the item's code. The item's own required checks run it on its head,
 holding no credential of the Factory's; for a Run that writes code, on the head `apply` pushed
-(record 0219).
+(record 0219, `tests/test_tools.py::test_no_job_of_a_run_runs_the_items_code`).
 
 There is no Effect that starts a Run. Only Admission does that.
 
