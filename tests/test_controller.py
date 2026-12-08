@@ -939,6 +939,10 @@ class Record(unittest.TestCase):
             return an_issue(number, complete=dict(test_issue.facts()["complete"], timeline=whole))
         skip = {"facts": {"item": short()["facts"]["item"]}, "title": None, "unread": "issue_budget"}
 
+        def facts_of(out, kind="issues"):
+            f = out["record"][kind][0]["facts"]
+            return f["deferred_since"], f["deferred_passes"]
+
         def chain(steps, minutes):
             kept, seen = [], []
             for read, at in zip(steps, minutes):
@@ -975,9 +979,19 @@ class Record(unittest.TestCase):
         moved, twice = copy.deepcopy(kept[1]), copy.deepcopy(kept[1])
         moved["left_out"][0]["code"] = "facts_unanswered"
         twice["left_out"].append(copy.deepcopy(twice["left_out"][0]))
-        for last in (moved, twice):
+        # Nor one that names it beside an entry that did not defer, nor a pull request's skip of the same number.
+        beside = passed(reads(pulls=[], issues=[short(whole=True)]), now="2026-10-11T13:10:00Z", previous=[kept[0]])
+        beside = copy.deepcopy(beside["record"])
+        beside["left_out"].append(copy.deepcopy(kept[1]["left_out"][0]))
+        theirs = copy.deepcopy(kept[1])
+        theirs["left_out"][0]["item"] = dict(theirs["left_out"][0]["item"], type="pull_request")
+        for last in (moved, twice, beside):
             out = passed(reads(pulls=[], issues=[short()]), now="2026-10-11T13:40:00Z", previous=[kept[0], last])
-            self.assertEqual(out["record"]["issues"][0]["facts"]["deferred_passes"], 1, last["left_out"])
+            self.assertEqual(facts_of(out), ("2026-10-11T13:40:00Z", 1), last["left_out"])
+        pull_short = pr(7, complete=dict(support.facts()["complete"], checks=False))
+        out = passed(reads(pulls=[dict(pull_short, head="a" * 40)], issues=[]), now="2026-10-11T13:40:00Z",
+                     previous=[kept[0], theirs])
+        self.assertEqual(facts_of(out, "pull_requests"), ("2026-10-11T13:40:00Z", 1))
         # A pull request left out carries neither, though it deferred on facts read short.
         pull = dict(pr(complete=dict(support.facts()["complete"], checks=False)), head="a" * 40)
         first = passed(reads(pulls=[pull], issues=[]), now=start)["record"]
