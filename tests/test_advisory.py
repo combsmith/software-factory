@@ -699,12 +699,14 @@ class Transport(unittest.TestCase):
         # A request whose body the far end takes a byte at a time ends at its deadline too, before any answer is read.
         got, sock = asked(30, azure.create(ASKED), takes=1)
         self.assertIn("within the seconds", got)
-        self.assertEqual((len(sock.sent), sock.raw), (30, raw))
-        # The connection is made in the time left, and the handshake after it is given only the time left then; none
-        # left is a refusal, and the socket made is closed.
+        self.assertEqual((len(sock.sent), sock.raw, sock.closed), (30, raw, True))
+        self.assertTrue(b"POST /openai/v1/responses HTTP/1.1\r\n".startswith(sock.sent))
+        self.assertEqual(sock.waits, [30 - t for t in range(30)])
+        # Each of the host's addresses is tried in the time left, none once none is left, and the handshake after it
+        # is given only the time left then; none left is a refusal, and the socket made is closed.
         class Made:
-            def __init__(self, took):
-                self.took, self.waits, self.closed = took, [], False
+            def __init__(self):
+                self.waits, self.closed = [], False
 
             def settimeout(self, seconds):
                 self.waits.append(seconds)
@@ -712,14 +714,19 @@ class Transport(unittest.TestCase):
             def close(self):
                 self.closed = True
 
-        for took, waits in ((10, [15]), (25, [])):
-            clock, made, given = [0], Made(took), []
+        addresses = [(10, 1, 6, "", ("2001:db8::1", 443, 0, 0)), (2, 1, 6, "", ("192.0.2.1", 443))]
+        streams = lambda *asked: addresses if asked == (HOST, 443, 0, azure.socket.SOCK_STREAM) else []
+        for first, took, given_, waits in ((8, 10, [25, 17], [7]), (8, 17, [25, 17], []), (25, 1, [25], [])):
+            clock, made, given = [0], Made(), []
 
-            def connected(address, timeout, source=None):
-                given.append(timeout)
-                clock[0] += made.took
+            def connected(address, timeout, source=None, first=first, took=took):
+                given.append((address, timeout))
+                clock[0] += first if len(given) == 1 else took
+                if len(given) == 1:
+                    raise OSError("timed out")
                 return made
             with mock.patch.object(azure, "monotonic", lambda: clock[0]), \
+                    mock.patch.object(azure.socket, "getaddrinfo", streams), \
                     mock.patch.object(azure.http.client.socket, "create_connection", connected):
                 connection = azure._Connection(HOST, timeout=30)
                 clock[0] += 5
@@ -728,7 +735,15 @@ class Transport(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(azure.Unanswered, "within the seconds"):
                         connection._create_connection((HOST, 443), 30)
-            self.assertEqual((given, made.waits, made.closed), ([25], waits, not waits))
+            self.assertEqual([t for _, t in given], given_)
+            self.assertEqual([a for a, _ in given], [("2001:db8::1", 443), ("192.0.2.1", 443)][:len(given)])
+            self.assertEqual((made.waits, made.closed), (waits, len(given) == 2 and not waits))
+        # An address that cannot be reached at all is the error of the last one tried.
+        unreached = mock.Mock(side_effect=[ConnectionRefusedError(), azure.socket.timeout()])
+        with mock.patch.object(azure.socket, "getaddrinfo", streams), \
+                mock.patch.object(azure.http.client.socket, "create_connection", unreached):
+            with self.assertRaises(azure.socket.timeout):
+                azure._Connection(HOST, timeout=30)._create_connection((HOST, 443), 30)
 
 
 def loaded(rel: str):
