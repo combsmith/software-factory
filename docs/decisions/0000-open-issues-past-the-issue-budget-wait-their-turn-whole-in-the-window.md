@@ -8,13 +8,14 @@ Status: accepted. 2026-12-08, the Solution Architect; issue 1739. Narrows decisi
 |---|---|
 | One budget | Every issue's writes read, open, left or gone, spends the one writes budget of `max_issue_requests` from issue 997. Facts and writes each start no read past their budget. |
 | Order | Those that left go first, in 997's order. Then the open issues owed, then those waiting, oldest stamp first, then the rest in the listing's order. |
-| Waiting | An open issue not begun is carried in `reconciled.waiting_issues`, stamped once with the record before's `now`. It waits until its read begins or it is no longer served. Unlisted, it keeps waiting. |
+| Waiting | An open issue not begun, or read short, is carried in `reconciled.waiting_issues` with a stamp set once. It waits until read whole or no longer served. Unlisted, it keeps waiting. |
+| Stamp | The `now` of the record two back, taken before the last pass began its reads. With no such record, or for an issue the last pass did not serve, this pass's `since`. |
 | Whole | Reconciliation is short only while a stamp, of an issue waiting or read now, is older than `since`. Inside the window each read covers the whole window, as an owed pull request's does. |
-| Never silent | The record names each issue waiting. One begun and read short is short at once (0230). One not begun that left, or that was owed, stays owed (997). |
+| Never silent | The record names each issue waiting. One read short is short at once (0230). One not begun that left, or that was owed, stays owed (997). |
 
 `controller/__main__.py`'s `writes_seen` holds the order and the stamp; `controller/reconcile.py` the carry and the age.
 
-Limits: with about 1,000 open issues and few passes, a round can take more than 30 hours; reconciliation is then short until it catches up. So too when the issues that left fill the budget. An issue the record before did not serve is stamped with its `now` all the same. An alert seen on an issue lapses while it waits.
+Limits: with about 1,000 open issues and few passes, a round can take more than 30 hours; reconciliation is then short until it catches up. So too when the issues that left fill the budget. An alert seen on an issue lapses while it waits, until issue 1752 keeps it.
 
 ## Why
 
@@ -27,6 +28,8 @@ Unbounded, these reads let anyone who opens many issues spend the Controller's r
 | The budget stops open reads after those that left, and the next pass reads those waiting first, oldest first | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "the open issues' writes reads are not bounded" |
 | A stamp exactly at `since` is whole; one second older is short | `tests/test_reconcile.py::test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window`, `controller/reconcile.py`, mutant: "an issue waiting from the window's start is short" |
 | An issue read once its stamp is older than `since` leaves reconciliation short | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an issue read past its wait's window is whole" |
+| A first wait is stamped with the record two back's `now`, so a write after the last pass's read is short once `since` passes it | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "a wait is stamped with the last record's time" |
+| An issue waiting, read short, keeps its first stamp | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an open issue read short waits no more" |
 | An issue waiting keeps its first stamp | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an issue waiting is stamped anew each pass" |
 | An open issue owed is read before those waiting, and past the budget stays owed | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an owed open issue not begun waits" |
 | An issue waiting that leaves is read as left and waits no more | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an issue waiting that leaves keeps waiting" |

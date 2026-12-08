@@ -488,7 +488,7 @@
           }
         },
         "waiting_issues": {
-          "description": "Each open issue whose writes a pass did not begin to read for the issue budget, stamped once with the last pass that could have read it, kept until its read begins or it is no longer served, read first, oldest stamp first; reconciliation is short only while a stamp is older than the window (issue 1739). Absent in a record written before it, or with none; then none waits.",
+          "description": "Each open issue whose writes a pass did not begin to read for the issue budget, or read short, stamped once with the now of the record two back (or the pass's since), kept until read whole or no longer served, read first, oldest stamp first; reconciliation is short only while a stamp is older than the window (issue 1739). Absent in a record written before it, or with none; then none waits.",
           "type": "array",
           "items": {
             "type": "object",

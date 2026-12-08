@@ -180,8 +180,8 @@ def left_issues(before, since=None) -> list:
 
 
 def waiting_issues(before) -> list:
-    """The open issues a record before this pass did not begin to read for the budget, each with its stamp, the last
-    pass that could have read it: read first, oldest stamp first (issue 1739)."""
+    """The open issues a record before this pass did not read whole for the budget, each with its stamp, set when it
+    first waited: read first, oldest stamp first (issue 1739)."""
     return list(_last(before).get("waiting_issues", []))
 
 
