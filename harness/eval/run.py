@@ -154,7 +154,10 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
             raise Stop("unanswered")
         head = os.path.join(str(heads), case["id"]) if heads is not None else None
         held = _held(heads) if head is not None else None
+        if head is not None and held is None:
+            raise Stop("head_unreadable")
         try:
+            _unswapped(head, case["id"], held)
             attempts = [live.answer(the_task, env, config, watched, clock, head=head)]
             own(attempts[-1])
             while transient(attempts[-1], seen) and retried.get(case["id"], 0) < RETRIES \
@@ -165,6 +168,7 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
                     break
                 retried[case["id"]] = retried.get(case["id"], 0) + 1
                 seen.clear()
+                _unswapped(head, case["id"], held)
                 attempts.append(live.answer(the_task, env, config, watched, clock, head=head))
                 own(attempts[-1])
             # What every attempt used is the case's, summed as a case's several calls are, on the last attempt's Result.
@@ -183,6 +187,19 @@ def _held(heads):
         return steps.held(str(heads))
     except steps.Stop:
         return None
+
+
+def _unswapped(head, ident, held):
+    # Before each ask, the head's path must still name the head held through the heads folder: one swapped for a link is
+    # refused (issue 1735). A swap after this check is not seen.
+    if held is None:
+        return
+    try:
+        there, here = os.stat(head), os.lstat(ident, dir_fd=held.fd)
+    except OSError:
+        raise Stop("head_unreadable") from None
+    if (there.st_dev, there.st_ino) != (here.st_dev, here.st_ino):
+        raise Stop("head_unreadable")
 
 
 def step(env, root, workspace, call=None, clock=time.time):

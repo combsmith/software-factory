@@ -3,6 +3,7 @@
 # Written out, not imported from common.py: this file is protected and common.py is not (issue 1657).
 APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
 NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
+LINKED = ("tests.test_evals.EvalJob.test_a_head_swapped_for_a_link_after_the_fetch_is_never_the_folder_the_cli_starts_in",)
 SWAPPED = ("tests.test_evals.EvalJob.test_the_run_step_removes_nothing_through_a_heads_folder_swapped_for_a_link",)
 
 TARGETS = ("harness/eval/run.py",)
@@ -19,6 +20,15 @@ MUTANTS = [
      '                __import__("shutil").rmtree(head, ignore_errors=True)', SWAPPED),
     ("the run step holds a heads folder through a link", 'harness/eval/run.py', '        return steps.held(str(heads))\n',
      '        return steps.Folder(str(heads), os.open(str(heads), os.O_RDONLY | os.O_DIRECTORY))\n', SWAPPED),
+    # Issue 1735: the CLI starts in a head only while its path still names the head the held heads folder holds.
+    ("a case is asked in a heads folder not held", 'harness/eval/run.py',
+     '        if head is not None and held is None:\n            raise Stop("head_unreadable")\n', '', LINKED),
+    ("the first ask starts in a head swapped for a link", 'harness/eval/run.py',
+     '            _unswapped(head, case["id"], held)\n            attempts = [', '            attempts = [', LINKED),
+    ("a case is asked again in a head swapped for a link", 'harness/eval/run.py',
+     '                _unswapped(head, case["id"], held)\n                attempts.append(', '                attempts.append(', LINKED),
+    ("a head is held by its path alone", 'harness/eval/run.py',
+     '    if (there.st_dev, there.st_ino) != (here.st_dev, here.st_ino):', '    if False:', LINKED),
     # Decision 0105: the facts the set predates are filled where it is read, in the job alone, and told apart by a code.
     ('a diff over the bound reads as a case failed', 'harness/eval/run.py',
      '        if any(o["kind"] == "diff" for o in the_task["omitted"]):\n            raise Stop("diff_not_whole")\n',

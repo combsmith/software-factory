@@ -5,6 +5,7 @@ ALSO_AT_JOB = ("tests.test_evals.EvalJob.test_a_pass_at_an_alternate_place_alone
 APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
 NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
 SURPLUS_JOB = ("tests.test_evals.EvalJob.test_the_report_counts_each_cases_gating_findings_away_from_the_place",)
+LINKED = ("tests.test_evals.EvalJob.test_a_head_swapped_for_a_link_after_the_fetch_is_never_the_folder_the_cli_starts_in",)
 SWAPPED = ("tests.test_evals.EvalJob.test_a_heads_folder_swapped_for_a_link_writes_and_removes_nothing_outside_it",)
 
 SCRATCH_PARTS = ("tests.test_evals.EvalJob.test_a_set_of_no_case_ends_the_run_before_anything_is_read",)
@@ -1042,6 +1043,9 @@ MUTANTS = [
     ("a gate set's report is not told the cases asked again", 'harness/eval/__init__.py', 'ledger, usages, ahead, getattr(review, "retried", None))\n', 'ledger, usages, ahead)\n', ('tests.test_evals.EvalJob.test_a_gate_sets_report_counts_the_cases_asked_again_and_its_ledger_marks_each',)),
     ("a gate set's ledger marks no case asked again", 'harness/eval/__init__.py', 'usages=usages, retried=retried)["cases"]]', 'usages=usages)["cases"]]', ('tests.test_evals.EvalJob.test_a_gate_sets_report_counts_the_cases_asked_again_and_its_ledger_marks_each',)),
     ('the gate holds no count of cases asked again', 'harness/eval/__init__.py', ' \\\n            or document["retried"] > found["count"]:', ':', ('tests.test_evals.EvalJob.test_a_gate_sets_report_counts_the_cases_asked_again_and_its_ledger_marks_each',)),
+    # Issue 1735: the heads folder is given as its own path, never resolved through a link that replaced it.
+    ("the heads folder is resolved through a link", 'harness/eval/__init__.py',
+     '    return pathlib.Path(os.path.realpath(env["RUNNER_TEMP"]), "heads")\n', '    return pathlib.Path(heads)\n', LINKED),
     # The owed Muse reads of issues 608 and 626's changes: a Run in the approval's own second, the records always given,
     # and the plan's heads placed by heads_place.
     ('the plan places the heads by their path alone', 'harness/eval/__init__.py',
