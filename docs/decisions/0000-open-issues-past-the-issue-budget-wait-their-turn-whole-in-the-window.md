@@ -6,12 +6,12 @@ Status: accepted. 2026-12-08, the Solution Architect; issue 1739. Narrows decisi
 
 | What | Decided |
 |---|---|
-| One budget | Every issue's writes read, open, left or gone, spends the one writes budget of `max_issue_requests` from issue 997. Facts and writes each start no read past their budget. |
+| One budget | Every issue's writes read, open, left or gone, spends issue 997's one writes budget of `max_issue_requests`. |
 | Order | Those that left go first, in 997's order. Then the open issues owed, then those waiting, oldest stamp first, then the rest in the listing's order. |
 | Waiting | An open issue not begun, or read short, is carried in `reconciled.waiting_issues` with a stamp set once. It waits until read whole or no longer served. Unlisted, it keeps waiting. |
-| Stamp | The `now` of the record two back, taken before the last pass began its reads. With no such record, or for an issue the last pass did not serve, this pass's `since`. |
+| Stamp | The `now` of the record two back, before the last pass's reads; else, or for an issue the last pass did not serve, this pass's `since`. |
 | Whole | Reconciliation is short only while a stamp, of an issue waiting or read now, is older than `since`. Inside the window each read covers the whole window, as an owed pull request's does. |
-| Never silent | The record names each issue waiting. One read short is short at once (0230). One not begun that left, or that was owed, stays owed (997). |
+| Never silent | The record names each issue waiting. A short read is short at once (0230). One not begun that left or was owed stays owed (997). |
 
 `controller/__main__.py`'s `writes_seen` holds the order and the stamp; `controller/reconcile.py` the carry and the age.
 
