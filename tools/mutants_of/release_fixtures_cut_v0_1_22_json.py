@@ -5,7 +5,7 @@ from tools.mutants_of.common import NEXT_CUT_FIXTURE
 TARGETS = ("release/fixtures/cut.v0-1-22.json",)
 MUTANTS = [
     # The twenty-third cut's fixture, v0.1.22 at #1726's merge: next's Deployments as a page of four, and below its own
-    # Deployment the three Releases before it, v0.1.21, v0.1.20 and v0.1.19, each recorded (issue NNNN).
+    # Deployment the three Releases before it, v0.1.21, v0.1.20 and v0.1.19, each recorded (issue 1740).
     ('the twenty-third cut passed an eval of another workflow', 'release/fixtures/cut.v0-1-22.json',
      '\n              "path": ".github/workflows/eval.yml"',
      '\n              "path": ".github/workflows/ci.yml"',
