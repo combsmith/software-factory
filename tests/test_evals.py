@@ -3466,7 +3466,10 @@ class EvalJob(unittest.TestCase):
         def folder(seconds):
             os.rename(str(heads), str(self.temp / "moved"))
             os.symlink(str(self.temp / "moved"), str(heads))
-        for swap in (head, folder):
+
+        def gone(seconds):
+            shutil.rmtree(str(heads / "poc-one"))
+        for swap in (head, folder, gone):
             self.clean()
             shutil.rmtree(str(self.temp / "moved"), ignore_errors=True)
             (heads / "poc-one").mkdir(parents=True)
@@ -3475,9 +3478,20 @@ class EvalJob(unittest.TestCase):
             review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=swap)
             with self.assertRaises(job.Stop) as stopped:
                 review(dict(case, id="poc-one"))
-            self.assertEqual((stopped.exception.code, len(cli.asked())), ("head_unreadable", 1), swap.__name__)
+            self.assertEqual((stopped.exception.code, len(cli.asked()), review.retried), ("head_unreadable", 1, {}),
+                             swap.__name__)
             if swap is folder:
                 os.unlink(str(heads))
+        # A heads folder whose own path is in the workspace is refused, wherever it resolves.
+        temp = self.work / "temp"
+        temp.mkdir()
+        for name in ("heldout", "heads"):
+            (self.temp / ("away-" + name)).mkdir()
+            os.symlink(str(self.temp / ("away-" + name)), str(temp / name))
+        with self.assertRaises(job.Stop) as stopped:
+            job.heads_place(dict(self.env, RUNNER_TEMP=str(temp)), self.work)
+        self.assertEqual(stopped.exception.code, "scratch_in_workspace")
+        shutil.rmtree(str(temp))
 
     def test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run(self):  # issue 309, ruling 5
         # Through the step as the workflow runs it: each case's Task names the Release the dispatch named, which plan

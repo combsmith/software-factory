@@ -166,9 +166,9 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
                 # The wait may have run long: another ask starts only with its whole time still left.
                 if deadline - clock() < takes:
                     break
+                _unswapped(heads, case["id"], held)
                 retried[case["id"]] = retried.get(case["id"], 0) + 1
                 seen.clear()
-                _unswapped(heads, case["id"], held)
                 attempts.append(live.answer(the_task, env, config, watched, clock, head=head))
                 own(attempts[-1])
             # What every attempt used is the case's, summed as a case's several calls are, on the last attempt's Result.

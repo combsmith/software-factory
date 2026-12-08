@@ -26,7 +26,12 @@ MUTANTS = [
     ("the first ask starts in a head swapped for a link", 'harness/eval/run.py',
      '            _unswapped(heads, case["id"], held)\n            attempts = [', '            attempts = [', LINKED),
     ("a case is asked again in a head swapped for a link", 'harness/eval/run.py',
-     '                _unswapped(heads, case["id"], held)\n                attempts.append(', '                attempts.append(', LINKED),
+     '                _unswapped(heads, case["id"], held)\n                retried[', '                retried[', LINKED),
+    ("a refused retry is counted as asked again", 'harness/eval/run.py',
+     '                _unswapped(heads, case["id"], held)\n                retried[case["id"]] = retried.get(case["id"], 0) + 1\n',
+     '                retried[case["id"]] = retried.get(case["id"], 0) + 1\n                _unswapped(heads, case["id"], held)\n', LINKED),
+    ("a head gone before an ask is asked in", 'harness/eval/run.py',
+     '        raise Stop("head_unreadable") from None\n', '        return\n', LINKED),
     ("a head is held by its path alone", 'harness/eval/run.py',
      '            or (there.st_dev, there.st_ino) != (here.st_dev, here.st_ino):', '            or False:', LINKED),
     ("a heads folder swapped for a link to itself is asked in", 'harness/eval/run.py',
@@ -136,7 +141,7 @@ MUTANTS = [
      'len(passes.asked(the_task, passes.settings(config["harness"]))) * (', '1 * (',
      ("tests.test_evals.EvalJob.test_a_case_that_names_other_content_or_comes_too_late_is_not_reviewed",)),
     # Issue 615: a case the vendor or the network failed is asked again a bounded number of times, and told apart.
-    ('a retry judges the call before it as well', 'harness/eval/run.py', '                seen.clear()\n                _unswapped(heads, case["id"], held)\n', '                _unswapped(heads, case["id"], held)\n', ('tests.test_evals.EvalJob.test_a_case_the_vendor_or_the_network_failed_is_asked_again_and_marked',)),
+    ('a retry judges the call before it as well', 'harness/eval/run.py', '                seen.clear()\n                attempts.append(', '                attempts.append(', ('tests.test_evals.EvalJob.test_a_case_the_vendor_or_the_network_failed_is_asked_again_and_marked',)),
     ('a wait that ran long is not read again', 'harness/eval/run.py', '                if deadline - clock() < takes:\n                    break\n', '', ('tests.test_evals.EvalJob.test_a_case_the_vendor_or_the_network_failed_is_asked_again_and_marked',)),
     ('a case with just a wait and its time left is not asked again', 'harness/eval/run.py', 'and deadline - clock() >= RETRY_WAIT + takes:', 'and deadline - clock() > RETRY_WAIT + takes:', ('tests.test_evals.EvalJob.test_a_case_the_vendor_or_the_network_failed_is_asked_again_and_marked',)),
     # Issue 865: of several calls, the word kept is reported only beside a Result that failed by its call alone.
