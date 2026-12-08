@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import concurrent.futures
 import copy
+import datetime
 import email.utils
 import hashlib
 import io
@@ -1464,6 +1465,35 @@ def jobs_read(name: str, at: int, github_id: int, **change) -> dict:
     return found
 
 
+_P17_ROW = exchanges("P-17")[3]["response"]["body"]["workflow_runs"][0]
+
+
+def nth_run(n: int, second=None, **change) -> dict:
+    """The `n`th newest counted run of a long list, made from P-17's row: created `second` seconds, `n` unless named,
+    before midnight of 2026-12-08, so that the oldest of any slice is the one listed last."""
+    row = dict(_P17_ROW)
+    when = (datetime.datetime(2026, 12, 8) - datetime.timedelta(seconds=n if second is None else second)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+    row.update(id=10 ** 6 + n, name=NAME.replace("r_01JA6Z", "r_%07dA" % n), created_at=when, run_started_at=when)
+    row.update(change)
+    return row
+
+
+def slice_of(rows: list, count: int, bound=None) -> list:
+    """One slice of a workflow's list as GitHub answers it, 100 runs a page, counting `count`: the list unfiltered, or
+    the runs created at or before `bound`."""
+    template = listing("P-17", 3)
+    pages = []
+    for page in range(1, max(1, -(-len(rows) // records.PAGE)) + 1):
+        found = asked(copy.deepcopy(template), page)
+        found["request"]["call"] = found["request"]["call"].replace(
+            "per_page=10", "per_page=100" + ("" if bound is None else "&created=%3C%3D" + bound))
+        found["response"]["body"].update(total_count=count,
+                                         workflow_runs=rows[(page - 1) * records.PAGE:page * records.PAGE])
+        pages.append(found)
+    return pages
+
+
 class Records(unittest.TestCase):
     def read(self, *found, **kw):
         slept = []
@@ -1579,6 +1609,101 @@ class Records(unittest.TestCase):
         self.assertIs(self.read(one, moved, per_page=1)[0]["complete"], False)
         again = listing("P-17", 10, page=2, total=2, rows={"name": NAME})
         self.assertIs(self.read(one, again, per_page=1)[0]["complete"], False)
+
+    def test_a_list_of_no_more_than_github_serves_is_read_as_today(self):
+        # Issue 1737: at the count GitHub serves, no slice is asked by its creation.
+        rows = [nth_run(n) for n in range(records.SERVED)]
+        got, _ = self.read(*slice_of(rows, records.SERVED), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (records.SERVED, True, 10))
+
+    def test_a_list_one_past_what_github_serves_is_read_on_at_or_before_its_oldest_second(self):
+        # Issue 1737: the 1,001st was created in the same second as the 1,000th, so the bound is inclusive and the
+        # 1,000th, given again, is dropped by its id.
+        rows = [nth_run(n) for n in range(records.SERVED)] + [nth_run(records.SERVED, second=records.SERVED - 1)]
+        oldest = rows[records.SERVED - 1]["created_at"]
+        got, _ = self.read(*slice_of(rows[:records.SERVED], records.SERVED + 1),
+                           *slice_of(rows[records.SERVED - 1:], 2, bound=oldest), per_page=100)
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"]),
+                         ([records.named(r["name"])["run"] for r in rows], True))
+
+    def test_a_list_is_walked_on_from_each_slices_own_oldest_newest_first_and_each_page_stamped(self):
+        rows = [nth_run(n) for n in range(2001)]
+        first, second = rows[999]["created_at"], rows[1998]["created_at"]
+        got, _ = self.read(*slice_of(rows[:1000], 2001), *slice_of(rows[999:1999], 1002, bound=first),
+                           *slice_of(rows[1998:], 3, bound=second), per_page=100)
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"]),
+                         ([records.named(r["name"])["run"] for r in rows], True))
+        self.assertEqual([r["read"] for r in got["reads"]], ["runs"] * 21)
+
+    def test_a_full_slice_that_does_not_move_below_its_bound_ends_the_read_not_whole(self):
+        # GitHub ignoring the filter gives the same rows again; so would a thousand runs created in one second.
+        rows = [nth_run(n) for n in range(records.SERVED)]
+        got, _ = self.read(*slice_of(rows, 1500), *slice_of(rows, 1500, bound=rows[-1]["created_at"]), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (records.SERVED, False))
+
+    def test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole(self):
+        rows = [nth_run(n) for n in range(1002)]
+        got, _ = self.read(*slice_of(rows[:1000], 1003), *slice_of(rows[999:], 3, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1002, False))
+
+    def test_a_later_slice_whose_count_moved_between_its_pages_is_not_whole(self):
+        rows = [nth_run(n) for n in range(1150)]
+        later = slice_of(rows[999:], 151, bound=rows[999]["created_at"])
+        later[1]["response"]["body"]["total_count"] = 152
+        got, _ = self.read(*slice_of(rows[:1000], 1150), *later, per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1150, False))
+
+    def test_a_later_slice_that_gives_a_run_twice_is_not_whole(self):
+        # The ids still number the first count, so only the slice's own repeat tells a run is missing.
+        rows = [nth_run(n) for n in range(1001)]
+        got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of([rows[1000]] * 2, 2, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertIs(got["complete"], False)
+
+    def test_a_later_slice_short_of_its_own_count_is_not_whole(self):
+        rows = [nth_run(n) for n in range(1003)]
+        got, _ = self.read(*slice_of(rows[:1000], 1003), *slice_of(rows[999:], 5, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1003, False))
+
+    def test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole(self):
+        for odd in ("2026-12-07 23:43:21", None, "2026-12-07T23:43:21.5Z"):
+            rows = [nth_run(n) for n in range(records.SERVED)]
+            rows[-1]["created_at"] = odd
+            got, _ = self.read(*slice_of(rows, records.SERVED + 1), per_page=100)
+            self.assertIs(got["complete"], False, odd)
+
+    def test_the_tenth_slice_is_read_and_no_eleventh(self):
+        rows = [nth_run(n) for n in range(10000)]
+        pages = slice_of(rows[:1000], 10000)
+        for k in range(1, records.SLICES):
+            pages += slice_of(rows[999 * k:999 * k + 1000], 10000 - 999 * k, bound=rows[999 * k]["created_at"])
+        got, _ = self.read(*pages, per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"], records.SLICES), (1000 + 999 * 9, False, 10))
+
+    def test_a_later_slice_unanswered_is_unanswered(self):
+        rows = [nth_run(n) for n in range(1001)]
+        later = slice_of(rows[999:], 2, bound=rows[999]["created_at"])
+        later[0]["response"].update(status=502, body=None)
+        with self.assertRaises(github.Unanswered):
+            self.read(*slice_of(rows[:1000], 1001), *later, per_page=100)
+
+    def test_a_failed_run_and_a_run_in_progress_in_a_later_slice_are_read_as_in_the_first(self):
+        failed = nth_run(1000, name=NAME.replace("#264", "#265").replace("r_01JA6Z", "r_0001000A"), status="completed",
+                         conclusion="failure", updated_at="2026-12-07T23:50:00Z")
+        running = nth_run(1001, status="in_progress")
+        rows = [nth_run(n) for n in range(1000)] + [failed, running]
+        got = records.runs(github.Replay(
+            slice_of(rows[:1000], 1002) + slice_of(rows[999:], 3, bound=rows[999]["created_at"])
+            + stored(canary(), failed["id"], outcome_zip(outcome_of("r_0001000A", "environment")))
+            + [jobs_read("P-64", 18, running["id"])]), canary(), "main", [WORKFLOW], DISPATCHER, began={},
+            of=[{"repo": "combsmith/software-factory", "type": "pull_request", "number": 264}])
+        last = {r["run"]: r for r in got["runs"]}
+        self.assertEqual((last["r_0001000A"]["outcome"], last["r_0001001A"]["began_at"], got["complete"]),
+                         ("environment", "2026-11-10T19:44:48Z", True))
+        self.assertEqual((got["github_ids"]["r_0001000A"], got["github_ids"]["r_0001001A"]),
+                         ([failed["id"]], [running["id"]]))
 
     def test_a_run_github_started_no_job_of_says_so_and_no_other_does(self):
         # Decision 0116: `startup_failure` and a first attempt `skipped` read `cancelled`, as a person's cancel does, so
@@ -5878,20 +6003,12 @@ class Contract(unittest.TestCase):
         p43 = exchanges("P-43")
         queued = Records().read(listing("P-17", 3, rows={"name": NAME}))[0]
         gid = exchanges("P-17")[3]["response"]["body"]["workflow_runs"][0]["id"]
-        # A list GitHub counts past the 1,000 runs it serves, as P-43 counted one, read through the port page by page:
-        # the port stops at the 1,000th and reads the list short.
+        # A list GitHub counts past the 1,000 runs it serves, as P-43 counted one: the port reads on past the 1,000th.
         counted = p43[26]["response"]["body"]["total_count"]
-        template = listing("P-17", 3, rows={"name": NAME})
-        pages = []
-        for page in range(1, records.SERVED // records.PAGE + 1):
-            found = asked(copy.deepcopy(template), page)
-            found["request"]["call"] = found["request"]["call"].replace("per_page=10", "per_page=100")
-            row = found["response"]["body"]["workflow_runs"][0]
-            found["response"]["body"].update(total_count=counted, workflow_runs=[
-                dict(row, id=page * 1000 + n, name=NAME.replace("r_01JA6Z", "r_%06dA" % (page * 1000 + n)))
-                for n in range(records.PAGE)])
-            pages.append(found)
-        stopped = records.runs(github.Replay(pages), canary(), "main", [WORKFLOW], DISPATCHER)
+        long_ = [nth_run(n) for n in range(counted)]
+        stopped = records.runs(github.Replay(slice_of(long_[:records.SERVED], counted) + slice_of(
+            long_[records.SERVED - 1:], counted - records.SERVED + 1, bound=long_[records.SERVED - 1]["created_at"])),
+            canary(), "main", [WORKFLOW], DISPATCHER)
         # A run GitHub lists as pending, waiting its turn in its lane, is a Run queued (P-44).
         pending = next(r for e in exchanges("P-44") if "/runs?" in e["request"].get("call", "")
                        and isinstance(e["response"]["body"], dict)
@@ -6022,10 +6139,10 @@ class Contract(unittest.TestCase):
                 and pull.own(body("P-45", 5), {})[0]["author"] == pull.last_pusher(replay("P-45", 7), body("P-45", 5))),
             # Listed while queued, before its job starts: a record of status queued.
             "a_queued_run_is_listed": ({"P-17"}, [r["status"] for r in queued["runs"]] == ["queued"]),
-            # A filtered list stops at the 1,000th run, however many it counts (P-43): the port reads it short.
+            # A filtered list stops at the 1,000th run, however many it counts (P-43): the port reads on past it, whole.
             "a_run_list_stops_short": ({"P-43"},
                 p43[27]["response"]["body"]["workflow_runs"] == [] and counted > records.SERVED
-                and stopped["complete"] is False and len(stopped["runs"]) == records.SERVED),
+                and stopped["complete"] is True and len(stopped["runs"]) == counted),
             "a_run_waits_its_turn": ({"P-44"}, waiting is not None and waiting[0]["status"] == "queued"),
             # While its job waited, pending, the port gives no beginning; in progress and completed, the job's start,
             # 53 s after the run's own, which stayed its creation. P-44's job cancelled while it waited never began.

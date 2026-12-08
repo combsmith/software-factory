@@ -8,10 +8,10 @@ from its run-name alone, `run-name/1`, and the item's type from the Intent. A co
 run-name is unidentified: it is reported by its GitHub id, never dropped, and the list is read once more 5 s later, so
 that only what is still unnamed then is reported (decision 0036, rulings 1 and 3).
 
-Every read of the list asks GitHub for the default branch's dispatches alone and sends `Cache-Control: no-cache`, and
-keeps the answer's `date` and `age` for the pass record, which never reach the Kernel (ruling 4). The list is whole
-only when every page was read, each run once, as many as the count GitHub gives, with every row readable and every
-counted run's outcome read (L-53). A Run that did not succeed has its outcome read from its artifact by
+Every read of the list asks for the default branch's dispatches alone, uncached, and keeps each answer's `date` and
+`age` for the pass record, never the Kernel (ruling 4). The list is whole only when each run GitHub counts was read
+once, every row readable and every counted run's outcome read (L-53); past `SERVED`, it is read on in slices
+(issue 1737). A failed Run has its outcome read from its artifact by
 `adapters/artifacts.py`, once the list is final, and for no other Run (decisions 0039 and 0049): one it cannot read
 leaves the list not whole, so that no failed Run is ever read as no attempt. The pass reads at most `OUTCOMES` in one
 read of the records, the newest first, and one past them leaves the list not whole (issue 1492).
@@ -33,7 +33,8 @@ from kernel import issue
 from kernel import terms
 
 PAGE = 100           # runs on one page of a workflow's list
-SERVED = 1000        # the most of a list's runs GitHub serves, however many it counts (L-53)
+SERVED = 1000        # the most runs one slice of a list serves, however many it counts (L-53); past it, read on (issue 1737)
+SLICES = 10          # the most slices of one workflow's list read, past which it is not whole: 10,000 runs (issue 1737)
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
 OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)
@@ -107,28 +108,49 @@ def read_at(answer: dict) -> dict:
 
 
 def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tuple:
-    """Every dispatch of one workflow file from the default branch, page by page, each read uncached; whole only if
-    every run counted was read, once each, and the count did not change while the pages were read."""
+    """Every dispatch of one workflow file from the default branch, each id once, newest first. Past `SERVED`, the next
+    slice is the runs created at or before the last slice's oldest second (issue 1737). Whole only if each slice was,
+    and the ids number the first count."""
     base = "/repos/%s/actions/workflows/%s/runs?branch=%s&event=workflow_dispatch&per_page=%d" % (
         repo, workflow, branch, per_page)
-    rows, reads, page, count, whole = [], [], 1, None, True
+    rows, reads, seen, first, bound = [], [], set(), None, None
+    for _ in range(SLICES):
+        url = base if bound is None else base + "&created=%3C%3D" + bound
+        got, count, whole = _slice(transport, url, workflow, per_page, reads)
+        first = count if first is None else first
+        ids = [row.get("id") for row in got if isinstance(row, dict)]
+        rows += [row for row in got if not isinstance(row, dict) or row.get("id") not in seen]
+        seen.update(ids)
+        if not whole or len(got) != min(count, SERVED) or len(set(ids)) != len(got):
+            return rows, reads, False
+        if count <= SERVED:
+            return rows, reads, len(seen) == first
+        # Inclusive, so a run of that second not yet served is read; a bound that is no time, or does not move, ends it.
+        created = [row.get("created_at") for row in got]
+        if not all(_time(c) for c in created) or (bound is not None and not min(created) < bound):
+            return rows, reads, False
+        bound = min(created)
+    return rows, reads, False
+
+
+def _slice(transport, url: str, workflow: str, per_page: int, reads: list) -> tuple:
+    """`(rows, count, whole)` of one slice, each page stamped into `reads`: whole only if every page was a list and
+    gave the first page's count."""
+    rows, page, count, whole = [], 1, None, True
     while True:
-        answer = transport.send(request("GET", base if page == 1 else "%s&page=%d" % (base, page), headers=FRESH))
+        answer = transport.send(request("GET", url if page == 1 else "%s&page=%d" % (url, page), headers=FRESH))
         if answer["status"] != 200 or not isinstance(answer["body"], dict):
             raise Unanswered("the runs of %s answered %d" % (workflow, answer["status"]))
         reads.append(read_at(answer))
         listed, total = answer["body"].get("workflow_runs"), answer["body"].get("total_count")
         if not isinstance(listed, list) or not isinstance(total, int) or isinstance(total, bool) or total < 0:
-            return rows, reads, False
+            return rows, len(rows) if count is None else count, False
         count = total if count is None else count
         whole = whole and total == count
         rows += listed
         if not listed or len(rows) >= count or len(listed) < per_page or len(rows) >= SERVED:
-            break
+            return rows, count, whole
         page += 1
-    ids = [row.get("id") for row in rows if isinstance(row, dict)]
-    whole = whole and len(rows) == count and len(set(ids)) == len(rows)
-    return rows, reads, whole
 
 
 def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):

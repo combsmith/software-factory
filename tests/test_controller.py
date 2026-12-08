@@ -967,6 +967,9 @@ class Context(unittest.TestCase):
         context = out["record"]["context"]
         self.assertEqual((context["active_runs"], context["unidentified_runs"]), (2, [unnamed("39086879694")]))
         self.assertEqual(decisions(out)[0]["reason"], "run_unidentified")
+        # A whole list past the thousand runs GitHub serves in one slice is counted as any other (issue 1737).
+        many = [run("r_%07dA" % n, number=9) for n in range(1001)] + [run("r_00000B", number=8, status="queued")]
+        self.assertEqual(passed(reads(pulls=[], runs=many))["record"]["context"]["active_runs"], 1)
         # Past the window a completed one defers nothing, and is one alert in the view, by its run id; past
         # max_unnamed_runs of them every Run defers, the scope raises runs_unnamed, and no successor starts (issue 270).
         old = [unnamed(str(i), created="2026-10-11T12:00:00Z", status="completed") for i in (1, 2)]
