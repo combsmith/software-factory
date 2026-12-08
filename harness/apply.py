@@ -415,7 +415,7 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
 
 
 # GitHub refuses a comment review with neither a body nor a comment: one the Role left both empty is sent this line.
-NO_COMMENT = "No finding gates."
+NO_COMMENT = "This review raises no new finding that gates."
 
 
 def requests(task: dict, result: dict, head: str, role: dict, since: str = None) -> list:
