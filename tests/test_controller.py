@@ -3371,7 +3371,7 @@ class Entry(unittest.TestCase):
                                                                                  item=dict(example["pull_requests"][0]["facts"]["item"], number=7)))]
         held = {"runs": [], "passes": [], "keys": [], "items": [], "dispatched": [], "owed": []}
 
-        def run(before, budget, issue_cost=0, short=()):
+        def run(before, budget, issue_cost=0, short=(), cost=1):
             del spied[:]
 
             def served(root, release):
@@ -3394,10 +3394,11 @@ class Entry(unittest.TestCase):
             def read(transport, item, kept, identities, apps, since, **kw):
                 if item["type"] == "issue":
                     spied.append((item["number"], kept)) if kept is not None else None
-                    try:
-                        transport.send({"method": "GET", "path": "/repos/%s/issues/%d/timeline" % (self.HOME, item["number"])})
-                    except github.Unanswered:
-                        pass
+                    for _ in range(cost):
+                        try:
+                            transport.send({"method": "GET", "path": "/repos/%s/issues/%d/timeline" % (self.HOME, item["number"])})
+                        except github.Unanswered:
+                            pass
                 return ([], [], item["number"] not in short)
             with unittest.mock.patch.object(entry, "configuration", served), \
                     unittest.mock.patch.object(entry.seen_, "repo_read", lambda *a: True), \
@@ -3442,6 +3443,15 @@ class Entry(unittest.TestCase):
         self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(60, entry.seen_.LEFT)], [61, 60]))
         record = run(dict(record, now="2026-10-12T11:00:00Z"), 1, short=(60,))
         self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(61, entry.seen_.LEFT)], [60]))
+        # It counts requests, not issues: at two a read, the second starts at two of three and the third does not.
+        run(before, 3, cost=2)
+        self.assertEqual(spied, [(41, entry.seen_.LEFT), (42, entry.seen_.LEFT)])
+        # Those kept as left spend it too: past it one is owed and keeps its stamp.
+        kept = dict(before, issues=[issue(5)], reconciled=dict(held, left_issues=[
+            {"number": n, "at": "2026-10-12T10:00:00Z"} for n in (30, 31)]))
+        record = run(kept, 1)
+        self.assertEqual((spied, record["reconciled"]["owed_issues"], [e["number"] for e in record["reconciled"]["left_issues"]]),
+                         ([(30, entry.seen_.GONE)], [31], [30, 31]))
         # The issues' own reads spend none of it.
         record = run(before, 3, issue_cost=5)
         self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(n, entry.seen_.LEFT) for n in (41, 42, 43)], [44]))

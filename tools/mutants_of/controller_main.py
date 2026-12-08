@@ -597,6 +597,8 @@ MUTANTS = [
     # the order owed; each not begun is owed ahead of those read short, unstamped, and reconciliation is short.
     ("the issues read as left are not bounded", 'controller/__main__.py',
      '        if held is not None and budget is not None and counted.sent >= budget:\n', '        if False:\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
+    ("the issues read as left stop one request past the budget", 'controller/__main__.py',
+     ' and counted.sent >= budget:\n', ' and counted.sent > budget:\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
     ("the issues read as left are not counted", 'controller/__main__.py',
      '            parts.append(seen_.read(counted if held is not None else transport,\n',
      '            parts.append(seen_.read(transport,\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
