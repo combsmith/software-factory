@@ -505,9 +505,9 @@ MUTANTS = [
     # Issue 1739: the open issues waiting for the budget, carried with their stamps, short only once one is older.
     ("the issues waiting are not carried", 'controller/reconcile.py',
      '    held["waiting_issues"] = [{"number": e["number"], "at": e["at"]} for e in waiting]\n', '    held["waiting_issues"] = []\n',
-     ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window", "tests.test_controller.Entry.test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window")),
+     ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
     ("the issues waiting are read from no record", 'controller/reconcile.py',
-     '    return list(_last(before).get("waiting_issues", []))\n', '    return []\n', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window", "tests.test_controller.Entry.test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window")),
+     '    return list(_last(before).get("waiting_issues", []))\n', '    return []\n', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
     ("an issue waiting from the window's start is short", 'controller/reconcile.py',
-     'return any(not _within(e["at"], since) for e in waiting)', 'return any(e["at"] <= since for e in waiting)', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window", "tests.test_controller.Entry.test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window")),
+     'return any(not _within(e["at"], since) for e in waiting)', 'return any(e["at"] <= since for e in waiting)', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
 ]

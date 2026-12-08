@@ -274,7 +274,7 @@ def dated(answer) -> list:
 def writes_seen(transport, config: dict, numbers: list, kept: dict, before, since: str, clock, owed=(),
                 stages=QUIET, issues=(), listed=True, tracking=(), budget=None) -> tuple:
     """`(seen/1, the pull requests read short, those read as left for the first time, the issues read short or owed,
-    those read as left for the first time, the open issues waiting)`: what each Factory identity wrote
+    those first read as left, the waiting)`: what each Factory identity wrote
     on what this pass served, on what the pass before served or could not read and has left (decision 0061), and on what
     a pass before read as left inside the window, so that a write nobody matched keeps its alert until the window passes
     it (issue 787). What a snapshot could not read is short, and read again by the next pass; so is a pass with no
@@ -288,8 +288,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     and those the pass before served are owed again, and what was seen is short. `tracking` is the numbers the passes
     recorded the tracking issue under, which is never an issue that left (issue 916). `stages` times what it read of the
     open pull requests, of those newly left, of those gone and of the issues, apart, and the pushes (issue 1025).
-    `budget` bounds the requests of every issue's read, those that left first: one not begun is owed (issue 997); an open
-    one waits, stamped, and is short only once its stamp is older than `since` (issue 1739)."""
+    `budget` bounds every issue read; one not begun is owed if it left, else waits (issue 1739)."""
     controller = config["controller"]
     home, accounts_held = controller["home"]["repo"], controller["accounts"]
     identities, _ = seen_.identities(accounts_held)
@@ -371,8 +370,8 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         unread_issues = unbegun + unread_issues
         parts.append(([], [], False))
         newly_issues = [n for n in newly_issues if n not in unbegun]
-    # One not begun waits, stamped once with the last pass that could have read it; unlisted, none can be told to have
-    # left, so all not begun wait. Each read covers the window, so a wait is short only once its stamp is older.
+    # An open issue not begun waits, stamped once with the last pass that could have read it, short only once that
+    # stamp is older than the window. Unlisted, none can be told to have left: each keeps waiting (issue 1739).
     waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
         {"number": n, "at": waited.get(n) or (before[-1]["now"] if before else since)} for n in waits]
     if reconcile.aged(waiting, since):

@@ -218,8 +218,7 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     (issue 1191). `left` holds numbers alone, so a leaving drops only the rows of `home`, the pass's repository, as the
     configuration spells it, and another's stay for good. Any pull request of that number read open clears the stamp
     and keeps the home's rows, however its repository is spelled, which only keeps rows longer. With no `home`, every
-    repository is read as it (issue 1190). `waiting`, the open issues not begun, are carried as given, stamps and all,
-    whatever the window (issue 1739)."""
+    repository is read as it (issue 1190)."""
     since = seen["since"] if seen is not None and not errors(seen, "seen") else None
     held = {name: [e for e in rows if name in ("owed", "owed_issues", "hand", "taken") or since is None
                    or _within(e["at"], since, name == "items")]
@@ -268,6 +267,7 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     unstamped = newly_gone | set(served_issues)
     held["left_issues"] = [e for e in held.get("left_issues", []) if e["number"] not in unstamped] + [
         {"number": n, "at": now} for n in sorted(newly_gone)]
+    # The open issues the budget left unbegun, as the pass stamped them, whatever the window (issue 1739).
     held["waiting_issues"] = [{"number": e["number"], "at": e["at"]} for e in waiting]
     # A record with no issue to carry carries none, as one written before them (issue 916).
     for name in ("owed_issues", "left_issues", "waiting_issues"):
