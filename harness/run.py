@@ -120,6 +120,8 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     A ninth path, the workflow's form's, is the head the reader unpacked, which a review reads (decision 0138)."""
     inside = os.path.realpath(str(pathlib.Path.cwd() if base is None else base))
     record, run, facts, diff, texts, role, findings, out = paths[:8]
+    if not (isinstance(run, str) and RUN_ID.fullmatch(run)):    # in every form, so a refusal prints only an id
+        raise task.Refused("the Run id cannot be read")
     head = os.path.realpath(os.path.join(inside, paths[8])) if len(paths) > 8 else None
     if head is not None and not head.startswith(inside + os.sep):
         raise task.Refused("a path the job was given is outside the directory it runs in")

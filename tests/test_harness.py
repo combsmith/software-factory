@@ -1882,11 +1882,14 @@ class Job(unittest.TestCase):
                   "harness.run: Refused: task\n"),
                  ("a Stop's code", {}, (run.steps, "new_folder", raises(run.steps.Stop("path_outside"))),
                   "harness.run: Stop: path_outside\n"),
-                 ("a file that is no JSON", {"facts": "OUTSIDE {"}, None, "harness.run: JSONDecodeError\n"))
+                 ("a file that is no JSON", {"facts": "OUTSIDE {"}, None, "harness.run: JSONDecodeError\n"),
+                 ("a Run id given that is no id", {"run": "r_01JA7Q OUTSIDE"}, None,
+                  "harness.run: Refused: the Run id cannot be read\n"))
         for why, written, patched, line in cases:
             with tempfile.TemporaryDirectory() as d:
                 where = pathlib.Path(d)
                 paths = self.files(where)
+                paths[1] = written.pop("run", paths[1])
                 for name, value in written.items():
                     (where / ("%s.json" % name)).write_text(value if isinstance(value, str) else json.dumps(value))
                 errors, here = io.StringIO(), pathlib.Path.cwd()

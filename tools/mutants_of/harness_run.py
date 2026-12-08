@@ -228,4 +228,6 @@ MUTANTS = [
      'str(err).partition(":")[0])', 'str(err))', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
     ("any fault's message is printed", 'harness/run.py',
      '    if isinstance(err, (task.Refused, steps.Stop)):', '    if True:', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
+    ("a Run id given in the long form is not held to its pattern", 'harness/run.py',
+     '    if not (isinstance(run, str) and RUN_ID.fullmatch(run)):', '    if False:', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
 ]
