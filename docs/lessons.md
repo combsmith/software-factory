@@ -307,8 +307,8 @@ remedies. Issue and pull-request numbers are in combsmith/.github-private.
 
 ### L-54 A wrong fix cleared a gate
 **Failure.** A fix added a new test and broke an existing one without editing it. Nobody ran the suite against the state before the fix, and an outside reviewer marked the thread addressed on the strength of the reply.
-**Rule.** `verify` compares with the head the Run started from. A test that passed and now fails applies no Effect, and a repo with no test command is recorded as not run, never as passed.
-**Check.** An Intent that pushes nothing is recorded `not_run`: `tests/test_steps.py::test_verify_takes_the_results_digest`; the comparison with the head a Run started from is waiting on `harness/fix.py`
+**Rule.** A Run's `verify` job records the checks `not_run`, never passed. The item's own required checks, read on the pushed head, are the verdict. One that fails sends the change back to its author. One not finished is waited for, one that gave no verdict waits for a person, and neither is passed.
+**Check.** `tests/test_steps.py::test_verify_takes_the_results_digest`; `verify` holds its verdict to `verdict/1`, whose checks may only be `not_run`, for every Intent: `tools/check_examples.py`; `tests/test_adapters.py::test_a_rollup_read_while_the_head_moved_is_refused`, `tests/test_decide.py::test_a_failed_required_check_goes_back_to_the_author`, `tests/test_decide.py::test_a_queued_running_or_absent_required_check_is_waited_for`, `tests/test_decide.py::test_a_neutral_required_check_defers`; the head the Factory's own push made is waiting on `harness/opening.py`
 
 ### L-55 A forced push destroyed the Maintainer's commit
 **Failure.** A push leased against a ref that an earlier fetch in the same run had refreshed. The lease passed, and the push discarded a commit the Maintainer had made to steer the work.
