@@ -15,7 +15,7 @@ Status: accepted. 2026-12-08, the Solution Architect's ruling of 2026-12-08; iss
 
 `adapters/records.py::_list` holds the exact form.
 
-Limits: whether GitHub's `created` filter gives exactly the runs at or before a second, that second's included, rests on a desk probe. A trial is owed; until then the inclusive bound's row waits on its fixture. Each 100 runs adds a page to the pass's runs stage; the follow-on issue bounds the read by the oldest open item.
+Limits: whether GitHub's `created` filter gives exactly the runs at or before a second, that second's included, rests on a desk probe. A trial is owed; until then the inclusive bound's row waits on its fixture. Every 100 runs add a page to the runs stage; issue 1742, split from 1737, bounds the read by the oldest open item.
 
 ## Why
 
