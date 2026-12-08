@@ -593,4 +593,13 @@ MUTANTS = [
     ("the Runs cache keeps nothing behind a failed pass", 'controller/__main__.py',
      '    if chain is None:\n        with stages.stage("records_behind"):\n', '    if False:\n        with stages.stage("records_behind"):\n',
      WIRE_ENTRY),
+    # Issue 1742: the run list's floor, from the open items' creations.
+    ("the open issues' creations do not move the floor", 'controller/__main__.py',
+     ' + [issued.get(n) for n in listed], now)', ', now)', ("tests.test_controller.Entry.test_the_floor_is_the_oldest_listed_creation_issues_included",)),
+    ("an issue list read short still gives a floor", 'controller/__main__.py',
+     ', now) if listed_whole else None\n', ', now)\n',
+     ("tests.test_controller.Entry.test_a_creation_that_is_no_time_or_an_issue_list_read_short_hands_no_floor",)),
+    ("the floor is not handed to the records port", 'controller/__main__.py',
+     '                                floor=floor)', '                                floor=None)',
+     ("tests.test_controller.Entry.test_the_floor_is_the_oldest_listed_creation_issues_included",)),
 ]
