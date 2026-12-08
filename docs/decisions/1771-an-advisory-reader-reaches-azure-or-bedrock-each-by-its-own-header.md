@@ -1,4 +1,4 @@
-# 0000. An advisory reader reaches Azure or Bedrock, each by its own header
+# 1771. An advisory reader reaches Azure or Bedrock, each by its own header
 
 Status: accepted. 2026-12-08, the Solution Architect, on the Maintainer's word of that day; issue 1749. Extends `docs/decisions/0224-a-second-model-family-reads-a-change-as-an-advisory-lens-inside-the-reviews-run-and-pr-review-adopts-only-what-it-checked.md`.
 
