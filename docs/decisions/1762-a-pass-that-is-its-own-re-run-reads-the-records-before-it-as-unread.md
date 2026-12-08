@@ -1,4 +1,4 @@
-# 0000. A pass that is its own re-run reads the records before it as unread
+# 1762. A pass that is its own re-run reads the records before it as unread
 
 Status: accepted. 2026-12-08, the Solution Architect; issue 1750. Extends records 0043 and 1446.
 
