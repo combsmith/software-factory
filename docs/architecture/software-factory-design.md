@@ -240,9 +240,9 @@ sequenceDiagram
   K-->>P: Decision: admit(role, intent)
   P->>Ac: upload the pass record: facts read, Decisions made
   P->>Ac: start a Run from that Decision, named for its item
-  R->>R: Engine turns, pre-flight, bounded repair
-  R-->>V: Result and commit bundle, as an artifact with a digest
-  V->>V: run the same checks where the author controls nothing
+  R->>R: Engine turns, the read tools alone, held to the head
+  R-->>V: Result, and a writing Run's patch beside it, as an artifact with a digest
+  V->>V: take the Result by that digest and hold it to result/1
   V-->>A: verdict and digests
   A->>A: validate Result, re-derive digests
   A->>G: re-read the item, refuse if held, paused, closed or changed
@@ -254,13 +254,13 @@ sequenceDiagram
   P->>G: update the status on the item if the decision changed
 ```
 
-`verify` is a filter, not the verdict. It saves a push by catching failures first, but the code
-under test runs inside it and could forge a pass, and the hub's environment is not the Consumer's.
-The Consumer repo's own required checks, run on what was pushed, remain the verdict. How often the
-two disagree is measured per Consumer, and `verify` is dropped where it is often.
+`verify` holds no secret and no cache, and runs none of the item's code; nor does any job of the
+Factory's (record 0219). A Run that writes code answers with a patch, `apply` alone pushes it, and
+the item's own required checks, run on what was pushed, are its build and its verdict. A failing
+check admits another Run, as the Lifecycle bounds it.
 
-The `verify` steps are skipped for an Intent that changes no code. The Result artifact exists
-before `apply` starts, so it is the record of what was intended (§3.6).
+For an Intent that changes no code, `verify`'s checks are `not_run`, never `passed`. The Result
+artifact exists before `apply` starts, so it is the record of what was intended (§3.6).
 
 ### 2.4 Four rules restated
 
@@ -683,6 +683,10 @@ commit its diff was read at, by hand and as data, and starts the CLI there with 
 alone. `--restricted` confines them to that folder; `--setting-sources ""` keeps the head's own
 settings and instructions out (P-59). Its files are data, as every text in the Task is.
 
+A Run whose Task permits a push is asked as a review is: it reads the commit its patch is applied
+to with Read, Grep and Glob alone, held to that folder, and has no tool that runs code or writes
+(record 0219). With no commit to read it is never asked: its Result is `failed`, `head_unreadable`.
+
 Trust classes are `maintainer`, `role`, `advisory` and `outside`. Text of any class is data: it
 cannot change the Task's permissions, limits or result schema.
 
@@ -725,9 +729,12 @@ known. An answer that does not validate is not a Result: the Harness writes the 
 itself, `failed` with the reason `result_invalid`, empty lists and `usage`; a CLI that exits 0 with no
 answer to validate is `no_answer`. A Result has no field
 for a Role, an App, an actor, a `content_id` or a commit hash: each is the Task's, so a model
-cannot claim one, and code changes are local commits handed over as a bundle, whose hash `apply`
-writes after it has pushed and read back. `bundle` and `preflight` come with the author Intents;
-a field added later is optional, or the major version goes up. The Harness hands the CLI a copy of
+cannot claim one. A code change is a patch, the text `git diff` writes, in the push Effect's
+`patch.body`; the model is handed no bundle to fill. The Harness fills the bundle: the artifact
+`result` and the digest of the patch's text as UTF-8. `run` takes the text out of the Result and
+writes its bytes beside it as `bundle.patch`, in the same artifact. `apply` alone pushes it, taken by
+that digest, and writes the commit's hash after it has read the push back (record 0219). A field
+added later is optional, or the major version goes up. The Harness hands the CLI a copy of
 `result/1` with its references resolved, the fields the Harness fills removed, `status` narrowed
 to what the Engine may write and `effects` narrowed to the Task's `permitted_effects`.
 
