@@ -744,8 +744,8 @@ class Advise(unittest.TestCase):
                 os.rename(checked, moved)
                 os.symlink(sibling, checked)
                 advise.replace(checked, "advice-cost.json", {"asks": 1})
-                left = (sorted(os.listdir(sibling)), json.loads(pathlib.Path(sibling, "advice-cost.json").read_text()))
-                self.assertEqual(left, (["advice-cost.json", "advice-cost.json.new"], {"asks": 9}))
+                left = {name: json.loads(pathlib.Path(sibling, name).read_text()) for name in os.listdir(sibling)}
+                self.assertEqual(left, {"advice-cost.json": {"asks": 9}, "advice-cost.json.new": {"asks": 7}})
                 self.assertEqual((os.listdir(moved), json.loads(pathlib.Path(moved, "advice-cost.json").read_text())),
                                  (["advice-cost.json"], {"asks": 1}))
 
