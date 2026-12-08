@@ -7362,7 +7362,7 @@ def p94_listed(at: int, *added) -> dict:
 class PassRecords(unittest.TestCase):
     OWN = 1
 
-    def read(self, *found, running: bool):
+    def read(self, *found, running=True):
         """The records read from `found`; with `running`, its list, naming no run of this pass, is given it first, counted."""
         found = [copy.deepcopy(e) for f in found for e in (f if isinstance(f, list) else [f])]
         if running:
@@ -7385,11 +7385,11 @@ class PassRecords(unittest.TestCase):
                   a_pass(42, status="queued", created_at=LATER), a_pass(43, event="push"),
                   a_pass(44, repository={"full_name": "a/fork"}), a_pass(45, head_repository={"full_name": "a/fork"}),
                   a_pass(46, repository=HOME), a_pass(47, head_repository=None)]
-        got = self.read(passes_listed(others + [a_pass(10)]), pass_stored(10, pass_zip(before)), running=True)
+        got = self.read(passes_listed(others + [a_pass(10)]), pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before])
         # No pass before this one is none, and a record past its retention ends the reading.
         self.assertEqual(self.read(passes_listed([a_pass(self.OWN)]), running=False), [])
-        self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True), running=True),
+        self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)),
                          [])
 
     def test_a_pass_that_succeeded_and_lists_no_record_is_unread(self):  # issue 1368
@@ -7400,23 +7400,23 @@ class PassRecords(unittest.TestCase):
         for first in (0, 1):
             rows = [a_pass(30), a_pass(20), a_pass(10)]
             stored_ = [pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before))]
-            self.assertIsNone(self.read(passes_listed(rows[first:]), *stored_[first:], running=True), first)
-        self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True), running=True), [])
+            self.assertIsNone(self.read(passes_listed(rows[first:]), *stored_[first:]), first)
+        self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)), [])
         # The last pass listed, as much as one with older ones behind it (Astra).
-        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, None), running=True))
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, None)))
         # One that names no conclusion, or one that is not passed over, is unread too (Muse, Astra, Carbon).
         for said in (None, 1, ["failure"], {"cancelled": 1}, "", "neutral", "success", "Cancelled", "a_new_one"):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=said), a_pass(10)]),
-                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)), running=True)
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
             self.assertIsNone(got, said)
         for conclusion in ("cancelled", "skipped", "startup_failure", "stale", "action_required"):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
-                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)), running=True)
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
             self.assertEqual(got, [before, last], conclusion)
             # A re-run's attempt, or one whose attempt cannot be read, may hide a first that recorded: it is unread.
             for attempt in (2, 0, -1, None, True, "1"):
                 got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion, run_attempt=attempt), a_pass(10)]),
-                                pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)), running=True)
+                                pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
                 self.assertIsNone(got, (conclusion, attempt))
 
     def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
@@ -7426,20 +7426,20 @@ class PassRecords(unittest.TestCase):
         last, before, older = (a_record("2026-10-18T12:%d:00Z" % m) for m in (57, 54, 51))
         for conclusion in ("failure", "timed_out"):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
-                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)), running=True)
+                            pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
             self.assertIsNone(got, conclusion)
             self.assertIsNone(self.read(passes_listed([a_pass(20, conclusion=conclusion), a_pass(10)]),
-                                        pass_stored(20, None), pass_stored(10, pass_zip(before)), running=True), conclusion)
+                                        pass_stored(20, None), pass_stored(10, pass_zip(before))), conclusion)
             got = self.read(passes_listed([a_pass(40), a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
-                            pass_stored(40, pass_zip(last)), pass_stored(30, pass_zip(before)), running=True)
+                            pass_stored(40, pass_zip(last)), pass_stored(30, pass_zip(before)))
             self.assertEqual(got, [before, last], conclusion)
             # One that lists its record is read as any other (Astra).
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
-                            pass_stored(30, pass_zip(last)), pass_stored(20, pass_zip(before)), running=True)
+                            pass_stored(30, pass_zip(last)), pass_stored(20, pass_zip(before)))
             self.assertEqual(got, [before, last], conclusion)
         # Cancelled, the other side, is passed over still.
         got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion="cancelled"), a_pass(10)]),
-                        pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(older)), running=True)
+                        pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(older)))
         self.assertEqual(got, [older, last])
 
     def test_the_last_two_records_are_found_behind_twenty_cancelled_passes(self):  # issue 1491
@@ -7452,7 +7452,7 @@ class PassRecords(unittest.TestCase):
         cancelled = [a_pass(200 - i, conclusion="cancelled") for i in range(20)]
         got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)]),
                         *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
-                        pass_stored(10, pass_zip(before)), running=True)
+                        pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before, last])
         # The hundredth run counts: this pass's own run, 97 cancelled passes, then the two records, while GitHub counts
         # more. A full page under a larger count is not torn.
@@ -7469,7 +7469,7 @@ class PassRecords(unittest.TestCase):
         # A timed-out pass that lists no record is still unread in front of them (record 1453): this page fixes the
         # cancelled passes alone.
         self.assertIsNone(self.read(hundred([a_pass(30, conclusion="timed_out")] + cancelled[:3] + [a_pass(20), a_pass(10)]),
-                                    pass_stored(30, None), running=True))
+                                    pass_stored(30, None)))
 
     def test_the_records_behind_a_pass_that_lists_none_are_read_for_the_cache(self):  # issue 1491, part 2
         # Behind a pass that failed, timed out or was re-run and lists no record, `records` is None. `behind` passes over
@@ -7522,17 +7522,17 @@ class PassRecords(unittest.TestCase):
 
     def test_unreadable_pass_records_are_none(self):
         last = pass_zip(a_record("2026-10-18T12:57:00Z"))
-        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, last, size_in_bytes=len(last) + 1), running=True))
-        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, outcome_zip({}, "other.json")), running=True))
-        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, pass_zip(b"not json")), running=True))
-        self.assertIsNone(self.read(passes_listed([a_pass(20)], total=0), pass_stored(20, last), running=True))
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, last, size_in_bytes=len(last) + 1)))
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, outcome_zip({}, "other.json"))))
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, pass_zip(b"not json"))))
+        self.assertIsNone(self.read(passes_listed([a_pass(20)], total=0), pass_stored(20, last)))
         other = dict(a_pass(20, path=".github/workflows/run.yml"), id="20")
-        self.assertIsNone(self.read(passes_listed([other, a_pass(10)]), pass_stored(10, last), running=True))
+        self.assertIsNone(self.read(passes_listed([other, a_pass(10)]), pass_stored(10, last)))
         # A page short of the count GitHub gives is not every pass.
-        self.assertIsNone(self.read(passes_listed([a_pass(20)], total=passes.PAGE + 1), pass_stored(20, last), running=True))
+        self.assertIsNone(self.read(passes_listed([a_pass(20)], total=passes.PAGE + 1), pass_stored(20, last)))
         unanswered = passes_listed([])
         unanswered["response"]["status"] = 502
-        self.assertIsNone(self.read(unanswered, running=True))
+        self.assertIsNone(self.read(unanswered))
         self.assertIsNone(passes.records(github.Replay([]), HOME, "main", POLLER, self.OWN))
 
     def test_a_pass_record_alone_is_downloaded_under_a_wider_bound(self):
@@ -7693,6 +7693,7 @@ class PassRecords(unittest.TestCase):
         queued = a_pass(self.D, status="queued", conclusion=None, created_at="2026-12-08T16:26:00Z",
                         run_started_at="2026-12-08T16:26:00Z")
         self.assertEqual(self.p94(p94_listed(13, self.own(), queued), held), [second, rerun])
+        self.assertEqual(self.p94(p94_listed(13, self.own(), dict(queued, status="in_progress")), held), [second, rerun])
         self.assertIsNone(self.p94(p94_listed(13, self.own(run_attempt=2), queued), held))
         for made in ("2026-12-08T16:25:00Z", "2026-12-08T16:24:00Z"):
             self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, created_at=made)), held), made)
