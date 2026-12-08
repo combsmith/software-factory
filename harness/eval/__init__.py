@@ -426,7 +426,11 @@ def head_of(data: bytes, folder: pathlib.Path, ident: str, transport):
     except OSError:
         return "head_unreadable"
     try:
-        head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)
+        tarred = head.fetch(transport, repo, sha)
+    except (head.Refused, OSError):
+        return "head_unreadable"    # nothing unpacked, so nothing to remove
+    try:
+        head.unpack(tarred, sha, ident, dir_fd=held.fd)
     except (head.Refused, OSError):
         head.remove(ident, held.fd)
         return "head_unreadable"

@@ -271,15 +271,15 @@ MUTANTS = [
      '        heads.mkdir(mode=0o700)\n        place.mkdir(mode=0o700)\n', '        place.mkdir(mode=0o700)\n        heads.mkdir(mode=0o700)\n', APART),
     # Issue 614: a Run is given no part of its case's answer, and its head no history.
     ("the head holds the case's answer", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)\n        (folder / ident / "answer.json").write_text(json.dumps(case["expected"]))\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / "answer.json").write_text(json.dumps(case["expected"]))\n', NO_ANSWER),
     ("a folder of the head is named for the case's answer", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)\n        (folder / ident / case["expected"]["criterion"]).mkdir()\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / case["expected"]["criterion"]).mkdir()\n', NO_ANSWER),
     # Issue 622: the head is compared byte for byte, severity varies, and the whole call is compared.
     ("a byte of the head is keyed on the case's verdict", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)\n        (folder / ident / "mark").write_bytes(b"\\x80" if case["expected"]["verdict"] == "finding" else b"\\x81")\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / "mark").write_bytes(b"\\x80" if case["expected"]["verdict"] == "finding" else b"\\x81")\n', NO_ANSWER),
     # Issue 1509: the eval unpacks and removes a case's head through the heads folder it holds, never by its path.
     ("the eval unpacks a case's head by its path", 'harness/eval/__init__.py',
      'sha, ident, dir_fd=held.fd)\n', 'sha, within(folder, ident))\n', SWAPPED),

@@ -3275,6 +3275,8 @@ class EvalJob(unittest.TestCase):
                 def send(self, req: dict) -> dict:
                     if when == "read":
                         swap()
+                    if self.refused:    # a tarball that is no gzip: refused once its folder is made
+                        return {"status": 200, "headers": {}, "body": "no tarball"}
                     return super().send(req)
 
             if when == "held":
