@@ -1,4 +1,4 @@
-# 0000. The newest pass is the one whose latest attempt started last
+# 1783. The newest pass is the one whose latest attempt started last
 
 Status: accepted. 2026-12-08, the Solution Architect's ruling on issue 1764, after trial P-94.
 
