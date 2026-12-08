@@ -10312,21 +10312,35 @@ class Trials(unittest.TestCase):
         self.assertEqual([where for where, _ in found], ["exchanges[3].response.body.data.posted.id",
                                                          "exchanges[3].response.body.data.job.id"])
         self.assertTrue(all(asked in what for _, what in found))
-        # A node answered without its id cannot be held to its ask; a node GitHub did not find holds nothing.
-        self.assertEqual(len(problems(lambda e: e[11]["response"]["body"]["data"]["posted"].pop("id"))), 1)
-        self.assertEqual(problems(lambda e: e[11]["response"]["body"]["data"].update(posted=None)), [])
+        # A node answered without its id, not as an object, or not at all, cannot be held to its ask; a node GitHub
+        # did not find is null; an answer under a key no root asked for is refused.
+        posted = lambda e: e[11]["response"]["body"]["data"]
+        for change in (lambda e: posted(e)["posted"].pop("id"), lambda e: posted(e).update(posted=[{"id": "CR_x"}]),
+                       lambda e: posted(e).pop("posted")):
+            self.assertEqual([where for where, _ in problems(change)], ["exchanges[11].response.body.data.posted.id"])
+        self.assertEqual(problems(lambda e: posted(e).update(posted=None)), [])
+        self.assertEqual([where for where, _ in problems(lambda e: posted(e).update(other={"id": "CR_x"}))],
+                         ["exchanges[11].response.body.data.other"])
         # The answer is read under the root's own name when it has no alias.
         unaliased = lambda e: (e[11]["request"]["body"].update(query=e[11]["request"]["body"]["query"].replace(
             "posted:node", "node")), e[11]["response"]["body"].update(data={"node": {"id": "CR_other"}}))
         self.assertEqual([where for where, _ in problems(unaliased)], ["exchanges[11].response.body.data.node.id"])
-        # A REST read of one check run is answered with that check run, whatever words follow its path.
+        # A REST read of one check run, run or job is answered with that one, however its path is written or ended.
         other = lambda e: e[4]["request"].update(call=e[4]["request"]["call"].replace("147073665412", "147073665413"))
         self.assertEqual([where for where, _ in problems(other)], ["exchanges[4].response.body.id"])
         self.assertEqual(len(problems(lambda e: e[9]["response"].update(body=None))), 1)
-        self.assertEqual(problems(lambda e: e[9]["response"].update(status=404)), [])
-        runs = "GET /repos/%s/%s/actions/runs/7" % (check_trials.ORG, check_trials.CANARY)
-        bare = lambda e: e[9]["request"].update(call=runs)
-        self.assertEqual([where for where, _ in problems(bare)], ["exchanges[9].response.body.id"])
+        one = "GET /repos/%s/%s/check-runs/1" % (check_trials.ORG, check_trials.CANARY)
+        true = lambda e: (e[9]["request"].update(call=one), e[9]["response"]["body"].update(id=True))
+        self.assertEqual(len(problems(true)), 1)
+        self.assertEqual(problems(lambda e: e[9]["response"].update(status=404, body={"message": "Not Found"})), [])
+        repo = "/repos/%s/%s/" % (check_trials.ORG, check_trials.CANARY)
+        for call, via in (("GET %sactions/runs/7" % repo, "rest"), ("GET  %sactions/jobs/7/: words" % repo, "rest"),
+                          ("GET %sactions/runs/7/attempts/1?x=1" % repo, "rest"),
+                          ("GET %scheck-runs/7#a" % repo, "rest"), ("GET %scheck-runs/7" % repo, "workflow")):
+            found = problems(lambda e: e[9]["request"].update(call=call, via=via))
+            self.assertEqual([where for where, _ in found], ["exchanges[9].response.body.id"], call)
+        for call in ("GET %scheck-runs/7/annotations" % repo, "GET %scheck-runs/%s" % (repo, "9" * 5000)):
+            self.assertEqual(problems(lambda e: e[9]["request"].update(call=call)), [])
         # The whole check refuses such a fixture.
         swapped = json.loads(json.dumps(data))
         swap(swapped["exchanges"])

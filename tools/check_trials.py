@@ -561,8 +561,19 @@ def _a_read(request: dict) -> bool:
     return request.get("via") == "rest" and isinstance(request.get("call"), str) and request["call"].startswith("GET ")
 
 
-# A REST read of one check run, workflow run or job by its id; its answer is that one's (issue 1722).
-BY_ID = re.compile(r"^GET /repos/[^/?\s]+/[^/?\s]+/(?:check-runs|actions/runs|actions/jobs)/([0-9]+)(?=[\s?,]|$)")
+# A REST read of one check run, workflow run, its attempt, or job by its id; its answer is that one's (issue 1722).
+BY_ID = re.compile(r"/repos/[^/\s]+/[^/\s]+/(?:check-runs|actions/runs|actions/jobs)/([0-9]{1,20})"
+                   r"(?:/attempts/[0-9]{1,20})?")
+ANSWER = "; keep each read with its own answer"
+
+
+def _by_id(request: dict):
+    """The id a GET of one check run, workflow run or job asks, by REST or a workflow's token, else None. Its path
+    is its first word, up to a query, a fragment, or a trailing slash, colon or comma."""
+    words = request.get("call").split() if request.get("via") in ("rest", "workflow") else []
+    path = re.split(r"[?#]", words[1])[0].rstrip(":,/") if len(words) > 1 and words[0] == "GET" else ""
+    asked = BY_ID.fullmatch(path)
+    return int(asked.group(1)) if asked else None
 
 
 def _answered(data) -> list:
@@ -574,22 +585,26 @@ def _answered(data) -> list:
         request = exchange.get("request") if isinstance(exchange, dict) else None
         response = exchange.get("response") if isinstance(exchange, dict) else None
         if not (isinstance(request, dict) and isinstance(response, dict) and response.get("status") == 200
-                and _a_read(request)):
+                and isinstance(request.get("call"), str) and (_a_read(request) or request.get("via") == "workflow")):
             continue
         body, where = response.get("body"), "exchanges[%d].response.body" % i
         if request.get("via") == "graphql":
             variables = request["body"].get("variables") if isinstance(request["body"].get("variables"), dict) else {}
-            answers = body.get("data") if isinstance(body, dict) and isinstance(body.get("data"), dict) else {}
-            for field, args, key in _roots(request["body"]["query"], keyed=True)[0]:
-                node, asked = answers.get(key), _bound(args, "id", variables)
-                if field == "node" and isinstance(node, dict) and node.get("id") != asked:
-                    out.append(("%s.data.%s.id" % (where, key), "is %s, not %s, the node its read asked for; keep each "
-                                "read with its own answer" % (node.get("id"), asked)))
+            answers = body.get("data") if isinstance(body, dict) else None
+            roots = _roots(request["body"]["query"], keyed=True)[0] if isinstance(answers, dict) else []
+            # Only an answer under a key its read asked for counts; a node GitHub did not find is null.
+            out += [("%s.data.%s" % (where, key), "answers no root field its read asked for" + ANSWER)
+                    for key in sorted(set(answers) - {key for _, _, key in roots})] if roots else []
+            for field, args, key in roots:
+                node = answers.get(key, "")
+                if field == "node" and node is not None and (not isinstance(node, dict)
+                                                             or node.get("id") != _bound(args, "id", variables)):
+                    out.append(("%s.data.%s.id" % (where, key), "is not the node its read asked for" + ANSWER))
             continue
-        asked = BY_ID.match(request["call"])
-        if asked and (not isinstance(body, dict) or body.get("id") != int(asked.group(1))):
-            out.append((where + ".id", "is %s, not %s, the id its read asked for; keep each read with its own answer"
-                        % (body.get("id") if isinstance(body, dict) else None, asked.group(1))))
+        asked = _by_id(request)
+        found = body.get("id") if isinstance(body, dict) else None
+        if asked is not None and (type(found) is not int or found != asked):
+            out.append((where + ".id", "is not the id its read asked for" + ANSWER))
     return out
 
 
@@ -846,9 +861,9 @@ def fixture_problems(data: dict, root: pathlib.Path = ROOT) -> list:
     """Every problem with one fixture beyond its schema, as the check finds them: who asked, the repos it reads and is
     answered with, credentials and headers. A counter-example under examples/invalid is held to this."""
     out = ["%s %s" % (where, what) for where, what in _askers(data) + _of_the_factory(data) + _stored(data)]
-    out += ["%s %s" % (where, what) for where, what in _answered(data)]
     if not out and data.get("repo") in ("%s/%s" % (ORG, CANARY), FACTORY):
         out += ["%s %s" % (where, what) for where, what in _repos(data, _installed(root))]
+    out += ["%s %s" % (where, what) for where, what in _answered(data)]
     out += ["%s %s" % (where, what) for where, what in _credentials(data, "") + _headers(data)]
     # A message names what the data holds, a repo or a kind among them, so none carries a credential (issue 247).
     return [hidden(message) for message in out]
