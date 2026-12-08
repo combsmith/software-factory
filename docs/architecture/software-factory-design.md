@@ -240,7 +240,7 @@ sequenceDiagram
   K-->>P: Decision: admit(role, intent)
   P->>Ac: upload the pass record: facts read, Decisions made
   P->>Ac: start a Run from that Decision, named for its item
-  R->>R: Engine turns, the read tools alone, held to the head
+  R->>R: Engine turns: no tool, or the read tools alone, held to the commit read
   R-->>V: Result, and a writing Run's patch beside it, as an artifact with a digest
   V->>V: take the Result by that digest and hold it to result/1
   V-->>A: verdict and digests
@@ -254,12 +254,12 @@ sequenceDiagram
   P->>G: update the status on the item if the decision changed
 ```
 
-`verify` holds no secret and no cache, and runs none of the item's code; nor does any job of the
-Factory's (record 0219). A Run that writes code answers with a patch, `apply` alone pushes it, and
+`verify` holds no secret and no cache. No job of the Factory's runs the item's code (record
+0219). A Run that writes code answers with a patch, `apply` alone pushes it, and
 the item's own required checks, run on what was pushed, are its build and its verdict. A failing
 check admits another Run, as the Lifecycle bounds it.
 
-For an Intent that changes no code, `verify`'s checks are `not_run`, never `passed`. The Result
+`verify`'s checks are `not_run` for every Intent, never `passed`. The Result
 artifact exists before `apply` starts, so it is the record of what was intended (§3.6).
 
 ### 2.4 Four rules restated
@@ -675,8 +675,8 @@ A Run is started with one input: a pointer to the Decision that admitted it, in 
 Harness builds the Task from that Decision. A Run started any other way finds no Decision and does
 nothing, so nothing that can merely start a workflow can choose what a Run does.
 
-A Task that contains text of class `outside` or `advisory` is given no shell and no network tool.
-A review needs neither, and text a stranger wrote is exactly what an injection arrives in.
+No Run is given a shell, a network tool, or a tool that runs code or writes (record 0219). Text a
+stranger wrote, of class `outside` or `advisory`, is exactly what an injection arrives in.
 
 A review reads the pull request's head, read-only (decision 0138): the Harness unpacks its tree at the
 commit its diff was read at, by hand and as data, and starts the CLI there with Read, Grep and Glob
