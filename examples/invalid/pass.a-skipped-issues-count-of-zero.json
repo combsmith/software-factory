@@ -1,0 +1,37 @@
+{
+  "schema": "pass/1",
+  "pass": "p_01JA7P",
+  "release": "factory/v0.3.1",
+  "now": "2026-10-11T13:00:00Z",
+  "started_by": "own_repo",
+  "context": {
+    "paused": false,
+    "active_runs": 0,
+    "model_deferred_until": null,
+    "passes_since": "2026-10-11T12:55:00Z",
+    "unidentified_runs": [],
+    "github_deferred": [
+      {
+        "role": "pr-review",
+        "owner": "combsmith",
+        "until": "2026-10-11T13:30:00Z"
+      }
+    ]
+  },
+  "runs": [],
+  "reads": [],
+  "pull_requests": [],
+  "issues": [],
+  "left_out": [
+    {
+      "item": {
+        "repo": "combsmith/software-factory",
+        "type": "issue",
+        "number": 7
+      },
+      "code": "issue_budget",
+      "deferred_since": "2026-10-11T12:30:00Z",
+      "deferred_passes": 0
+    }
+  ]
+}

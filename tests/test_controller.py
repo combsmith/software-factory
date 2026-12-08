@@ -934,6 +934,61 @@ class Record(unittest.TestCase):
         # Records that cannot be read give no start, which the Kernel reads as the chain's, and a count of one.
         self.assertEqual(facts_of(passed(reads(pulls=[], issues=[short()]), now=times[1], previous=None)), (None, 1))
 
+    def test_an_issue_the_budget_skips_keeps_its_deferral_and_reaches_its_bound(self):  # issue 1459
+        def short(number=7, whole=False):
+            return an_issue(number, complete=dict(test_issue.facts()["complete"], timeline=whole))
+        skip = {"facts": {"item": short()["facts"]["item"]}, "title": None, "unread": "issue_budget"}
+
+        def chain(steps, minutes):
+            kept, seen = [], []
+            for read, at in zip(steps, minutes):
+                out = passed(reads(pulls=[], issues=[read]), now="2026-10-11T13:%02d:00Z" % at, previous=kept[-2:])
+                self.assertEqual(shared.errors(out["record"], "pass"), [], at)
+                kept.append(out["record"])
+                if out["record"]["issues"]:
+                    f, d = out["record"]["issues"][0]["facts"], out["record"]["issues"][0]["decision"]
+                    seen.append((f["deferred_since"], f["deferred_passes"], d["reason"]))
+                else:
+                    held = out["record"]["left_out"][0]
+                    seen.append((held.get("deferred_since"), held.get("deferred_passes"), held["code"]))
+            return kept, seen
+        start = "2026-10-11T13:00:00Z"
+        # Two skips in a row between reads: a skip carries the count unchanged, and the clock runs through it.
+        kept, seen = chain([short(), skip, skip, short(), skip, short()], (0, 10, 20, 30, 40, 50))
+        self.assertEqual(seen, [(start, 1, "facts_incomplete"), (start, 1, "issue_budget"), (start, 1, "issue_budget"),
+                                (start, 2, "facts_incomplete"), (start, 2, "issue_budget"),
+                                (start, 3, "facts_incomplete_lasting")])
+        # Three reads under thirty minutes are not past the clock's bound.
+        self.assertEqual(chain([short(), skip, short(), skip, short()], (0, 5, 10, 15, 20))[1][-1],
+                         (start, 3, "facts_incomplete"))
+        # A read that does not defer ends it: the skip after it carries nothing, and the next short read starts at one.
+        _, seen = chain([short(), skip, short(whole=True), skip, short()], (0, 10, 20, 30, 40))
+        self.assertEqual(seen[3:], [(None, None, "issue_budget"), ("2026-10-11T13:40:00Z", 1, "facts_incomplete")])
+        # An issue left out for another reason, or after a pass whose list was unread, starts again.
+        unanswered = dict(skip, unread="facts_unanswered")
+        unlisted = {"facts": {"item": None}, "title": None, "unread": "issue_list_unreadable"}
+        for other in (unanswered, unlisted):
+            _, seen = chain([short(), other, short()], (0, 10, 40))
+            self.assertEqual(seen[2], ("2026-10-11T13:40:00Z", 1, "facts_incomplete"), other["unread"])
+        self.assertEqual(chain([short(), unanswered], (0, 10))[1][1], (None, None, "facts_unanswered"))
+        # A record that names the issue's skip with another code carries nothing, nor one that names it twice.
+        moved, twice = copy.deepcopy(kept[1]), copy.deepcopy(kept[1])
+        moved["left_out"][0]["code"] = "facts_unanswered"
+        twice["left_out"].append(copy.deepcopy(twice["left_out"][0]))
+        for last in (moved, twice):
+            out = passed(reads(pulls=[], issues=[short()]), now="2026-10-11T13:40:00Z", previous=[kept[0], last])
+            self.assertEqual(out["record"]["issues"][0]["facts"]["deferred_passes"], 1, last["left_out"])
+        # A pull request left out carries neither, though it deferred on facts read short.
+        pull = dict(pr(complete=dict(support.facts()["complete"], checks=False)), head="a" * 40)
+        first = passed(reads(pulls=[pull], issues=[]), now=start)["record"]
+        gone = {"facts": {"item": pull["facts"]["item"]}, "title": None, "unread": "pull_moved"}
+        out = passed(reads(pulls=[gone], issues=[]), now="2026-10-11T13:10:00Z", previous=[first])
+        self.assertEqual(out["record"]["left_out"], [{"item": pull["facts"]["item"], "code": "pull_moved"}])
+        # A count that is no integer starts again.
+        last = ({}, start, {pass_.key(skip["facts"]["item"]): [{"deferred_since": start, "deferred_passes": "2"}]})
+        self.assertEqual(pass_.deferral(short(), last, True, "2026-10-11T13:40:00Z"),
+                         {"deferred_since": "2026-10-11T13:40:00Z", "deferred_passes": 1})
+
 
 class Context(unittest.TestCase):
     def test_a_pause_on_the_org_or_the_repo_is_a_pause_and_any_other_value_is_unreadable(self):  # L-58
