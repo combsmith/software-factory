@@ -3301,13 +3301,14 @@ class EvalJob(unittest.TestCase):
     def test_the_run_step_removes_nothing_through_a_heads_folder_swapped_for_a_link(self):  # issue 1509
         from harness import eval as job
         from harness.eval import run as step
+        plan, fetch = (getattr(getattr(job, n), n, getattr(job, n)) for n in ("plan", "fetch"))
         case, live = self.reviewed()
         # The swap comes in the first case's ask: its head is removed where it was held, the second's not at all.
         cases = {i: (json.dumps(dict(case, id=i, head=h), indent=2) + "\n").encode()
                  for i, h in (("poc-one", "1" * 40), ("poc-two", "2" * 40))}
         self.set(cases)
-        self.step(job.plan)
-        self.assertEqual(self.step(job.fetch, self.home(cases), Heads()), "fetched 2 of 2 cases")
+        self.step(plan)
+        self.assertEqual(self.step(fetch, self.home(cases), Heads()), "fetched 2 of 2 cases")
         place, heads, sibling = self.temp / "heldout", self.temp / "heads", self.temp / "sibling"
         shutil.copytree(str(heads), str(sibling))
         (place / "plan.json").write_text(json.dumps(dict(json.loads((place / "plan.json").read_text()), planned_at=1000)))
