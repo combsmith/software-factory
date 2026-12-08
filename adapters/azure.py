@@ -8,9 +8,9 @@ this file's is one `adapters/github.py` would send. An answer is `{status, heade
 model's API under, on its own port. It sends the paths of two APIs alone: Responses, to create a response, read it,
 cancel it and delete it, and Chat Completions, to create one. It takes its key from its caller and never from the
 environment, and sends it under Azure's own header to that host and no other: it follows no redirect, refused before
-its Location is read, and uses no proxy. A request has its caller's limit in seconds as one deadline, from connecting to
-the answer's last byte; only finding the host's address is bounded by the calling step's limit instead. Every answer
-is bounded in size and
+its Location is read, and uses no proxy. A request has its caller's limit in seconds as one deadline, from its first
+connection to the answer's last byte; finding the host's address, and each address tried after the first, are bounded
+by the calling step's limit. Every answer is bounded in size and
 refused past the bound or of other than the length it said, counted as read, never cut short; no read of the
 connection under it takes more than the bound and a frame's allowance. An answer is read only when it is framed as
 Azure frames each of its own, chunked alone, each chunk's size of hex digits and its data ended by CRLF, or with one
