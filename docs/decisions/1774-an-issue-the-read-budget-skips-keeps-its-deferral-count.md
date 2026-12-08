@@ -1,4 +1,4 @@
-# 9999. An issue the read budget skips keeps its deferral count
+# 1774. An issue the read budget skips keeps its deferral count
 
 Status: accepted. The Solution Architect's ruling of 2026-12-08 (option A); issue 1459. Extends decision 1461, ending its budget limit.
 
