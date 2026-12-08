@@ -36,6 +36,7 @@ PAGE = 100           # runs on one page of a workflow's list
 SERVED = 1000        # the most runs one slice of a list serves, however many it counts (L-53); past it, read on (issue 1737)
 SLICES = 10          # the most slices of one workflow's list read, past which it is not whole (issue 1737): 9,991 runs,
                      # as each later slice gives its bound's run again
+BEHIND = 35 * 24 * 60 * 60    # the floor stands at least this far behind now, past every window the pass reads Runs over
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
 OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)
@@ -108,7 +109,16 @@ def read_at(answer: dict) -> dict:
     return {"read": "runs", "date": _http_date(headers.get("date")), "age": int(age)}
 
 
-def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tuple:
+def floor(created, now: str):
+    """Where a read of the run list may stop (issue 1742): the earliest of the items' creations, `created`, and `now`
+    less `BEHIND`. A Run cannot predate its item. None, a full read, where any of them is no time."""
+    if not _time(now) or not all(_time(c) for c in created):
+        return None
+    behind = datetime.datetime.strptime(now, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=BEHIND)
+    return min([behind.strftime("%Y-%m-%dT%H:%M:%SZ")] + list(created))
+
+
+def _list(transport, repo: str, workflow: str, branch: str, per_page: int, floor=None) -> tuple:
     """Every dispatch of one workflow file from the default branch, each id once, newest first. Past `SERVED`, the next
     slice is the runs created at or before the last slice's oldest second (issue 1737). Whole only if each slice was,
     and the ids number the first count."""
@@ -118,8 +128,11 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tu
     # A run dispatched after the first slice is newer than every bound and outside the first count: the next pass reads it.
     for _ in range(SLICES):
         url = base if bound is None else base + "&created=%3C%3D" + bound
-        got, count, whole = _slice(transport, url, workflow, per_page, reads)
+        got, count, whole = _slice(transport, url, workflow, per_page, reads, floor)
         first = count if first is None else first
+        if _crosses(got, floor):
+            older = base.replace("per_page=%d" % per_page, "per_page=1") + "&created=%3C" + floor
+            return _below(transport, older, got, rows, reads, seen, first, whole, floor)
         ids = [_id(row) for row in got]
         rows += [row for row, i in zip(got, ids) if i is None or i not in seen]
         seen.update(ids)
@@ -142,7 +155,35 @@ def _id(row):
     return found if isinstance(found, int) and not isinstance(found, bool) else None
 
 
-def _slice(transport, url: str, workflow: str, per_page: int, reads: list) -> tuple:
+def _crosses(rows: list, floor) -> bool:
+    """Whether any of `rows` was created before `floor`, or has no creation to tell; never with no floor."""
+    return floor is not None and any(not (isinstance(row, dict) and _time(row.get("created_at")))
+                                     or row["created_at"] < floor for row in rows)
+
+
+def _below(transport, url: str, got: list, rows: list, reads: list, seen: set, first: int, whole: bool, floor: str):
+    """A walk ended at the page crossing `floor`, its older rows dropped. Whole only if the slice was, each creation is a
+    time, and the ids kept and the count below, read from `url`, number the first count."""
+    if not all(isinstance(row, dict) and _time(row.get("created_at")) for row in got):
+        return rows, reads, False
+    got = [row for row in got if row["created_at"] >= floor]
+    ids = [_id(row) for row in got]
+    rows += [row for row, i in zip(got, ids) if i is None or i not in seen]
+    seen.update(ids)
+    if not whole or len(set(ids)) != len(got):
+        return rows, reads, False
+    try:
+        answer = transport.send(request("GET", url, headers=FRESH))
+        if answer["status"] != 200 or not isinstance(answer["body"], dict):
+            return rows, reads, False
+        reads.append(read_at(answer))
+    except Unanswered:
+        return rows, reads, False
+    older = answer["body"].get("total_count")
+    return rows, reads, type(older) is int and older >= 0 and len(seen) + older == first
+
+
+def _slice(transport, url: str, workflow: str, per_page: int, reads: list, floor=None) -> tuple:
     """`(rows, count, whole)` of one slice, each page stamped into `reads`: whole only if every page was a list and
     gave the first page's count."""
     rows, page, count, whole = [], 1, None, True
@@ -157,7 +198,7 @@ def _slice(transport, url: str, workflow: str, per_page: int, reads: list) -> tu
         count = total if count is None else count
         whole = whole and total == count
         rows += listed
-        if not listed or len(rows) >= count or len(listed) < per_page or len(rows) >= SERVED:
+        if not listed or len(rows) >= count or len(listed) < per_page or len(rows) >= SERVED or _crosses(listed, floor):
             return rows, count, whole
         page += 1
 
@@ -421,7 +462,7 @@ def advised(previous: list) -> dict:
 
 def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, per_page: int = PAGE,
          sleep=time.sleep, kept=None, began=None, of=None, on=None, engines=None, advised=None, day=None,
-         most=None) -> dict:
+         most=None, *, floor=None) -> dict:
     """The run records of the Factory's Role workflows, the ids of counted Runs not yet named, whether the list was
     read whole, and each read's date and age for the pass record. `dispatcher` is the pass job's own token's account,
     by its id and type, `(id, "Bot")`: only a run it dispatched is a Run.
@@ -455,12 +496,14 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     of them: a Run keeps nothing from one read to the next, so a cap on its item's Runs would never be worked off."""
     kept, engines, advised = kept or {}, engines or {}, advised or {}
     roles = {".github/workflows/%s" % name for name in workflows}
+    # A `floor` ends the list's read there (issue 1742); one that is no time reads it whole.
+    floor = floor if _time(floor) else None
 
     def read() -> tuple:
         records, unnamed, reads, whole, failed, ran = [], [], [], True, [], []
         attempts, ids = {}, {}
         for workflow in workflows:
-            rows, got, complete = _list(transport, repo, workflow, branch, per_page)
+            rows, got, complete = _list(transport, repo, workflow, branch, per_page, floor)
             reads += got
             whole = whole and complete
             for row in rows:

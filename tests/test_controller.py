@@ -2064,6 +2064,39 @@ class Entry(unittest.TestCase):
             entry.write({"record": {"cost": 1.5}, "view": views}, os.path.join(d, "b"))
             self.assertEqual(json.loads(pathlib.Path(d, "b", "pass.json").read_text()), {"cost": 1.5})
 
+    def floor_handed(self, pulls, issues, whole=True):
+        """The floor the entry hands the records port, with the open pull requests and issues listed as created."""
+        handed, real = [], entry.records.runs
+
+        def runs(*a, **k):
+            handed.append(k.get("floor"))
+            return real(*a, **k)
+
+        def listed(found, listed_whole):
+            def items_(transport, repo, *a, created, **k):
+                created.update(found)
+                return list(found), listed_whole
+            return items_
+        with unittest.mock.patch.object(entry.items, "open_pull_requests", listed(pulls, True)), \
+                unittest.mock.patch.object(entry.items, "open_issues", listed(issues, whole)), \
+                unittest.mock.patch.object(entry.records, "runs", runs):
+            code, _, _, _ = self.run_entry(Hub(self.table(numbers=list(pulls))))
+        self.assertEqual((code, len(handed)), (0, 1))
+        return handed[0]
+
+    def test_the_floor_is_the_oldest_listed_creation_issues_included(self):  # issue 1742
+        # The issue, opened 400 days back and listed again as reopened, moves the floor to its creation.
+        self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {5: "2025-09-07T08:00:00Z", 6: "2026-10-10T00:00:00Z"}),
+                         "2025-09-07T08:00:00Z")
+        self.assertEqual(self.floor_handed({7: "2026-08-01T00:00:00Z"}, {5: "2026-10-10T00:00:00Z"}), "2026-08-01T00:00:00Z")
+        # Every item newer than BEHIND: now less 35 days.
+        self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {}), "2026-09-07T12:00:00Z")
+
+    def test_a_creation_that_is_no_time_or_an_issue_list_read_short_hands_no_floor(self):  # issue 1742
+        for pulls, issues in (({7: None}, {}), ({7: "2026-10-01T00:00:00Z"}, {5: "2026-10-01"})):
+            self.assertIsNone(self.floor_handed(pulls, issues), (pulls, issues))
+        self.assertIsNone(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {5: "2026-10-01T00:00:00Z"}, whole=False))
+
     def test_the_entry_reads_through_the_ports_and_hands_the_pass_nothing_else(self):  # #193 ruling 10, #196 PR 2
         hub = Hub(self.table(numbers=[7]))
         code, printed, files, slept = self.run_entry(hub)
@@ -2680,14 +2713,14 @@ class Entry(unittest.TestCase):
         def listing(listed, whole=True):
             # What GitHub lists is `listed`; the port itself leaves out what it is handed, so a number it could not be
             # handed fails as it would (Carbon).
-            def open_issues(transport, repo, after, *, apart):
+            def open_issues(transport, repo, after, *, apart, created):
                 spied["listed"].append((repo, after, apart))
                 if listed is None:
-                    return listed_by_the_port(transport, repo, after, apart=apart)
+                    return listed_by_the_port(transport, repo, after, apart=apart, created=created)
                 if whole is None:
                     raise github.Unanswered("no")
                 with unittest.mock.patch.object(entry.items, "_listed", lambda *a: (list(listed), whole)):
-                    return listed_by_the_port(transport, repo, after, apart=apart)
+                    return listed_by_the_port(transport, repo, after, apart=apart, created=created)
             return open_issues
 
         def read(transport, repo, number, accounts, clock, *, identities, earlier, kernel, controller, base_head, opener,
@@ -3816,6 +3849,34 @@ class Entry(unittest.TestCase):
         self.assertRegex(files["pass.json"]["pass"], r"^p_[0-9A-Z]{20}$")
         minted = {entry.mint_id("r") for _ in range(100)}
         self.assertEqual(len(minted), 100)
+
+
+class Floor(unittest.TestCase):
+    NOW = "2026-10-12T12:00:00Z"
+
+    def test_the_floor_is_the_oldest_creation_or_now_less_behind(self):  # issue 1742
+        self.assertEqual(records.floor(["2026-10-01T00:00:00Z", "2026-08-01T09:00:00Z"], self.NOW), "2026-08-01T09:00:00Z")
+        self.assertEqual(records.floor(["2026-10-01T00:00:00Z"], self.NOW), "2026-09-07T12:00:00Z")
+        self.assertEqual(records.floor([], self.NOW), "2026-09-07T12:00:00Z")
+
+    def test_a_creation_or_a_now_that_is_no_time_gives_no_floor(self):  # issue 1742
+        for odd in (None, "2026-10-01", 7, "2026-10-01T00:00:00Z "):
+            self.assertIsNone(records.floor(["2026-10-01T00:00:00Z", odd], self.NOW), odd)
+        self.assertIsNone(records.floor([], "now"))
+
+    def test_no_configured_window_over_runs_reaches_past_behind(self):  # issue 1742
+        defaults = json.loads((ROOT / "config" / "defaults.json").read_text())
+
+        def windows(found):
+            for key, value in found.items():
+                if isinstance(value, dict):
+                    yield from windows(value)
+                elif key.endswith("_seconds"):
+                    yield key, value
+        found = dict(windows(CONTROLLER), **dict(windows(defaults["limits"])),
+                     reconciliation=entry.WINDOW + CONTROLLER["not_run_seconds"])
+        self.assertGreaterEqual(len(found), 9)
+        self.assertEqual({k: v for k, v in found.items() if not 0 < v <= records.BEHIND}, {})
 
 
 class Advisory(unittest.TestCase):

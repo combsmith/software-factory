@@ -1494,11 +1494,18 @@ def slice_of(rows: list, count: int, bound=None) -> list:
     return pages
 
 
+def older_than(floor: str, count) -> dict:
+    """The one-row read of the runs created before `floor`, as the port asks it for their count (issue 1742)."""
+    found = slice_of([nth_run(0)], count)[0]
+    found["request"]["call"] = found["request"]["call"].replace("per_page=100", "per_page=1&created=%3C" + floor)
+    return found
+
+
 class Records(unittest.TestCase):
     def read(self, *found, **kw):
         slept = []
         # `most` is passed only when a test names it, so that a read without it takes the port's own default (issue 1579).
-        bound = {"most": kw["most"]} if "most" in kw else {}
+        bound = {k: kw[k] for k in ("most", "floor") if k in kw}
         got = records.runs(github.Replay(list(found)), canary(), "main", [WORKFLOW], kw.get("dispatcher", DISPATCHER),
                            per_page=kw.get("per_page", 10), sleep=slept.append, kept=kw.get("kept"),
                            began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"),
@@ -1729,6 +1736,74 @@ class Records(unittest.TestCase):
                          ("environment", "2026-11-10T19:44:48Z", True))
         self.assertEqual((got["github_ids"]["r_0001000A"], got["github_ids"]["r_0001001A"]),
                          ([failed["id"]], [running["id"]]))
+
+    def test_a_floor_below_the_list_reads_it_as_without_one_and_asks_no_count_below_it(self):  # issue 1742
+        rows = [nth_run(n) for n in range(1001)]
+        below = nth_run(5000)["created_at"]
+        got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                           older_than(below, 0), per_page=100, floor=below)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1001, True, 11))
+
+    def test_a_run_made_in_the_floors_second_is_kept_and_one_a_second_before_is_dropped(self):  # issue 1742
+        rows = [nth_run(n) for n in range(5)]
+        floor = rows[2]["created_at"]
+        got, _ = self.read(*slice_of(rows, 5), older_than(floor, 2), per_page=100, floor=floor)
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"], len(got["reads"])),
+                         ([records.named(r["name"])["run"] for r in rows[:3]], True, 2))
+
+    def test_the_walk_ends_at_the_page_that_crosses_the_floor_in_the_first_slice_or_a_later_one(self):  # issue 1742
+        rows = [nth_run(n) for n in range(300)]
+        floor = rows[150]["created_at"]
+        got, _ = self.read(*slice_of(rows, 300)[:2], older_than(floor, 149), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (151, True, 3))
+        rows = [nth_run(n) for n in range(1500)]
+        floor = rows[1100]["created_at"]
+        later = slice_of(rows[999:], 501, bound=rows[999]["created_at"])[:2]
+        got, _ = self.read(*slice_of(rows[:1000], 1500), *later, older_than(floor, 399), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1101, True, 13))
+
+    def test_runs_kept_above_the_floor_and_counted_below_it_off_the_first_count_are_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(5)]
+        floor = rows[2]["created_at"]
+        for older in (1, 3):
+            got, _ = self.read(*slice_of(rows, 5), older_than(floor, older), per_page=100, floor=floor)
+            self.assertEqual((len(got["runs"]), got["complete"]), (3, False), older)
+
+    def test_a_count_below_the_floor_unanswered_or_no_whole_number_is_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(4)]
+        floor = rows[2]["created_at"]
+        refused = older_than(floor, 1)
+        refused["response"].update(status=502, body=None)
+        missing = older_than(floor, 1)
+        del missing["response"]["body"]["total_count"]
+        for found in [refused, missing] + [older_than(floor, odd) for odd in ("1", None, True, 1.0)]:
+            got, _ = self.read(*slice_of(rows, 4), found, per_page=100, floor=floor)
+            self.assertEqual((len(got["runs"]), got["complete"]), (3, False), found["response"])
+        got, _ = self.read(*slice_of(rows, 4), per_page=100, floor=floor)
+        self.assertIs(got["complete"], False)
+
+    def test_a_row_whose_creation_is_no_time_at_a_floor_is_not_whole(self):  # issue 1742
+        for odd in (None, "2026-12-07", 7):
+            rows = [nth_run(n) for n in range(5)]
+            rows[1]["created_at"] = odd
+            floor = rows[2]["created_at"]
+            got, _ = self.read(*slice_of(rows, 5), older_than(floor, 2), per_page=100, floor=floor)
+            self.assertIs(got["complete"], False, odd)
+
+    def test_a_floor_that_is_no_time_reads_the_whole_list(self):  # issue 1742
+        rows = [nth_run(n) for n in range(5)]
+        for odd in ("2026-12-07", 7, "", rows[2]["created_at"] + " "):
+            got, _ = self.read(*slice_of(rows, 5), per_page=100, floor=odd)
+            self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (5, True, 1), odd)
+
+    def test_ten_slices_above_the_floor_are_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(10000)]
+        pages = slice_of(rows[:1000], 10000)
+        for k in range(1, records.SLICES):
+            pages += slice_of(rows[999 * k:999 * k + 1000], 10000 - 999 * k, bound=rows[999 * k]["created_at"])
+        floor = nth_run(20000)["created_at"]
+        got, _ = self.read(*pages, older_than(floor, 0), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1000 + 999 * 9, False, 100))
 
     def test_a_run_github_started_no_job_of_says_so_and_no_other_does(self):
         # Decision 0116: `startup_failure` and a first attempt `skipped` read `cancelled`, as a person's cancel does, so
@@ -7596,6 +7671,25 @@ class Items(unittest.TestCase):
         many = [open_page([n], total=items.PAGES, more=True, after=None if n == 1 else "c%d" % (n - 1), cursor="c%d" % n)
                 for n in range(1, items.PAGES + 1)]
         self.assertEqual(self.read(*many)[1], False)
+
+    def test_each_listed_items_creation_is_handed_by_its_number(self):  # issue 1742
+        self.assertIn("nodes { number createdAt }", items.QUERY)
+        self.assertIn("nodes { number createdAt }", items.ISSUES)
+        pulls, issues = open_page([3, 4]), open_page([4, 8])
+        pulls["response"]["body"]["data"]["repository"]["pullRequests"]["nodes"] = [
+            {"number": 3, "createdAt": "2026-10-01T00:00:00Z"}, {"number": 4}]
+        created = {}
+        self.assertEqual(items.open_pull_requests(github.Replay([pulls]), HOME, created), ([3, 4], True))
+        self.assertEqual(created, {3: "2026-10-01T00:00:00Z", 4: None})
+        issues["request"]["body"] = {"query": items.ISSUES, "variables": dict(issues["request"]["body"]["variables"],
+                                                                               since="2026-09-30T23:59:59Z")}
+        listed = issues["response"]["body"]["data"]["repository"]
+        listed["issues"] = listed.pop("pullRequests")
+        listed["issues"]["nodes"] = [{"number": 4, "createdAt": "2026-09-01T00:00:00Z"}, {"number": 8, "createdAt": "x"}]
+        created = {}
+        self.assertEqual(items.open_issues(github.Replay([issues]), HOME, "2026-10-01T00:00:00Z", apart=[8], created=created),
+                         ([4], True))
+        self.assertEqual(created, {4: "2026-09-01T00:00:00Z", 8: "x"})
 
     def test_open_issues_are_listed_from_served_from_by_the_same_pages_and_none_with_no_date(self):  # S3, decision 0218
         # Only those updated at or after `issues.served_from`, asked in this query: an issue that has not moved since
