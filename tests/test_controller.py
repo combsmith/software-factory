@@ -4456,21 +4456,28 @@ class Entry(unittest.TestCase):
             self.run_entry(Hub(self.table(numbers=[7])), pool=None)
         self.assertEqual(pools, [entry.POOL])
 
-    def test_a_rate_limit_any_read_of_the_pass_meets_reaches_the_reads_of_the_pull_requests_that_left(self):  # issue 1747
-        # The issue list, read after the snapshots and before the writes, meets one; the reads that left are told of it.
-        path = "/repos/%s/issues/limited" % self.HOME
+    def test_a_rate_limit_any_read_of_the_pass_meets_keeps_its_later_reads_out_of_threads(self):  # issue 1747
+        # One met before the snapshots, by the opening Runs' read, holds back both pools; one met by the issue list,
+        # between them, holds back the reads that left alone.
+        path = "/repos/%s/limited" % self.HOME
+        opened, listing = entry.applied.opened, entry.items.open_issues
 
-        def listing(transport, repo, since, *, apart):
-            transport.send({"method": "GET", "path": path, "accept": "application/json", "body": None})
-            return [], True
-        for status, told in ((200, []), (429, [True])):
-            table, handed, real = self.table(numbers=[7]), [], entry.writes_seen
-            table[("GET", path)] = {"status": status, "headers": {}, "body": []}
-            with unittest.mock.patch.object(entry.items, "open_issues", listing), \
-                    unittest.mock.patch.object(entry, "writes_seen",
-                                               lambda *a, **k: handed.append(list(k.get("limited") or [])) or real(*a, **k)):
-                code, _, _, _ = self.run_entry(Hub(table), pool=None)
-            self.assertEqual((code, handed), (0, [told]), status)
+        def asking(where, real):
+            def ask(transport, *a, **k):
+                transport.send({"method": "GET", "path": path + where, "accept": "application/json", "body": None})
+                return real(transport, *a, **k)
+            return ask
+        for status, told in ((200, [[], []]), (429, [[True], [True]])):
+            for where, expected in (("/opened", told), ("/issues", [[], told[1]])):
+                table, handed, real = self.table(numbers=[7]), [], entry.snapshots
+                for at in ("/opened", "/issues"):
+                    table[("GET", path + at)] = {"status": status if at == where else 200, "headers": {}, "body": []}
+                with unittest.mock.patch.object(entry.applied, "opened", asking("/opened", opened)), \
+                        unittest.mock.patch.object(entry.items, "open_issues", asking("/issues", listing)), \
+                        unittest.mock.patch.object(entry, "snapshots",
+                                                   lambda n, one, pool, seen: handed.append(list(seen)) or real(n, one, pool, seen)):
+                    code, _, _, _ = self.run_entry(Hub(table), pool=None)
+                self.assertEqual((code, handed), (0, expected), (status, where))
 
     def test_a_rate_limit_is_a_429_or_a_403_with_no_request_left_or_a_time_to_wait(self):  # decision 1138
         def answer(status, **headers):

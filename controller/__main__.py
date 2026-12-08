@@ -192,8 +192,7 @@ def rate_limited(answer) -> bool:
 
 
 class Watched:
-    """The transport, telling `seen` of each rate limit it answers, and answering as before: one met by any read of a
-    pass begins no later read in a thread (decision 1138, issue 1747)."""
+    """The transport, telling `seen` of each rate limit, its answers unchanged (issue 1747)."""
 
     def __init__(self, transport, seen: list):
         self.transport, self.seen = transport, seen
@@ -206,8 +205,7 @@ class Watched:
 
 
 class Limited:
-    """One snapshot's transport, its account reader's too: a rate limit is no answer, never retried, and `hit`
-    (decision 1138)."""
+    """One snapshot's transport: a rate limit is no answer, never retried, and `hit` (decision 1138)."""
 
     def __init__(self, transport):
         self.transport, self.hit = transport, False
@@ -299,8 +297,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     is, with its close, and one a pass before read as left inside the window as gone; one read short is owed to the next
     pass. Where the issues were not `listed`, read whole of the served ones, none has left that can be told: those owed
     and those the pass before served are owed again, and what was seen is short. `tracking` is the numbers the passes
-    recorded the tracking issue under, which is never an issue that left (issue 916). `limited` holds a rate limit the
-    pass met before, and is told of each met here (issue 1747). `stages` times what it read of the
+    recorded the tracking issue under, which is never an issue that left (issue 916). `stages` times what it read of the
     open pull requests, of those newly left, of those gone and of the issues, apart, and the pushes (issue 1025).
     `budget` bounds every issue read; one not whole waits, or is owed if it left or was (issue 1739)."""
     controller = config["controller"]
@@ -317,8 +314,9 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         | (set(reconcile.owed(before)) - set(numbers) - held)
     gone = set(reconcile.left(before, since)) - set(numbers) - newly
     parts, unread, tally, served = [], [], {}, set(numbers)
-    limited = [] if limited is None else limited
-    transport = Watched(transport, limited)
+    if limited is None:
+        limited = []
+        transport = Watched(transport, limited)
 
     def one(entry: tuple):
         """`(number, part, seconds)`, its part None where owed; one that left is `Limited` (decision 1138)."""

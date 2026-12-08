@@ -7,7 +7,7 @@ AT_ONCE = ("tests.test_controller.Entry.test_the_open_pull_requests_are_read_fou
 RATE = ("tests.test_controller.Entry.test_a_rate_limit_is_a_429_or_a_403_with_no_request_left_or_a_time_to_wait",)
 # The pull requests that left read at once (issue 1025, amending decision 1138).
 LEFT_AT_ONCE = ("tests.test_controller.Entry.test_the_pull_requests_that_left_are_read_four_at_once_and_kept_in_the_listed_order",)
-PASS_LIMITED = ("tests.test_controller.Entry.test_a_rate_limit_any_read_of_the_pass_meets_reaches_the_reads_of_the_pull_requests_that_left",)
+PASS_LIMITED = ("tests.test_controller.Entry.test_a_rate_limit_any_read_of_the_pass_meets_keeps_its_later_reads_out_of_threads",)
 STAGED = ("tests.test_controller.Entry.test_each_stage_of_a_pass_is_timed_in_the_log_alone_and_times_no_read_differently",)
 
 LEFT_OUT = ("tests.test_controller.Entry.test_a_pull_request_left_out_and_closed_before_the_next_pass_is_read_as_left",)
@@ -61,16 +61,16 @@ MUTANTS = [
     ("the pull requests that left are read one at a time", "controller/__main__.py", 'snapshots(ending, one, pool, limited)', 'snapshots(ending, one, 1, limited)', LEFT_AT_ONCE),
     ("a part that left is kept in the order its read ends", "controller/__main__.py", 'out = list(running.map(begun, numbers))', 'out = [f.result() for f in concurrent.futures.as_completed([running.submit(begun, n) for n in numbers])]', LEFT_AT_ONCE),
     ("a rate limit on a pull request that left is an answer", "controller/__main__.py", 'part = ([], [], False) if own and own.hit else part', 'part = part', LEFT_AT_ONCE),
-    ("a read begins in a thread after a rate limit", "controller/__main__.py", 'else limited\n    transport = Watched(transport, limited)', 'else limited\n    transport = Watched(transport, [])', LEFT_AT_ONCE),
+    ("a read begins in a thread after a rate limit", "controller/__main__.py", '        limited = []\n        transport = Watched(transport, limited)', '        limited = []\n        transport = Watched(transport, [])', LEFT_AT_ONCE),
     ("a pull request that left is read past the rate limit's rule", "controller/__main__.py", 'None if number in served else Limited(transport)', 'None', LEFT_AT_ONCE),
     ("an open pull request's writes are read by the rate limit's rule", "controller/__main__.py", 'None if number in served else Limited(transport)', 'Limited(transport)', LEFT_AT_ONCE),
     ("the pass reads the pull requests that left one at a time", "controller/__main__.py", ' pool=pool, limited=limited)\n    effects', ' pool=1, limited=limited)\n    effects', LEFT_AT_ONCE),
     # A rate limit any read of the pass meets begins no later read in a thread (issue 1747).
-    ("the reads that left are told of no rate limit met before them", "controller/__main__.py", 'limited = [] if limited is None else limited', 'limited = []', LEFT_AT_ONCE),
+    ("the reads that left are told of no rate limit met before them", "controller/__main__.py", '    if limited is None:\n        limited = []', '    if True:\n        limited = []', LEFT_AT_ONCE),
     ("a rate limit the pass met is not handed to the reads that left", "controller/__main__.py", 'pool=pool, limited=limited)', 'pool=pool)', PASS_LIMITED),
     ("a read of the pass tells no rate limit", "controller/__main__.py", '    limited = []\n    transport = Watched(transport, limited)\n', '    limited = []\n', PASS_LIMITED),
     ("a rate limit's answer is an answer", "controller/__main__.py", '        if rate_limited(answer):\n            self.hit = True\n', '        if False:\n            self.hit = True\n', AT_ONCE),
-    ("a rate limit is told to no other snapshot", "controller/__main__.py", '            self.seen.append(True)\n', '', AT_ONCE),
+    ("a rate limit is told to no other snapshot", "controller/__main__.py", '            self.seen.append(True)\n', '            pass\n', AT_ONCE),
     ("a part that read on past a rate limit keeps its pull request", "controller/__main__.py", '            if own.hit:\n                # A part', '            if False:\n                # A part', AT_ONCE),
     ("a rate limit leaves out every snapshot read at once", "controller/__main__.py", '            if own.hit:\n                # A part', '            if seen:\n                # A part', AT_ONCE),
     ("a snapshot's account reader asks past the rate limit", "controller/__main__.py", 'who.through(own), runs_whole', 'who, runs_whole', AT_ONCE),
