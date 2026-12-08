@@ -13,7 +13,7 @@ Status: accepted. The Solution Architect's ruling of 2026-12-08 on issue 1025, p
 | Held | Stopping or thinning these reads, until a whole pass's 90th percentile passes 360 seconds. `seen_gone`'s logged seconds add up each thread's time (1138), so they measure no wall time. |
 | 1138's last row | This replaces its deferred half; its rejection stands. |
 
-Limits: a rate limit makes the later reads serial, never fewer; the next pass begins at four again.
+Limits: a rate limit makes the later reads serial, never fewer; one met before the pass's wait is not carried; the next pass begins at four again.
 
 ## Why
 
