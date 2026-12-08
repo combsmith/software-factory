@@ -563,7 +563,7 @@ def _a_read(request: dict) -> bool:
 
 # A REST read of one check run, workflow run, its attempt, or job by its id; its answer is that one's (issue 1722).
 BY_ID = re.compile(r"/repos/[^/\s]+/[^/\s]+/(?:check-runs|actions/runs|actions/jobs)/([0-9]{1,20})"
-                   r"(?:/attempts/[0-9]{1,20})?")
+                   r"(?:/attempts/([0-9]{1,20}))?")
 ANSWER = "; keep each read with its own answer"
 
 
@@ -572,8 +572,8 @@ def _by_id(request: dict):
     is its first word, up to a query, a fragment, or a trailing slash, colon or comma."""
     words = request.get("call").split() if request.get("via") in ("rest", "workflow") else []
     path = re.split(r"[?#]", words[1])[0].rstrip(":,/") if len(words) > 1 and words[0] == "GET" else ""
-    asked = BY_ID.fullmatch(path)
-    return int(asked.group(1)) if asked else None
+    asked = BY_ID.fullmatch(re.sub(r"^(?:https://api\.github\.com)?/?", "/", path))
+    return (int(asked.group(1)), None if asked.group(2) is None else int(asked.group(2))) if asked else None
 
 
 def _answered(data) -> list:
@@ -590,21 +590,28 @@ def _answered(data) -> list:
         body, where = response.get("body"), "exchanges[%d].response.body" % i
         if request.get("via") == "graphql":
             variables = request["body"].get("variables") if isinstance(request["body"].get("variables"), dict) else {}
+            roots = _roots(request["body"]["query"], keyed=True)[0]
             answers = body.get("data") if isinstance(body, dict) else None
-            roots = _roots(request["body"]["query"], keyed=True)[0] if isinstance(answers, dict) else []
+            if roots and (not isinstance(body, dict) or set(body) - {"data", "errors", "extensions"}
+                          or not isinstance(answers, (dict, type(None)))):
+                out.append((where, "is not a GraphQL answer of data, errors and extensions alone" + ANSWER))
+                continue
             # Only an answer under a key its read asked for counts; a node GitHub did not find is null.
             out += [("%s.data.%s" % (where, key), "answers no root field its read asked for" + ANSWER)
-                    for key in sorted(set(answers) - {key for _, _, key in roots})] if roots else []
-            for field, args, key in roots:
-                node = answers.get(key, "")
-                if field == "node" and node is not None and (not isinstance(node, dict)
-                                                             or node.get("id") != _bound(args, "id", variables)):
+                    for key in sorted(set(answers or {}) - {key for _, _, key in roots})] if roots else []
+            for field, args, key in roots if answers is not None else []:
+                node, asked = answers.get(key, ""), _bound(args, "id", variables)
+                if field == "node" and node is not None and (not isinstance(node, dict) or not isinstance(asked, str)
+                                                             or node.get("id") != asked):
                     out.append(("%s.data.%s.id" % (where, key), "is not the node its read asked for" + ANSWER))
             continue
         asked = _by_id(request)
-        found = body.get("id") if isinstance(body, dict) else None
-        if asked is not None and (type(found) is not int or found != asked):
-            out.append((where + ".id", "is not the id its read asked for" + ANSWER))
+        if asked:
+            # A run's attempt is answered with that run at that attempt; ids are held to their type, so true is not 1.
+            body = body if isinstance(body, dict) else {}
+            found = (body.get("id"), None if asked[1] is None else body.get("run_attempt"))
+            if any(type(n) is not type(a) for n, a in zip(found, asked)) or found != asked:
+                out.append((where + ".id", "is not the id its read asked for" + ANSWER))
     return out
 
 

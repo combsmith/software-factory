@@ -10321,6 +10321,13 @@ class Trials(unittest.TestCase):
         self.assertEqual(problems(lambda e: posted(e).update(posted=None)), [])
         self.assertEqual([where for where, _ in problems(lambda e: posted(e).update(other={"id": "CR_x"}))],
                          ["exchanges[11].response.body.data.other"])
+        unbound = lambda e: (e[11]["request"]["body"].update(variables={}), posted(e)["posted"].pop("id"))
+        self.assertEqual([where for where, _ in problems(unbound)], ["exchanges[11].response.body.data.posted.id"])
+        # An answer is data, errors and extensions alone, data an object or null.
+        for body in ({"data": [{"id": "CR_x"}]}, [{"id": "CR_x"}], {"data": None, "other": {"id": "CR_x"}}):
+            found = problems(lambda e: e[11]["response"].update(body=body))
+            self.assertEqual([where for where, _ in found], ["exchanges[11].response.body"], body)
+        self.assertEqual(problems(lambda e: e[11]["response"].update(body={"data": None, "errors": []})), [])
         # The answer is read under the root's own name when it has no alias.
         unaliased = lambda e: (e[11]["request"]["body"].update(query=e[11]["request"]["body"]["query"].replace(
             "posted:node", "node")), e[11]["response"]["body"].update(data={"node": {"id": "CR_other"}}))
@@ -10336,9 +10343,17 @@ class Trials(unittest.TestCase):
         repo = "/repos/%s/%s/" % (check_trials.ORG, check_trials.CANARY)
         for call, via in (("GET %sactions/runs/7" % repo, "rest"), ("GET  %sactions/jobs/7/: words" % repo, "rest"),
                           ("GET %sactions/runs/7/attempts/1?x=1" % repo, "rest"),
-                          ("GET %scheck-runs/7#a" % repo, "rest"), ("GET %scheck-runs/7" % repo, "workflow")):
+                          ("GET %scheck-runs/7#a" % repo, "rest"), ("GET %scheck-runs/7" % repo, "workflow"),
+                          ("GET https://api.github.com%scheck-runs/7" % repo, "rest"),
+                          ("GET %scheck-runs/7" % repo[1:], "rest")):
             found = problems(lambda e: e[9]["request"].update(call=call, via=via))
             self.assertEqual([where for where, _ in found], ["exchanges[9].response.body.id"], call)
+        attempt = "GET %sactions/runs/%d/attempts/%%d" % (repo, data["exchanges"][9]["response"]["body"]["id"])
+        at = lambda n, value: lambda e: (e[9]["request"].update(call=attempt % n),
+                                         e[9]["response"]["body"].update(run_attempt=value))
+        for n, value in ((2, 1), (1, True), (1, None)):
+            self.assertEqual([where for where, _ in problems(at(n, value))], ["exchanges[9].response.body.id"])
+        self.assertEqual(problems(at(1, 1)), [])
         for call in ("GET %scheck-runs/7/annotations" % repo, "GET %scheck-runs/%s" % (repo, "9" * 5000)):
             self.assertEqual(problems(lambda e: e[9]["request"].update(call=call)), [])
         # The whole check refuses such a fixture.
