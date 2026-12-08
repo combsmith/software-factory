@@ -9,7 +9,7 @@ Status: accepted. 2026-12-08, the Solution Architect's ruling on issue 1764, aft
 | What | Decided |
 |---|---|
 | Order | The poller's runs by `run_started_at`, newest first, ties by id. |
-| Not completed | A run before this one that is not completed makes the records unread. A first attempt created after this one, itself a first attempt, is passed over. |
+| Not completed | Any other run not completed makes the records unread, but a first attempt created after this one, itself a first attempt, is passed over. |
 | Own run | A page without this pass's own run, or a run whose times, status or attempt cannot be read, is unread. |
 | Count | A count ahead of its rows is refused whatever was found. A full page under a larger count is not torn. A page naming a run twice is unread. |
 | Re-run's record | A re-run whose record was made before it started, or that lists none, even past its retention, is unread. |
@@ -34,3 +34,6 @@ A re-run of an older pass could make the next pass read old records. Trial P-94 
 | A re-run listing a record made before it started is unread | `tests/test_adapters.py::PassRecords.test_on_p94s_rows_a_rerun_listing_an_earlier_attempts_record_is_unread`, `adapters/passes.py`; mutant: "a record made before its run's latest attempt started is read" |
 | A page naming a run twice is unread | `tests/test_adapters.py::PassRecords.test_on_p94s_rows_a_list_naming_a_run_twice_is_unread`, `adapters/passes.py`; mutant: "a list naming a run twice is read" |
 | A page without this pass's own run is unread | `tests/test_adapters.py::PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread`, `adapters/passes.py`; mutant: "a list without this pass's own run is read" |
+| Passes started together are ordered by id | `tests/test_adapters.py::PassRecords.test_on_p94s_rows_passes_started_together_are_ordered_by_id`, `adapters/passes.py`; mutant: "the passes tied in their start are ordered by the list" |
+| A re-run created after this pass makes the records unread | `tests/test_adapters.py::PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread`, `adapters/passes.py`; mutant: "a later re-run is passed over" |
+| A re-run that lists none, even past its retention, is unread | `tests/test_adapters.py::PassRecords.test_on_p94s_rows_a_rerun_listing_an_earlier_attempts_record_is_unread`, `adapters/passes.py`; mutant: "a re-run's record past its retention ends the reading" |

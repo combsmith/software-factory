@@ -7251,14 +7251,13 @@ class EffectsRecorded(unittest.TestCase):
 LATER = "2026-10-18T01:30:00Z"    # after the runs `a_pass` makes were created
 
 
-def p94_listed(at: int, own=None, *more) -> dict:
+def p94_listed(at: int, *added) -> dict:
     """A list trial P-94 recorded, its runs made the poller's on the home repo with their ids, times, states and order,
-    and its count; `own` and `more` add runs, each counted."""
+    and its count; `added` runs, the first before its rows and the rest after, are each counted."""
     recorded = body("P-94", at)
     rows = [a_pass(r["id"], **{k: r[k] for k in ("status", "conclusion", "run_attempt", "created_at", "run_started_at")})
             for r in recorded["workflow_runs"]]
-    added = ([own] if own else []) + list(more)
-    return passes_listed(added[:1] + rows + added[1:], recorded["total_count"] + len(added))
+    return passes_listed([*added[:1], *rows, *added[1:]], recorded["total_count"] + len(added))
 
 
 class PassRecords(unittest.TestCase):
@@ -7598,8 +7597,8 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(self.p94(p94_listed(13, self.own(run_attempt=2), queued), held))
         for made in ("2026-12-08T16:25:00Z", "2026-12-08T16:24:00Z"):
             self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, created_at=made)), held), made)
-        # A re-run created after this one is no first attempt: it may yet record (Kimi).
-        self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, run_attempt=2, status="in_progress")), held))
+        # A re-run created after this one is no first attempt: it may yet record.
+        self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, run_attempt=2)), held))
         for change in ({"run_started_at": None}, {"run_started_at": "2026-12-08 16:26:00"}, {"created_at": 1},
                        {"status": None}, {"run_attempt": 0}):
             self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, **change)), held), change)
@@ -7622,7 +7621,8 @@ class PassRecords(unittest.TestCase):
         self.assertEqual(self.p94(failed, pass_stored(self.A, pass_zip(rerun)), pass_stored(self.B, pass_zip(second))),
                          [second, rerun])
         # A re-run's record past its retention is unread; a first attempt's ends the reading.
-        self.assertIsNone(self.p94(failed, pass_stored(self.A, pass_zip(rerun), expired=True)))
+        self.assertIsNone(self.p94(failed, pass_stored(self.A, pass_zip(rerun), expired=True),
+                                   pass_stored(self.B, pass_zip(second))))
         self.assertEqual(self.p94(p94_listed(0, self.own()), pass_stored(self.B, pass_zip(second)),
                                   pass_stored(self.A, pass_zip(first), expired=True)), [second])
 
@@ -7631,7 +7631,8 @@ class PassRecords(unittest.TestCase):
         rows = twice["response"]["body"]["workflow_runs"]
         rows.insert(1, copy.deepcopy(rows[2]))
         twice["response"]["body"]["total_count"] += 1
-        self.assertIsNone(self.p94(twice, pass_stored(self.A, pass_zip(a_record("2026-12-08T16:21:40Z"))) * 2))
+        self.assertIsNone(self.p94(twice, pass_stored(self.A, pass_zip(a_record("2026-12-08T16:21:40Z"))) * 2,
+                                   pass_stored(self.B, pass_zip(a_record("2026-12-08T16:18:45Z")))))
 
     def test_on_p94s_rows_passes_started_together_are_ordered_by_id(self):  # issue 1764
         newer, older = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
