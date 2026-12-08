@@ -33,7 +33,8 @@ from kernel import issue
 from kernel import terms
 
 PAGE = 100           # runs on one page of a workflow's list
-SERVED = 1000        # the most of a list's runs GitHub serves, however many it counts (L-53)
+SERVED = 1000        # the most runs one slice of a list serves, however many it counts (L-53); past it, read on (issue 1737)
+SLICES = 10          # the most slices of one workflow's list read, past which it is not whole: 10,000 runs (issue 1737)
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
 OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)
@@ -107,28 +108,51 @@ def read_at(answer: dict) -> dict:
 
 
 def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tuple:
-    """Every dispatch of one workflow file from the default branch, page by page, each read uncached; whole only if
-    every run counted was read, once each, and the count did not change while the pages were read."""
+    """Every dispatch of one workflow file from the default branch, slice by slice and page by page, each read uncached.
+    Past `SERVED`, the next slice is the runs created at or before the oldest second of the one before, each id kept
+    once, newest first (issue 1737). Whole only if each slice's count held and it gave as many as it serves, each once,
+    the ids over all number the first slice's count, and the walk moved below each bound within `SLICES` slices."""
     base = "/repos/%s/actions/workflows/%s/runs?branch=%s&event=workflow_dispatch&per_page=%d" % (
         repo, workflow, branch, per_page)
-    rows, reads, page, count, whole = [], [], 1, None, True
+    rows, reads, seen, first, bound = [], [], set(), None, None
+    for _ in range(SLICES):
+        url = base if bound is None else base + "&created=%3C%3D" + bound
+        got, count, whole = _slice(transport, url, workflow, per_page, reads)
+        first = count if first is None else first
+        ids = [row.get("id") for row in got if isinstance(row, dict)]
+        rows += [row for row in got if not isinstance(row, dict) or row.get("id") not in seen]
+        seen.update(ids)
+        if not whole or len(got) != min(count, SERVED) or len(set(ids)) != len(got):
+            return rows, reads, False
+        if count <= SERVED:
+            return rows, reads, len(seen) == first
+        # The bound is inclusive, so a run of second `bound` not yet served is in the next slice: one that cannot move
+        # below it, or is no time, would read the same rows again, and ends the walk.
+        created = [row.get("created_at") for row in got]
+        if not all(_time(c) for c in created) or (bound is not None and not min(created) < bound):
+            return rows, reads, False
+        bound = min(created)
+    return rows, reads, False
+
+
+def _slice(transport, url: str, workflow: str, per_page: int, reads: list) -> tuple:
+    """`(rows, count, whole)` of one slice of a workflow's list, each page stamped into `reads`, until GitHub serves no
+    more: whole only if every page was a list and gave the first page's count."""
+    rows, page, count, whole = [], 1, None, True
     while True:
-        answer = transport.send(request("GET", base if page == 1 else "%s&page=%d" % (base, page), headers=FRESH))
+        answer = transport.send(request("GET", url if page == 1 else "%s&page=%d" % (url, page), headers=FRESH))
         if answer["status"] != 200 or not isinstance(answer["body"], dict):
             raise Unanswered("the runs of %s answered %d" % (workflow, answer["status"]))
         reads.append(read_at(answer))
         listed, total = answer["body"].get("workflow_runs"), answer["body"].get("total_count")
         if not isinstance(listed, list) or not isinstance(total, int) or isinstance(total, bool) or total < 0:
-            return rows, reads, False
+            return rows, len(rows) if count is None else count, False
         count = total if count is None else count
         whole = whole and total == count
         rows += listed
         if not listed or len(rows) >= count or len(listed) < per_page or len(rows) >= SERVED:
-            break
+            return rows, count, whole
         page += 1
-    ids = [row.get("id") for row in rows if isinstance(row, dict)]
-    whole = whole and len(rows) == count and len(set(ids)) == len(rows)
-    return rows, reads, whole
 
 
 def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
