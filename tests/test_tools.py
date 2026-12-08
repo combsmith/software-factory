@@ -18423,6 +18423,11 @@ class MutantSelection(unittest.TestCase):
                          {"kernel/__init__.py", "kernel/decide.py", "tools/__init__.py", "tools/walk.py", "tools/a.py"})
         self.assertEqual(reached.imports("from .. import walk\n", "tools/sub/c.py", files),
                          {"tools/__init__.py", "tools/walk.py"})
+        for source, path in (("from ... import walk\n", "tools/sub/c.py"), ("from ...tools import walk\n", "tools/sub/c.py"),
+                             ("from .... import walk\n", "tools/sub/c.py"), ("from . import a\n", "a.py")):
+            self.assertEqual(reached.imports(source, path, files | {"a.py"}), set(), "past the top package: " + source)
+        self.assertEqual(reached.imports("from ... import walk\nfrom .. import walk\n", "tools/sub/c.py", files),
+                         {"tools/__init__.py", "tools/walk.py"}, "the import after one past the top package is read")
         root = tree({"k/a.py": "from k import b\n", "k/b.py": "", "k/__init__.py": "", "docs/x.md": "import k\n"})
         self.assertEqual(reached.graph(root), {"k/a.py": {"k/__init__.py", "k/b.py"}, "k/b.py": set(),
                                                  "k/__init__.py": set()})
