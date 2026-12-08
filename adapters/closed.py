@@ -16,14 +16,18 @@ import json
 import re
 import urllib.parse
 
-from adapters import artifacts, passes
-from adapters.github import PASSED, Unanswered, request
+from adapters import artifacts, passes, pull
+from adapters.github import DIFF, PASSED, Unanswered, request
 from tools.jsonschema_lite import validate
 
 PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is not whole
 SPAN = 3600                  # seconds of passes listed on each side of a merge; a pass further off is not looked for
 RECORDS = 6                  # the pass records read for one merge; more is not whole
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
+DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
+GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
+HEADER = re.compile(r"@@ -([0-9]{1,10})(?:,([0-9]{1,10}))? \+([0-9]{1,10})(?:,([0-9]{1,10}))? @@")
+NONE = {"reported_later": None, "lines_changed": None}
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -234,3 +238,167 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
     whole = "reconciliation" in first and isinstance(first.get("alerts"), list) and not lists(first) \
         and "reconciliation_unreadable" not in first["alerts"] and first["context"]["passes_since"] is not None
     return False if lists(last) and whole else None
+
+
+def changes(text: str):
+    """`{path: hunks}` of a compare's diff, a hunk `(old start, new start, marks)`; a file added, deleted, binary or of
+    another mode is None. None for a diff unread, or one that renames, which moves a file off its path."""
+    files, ends, path, old, new = {}, {}, None, 0, 0
+    for line in text.split("\n"):
+        if old or new:
+            mark = line[:1]
+            if mark == "\\":
+                continue
+            if mark not in (" ", "-", "+"):
+                return None
+            old, new = old - (mark != "+"), new - (mark != "-")     # past its counts, a hunk never ends: None
+            if files[path] is not None:
+                files[path][-1][2].append(mark)
+                ends[path] = (ends[path][0] + (mark != "+"), ends[path][1] + (mark != "-"))
+            continue
+        if line.startswith("diff --git "):
+            named = GIT.fullmatch(line)
+            if named is None or named.group(1) != named.group(2) or named.group(2) in files:
+                return None
+            path = named.group(2)
+            files[path], ends[path] = [], (1, 1)
+            continue
+        hunk = HEADER.match(line)
+        if not line or line.startswith("\\"):     # the diff's last newline, or a hunk's last line's
+            continue
+        if path is None:
+            return None
+        if hunk:
+            first, born = int(hunk.group(1)), int(hunk.group(3))
+            old, new = [1 if n is None else int(n) for n in hunk.group(2, 4)]
+            # A side of no lines names the line before it.
+            first, born = first + (old == 0), born + (new == 0)
+            # Lines before a hunk are the same lines on both sides, never fewer than none.
+            if files[path] is not None and (first - ends[path][0] != born - ends[path][1] or first < ends[path][0]):
+                return None
+            if files[path] is not None:
+                files[path].append((first, born, []))
+                ends[path] = (first, born)
+        elif files[path] is not None and not line.startswith(("index ", "--- a/", "+++ b/")):
+            files[path] = None
+    # A file named with no hunk shows no change of its text.
+    return None if old or new else {k: v or None for k, v in files.items()}
+
+
+def mapped(hunks, start: int, end: int):
+    """`(lines, changed)` of lines `start` to `end` mapped forward: `(first, last)`, or None where all were removed;
+    changed where one was removed or replaced, or a line put between two. None for an unmapped file."""
+    if hunks is None:
+        return None
+    kept, changed, o, n = [], False, 1, 1
+    for first, born, marks in hunks:
+        # Lines between hunks only move.
+        if max(start, o) < min(end + 1, first):
+            kept += [max(start, o) + n - o, min(end, first - 1) + n - o]
+        o, n, touched = first, born, False
+        for mark in marks:
+            if mark == " ":
+                if start <= o <= end:
+                    kept.append(n)
+                o, n, touched = o + 1, n + 1, False
+            elif mark == "-":
+                touched = touched or start <= o <= end
+                changed, o = changed or start <= o <= end, o + 1
+            else:
+                if touched or start < o <= end:
+                    changed = True
+                    kept.append(n)
+                n += 1
+    if max(start, o) <= end:
+        kept += [max(start, o) + n - o, end + n - o]
+    return ((min(kept), max(kept)) if kept else None), changed
+
+
+def pushed(transport, repo: str, earlier: str, later: str):
+    """`changes` from head `earlier` to `later` by their compare; None unless the later descends from the earlier and
+    the JSON and the diff agree on files and counts. P-89: a force push reads `diverged`, its diff adding files whole."""
+    if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):
+        return None
+    path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
+    try:
+        answer = transport.send(request("GET", path))
+        body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
+        files, base = body.get("files"), body.get("merge_base_commit")
+        if body.get("status") not in DESCENDS or (body["status"] == "identical") != (earlier == later) or type(body.get("behind_by")) is not int or body["behind_by"] != 0 or not isinstance(base, dict) \
+                or base.get("sha") != earlier or not isinstance(files, list) \
+                or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
+                           and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
+                           for f in files):
+            return None
+        text = transport.send(request("GET", path, accept=DIFF))
+    except Unanswered:
+        return None
+    if text["status"] != 200 or not isinstance(text["body"], str):
+        return None
+    found = changes(text["body"])
+    # The JSON lists 300 files at most, and the diff every one: past 300 they disagree. A file not mapped needs no count.
+    if found is None or sorted(found) != sorted(f["filename"] for f in files) \
+            or any(found[f["filename"]] is not None and [sum(m == k for h in found[f["filename"]] for m in h[2])
+                                                         for k in "+-"] != [f["additions"], f["deletions"]] for f in files):
+        return None
+    return found
+
+
+def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
+    """Whether the Run left `outcome/1` saying it succeeded: one that ended otherwise reported nothing it read."""
+    named = runs["github_ids"].get(run)
+    if not isinstance(named, list) or len(named) != 1:
+        return False
+    try:
+        held, whole = artifacts.read(transport, repo, named[0])
+        record = json.loads(held.decode("utf-8")) if held is not None else None
+    except (Unanswered, ValueError, RecursionError):
+        return False
+    return whole and isinstance(record, dict) and not validate(record, artifacts.SCHEMA) and record["run"] == run \
+        and record["outcome"] is None
+
+
+def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
+    """`{finding id: {reported_later, lines_changed}}` of each annotation in `recorded`'s list, against its Lens's next
+    Run, which reports it again where a Finding overlaps its mapped lines (decision 0185); None where unread."""
+    # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
+    out = {}
+    for at, run in enumerate(read or ()):
+        notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
+        # The next content its Lens read: a re-run on the same content is passed over; an unread content tells nothing.
+        after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]
+                      and r["content_id"] != run["content_id"]), None)
+        if not notes or after is None or after["content_id"] is None or run["content_id"] is None:
+            out.update({f["id"]: NONE for f in notes})
+            continue
+        found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
+        shown = after["applied"]
+        # A later Run shows all it found only where it uploaded applied/1, each Effect landed and it ended as it should.
+        if shown is None or found is None or "effects" not in shown \
+                or any(e["state"] not in ("applied", "already_applied") for e in shown["effects"]) \
+                or not _reviewed(transport, repo, runs, after["run"]):
+            shown = None
+        for f in notes:
+            out[f["id"]] = _answers(f.get("location") or {}, found, shown)
+    return out
+
+
+def _answers(where, found, shown) -> dict:
+    start, end = _span(where)
+    moved = mapped(found.get(where["path"], []), start, end) if found is not None and start is not None else None
+    if moved is None:
+        return {"reported_later": None, "lines_changed": None}
+    lines, changed = moved
+    if shown is None:
+        return {"reported_later": None, "lines_changed": changed}
+    again = lines is not None and any(
+        (g.get("location") or {}).get("path") == where["path"] and _span(g.get("location"))[0] is not None
+        and _span(g["location"])[0] <= lines[1] and lines[0] <= _span(g["location"])[1] for g in shown["findings"])
+    return {"reported_later": again, "lines_changed": changed}
+
+
+def _span(where) -> tuple:
+    """A location's first and last lines, `(None, None)` where it has none or they run backwards."""
+    start = where.get("start_line") if isinstance(where, dict) else None
+    end = where.get("end_line", start) if isinstance(start, int) else None
+    return (start, end) if isinstance(end, int) and start <= end else (None, None)
