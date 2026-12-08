@@ -135,6 +135,9 @@ def imports(tree: ast.AST, package: str) -> dict:
             base = node.module or ""
             if node.level:
                 parts = package.split(".") if package else []
+                # Python refuses an import past the top package; sliced, it would bind a name in a package above.
+                if node.level > len(parts):
+                    continue
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
             for alias in node.names:
@@ -243,6 +246,7 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
     """([each file but tests that calls `name`, defined in `rel` over the lines `span`], [each test that reaches it, as
     path::case, or a path alone where no one case does], [each such case not plain]), from `trees` and `indexes`."""
     top, _, attr = name.partition(".")
+    dunder = attr.startswith("__") and attr.endswith("__")
     module, callers, tests, odd = module_of(rel), [], [], []
     for path in sorted(trees):
         own = path == rel
@@ -253,6 +257,8 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
 
         # A method is used where its name is, beside its class's, or alone in the file that defines it.
         def uses(window, named=named, called=called, own=own):
+            if dunder:      # called by its class's syntax, Foo(1) or len(x), or by its name in a file naming its class
+                return _within(named, window) or _within(called, window) and (own or _within(named, (1, float("inf"))))
             return _within(called, window) and (own or _within(named, window)) if attr else _within(named, window)
         if not uses((1, float("inf"))):
             continue
@@ -261,7 +267,8 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
             continue
         cases = _cases(trees[path], uses)
         plain = [case for case in cases if NAME.fullmatch(case)]
-        odd.extend(path + "::" + case for case in cases if case not in plain)
+        shown = set(plain)
+        odd.extend(path + "::" + case for case in cases if case not in shown)
         tests.extend([path + "::" + case for case in plain] + ([path] if len(plain) < len(cases) or not cases else []))
     return callers, tests, odd
 
@@ -283,17 +290,20 @@ def text(files: dict, diff: str) -> str:
     if absent:
         left.append("%d changed files of Python the head's files lack" % absent)
     order = sorted(lines) + sorted(p for p in files if p not in lines)
-    trees, unread, size, past = {}, [], 0, 0
+    trees, unread, size, past, hidden = {}, [], 0, [], 0
     for path in order:
         body = files.get(path)
-        if not isinstance(body, str) or not PATH.fullmatch(path):
+        if not isinstance(body, str):
+            continue
+        if not PATH.fullmatch(path):
+            hidden += path.endswith(".py")
             continue
         if len(trees) + len(unread) >= FILES:
-            past += 1
+            past.append(path)
         elif len(body) > FILE_BYTES:
             unread.append(path)
         elif size + len(body) > BYTES:
-            past += 1
+            past.append(path)
         else:
             size += len(body)
             try:
@@ -306,13 +316,21 @@ def text(files: dict, diff: str) -> str:
     touched_unread = [p for p in unread if p in lines]
     if touched_unread:
         left.append("changed files too deep or too large to parse: " + _named(touched_unread))
+    # A changed file past the bounds is said whether or not anything was found, so its changes are never lost unsaid.
+    touched_past = [p for p in past if p in lines]
+    if touched_past:
+        left.append("changed files past the bound of %d files or %d characters, so not parsed: %s" % (
+            FILES, BYTES, _named(touched_past)))
     found = [(path, sym) for path in sorted(lines) if path in trees for sym in symbols(trees[path], lines[path])]
     named = [(path, sym) for path, sym in found if all(NAME.fullmatch(part) for part in sym[0].split("."))]
     if len(named) < len(found):
         left.append("%d changed functions or classes whose names are not plain" % (len(found) - len(named)))
     # Unsearched files matter only where something was searched for.
-    if past and named:
-        left.append("%d files past the bound of %d files or %d characters, so not searched" % (past, FILES, BYTES))
+    if len(past) > len(touched_past) and named:
+        left.append("%d files past the bound of %d files or %d characters, so not searched" % (
+            len(past) - len(touched_past), FILES, BYTES))
+    if hidden and named:    # the changed ones among them too, since the diff's count of those may not match
+        left.append("%d files of Python whose paths are not plain, changed or not, so not searched" % hidden)
     if len(unread) > len(touched_unread) and named:
         left.append("%d other files too deep or too large to parse, so not searched" % (len(unread) - len(touched_unread)))
     if len(named) > SYMBOLS:

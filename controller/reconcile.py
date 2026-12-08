@@ -250,7 +250,7 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
         {"key": thread, "at": now} for thread in sorted(matched)]
     if (since is None or not seen["whole"]) and "hands" not in _last(before):
         del held["hands"]       # or the next pass judges threads from before the rule it never read
-    held["owed_issues"] = sorted(set(unread_issues))
+    held["owed_issues"] = list(dict.fromkeys(unread_issues))
     newly_gone = set(gone_issues)
     unstamped = newly_gone | set(served_issues)
     held["left_issues"] = [e for e in held.get("left_issues", []) if e["number"] not in unstamped] + [

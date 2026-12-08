@@ -1667,6 +1667,31 @@ class Records(unittest.TestCase):
                            per_page=100)
         self.assertEqual((len(got["runs"]), got["complete"]), (1003, False))
 
+    def test_a_later_slice_giving_more_runs_than_it_counts_is_not_whole(self):
+        # A rule already on main, untested until now (issue 1742). The ids still number the first count, so only the slice's own count tells it gave a run it does not hold.
+        rows = [nth_run(n) for n in range(1002)]
+        got, _ = self.read(*slice_of(rows[:1000], 1002), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1002, False))
+
+    def test_a_defective_first_slice_ends_the_read_not_whole(self):
+        # A rule already on main, untested until now (issue 1742): the clean slice after it is never asked.
+        rows = [nth_run(n) for n in range(1001)]
+        first = slice_of(rows[:1000], 1001)
+        first[1]["response"]["body"]["total_count"] = 1002
+        got, _ = self.read(*first, *slice_of(rows[999:], 2, bound=rows[999]["created_at"]), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1000, False, 10))
+
+    def test_a_run_whose_id_is_not_a_whole_number_leaves_the_list_not_whole(self):
+        # Each odd id stands in for the row's own, so no case is caught as a repeat; in the first slice or a later one.
+        for at, odd in [(at, odd) for at in (5, 1000)
+                        for odd in (lambda i: [], lambda i: {}, str, lambda i: True, float, lambda i: None)]:
+            rows = [nth_run(n) for n in range(1001)]
+            rows[at]["id"] = odd(rows[at]["id"])
+            got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                               per_page=100)
+            self.assertIs(got["complete"], False, (at, rows[at]["id"]))
+
     def test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole(self):
         for odd in ("2026-12-07 23:43:21", None, "2026-12-07T23:43:21.5Z"):
             rows = [nth_run(n) for n in range(records.SERVED)]
@@ -5917,6 +5942,7 @@ REFUSALS = {
     ("P-84", 3): None, ("P-84", 4): None,
     ("P-89", 17): None,                # the trial branch read back after its deletion, 404: the trial's own check
     ("P-90", 14): None,                # the trial branch read back after its deletion, 404: the trial's own check
+    ("P-91.lag", 1): "apply",          # a check run read back by id at once after its create, 404, the write kept
 }
 # Every 404 a trial shows for a thing that does not stand, asked as that answer, never as a refusal: the work branch a
 # push reads before it is made, which the push guard reads as the branch admitted none of (P-71, issue 838).
@@ -6920,6 +6946,35 @@ class Contract(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=port):
                 read(github.Replay([answer]))
 
+    def test_trial_p91_shows_an_edit_moves_a_check_runs_completed_time(self):  # issue 890
+        self.assertEqual(self.p91_moved("P-91"), [True])
+        self.assertEqual(self.p91_moved("P-91.lag"), [False])
+
+    def p91_moved(self, name: str) -> list:
+        # For each edit that sent a later completed_at than the run read before it, whether every read that followed,
+        # up to the next edit, gave that completed_at to the second with started_at unchanged (issue 890).
+        found, before, sent, reads = [], None, None, []
+        for e in exchanges(name) + [None]:
+            method = e and e["request"]["call"].split()[0]
+            if e is None or method in ("PATCH", "POST"):
+                if sent is not None:
+                    found.append(bool(reads) and all(r and r["completed_at"] == sent and r["id"] == before["id"]
+                                                     and r["started_at"] == before["started_at"] for r in reads))
+                sent, reads = None, []
+                body = e and e["request"]["body"] or {}
+                late = before and body.get("completed_at") and (
+                    datetime.datetime.strptime(body["completed_at"], "%Y-%m-%dT%H:%M:%SZ")
+                    - datetime.datetime.strptime(before["completed_at"], "%Y-%m-%dT%H:%M:%SZ")).total_seconds() >= 10
+                if method == "PATCH" and late and e["response"]["status"] == 200:
+                    sent = body["completed_at"]
+            elif method == "GET":
+                ok = e["response"]["status"] == 200
+                if sent is not None:
+                    reads.append(e["response"]["body"] if ok else None)
+                elif ok and e["request"]["as"]["kind"] == "workflow":
+                    before = e["response"]["body"]
+        return found
+
 
 HOME = "combsmith/software-factory"
 POLLER = "poller.yml"
@@ -7507,6 +7562,72 @@ class PassRecords(unittest.TestCase):
             self.assertIsNone(passes.started(sent, repo, bad), bad)
             self.assertEqual(sent.sent, [], bad)
         self.assertIsNone(passes.started(github.Replay([]), repo, str(ident)))
+
+    def test_trial_p94_shows_the_runs_list_keeps_a_rerun_at_its_first_place(self):  # issue 1751
+        # Asked as the records port asks, the list left run A out from its re-run until after it completed, then gave it
+        # behind B, the run created after it: a re-run's created_at stays, and only run_started_at and updated_at move.
+        found = exchanges("P-94")
+        repo = json.loads((ROOT / "trials" / "P-94.json").read_text())["repo"]
+        a, b, workflow, branch = 48104228387, 48104317793, "p94-rerun-order.yml", "trial/p-94"
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 3 + [201] + [200] * 13)
+        self.assertEqual(found[3]["request"]["call"].split()[:2],
+                         ["POST", "/repos/%s/actions/runs/%d/rerun" % (repo, a)])
+        lists = [0, 4, 6, 10, 13, 14]
+        self.assertEqual([i for i, e in enumerate(found) if "status=completed" in e["request"]["call"].split()[1]], lists)
+        for at in lists[:-1]:
+            sent = Recording(github.Replay([found[at]]))
+            got = passes.records(sent, repo, branch, workflow, 0)
+            self.assertEqual((sent.sent[0]["path"], sent.sent[0]["headers"]),
+                             (found[at]["request"]["call"].split()[1], {"Cache-Control": "no-cache"}), at)
+            self.assertEqual(found[at]["request"]["headers"].get("cache-control"), "no-cache", at)
+            if at == 4:
+                # A count above the rows listed, on one page: refused here only because no row before it was a pass.
+                self.assertIsNone(got)
+        self.assertNotIn("cache-control", found[14]["request"]["headers"])
+        asked = [re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1) for e in found]
+        rows = {at: body("P-94", at)["workflow_runs"] for at in lists + [7]}
+        self.assertEqual([[r["id"] for r in rows[at]] for at in lists], [[b, a], [b], [b], [b], [b, a], [b, a]])
+        self.assertEqual([body("P-94", at)["total_count"] for at in lists], [2, 2, 1, 1, 2, 2])
+        self.assertEqual([(r["run_attempt"], r["status"], r["conclusion"]) for r in rows[0]], [(1, "completed", "success")] * 2)
+        self.assertEqual(rows[0][0], body("P-94", 2))
+        self.assertEqual([(r["id"], r["run_attempt"], r["status"]) for r in rows[7]],
+                         [(b, 1, "completed"), (a, 2, "in_progress")])
+        self.assertNotIn("status=", found[7]["request"]["call"].split()[1])
+        first, queued, running, after, attempt_1 = (body("P-94", at) for at in (1, 5, 8, 11, 12))
+        self.assertEqual([(r["run_attempt"], r["status"]) for r in (first, queued, running, after, attempt_1)],
+                         [(1, "completed"), (1, "queued"), (2, "in_progress"), (2, "completed"), (1, "completed")])
+        job = body("P-94", 9)
+        self.assertEqual([(j["run_id"], j["run_attempt"], j["status"]) for j in job["jobs"]], [(a, 2, "in_progress")])
+        # The list that left A out after it completed was asked after A's last update, and gave a count true to its rows.
+        self.assertLess(after["updated_at"], asked[10])
+        self.assertEqual(asked[10], asked[11])
+        last = rows[13][1]
+        self.assertEqual(rows[13], rows[14])
+        self.assertEqual(last, after)
+        self.assertEqual((last["run_attempt"], last["status"], last["conclusion"]), (2, "completed", "success"))
+        self.assertEqual({r["created_at"] for r in (first, queued, running, after, attempt_1, last)}, {first["created_at"]})
+        self.assertLess(first["run_started_at"], queued["run_started_at"])
+        self.assertEqual(queued["run_started_at"], last["run_started_at"])
+        self.assertLess(first["updated_at"], last["updated_at"])
+        self.assertEqual((attempt_1["run_started_at"], attempt_1["updated_at"]), (first["run_started_at"], first["updated_at"]))
+        # B is newer than A by created_at, id and run number, which a re-run leaves; by run_started_at or updated_at,
+        # which it moves, A's re-run would come first.
+        later = rows[13][0]
+        self.assertGreater((later["created_at"], later["id"], later["run_number"]),
+                           (last["created_at"], last["id"], last["run_number"]))
+        self.assertGreater(last["run_started_at"], later["run_started_at"])
+        self.assertGreater(last["updated_at"], later["updated_at"])
+        # The trial workflow at B's head, which differs from A's by one file outside it: a wait on a re-run alone.
+        said = body("P-94", 15)
+        self.assertTrue(found[15]["request"]["call"].split()[1].startswith(
+            "/repos/%s/contents/%s?ref=%s" % (repo, last["path"], later["head_sha"])))
+        self.assertIn("permissions: {}\n", said)
+        self.assertIn("if: github.run_attempt != '1'\n        run: sleep 150\n", said)
+        compared = body("P-94", 16)
+        self.assertTrue(found[16]["request"]["call"].split()[1].endswith(
+            "/compare/%s...%s" % (last["head_sha"], later["head_sha"])))
+        self.assertEqual([f["filename"] for f in compared["files"]], ["p94/b.txt"])
+        self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
 
 
 def open_page(numbers: list, total=None, more: bool = False, after=None, cursor="Y3Vyc29y", repo=HOME) -> dict:
