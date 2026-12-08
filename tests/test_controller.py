@@ -1910,11 +1910,12 @@ class Issues(unittest.TestCase):
         self.assertEqual(set(both["alerts"]) ^ set(plain["alerts"]), {"issue_budget_spent", "issue_list_unreadable"})
 
     def test_the_pass_carries_the_issues_its_reads_owe_and_read_as_left(self):  # issue 916, decision 0235
-        read = dict(reads(), unread_issues=[9], gone_issues=[41])
+        waiting = [{"number": 7, "at": "2026-10-01T00:00:00Z"}]
+        read = dict(reads(), unread_issues=[9], gone_issues=[41], waiting_issues=waiting)
         out = passed(read)
-        self.assertEqual((out["record"]["reconciled"]["owed_issues"], out["record"]["reconciled"]["left_issues"]),
-                         ([9], [{"number": 41, "at": NOW}]))
-        self.assertEqual(set(passed()["record"]["reconciled"]) & {"owed_issues", "left_issues"}, set())
+        self.assertEqual([out["record"]["reconciled"][k] for k in ("owed_issues", "left_issues", "waiting_issues")],
+                         [[9], [{"number": 41, "at": NOW}], waiting])  # issue 1739 for the waiting
+        self.assertEqual(set(passed()["record"]["reconciled"]) & {"owed_issues", "left_issues", "waiting_issues"}, set())
 
     def test_a_person_whose_login_is_an_apps_name_without_its_suffix_is_not_that_app(self):  # ruling A
         # A User named as config/defaults.json writes the Controller's App is not it, with its token or through an App.

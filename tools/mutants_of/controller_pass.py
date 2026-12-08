@@ -122,7 +122,7 @@ MUTANTS = [
      '    record["successor"] = False\n', ('tests.test_effects',)),
     # No mutant drops FITS_ITEM from carried(): written/1 holds an item's repo to the pass record's own alphabet (issue
     # 913), so no write it admits has an item too wide to carry, and the guard is left for a schema that widens again.
-    ('the pass record carries nothing', 'controller/pass_.py', '              "reconciliation": reconcile_.entries(found),\n              "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),\n                                               reads.get("gone") or (), reads.get("unread_issues") or (),\n                                               reads.get("gone_issues") or (), served, found["hand"], found["taken"],\n                                               opened, config["controller"]["home"]["repo"])}\n', '              "reconciliation": reconcile_.entries(found)}\n', WIRE_ENTRY),
+    ('the pass record carries nothing', 'controller/pass_.py', '              "reconciliation": reconcile_.entries(found),\n              "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),\n                                               reads.get("gone") or (), reads.get("unread_issues") or (),\n                                               reads.get("gone_issues") or (), served, found["hand"], found["taken"],\n                                               opened, config["controller"]["home"]["repo"],\n                                               reads.get("waiting_issues") or ())}\n', '              "reconciliation": reconcile_.entries(found)}\n', WIRE_ENTRY),
     ('the pass record owes nothing', 'controller/pass_.py', ', now, reads.get("unread") or (),', ', now, (),', WIRE_ENTRY),
     # The Controller's pass, issue 193's first pull request: one mutant to a rule of controller/, or more.
     ('the pass reads the Kernel past its two entry points', 'controller/pass_.py',
@@ -392,7 +392,7 @@ MUTANTS = [
     ('a pass with no window read reads none open', 'controller/pass_.py',
      '  opened, config["controller"]', '  opened if reads.get("seen") is not None else (), config["controller"]', HAND_PASS),
     ('the pass hands its carry no home', 'controller/pass_.py',
-     'opened, config["controller"]["home"]["repo"])}', 'opened)}', HAND_PASS),
+     'opened, config["controller"]["home"]["repo"],\n', 'opened, None,\n', HAND_PASS),
     ('one left out is not read as open', 'controller/pass_.py',
      ' + [reads_.item(i) for i in left_out] if', ' if', HAND_PASS),
     ('one decided is not read as open', 'controller/pass_.py',
@@ -588,4 +588,7 @@ MUTANTS = [
      LASTED_ISSUE),
     ("an issue's last entry is read only beside no pull request", 'controller/pass_.py',
      'before[-1]["pull_requests"] + before[-1]["issues"]:', 'before[-1]["pull_requests"] or before[-1]["issues"]:', LASTED_ISSUE),
+    ("the pass carries no issue waiting", 'controller/pass_.py',
+     '                                               reads.get("waiting_issues") or ())}', '                                               ())}',
+     ("tests.test_controller.Issues.test_the_pass_carries_the_issues_its_reads_owe_and_read_as_left",)),
 ]
