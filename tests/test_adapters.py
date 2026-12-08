@@ -6876,6 +6876,22 @@ class Contract(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=port):
                 read(github.Replay([answer]))
 
+    def test_trial_p92_shows_the_created_bound_keeps_its_own_second_below(self):  # issue 1737
+        # The created bound at or before T lists the run of second T, the bound after T leaves it out, and the halves
+        # sum to the whole, for T on that run's second and one second before it.
+        found = exchanges("P-92")
+        whole = found[0]["response"]["body"]
+        self.assertEqual(whole["total_count"], len(whole["workflow_runs"]))
+        for below, above, bound in ((found[1], found[2], "2026-10-28T01:06:56Z"),
+                                    (found[3], found[4], "2026-10-28T01:06:55Z")):
+            low, high = below["response"]["body"], above["response"]["body"]
+            for half, call, keeps in ((low, below, lambda at: at <= bound), (high, above, lambda at: at > bound)):
+                self.assertIn(urllib.parse.quote(bound), call["request"]["call"])
+                self.assertEqual(half["workflow_runs"], [r for r in whole["workflow_runs"] if keeps(r["created_at"])])
+                self.assertEqual(half["total_count"], len(half["workflow_runs"]))
+            self.assertEqual(low["total_count"] + high["total_count"], whole["total_count"])
+        self.assertEqual(found[1]["response"]["body"]["workflow_runs"][0]["created_at"], "2026-10-28T01:06:56Z")
+
 
 HOME = "combsmith/software-factory"
 POLLER = "poller.yml"

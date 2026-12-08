@@ -1,0 +1,563 @@
+{
+ "schema": "trial/1",
+ "trial": "P-92",
+ "question": "In the canary, on one workflow's runs listed with branch and event filters, at most 100 of them so one page holds them all, does the query parameter created, given less-or-equal T, list exactly the runs created at or before T, those created in second T itself included, counted by total_count and newest first; does created given greater-than T list exactly the rest; and do the two counts sum to the unfiltered count? (issue 1737)",
+ "pass": "Stated before the run, from the Solution Architect's note on the runs list's cap of 1,000 (issue 1737), whose fix reads the runs past that cap by created bounds. Take T as the created_at of one listed run, to the second. Pass if (1) created given less-or-equal T answers a total_count equal to the number of unfiltered rows whose created_at is at or before T, its rows are exactly those, that run among them, newest first; (2) created given greater-than T answers exactly the other rows, that run not among them; and (3) the two total_counts sum to the unfiltered total_count. A fail of (1) or (2) means a bound on a run's own second loses or repeats that run, and the fix must step its bounds otherwise. Recorded, deciding nothing: the same with T one second earlier, which moves that run to the upper half; and, if two runs share a second, whether both fall on the same side. Not asked: a list past 1,000; a bound with a time zone other than Z. Every read is through the Maintainer's login, in the canary alone, of runs the canary already holds where they serve; otherwise a trial workflow makes them on a branch of its own, deleted after the run.",
+ "repo": "combsmith/software-factory-canary",
+ "ran_at": "2026-12-08T13:12:11Z",
+ "exchanges": [
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/machine-user-approves.yml/runs?branch=main&event=workflow_dispatch&per_page=100 (gh api, at the desk): unfiltered (of the answer, total_count and of each run its id, name, head_branch, event, status, conclusion, created_at and run_attempt are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 13:12:11 GMT"
+    },
+    "body": {
+     "total_count": 14,
+     "workflow_runs": [
+      {
+       "id": 47711489130,
+       "name": "approve pull request 133",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "waiting",
+       "conclusion": null,
+       "created_at": "2026-12-06T22:40:09Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40680543036,
+       "name": "approve pull request 63",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "failure",
+       "created_at": "2026-10-28T11:30:55Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40623640194,
+       "name": "approve pull request 64",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "failure",
+       "created_at": "2026-10-28T02:54:26Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40623628943,
+       "name": "approve pull request 61",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T02:54:19Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40617944339,
+       "name": "approve pull request 64",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T01:56:01Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40613055307,
+       "name": "approve pull request 60",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T01:06:56Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40606435712,
+       "name": "approve pull request 59",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T00:05:01Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40605629253,
+       "name": "approve pull request 58",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T23:57:42Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40600042856,
+       "name": "approve pull request 57",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T23:08:41Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40598429281,
+       "name": "approve pull request 56",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T22:55:27Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39314791427,
+       "name": "approve pull request 35",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T19:53:59Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39309002867,
+       "name": "approve pull request 34",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T19:12:22Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39297178728,
+       "name": "approve pull request 34",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T17:47:48Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39256125617,
+       "name": "approve pull request 29",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T12:57:30Z",
+       "run_attempt": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/machine-user-approves.yml/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3C%3D2026-10-28T01%3A06%3A56Z (gh api, at the desk): created at or before T, 2026-10-28T01:06:56Z, the created_at of run 40613055307 (of the answer, total_count and of each run its id, name, head_branch, event, status, conclusion, created_at and run_attempt are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 13:12:12 GMT"
+    },
+    "body": {
+     "total_count": 9,
+     "workflow_runs": [
+      {
+       "id": 40613055307,
+       "name": "approve pull request 60",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T01:06:56Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40606435712,
+       "name": "approve pull request 59",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T00:05:01Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40605629253,
+       "name": "approve pull request 58",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T23:57:42Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40600042856,
+       "name": "approve pull request 57",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T23:08:41Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40598429281,
+       "name": "approve pull request 56",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T22:55:27Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39314791427,
+       "name": "approve pull request 35",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T19:53:59Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39309002867,
+       "name": "approve pull request 34",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T19:12:22Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39297178728,
+       "name": "approve pull request 34",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T17:47:48Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39256125617,
+       "name": "approve pull request 29",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T12:57:30Z",
+       "run_attempt": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/machine-user-approves.yml/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3E2026-10-28T01%3A06%3A56Z (gh api, at the desk): created after T (of the answer, total_count and of each run its id, name, head_branch, event, status, conclusion, created_at and run_attempt are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 13:12:12 GMT"
+    },
+    "body": {
+     "total_count": 5,
+     "workflow_runs": [
+      {
+       "id": 47711489130,
+       "name": "approve pull request 133",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "waiting",
+       "conclusion": null,
+       "created_at": "2026-12-06T22:40:09Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40680543036,
+       "name": "approve pull request 63",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "failure",
+       "created_at": "2026-10-28T11:30:55Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40623640194,
+       "name": "approve pull request 64",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "failure",
+       "created_at": "2026-10-28T02:54:26Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40623628943,
+       "name": "approve pull request 61",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T02:54:19Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40617944339,
+       "name": "approve pull request 64",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T01:56:01Z",
+       "run_attempt": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/machine-user-approves.yml/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3C%3D2026-10-28T01%3A06%3A55Z (gh api, at the desk): created at or before T less one second (of the answer, total_count and of each run its id, name, head_branch, event, status, conclusion, created_at and run_attempt are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 13:12:13 GMT"
+    },
+    "body": {
+     "total_count": 8,
+     "workflow_runs": [
+      {
+       "id": 40606435712,
+       "name": "approve pull request 59",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T00:05:01Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40605629253,
+       "name": "approve pull request 58",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T23:57:42Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40600042856,
+       "name": "approve pull request 57",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T23:08:41Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40598429281,
+       "name": "approve pull request 56",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-27T22:55:27Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39314791427,
+       "name": "approve pull request 35",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T19:53:59Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39309002867,
+       "name": "approve pull request 34",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T19:12:22Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39297178728,
+       "name": "approve pull request 34",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T17:47:48Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 39256125617,
+       "name": "approve pull request 29",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-19T12:57:30Z",
+       "run_attempt": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/machine-user-approves.yml/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3E2026-10-28T01%3A06%3A55Z (gh api, at the desk): created after T less one second (of the answer, total_count and of each run its id, name, head_branch, event, status, conclusion, created_at and run_attempt are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 13:12:14 GMT"
+    },
+    "body": {
+     "total_count": 6,
+     "workflow_runs": [
+      {
+       "id": 47711489130,
+       "name": "approve pull request 133",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "waiting",
+       "conclusion": null,
+       "created_at": "2026-12-06T22:40:09Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40680543036,
+       "name": "approve pull request 63",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "failure",
+       "created_at": "2026-10-28T11:30:55Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40623640194,
+       "name": "approve pull request 64",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "failure",
+       "created_at": "2026-10-28T02:54:26Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40623628943,
+       "name": "approve pull request 61",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T02:54:19Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40617944339,
+       "name": "approve pull request 64",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T01:56:01Z",
+       "run_attempt": 1
+      },
+      {
+       "id": 40613055307,
+       "name": "approve pull request 60",
+       "head_branch": "main",
+       "event": "workflow_dispatch",
+       "status": "completed",
+       "conclusion": "success",
+       "created_at": "2026-10-28T01:06:56Z",
+       "run_attempt": 1
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "removed": [
+  "exchanges[0].request.headers.authorization",
+  "exchanges[1].request.headers.authorization",
+  "exchanges[2].request.headers.authorization",
+  "exchanges[3].request.headers.authorization",
+  "exchanges[4].request.headers.authorization"
+ ],
+ "verdict": "pass"
+}
