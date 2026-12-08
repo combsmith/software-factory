@@ -303,6 +303,14 @@ def from_folder(folder: str, out: str, base=None) -> list:
     return [named[0], run] + named[1:] + [out, os.path.join(folder, "head")]
 
 
+def why(err) -> str:
+    """A refusal's or Stop's own words, written from codes and ids (issue 1779); another fault's class alone."""
+    if isinstance(err, (task.Refused, steps.Stop)):
+        # A schema's complaints, after the colon, can quote a value read.
+        return "%s: %s" % (type(err).__name__, str(err).partition(":")[0])
+    return type(err).__name__
+
+
 def main(argv: list, job_env: dict) -> int:
     argv = argv or ["task", "result"]      # the workflow's form: the reader's folder, and the Result's
     if len(argv) not in (2, 8, 9):
@@ -314,7 +322,7 @@ def main(argv: list, job_env: dict) -> int:
             argv = from_folder(argv[0], argv[1])
         digest = job(argv, job_env, configuration())
     except (task.Refused, steps.Stop, OSError, ValueError) as err:
-        print("harness.run: %s" % type(err).__name__, file=sys.stderr)
+        print("harness.run: %s" % why(err), file=sys.stderr)
         return 1
     print("result.json %s" % digest)
     # The job's output, by the file GitHub names for a step's outputs: the digest alone, which `verify` and `apply`

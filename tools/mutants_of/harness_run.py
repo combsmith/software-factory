@@ -220,4 +220,12 @@ MUTANTS = [
      ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
     ("a structure text left out is said before what else was", 'harness/run.py',
      'sorted(the_task["omitted"] + [left], key=lambda o: o["kind"])', 'the_task["omitted"] + [left]', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
+    # Issue 1779: a refused Run says why, by the code's own words, and quotes no text it read.
+    ("a refused Run prints its class alone", 'harness/run.py',
+     '        return "%s: %s" % (type(err).__name__, str(err).partition(":")[0])', '        return type(err).__name__',
+     ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
+    ("a refusal's schema complaints are printed", 'harness/run.py',
+     'str(err).partition(":")[0])', 'str(err))', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
+    ("any fault's message is printed", 'harness/run.py',
+     '    if isinstance(err, (task.Refused, steps.Stop)):', '    if True:', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
 ]

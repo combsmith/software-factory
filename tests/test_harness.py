@@ -1866,6 +1866,44 @@ class Job(unittest.TestCase):
                 os.chdir(here)
             self.assertFalse((where / "other").exists())
 
+    def test_a_refused_run_prints_why_and_no_text_it_read(self):  # issue 1779
+        import contextlib
+        import io
+        short = facts()
+        short["complete"] = dict(short["complete"], **{next(iter(short["complete"])): False})
+
+        def raises(err):
+            def stand_in(*args, **kwargs):
+                raise err
+            return stand_in
+        cases = (("facts read short", {"facts": short}, None,
+                  "harness.run: Refused: the facts of Run %s were read short\n" % RUN),
+                 ("a schema's complaint", {}, (run.task, "build", raises(task.Refused("task: $.x: 'OUTSIDE' is not one of"))),
+                  "harness.run: Refused: task\n"),
+                 ("a Stop's code", {}, (run.steps, "new_folder", raises(run.steps.Stop("path_outside"))),
+                  "harness.run: Stop: path_outside\n"),
+                 ("a file that is no JSON", {"facts": "OUTSIDE {"}, None, "harness.run: JSONDecodeError\n"))
+        for why, written, patched, line in cases:
+            with tempfile.TemporaryDirectory() as d:
+                where = pathlib.Path(d)
+                paths = self.files(where)
+                for name, value in written.items():
+                    (where / ("%s.json" % name)).write_text(value if isinstance(value, str) else json.dumps(value))
+                errors, here = io.StringIO(), pathlib.Path.cwd()
+                module, name, stand_in = patched or (None, None, None)
+                original = getattr(module, name) if patched else None
+                if patched:
+                    setattr(module, name, stand_in)
+                os.chdir(where)
+                try:
+                    with contextlib.redirect_stderr(errors):
+                        self.assertEqual(run.main(paths, JOB), 1, why)
+                finally:
+                    os.chdir(here)
+                    if patched:
+                        setattr(module, name, original)
+                self.assertEqual(errors.getvalue(), line, why)
+
     def test_the_cli_starts_in_an_empty_directory_with_only_its_environment(self):  # decision 0004
         stand_in = ("import json, os, sys\n"
                     "json.dump({'env': sorted(os.environ), 'cwd': os.getcwd(), 'here': os.listdir('.'),"
