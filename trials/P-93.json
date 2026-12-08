@@ -1,0 +1,1098 @@
+{
+ "schema": "trial/1",
+ "trial": "P-93",
+ "question": "In the canary, a workflow posts completed check runs with its own token, each under a check name of its own, as Apply posts its check run on the head it reads. Does the list Apply's next pass reads to find that run, GET /repos/{repo}/commits/{sha}/check-runs?check_name={name}&filter=all&per_page=100, hold the run when asked at once after the create's 201, or can it lag the create the way the read by id did in P-91, and for how long? (issue 1748)",
+ "pass": "Stated before the run, from issue 1748, which waits on it before ruling how Apply avoids a second check run for one Effect. Pass if, in each of eight rounds, the list asked at once after the create's 201 answers 200 with total_count 1 and that one run, by its id and its external_id. A fail means the list can lag a create, and issue 1748 rules how Apply waits it out or finds the run another way. Recorded, deciding nothing: the list asked before each create; the read by id asked at once after each list; and, for a round whose first list lacks the run, the lists asked about 3, 15 and 60 seconds after the create, and which of them first holds it. Not asked: a check run posted by the Factory's own App, which the Maintainer's login cannot act as; a list filtered by app_id; a lag rarer than one round in eight, which a pass cannot rule out. Runs through the Maintainer's login in the canary alone; the check runs are posted by the workflow's token as github-actions, because the Maintainer's login may create check runs only through an App; the branch and the workflow runs are deleted after the run.",
+ "repo": "combsmith/software-factory-canary",
+ "ran_at": "2026-12-08T15:33:30Z",
+ "exchanges": [
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-1&filter=all&per_page=100 (gh api, in the job): round 1: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:33:56 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 1: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-1",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-1",
+     "output": {
+      "title": "p93-list-1",
+      "summary": "round 1"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:33:56 GMT"
+    },
+    "body": {
+     "id": 147578975131,
+     "name": "p93-list-1",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-1",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-1&filter=all&per_page=100 (gh api, in the job): round 1: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:33:57 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147578975131,
+       "name": "p93-list-1",
+       "external_id": "p93-1",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147578975131 (gh api, in the job): round 1: the read by id at once after that list, 0.4 s after the create answered (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:33:57 GMT"
+    },
+    "body": {
+     "id": 147578975131,
+     "name": "p93-list-1",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-1",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-2&filter=all&per_page=100 (gh api, in the job): round 2: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:00 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 2: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-2",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-2",
+     "output": {
+      "title": "p93-list-2",
+      "summary": "round 2"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:00 GMT"
+    },
+    "body": {
+     "id": 147579018146,
+     "name": "p93-list-2",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-2",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-2&filter=all&per_page=100 (gh api, in the job): round 2: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:01 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147579018146,
+       "name": "p93-list-2",
+       "external_id": "p93-2",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147579018146 (gh api, in the job): round 2: the read by id at once after that list, 0.4 s after the create answered (the answer's body is kept whole; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:01 GMT"
+    },
+    "body": {
+     "message": "Not Found",
+     "documentation_url": "https://docs.github.com/rest/checks/runs#get-a-check-run",
+     "status": "404"
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-3&filter=all&per_page=100 (gh api, in the job): round 3: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:03 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 3: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-3",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-3",
+     "output": {
+      "title": "p93-list-3",
+      "summary": "round 3"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:04 GMT"
+    },
+    "body": {
+     "id": 147579061951,
+     "name": "p93-list-3",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-3",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-3&filter=all&per_page=100 (gh api, in the job): round 3: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:04 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147579061951,
+       "name": "p93-list-3",
+       "external_id": "p93-3",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147579061951 (gh api, in the job): round 3: the read by id at once after that list, 0.4 s after the create answered (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:05 GMT"
+    },
+    "body": {
+     "id": 147579061951,
+     "name": "p93-list-3",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-3",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-4&filter=all&per_page=100 (gh api, in the job): round 4: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:07 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 4: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-4",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-4",
+     "output": {
+      "title": "p93-list-4",
+      "summary": "round 4"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:08 GMT"
+    },
+    "body": {
+     "id": 147579105746,
+     "name": "p93-list-4",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-4",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-4&filter=all&per_page=100 (gh api, in the job): round 4: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:08 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147579105746,
+       "name": "p93-list-4",
+       "external_id": "p93-4",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147579105746 (gh api, in the job): round 4: the read by id at once after that list, 0.4 s after the create answered (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:08 GMT"
+    },
+    "body": {
+     "id": 147579105746,
+     "name": "p93-list-4",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-4",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-5&filter=all&per_page=100 (gh api, in the job): round 5: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:11 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 5: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-5",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-5",
+     "output": {
+      "title": "p93-list-5",
+      "summary": "round 5"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:11 GMT"
+    },
+    "body": {
+     "id": 147579151213,
+     "name": "p93-list-5",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-5",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-5&filter=all&per_page=100 (gh api, in the job): round 5: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:12 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147579151213,
+       "name": "p93-list-5",
+       "external_id": "p93-5",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147579151213 (gh api, in the job): round 5: the read by id at once after that list, 0.4 s after the create answered (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:12 GMT"
+    },
+    "body": {
+     "id": 147579151213,
+     "name": "p93-list-5",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-5",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-6&filter=all&per_page=100 (gh api, in the job): round 6: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:14 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 6: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-6",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-6",
+     "output": {
+      "title": "p93-list-6",
+      "summary": "round 6"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:15 GMT"
+    },
+    "body": {
+     "id": 147579195763,
+     "name": "p93-list-6",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-6",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-6&filter=all&per_page=100 (gh api, in the job): round 6: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:15 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147579195763,
+       "name": "p93-list-6",
+       "external_id": "p93-6",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147579195763 (gh api, in the job): round 6: the read by id at once after that list, 0.3 s after the create answered (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:16 GMT"
+    },
+    "body": {
+     "id": 147579195763,
+     "name": "p93-list-6",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-6",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-7&filter=all&per_page=100 (gh api, in the job): round 7: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:18 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 7: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-7",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-7",
+     "output": {
+      "title": "p93-list-7",
+      "summary": "round 7"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:18 GMT"
+    },
+    "body": {
+     "id": 147579238069,
+     "name": "p93-list-7",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-7",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-7&filter=all&per_page=100 (gh api, in the job): round 7: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:19 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147579238069 (gh api, in the job): round 7: the read by id at once after that list, 0.3 s after the create answered (the answer's body is kept whole; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:19 GMT"
+    },
+    "body": {
+     "message": "Not Found",
+     "documentation_url": "https://docs.github.com/rest/checks/runs#get-a-check-run",
+     "status": "404"
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-7&filter=all&per_page=100 (gh api, in the job): round 7: the list about 3 seconds after the create, 3.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:22 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147579238069,
+       "name": "p93-list-7",
+       "external_id": "p93-7",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-8&filter=all&per_page=100 (gh api, in the job): round 8: the list before the create (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:24 GMT"
+    },
+    "body": {
+     "total_count": 0,
+     "check_runs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): round 8: the create (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": {
+     "name": "p93-list-8",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "status": "completed",
+     "conclusion": "neutral",
+     "external_id": "p93-8",
+     "output": {
+      "title": "p93-list-8",
+      "summary": "round 8"
+     }
+    }
+   },
+   "response": {
+    "status": 201,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:25 GMT"
+    },
+    "body": {
+     "id": 147579312910,
+     "name": "p93-list-8",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-8",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/commits/fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb/check-runs?check_name=p93-list-8&filter=all&per_page=100 (gh api, in the job): round 8: the list at once after the create, 0.0 s after the create answered (of the answer, its total_count and each run's id, name, external_id, status and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:25 GMT"
+    },
+    "body": {
+     "total_count": 1,
+     "check_runs": [
+      {
+       "id": 147579312910,
+       "name": "p93-list-8",
+       "external_id": "p93-8",
+       "status": "completed",
+       "app": {
+        "slug": "github-actions"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p93-list-lag, run 48095052090, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147579312910 (gh api, in the job): round 8: the read by id at once after that list, 0.4 s after the create answered (of the answer, its id, name, head_sha, external_id, status, conclusion and app's slug are kept; of the headers, its date)",
+    "headers": {
+     "accept": "application/vnd.github+json"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Tue, 08 Dec 2026 15:34:25 GMT"
+    },
+    "body": {
+     "id": 147579312910,
+     "name": "p93-list-8",
+     "head_sha": "fc4ea2fbcaf66f95c9fd46cbc7a4ebbe43a89bdb",
+     "external_id": "p93-8",
+     "status": "completed",
+     "conclusion": "neutral",
+     "app": {
+      "slug": "github-actions"
+     }
+    }
+   }
+  }
+ ],
+ "removed": [
+  "exchanges[0].request.headers.authorization",
+  "exchanges[1].request.headers.authorization",
+  "exchanges[2].request.headers.authorization",
+  "exchanges[3].request.headers.authorization",
+  "exchanges[4].request.headers.authorization",
+  "exchanges[5].request.headers.authorization",
+  "exchanges[6].request.headers.authorization",
+  "exchanges[7].request.headers.authorization",
+  "exchanges[8].request.headers.authorization",
+  "exchanges[9].request.headers.authorization",
+  "exchanges[10].request.headers.authorization",
+  "exchanges[11].request.headers.authorization",
+  "exchanges[12].request.headers.authorization",
+  "exchanges[13].request.headers.authorization",
+  "exchanges[14].request.headers.authorization",
+  "exchanges[15].request.headers.authorization",
+  "exchanges[16].request.headers.authorization",
+  "exchanges[17].request.headers.authorization",
+  "exchanges[18].request.headers.authorization",
+  "exchanges[19].request.headers.authorization",
+  "exchanges[20].request.headers.authorization",
+  "exchanges[21].request.headers.authorization",
+  "exchanges[22].request.headers.authorization",
+  "exchanges[23].request.headers.authorization",
+  "exchanges[24].request.headers.authorization",
+  "exchanges[25].request.headers.authorization",
+  "exchanges[26].request.headers.authorization",
+  "exchanges[27].request.headers.authorization",
+  "exchanges[28].request.headers.authorization",
+  "exchanges[29].request.headers.authorization",
+  "exchanges[30].request.headers.authorization",
+  "exchanges[31].request.headers.authorization",
+  "exchanges[32].request.headers.authorization"
+ ],
+ "verdict": "fail"
+}
