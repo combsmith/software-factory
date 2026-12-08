@@ -203,6 +203,9 @@ def with_structure(the_task: dict, head: str, told: str) -> dict:
     change = [t for t in the_task["texts"] if t["id"].startswith("diff:")]
     if len(change) != 1:
         return the_task
+    if not (isinstance(head, str) and os.path.isdir(head)):
+        # No head to read: left out and said, never a fault.
+        return omitting(the_task, 0)
     body = structure.text(head_files(head), NUMBER.sub("", change[0]["body"]))
     if not body:
         return the_task
@@ -211,7 +214,12 @@ def with_structure(the_task: dict, head: str, told: str) -> dict:
     with_it = dict(the_task, texts=the_task["texts"] + [shown])
     if task.carried(body) <= STRUCTURE_ROOM and len(engine.argv("", with_it, "", "", told, True)[2].encode()) <= engine.LONGEST:
         return with_it
-    left = {"kind": "structure", "texts": 1, "characters": len(body)}
+    return omitting(the_task, len(body))
+
+
+def omitting(the_task: dict, characters: int) -> dict:
+    """The Task with its structure text, of `characters`, left out and said."""
+    left = {"kind": "structure", "texts": 1, "characters": characters}
     return dict(the_task, omitted=sorted(the_task["omitted"] + [left], key=lambda o: o["kind"]))
 
 

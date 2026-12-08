@@ -1527,6 +1527,20 @@ class Passes(unittest.TestCase):
         run.answer(other, JOB, dict(switched(structure=True), release=other["release"]), cli, Clock(*[0.0] * 20), SESSION)
         sent_other = cli.asked()[0]["args"]
         self.assertEqual(json.loads(sent_other[sent_other.index("-p") + 1].split(engine.TASK, 1)[1])["texts"], other["texts"])
+        # With no head to read, a review fails before the CLI; the text is left out and said.
+        lone = tempfile.NamedTemporaryFile(suffix=".py")
+        self.addCleanup(lone.close)
+        for given in (None, lone.name, os.path.join(lone.name, "missing")):
+            with self.subTest(head=given):
+                cli = CLI()
+                r = run.answer(the_task, JOB, dict(switched(structure=True), release=the_task["release"]), cli,
+                               Clock(*[0.0] * 20), SESSION, given)
+                self.assertEqual((r["status"], r["reason"], cli.asked()), ("failed", "head_unreadable", []))
+                told = run.instructions(ROOT, the_task)
+                self.assertEqual(run.with_structure(the_task, given, told), dict(the_task, omitted=[
+                    {"kind": "structure", "texts": 1, "characters": 0}]))
+                self.assertEqual(run.with_structure(crowded, given, told)["omitted"],
+                                 [crowded["omitted"][0], {"kind": "structure", "texts": 1, "characters": 0}, crowded["omitted"][1]])
 
     def test_a_task_is_split_at_each_changed_files_header_within_a_bound(self):
         the_task = built()
