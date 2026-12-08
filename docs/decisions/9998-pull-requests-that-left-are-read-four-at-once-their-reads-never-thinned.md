@@ -10,7 +10,8 @@ Status: accepted. The Solution Architect's ruling of 2026-12-08 on issue 1025, p
 | Its rules | 1138's: kept in the listed order, each thread timing its own reads, and no read begun in a thread once these reads see a rate limit. |
 | A rate limit | Leaves that pull request short and owed to the next pass, as a read not answered is, even where its read went on. |
 | What is still read | Every pull request that left, on every pass, until the window passes its leaving (decisions 0061 and 0241, issue 787). |
-| Held | Stopping or thinning these reads, until `seen_gone`'s 90th percentile passes 60 seconds again or a whole pass's passes 360 seconds. This replaces the deferred half of 1138's "Rejected and deferred" row; its rejection stands. |
+| Held | Stopping or thinning these reads, until a whole pass's 90th percentile passes 360 seconds. `seen_gone`'s logged seconds add up each thread's time (1138), so they measure no wall time. |
+| 1138's last row | This replaces its deferred half; its rejection stands. |
 
 Limits: a rate limit seen earlier in the pass, by the open pull requests' reads, does not stop these reads from beginning at once.
 
