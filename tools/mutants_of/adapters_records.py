@@ -30,7 +30,7 @@ MUTANTS = [
     ("T is the newest row's", "adapters/records.py",
      "        bound = min(created)\n", "        bound = max(created)\n", (ONE_PAST,)),
     ("a run read twice is listed twice", "adapters/records.py",
-     '        rows += [row for row in got if not isinstance(row, dict) or row.get("id") not in seen]\n',
+     "        rows += [row for row, i in zip(got, ids) if i is None or i not in seen]\n",
      "        rows += got\n", (ONE_PAST,)),
     ("the second slice's bound is used for every later one", "adapters/records.py",
      "        bound = min(created)\n", "        bound = bound or min(created)\n", (WALKED,)),

@@ -1683,12 +1683,14 @@ class Records(unittest.TestCase):
         self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1000, False, 10))
 
     def test_a_run_whose_id_is_not_a_whole_number_leaves_the_list_not_whole(self):
-        for odd in ([], {}, "1000999", True, 1000999.0, None):
+        # Each odd id stands in for the row's own, so no case is caught as a repeat; in the first slice or a later one.
+        for at, odd in [(at, odd) for at in (5, 1000)
+                        for odd in (lambda i: [], lambda i: {}, str, lambda i: True, float, lambda i: None)]:
             rows = [nth_run(n) for n in range(1001)]
-            rows[1000]["id"] = odd
+            rows[at]["id"] = odd(rows[at]["id"])
             got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
                                per_page=100)
-            self.assertIs(got["complete"], False, odd)
+            self.assertIs(got["complete"], False, (at, rows[at]["id"]))
 
     def test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole(self):
         for odd in ("2026-12-07 23:43:21", None, "2026-12-07T23:43:21.5Z"):
