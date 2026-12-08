@@ -1,4 +1,4 @@
-# 0000. A run list past the thousand GitHub serves is read on in slices
+# 1741. A run list past the thousand GitHub serves is read on in slices
 
 Status: accepted. 2026-12-08, the Solution Architect's ruling of 2026-12-08; issue 1737. Amends the "What bounds it" row of decision 0199; L-53's rule stands.
 
@@ -19,7 +19,7 @@ Limits: whether GitHub's `created` filter gives exactly the runs at or before a 
 
 ## Why
 
-On 2026-12-08 the review workflow's list counted 992 runs, and past 1,000 every pass would defer every Run. A window by creation was rejected: the Kernel reads an item's Runs of any age, for its Run ceiling and its Holds, and the oldest open item predates the list. Deleting old runs was rejected: it destroys the only evidence of what those Runs did. Read in slices, a list is whole by L-53's meaning again, and wherever the filter misbehaves the ids fall short or the walk stalls, so it fails closed.
+On 2026-12-08 the review workflow's list counted 992 runs, and past 1,000 every pass would defer every Run. A window by creation was rejected: the Kernel reads an item's Runs of any age, for its Run ceiling and its Holds, and the oldest open item predates the list. Deleting old runs was rejected: it destroys the only evidence of what those Runs did. Read in slices, a list is whole by L-53's meaning again; where the filter misbehaves, it fails closed.
 
 ## Boundaries
 
