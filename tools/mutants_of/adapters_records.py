@@ -103,6 +103,9 @@ MUTANTS = [
     ("the floor stands a day less behind now", "adapters/records.py",
      "BEHIND = 35 * 24 * 60 * 60 ", "BEHIND = 34 * 24 * 60 * 60 ",
      ("tests.test_controller.Floor.test_the_floor_is_the_oldest_creation_or_now_less_behind",)),
+    ("the floor stands a day behind now", "adapters/records.py",
+     "BEHIND = 35 * 24 * 60 * 60 ", "BEHIND = 1 * 24 * 60 * 60 ",
+     ("tests.test_controller.Floor.test_no_configured_window_over_runs_reaches_past_behind",)),
     # When GitHub's limit resets, and when a Run ended, from which the pass waits it out (issue 838).
     ("a completed Run says no end", "adapters/records.py",
      '        record["ended_at"] = row["updated_at"]\n', "        pass\n", RESET),
