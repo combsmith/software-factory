@@ -13,6 +13,7 @@ BOUND = 'tests.test_harness.Structure.test_each_bound_leaves_out_what_is_past_it
 CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_costs_no_more_than_its_length'
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
+LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
 MUTANTS = [
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
     ("a use on a window's last line is missed", T, 'window[1] + 1)', 'window[1])', (SHOWN,)),
@@ -172,4 +173,10 @@ MUTANTS = [
      '    if len(unread) > len(touched_unread) and named:\n', '    if len(unread) > len(touched_unread):\n', (DEEP,)),
     ('a changed file past the bounds is not named', T, '    if touched_past:\n', '    if False:\n', (PAST,)),
     ('a test case is looked up in a list of the others', T, '        shown = set(plain)\n', '        shown = plain\n', (CASES,)),
+    ('a relative import past the top package binds a name', T,
+     '                if node.level > len(parts):\n                    continue\n', '', (LEVEL,)),
+    ('a changed file too deep counts among the other files', T,
+     '    if len(unread) > len(touched_unread) and named:\n', '    if unread and named:\n', (DEEP,)),
+    ('a change only to paths not plain says nothing', T,
+     '    if not lines and not unsafe:\n', '    if not lines:\n', (PLAIN,)),
 ]

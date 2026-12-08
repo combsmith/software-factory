@@ -3133,6 +3133,10 @@ class Structure(unittest.TestCase):
         files["pkg/mod.py"] = self.MOD
         self.assertIn("Left out: 2 other files too deep or too large to parse, so not searched;",
                       structure.text(files, change("pkg/mod.py", 4, "+    return 1\n")))
+        both = structure.text(dict(self.FILES, **{"pkg/deep.py": deep}),
+                              change("pkg/mod.py", 4, "+    return 1\n") + change("pkg/deep.py", 1, "+x\n"))
+        self.assertIn("Left out: changed files too deep or too large to parse: pkg/deep.py;", both)
+        self.assertNotIn("other files", both)
         # Within the bound, the same line parses.
         structure.parse("x = (" + "-1, " * (structure.DEEPEST - 2) + ")\n")
 
@@ -3169,6 +3173,8 @@ class Structure(unittest.TestCase):
             "ok.py:4 g (function)\n  called from: none found\n  tests: none found\n"
             "Left out: 1 changed files of Python whose paths are not plain; "
             "1 changed functions or classes whose names are not plain.\n"))
+        self.assertEqual(structure.text(files, change("a b.py", 2, "+    pass\n")),
+                         structure.HEAD + "Left out: 1 changed files of Python whose paths are not plain.\n")
         quoted = ('+++ "b/a\\tb.py"', "+++ b/a b.py\t", '+++ "b/\\303\\251.py"')
         self.assertEqual(structure.touched("".join("diff --git x\n%s\n@@ -1 +1 @@\n+x\n" % row for row in quoted)), ({}, 3))
         names = {"a.py": "def %s():\n    pass\n\ndef %s():\n    pass\n" % ("f" * 100, "g" * 101)}
@@ -3227,6 +3233,13 @@ class Structure(unittest.TestCase):
         with unittest.mock.patch.multiple(structure, NAMED=2, FILE_BYTES=1):
             text = structure.text({p: "x = 1\n" for p in names}, "".join(change(p, 1, "+x = 1\n") for p in names))
         self.assertIn("too large to parse: p0.py, p1.py, and 1 more.\n", text)
+
+    def test_a_relative_import_past_the_top_package_binds_nothing(self):
+        files = dict(self.FILES, **{"pkg/sub/far.py": "from .... import mod\n\nmod.f(1)\n",
+                                    "pkg/sub/near.py": "from .. import mod\n\nmod.f(1)\n"})
+        text = structure.text(files, change("pkg/mod.py", 4, "+    return 1\n"))
+        self.assertIn("pkg/sub/near.py", text)
+        self.assertNotIn("pkg/sub/far.py", text)
 
     def test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found(self):
         files = {"a.py": "x = 1\n", "b.py": "def f():\n    pass\n"}
