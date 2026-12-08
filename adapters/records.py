@@ -122,8 +122,6 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tu
         first = count if first is None else first
         ids = [_id(row) for row in got]
         rows += [row for row, i in zip(got, ids) if i is None or i not in seen]
-        if None in ids:
-            return rows, reads, False
         seen.update(ids)
         if not whole or len(got) != min(count, SERVED) or len(set(ids)) != len(got):
             return rows, reads, False
@@ -138,7 +136,8 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tu
 
 
 def _id(row):
-    """A row's id if it is a whole number, else None: so an odd id is never hashed, nor `True` read as 1."""
+    """A row's id if it is a whole number, else None, so an odd id is never hashed; `_record` leaves its row not
+    whole."""
     found = row.get("id") if isinstance(row, dict) else None
     return found if isinstance(found, int) and not isinstance(found, bool) else None
 
