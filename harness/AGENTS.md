@@ -1,7 +1,6 @@
 # harness/
-One Run's jobs. `task.py` builds the Task, `engine.py` runs the CLI with no tool or secret but its own, `run.py` writes the Result, its digest and a push's patch. `apply.py` re-reads the item and writes what it may by a narrowed token; `bundle.py` holds a push
-to the base's list, `push.py` lands it; `approve.py` approves (decision 0055). Steps: `read.py`, `verify.py`, `apply_step.py`, `outcome.py`, `approve_step.py`, `reread.py`, `queue.py`, `queue_step.py` (decision 0130), `steps.py`. `eval/`: its `AGENTS.md`.
-`draft.py` builds an opening's draft: its title held to `tools/pr_title.py` with the issue's `(#N)` after it, and its body led by the closing line (decision 1321).
+One Run's jobs. `task.py` builds the Task, `engine.py` runs the CLI, `run.py` writes the Result, its digest and a push's patch, `apply.py` writes what it may by a narrowed token, `bundle.py` holds a push to the base's list, `push.py` lands it,
+`approve.py` approves (decision 0055), `draft.py` drafts openings (decision 1321). Steps: `read.py`, `verify.py`, `apply_step.py`, `outcome.py`, `approve_step.py`, `reread.py`, `queue.py`, `queue_step.py` (decision 0130), `steps.py`. `eval/`: its `AGENTS.md`.
 Not built yet, by the stories that hold their rules: opening.py, fix.py.
 
 | Rule | Held by |
@@ -27,6 +26,7 @@ Not built yet, by the stories that hold their rules: opening.py, fix.py.
 | `apply` refuses an Effect not permitted, a thread off the item, or a Finding posted other than once or out of place | `tests/test_apply.py::test_effects_the_task_does_not_permit_or_findings_posted_other_than_once_write_nothing` |
 | A Disposition is its Role's half, on each Finding shown alone; `security` never on declined or deferred | `tests/test_apply.py::test_a_disposition_gives_one_half_and_only_the_half_its_role_may_make`, `tests/test_apply.py::test_each_finding_shown_is_ruled` |
 | A review is a comment on the admitted commit; a check run is named by `apply`; a Finding is written from its surface | `tests/test_apply.py::test_a_result_on_the_item_as_admitted_is_written_and_recorded_from_what_was_read_back` |
+| A check run is made once a Run, keyed by the Run, so a lagging list makes no second | `tests/test_apply.py::test_a_check_run_is_made_once_a_run_keyed_by_the_run` |
 | The Result is taken by the digest `run` reported, and held to its schema | `tests/test_apply.py::test_a_result_is_taken_by_the_digest_run_reported_and_held_to_its_schema` |
 | A Role's push is held to the base's protected paths and model Lens inputs, read from its bundle, before anything is minted | `tests/test_apply.py::test_a_push_is_held_before_anything_is_minted_and_its_refusal_recorded` |
 | Nothing is minted for a refused Result, and the token is revoked whatever happens | `tests/test_apply.py::test_nothing_is_minted_for_a_refused_result_and_the_token_is_revoked_whatever_happens` |
