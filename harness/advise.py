@@ -282,7 +282,7 @@ def folder_of(base, out: str) -> steps.Folder:
         raise steps.Stop("out_exists")
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
-    folder = steps.held(path)
+    folder = steps.standing(base, out)
     # What an earlier start of the step left may have asked: no yes is asked on twice (the Factory Builder, 2026-12-02).
     if os.listdir(folder.fd) != [unasked.COST] or not unasked_in(folder):
         raise steps.Stop("out_exists")

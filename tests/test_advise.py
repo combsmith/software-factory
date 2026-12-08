@@ -749,6 +749,21 @@ class Advise(unittest.TestCase):
                 self.assertEqual((os.listdir(moved), json.loads(pathlib.Path(moved, "advice-cost.json").read_text())),
                                  (["advice-cost.json"], {"asks": 1}))
 
+        # Issue 1730: a folder above a standing OUT swapped for a link after the check is never followed.
+        with tempfile.TemporaryDirectory() as where:
+            for at in ("stage", "sibling"):
+                os.makedirs(os.path.join(where, at, "advice"))
+                pathlib.Path(where, at, "advice", "advice-cost.json").write_text('{"asks": 0, "cost_usd": 0}')
+            checked = steps.inside
+
+            def swapped(base, path):
+                real = checked(base, path)
+                os.rename(os.path.join(where, "stage"), os.path.join(where, "moved"))
+                os.symlink(os.path.join(where, "sibling"), os.path.join(where, "stage"))
+                return real
+            with mock.patch.object(steps, "inside", swapped), self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                advise.folder_of(where, "stage/advice")
+
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
         results, azure_, _ = advised([response(), completion()], first=True)

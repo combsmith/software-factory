@@ -55,6 +55,21 @@ def held(path: str) -> Folder:
     return Folder(path, fd)
 
 
+def _down(root: str, above: list) -> int:
+    """The folder `above` names below `root`, opened by each one name in turn and none through a link; the caller
+    closes it. OSError where one is a link, or no folder."""
+    at = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in above:
+            down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            os.close(at)
+            at = down
+    except OSError:
+        os.close(at)
+        raise
+    return at
+
+
 def new_folder(base, path: str) -> Folder:
     """A folder made for this step alone, inside `base`; Stop `out_exists` if anything is there, a link among them.
     It is made and held through each folder above it from `base` down, each opened by its one name and none through
@@ -64,12 +79,9 @@ def new_folder(base, path: str) -> Folder:
     if os.path.lexists(os.path.join(root, path)):
         raise Stop("out_exists")
     *above, name = os.path.relpath(real, root).split(os.sep)
-    at, made = os.open(root, os.O_RDONLY | os.O_DIRECTORY), None
+    at, made = None, None
     try:
-        for part in above:
-            down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
-            os.close(at)
-            at = down
+        at = _down(root, above)
         os.mkdir(name, 0o700, dir_fd=at)
         made = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
         if os.listdir(made):
@@ -79,8 +91,31 @@ def new_folder(base, path: str) -> Folder:
             os.close(made)
         raise Stop("out_exists") from None
     finally:
-        os.close(at)
+        if at is not None:
+            os.close(at)
     return Folder(real, made)
+
+
+def standing(base, path: str) -> Folder:
+    """The folder that stands at `path`, plain names below `base` the step has checked, held through each folder above
+    it as `new_folder` makes one (issue 1730); Stop `path_outside` for a name that is not plain, `out_exists` where
+    one is a link, or no folder."""
+    parts = path.split("/") if isinstance(path, str) else [""]
+    if any(part in ("", os.curdir, os.pardir) for part in parts):     # an absolute path's first part is ""
+        raise Stop("path_outside")
+    root = os.path.realpath(str(base))
+    *above, name = parts
+    try:
+        at = _down(root, above)
+    except OSError:
+        raise Stop("out_exists") from None
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+    except OSError:
+        raise Stop("out_exists") from None
+    finally:
+        os.close(at)
+    return Folder(os.path.join(root, *parts), fd)
 
 
 def write(folder: Folder, name: str, data) -> None:
