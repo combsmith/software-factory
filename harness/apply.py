@@ -429,7 +429,8 @@ def requests(task: dict, result: dict, head: str, role: dict, since: str = None)
         out.append((push["id"], "push_commits", {"commit": head, "bundle": dict(push["bundle"])}))
     for review in result["effects"].get("submit_review", ()):
         out.append((review["id"], "submit_review", {
-            "commit": head, "event": "COMMENT", "body": review["body"] or ("" if review["comments"] else NO_COMMENT),
+            "commit": head, "event": "COMMENT",
+            "body": review["body"] if (review["body"] or "").strip() else ("" if review["comments"] else NO_COMMENT),
             "comments": [dict(_place(raised[c["finding"]]), finding=c["finding"], body=c["body"])
                          for c in review["comments"]]}))
     for check in result["effects"].get("create_check_run", ()):

@@ -315,9 +315,15 @@ class Apply(unittest.TestCase):
         # A review with no comment and no body is sent apply's fixed line, never an empty body GitHub refuses (#1716).
         bare = copy.deepcopy(res)
         bare["effects"]["submit_review"][0]["comments"] = []
-        self.assertEqual(apply.requests(task, bare, HEAD, ROLE)[0][2]["body"], apply.NO_COMMENT)
+        for blank in (None, "", "  \n"):
+            bare["effects"]["submit_review"][0]["body"] = blank
+            self.assertEqual(apply.requests(task, bare, HEAD, ROLE)[0][2]["body"],
+                             "This review raises no new finding that gates.")
         bare["effects"]["submit_review"][0]["body"] = "One line."
         self.assertEqual(apply.requests(task, bare, HEAD, ROLE)[0][2]["body"], "One line.")
+        said = copy.deepcopy(res)
+        said["effects"]["submit_review"][0]["body"] = "One line."
+        self.assertEqual(apply.requests(task, said, HEAD, ROLE)[0][2]["body"], "One line.")
         # A check run's name, conclusion and key are apply's, from the Task's Role and Run.
         self.assertEqual((check["commit"], check["name"], check["conclusion"], check["external_id"]),
                          (HEAD, "factory / pr-review", "success", "%s:e2" % RUN))

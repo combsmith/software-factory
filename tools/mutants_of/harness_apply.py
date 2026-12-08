@@ -489,9 +489,13 @@ MUTANTS = [
      'if item["type"] == "issue" else "opening_not_on_issue"', 'if item else "opening_not_on_issue"', ('tests.test_apply.Opening.test_a_refused_draft_is_the_roles_attempt_and_its_run_was_told_the_rule',)),
     # Issue 1716: GitHub refuses a comment review with neither a body nor a comment, so apply sends its fixed line.
     ("a review with no comment and no body is sent empty", 'harness/apply.py',
-     'review["body"] or ("" if review["comments"] else NO_COMMENT)', 'review["body"] or ""',
+     'review["body"] if (review["body"] or "").strip() else ("" if review["comments"] else NO_COMMENT)', 'review["body"] or ""',
      ('tests.test_apply.Apply.test_a_result_on_the_item_as_admitted_is_written_and_recorded_from_what_was_read_back',)),
     ("a review with comments and no body is sent the fixed line", 'harness/apply.py',
-     'review["body"] or ("" if review["comments"] else NO_COMMENT)', 'review["body"] or NO_COMMENT',
+     'review["body"] if (review["body"] or "").strip() else ("" if review["comments"] else NO_COMMENT)', 'review["body"] or NO_COMMENT',
      ('tests.test_apply.Apply.test_a_result_on_the_item_as_admitted_is_written_and_recorded_from_what_was_read_back',)),
+    ("a review with a blank body and no comment is sent blank", 'harness/apply.py',
+     'if (review["body"] or "").strip() else', 'if review["body"] else', ('tests.test_apply.Apply.test_a_result_on_the_item_as_admitted_is_written_and_recorded_from_what_was_read_back',)),
+    ("the fixed line is empty", 'harness/apply.py',
+     'NO_COMMENT = "This review raises no new finding that gates."', 'NO_COMMENT = ""', ('tests.test_apply.Apply.test_a_result_on_the_item_as_admitted_is_written_and_recorded_from_what_was_read_back',)),
 ]
