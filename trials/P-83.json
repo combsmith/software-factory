@@ -617,6 +617,29 @@
           "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48084133237/attempts/1"
         }
       }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p83-rerun-artifact.yml?ref=257064499cedf29199274bbf64986607e5c9984a (gh api, at 2026-12-08T15:02:07Z): the trial workflow at the run's head_sha, read after the run and its clean-up, to show the upload step and its inputs (the whole file is kept)",
+        "headers": {
+          "accept": "application/vnd.github.raw"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/vnd.github.raw; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 15:02:08 GMT",
+          "x-github-request-id": "EEDC:3DB6E1:A514D5:1DAE853:6B181BF0"
+        },
+        "body": "# Platform trial P-83 (combsmith/software-factory#1445): does a re-run's attempt 2 list attempt 1's artifact.\n# Attempt 1 uploads `pass` and fails. A re-run waits, so the Maintainer can list before it uploads; then it uploads its\n# own `pass` and waits again, so he can list while it still runs. The file holds only the attempt's number.\nname: p83-rerun-artifact\non:\n  push:\n    branches: [\"trial/p-83\"]\n    paths: [\"p83/**\", \".github/workflows/p83-rerun-artifact.yml\"]\npermissions: {}\njobs:\n  pass:\n    name: p83 / pass\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    steps:\n      - name: Write the attempt's number\n        env:\n          ATTEMPT: ${{ github.run_attempt }}\n        run: |\n          mkdir pass\n          printf '{\"attempt\": %d}\\n' \"$ATTEMPT\" > pass/pass.json\n      - name: Wait before the upload, on a re-run\n        if: github.run_attempt != '1'\n        run: sleep 180\n      - name: Upload the pass record\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: pass\n          path: pass/pass.json\n          if-no-files-found: error\n      - name: Fail, on the first attempt\n        if: github.run_attempt == '1'\n        run: exit 1\n      - name: Wait after the upload, on a re-run\n        if: github.run_attempt != '1'\n        run: sleep 120\n"
+      }
     }
   ],
   "removed": [
@@ -633,7 +656,8 @@
     "exchanges[10].request.headers.authorization",
     "exchanges[11].request.headers.authorization",
     "exchanges[12].request.headers.authorization",
-    "exchanges[13].request.headers.authorization"
+    "exchanges[13].request.headers.authorization",
+    "exchanges[14].request.headers.authorization"
   ],
   "verdict": "fail"
 }

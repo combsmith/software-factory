@@ -7305,25 +7305,42 @@ class PassRecords(unittest.TestCase):
         # Asked as the records port asks, the run listed attempt 1's record after it failed, none while attempt 2 ran
         # before its upload, and then attempt 2's alone: attempt 1's record is lost to attempt 2 (record 1446).
         found = exchanges("P-83")
-        repo, run = "combsmith/software-factory-canary", 48084133237
+        repo = json.loads((ROOT / "trials" / "P-83.json").read_text())["repo"]
+        run = 48084133237
+        self.assertEqual([e["response"]["status"] for e in found], [200, 200, 201] + [200] * 12)
         lists = [i for i, e in enumerate(found) if "/artifacts?" in e["request"]["call"]]
         self.assertEqual(lists, [0, 3, 8, 11])
         for at in lists:
             self.assertEqual(found[at]["request"]["call"].split()[1],
                              "/repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100" % (repo, run, passes.NAME))
             self.assertEqual(found[at]["request"]["headers"]["cache-control"], "no-cache")
-        listed = [artifacts._listed(github.Replay([found[at]]), repo, run, name=passes.NAME, fresh=True) for at in lists]
-        self.assertEqual([a and a["id"] for a in listed], [16179250612, None, 16178012813, 16178012813])
+        listed = [body("P-83", at)["artifacts"] for at in lists]
+        self.assertEqual([[a["id"] for a in rows] for rows in listed], [[16179250612], [], [16178012813], [16178012813]])
+        self.assertEqual([body("P-83", at)["total_count"] for at in lists], [1, 0, 1, 1])
+        # As `passes.records` asks, which reads the list as GitHub may cache it: the trial asked it uncached.
         self.assertEqual(artifacts.read(github.Replay([found[3]]), repo, run, name=passes.NAME, member=passes.MEMBER,
-                                        fresh=True), (None, True))
+                                        zipped_most=passes.PASSED, held_most=passes.HELD), (None, True))
         during, first = body("P-83", 4), body("P-83", 5)
         self.assertEqual((during["run_attempt"], during["status"]), (2, "in_progress"))
         self.assertEqual((first["run_attempt"], first["status"], first["conclusion"]), (1, "completed", "failure"))
-        steps = {s["name"]: s["status"] for s in body("P-83", 7)["jobs"][0]["steps"]}
-        self.assertEqual(steps["Upload the pass record"], "pending")
+        # The one job of attempt 2 had started before the empty list was asked, and had not uploaded after it.
+        jobs = body("P-83", 7)
+        self.assertEqual((jobs["total_count"], len(jobs["jobs"])), (1, 1))
+        job = jobs["jobs"][0]
+        self.assertEqual((job["run_id"], job["run_attempt"], job["status"]), (run, 2, "in_progress"))
+        asked = [re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1) for e in found]
+        self.assertLess(job["started_at"], asked[3])
+        self.assertLess(asked[3], asked[7])
+        self.assertEqual({s["name"]: s["status"] for s in job["steps"]}["Upload the pass record"], "pending")
+        # The workflow at the run's head: the pinned upload of `pass`, `overwrite` left at its default.
+        workflow = body("P-83", 14)
+        self.assertEqual(found[14]["request"]["call"].split()[1].split("?ref=")[1], during["head_sha"])
+        self.assertIn("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", workflow)
+        self.assertIn("name: pass\n", workflow)
+        self.assertNotIn("overwrite", workflow)
         # Listed, it would have been told apart by time; no artifact names its attempt.
-        self.assertLess(listed[0]["created_at"], during["run_started_at"])
-        self.assertTrue(all("run_attempt" not in a["workflow_run"] for a in listed if a))
+        self.assertLess(listed[0][0]["created_at"], during["run_started_at"])
+        self.assertTrue(all("run_attempt" not in a["workflow_run"] for rows in listed for a in rows))
 
     def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
         # A pass that failed or timed out ran steps, and may have told a yes before it stopped: one that lists no record is
@@ -7464,9 +7481,11 @@ class PassRecords(unittest.TestCase):
     @pending
     def test_a_pass_record_a_trial_downloaded_is_read_as_the_port_reads_it(self):
         # No trial has recorded a pass's artifact yet: the first pass that uploads one, read back by the next, records it.
-        found = [(name.stem, at) for name in sorted((ROOT / "trials").glob("P-*.json"))
-                 for at, e in enumerate(json.loads(name.read_text()).get("exchanges", []))
-                 if "artifacts?name=pass" in str((e.get("request") or {}).get("call"))]
+        # A list of the name with no download after it, as P-83's, records no artifact's bytes.
+        calls = {name.stem: [str((e.get("request") or {}).get("call")) for e in json.loads(name.read_text()).get("exchanges", [])]
+                 for name in sorted((ROOT / "trials").glob("P-*.json"))}
+        found = [(stem, at) for stem, said in calls.items() for at, call in enumerate(said)
+                 if "artifacts?name=pass" in call and any("/zip" in later.split(" (")[0] for later in said[at + 1:])]
         self.assertTrue(found)
 
     def test_a_pass_is_started_by_its_own_run(self):
