@@ -10,14 +10,14 @@ listed and as downloaded, the one download the transport bounds wider than 64 Ki
 
 One page of a hundred runs is read, whatever their status, newest first by when their latest attempt started (trial
 P-94); the completed ones are walked, the pass's own run passed over, until two records are found. A pass that lists
-none makes the records None, unless it is a first attempt whose conclusion says it ran no step or was cancelled: it is
-no record and is passed over. One that failed or timed out ran steps, and is unread until two later passes record. A
-first attempt whose artifact is past its retention ends the reading, since every run before it is older still. A
-re-run's attempt that lists none, or lists a record made before it started, is unread. What cannot be read makes the
-records None, never fewer: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each
-record is handed back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to
-say. With them unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491,
-part 2).
+none makes the records None, unless it is a first attempt whose conclusion says it
+ran no step or was cancelled: it is no record and is passed over. One that failed or timed out ran steps, and is unread
+until two later passes record; so is a re-run's attempt that lists none, or a record made before it started.
+A first attempt past its retention ends the reading, since every run before it is older still. What cannot be
+read makes the records None, never fewer: the pass then waits the whole read gap and knows no chain
+(`controller/pass_.py`). Each record is handed
+back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say. With them
+unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491, part 2).
 
 What started the pass is read from its own run, by its id, never from anything a dispatch carries (decision 0043): its
 event, its actor by id and type, and its attempt.

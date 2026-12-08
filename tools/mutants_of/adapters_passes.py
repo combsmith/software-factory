@@ -11,6 +11,8 @@ T1368 = ('tests.test_adapters.PassRecords.test_a_pass_that_succeeded_and_lists_n
 T1491 = ('tests.test_adapters.PassRecords.test_the_last_two_records_are_found_behind_twenty_cancelled_passes',)
 T_BEHIND = ('tests.test_adapters.PassRecords.test_the_records_behind_a_pass_that_lists_none_are_read_for_the_cache',)
 T_FAILED = ('tests.test_adapters.PassRecords.test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread',)
+OWN1764 = ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread',)
+RERUN1764 = ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_rerun_listing_an_earlier_attempts_record_is_unread',)
 MUTANTS = [
     # Issue 1764: the records after a re-run, read from the unfiltered list in the order its attempts started (P-94).
     ('the passes are ordered by their creation', 'adapters/passes.py',
@@ -25,32 +27,26 @@ MUTANTS = [
     ('a full page under a larger count is torn', 'adapters/passes.py',
      'len(listed) < min(total, PAGE):', 'len(listed) < total:', T1491),
     ("a list without this pass's own run is read", 'adapters/passes.py',
-     '    if me is None:\n        return None\n', '', ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread',)),
+     '    if me is None:\n        return None\n', '', OWN1764),
     ("a record made before its run's latest attempt started is read", 'adapters/passes.py',
-     '        if not isinstance(made, str) or made < row["run_started_at"]:\n            return None\n', '',
-     ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_rerun_listing_an_earlier_attempts_record_is_unread',)),
+     '        if not isinstance(made, str) or made < row["run_started_at"]:\n            return None\n', '', RERUN1764),
     ("a re-run's record past its retention ends the reading", 'adapters/passes.py',
      '            if row["run_attempt"] > 1:\n                return None\n',
-     '            if row["run_attempt"] > 1 and not _expired(seen):\n                return None\n',
-     ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_rerun_listing_an_earlier_attempts_record_is_unread',)),
+     '            if row["run_attempt"] > 1 and not _expired(seen):\n                return None\n', RERUN1764),
     ('a list naming a run twice is read', 'adapters/passes.py',
      '    if len({row["id"] for row in ours}) != len(ours):\n        return None\n', '',
      ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_list_naming_a_run_twice_is_unread',)),
     ('a first attempt created with this one is passed over', 'adapters/passes.py',
-     'row["created_at"] > me["created_at"]', 'row["created_at"] >= me["created_at"]',
-     ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread',)),
+     'row["created_at"] > me["created_at"]', 'row["created_at"] >= me["created_at"]', OWN1764),
     ("a later first attempt is passed over by a re-run of this pass", 'adapters/passes.py',
-     'row["run_attempt"] == 1 == me["run_attempt"]', 'row["run_attempt"] == 1',
-     ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread',)),
+     'row["run_attempt"] == 1 == me["run_attempt"]', 'row["run_attempt"] == 1', OWN1764),
     ("a later re-run is passed over", 'adapters/passes.py',
-     'row["run_attempt"] == 1 == me["run_attempt"]', '1 == me["run_attempt"]',
-     ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread',)),
+     'row["run_attempt"] == 1 == me["run_attempt"]', '1 == me["run_attempt"]', OWN1764),
     ('the passes tied in their start are ordered by the list', 'adapters/passes.py',
      'key=lambda row: (row["run_started_at"], row["id"])', 'key=lambda row: row["run_started_at"]',
      ('tests.test_adapters.PassRecords.test_on_p94s_rows_passes_started_together_are_ordered_by_id',)),
     ('a first attempt created before this one and unfinished is passed over', 'adapters/passes.py',
-     'row["created_at"] > me["created_at"]', 'row["created_at"] != me["created_at"]',
-     ('tests.test_adapters.PassRecords.test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread',)),
+     'row["created_at"] > me["created_at"]', 'row["created_at"] != me["created_at"]', OWN1764),
     ('runs past the page asked for are read', 'adapters/passes.py',
      '    if len(listed) > PAGE:', '    if len(listed) > PAGE + 1:',
      ('tests.test_adapters.PassRecords.test_on_p94s_rows_runs_past_the_page_asked_for_are_unread',)),

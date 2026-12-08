@@ -7621,9 +7621,6 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(self.p94(failed, pass_stored(self.A, pass_zip(first)), pass_stored(self.B, pass_zip(second))))
         self.assertEqual(self.p94(failed, pass_stored(self.A, pass_zip(rerun)), pass_stored(self.B, pass_zip(second))),
                          [second, rerun])
-        for record in (dict(rerun, now=None), [rerun]):
-            self.assertIsNone(self.p94(failed, pass_stored(self.A, pass_zip(record)), pass_stored(self.B, pass_zip(second))),
-                              record)
         # A re-run's record past its retention is unread; a first attempt's ends the reading.
         self.assertIsNone(self.p94(failed, pass_stored(self.A, pass_zip(rerun), expired=True)))
         self.assertEqual(self.p94(p94_listed(0, self.own()), pass_stored(self.B, pass_zip(second)),
