@@ -246,8 +246,7 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
     """([each file but tests that calls `name`, defined in `rel` over the lines `span`], [each test that reaches it, as
     path::case, or a path alone where no one case does], [each such case not plain]), from `trees` and `indexes`."""
     top, _, attr = name.partition(".")
-    if attr.startswith("__") and attr.endswith("__"):
-        attr = ""       # Python calls a dunder method by its class's syntax, Foo(1) or len(x): so where its class is
+    dunder = attr.startswith("__") and attr.endswith("__")
     module, callers, tests, odd = module_of(rel), [], [], []
     for path in sorted(trees):
         own = path == rel
@@ -258,6 +257,8 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
 
         # A method is used where its name is, beside its class's, or alone in the file that defines it.
         def uses(window, named=named, called=called, own=own):
+            if dunder:      # Python calls a dunder method by its class's syntax, Foo(1) or len(x), or by its name
+                return _within(named, window) or _within(called, window)
             return _within(called, window) and (own or _within(named, window)) if attr else _within(named, window)
         if not uses((1, float("inf"))):
             continue

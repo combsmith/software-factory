@@ -3240,16 +3240,20 @@ class Structure(unittest.TestCase):
                  "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n"}
         self.assertEqual(structure.text(files, change("a.py", 3, "+        self.x = x\n")), structure.HEAD + (
             "a.py:2 Foo.__init__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo\n"))
+        files["a.py"] += "\n    def __len__(self):\n        return 1\n"
+        files["tests/test_len.py"] = ("from a import Foo\n\nobj = Foo(1)\n\n\ndef test_len():\n    len(Foo(1))\n\n\n"
+                                      "def test_by_name():\n    obj.__len__()\n")
+        self.assertIn("Foo.__len__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo, "
+                      "tests/test_len.py::test_len, tests/test_len.py::test_by_name\n",
+                      structure.text(files, change("a.py", 6, "+        return 1\n")))
         files["a.py"] += "\n    def __helper(self):\n        pass\n"
         self.assertIn("Foo.__helper (method)\n  called from: none found\n",
-                      structure.text(files, change("a.py", 6, "+        pass\n")))
+                      structure.text(files, change("a.py", 9, "+        pass\n")))
 
     def test_a_relative_import_past_the_top_package_binds_nothing(self):
-        files = dict(self.FILES, **{"pkg/sub/far.py": "from .... import mod\n\nmod.f(1)\n",
-                                    "pkg/sub/near.py": "from .. import mod\n\nmod.f(1)\n"})
-        text = structure.text(files, change("pkg/mod.py", 4, "+    return 1\n"))
-        self.assertIn("pkg/sub/near.py", text)
-        self.assertNotIn("pkg/sub/far.py", text)
+        files = {"pkg/mod.py": "def f():\n    pass\n", "pkg/sub/far.py": "from .... import mod\n\nmod.f()\n",
+                 "pkg/sub/next.py": "from ...pkg import mod\n\nmod.f()\n", "pkg/sub/near.py": "from .. import mod\n\nmod.f()\n"}
+        self.assertIn("called from: pkg/sub/near.py\n", structure.text(files, change("pkg/mod.py", 2, "+    pass\n")))
 
     def test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found(self):
         files = {"a.py": "x = 1\n", "b.py": "def f():\n    pass\n"}
@@ -3259,6 +3263,12 @@ class Structure(unittest.TestCase):
                 self.assertEqual(structure.text(files, diff), structure.HEAD + (
                     "Left out: changed files past the bound of %d files or %d characters, so not parsed: b.py.\n"
                     % (structure.FILES, structure.BYTES)), bound)
+        files = {"a.py": "def f():\n    pass\n", "b.py": "def g():\n    pass\n", "c.py": "x = 1\n"}
+        diff = change("a.py", 2, "+    pass\n") + change("b.py", 2, "+    pass\n")
+        with unittest.mock.patch.multiple(structure, FILES=1):
+            self.assertTrue(structure.text(files, diff).endswith(
+                "Left out: changed files past the bound of 1 files or %d characters, so not parsed: b.py; "
+                "1 files past the bound of 1 files or %d characters, so not searched.\n" % (structure.BYTES, structure.BYTES)))
 
 
 class StructureCost(unittest.TestCase):
@@ -3271,9 +3281,10 @@ class StructureCost(unittest.TestCase):
 
     def test_a_long_dotted_chain_costs_no_more_than_its_length(self):
         # Read link by link, these lines took about 20 s on the desk.
-        files = {"a.py": "def f():\n    pass\n", "b.py": "".join("x%d = a%s\n" % (i, ".a" * 9000) for i in range(6))}
+        files = {"a.py": "def f():\n    pass\n",
+                 "b.py": "".join("x%d = a%s\n" % (i, ".a" * 9000) for i in range(6)) + "from a import f\nf()\n"}
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
-        self.assertNotIn("Left out", self.shown)
+        self.assertIn("called from: b.py\n", self.shown)
         index = structure.index(structure.parse(files["b.py"]), "b.py")
         self.assertEqual(max(len(chain.split(".")) for chain in index["chain"]), structure.CHAIN)
 
