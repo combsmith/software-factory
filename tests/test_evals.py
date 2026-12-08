@@ -1505,21 +1505,27 @@ class EvalJob(unittest.TestCase):
                 self.asked += 1
                 if first in req["path"]:
                     raise RuntimeError("the home is owner-of-it/name-of-it")
-                return {"status": 403, "headers": {"location": "https://name-of-it"}, "body": {"message": "name-of-it"}}
+                return {"status": 404, "headers": {"location": "https://name-of-it"}, "body": {"message": "name-of-it"}}
         for gate in (False, True):
             self.clean()
             self.set(self.cases, gate=gate)
             self.step(job.plan)
             with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
                 self.assertEqual(job.main(lambda e, root, work: the_fetch()(env, self.root, self.work, Refusing(), Heads())), 1)
-            self.assertEqual(out.getvalue(), "home_unreadable status=403 1 status=none 1\n", gate)
-            self.assertTrue(job.SAID.fullmatch(out.getvalue().strip()))
-            for word in ["owner-of-it", "name-of-it", "location"] + list(self.cases) + list(self.pre):
+            self.assertEqual(out.getvalue(), "home_unreadable status=404 1 status=none 1\n", gate)
+            self.assertTrue(job.TALLY.fullmatch(out.getvalue().strip()[len("home_unreadable"):]))
+            hashes = [c["sha256"] for c in json.loads((self.root / "evals" / "pr-review" / "cases.json").read_text())["cases"]]
+            for word in ["owner-of-it", "name-of-it", "location"] + list(self.cases) + list(self.pre) + hashes:
                 self.assertNotIn(word, out.getvalue())
             self.assertFalse((self.work / job.REPORT).exists())
             self.assertEqual(json.loads((self.temp / "heldout" / "fetched.json").read_text()),
-                             {i: "unanswered" for i in self.cases})
+                             {i: "unanswered" if i == first else "not_found" for i in self.cases})
             if not gate:
+                self.clean()
+                self.step(job.plan)
+                with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                    job.main(lambda e, root, work: the_fetch()(env, self.root, self.work, self.home({}), Heads()))
+                self.assertEqual(out.getvalue(), "home_unreadable status=none 2\n")
                 # One case read is no stop.
                 self.clean()
                 self.step(job.plan)
@@ -1538,7 +1544,7 @@ class EvalJob(unittest.TestCase):
                             (" status=403 38 status=none 2", "home_unreadable status=403 38 status=none 2"),
                             (" status=401 1 poc-one", "home_unreadable"), (" status=401 1/2", "home_unreadable"),
                             (" status=600 1", "home_unreadable"), (" status=401 1\nleak", "home_unreadable"),
-                            (" status=401", "home_unreadable"), (7, "home_unreadable")):
+                            (" status=401", "home_unreadable"), ("privatehome", "home_unreadable"), (7, "home_unreadable")):
             with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
                 self.assertEqual(job.main(lambda e, root, work: (_ for _ in ()).throw(job.Stop("home_unreadable", tally))), 1)
             self.assertEqual(out.getvalue(), said + "\n", tally)
@@ -2155,7 +2161,7 @@ class EvalJob(unittest.TestCase):
         self.step(plan)
         filled = dict(raw, facts=job.current_facts(raw["facts"]))
         self.assertEqual(self.step(fetch, self.home({first: (json.dumps(filled, indent=2) + "\n").encode()})),
-                         "home_unreadable")
+                         "fetched 0 of 1 cases")
         self.step(job.score, lambda case: self.fail("a changed case asks nothing"))
         self.assertEqual([c["reasons"] for c in json.loads((self.work / job.REPORT).read_text())["cases"]],
                          [["hash_differs"]])

@@ -5783,7 +5783,7 @@ class Heldout(unittest.TestCase):
         entry = home_set(("c-1", self.ONE))["cases"][0]
 
         def read(found, owner="o", name="home", role="pr-review", which=entry):
-            return heldout.case(github.Replay(found), owner, name, role, which)[:2]
+            return heldout.case(github.Replay(found), owner, name, role, which)
         missing = home_file("c-1", self.ONE)
         missing["response"].update(status=404, body={"message": "Not Found"})
         refused = home_file("c-1", self.ONE)
@@ -5799,15 +5799,16 @@ class Heldout(unittest.TestCase):
                             ([home_file("c-1", self.ONE, content="not base64!")], "unanswered"),
                             ([home_file("c-1", self.ONE, size=len(self.ONE) - 1)], "unanswered"),
                             ([home_file("c-1", self.ONE, content=None)], "unanswered")):
-            self.assertEqual(read(found), (None, code), code)
+            status = 404 if found == [missing] else 500 if found == [refused] else None
+            self.assertEqual(read(found), (None, code, status), code)
         refused["response"]["body"] = "not json"
         refused["response"]["status"] = 200
-        self.assertEqual(read([refused]), (None, "unanswered"))
-        self.assertEqual(read([home_file("c-1", self.ONE, size=heldout.LARGEST)]), (None, "unanswered"))
+        self.assertEqual(read([refused]), (None, "unanswered", None))
+        self.assertEqual(read([home_file("c-1", self.ONE, size=heldout.LARGEST)]), (None, "unanswered", None))
         # GitHub's base64 holds its alphabet and line breaks alone: anything else is no answer of GitHub's.
         loose = home_file("c-1", self.ONE)
         loose["response"]["body"]["content"] = "*" + loose["response"]["body"]["content"]
-        self.assertEqual(read([loose]), (None, "unanswered"))
+        self.assertEqual(read([loose]), (None, "unanswered", None))
         # A case or a Role that could name another file, and a home that could name another repo or climb out of one,
         # are refused before anything is asked: the stand-in would answer anything, and is asked nothing.
         asked = []
@@ -5862,6 +5863,7 @@ class Heldout(unittest.TestCase):
                              ({"status": 99, "headers": {}, "body": {}}, (None, "unanswered", None)),
                              ({"status": True, "headers": {}, "body": {}}, (None, "unanswered", None)),
                              (github.RedirectRefused(600), (None, "unanswered", None)),
+                             ({"status": 404.0, "headers": {}, "body": {}}, (None, "unanswered", None)),
                              (github.Unanswered("o/home-moved"), (None, "unanswered", None))):
             self.assertEqual(heldout.case(Answering(answer), "o", "home", "pr-review", entry), said, answer)
         self.assertEqual([heldout.held(n) for n in (100, 599, 99, 600, "401", True, None)], [100, 599] + [None] * 5)

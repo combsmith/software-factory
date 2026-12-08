@@ -25,9 +25,9 @@
         "status": "401"
       },
       "usage": {
-        "turns": 2,
-        "cost_usd": 0.167688,
-        "seconds": 2.714
+        "turns": null,
+        "cost_usd": null,
+        "seconds": 0
       }
     },
     {

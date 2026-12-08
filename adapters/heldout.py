@@ -49,10 +49,11 @@ def case(transport, owner: str, name: str, role: str, entry) -> tuple:
         return None, "unanswered", held(refused.status)
     except Unanswered:
         return None, "unanswered", None
-    if answer["status"] == 404:
+    status = held(answer["status"])
+    if status == 404:
         return None, "not_found", 404
-    if answer["status"] != 200:
-        return None, "unanswered", held(answer["status"])
+    if status != 200:
+        return None, "unanswered", status
     body = answer["body"]
     if not isinstance(body, dict):
         return None, "unanswered", None

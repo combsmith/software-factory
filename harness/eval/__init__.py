@@ -81,8 +81,8 @@ PREFLIGHT = "preflight"
 CLASS = re.compile(r"[A-Z][A-Za-z0-9_]{0,63}")
 AT = re.compile(r"(?:adapters|controller|harness|kernel|release|tools)/[a-z0-9_/]+\.py:[1-9][0-9]{0,5}")
 WORD = re.compile(r"[a-z][a-z_]{0,63}")
-# What a stop may print: its code, then statuses and counts alone (the Solution Architect's ruling of 2026-12-08).
-SAID = re.compile(r"[a-z_]+( status=([1-5][0-9]{2}|none) [0-9]+)*")
+# What a stop may print beside its code: statuses and counts alone (the Solution Architect's ruling of 2026-12-08).
+TALLY = re.compile(r"( status=([1-5][0-9]{2}|none) [0-9]+)*")
 # The subtypes a cause may name, as the CLI gives them at the pin (`trials/P-13.ended.json`, and the vendor's error of a
 # run that failed): any other is `other`, so that whatever a later pin echoes there is never words (the security pass).
 SUBTYPES = ("success", "error_during_execution", "error_max_turns", "error_max_structured_output_retries",
@@ -97,7 +97,7 @@ NOT_ASKED = {"turns": None, "cost_usd": None, "seconds": 0}
 
 
 class Stop(Exception):
-    """A step that cannot go on, by its code, and a tally that `main` prints beside it only as SAID holds."""
+    """A step that cannot go on, by its code, and a tally that `main` prints beside it only as TALLY holds."""
 
     def __init__(self, code: str, tally: str = ""):
         super().__init__(code)
@@ -447,7 +447,7 @@ def fetch(env: dict, root: pathlib.Path, workspace: pathlib.Path, transport, hea
 
 def _fetched(env: dict, workspace: pathlib.Path, transport, heads, found: dict, place: pathlib.Path) -> tuple:
     """How many of `found`'s cases `fetch` read into `place`, writing why each other was not; and the status, or
-    `none`, of each the home gave no bytes for."""
+    `none`, of each the home sent no file for."""
     from adapters import heldout
     why, causes, refused = {}, {}, []
     # Each case is written as it is read, so that no more than one is held at a time, whatever the set's count.
@@ -458,12 +458,12 @@ def _fetched(env: dict, workspace: pathlib.Path, transport, heads, found: dict, 
         except Exception as err:
             data, code, status = None, "unanswered", None
             causes[entry["id"]] = cause_of(err)
-        # The status GitHub refused a read with is its cause, a number alone (issue 1486).
-        held = type(status) is int and 100 <= status <= 599
-        if held:
+        # The status GitHub refused a read with is its cause, a number alone (issue 1486); a file that came is no refusal.
+        status = heldout.held(status)
+        if status is not None:
             causes[entry["id"]] = {"status": status}
-        if data is None:
-            refused.append(str(status) if held else "none")
+        if code in ("unanswered", "not_found"):
+            refused.append("none" if status is None else str(status))
         if data is not None and heads is not None:
             code = head_of(data, heads_place(env, workspace), entry["id"], heads)
         why[entry["id"]] = code
@@ -1283,8 +1283,7 @@ def main(step, *given) -> int:
     try:
         said = step(dict(os.environ), ROOT, pathlib.Path.cwd(), *given)
     except Stop as stop:
-        told = "%s%s" % (stop.code, stop.tally)
-        print(told if SAID.fullmatch(told) else stop.code)
+        print(stop.code + stop.tally if isinstance(stop.tally, str) and TALLY.fullmatch(stop.tally) else stop.code)
         return 1
     except BaseException:   # a message or a traceback could quote a case or name the home: a code alone, even for an
         print("eval_step_failed")   # interrupt, whose default report would print what it was chained to
