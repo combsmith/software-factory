@@ -476,6 +476,9 @@ HEAD = re.compile(r"[0-9a-f]{40}")
 CANARY_ID = 1414593263
 # The same of the Factory's own repo, as GitHub answers it.
 FACTORY_ID = 1414556245
+# The node types a fixture may read by id: a check run, a check suite and a pull request, whose ids lead with their
+# repo's; an account's id leads with the account's (issue 1718).
+READ_BY_NODE = {"CR", "CS", "PR"}
 
 
 def node_repo(node: str):
@@ -569,7 +572,7 @@ def _nodes(value) -> set:
 
 def _asked(request: dict, home=None) -> tuple:
     """({owners}, {repos}, [what is wrong]) a request names, by its query's root fields, its REST path or its
-    command line; a read by node id is of `home`, the fixture's own repo, alone."""
+    command line."""
     owners, repos, wrong = set(), set(), []
     via, call = request.get("via"), request.get("call")
     if via == "graphql":
@@ -598,10 +601,9 @@ def _asked(request: dict, home=None) -> tuple:
                     continue
                 owners.add(login)
             elif field == "node":
-                # A node id names its repository (node_repo), so a read by id is held to the fixture's own repo, the
-                # canary or the Factory's, by that id (issue 1718).
-                repo = {CANARY_ID: ORG + "/" + CANARY, FACTORY_ID: FACTORY}.get(node_repo(_bound(args, "id", variables)))
-                if repo is None or repo != home:
+                node = _bound(args, "id", variables)
+                repo = {CANARY_ID: ORG + "/" + CANARY, FACTORY_ID: FACTORY}.get(node_repo(node))
+                if repo is None or repo != home or node.partition("_")[0] not in READ_BY_NODE:
                     wrong.append("has a node call whose id is not a node of this fixture's repo: %s" % args[:60])
                     continue
                 owners.add(ORG)
@@ -632,7 +634,7 @@ def _asked(request: dict, home=None) -> tuple:
             if not re.fullmatch(r"[A-Z]+ /\S*", call):
                 return owners, repos, ["is a workflow's call with words after its path; it is written as its method and "
                                        "path alone, so that nothing after them names what the check does not read"]
-            return _asked(dict(request, via="rest"), home)
+            return _asked(dict(request, via="rest"))
         if ADDRESS.search(call):
             wrong.append("is a workflow's report that may name an address, by a slash, a backslash, an @, a percent sign, "
                          "a dotted name or a port; a call a workflow's token made is written as its method and path, and is "
