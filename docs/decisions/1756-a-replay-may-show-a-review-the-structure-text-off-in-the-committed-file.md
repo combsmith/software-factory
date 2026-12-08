@@ -12,7 +12,7 @@ The text is the author's words. So it is kind `structure`, trust `outside`, and 
 
 The bar is stated before the replay. The switch is turned on only if, on the 40 development cases, the review finds at least two more expected Findings and passes no fewer clean cases. Otherwise the code stays, off.
 
-Limits: nothing stops a committed file from turning the switch on; a pull request does that, as 0185 says.
+Limits: nothing stops a committed file from turning the switch on; a pull request does that, as 0185 says. No check holds the bar either: that pull request carries its replay, and a person weighs it.
 
 ## Why
 
