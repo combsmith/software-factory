@@ -193,4 +193,9 @@ MUTANTS = [
      'if node.level > len(parts):', 'if node.level > len(parts) + 1:', (LEVEL,)),
     ('a changed file past the bounds counts among the other files', T,
      '            len(past) - len(touched_past), FILES', '            len(past), FILES', (PAST,)),
+    ('a method whose name only ends in two underscores is used wherever its class is', T,
+     'dunder = attr.startswith("__") and ', 'dunder = ', (DUNDER,)),
+    ('a relative import in a file of no package binds a name', T,
+     'if node.level > len(parts):', 'if parts and node.level > len(parts):', (LEVEL,)),
+    ('only the first changed file past the bounds is named', T, '_named(touched_past))', '_named(touched_past[:1]))', (PAST,)),
 ]

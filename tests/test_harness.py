@@ -3247,13 +3247,16 @@ class Structure(unittest.TestCase):
         self.assertIn("Foo.__len__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo, "
                       "tests/test_len.py::test_len, tests/test_len.py::test_by_name\n",
                       structure.text(files, change("a.py", 6, "+        return 1\n")))
-        files["a.py"] += "\n    def __helper(self):\n        pass\n"
+        files["a.py"] += "\n    def __helper(self):\n        pass\n\n    def helper__(self):\n        pass\n"
         self.assertIn("Foo.__helper (method)\n  called from: none found\n",
                       structure.text(files, change("a.py", 9, "+        pass\n")))
+        self.assertIn("Foo.helper__ (method)\n  called from: none found\n",
+                      structure.text(files, change("a.py", 12, "+        pass\n")))
 
     def test_a_relative_import_past_the_top_package_binds_nothing(self):
         files = {"pkg/mod.py": "def f():\n    pass\n", "pkg/sub/far.py": "from .... import mod\n\nmod.f()\n",
-                 "pkg/sub/next.py": "from ...pkg import mod\n\nmod.f()\n", "pkg/sub/near.py": "from .. import mod\n\nmod.f()\n"}
+                 "pkg/sub/next.py": "from ...pkg import mod\n\nmod.f()\n", "pkg/sub/near.py": "from .. import mod\n\nmod.f()\n",
+                 "top.py": "from .pkg import mod\n\nmod.f()\n"}
         self.assertIn("called from: pkg/sub/near.py\n", structure.text(files, change("pkg/mod.py", 2, "+    pass\n")))
 
     def test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found(self):
@@ -3264,11 +3267,11 @@ class Structure(unittest.TestCase):
                 self.assertEqual(structure.text(files, diff), structure.HEAD + (
                     "Left out: changed files past the bound of %d files or %d characters, so not parsed: b.py.\n"
                     % (structure.FILES, structure.BYTES)), bound)
-        files = {"a.py": "def f():\n    pass\n", "b.py": "def g():\n    pass\n", "c.py": "x = 1\n"}
-        diff = change("a.py", 2, "+    pass\n") + change("b.py", 2, "+    pass\n")
+        files = {"a.py": "def f():\n    pass\n", "b.py": "def g():\n    pass\n", "c.py": "x = 1\n", "d.py": "x = 1\n"}
+        diff = change("a.py", 2, "+    pass\n") + change("b.py", 2, "+    pass\n") + change("c.py", 1, "+x = 1\n")
         with unittest.mock.patch.multiple(structure, FILES=1):
             self.assertTrue(structure.text(files, diff).endswith(
-                "Left out: changed files past the bound of 1 files or %d characters, so not parsed: b.py; "
+                "Left out: changed files past the bound of 1 files or %d characters, so not parsed: b.py, c.py; "
                 "1 files past the bound of 1 files or %d characters, so not searched.\n" % (structure.BYTES, structure.BYTES)))
 
 
