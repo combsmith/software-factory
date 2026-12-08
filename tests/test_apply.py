@@ -2048,7 +2048,8 @@ class Job(unittest.TestCase):
         # A next Run's request for the same Effect is keyed by that Run, so the list holding the first one's check run
         # finds it neither its own nor twice: it makes one of its own.
         first = hub.sent[1]["body"]["external_id"]
-        later = apply.requests(the_task(run="r_01JA7Z"), result(run="r_01JA7Z"), HEAD, ROLE)[1][2]
+        later, = [req for _, kind, req in apply.requests(the_task(run="r_01JA7Z"), result(run="r_01JA7Z"), HEAD, ROLE)
+                  if kind == "create_check_run"]
         self.assertEqual((first, later["external_id"]), ("%s:e2" % RUN, "r_01JA7Z:e2"))
         held = dict(p93[28]["body"]["check_runs"][0], external_id=first, app={"slug": LOGIN[: -len("[bot]")]})
         hub = GitHub((listed, ok({"total_count": 1, "check_runs": [held]})), (create, copy.deepcopy(p93[25])),
