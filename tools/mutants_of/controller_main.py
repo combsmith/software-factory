@@ -72,7 +72,7 @@ MUTANTS = [
     ("a rate limit's answer is an answer", "controller/__main__.py", '        if rate_limited(answer):\n            self.hit = True\n', '        if False:\n            self.hit = True\n', AT_ONCE),
     ("a rate limit is told to no other snapshot", "controller/__main__.py", '            self.seen.append(True)\n', '            pass\n', AT_ONCE),
     ("a part that read on past a rate limit keeps its pull request", "controller/__main__.py", '            if own.hit:\n                # A part', '            if False:\n                # A part', AT_ONCE),
-    ("a rate limit leaves out every snapshot read at once", "controller/__main__.py", '            if own.hit:\n                # A part', '            if seen:\n                # A part', AT_ONCE),
+    ("a rate limit leaves out every snapshot read at once", "controller/__main__.py", '            if own.hit:\n                # A part', '            if limited:\n                # A part', AT_ONCE),
     ("a snapshot's account reader asks past the rate limit", "controller/__main__.py", 'who.through(own), runs_whole', 'who, runs_whole', AT_ONCE),
     ("the entry reads one snapshot at a time by default", "controller/__main__.py", 'err=None, pool=POOL) -> int:', 'err=None, pool=1) -> int:', AT_ONCE),
     ("the pool is one", "controller/__main__.py", 'POOL = 4\n', 'POOL = 1\n', AT_ONCE),

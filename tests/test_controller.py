@@ -4478,6 +4478,13 @@ class Entry(unittest.TestCase):
                                                    lambda n, one, pool, seen: handed.append(list(seen)) or real(n, one, pool, seen)):
                     code, _, _, _ = self.run_entry(Hub(table), pool=None)
                 self.assertEqual((code, handed), (0, expected), (status, where))
+        # One an open pull request's snapshot met holds back the reads that left.
+        table, handed, real = self.table(numbers=[7]), [], entry.snapshots
+        table[("GET", "/repos/%s/pulls/7" % self.HOME)] = {"status": 429, "headers": {}, "body": None}
+        with unittest.mock.patch.object(entry, "snapshots",
+                                        lambda n, one, pool, seen: handed.append(list(seen)) or real(n, one, pool, seen)):
+            code, _, _, _ = self.run_entry(Hub(table), pool=None)
+        self.assertEqual((code, handed), (0, [[], [True]]))
 
     def test_a_rate_limit_is_a_429_or_a_403_with_no_request_left_or_a_time_to_wait(self):  # decision 1138
         def answer(status, **headers):
