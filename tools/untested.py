@@ -341,6 +341,9 @@ def imports(tree: ast.AST, package: str) -> dict:
             base = node.module or ""
             if node.level:
                 parts = package.split(".") if package else []
+                # Python refuses an import past the top package; sliced, it would bind a name in a package above.
+                if node.level > len(parts):
+                    continue
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
             for alias in node.names:

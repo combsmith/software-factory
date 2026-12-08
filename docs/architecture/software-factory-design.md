@@ -17,7 +17,7 @@ things alone one pure function, the Kernel, works out where each item stands and
 next. If a tick is lost, the next one reaches the same answer.
 
 **A Run is one workflow run with up to three jobs.** `run` gives a model a Task and gets back a
-Result that only requests changes. `verify` runs the checks where the author controls nothing.
+Result that only requests changes. `verify` holds the Result to its digest and runs no item code.
 `apply` reads the item again, and only then makes the changes, through the Role's own GitHub App.
 The model never holds a credential that can write. The bytes a Role's own push may land are bounded
 by the guards (`guards/`): pure functions, in a place the Role they bind may not change once it is a
@@ -181,7 +181,7 @@ flowchart TB
     end
     subgraph harness[Harness]
       task[build Task]
-      pre[pre-flight bundle]
+      bun[fill a push's bundle]
       val[validate Result]
     end
     run[run job<br/>LLM credential, read-only token]
@@ -196,7 +196,7 @@ flowchart TB
   pass --> kernel
   pass --> task --> run
   run --> eng
-  run --> pre
+  run --> bun
   run --> verify --> apply
   apply --> val
   apply --> idp
@@ -215,7 +215,7 @@ flowchart TB
 | Effects port | Apply one Effect and read it back | Run in a job that holds an LLM credential |
 | Engine port | Run one vendor CLI on one Task and return its output | Hold a GitHub write credential |
 | Identity port | Mint a token for the Role's App, narrowed to the Effects requested | Mint for a Role other than the one in the Result |
-| Harness | Build the Task, run the pre-flight bundle, validate the Result | Interpret prose |
+| Harness | Build the Task, fill a push's bundle, validate the Result | Interpret prose |
 
 Two ports isolate choices that may change: the engine port (the subscription CLI today, a metered
 API later under FR-73) and the identity port (one App per Role, with the mint rule in one place).
@@ -240,9 +240,9 @@ sequenceDiagram
   K-->>P: Decision: admit(role, intent)
   P->>Ac: upload the pass record: facts read, Decisions made
   P->>Ac: start a Run from that Decision, named for its item
-  R->>R: Engine turns, pre-flight, bounded repair
-  R-->>V: Result and commit bundle, as an artifact with a digest
-  V->>V: run the same checks where the author controls nothing
+  R->>R: Engine turns: no tool, or the read tools alone, held to the commit read
+  R-->>V: Result, and a writing Run's patch beside it, as an artifact with a digest
+  V->>V: take the Result by that digest and hold it to result/1
   V-->>A: verdict and digests
   A->>A: validate Result, re-derive digests
   A->>G: re-read the item, refuse if held, paused, closed or changed
@@ -254,13 +254,13 @@ sequenceDiagram
   P->>G: update the status on the item if the decision changed
 ```
 
-`verify` is a filter, not the verdict. It saves a push by catching failures first, but the code
-under test runs inside it and could forge a pass, and the hub's environment is not the Consumer's.
-The Consumer repo's own required checks, run on what was pushed, remain the verdict. How often the
-two disagree is measured per Consumer, and `verify` is dropped where it is often.
+`verify` holds no secret and no cache. No job of the Factory's runs the item's code (record
+0219). A Run that writes code answers with a patch, `apply` alone pushes it, and
+the item's own required checks, run on what was pushed, are its build and its verdict. A failing
+check makes the item eligible for another Run, as the Lifecycle bounds it.
 
-The `verify` steps are skipped for an Intent that changes no code. The Result artifact exists
-before `apply` starts, so it is the record of what was intended (§3.6).
+`verify`'s checks are `not_run` for every Intent, never `passed`. The Result
+artifact exists before `apply` starts, so it is the record of what was intended (§3.6).
 
 ### 2.4 Four rules restated
 
@@ -675,13 +675,17 @@ A Run is started with one input: a pointer to the Decision that admitted it, in 
 Harness builds the Task from that Decision. A Run started any other way finds no Decision and does
 nothing, so nothing that can merely start a workflow can choose what a Run does.
 
-A Task that contains text of class `outside` or `advisory` is given no shell and no network tool.
-A review needs neither, and text a stranger wrote is exactly what an injection arrives in.
+No Run is given a shell, a network tool, or a tool that runs code or writes (record 0219). Text a
+stranger wrote, of class `outside` or `advisory`, is exactly what an injection arrives in.
 
 A review reads the pull request's head, read-only (decision 0138): the Harness unpacks its tree at the
 commit its diff was read at, by hand and as data, and starts the CLI there with Read, Grep and Glob
 alone. `--restricted` confines them to that folder; `--setting-sources ""` keeps the head's own
 settings and instructions out (P-59). Its files are data, as every text in the Task is.
+
+A Run whose Task permits a push is asked as a review is: it reads the commit its patch is applied
+to with Read, Grep and Glob alone, held to that folder, and has no tool that runs code or writes
+(record 0219). With no commit to read it is never asked: its Result is `failed`, `head_unreadable`.
 
 Trust classes are `maintainer`, `role`, `advisory` and `outside`. Text of any class is data: it
 cannot change the Task's permissions, limits or result schema.
@@ -725,9 +729,12 @@ known. An answer that does not validate is not a Result: the Harness writes the 
 itself, `failed` with the reason `result_invalid`, empty lists and `usage`; a CLI that exits 0 with no
 answer to validate is `no_answer`. A Result has no field
 for a Role, an App, an actor, a `content_id` or a commit hash: each is the Task's, so a model
-cannot claim one, and code changes are local commits handed over as a bundle, whose hash `apply`
-writes after it has pushed and read back. `bundle` and `preflight` come with the author Intents;
-a field added later is optional, or the major version goes up. The Harness hands the CLI a copy of
+cannot claim one. A code change is a patch, the text `git diff` writes, in the push Effect's
+`patch.body`; the model is handed no bundle to fill. The Harness fills the bundle: the artifact
+`result` and the digest of the patch's text as UTF-8. `run` writes the text's bytes beside the
+Result as `bundle.patch`, in the same artifact, and the Result it uploads keeps the bundle and not
+the text. `apply` alone pushes it, taken by that digest, and writes the commit's hash after it has
+read the push back (record 0219). A field added later is optional, or the major version goes up. The Harness hands the CLI a copy of
 `result/1` with its references resolved, the fields the Harness fills removed, `status` narrowed
 to what the Engine may write and `effects` narrowed to the Task's `permitted_effects`.
 

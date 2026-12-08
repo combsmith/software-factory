@@ -4,6 +4,7 @@ UNTESTED_DATA = ("tests.test_untested.Reverts.test_the_lists_of_mutants_are_data
 
 DEEP_EDIT = ("tests.test_untested.Reverts.test_an_edit_too_deep_for_ast_parse_is_never_parsed",)
 DEEP_FILE = ("tests.test_untested.FirstTests.test_a_file_too_deep_for_ast_parse_is_left_unread",)
+PAST_TOP = ("tests.test_untested.FirstTests.test_a_relative_import_past_the_top_package_binds_nothing",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
@@ -338,4 +339,16 @@ MUTANTS = [
      '    except RecursionError:      # ast.dump spends', '    except ZeroDivisionError:      # ast.dump spends', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
     ("a head too deep for ast.dump ends a hunk's candidates", 'tools/untested.py',
      '        tree, head = walk.parse(text), shape(text)\n    except SyntaxError:\n        return []\n    lines = source_lines(text)\n', '        tree = walk.parse(text)\n    except SyntaxError:\n        return []\n    lines, head = source_lines(text), shape(text)\n', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
+    # Issue 1724: a relative import past the top package binds nothing, as Python refuses it.
+    ("the tests to run first credit an import past the top package", "tools/untested.py",
+     "                if node.level > len(parts):\n                    continue\n", "", PAST_TOP),
+    ("the tests to run first drop an import of the top package", "tools/untested.py",
+     "if node.level > len(parts):", "if node.level >= len(parts):", PAST_TOP),
+    ("the tests to run first credit an import one level past the top package", "tools/untested.py",
+     "if node.level > len(parts):", "if node.level > len(parts) + 1:", PAST_TOP),
+    ("the tests to run first credit a relative import in a file of no package", "tools/untested.py",
+     "if node.level > len(parts):", "if parts and node.level > len(parts):", PAST_TOP),
+    ("the tests to run first stop reading a file at an import past the top package", "tools/untested.py",
+     "                if node.level > len(parts):\n                    continue\n",
+     "                if node.level > len(parts):\n                    break\n", PAST_TOP),
 ]

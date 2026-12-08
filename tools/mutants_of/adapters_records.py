@@ -11,8 +11,47 @@ COST_READ = ("tests.test_adapters.Records.test_a_finished_review_runs_advisory_c
 CAPPED = ("tests.test_adapters.Records.test_at_most_a_hundred_failed_runs_outcomes_are_read_newest_first",)
 LIST_FAILED = ("tests.test_adapters.Records.test_a_pass_after_a_failed_list_read_reads_no_fault_again",)
 RESET = ("tests.test_adapters.Records.test_githubs_reset_is_read_with_the_outcome_and_kept_and_a_completed_run_says_when_it_ended",)
+SERVED_ONCE = "tests.test_adapters.Records.test_a_list_of_no_more_than_github_serves_is_read_as_today"
+ONE_PAST = "tests.test_adapters.Records.test_a_list_one_past_what_github_serves_is_read_on_at_or_before_its_oldest_second"
+WALKED = "tests.test_adapters.Records.test_a_list_is_walked_on_from_each_slices_own_oldest_newest_first_and_each_page_stamped"
+STILL = "tests.test_adapters.Records.test_a_full_slice_that_does_not_move_below_its_bound_ends_the_read_not_whole"
+SHORT_OF_FIRST = "tests.test_adapters.Records.test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole"
 TARGETS = ("adapters/records.py",)
 MUTANTS = [
+    # Issue 1737, the Solution Architect's ruling of 2026-12-08: past what GitHub serves, a list is read on in slices.
+    ("a list of exactly 1,000 is sliced", "adapters/records.py",
+     "        if count <= SERVED:\n", "        if count < SERVED:\n", (SERVED_ONCE,)),
+    ("the list stops at the first slice", "adapters/records.py",
+     "        if count <= SERVED:\n", "        if True:\n",
+     ("tests.test_adapters.Records.test_a_list_one_past_what_github_serves_is_read_on_at_or_before_its_oldest_second",
+      "tests.test_adapters.Records.test_a_failed_run_and_a_run_in_progress_in_a_later_slice_are_read_as_in_the_first")),
+    ("the next slice starts below the oldest second", "adapters/records.py",
+     '"&created=%3C%3D"', '"&created=%3C"', (ONE_PAST,)),
+    ("T is the newest row's", "adapters/records.py",
+     "        bound = min(created)\n", "        bound = max(created)\n", (ONE_PAST,)),
+    ("a run read twice is listed twice", "adapters/records.py",
+     '        rows += [row for row in got if not isinstance(row, dict) or row.get("id") not in seen]\n',
+     "        rows += got\n", (ONE_PAST,)),
+    ("the second slice's bound is used for every later one", "adapters/records.py",
+     "        bound = min(created)\n", "        bound = bound or min(created)\n", (WALKED,)),
+    ("a slice that does not move is read as whole", "adapters/records.py",
+     " or (bound is not None and not min(created) < bound)", "", (STILL,)),
+    ("the slices are whole whatever the first count", "adapters/records.py",
+     "            return rows, reads, len(seen) == first\n", "            return rows, reads, True\n", (SHORT_OF_FIRST,)),
+    ("a later slice's count is not held", "adapters/records.py",
+     "        if not whole or len(got) != min(count, SERVED)", "        if not (whole or bound) or len(got) != min(count, SERVED)",
+     ("tests.test_adapters.Records.test_a_later_slice_whose_count_moved_between_its_pages_is_not_whole",)),
+    ("a bound that is no time is sent", "adapters/records.py",
+     "if not all(_time(c) for c in created) or ", "if ",
+     ("tests.test_adapters.Records.test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole",)),
+    ("the slices are read without bound", "adapters/records.py",
+     "    for _ in range(SLICES):\n", "    for _ in iter(int, 1):\n", ("tests.test_adapters.Records.test_the_tenth_slice_is_read_and_no_eleventh",)),
+    ("a slice unanswered is an empty slice", "adapters/records.py",
+     '            raise Unanswered("the runs of %s answered %d" % (workflow, answer["status"]))\n',
+     "            return rows, len(rows), True\n", ("tests.test_adapters.Records.test_a_later_slice_unanswered_is_unanswered",)),
+    ("a slice's reads are not stamped", "adapters/records.py",
+     "_slice(transport, url, workflow, per_page, reads)", "_slice(transport, url, workflow, per_page, reads if bound is None else [])",
+     (WALKED,)),
     # When GitHub's limit resets, and when a Run ended, from which the pass waits it out (issue 838).
     ("a completed Run says no end", "adapters/records.py",
      '        record["ended_at"] = row["updated_at"]\n', "        pass\n", RESET),
@@ -137,12 +176,13 @@ MUTANTS = [
     ("a read's age is not kept", 'adapters/records.py',
      '    return {"read": "runs", "date": _http_date(headers.get("date")), "age": int(age)}\n',
      '    return {"read": "runs", "date": _http_date(headers.get("date")), "age": 0}\n', ('tests.test_adapters',)),
-    ('pages that end short of the count are whole', 'adapters/records.py',
-     '    whole = whole and len(rows) == count and len(set(ids)) == len(rows)\n',
-     '    whole = whole and len(set(ids)) == len(rows)\n', ('tests.test_adapters',)),
+    ('a slice is whole short of its count', 'adapters/records.py',
+     'if not whole or len(got) != min(count, SERVED) or len(set(ids)) != len(got):',
+     'if not whole or len(set(ids)) != len(got):',
+     ('tests.test_adapters.Records.test_a_later_slice_short_of_its_own_count_is_not_whole',)),
     ('a list that is not one is whole', 'adapters/records.py',
-     '            return rows, reads, False\n',
-     '            return rows, reads, True\n', ('tests.test_adapters',)),
+     '            return rows, len(rows) if count is None else count, False\n',
+     '            return rows, len(rows) if count is None else count, True\n', ('tests.test_adapters',)),
     ('a row that cannot be read leaves the list whole', 'adapters/records.py',
      '                    whole = False\n                    continue\n',
      '                    continue\n', ('tests.test_adapters',)),
@@ -183,8 +223,7 @@ MUTANTS = [
      '        whole = whole and total == count\n',
      '        pass\n', ('tests.test_adapters',)),
     ('a run repeated across pages is whole', 'adapters/records.py',
-     '    whole = whole and len(rows) == count and len(set(ids)) == len(rows)\n',
-     '    whole = whole and len(rows) == count\n', ('tests.test_adapters',)),
+     ' or len(set(ids)) != len(got):', ':', ('tests.test_adapters.Records.test_a_later_slice_that_gives_a_run_twice_is_not_whole',)),
     ('an Intent no Lifecycle runs is placed', 'adapters/records.py',
      '    if kind is None:\n        return None\n',
      '    if False:\n        return None\n', ('tests.test_adapters',)),

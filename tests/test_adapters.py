@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import concurrent.futures
 import copy
+import datetime
 import email.utils
 import hashlib
 import io
@@ -1464,6 +1465,35 @@ def jobs_read(name: str, at: int, github_id: int, **change) -> dict:
     return found
 
 
+_P17_ROW = exchanges("P-17")[3]["response"]["body"]["workflow_runs"][0]
+
+
+def nth_run(n: int, second=None, **change) -> dict:
+    """The `n`th newest counted run of a long list, made from P-17's row: created `second` seconds, `n` unless named,
+    before midnight of 2026-12-08, so that the oldest of any slice is the one listed last."""
+    row = dict(_P17_ROW)
+    when = (datetime.datetime(2026, 12, 8) - datetime.timedelta(seconds=n if second is None else second)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+    row.update(id=10 ** 6 + n, name=NAME.replace("r_01JA6Z", "r_%07dA" % n), created_at=when, run_started_at=when)
+    row.update(change)
+    return row
+
+
+def slice_of(rows: list, count: int, bound=None) -> list:
+    """One slice of a workflow's list as GitHub answers it, 100 runs a page, counting `count`: the list unfiltered, or
+    the runs created at or before `bound`."""
+    template = listing("P-17", 3)
+    pages = []
+    for page in range(1, max(1, -(-len(rows) // records.PAGE)) + 1):
+        found = asked(copy.deepcopy(template), page)
+        found["request"]["call"] = found["request"]["call"].replace(
+            "per_page=10", "per_page=100" + ("" if bound is None else "&created=%3C%3D" + bound))
+        found["response"]["body"].update(total_count=count,
+                                         workflow_runs=rows[(page - 1) * records.PAGE:page * records.PAGE])
+        pages.append(found)
+    return pages
+
+
 class Records(unittest.TestCase):
     def read(self, *found, **kw):
         slept = []
@@ -1579,6 +1609,101 @@ class Records(unittest.TestCase):
         self.assertIs(self.read(one, moved, per_page=1)[0]["complete"], False)
         again = listing("P-17", 10, page=2, total=2, rows={"name": NAME})
         self.assertIs(self.read(one, again, per_page=1)[0]["complete"], False)
+
+    def test_a_list_of_no_more_than_github_serves_is_read_as_today(self):
+        # Issue 1737: at the count GitHub serves, no slice is asked by its creation.
+        rows = [nth_run(n) for n in range(records.SERVED)]
+        got, _ = self.read(*slice_of(rows, records.SERVED), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (records.SERVED, True, 10))
+
+    def test_a_list_one_past_what_github_serves_is_read_on_at_or_before_its_oldest_second(self):
+        # Issue 1737: the 1,001st was created in the same second as the 1,000th, so the bound is inclusive and the
+        # 1,000th, given again, is dropped by its id.
+        rows = [nth_run(n) for n in range(records.SERVED)] + [nth_run(records.SERVED, second=records.SERVED - 1)]
+        oldest = rows[records.SERVED - 1]["created_at"]
+        got, _ = self.read(*slice_of(rows[:records.SERVED], records.SERVED + 1),
+                           *slice_of(rows[records.SERVED - 1:], 2, bound=oldest), per_page=100)
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"]),
+                         ([records.named(r["name"])["run"] for r in rows], True))
+
+    def test_a_list_is_walked_on_from_each_slices_own_oldest_newest_first_and_each_page_stamped(self):
+        rows = [nth_run(n) for n in range(2001)]
+        first, second = rows[999]["created_at"], rows[1998]["created_at"]
+        got, _ = self.read(*slice_of(rows[:1000], 2001), *slice_of(rows[999:1999], 1002, bound=first),
+                           *slice_of(rows[1998:], 3, bound=second), per_page=100)
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"]),
+                         ([records.named(r["name"])["run"] for r in rows], True))
+        self.assertEqual([r["read"] for r in got["reads"]], ["runs"] * 21)
+
+    def test_a_full_slice_that_does_not_move_below_its_bound_ends_the_read_not_whole(self):
+        # GitHub ignoring the filter gives the same rows again; so would a thousand runs created in one second.
+        rows = [nth_run(n) for n in range(records.SERVED)]
+        got, _ = self.read(*slice_of(rows, 1500), *slice_of(rows, 1500, bound=rows[-1]["created_at"]), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (records.SERVED, False))
+
+    def test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole(self):
+        rows = [nth_run(n) for n in range(1002)]
+        got, _ = self.read(*slice_of(rows[:1000], 1003), *slice_of(rows[999:], 3, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1002, False))
+
+    def test_a_later_slice_whose_count_moved_between_its_pages_is_not_whole(self):
+        rows = [nth_run(n) for n in range(1150)]
+        later = slice_of(rows[999:], 151, bound=rows[999]["created_at"])
+        later[1]["response"]["body"]["total_count"] = 152
+        got, _ = self.read(*slice_of(rows[:1000], 1150), *later, per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1150, False))
+
+    def test_a_later_slice_that_gives_a_run_twice_is_not_whole(self):
+        # The ids still number the first count, so only the slice's own repeat tells a run is missing.
+        rows = [nth_run(n) for n in range(1001)]
+        got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of([rows[1000]] * 2, 2, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertIs(got["complete"], False)
+
+    def test_a_later_slice_short_of_its_own_count_is_not_whole(self):
+        rows = [nth_run(n) for n in range(1003)]
+        got, _ = self.read(*slice_of(rows[:1000], 1003), *slice_of(rows[999:], 5, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1003, False))
+
+    def test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole(self):
+        for odd in ("2026-12-07 23:43:21", None, "2026-12-07T23:43:21.5Z"):
+            rows = [nth_run(n) for n in range(records.SERVED)]
+            rows[-1]["created_at"] = odd
+            got, _ = self.read(*slice_of(rows, records.SERVED + 1), per_page=100)
+            self.assertIs(got["complete"], False, odd)
+
+    def test_the_tenth_slice_is_read_and_no_eleventh(self):
+        rows = [nth_run(n) for n in range(10000)]
+        pages = slice_of(rows[:1000], 10000)
+        for k in range(1, records.SLICES):
+            pages += slice_of(rows[999 * k:999 * k + 1000], 10000 - 999 * k, bound=rows[999 * k]["created_at"])
+        got, _ = self.read(*pages, per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"], records.SLICES), (1000 + 999 * 9, False, 10))
+
+    def test_a_later_slice_unanswered_is_unanswered(self):
+        rows = [nth_run(n) for n in range(1001)]
+        later = slice_of(rows[999:], 2, bound=rows[999]["created_at"])
+        later[0]["response"].update(status=502, body=None)
+        with self.assertRaises(github.Unanswered):
+            self.read(*slice_of(rows[:1000], 1001), *later, per_page=100)
+
+    def test_a_failed_run_and_a_run_in_progress_in_a_later_slice_are_read_as_in_the_first(self):
+        failed = nth_run(1000, name=NAME.replace("#264", "#265").replace("r_01JA6Z", "r_0001000A"), status="completed",
+                         conclusion="failure", updated_at="2026-12-07T23:50:00Z")
+        running = nth_run(1001, status="in_progress")
+        rows = [nth_run(n) for n in range(1000)] + [failed, running]
+        got = records.runs(github.Replay(
+            slice_of(rows[:1000], 1002) + slice_of(rows[999:], 3, bound=rows[999]["created_at"])
+            + stored(canary(), failed["id"], outcome_zip(outcome_of("r_0001000A", "environment")))
+            + [jobs_read("P-64", 18, running["id"])]), canary(), "main", [WORKFLOW], DISPATCHER, began={},
+            of=[{"repo": "combsmith/software-factory", "type": "pull_request", "number": 264}])
+        last = {r["run"]: r for r in got["runs"]}
+        self.assertEqual((last["r_0001000A"]["outcome"], last["r_0001001A"]["began_at"], got["complete"]),
+                         ("environment", "2026-11-10T19:44:48Z", True))
+        self.assertEqual((got["github_ids"]["r_0001000A"], got["github_ids"]["r_0001001A"]),
+                         ([failed["id"]], [running["id"]]))
 
     def test_a_run_github_started_no_job_of_says_so_and_no_other_does(self):
         # Decision 0116: `startup_failure` and a first attempt `skipped` read `cancelled`, as a person's cancel does, so
@@ -5789,6 +5914,7 @@ REFUSALS = {
     # The timeline and comments of an issue transferred out of the canary, 404 each; part 3 of issue 1095 reads them.
     ("P-84", 3): None, ("P-84", 4): None,
     ("P-89", 17): None,                # the trial branch read back after its deletion, 404: the trial's own check
+    ("P-90", 14): None,                # the trial branch read back after its deletion, 404: the trial's own check
 }
 # Every 404 a trial shows for a thing that does not stand, asked as that answer, never as a refusal: the work branch a
 # push reads before it is made, which the push guard reads as the branch admitted none of (P-71, issue 838).
@@ -5877,20 +6003,12 @@ class Contract(unittest.TestCase):
         p43 = exchanges("P-43")
         queued = Records().read(listing("P-17", 3, rows={"name": NAME}))[0]
         gid = exchanges("P-17")[3]["response"]["body"]["workflow_runs"][0]["id"]
-        # A list GitHub counts past the 1,000 runs it serves, as P-43 counted one, read through the port page by page:
-        # the port stops at the 1,000th and reads the list short.
+        # A list GitHub counts past the 1,000 runs it serves, as P-43 counted one: the port reads on past the 1,000th.
         counted = p43[26]["response"]["body"]["total_count"]
-        template = listing("P-17", 3, rows={"name": NAME})
-        pages = []
-        for page in range(1, records.SERVED // records.PAGE + 1):
-            found = asked(copy.deepcopy(template), page)
-            found["request"]["call"] = found["request"]["call"].replace("per_page=10", "per_page=100")
-            row = found["response"]["body"]["workflow_runs"][0]
-            found["response"]["body"].update(total_count=counted, workflow_runs=[
-                dict(row, id=page * 1000 + n, name=NAME.replace("r_01JA6Z", "r_%06dA" % (page * 1000 + n)))
-                for n in range(records.PAGE)])
-            pages.append(found)
-        stopped = records.runs(github.Replay(pages), canary(), "main", [WORKFLOW], DISPATCHER)
+        long_ = [nth_run(n) for n in range(counted)]
+        stopped = records.runs(github.Replay(slice_of(long_[:records.SERVED], counted) + slice_of(
+            long_[records.SERVED - 1:], counted - records.SERVED + 1, bound=long_[records.SERVED - 1]["created_at"])),
+            canary(), "main", [WORKFLOW], DISPATCHER)
         # A run GitHub lists as pending, waiting its turn in its lane, is a Run queued (P-44).
         pending = next(r for e in exchanges("P-44") if "/runs?" in e["request"].get("call", "")
                        and isinstance(e["response"]["body"], dict)
@@ -6021,10 +6139,10 @@ class Contract(unittest.TestCase):
                 and pull.own(body("P-45", 5), {})[0]["author"] == pull.last_pusher(replay("P-45", 7), body("P-45", 5))),
             # Listed while queued, before its job starts: a record of status queued.
             "a_queued_run_is_listed": ({"P-17"}, [r["status"] for r in queued["runs"]] == ["queued"]),
-            # A filtered list stops at the 1,000th run, however many it counts (P-43): the port reads it short.
+            # A filtered list stops at the 1,000th run, however many it counts (P-43): the port reads on past it, whole.
             "a_run_list_stops_short": ({"P-43"},
                 p43[27]["response"]["body"]["workflow_runs"] == [] and counted > records.SERVED
-                and stopped["complete"] is False and len(stopped["runs"]) == records.SERVED),
+                and stopped["complete"] is True and len(stopped["runs"]) == counted),
             "a_run_waits_its_turn": ({"P-44"}, waiting is not None and waiting[0]["status"] == "queued"),
             # While its job waited, pending, the port gives no beginning; in progress and completed, the job's start,
             # 53 s after the run's own, which stayed its creation. P-44's job cancelled while it waited never began.
@@ -10923,6 +11041,204 @@ class Closed(unittest.TestCase):
                 for at in range(closed.RECORDS - 1)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]
         self.assertIsNone(self.override(many, *[pass_stored(10 + at, None) for at in range(closed.RECORDS - 1)],
                                         pass_stored(9, pass_zip(self.record("2026-10-11T12:40:10Z"))), either[1]))
+
+
+class Silent:
+    """A transport that fails the test it is given on any request."""
+    def __init__(self, test):
+        self.test = test
+
+    def send(self, request):
+        self.test.fail("asked GitHub %r" % (request,))
+
+
+class PushedLines(unittest.TestCase):
+    """An annotation's lines mapped past each push by a compare, and its Lens's next Run read over them (issue 1710)."""
+    REPO = json.loads((ROOT / "trials" / "P-89.json").read_text())["repo"]
+    FIRST, SECOND, THIRD, FORCED = ("5cc31a1b0a527e530f8d569a04db0fa4576d96c8", "8cb0087e401bebc78c011c45954c26ef453cb80a",
+                                    "c5327dc3ce904444ed06c396f648f58722440b5a", "000981951beb32a32e9dede7c95a34bc55150ff8")
+    RUN, LATER = "r_01JA6Z", "r_01JA7Z"
+
+    def pushed(self, earlier, later, *at, json_body=None, diff=None):
+        found = exchanges("P-89")
+        asked = [copy.deepcopy(found[i]) for i in at]
+        if json_body is not None:
+            json_body(asked[0]["response"]["body"])
+        if diff is not None:
+            diff(asked[1]["response"])
+        return closed.pushed(github.Replay(asked), self.REPO, earlier, later)
+
+    def test_a_compare_maps_lines_past_a_push_as_the_trial_recorded(self):
+        # trials/P-89.json: a line put after line 2 of a.md and its line 7 changed; then b.md alone; then a force push.
+        once = self.pushed(self.FIRST, self.SECOND, 4, 5)
+        self.assertEqual(sorted(once), ["p89/a.md", "p89/b.md"])
+        self.assertEqual(closed.mapped(once["p89/a.md"], 5, 5), ((6, 6), False))
+        self.assertEqual(closed.mapped(once["p89/a.md"], 7, 7), ((8, 8), True))
+        # Line 5 of the first head reads as line 6 of the second, by the contents API at each.
+        texts = [base64.b64decode(body("P-89", at)["content"]).decode().split("\n") for at in (6, 7)]
+        self.assertEqual(texts[0][4], texts[1][5])
+        twice = self.pushed(self.FIRST, self.THIRD, 8, 9)
+        self.assertEqual(closed.mapped(twice["p89/a.md"], 5, 7), ((6, 8), True))
+        self.assertEqual(closed.mapped(twice["p89/b.md"], 2, 2), ((2, 2), False))
+        self.assertEqual(sorted(self.pushed(self.SECOND, self.THIRD, 10, 11)), ["p89/b.md"])
+        self.assertEqual(self.pushed(self.SECOND, self.SECOND, 12, 13), {})
+        # After the force push the later head descends from neither: diverged, so nothing is mapped.
+        self.assertIsNone(self.pushed(self.THIRD, self.FORCED, 14, 15))
+        self.assertIsNone(self.pushed(self.FIRST, self.FORCED, 16))
+
+    def test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree(self):
+        self.assertIsNotNone(self.pushed(self.FIRST, self.SECOND, 4, 5))
+        for change in (lambda b: b.update(status="diverged"), lambda b: b.update(behind_by=1),
+                       lambda b: b.update(behind_by=None), lambda b: b.update(behind_by=False), lambda b: b.update(status="identical"),
+                       lambda b: [f.update(additions=f["additions"] + d, deletions=f["deletions"] + d)
+                                  for f, d in zip(b["files"], (1, -1))], lambda b: b.update(merge_base_commit={"sha": "0" * 40}),
+                       lambda b: b.update(merge_base_commit=None), lambda b: b.update(files=None),
+                       lambda b: b.update(files=b["files"] * 150), lambda b: b["files"][1].update(additions=True),
+                       lambda b: b["files"][0].update(deletions=-1), lambda b: b["files"][0].update(filename=None),
+                       lambda b: b["files"].pop(), lambda b: b["files"][0].update(additions=3),
+                       lambda b: b["files"][1].update(filename="p89/c.md"), lambda b: b.clear()):
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=change), change)
+        for change in (lambda r: r.update(status=406), lambda r: r.update(body={"message": "Not Acceptable"}),
+                       lambda r: r.update(body=r["body"].replace("@@ -1,3 +1,3 @@", "@@ -1,4 +1,3 @@"))):
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, diff=change), change)
+        for earlier, later in ((self.FIRST, None), ("5cc31a1", self.SECOND), (self.FIRST.upper(), self.SECOND), (self.FIRST + "\n", self.SECOND)):
+            self.assertIsNone(closed.pushed(Silent(self), self.REPO, earlier, later))
+        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4))     # the diff unanswered
+        short = [copy.deepcopy(exchanges("P-89")[at]) for at in (4, 5)]
+        for e in short:
+            e["request"]["call"] = e["request"]["call"].replace(self.FIRST, self.FIRST[:8])
+        short[0]["response"]["body"]["merge_base_commit"]["sha"] = self.FIRST[:8]
+        self.assertIsNone(closed.pushed(github.Replay(short), self.REPO, self.FIRST[:8], self.SECOND))
+
+    def test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed(self):
+        modified = "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n"
+        diff = modified + "@@ -2,0 +3,1 @@\n+put\n@@ -5,2 +5,0 @@\n-gone\n-gone\n@@ -20 +19 @@\n-was\n+is\n"
+        hunks = closed.changes(diff)["x"]
+        self.assertEqual(closed.mapped(hunks, 1, 2), ((1, 2), False))      # a line put after line 2 is past them
+        self.assertEqual(closed.mapped(hunks, 2, 3), ((2, 4), True))       # but between 2 and 3 it is among them
+        self.assertEqual(closed.mapped(hunks, 3, 4), ((4, 5), False))
+        self.assertEqual(closed.mapped(hunks, 5, 6), (None, True))         # every line removed
+        self.assertEqual(closed.mapped(hunks, 4, 8), ((5, 7), True))
+        self.assertEqual(closed.mapped(hunks, 10, 12), ((9, 11), False))   # between hunks, moved by the counts before
+        self.assertEqual(closed.mapped(hunks, 20, 20), ((19, 19), True))
+        self.assertEqual(closed.mapped(hunks, 30, 31), ((29, 30), False))  # after the last hunk
+        self.assertEqual(closed.mapped([(1, 1, ["-", "+"])], 2, 2), ((2, 2), False))
+        self.assertEqual(closed.mapped([(1, 1, [" ", "+", " "])], 1, 1), ((1, 1), False))   # a kept line in a hunk
+        self.assertEqual(closed.mapped([(1, 1, ["-", "+", " ", "+", " "])], 1, 1), ((1, 1), True))
+        self.assertEqual(closed.mapped([], 4, 6), ((4, 6), False))
+        self.assertIsNone(closed.mapped(None, 4, 6))
+        for other in ("new file mode 100644\n", "deleted file mode 100644\n", "old mode 100644\nnew mode 100755\n"):
+            self.assertEqual(closed.changes("diff --git a/x b/x\n" + other + "index 0..1\n--- a/x\n+++ b/x\n"
+                                            "@@ -1 +1 @@\n-a\n+b\n"), {"x": None}, other)
+        self.assertEqual(closed.changes("diff --git a/x b/x\nindex 1..2\nBinary files a/x and b/x differ\n"), {"x": None})
+        for unread in ("diff --git a/x b/y\nrename from x\nrename to y\n", modified + "@@ -1,2 +1,2 @@\n a\n",
+                       modified + "@@ -1 +1 @@\n*a\n+b\n", "junk\n" + modified, modified + modified,
+                       'diff --git "a/x y" "b/x y"\n',
+                       modified + "@@ -1 +1,2 @@\n-a\n-x\n+b\n+c\n", modified + "@@ -1,2 +1,2 @@\n a",
+                       modified + "@@ -2 +9 @@\n-a\n+b\n", modified + "@@ -3 +3 @@\n-a\n+b\n@@ -2 +2 @@\n-a\n+b\n"):
+            self.assertIsNone(closed.changes(unread), unread)
+        self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n"),
+                         {"x": [(1, 1, ["-", "+"])]})
+        self.assertEqual(closed.changes(""), {})
+        self.assertEqual(closed.changes("diff --git a/x b/x\n"), {"x": None})     # named, with no hunk
+        self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n"),
+                         {"x": [(1, 1, ["-", "+"])]})
+        self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n+b\n+c\n"), {"x": None})   # a line past its hunk
+
+    def annotation(self, ident, path, start, end=None):
+        return dict(finding_on("CR_kwDOA7:n1", lens="astra", surface="annotation"), id=ident,
+                    location={"path": path, "start_line": start, "end_line": start if end is None else end})
+
+    def outcome(self, github_id, run, said=None):
+        record = {"schema": "outcome/1", "run": run, "release": "factory/v0.3.1", "outcome": said,
+                  "reason": None if said is None else "result_invalid"}
+        return stored(self.REPO, github_id, outcome_zip(record))
+
+    def later(self, *found, later=(), heads=None, effect="applied", between=(),
+              contents=("sha256:5d0c", "sha256:5d0c", "sha256:5d0d")):
+        first = dict(lens_run(self.RUN, role="astra"), started_at="2026-10-21T15:00:00Z")
+        runs = listed_runs(first, *between, lens_run(self.LATER, role="astra"))
+        read = [{"lens": "astra", "run": self.RUN, "content_id": contents[0], "applied": lens_applied(
+                    self.RUN, self.annotation("f_5", "p89/a.md", 5), self.annotation("f_7", "p89/a.md", 7),
+                    self.annotation("f_b", "p89/b.md", 2, 3), self.annotation("f_c", "p89/c.md", 4),
+                    dict(finding_on("PRRT_7", lens="astra"), id="f_t"))}]
+        read += [{"lens": r["role"], "run": r["run"], "content_id": contents[1], "applied": None} for r in between]
+        shown = lens_applied(self.LATER, *(later or ()))
+        shown["effects"][1]["state"] = effect
+        shown = {"findings": [], "rulings": []} if later == "bare" else shown     # a Run that uploaded none
+        read.append({"lens": "astra", "run": self.LATER, "content_id": contents[2],
+                     "applied": None if later is None else shown})
+        heads = {self.RUN: self.FIRST, self.LATER: self.SECOND} if heads is None else heads
+        return closed.later(github.Replay([e for f in found for e in f]), self.REPO, runs, read, heads)
+
+    def test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped(self):
+        compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
+        again = [self.annotation("f_6", "p89/a.md", 4, 7), self.annotation("f_x", "p89/b.md", 3, 9),
+                 self.annotation("f_y", "p89/c.md", 5)]
+        got = self.later(compare, self.outcome(39100000002, self.LATER), later=again,
+                         between=[lens_run("r_01JA6Z5", role="pr-review")],
+                         contents=("sha256:5d0c", "sha256:5d0e", "sha256:5d0d"))
+        none = {"reported_later": None, "lines_changed": None}
+        self.assertEqual(got, {"f_5": {"reported_later": True, "lines_changed": False},
+                               "f_7": {"reported_later": False, "lines_changed": True},
+                               "f_b": {"reported_later": True, "lines_changed": False},
+                               "f_c": {"reported_later": False, "lines_changed": False},
+                               "f_6": none, "f_x": none, "f_y": none})
+        # A Run that ended otherwise, recorded nothing, or whose Effect did not land, shows nothing it found.
+        for found, kwargs in (((compare, self.outcome(39100000001, self.LATER, said="item")), {}),
+                              ((compare, self.outcome(39100000001, self.LATER, said="item")[:1]), {}),
+                              ((compare, stored(self.REPO, 39100000001, None)), {}),
+                              ((compare,), {"later": None}),
+                              ((compare, self.outcome(39100000001, self.LATER)), {"later": "bare"}),
+                              ((compare, self.outcome(39100000001, self.LATER)), {"effect": "failed"})):
+            got = self.later(*found, **kwargs)
+            self.assertEqual((got["f_5"], got["f_7"]), ({"reported_later": None, "lines_changed": False},
+                                                       {"reported_later": None, "lines_changed": True}), kwargs)
+        # No head, or a later head forced past the earlier: neither answer.
+        for heads, found in (({self.RUN: self.FIRST}, ()), ({self.RUN: self.THIRD, self.LATER: self.FORCED},
+                                                            ([exchanges("P-89")[14]],))):
+            got = self.later(*found, later=again, heads=heads)
+            self.assertEqual([got[f] for f in ("f_5", "f_7", "f_b", "f_c")], [none] * 4, heads)
+        self.assertEqual(closed.later(github.Replay([]), self.REPO, {}, None, {}), {})
+        # A Finding with no lines, or lines that run backwards, is no place: neither answer, and never reported again.
+        found = closed.pushed(replay("P-89", 4, 5), self.REPO, self.FIRST, self.SECOND)
+        for where in ({}, {"path": "p89/a.md"}, {"path": "p89/a.md", "start_line": 6, "end_line": 4}):
+            self.assertEqual(closed._answers(where, found, {"findings": []}), none, where)
+        shown = {"findings": [{"location": {"path": "p89/a.md", "start_line": 9, "end_line": 4}}, {}]}
+        self.assertEqual(closed._answers({"path": "p89/a.md", "start_line": 5}, found, shown),
+                         {"reported_later": False, "lines_changed": False})
+        # Lines all removed are not reported again; a later Finding with no location is on no path.
+        self.assertEqual(closed._answers({"path": "x", "start_line": 1, "end_line": 1}, {"x": [(1, 1, ["-"])]},
+                                         {"findings": [{"location": None},
+                                                       {"location": {"path": "x", "start_line": 1, "end_line": 1}}]}),
+                         {"reported_later": False, "lines_changed": True})
+        self.assertEqual(closed._answers({"path": "x", "start_line": 1}, {"x": None}, {"findings": []}), none)
+        self.assertEqual(closed._answers({"path": "x", "start_line": 2, "end_line": 2}, {"x": [(1, 1, ["-"])]},
+                                         {"findings": [{"location": None}]}),
+                         {"reported_later": False, "lines_changed": False})
+        self.assertEqual(closed._answers({"path": "x", "start_line": 5}, {}, {"findings": [
+            {"location": {"path": "x", "start_line": 3, "end_line": 5}}]}), {"reported_later": True, "lines_changed": False})
+        # Two GitHub runs named by one Run, or an outcome of another Run, is no outcome.
+        for runs, found in ((listed_runs(lens_run(self.LATER), ids={self.LATER: [1, 2]}), self.outcome(1, self.LATER)),
+                            (listed_runs(lens_run(self.LATER)), self.outcome(39100000000, self.RUN))):
+            self.assertFalse(closed._reviewed(github.Replay(list(found)), self.REPO, runs, self.LATER))
+        self.assertTrue(closed._reviewed(github.Replay(self.outcome(39100000000, self.LATER)), self.REPO,
+                                         listed_runs(lens_run(self.LATER)), self.LATER))
+
+    def test_an_annotation_is_answered_against_its_lenss_next_content_and_none_where_a_content_is_unread(self):
+        compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
+        again = [self.annotation("f_6", "p89/a.md", 4, 7)]
+        rerun = [lens_run("r_01JA6Z6", role="astra")]
+        got = self.later(compare, self.outcome(39100000002, self.LATER), later=again, between=rerun)
+        self.assertEqual((got["f_5"], got["f_7"]), ({"reported_later": True, "lines_changed": False},
+                                                   {"reported_later": False, "lines_changed": True}))
+        none = {"reported_later": None, "lines_changed": None}
+        for contents in ((None, "sha256:5d0c", "sha256:5d0d"), ("sha256:5d0c", None, "sha256:5d0d"),
+                         ("sha256:5d0c", "sha256:5d0c", None)):
+            got = self.later(compare, self.outcome(39100000002, self.LATER), later=again, between=rerun,
+                             contents=contents, heads={self.RUN: self.FIRST, "r_01JA6Z6": self.SECOND,
+                                                       self.LATER: self.SECOND})
+            self.assertEqual((got["f_5"], got["f_7"]), (none, none), contents)
 
 
 if __name__ == "__main__":

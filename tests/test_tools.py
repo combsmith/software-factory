@@ -10241,6 +10241,139 @@ class Trials(unittest.TestCase):
         outside["exchanges"][0]["request"]["call"] = "GET /repos/outside/x/pulls/7"
         self.assertTrue(any("on a node no read" in p for p in check_trials.fixture_problems(outside)))
 
+    def test_a_read_by_node_id_is_held_to_the_fixtures_own_repo(self):  # issue 1718
+        data = json.loads((ROOT / "trials" / "P-90.json").read_text())
+        self.assertEqual(check_trials.fixture_problems(data), [])
+        # Its verdict: before and after the force push, the check run names the first head; the pull request moved.
+        first, second = (data["exchanges"][at]["request"]["body"]["commit"] for at in (0, 6))
+        answer = lambda at: data["exchanges"][at]["response"]["body"]
+        for at in (3, 8):
+            self.assertEqual(answer(at)["data"]["posted"]["checkSuite"]["commit"]["oid"], first)
+        for at in (4, 9):
+            self.assertEqual(answer(at)["head_sha"], first)
+        self.assertEqual(answer(7)["data"]["repository"]["pullRequest"]["headRefOid"], second)
+
+        def node(repo_id):
+            packed = b"\x93\x00\xce" + repo_id.to_bytes(4, "big") + b"\x01"
+            return "CR_" + base64.urlsafe_b64encode(packed).decode().rstrip("=")
+
+        query = "query($p:ID!){posted:node(id:$p){id}}"
+        canary, factory = check_trials.ORG + "/" + check_trials.CANARY, check_trials.FACTORY
+
+        def asked(variables, home, text=query):
+            return check_trials._asked({"via": "graphql", "body": {"query": text, "variables": variables}}, home)
+
+        self.assertEqual(asked({"p": node(check_trials.CANARY_ID)}, canary), ({check_trials.ORG}, {canary}, []))
+        self.assertEqual(asked({"p": node(check_trials.FACTORY_ID)}, factory), ({check_trials.ORG}, {factory}, []))
+        literal = '{node(id:"%s"){id}}' % node(check_trials.CANARY_ID)
+        self.assertEqual(asked({}, canary, literal)[2], [])
+        refused = "has a node call whose id is not a node of this fixture's repo"
+        for variables, home in (({"p": node(check_trials.FACTORY_ID)}, canary), ({"p": node(check_trials.CANARY_ID)}, factory),
+                                ({"p": node(7)}, canary), ({"p": "CR_!!"}, canary), ({}, canary), ({"p": None}, canary),
+                                ({"p": "U_" + node(check_trials.CANARY_ID)[3:]}, canary), ({"p": "CR_!!"}, None)):
+            wrong = asked(variables, home)[2]
+            self.assertTrue(wrong and wrong[0].startswith(refused), (variables, home, wrong))
+        two = "query($p:ID!,$j:ID!){posted:node(id:$p){id} job:node(id:$j){id}}"
+        wrong = asked({"p": node(check_trials.CANARY_ID), "j": node(check_trials.FACTORY_ID)}, canary, two)[2]
+        self.assertEqual(len(wrong), 1)
+        self.assertTrue(wrong[0].startswith(refused))
+        outside = json.loads(json.dumps(data))
+        for at in (3, 8):
+            outside["exchanges"][at]["request"]["body"]["variables"]["p"] = node(check_trials.FACTORY_ID)
+        self.assertTrue(any(refused in p for p in check_trials.fixture_problems(outside)))
+        # A read by id grounds a write on the node it answered, and a refused one grounds none.
+        write = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { clientMutationId } }"
+        posted = data["exchanges"][3]["response"]["body"]["data"]["posted"]["id"]
+        for held in (data, outside):
+            held["exchanges"][13]["request"] = {"as": data["exchanges"][13]["request"]["as"], "via": "graphql",
+                                                "call": "POST /graphql", "headers": {},
+                                                "body": {"query": write, "variables": {"id": posted}}}
+            for e in held["exchanges"][:13]:
+                if e["request"]["via"] == "rest" and e["request"]["call"].startswith("GET "):
+                    e["response"]["status"] = 500
+        self.assertFalse(any("on a node no read" in p for p in check_trials.fixture_problems(data)))
+        self.assertTrue(any("on a node no read" in p for p in check_trials.fixture_problems(outside)))
+
+    def test_a_recorded_read_is_answered_with_the_node_it_asked_for(self):  # issue 1722
+        data = json.loads((ROOT / "trials" / "P-90.json").read_text())
+        self.assertEqual(check_trials._answered(data), [])
+        asked = "the node its read asked for"
+
+        def problems(change):
+            held = json.loads(json.dumps(data))
+            change(held["exchanges"])
+            return check_trials._answered(held)
+
+        def swap(exchanges):
+            variables = exchanges[3]["request"]["body"]["variables"]
+            variables["p"], variables["j"] = variables["j"], variables["p"]
+
+        found = problems(swap)
+        self.assertEqual([where for where, _ in found], ["exchanges[3].response.body.data.posted.id",
+                                                         "exchanges[3].response.body.data.job.id"])
+        self.assertTrue(all(asked in what for _, what in found))
+        # A node answered without its id, not as an object, or not at all, cannot be held to its ask; a node GitHub
+        # did not find is null; an answer under a key no root asked for is refused.
+        posted = lambda e: e[11]["response"]["body"]["data"]
+        for change in (lambda e: posted(e)["posted"].pop("id"), lambda e: posted(e).update(posted=[{"id": "CR_x"}]),
+                       lambda e: posted(e).pop("posted")):
+            self.assertEqual([where for where, _ in problems(change)], ["exchanges[11].response.body.data.posted.id"])
+        self.assertEqual(problems(lambda e: posted(e).update(posted=None)), [])
+        self.assertEqual([where for where, _ in problems(lambda e: posted(e).update(other={"id": "CR_x"}))],
+                         ["exchanges[11].response.body.data"])
+        unbound = lambda e: (e[11]["request"]["body"].update(variables={}), posted(e)["posted"].pop("id"))
+        self.assertEqual([where for where, _ in problems(unbound)], ["exchanges[11].response.body.data.posted.id"])
+        # An answer is data, errors and extensions alone, data an object or null.
+        for body in ({"data": [{"id": "CR_x"}]}, [{"id": "CR_x"}], {"data": None, "other": {"id": "CR_x"}},
+                     {"data": None, "errors": [{"id": "CR_x"}]}):
+            found = problems(lambda e: e[11]["response"].update(body=body))
+            self.assertEqual([where for where, _ in found], ["exchanges[11].response.body"], body)
+        self.assertEqual(problems(lambda e: e[11]["response"].update(body={"data": None, "errors": []})), [])
+        self.assertEqual(problems(lambda e: e[11]["response"]["body"].update(extensions={})), [])
+        unread = "query($p:ID!){posted:node(id:$p) @include(if:true){id}}"
+        directive = json.loads(json.dumps(data))
+        directive["exchanges"][11]["request"]["body"]["query"] = unread
+        self.assertEqual(check_trials._answered(directive), [])     # the repo's own rules refuse it
+        directive["repo"] = check_trials.FACTORY
+        self.assertEqual(check_trials._answered(directive), [])
+        directive["repo"] = check_trials.ORG
+        self.assertEqual([where for where, _ in check_trials._answered(directive)], ["exchanges[11].response.body"])
+        # The answer is read under the root's own name when it has no alias.
+        unaliased = lambda e: (e[11]["request"]["body"].update(query=e[11]["request"]["body"]["query"].replace(
+            "posted:node", "node")), e[11]["response"]["body"].update(data={"node": {"id": "CR_other"}}))
+        self.assertEqual([where for where, _ in problems(unaliased)], ["exchanges[11].response.body.data.node.id"])
+        # A REST read of one check run, run or job is answered with that one, however its path is written or ended.
+        other = lambda e: e[4]["request"].update(call=e[4]["request"]["call"].replace("147073665412", "147073665413"))
+        self.assertEqual([where for where, _ in problems(other)], ["exchanges[4].response.body.id"])
+        self.assertEqual(len(problems(lambda e: e[9]["response"].update(body=None))), 1)
+        one = "GET /repos/%s/%s/check-runs/1" % (check_trials.ORG, check_trials.CANARY)
+        true = lambda e: (e[9]["request"].update(call=one), e[9]["response"]["body"].update(id=True))
+        self.assertEqual(len(problems(true)), 1)
+        self.assertEqual(len(problems(lambda e: e[9]["response"]["body"].update(id=147073665412.0))), 1)
+        self.assertEqual(problems(lambda e: e[9]["response"].update(status=404, body={"message": "Not Found"})), [])
+        repo = "/repos/%s/%s/" % (check_trials.ORG, check_trials.CANARY)
+        for call, via in (("GET %sactions/runs/7" % repo, "rest"), ("GET  %sactions/jobs/7/: words" % repo, "rest"),
+                          ("GET %sactions/runs/7?x=1" % repo, "rest"),
+                          ("GET %scheck-runs/7#a" % repo, "rest"), ("GET %scheck-runs/7" % repo, "workflow"),
+                          ("GET https://api.github.com%scheck-runs/7" % repo, "rest"),
+                          ("GET %scheck-runs/7" % repo[1:], "rest"), ("GET %scheck-runs/7." % repo, "rest"),
+                          ("GET https://API.github.com/%scheck-runs/7)" % repo, "rest")):
+            found = problems(lambda e: e[9]["request"].update(call=call, via=via))
+            self.assertEqual([where for where, _ in found], ["exchanges[9].response.body.id"], call)
+        attempt = "GET %sactions/runs/%d/attempts/%%d" % (repo, data["exchanges"][9]["response"]["body"]["id"])
+        at = lambda n, value: lambda e: (e[9]["request"].update(call=attempt % n),
+                                         e[9]["response"]["body"].update(run_attempt=value))
+        for n, value in ((2, 1), (1, True), (1, None), (1, 1.0)):
+            self.assertEqual([where for where, _ in problems(at(n, value))], ["exchanges[9].response.body.run_attempt"])
+        self.assertEqual(problems(at(1, 1)), [])
+        for call, via in (("GET %scheck-runs/7/annotations" % repo, "rest"), ("POST %scheck-runs/7" % repo, "workflow"),
+                          ("GET %scheck-runs/%s" % (repo, "9" * 5000), "rest")):
+            self.assertEqual(problems(lambda e: e[9]["request"].update(call=call, via=via)), [])
+        # The whole check refuses such a fixture.
+        swapped = json.loads(json.dumps(data))
+        swap(swapped["exchanges"])
+        self.assertTrue(any(asked in p for p in check_trials.fixture_problems(swapped)))
+
     def test_the_eval_jobs_trial_records_the_factorys_own_repo(self):  # issue 309, decision 0173
         # P-63, the eval job's trial, ran in this repo from main: recorded there it holds, and on the canary it is refused.
         data = json.loads((ROOT / "trials" / "P-63.json").read_text())
@@ -18290,6 +18423,11 @@ class MutantSelection(unittest.TestCase):
                          {"kernel/__init__.py", "kernel/decide.py", "tools/__init__.py", "tools/walk.py", "tools/a.py"})
         self.assertEqual(reached.imports("from .. import walk\n", "tools/sub/c.py", files),
                          {"tools/__init__.py", "tools/walk.py"})
+        for source, path in (("from ... import walk\n", "tools/sub/c.py"), ("from ...tools import walk\n", "tools/sub/c.py"),
+                             ("from .... import walk\n", "tools/sub/c.py"), ("from . import a\n", "a.py")):
+            self.assertEqual(reached.imports(source, path, files | {"a.py"}), set(), "past the top package: " + source)
+        self.assertEqual(reached.imports("from ... import walk\nfrom .. import walk\n", "tools/sub/c.py", files),
+                         {"tools/__init__.py", "tools/walk.py"}, "the import after one past the top package is read")
         root = tree({"k/a.py": "from k import b\n", "k/b.py": "", "k/__init__.py": "", "docs/x.md": "import k\n"})
         self.assertEqual(reached.graph(root), {"k/a.py": {"k/__init__.py", "k/b.py"}, "k/b.py": set(),
                                                  "k/__init__.py": set()})

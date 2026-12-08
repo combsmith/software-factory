@@ -1,0 +1,748 @@
+{
+  "schema": "trial/1",
+  "trial": "P-90",
+  "question": "In the canary, a pull request whose first head carries a workflow that, on a push to its branch, posts one check run on the commit pushed, with the workflow's own token, as Apply posts its check run on the head it reads; then the branch is force-pushed to one commit on the base, so that the first head leaves the branch and the pull request. What do GraphQL `node(id:)` of that check run's node id, asked for its `checkSuite { commit { oid } }`, and `GET /repos/{repo}/check-runs/{id}` answer, before the force push and after it? (issue 1718)",
+  "pass": "Stated before the run, from issue 1718, which needs a Run's head commit read from its check run's node id, the key of its annotations, before the daily outcome job may supply `heads`. (1) Before the force push, `node(id:)` of the posted check run's node id answers a `CheckRun` of the same `databaseId` and name, whose `checkSuite.commit.oid` is the first head, and `GET /repos/{repo}/check-runs/{id}` reads `head_sha` the first head and `node_id` the same node id. (2) After the force push, while the pull request's `headRefOid` reads the second head, the same `node(id:)` still answers that `CheckRun` with `checkSuite.commit.oid` the first head, neither the second head nor null, and the REST read still reads `head_sha` the first head. A fail of (1) means a check run's node id cannot name its head, and the daily job supplies no head read that way; a fail of (2) means a head read after a force push is not the head the check run was posted on, and the job answers null for every Run whose head left the branch. Recorded, deciding nothing: the check suite's branch and App, the check run's pull requests by REST before and after, and the job's own check run read the same way. Not asked: a check run posted by the Factory's own App, which the Maintainer's login cannot act as; a fork's head; a check suite or workflow run deleted; a commit no longer stored. Runs through the Maintainer's login in the canary alone; the check run is posted by the workflow's token as `github-actions`, because the Maintainer's login may create check runs only through an App; the pull request is closed and the branch deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-07T23:40:15Z",
+  "removed": [
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization",
+    "exchanges[10].request.headers.authorization",
+    "exchanges[11].request.headers.authorization",
+    "exchanges[12].request.headers.authorization",
+    "exchanges[13].request.headers.authorization",
+    "exchanges[14].request.headers.authorization"
+  ],
+  "verdict": "pass",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push --porcelain HEAD:refs/heads/trial/p-90, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: first head: p90/a.md, and .github/workflows/p90-post.yml, which on a push to trial/p-90 posts one check run p90-posted on the commit pushed, as github-actions, with checks write permission",
+        "headers": {},
+        "body": {
+          "commit": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+          "parent": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372",
+          "force": false,
+          "tree": "f4e362601913f6a8c21bf7529407254543609ed9"
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": "remote: \nremote: Create a pull request for 'trial/p-90' on GitHub by visiting:        \nremote:      https://github.com/combsmith/software-factory-canary/pull/new/trial/p-90        \nremote: \nDone"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/pulls (gh api -X POST): pull request from trial/p-90 to main (of the answer, its number, state and head sha are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": {
+          "head": "trial/p-90",
+          "base": "main",
+          "title": "p90: a check run read by its node id"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:20 GMT",
+          "x-github-request-id": "CB65:2D9A:E7BC03:292DCC3:6B1743E3"
+        },
+        "body": {
+          "number": 143,
+          "state": "open",
+          "head": {
+            "sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/08f7dc94cf2144439ef6ef8b4b1a64df5333a642/check-runs?filter=all&per_page=100, once the workflow's run on the first head had completed (of each check run, its id, name, node id, head_sha, status, conclusion, check suite, App and pull requests are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:31 GMT",
+          "x-github-request-id": "CB69:3858CD:D52228:25B8984:6B1743EF"
+        },
+        "body": {
+          "total_count": 5,
+          "check_runs": [
+            {
+              "id": 147073699528,
+              "name": "cubic \u00b7 AI code reviewer",
+              "node_id": "CR_kwDOVFD6788AAAAiPkaOyA",
+              "head_sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+              "status": "completed",
+              "conclusion": "neutral",
+              "check_suite": {
+                "id": 129626296612
+              },
+              "app": {
+                "slug": "cubic-dev-ai"
+              },
+              "pull_requests": [
+                {
+                  "number": 143,
+                  "head": {
+                    "sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                  },
+                  "base": {
+                    "ref": "main"
+                  }
+                }
+              ]
+            },
+            {
+              "id": 147073665412,
+              "name": "p90-posted",
+              "node_id": "CR_kwDOVFD6788AAAAiPkYJhA",
+              "head_sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+              "status": "completed",
+              "conclusion": "neutral",
+              "check_suite": {
+                "id": 129626302054
+              },
+              "app": {
+                "slug": "github-actions"
+              },
+              "pull_requests": [
+                {
+                  "number": 143,
+                  "head": {
+                    "sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                  },
+                  "base": {
+                    "ref": "main"
+                  }
+                }
+              ]
+            },
+            {
+              "id": 147073662046,
+              "name": "p2-queue-check",
+              "node_id": "CR_kwDOVFD6788AAAAiPkX8Xg",
+              "head_sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+              "status": "completed",
+              "conclusion": "success",
+              "check_suite": {
+                "id": 129626318919
+              },
+              "app": {
+                "slug": "github-actions"
+              },
+              "pull_requests": [
+                {
+                  "number": 143,
+                  "head": {
+                    "sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                  },
+                  "base": {
+                    "ref": "main"
+                  }
+                }
+              ]
+            },
+            {
+              "id": 147073651046,
+              "name": "Analyze (actions)",
+              "node_id": "CR_kwDOVFD6788AAAAiPkXRZg",
+              "head_sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+              "status": "in_progress",
+              "conclusion": null,
+              "check_suite": {
+                "id": 129626305171
+              },
+              "app": {
+                "slug": "github-actions"
+              },
+              "pull_requests": []
+            },
+            {
+              "id": 147073639670,
+              "name": "post",
+              "node_id": "CR_kwDOVFD6788AAAAiPkWk9g",
+              "head_sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+              "status": "completed",
+              "conclusion": "success",
+              "check_suite": {
+                "id": 129626302054
+              },
+              "app": {
+                "slug": "github-actions"
+              },
+              "pull_requests": [
+                {
+                  "number": 143,
+                  "head": {
+                    "sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                  },
+                  "base": {
+                    "ref": "main"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): the posted check run and the job's own check run, each by its node id, before the force push",
+        "headers": {},
+        "body": {
+          "query": "query($p:ID!,$j:ID!){posted:node(id:$p){__typename ... on CheckRun{id databaseId name status conclusion checkSuite{databaseId commit{oid} branch{name} app{slug}}}} job:node(id:$j){__typename ... on CheckRun{id databaseId name status conclusion checkSuite{databaseId commit{oid} branch{name} app{slug}}}}}",
+          "variables": {
+            "p": "CR_kwDOVFD6788AAAAiPkYJhA",
+            "j": "CR_kwDOVFD6788AAAAiPkWk9g"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:32 GMT",
+          "x-github-request-id": "CB6A:135DF4:D09045:2500872:6B1743F0"
+        },
+        "body": {
+          "data": {
+            "posted": {
+              "__typename": "CheckRun",
+              "id": "CR_kwDOVFD6788AAAAiPkYJhA",
+              "databaseId": 147073665412,
+              "name": "p90-posted",
+              "status": "COMPLETED",
+              "conclusion": "NEUTRAL",
+              "checkSuite": {
+                "databaseId": 129626302054,
+                "commit": {
+                  "oid": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                },
+                "branch": {
+                  "name": "trial/p-90"
+                },
+                "app": {
+                  "slug": "github-actions"
+                }
+              }
+            },
+            "job": {
+              "__typename": "CheckRun",
+              "id": "CR_kwDOVFD6788AAAAiPkWk9g",
+              "databaseId": 147073639670,
+              "name": "post",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "checkSuite": {
+                "databaseId": 129626302054,
+                "commit": {
+                  "oid": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                },
+                "branch": {
+                  "name": "trial/p-90"
+                },
+                "app": {
+                  "slug": "github-actions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/check-runs/147073665412, before the force push (of each check run, its id, name, node id, head_sha, status, conclusion, check suite, App and pull requests are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:33 GMT",
+          "x-github-request-id": "CB6B:18DE4:D95364:26738CF:6B1743F0"
+        },
+        "body": {
+          "id": 147073665412,
+          "name": "p90-posted",
+          "node_id": "CR_kwDOVFD6788AAAAiPkYJhA",
+          "head_sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+          "status": "completed",
+          "conclusion": "neutral",
+          "check_suite": {
+            "id": 129626302054
+          },
+          "app": {
+            "slug": "github-actions"
+          },
+          "pull_requests": [
+            {
+              "number": 143,
+              "head": {
+                "sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+              },
+              "base": {
+                "ref": "main"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): the pull request's head and commits, before the force push",
+        "headers": {},
+        "body": {
+          "query": "query($n:Int!){repository(owner:\"combsmith\",name:\"software-factory-canary\"){pullRequest(number:$n){number state headRefOid commits(last:5){nodes{commit{oid}}}}}}",
+          "variables": {
+            "n": 143
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:33 GMT",
+          "x-github-request-id": "CB6D:370480:D0A11C:24E7930:6B1743F1"
+        },
+        "body": {
+          "data": {
+            "repository": {
+              "pullRequest": {
+                "number": 143,
+                "state": "OPEN",
+                "headRefOid": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+                "commits": {
+                  "nodes": [
+                    {
+                      "commit": {
+                        "oid": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push --porcelain --force <second head>:refs/heads/trial/p-90, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: second head, force-pushed: one commit on the base with the first head's tree, so that the first head leaves the branch",
+        "headers": {},
+        "body": {
+          "commit": "1edeebc819da309b36f33f791175262389fa9be9",
+          "parent": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372",
+          "force": true,
+          "tree": "f4e362601913f6a8c21bf7529407254543609ed9"
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": "Done"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): the pull request's head and commits, after the force push",
+        "headers": {},
+        "body": {
+          "query": "query($n:Int!){repository(owner:\"combsmith\",name:\"software-factory-canary\"){pullRequest(number:$n){number state headRefOid commits(last:5){nodes{commit{oid}}}}}}",
+          "variables": {
+            "n": 143
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:47 GMT",
+          "x-github-request-id": "CB71:3BD827:CEC368:248274B:6B1743FF"
+        },
+        "body": {
+          "data": {
+            "repository": {
+              "pullRequest": {
+                "number": 143,
+                "state": "OPEN",
+                "headRefOid": "1edeebc819da309b36f33f791175262389fa9be9",
+                "commits": {
+                  "nodes": [
+                    {
+                      "commit": {
+                        "oid": "1edeebc819da309b36f33f791175262389fa9be9"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): the same two check runs by the same node ids, after the force push",
+        "headers": {},
+        "body": {
+          "query": "query($p:ID!,$j:ID!){posted:node(id:$p){__typename ... on CheckRun{id databaseId name status conclusion checkSuite{databaseId commit{oid} branch{name} app{slug}}}} job:node(id:$j){__typename ... on CheckRun{id databaseId name status conclusion checkSuite{databaseId commit{oid} branch{name} app{slug}}}}}",
+          "variables": {
+            "p": "CR_kwDOVFD6788AAAAiPkYJhA",
+            "j": "CR_kwDOVFD6788AAAAiPkWk9g"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:47 GMT",
+          "x-github-request-id": "CB72:21B8D7:CA4FF7:23DEF73:6B1743FF"
+        },
+        "body": {
+          "data": {
+            "posted": {
+              "__typename": "CheckRun",
+              "id": "CR_kwDOVFD6788AAAAiPkYJhA",
+              "databaseId": 147073665412,
+              "name": "p90-posted",
+              "status": "COMPLETED",
+              "conclusion": "NEUTRAL",
+              "checkSuite": {
+                "databaseId": 129626302054,
+                "commit": {
+                  "oid": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                },
+                "branch": {
+                  "name": "trial/p-90"
+                },
+                "app": {
+                  "slug": "github-actions"
+                }
+              }
+            },
+            "job": {
+              "__typename": "CheckRun",
+              "id": "CR_kwDOVFD6788AAAAiPkWk9g",
+              "databaseId": 147073639670,
+              "name": "post",
+              "status": "COMPLETED",
+              "conclusion": "SUCCESS",
+              "checkSuite": {
+                "databaseId": 129626302054,
+                "commit": {
+                  "oid": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642"
+                },
+                "branch": {
+                  "name": "trial/p-90"
+                },
+                "app": {
+                  "slug": "github-actions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/check-runs/147073665412, after the force push (of each check run, its id, name, node id, head_sha, status, conclusion, check suite, App and pull requests are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:48 GMT",
+          "x-github-request-id": "CB73:278FD5:DF6F7A:27C809E:6B174400"
+        },
+        "body": {
+          "id": 147073665412,
+          "name": "p90-posted",
+          "node_id": "CR_kwDOVFD6788AAAAiPkYJhA",
+          "head_sha": "08f7dc94cf2144439ef6ef8b4b1a64df5333a642",
+          "status": "completed",
+          "conclusion": "neutral",
+          "check_suite": {
+            "id": 129626302054
+          },
+          "app": {
+            "slug": "github-actions"
+          },
+          "pull_requests": [
+            {
+              "number": 143,
+              "head": {
+                "sha": "1edeebc819da309b36f33f791175262389fa9be9"
+              },
+              "base": {
+                "ref": "main"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/1edeebc819da309b36f33f791175262389fa9be9/check-runs?check_name=p90-posted, the check run the workflow posted on the second head (of each check run, its id, name, node id, head_sha, status, conclusion, check suite, App and pull requests are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:49 GMT",
+          "x-github-request-id": "CB74:3FEED2:CF5645:24B72E6:6B174400"
+        },
+        "body": {
+          "total_count": 1,
+          "check_runs": [
+            {
+              "id": 147073826689,
+              "name": "p90-posted",
+              "node_id": "CR_kwDOVFD6788AAAAiPkh_gQ",
+              "head_sha": "1edeebc819da309b36f33f791175262389fa9be9",
+              "status": "completed",
+              "conclusion": "neutral",
+              "check_suite": {
+                "id": 129626422526
+              },
+              "app": {
+                "slug": "github-actions"
+              },
+              "pull_requests": [
+                {
+                  "number": 143,
+                  "head": {
+                    "sha": "1edeebc819da309b36f33f791175262389fa9be9"
+                  },
+                  "base": {
+                    "ref": "main"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): the second head's posted check run by its node id",
+        "headers": {},
+        "body": {
+          "query": "query($p:ID!){posted:node(id:$p){__typename ... on CheckRun{id databaseId name checkSuite{databaseId commit{oid} branch{name} app{slug}}}}}",
+          "variables": {
+            "p": "CR_kwDOVFD6788AAAAiPkh_gQ"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:40:49 GMT",
+          "x-github-request-id": "CB75:1970DB:EAEBBB:298D930:6B174401"
+        },
+        "body": {
+          "data": {
+            "posted": {
+              "__typename": "CheckRun",
+              "id": "CR_kwDOVFD6788AAAAiPkh_gQ",
+              "databaseId": 147073826689,
+              "name": "p90-posted",
+              "checkSuite": {
+                "databaseId": 129626422526,
+                "commit": {
+                  "oid": "1edeebc819da309b36f33f791175262389fa9be9"
+                },
+                "branch": {
+                  "name": "trial/p-90"
+                },
+                "app": {
+                  "slug": "github-actions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "PATCH /repos/combsmith/software-factory-canary/pulls/143 (gh api -X PATCH): the pull request closed after the run (of the answer, its number, state and head sha are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": {
+          "state": "closed"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:41:14 GMT",
+          "x-github-request-id": "CB7A:76746:D5F493:25DE210:6B174419"
+        },
+        "body": {
+          "number": 143,
+          "state": "closed",
+          "head": {
+            "sha": "1edeebc819da309b36f33f791175262389fa9be9"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "DELETE /repos/combsmith/software-factory-canary/git/refs/heads/trial/p-90 (gh api -X DELETE): the branch deleted after the run",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "date": "Mon, 07 Dec 2026 23:41:15 GMT",
+          "x-github-request-id": "CB7B:370480:D1DF2E:251FBD6:6B17441A"
+        },
+        "body": null
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/branches/trial/p-90, after the branch was deleted",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 07 Dec 2026 23:41:27 GMT",
+          "x-github-request-id": "CB7F:3858CD:D6DB02:260616A:6B174427"
+        },
+        "body": {
+          "message": "Branch not found",
+          "documentation_url": "https://docs.github.com/rest/branches/branches#get-a-branch",
+          "status": "404"
+        }
+      }
+    }
+  ]
+}
