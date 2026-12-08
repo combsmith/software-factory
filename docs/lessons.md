@@ -307,8 +307,8 @@ remedies. Issue and pull-request numbers are in combsmith/.github-private.
 
 ### L-54 A wrong fix cleared a gate
 **Failure.** A fix added a new test and broke an existing one without editing it. Nobody ran the suite against the state before the fix, and an outside reviewer marked the thread addressed on the strength of the reply.
-**Rule.** `verify` compares with the head the Run started from. A test that passed and now fails applies no Effect, and a repo with no test command is recorded as not run, never as passed.
-**Check.** An Intent that pushes nothing is recorded `not_run`: `tests/test_steps.py::test_verify_takes_the_results_digest`; the comparison with the head a Run started from is waiting on `harness/fix.py`
+**Rule.** `verify` runs none of the item's code, so it records the checks `not_run`, never passed. The item's own required checks on the pushed head are the verdict: one that fails sends the change back to its author, and one that never ran is waited for, never passed.
+**Check.** `tests/test_steps.py::test_verify_takes_the_results_digest`, `tests/test_decide.py::test_a_failed_required_check_goes_back_to_the_author`, `tests/test_decide.py::test_a_queued_running_or_absent_required_check_is_waited_for`
 
 ### L-55 A forced push destroyed the Maintainer's commit
 **Failure.** A push leased against a ref that an earlier fetch in the same run had refreshed. The lease passed, and the push discarded a commit the Maintainer had made to steer the work.
