@@ -81,6 +81,8 @@ PREFLIGHT = "preflight"
 CLASS = re.compile(r"[A-Z][A-Za-z0-9_]{0,63}")
 AT = re.compile(r"(?:adapters|controller|harness|kernel|release|tools)/[a-z0-9_/]+\.py:[1-9][0-9]{0,5}")
 WORD = re.compile(r"[a-z][a-z_]{0,63}")
+# What a stop may print: its code, then statuses and counts alone (the Solution Architect's ruling of 2026-12-08).
+SAID = re.compile(r"[a-z_]+( status=([1-5][0-9]{2}|none) [0-9]+)*")
 # The subtypes a cause may name, as the CLI gives them at the pin (`trials/P-13.ended.json`, and the vendor's error of a
 # run that failed): any other is `other`, so that whatever a later pin echoes there is never words (the security pass).
 SUBTYPES = ("success", "error_during_execution", "error_max_turns", "error_max_structured_output_retries",
@@ -95,11 +97,12 @@ NOT_ASKED = {"turns": None, "cost_usd": None, "seconds": 0}
 
 
 class Stop(Exception):
-    """A step that cannot go on, by its code alone."""
+    """A step that cannot go on, by its code, and a tally that `main` prints beside it only as SAID holds."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, tally: str = ""):
         super().__init__(code)
         self.code = code
+        self.tally = tally
 
 
 def _errors(document, kind: str) -> list:
@@ -430,25 +433,37 @@ def fetch(env: dict, root: pathlib.Path, workspace: pathlib.Path, transport, hea
     kept, found, place = _planned(env, root, workspace)
     said = ""
     if kept["preflight"]:
-        ahead = _fetched(env, workspace, transport, heads, dict(found, cases=kept["preflight"]), place / PREFLIGHT)
+        ahead, _ = _fetched(env, workspace, transport, heads, dict(found, cases=kept["preflight"]), place / PREFLIGHT)
         said = ", %d of %d to preflight" % (ahead, len(kept["preflight"]))
-    fetched = _fetched(env, workspace, transport, heads, found, place)
+    fetched, refused = _fetched(env, workspace, transport, heads, found, place)
+    # A set the home gave no case of stops, its statuses told (the Solution Architect's ruling of 2026-12-08); plan
+    # refuses a set of none.
+    if len(refused) == len(found["cases"]):
+        raise Stop("home_unreadable", "".join(" status=%s %d" % (s, refused.count(s)) for s in sorted(set(refused))))
     if floor_short(found, place):
         raise Stop("eval_floor_short")
     return "fetched %d of %d cases" % (fetched, found["count"]) + said
 
 
-def _fetched(env: dict, workspace: pathlib.Path, transport, heads, found: dict, place: pathlib.Path) -> int:
-    """How many of `found`'s cases `fetch` read into `place`, writing why each other was not read there."""
+def _fetched(env: dict, workspace: pathlib.Path, transport, heads, found: dict, place: pathlib.Path) -> tuple:
+    """How many of `found`'s cases `fetch` read into `place`, writing why each other was not; and the status, or
+    `none`, of each the home gave no bytes for."""
     from adapters import heldout
-    why, causes = {}, {}
+    why, causes, refused = {}, {}, []
     # Each case is written as it is read, so that no more than one is held at a time, whatever the set's count.
     for entry in found["cases"]:
         try:
-            data, code = heldout.case(transport, env.get("HELDOUT_OWNER"), env.get("HELDOUT_REPO"), found["role"], entry)
+            data, code, status = heldout.case(transport, env.get("HELDOUT_OWNER"), env.get("HELDOUT_REPO"), found["role"],
+                                              entry)
         except Exception as err:
-            data, code = None, "unanswered"
+            data, code, status = None, "unanswered", None
             causes[entry["id"]] = cause_of(err)
+        # The status GitHub refused a read with is its cause, a number alone (issue 1486).
+        held = type(status) is int and 100 <= status <= 599
+        if held:
+            causes[entry["id"]] = {"status": status}
+        if data is None:
+            refused.append(str(status) if held else "none")
         if data is not None and heads is not None:
             code = head_of(data, heads_place(env, workspace), entry["id"], heads)
         why[entry["id"]] = code
@@ -458,7 +473,7 @@ def _fetched(env: dict, workspace: pathlib.Path, transport, heads, found: dict, 
                 out.write(data)
     _write(place, "fetched.json", why)
     _write(place, "fetch-causes.json", causes)
-    return len([c for c in why.values() if c is None])
+    return len([c for c in why.values() if c is None]), refused
 
 
 # The reasons of a failed Result that say the model gave no answer, by the Engine's fault or the Factory's: never the
@@ -1268,7 +1283,8 @@ def main(step, *given) -> int:
     try:
         said = step(dict(os.environ), ROOT, pathlib.Path.cwd(), *given)
     except Stop as stop:
-        print(stop.code)
+        told = "%s%s" % (stop.code, stop.tally)
+        print(told if SAID.fullmatch(told) else stop.code)
         return 1
     except BaseException:   # a message or a traceback could quote a case or name the home: a code alone, even for an
         print("eval_step_failed")   # interrupt, whose default report would print what it was chained to

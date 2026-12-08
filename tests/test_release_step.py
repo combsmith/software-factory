@@ -371,6 +371,11 @@ class Candidate(unittest.TestCase):
                 runs[1]["conclusion"] = conclusion
                 self.assertEqual(judged([counts(), counts(), counts()], runs)[0], "eval_dispatch_faulted")
         self.assertEqual(judged([counts(), None, counts()])[0], "eval_dispatch_faulted")
+        # A dispatch whose fetch stopped, `home_unreadable`, failed with no report: it closes the gate (the Solution
+        # Architect's ruling of 2026-12-08).
+        runs = [dict(run_of(id=100 + i, run_number=i), status="completed", run_attempt=1) for i in range(3)]
+        runs[1]["conclusion"] = "failure"
+        self.assertEqual(judged([counts(), None, counts()], runs)[0], "eval_dispatch_faulted")
         self.assertEqual(judged([counts(), "not json", counts()])[0], "eval_dispatch_faulted")
         self.assertEqual(judged([counts(), dict(counts(), set="pr-review"), counts()])[0], "eval_dispatch_faulted")
         # A set named but not by its count and hash alone cannot be told, and is no other set's either.

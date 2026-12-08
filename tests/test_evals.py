@@ -1463,6 +1463,86 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(self.step(job.fetch, Failing()), "fetched 1 of 2 cases")
         self.assertEqual(json.loads((self.temp / "heldout" / "fetched.json").read_text()), {first: "unanswered", "poc-two": None})
 
+    def test_a_held_out_read_github_refused_names_its_status_in_the_report(self):
+        # Issue 1486: a case GitHub refused is unreadable by its code, and its cause in the report and the tally is the
+        # status: a number, never the home, a path or a case.
+        from adapters import github
+        from harness import eval as job
+        from tests.test_adapters import home_file
+        first, second = list(self.cases)
+        refused = home_file(first, self.cases[first])
+        refused["response"].update(status=401, body={"message": "Bad credentials"})
+        self.step(job.plan)
+        home = github.Replay([refused, home_file(second, self.cases[second])])
+        self.assertEqual(self.step(job.fetch, home), "fetched 1 of 2 cases")
+        self.assertEqual(json.loads((self.temp / "heldout" / "fetch-causes.json").read_text()), {first: {"status": 401}})
+        self.step(job.score, lambda case: example_result())
+        written = json.loads((self.work / job.REPORT).read_text())
+        self.assertEqual(validate(written, load("schemas/eval-report.schema.json"), schemas=eval_result.schemas()), [])
+        self.assertEqual([(c["reasons"], c.get("cause")) for c in written["cases"]],
+                         [(["unanswered"], {"status": 401}), ([], None)])
+        self.assertIn("status=401 1", job.tally(written))
+        # A status the schema cannot hold is left out, so the report still holds to it.
+        for status in (99, 600):
+            self.clean()
+            self.set(self.cases)
+            self.step(job.plan)
+            with mock.patch.object(github.Replay, "send", side_effect=github.RedirectRefused(status)):
+                self.step(job.fetch, self.home(self.cases))
+            self.assertEqual(json.loads((self.temp / "heldout" / "fetch-causes.json").read_text()), {}, status)
+
+    def test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone(self):
+        # The Solution Architect's ruling of 2026-12-08: no report, and one line of codes and counts, for a gate set too.
+        from harness import eval as job
+        first = next(iter(self.cases))
+        env = dict(self.env, HELDOUT_OWNER="owner-of-it", HELDOUT_REPO="name-of-it")
+
+        class Refusing:
+            def __init__(self):
+                self.asked = 0
+
+            def send(self, req):
+                self.asked += 1
+                if first in req["path"]:
+                    raise RuntimeError("the home is owner-of-it/name-of-it")
+                return {"status": 403, "headers": {"location": "https://name-of-it"}, "body": {"message": "name-of-it"}}
+        for gate in (False, True):
+            self.clean()
+            self.set(self.cases, gate=gate)
+            self.step(job.plan)
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                self.assertEqual(job.main(lambda e, root, work: the_fetch()(env, self.root, self.work, Refusing(), Heads())), 1)
+            self.assertEqual(out.getvalue(), "home_unreadable status=403 1 status=none 1\n", gate)
+            self.assertTrue(job.SAID.fullmatch(out.getvalue().strip()))
+            for word in ["owner-of-it", "name-of-it", "location"] + list(self.cases) + list(self.pre):
+                self.assertNotIn(word, out.getvalue())
+            self.assertFalse((self.work / job.REPORT).exists())
+            self.assertEqual(json.loads((self.temp / "heldout" / "fetched.json").read_text()),
+                             {i: "unanswered" for i in self.cases})
+            if not gate:
+                # One case read is no stop.
+                self.clean()
+                self.step(job.plan)
+                self.assertEqual(self.step(job.fetch, self.home(dict(list(self.cases.items())[1:]))), "fetched 1 of 2 cases")
+
+    def test_a_case_the_home_gave_whose_head_is_unreadable_is_no_stop(self):
+        from harness import eval as job
+        self.step(job.plan)
+        heads = Heads(refused=[json.loads(c)["head"] for c in self.cases.values()])
+        self.assertEqual(self.step(job.fetch, self.home(self.cases), heads), "fetched 0 of 2 cases")
+        self.assertEqual(set(json.loads((self.temp / "heldout" / "fetched.json").read_text()).values()), {"head_unreadable"})
+
+    def test_a_stop_prints_its_tally_only_as_codes_and_counts(self):
+        from harness import eval as job
+        for tally, said in ((" status=401 40", "home_unreadable status=401 40"), ("", "home_unreadable"),
+                            (" status=403 38 status=none 2", "home_unreadable status=403 38 status=none 2"),
+                            (" status=401 1 poc-one", "home_unreadable"), (" status=401 1/2", "home_unreadable"),
+                            (" status=600 1", "home_unreadable"), (" status=401 1\nleak", "home_unreadable"),
+                            (" status=401", "home_unreadable"), (7, "home_unreadable")):
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                self.assertEqual(job.main(lambda e, root, work: (_ for _ in ()).throw(job.Stop("home_unreadable", tally))), 1)
+            self.assertEqual(out.getvalue(), said + "\n", tally)
+
     def test_a_case_that_is_no_case_of_this_set_is_unreadable(self):
         from harness import eval as job
         other = dict(json.loads(next(iter(self.cases.values()))), intent="fix-findings")
@@ -2075,7 +2155,7 @@ class EvalJob(unittest.TestCase):
         self.step(plan)
         filled = dict(raw, facts=job.current_facts(raw["facts"]))
         self.assertEqual(self.step(fetch, self.home({first: (json.dumps(filled, indent=2) + "\n").encode()})),
-                         "fetched 0 of 1 cases")
+                         "home_unreadable")
         self.step(job.score, lambda case: self.fail("a changed case asks nothing"))
         self.assertEqual([c["reasons"] for c in json.loads((self.work / job.REPORT).read_text())["cases"]],
                          [["hash_differs"]])
