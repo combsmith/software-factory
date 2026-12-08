@@ -348,4 +348,7 @@ MUTANTS = [
      "if node.level > len(parts):", "if node.level > len(parts) + 1:", PAST_TOP),
     ("the tests to run first credit a relative import in a file of no package", "tools/untested.py",
      "if node.level > len(parts):", "if parts and node.level > len(parts):", PAST_TOP),
+    ("the tests to run first stop reading a file at an import past the top package", "tools/untested.py",
+     "                if node.level > len(parts):\n                    continue\n",
+     "                if node.level > len(parts):\n                    break\n", PAST_TOP),
 ]

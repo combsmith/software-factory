@@ -506,7 +506,8 @@ class FirstTests(unittest.TestCase):
                                        ("from ... import mod\n", "pkg.sub", {}),
                                        ("from ...pkg import mod\n", "pkg.sub", {}),
                                        ("from .... import mod\n", "pkg.sub", {}),
-                                       ("from . import mod\n", "", {})):
+                                       ("from . import mod\n", "", {}),
+                                       ("from ... import nope\nfrom .. import mod\n", "pkg.sub", {"mod": "pkg.mod", "from pkg": "pkg"})):
             self.assertEqual(untested.imports(ast.parse(source), package), bound, source)
 
     def test_a_relative_import_in_a_test_module_starts_from_the_tests_package(self):

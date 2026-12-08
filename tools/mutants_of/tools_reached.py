@@ -176,6 +176,8 @@ MUTANTS = [
      "if node.level > len(package):", "if node.level > len(package) + 1:", IMPORTS),
     ("a relative import in a file of no package is read", "tools/reached.py",
      "if node.level > len(package):", "if package and node.level > len(package):", IMPORTS),
+    ("a file is read no further than an import past the top package", "tools/reached.py",
+     "                continue\n            if node.level:\n", "                break\n            if node.level:\n", IMPORTS),
     ("a name imported from a package is not read as its module", "tools/reached.py",
      '            names = [base] + [base + "." + alias.name if base else alias.name for alias in node.names]\n',
      "            names = [base]\n", IMPORTS),
