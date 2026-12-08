@@ -477,9 +477,9 @@ HEAD = re.compile(r"[0-9a-f]{40}")
 CANARY_ID = 1414593263
 # The same of the Factory's own repo, as GitHub answers it.
 FACTORY_ID = 1414556245
-# The node types a fixture may read by id: a check run, a check suite and a pull request, whose ids lead with their
-# repo's; an account's id leads with the account's (issue 1718).
-READ_BY_NODE = {"CR", "CS", "PR"}
+# The node types a fixture may read by id: a check run, whose id leads with its repo's; an account's id leads with the
+# account's (issue 1718).
+READ_BY_NODE = {"CR"}
 
 
 def node_repo(node: str):

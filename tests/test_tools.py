@@ -10244,6 +10244,14 @@ class Trials(unittest.TestCase):
     def test_a_read_by_node_id_is_held_to_the_fixtures_own_repo(self):  # issue 1718
         data = json.loads((ROOT / "trials" / "P-90.json").read_text())
         self.assertEqual(check_trials.fixture_problems(data), [])
+        # Its verdict: before and after the force push, the check run names the first head; the pull request moved.
+        first, second = (data["exchanges"][at]["request"]["body"]["commit"] for at in (0, 6))
+        answer = lambda at: data["exchanges"][at]["response"]["body"]
+        for at in (3, 8):
+            self.assertEqual(answer(at)["data"]["posted"]["checkSuite"]["commit"]["oid"], first)
+        for at in (4, 9):
+            self.assertEqual(answer(at)["head_sha"], first)
+        self.assertEqual(answer(7)["data"]["repository"]["pullRequest"]["headRefOid"], second)
 
         def node(repo_id):
             packed = b"\x93\x00\xce" + repo_id.to_bytes(4, "big") + b"\x01"
@@ -10265,6 +10273,10 @@ class Trials(unittest.TestCase):
                                 ({"p": "U_" + node(check_trials.CANARY_ID)[3:]}, canary), ({"p": "CR_!!"}, None)):
             wrong = asked(variables, home)[2]
             self.assertTrue(wrong and wrong[0].startswith(refused), (variables, home, wrong))
+        two = "query($p:ID!,$j:ID!){posted:node(id:$p){id} job:node(id:$j){id}}"
+        wrong = asked({"p": node(check_trials.CANARY_ID), "j": node(check_trials.FACTORY_ID)}, canary, two)[2]
+        self.assertEqual(len(wrong), 1)
+        self.assertTrue(wrong[0].startswith(refused))
         outside = json.loads(json.dumps(data))
         for at in (3, 8):
             outside["exchanges"][at]["request"]["body"]["variables"]["p"] = node(check_trials.FACTORY_ID)
