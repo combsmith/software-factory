@@ -1885,8 +1885,18 @@ class Job(unittest.TestCase):
                  ("a file that is no JSON", {"facts": "OUTSIDE {"}, None, "harness.run: JSONDecodeError\n"),
                  ("a Run id given that is no id", {"run": "r_01JA7Q OUTSIDE"}, None,
                   "harness.run: Refused: the Run id cannot be read\n"),
+                 ("a Run id with a slash", {"run": "r_01JA7Q/OUTSIDE"}, None,
+                  "harness.run: Refused: the Run id cannot be read\n"),
                  ("a refusal of two lines", {}, (run.task, "build", raises(task.Refused("pr-review's\nOUTSIDE"))),
                   "harness.run: Refused\n"),
+                 ("a refusal with a carriage return", {}, (run.task, "build", raises(task.Refused("a\rOUTSIDE"))),
+                  "harness.run: Refused\n"),
+                 ("a refusal of 201 characters", {}, (run.steps, "new_folder", raises(run.steps.Stop("a" * 201))),
+                  "harness.run: Stop\n"),
+                 ("a refusal of 200 characters", {}, (run.steps, "new_folder", raises(run.steps.Stop("a" * 200))),
+                  "harness.run: Stop: %s\n" % ("a" * 200)),
+                 ("a sentence with a semicolon", {"out": True}, None,
+                  "harness.run: Refused: OUT exists; the Result is written into a new directory\n"),
                  ("a file the job cannot write", {}, (run.steps, "new_folder", raises(OSError("OUTSIDE"))),
                   "harness.run: OSError\n"))
         for why, written, patched, line in cases:
@@ -1894,6 +1904,8 @@ class Job(unittest.TestCase):
                 where = pathlib.Path(d)
                 paths = self.files(where)
                 paths[1] = written.pop("run", paths[1])
+                if written.pop("out", False):
+                    (where / "out").mkdir()
                 for name, value in written.items():
                     (where / ("%s.json" % name)).write_text(value if isinstance(value, str) else json.dumps(value))
                 printed, errors, here = io.StringIO(), io.StringIO(), pathlib.Path.cwd()

@@ -306,15 +306,15 @@ def from_folder(folder: str, out: str, base=None) -> list:
 
 
 # What a refusal may print: one short line of words and ids; anything else prints its class alone.
-SAID = re.compile(r"[A-Za-z0-9_ ,.'-]{1,200}")
+SAID = re.compile(r"[A-Za-z0-9_ ,.;/'-]{1,200}")
 
 
 def why(err) -> str:
     """A refusal's or Stop's own words, the code's sentences and ids (issue 1779); another fault's class alone."""
+    if not isinstance(err, (task.Refused, steps.Stop)):
+        return type(err).__name__
     said = str(err).partition(":")[0]   # a schema's complaints, after the colon, can quote a value read
-    if isinstance(err, (task.Refused, steps.Stop)) and SAID.fullmatch(said):
-        return "%s: %s" % (type(err).__name__, said)
-    return type(err).__name__
+    return "%s: %s" % (type(err).__name__, said) if SAID.fullmatch(said) else type(err).__name__
 
 
 def main(argv: list, job_env: dict) -> int:
