@@ -86,7 +86,9 @@ MUTANTS = [
     ("a standing folder's name may climb out of the base", 'harness/steps.py',
      'part in ("", os.curdir, os.pardir) for part in parts', 'part in ("", os.curdir) for part in parts', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
     ("a folder above a refused one is left open", 'harness/steps.py',
-     '    except OSError:\n        os.close(at)\n        raise\n', '    except OSError:\n        raise\n', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
+     '    except BaseException:\n        os.close(at)\n        raise\n', '    except BaseException:\n        raise\n', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
     ("a standing folder's parent is left open", 'harness/steps.py',
      '    finally:\n        os.close(at)\n    return Folder(os.path.join', '    finally:\n        pass\n    return Folder(os.path.join', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
+    ("a standing folder's name may hold a nul", 'harness/steps.py',
+     ' or "\\0" in part for part in parts', ' for part in parts', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
 ]

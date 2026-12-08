@@ -146,7 +146,6 @@ class Shared(unittest.TestCase):
             steps.write(deep, "x.json", {})
             self.assertEqual(os.listdir(os.path.join(d, "a", "out")), ["x.json"])
 
-
     def test_a_standing_folder_is_held_through_the_folders_above_it_as_checked(self):
         """Issue 1730: a standing folder is held by its names one by one, so a folder above it that is a link, or none,
         is refused, and a name that climbs out is refused before anything is opened."""
@@ -156,17 +155,20 @@ class Shared(unittest.TestCase):
             held = steps.standing(d, "stage/out")
             steps.write(held, "x.json", {})
             self.assertEqual(os.listdir(os.path.join(d, "stage", "out")), ["x.json"])
+            del held
+            open_before = len(os.listdir("/dev/fd"))
+            steps.standing(d, "stage/out")      # held and let go: neither it nor its parent stays open
             os.rename(os.path.join(d, "stage"), os.path.join(d, "moved"))
             os.symlink(os.path.join(d, "sibling"), os.path.join(d, "stage"))
-            open_before = len(os.listdir("/dev/fd"))
             for there in ("stage/out", "stage", "nothing/out", "moved/out/x.json"):
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
                     steps.standing(d, there)
-            for there in ("../out", "moved/../stage/out", "", os.path.join(d, "moved", "out")):
+            for there in ("../out", "moved/../stage/out", "", "moved/a\0b", os.path.join(d, "moved", "out")):
                 with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=there):
                     steps.standing(d, there)
             self.assertEqual(os.listdir(os.path.join(d, "sibling", "out")), [])
             self.assertEqual(len(os.listdir("/dev/fd")), open_before)      # a refusal leaves no folder open
+
 
 class ReleaseName(unittest.TestCase):
     """The Release a step runs as, read from its own checkout's tags (the ruling on issue 196's Release name)."""

@@ -56,15 +56,14 @@ def held(path: str) -> Folder:
 
 
 def _down(root: str, above: list) -> int:
-    """The folder `above` names below `root`, opened by each one name in turn and none through a link; the caller
-    closes it. OSError where one is a link, or no folder."""
+    """The folder `above` names, opened name by name from `root`, none through a link; the caller closes it."""
     at = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for part in above:
             down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
             os.close(at)
             at = down
-    except OSError:
+    except BaseException:
         os.close(at)
         raise
     return at
@@ -97,11 +96,9 @@ def new_folder(base, path: str) -> Folder:
 
 
 def standing(base, path: str) -> Folder:
-    """The folder that stands at `path`, plain names below `base` the step has checked, held through each folder above
-    it as `new_folder` makes one (issue 1730); Stop `path_outside` for a name that is not plain, `out_exists` where
-    one is a link, or no folder."""
+    """The folder standing at `path`, held name by name as `new_folder` holds one (issue 1730)."""
     parts = path.split("/") if isinstance(path, str) else [""]
-    if any(part in ("", os.curdir, os.pardir) for part in parts):     # an absolute path's first part is ""
+    if any(part in ("", os.curdir, os.pardir) or "\0" in part for part in parts):     # "" too for an absolute path
         raise Stop("path_outside")
     root = os.path.realpath(str(base))
     *above, name = parts
