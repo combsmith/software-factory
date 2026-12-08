@@ -1458,16 +1458,20 @@ class Passes(unittest.TestCase):
             args = cli.asked()[0]["args"]
             return json.loads(args[args.index("-p") + 1].split(engine.TASK, 1)[1])
         # One text more, after the others: the author's words, as the diff is, by the diff's pusher.
-        the_task = built()
+        the_task = built([text()])
+        self.assertEqual(len(the_task["texts"]), 2)
         shown = sent(switched(structure=True), the_task)
         diff = the_task["texts"][0]
         self.assertEqual(shown["texts"], the_task["texts"] + [
             {"id": "structure:" + diff["id"].split(":", 1)[1], "trust": "outside", "source": diff["source"], "body": expected}])
         self.assertEqual(shown["omitted"], the_task["omitted"])
         # Off, as the committed file leaves it, nothing more is shown; nor is anything where the Task holds no diff.
-        self.assertEqual(sent(run.configuration())["texts"], the_task["texts"])
+        self.assertEqual(sent(run.configuration(), the_task)["texts"], the_task["texts"])
         bare = dict(the_task, texts=others(the_task))
-        self.assertEqual(sent(switched(structure=True), bare)["texts"], [])
+        self.assertEqual(sent(switched(structure=True), bare)["texts"], others(the_task))
+        # Nor where the change touches no Python.
+        prose = dict(the_task, texts=[dict(diff, body=diff["body"][diff["body"].index("diff --git a/docs/"):])] + others(the_task))
+        self.assertEqual(sent(switched(structure=True), prose)["texts"], prose["texts"])
         # A file the head holds as a link, a FIFO or bytes not UTF-8 is not read, so the text says the head lacks it.
         lacking = structure.text({}, DIFF.decode())
         self.assertIn("1 changed files of Python the head's files lack", lacking)
@@ -1483,11 +1487,21 @@ class Passes(unittest.TestCase):
             with self.subTest(laid=sorted(laid)):
                 self.assertEqual(sent(switched(structure=True), laid=laid, link=link)["texts"][-1]["body"],
                                  structure.text({k: v for k, v in laid.items() if k != "kernel/decide.py"}, DIFF.decode()))
-        # A text past its own room is left out whole and said, the other texts' room untouched.
+        # Nor is a folder the head holds as a link walked.
+        os.makedirs(os.path.join(outside, "lib"))
+        with open(os.path.join(outside, "lib", "caller.py"), "w") as f:
+            f.write(files["kernel/caller.py"])
+        rest = {k: v for k, v in files.items() if k != "kernel/caller.py"}
+        self.assertEqual(sent(switched(structure=True), laid=rest, link=lambda d: os.symlink(
+            os.path.join(outside, "lib"), os.path.join(d, "linked")))["texts"][-1]["body"], structure.text(rest, DIFF.decode()))
+        # A text past its own room is left out whole and said beside what else was left out, the other texts untouched.
+        crowded = built([text("thread:T1", body="x" * (HARNESS["texts"]["characters"] + 1))])
         with unittest.mock.patch.object(run, "STRUCTURE_ROOM", task.carried(expected) - 1):
-            shown = sent(switched(structure=True), the_task)
-        self.assertEqual(shown["texts"], the_task["texts"])
-        self.assertEqual(shown["omitted"], [{"kind": "structure", "texts": 1, "characters": len(expected)}])
+            shown = sent(switched(structure=True), crowded)
+        self.assertEqual(shown["texts"], crowded["texts"])
+        self.assertEqual(shown["omitted"], [{"kind": "structure", "texts": 1, "characters": len(expected)}] + crowded["omitted"])
+        self.assertEqual([o["kind"] for o in crowded["omitted"]], ["thread"])
+        self.assertGreater(run.STRUCTURE_ROOM, structure.CHARS)
         with unittest.mock.patch.object(run, "STRUCTURE_ROOM", task.carried(expected)):
             self.assertEqual(sent(switched(structure=True), the_task)["texts"][-1]["body"], expected)
         # So is one that would take the CLI's one argument past its bound, the Task without it still asked.
