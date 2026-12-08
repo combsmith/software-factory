@@ -6880,18 +6880,30 @@ class Contract(unittest.TestCase):
         # The created bound at or before T lists the run of second T, the bound after T leaves it out, and the halves
         # sum to the whole, for T on that run's second and one second before it.
         found = exchanges("P-92")
+        asked = [urllib.parse.urlsplit(e["request"]["call"].split()[1]) for e in found]
+        query = [dict(urllib.parse.parse_qsl(a.query)) for a in asked]
+        self.assertEqual({(a.path, q["branch"], q["event"]) for a, q in zip(asked, query)},
+                         {("/repos/combsmith/software-factory-canary/actions/workflows/machine-user-approves.yml/runs",
+                           "main", "workflow_dispatch")})
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 5)
+        self.assertNotIn("created", query[0])
         whole = found[0]["response"]["body"]
-        self.assertEqual(whole["total_count"], len(whole["workflow_runs"]))
-        for below, above, bound in ((found[1], found[2], "2026-10-28T01:06:56Z"),
-                                    (found[3], found[4], "2026-10-28T01:06:55Z")):
-            low, high = below["response"]["body"], above["response"]["body"]
-            for half, call, keeps in ((low, below, lambda at: at <= bound), (high, above, lambda at: at > bound)):
-                self.assertIn(urllib.parse.quote(bound), call["request"]["call"])
-                self.assertEqual(half["workflow_runs"], [r for r in whole["workflow_runs"] if keeps(r["created_at"])])
+        rows = whole["workflow_runs"]
+        self.assertEqual(whole["total_count"], len(rows))
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertEqual([r["created_at"] for r in rows], sorted((r["created_at"] for r in rows), reverse=True))
+        run = 40613055307
+        for low, high, bound, low_has_run in ((1, 2, "2026-10-28T01:06:56Z", True),
+                                              (3, 4, "2026-10-28T01:06:55Z", False)):
+            self.assertEqual((query[low]["created"], query[high]["created"]), ("<=" + bound, ">" + bound))
+            below, above = found[low]["response"]["body"], found[high]["response"]["body"]
+            for half, keeps in ((below, lambda at: at <= bound), (above, lambda at: at > bound)):
+                self.assertEqual(half["workflow_runs"], [r for r in rows if keeps(r["created_at"])])
                 self.assertEqual(half["total_count"], len(half["workflow_runs"]))
-            self.assertEqual(low["total_count"] + high["total_count"], whole["total_count"])
-        self.assertEqual(found[1]["response"]["body"]["workflow_runs"][0]["created_at"], "2026-10-28T01:06:56Z")
-
+            self.assertEqual(below["total_count"] + above["total_count"], whole["total_count"])
+            self.assertEqual((run in [r["id"] for r in below["workflow_runs"]],
+                              run in [r["id"] for r in above["workflow_runs"]]), (low_has_run, not low_has_run))
+        self.assertEqual([r["created_at"] for r in rows if r["id"] == run], ["2026-10-28T01:06:56Z"])
 
 HOME = "combsmith/software-factory"
 POLLER = "poller.yml"
