@@ -280,7 +280,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     it (issue 787). What a snapshot could not read is short, and read again by the next pass; so is a pass with no
     records before it. One `owed`, a pull request that moved for the first time, is not read: it is owed
     to the next pass, as one read short is, and leaves this reconciliation whole (#658). Each of `issues`, the served
-    open issues, is read too, with nothing kept of it. One read short leaves what was seen short and is not owed: what
+    open issues, is read on the budget, nothing kept. One read short leaves what was seen short and is not owed: what
     is owed is read as a pull request that left, and an open issue is read again by the next pass as it is (issue 837).
     An issue the pass before served, or owed, that is not among `issues` has left: it is read as a pull request that left
     is, with its close, and one a pass before read as left inside the window as gone; one read short is owed to the next
@@ -345,13 +345,16 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     # short never holds the rest back.
     kinds = dict([(n, seen_.LEFT) for n in newly_issues] + [(n, seen_.GONE) for n in gone_issues])
     leaving = [n for n in queue if n in kinds] + [n for n in kinds if n not in owing]
-    # Then the open issues on the same budget: those waiting, oldest stamp first, then the listing's (issue 1739).
-    waited = {e["number"]: e["at"] for e in reconcile.waiting_issues(before)}
-    opening = sorted([n for n in issues if n in waited], key=waited.get) + [n for n in issues if n not in waited]
+    # Then the open issues on the same budget: those owed, then those waiting, oldest stamp first, then the listing's;
+    # one owed and not begun stays owed, its debt older than any stamp (issue 1739, security).
+    waited, served = {e["number"]: e["at"] for e in reconcile.waiting_issues(before)}, set(issues)
+    opening = [n for n in queue if n in served] + sorted([n for n in issues if n in waited and n not in owing],
+                                                          key=waited.get) + [n for n in issues if n not in owing]
+    opening = list(dict.fromkeys(opening))
     counted, unbegun, waits = Counted(transport), [], []
     for number, held in [(n, kinds[n]) for n in leaving] + [(n, None) for n in opening]:
         if budget is not None and counted.sent >= budget:
-            (unbegun if held is not None else waits).append(number)
+            (unbegun if held is not None or number in owing else waits).append(number)
             continue
         began = stages.now()
         try:
@@ -374,7 +377,8 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     # stamp is older than the window. Unlisted, none can be told to have left: each keeps waiting (issue 1739).
     waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
         {"number": n, "at": waited.get(n) or (before[-1]["now"] if before else since)} for n in waits]
-    if reconcile.aged(waiting, since):
+    # A stamp older than the window misses writes whether its issue still waits or is read now (Astra).
+    if reconcile.aged(waiting + reconcile.waiting_issues(before), since):
         parts.append(([], [], False))
     stages.tell(tally)
     with stages.stage("seen_pushes"):
