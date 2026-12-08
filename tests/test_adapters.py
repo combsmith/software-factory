@@ -5942,6 +5942,7 @@ REFUSALS = {
     ("P-84", 3): None, ("P-84", 4): None,
     ("P-89", 17): None,                # the trial branch read back after its deletion, 404: the trial's own check
     ("P-90", 14): None,                # the trial branch read back after its deletion, 404: the trial's own check
+    ("P-91.lag", 1): "apply",          # a check run read back by id at once after its create, 404, the write kept
 }
 # Every 404 a trial shows for a thing that does not stand, asked as that answer, never as a refusal: the work branch a
 # push reads before it is made, which the push guard reads as the branch admitted none of (P-71, issue 838).
@@ -6944,6 +6945,35 @@ class Contract(unittest.TestCase):
             answer["response"]["body"]["errors"] = copy.deepcopy(refused)
             with self.assertRaises(github.Unanswered, msg=port):
                 read(github.Replay([answer]))
+
+    def test_trial_p91_shows_an_edit_moves_a_check_runs_completed_time(self):  # issue 890
+        self.assertEqual(self.p91_moved("P-91"), [True])
+        self.assertEqual(self.p91_moved("P-91.lag"), [False])
+
+    def p91_moved(self, name: str) -> list:
+        # For each edit that sent a later completed_at than the run read before it, whether every read that followed,
+        # up to the next edit, gave that completed_at to the second with started_at unchanged (issue 890).
+        found, before, sent, reads = [], None, None, []
+        for e in exchanges(name) + [None]:
+            method = e and e["request"]["call"].split()[0]
+            if e is None or method in ("PATCH", "POST"):
+                if sent is not None:
+                    found.append(bool(reads) and all(r and r["completed_at"] == sent and r["id"] == before["id"]
+                                                     and r["started_at"] == before["started_at"] for r in reads))
+                sent, reads = None, []
+                body = e and e["request"]["body"] or {}
+                late = before and body.get("completed_at") and (
+                    datetime.datetime.strptime(body["completed_at"], "%Y-%m-%dT%H:%M:%SZ")
+                    - datetime.datetime.strptime(before["completed_at"], "%Y-%m-%dT%H:%M:%SZ")).total_seconds() >= 10
+                if method == "PATCH" and late and e["response"]["status"] == 200:
+                    sent = body["completed_at"]
+            elif method == "GET":
+                ok = e["response"]["status"] == 200
+                if sent is not None:
+                    reads.append(e["response"]["body"] if ok else None)
+                elif ok and e["request"]["as"]["kind"] == "workflow":
+                    before = e["response"]["body"]
+        return found
 
 
 HOME = "combsmith/software-factory"
