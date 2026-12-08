@@ -1667,6 +1667,28 @@ class Records(unittest.TestCase):
                            per_page=100)
         self.assertEqual((len(got["runs"]), got["complete"]), (1003, False))
 
+    def test_a_later_slice_giving_more_runs_than_it_counts_is_not_whole(self):
+        # The ids still number the first count, so only the slice's own count tells it gave a run it does not hold.
+        rows = [nth_run(n) for n in range(1002)]
+        got, _ = self.read(*slice_of(rows[:1000], 1002), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1002, False))
+
+    def test_a_defective_first_slice_ends_the_read_not_whole_before_a_clean_one(self):
+        rows = [nth_run(n) for n in range(1001)]
+        first = slice_of(rows[:1000], 1001)
+        first[1]["response"]["body"]["total_count"] = 1002
+        got, _ = self.read(*first, *slice_of(rows[999:], 2, bound=rows[999]["created_at"]), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1000, False, 10))
+
+    def test_a_run_whose_id_is_not_a_whole_number_leaves_the_list_not_whole(self):
+        for odd in ([], {}, "1000999", True, 1000999.0, None):
+            rows = [nth_run(n) for n in range(1001)]
+            rows[1000]["id"] = odd
+            got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                               per_page=100)
+            self.assertIs(got["complete"], False, odd)
+
     def test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole(self):
         for odd in ("2026-12-07 23:43:21", None, "2026-12-07T23:43:21.5Z"):
             rows = [nth_run(n) for n in range(records.SERVED)]

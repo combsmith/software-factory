@@ -34,7 +34,8 @@ from kernel import terms
 
 PAGE = 100           # runs on one page of a workflow's list
 SERVED = 1000        # the most runs one slice of a list serves, however many it counts (L-53); past it, read on (issue 1737)
-SLICES = 10          # the most slices of one workflow's list read, past which it is not whole: 10,000 runs (issue 1737)
+SLICES = 10          # the most slices of one workflow's list read, past which it is not whole (issue 1737): 9,991 runs,
+                     # as each later slice gives its bound's run again
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
 OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)
@@ -114,12 +115,15 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tu
     base = "/repos/%s/actions/workflows/%s/runs?branch=%s&event=workflow_dispatch&per_page=%d" % (
         repo, workflow, branch, per_page)
     rows, reads, seen, first, bound = [], [], set(), None, None
+    # A run dispatched after the first slice is newer than every bound and outside the first count: the next pass reads it.
     for _ in range(SLICES):
         url = base if bound is None else base + "&created=%3C%3D" + bound
         got, count, whole = _slice(transport, url, workflow, per_page, reads)
         first = count if first is None else first
-        ids = [row.get("id") for row in got if isinstance(row, dict)]
-        rows += [row for row in got if not isinstance(row, dict) or row.get("id") not in seen]
+        ids = [_id(row) for row in got]
+        rows += [row for row, i in zip(got, ids) if i is None or i not in seen]
+        if None in ids:
+            return rows, reads, False
         seen.update(ids)
         if not whole or len(got) != min(count, SERVED) or len(set(ids)) != len(got):
             return rows, reads, False
@@ -131,6 +135,12 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tu
             return rows, reads, False
         bound = min(created)
     return rows, reads, False
+
+
+def _id(row):
+    """A row's id if it is a whole number, else None: so an odd id is never hashed, nor `True` read as 1."""
+    found = row.get("id") if isinstance(row, dict) else None
+    return found if isinstance(found, int) and not isinstance(found, bool) else None
 
 
 def _slice(transport, url: str, workflow: str, per_page: int, reads: list) -> tuple:
