@@ -287,6 +287,10 @@ MUTANTS = [
      '        __import__("shutil").rmtree(str(folder / ident), ignore_errors=True)\n', SWAPPED),
     ("the eval holds a heads folder through a link", 'harness/eval/__init__.py', '        held = steps.held(str(folder))\n',
      '        held = steps.Folder(str(folder), os.open(str(folder), os.O_RDONLY | os.O_DIRECTORY))\n', SWAPPED),
+    ("the eval takes a case id of more than one name", 'harness/eval/__init__.py',
+     '    if not (isinstance(ident, str) and NAME.fullmatch(ident)):\n        return "head_unreadable"\n', '', SWAPPED),
+    ("the eval unpacks over a head already there", 'harness/eval/__init__.py',
+     '        return "head_unreadable"    # a head already there is not this case\'s to remove\n', '', SWAPPED),
     # Issue 610: one Finding at the place, and one gating Finding away from every place, and the report counts them.
     ("the job keeps no count", 'harness/eval/__init__.py', '            surplus[entry["id"]] = said["surplus_gating"]\n', '            pass\n', SURPLUS_JOB),
     ("the job keeps no count of one", 'harness/eval/__init__.py', '        if said.get("surplus_gating"):\n', '        if said.get("surplus_gating", 0) > 1:\n', SURPLUS_JOB),

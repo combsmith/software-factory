@@ -3288,15 +3288,26 @@ class EvalJob(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in moved.iterdir()), [] if refused or when == "held" else ["poc-one"],
                              (sha, when))
             os.unlink(str(heads))
+        os.rename(str(moved), str(heads))
+        (heads / "kept").mkdir()
+        (heads / "kept" / "file").write_text("kept")
+        for ident in ("../elsewhere", "kept"):
+            heads_asked = Heads(refused={"4" * 40})
+            self.assertEqual(job.head_of(json.dumps(dict(case, head="4" * 40)).encode(), heads, ident, heads_asked),
+                             "head_unreadable", ident)
+            self.assertEqual(heads_asked.asked, [], ident)
+            self.assertEqual((heads / "kept" / "file").read_text(), "kept", ident)
 
     def test_the_run_step_removes_nothing_through_a_heads_folder_swapped_for_a_link(self):  # issue 1509
         from harness import eval as job
         from harness.eval import run as step
         case, live = self.reviewed()
-        cases = {"poc-one": (json.dumps(dict(case, id="poc-one", head="1" * 40), indent=2) + "\n").encode()}
+        # The swap comes in the first case's ask: its head is removed where it was held, the second's not at all.
+        cases = {i: (json.dumps(dict(case, id=i, head=h), indent=2) + "\n").encode()
+                 for i, h in (("poc-one", "1" * 40), ("poc-two", "2" * 40))}
         self.set(cases)
         self.step(job.plan)
-        self.assertEqual(self.step(job.fetch, self.home(cases), Heads()), "fetched 1 of 1 cases")
+        self.assertEqual(self.step(job.fetch, self.home(cases), Heads()), "fetched 2 of 2 cases")
         place, heads, sibling = self.temp / "heldout", self.temp / "heads", self.temp / "sibling"
         shutil.copytree(str(heads), str(sibling))
         (place / "plan.json").write_text(json.dumps(dict(json.loads((place / "plan.json").read_text()), planned_at=1000)))
@@ -3311,8 +3322,10 @@ class EvalJob(unittest.TestCase):
         cli = Swapping(said=live.answer(live.judged(findings=[], effects={})))
         cli.temp_moved = self.temp / "moved"
         self.step(step.step, cli, lambda: 1000.0, env=live.JOB)
-        self.assertEqual(len(cli.asked()), 1)
-        self.assertTrue((sibling / "poc-one" / "README.md").is_file(), "nothing removed through the link")
+        self.assertEqual(len(cli.asked()), 2)
+        for ident in ("poc-one", "poc-two"):
+            self.assertTrue((sibling / ident / "README.md").is_file(), ident)
+        self.assertEqual(sorted(p.name for p in (self.temp / "moved").iterdir()), ["poc-two"])
         os.unlink(str(heads))
 
     def test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run(self):  # issue 309, ruling 5

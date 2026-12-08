@@ -153,6 +153,7 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         if deadline - clock() < takes:
             raise Stop("unanswered")
         head = os.path.join(str(heads), case["id"]) if heads is not None else None
+        held = _held(heads) if head is not None else None
         try:
             attempts = [live.answer(the_task, env, config, watched, clock, head=head)]
             own(attempts[-1])
@@ -169,19 +170,19 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
             # What every attempt used is the case's, summed as a case's several calls are, on the last attempt's Result.
             return attempts[0] if len(attempts) == 1 else dict(attempts[-1], usage=passes._usage(attempts[::-1]))
         finally:
-            if head is not None:
-                _remove(heads, case["id"])
+            if held is not None:
+                head_.remove(case["id"], held.fd)
     review.seen, review.retried = seen, retried
     return review
 
 
-def _remove(heads, ident: str) -> None:
-    # Through the heads folder held: one swapped for a link since the fetch has nothing removed (issue 1509).
+def _held(heads):
+    # The heads folder held before the ask, so a head is removed through it: one swapped for a link meanwhile has nothing
+    # removed outside it, and one already a link is not held and nothing is removed (issue 1509).
     try:
-        held = steps.held(str(heads))
+        return steps.held(str(heads))
     except steps.Stop:
-        return
-    head_.remove(ident, held.fd)
+        return None
 
 
 def step(env, root, workspace, call=None, clock=time.time):

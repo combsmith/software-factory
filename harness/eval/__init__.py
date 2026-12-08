@@ -412,17 +412,18 @@ def head_of(data: bytes, folder: pathlib.Path, ident: str, transport):
         return None
     if not (isinstance(ident, str) and NAME.fullmatch(ident)):
         return "head_unreadable"
-    # Unpacked and removed through the folder held here, as the reader's head is (issue 1509): a folder swapped for a
-    # link before it is held is refused, and one swapped after moves nothing written or removed outside it.
-    try:
-        os.mkdir(str(folder), 0o700)
-    except FileExistsError:
-        pass
-    except OSError:
-        return "head_unreadable"
+    # Unpacked and removed through the folder the plan made, held here as the reader's head is (issue 1509): a folder
+    # swapped for a link before it is held is refused, and one swapped after moves nothing outside it.
     try:
         held = steps.held(str(folder))
     except steps.Stop:
+        return "head_unreadable"
+    try:
+        os.lstat(ident, dir_fd=held.fd)
+        return "head_unreadable"    # a head already there is not this case's to remove
+    except FileNotFoundError:
+        pass
+    except OSError:
         return "head_unreadable"
     try:
         head.unpack(head.fetch(transport, repo, sha), sha, ident, dir_fd=held.fd)
