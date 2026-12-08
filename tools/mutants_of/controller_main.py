@@ -612,6 +612,8 @@ MUTANTS = [
     ("the open issues' writes reads are not bounded", 'controller/__main__.py',
      '        if budget is not None and counted.sent >= budget:\n',
      '        if budget is not None and counted.sent >= budget and held is not None:\n', WAITING),
+    ("the open issues' writes reads spend none of the budget", 'controller/__main__.py',
+     'parts.append(seen_.read(counted, {', 'parts.append(seen_.read(counted if held is not None else transport, {', WAITING),
     ("the open issues are read before those that left", 'controller/__main__.py',
      '[(n, kinds[n]) for n in leaving] + [(n, None) for n in opening]', '[(n, None) for n in opening] + [(n, kinds[n]) for n in leaving]', WAITING),
     ("the issues waiting are not read first", 'controller/__main__.py',
