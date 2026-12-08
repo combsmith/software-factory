@@ -12,16 +12,16 @@ Status: accepted. 2026-12-08, the Solution Architect's ruling on issue 1764, aft
 | Not completed | A run before this one that is not completed makes the records unread. A first attempt created after this one, itself a first attempt, is passed over. |
 | Own run | A page without this pass's own run, or a run whose times, status or attempt cannot be read, is unread. |
 | Count | A count ahead of its rows is refused whatever was found. A full page under a larger count is not torn. A page naming a run twice is unread. |
-| Re-run's record | The artifact is read by run, not attempt. A re-run whose record was made before it started, or that lists none, even past its retention, is unread. |
+| Re-run's record | A re-run whose record was made before it started, or that lists none, even past its retention, is unread. |
 | `behind` | The same page and order, none of the deferrals. |
 
 `adapters/passes.py` `records` holds the exact form.
 
-Limits: a re-run of a pass more than 100 runs back is not seen. Trial P-94 read its lists 0, 4 and 13 with `status=completed`, so the tests on them rule on its rows rather than replay them. It did not read the unfiltered list one second after the re-run (list 4), nor in the minute after attempt 2 completed, when the completed list still left A out.
+Limits: a re-run of a pass more than 100 runs back is not seen. Trial P-94 read lists 0, 4 and 13 with `status=completed`: their tests rule on its rows, not replay them. It never read the unfiltered list one second after the re-run (list 4), nor a minute after attempt 2 completed.
 
 ## Why
 
-A re-run of an older pass could make the next pass read old records. Trial P-94 showed the completed list leaving a re-run out while it ran, then listing it at its first place, behind newer runs. Only the unfiltered list showed it running. `updated_at` was rejected as the order: nothing bounds what else moves it. The count rule closes a page that held two passes before a gap. A record is asked of a run, not an attempt, so a re-run that failed before its upload could pass off its first attempt's record as the newest.
+A re-run of an older pass could make the next pass read old records. Trial P-94 showed the completed list leaving a re-run out while it ran, then listing it at its first place, behind newer runs. Only the unfiltered list showed it running. `updated_at` was rejected as the order: nothing bounds what else moves it. The count rule closes a page that held two passes before a gap. A record is read by run, not attempt, so a failed re-run could pass off its first attempt's record.
 
 ## Boundaries
 

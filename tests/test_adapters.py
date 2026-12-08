@@ -7265,14 +7265,13 @@ class PassRecords(unittest.TestCase):
     OWN = 1
 
     def read(self, *found, running: bool):
-        """The records read from `found`; with `running`, its list, which must name no run of this pass, is given this
-        pass's own run first, running, and counted where the count was its rows'."""
+        """The records read from `found`; with `running`, its list, naming no run of this pass, is given it first, counted."""
         found = [copy.deepcopy(e) for f in found for e in (f if isinstance(f, list) else [f])]
         if running:
             listed = found[0]["response"]["body"]
             rows = listed["workflow_runs"]
             assert all(not isinstance(r, dict) or type(r.get("id")) is not int or r["id"] != self.OWN for r in rows)
-            listed["total_count"] += listed["total_count"] == len(rows)
+            listed["total_count"] += 1
             rows.insert(0, a_pass(self.OWN, status="in_progress", conclusion=None))
         return passes.records(github.Replay(found), HOME, "main", POLLER, self.OWN)
 
@@ -7429,7 +7428,8 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, outcome_zip({}, "other.json")), running=True))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, pass_zip(b"not json")), running=True))
         self.assertIsNone(self.read(passes_listed([a_pass(20)], total=0), pass_stored(20, last), running=True))
-        self.assertIsNone(self.read(passes_listed([dict(a_pass(20), id=True)]), running=True))
+        other = dict(a_pass(20, path=".github/workflows/run.yml"), id="20")
+        self.assertIsNone(self.read(passes_listed([other, a_pass(10)]), pass_stored(10, last), running=True))
         # A page short of the count GitHub gives is not every pass.
         self.assertIsNone(self.read(passes_listed([a_pass(20)], total=passes.PAGE + 1), pass_stored(20, last), running=True))
         unanswered = passes_listed([])
@@ -7488,9 +7488,8 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(passes.started(github.Replay([]), repo, str(ident)))
 
     def test_trial_p94_shows_the_runs_list_keeps_a_rerun_at_its_first_place(self):  # issue 1751
-        # Asked as the records port asked before issue 1764, with status=completed, the list left run A out from its re-run
-        # until after it completed, then gave it
-        # behind B, the run created after it: a re-run's created_at stays, and only run_started_at and updated_at move.
+        # Asked with status=completed, as the port once asked, the list left run A out from its re-run until it
+        # completed, then gave it behind B, created after it: a re-run's created_at stays; run_started_at and updated_at move.
         found = exchanges("P-94")
         repo = json.loads((ROOT / "trials" / "P-94.json").read_text())["repo"]
         a, b, workflow, branch = 48104228387, 48104317793, "p94-rerun-order.yml", "trial/p-94"
@@ -7597,7 +7596,8 @@ class PassRecords(unittest.TestCase):
                         run_started_at="2026-12-08T16:26:00Z")
         self.assertEqual(self.p94(p94_listed(13, self.own(), queued), held), [second, rerun])
         self.assertIsNone(self.p94(p94_listed(13, self.own(run_attempt=2), queued), held))
-        self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, created_at="2026-12-08T16:25:00Z")), held))
+        for made in ("2026-12-08T16:25:00Z", "2026-12-08T16:24:00Z"):
+            self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, created_at=made)), held), made)
         # A re-run created after this one is no first attempt: it may yet record (Kimi).
         self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, run_attempt=2, status="in_progress")), held))
         for change in ({"run_started_at": None}, {"run_started_at": "2026-12-08 16:26:00"}, {"created_at": 1},
@@ -7635,6 +7635,24 @@ class PassRecords(unittest.TestCase):
         twice["response"]["body"]["workflow_runs"].insert(1, copy.deepcopy(twice["response"]["body"]["workflow_runs"][2]))
         twice["response"]["body"]["total_count"] += 1
         self.assertIsNone(self.p94(twice, pass_stored(self.A, pass_zip(rerun)), pass_stored(self.A, pass_zip(rerun))))
+
+    def test_on_p94s_rows_passes_started_together_are_ordered_by_id(self):  # issue 1764
+        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        tied = p94_listed(13, self.own())
+        rows = tied["response"]["body"]["workflow_runs"]
+        rows[1:] = [dict(rows[2], run_attempt=1, run_started_at=rows[1]["run_started_at"]), rows[1]]
+        self.assertEqual(self.p94(tied, pass_stored(self.B, pass_zip(rerun)), pass_stored(self.A, pass_zip(second))),
+                         [second, rerun])
+
+    def test_on_p94s_rows_runs_past_the_page_asked_for_are_unread(self):  # issue 1764
+        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        filler = [a_pass(48100000000 - i, conclusion="cancelled", created_at="2026-12-08T16:00:00Z",
+                         run_started_at="2026-12-08T16:00:00Z") for i in range(passes.PAGE - 3)]
+        late = a_pass(48104600000, created_at="2026-12-08T16:30:00Z", run_started_at="2026-12-08T16:30:00Z")
+        held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
+        self.assertEqual(self.p94(p94_listed(13, self.own(), *filler), held), [second, rerun])
+        self.assertIsNone(self.p94(p94_listed(13, self.own(), *filler, late), pass_stored(48104600000, pass_zip(rerun)),
+                                   held))
 
 
 def open_page(numbers: list, total=None, more: bool = False, after=None, cursor="Y3Vyc29y", repo=HOME) -> dict:

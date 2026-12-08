@@ -108,6 +108,8 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
     listed, total = body.get("workflow_runs"), body.get("total_count")
     if not isinstance(listed, list) or type(total) is not int or total < len(listed) or len(listed) < min(total, PAGE):
         return None
+    if len(listed) > PAGE:      # past the page asked for: a run beyond it may sort first
+        return None
     for row in listed:
         if not isinstance(row, dict) or not _id(row.get("id")):
             return None
