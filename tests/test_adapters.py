@@ -7651,7 +7651,7 @@ class PassRecords(unittest.TestCase):
         late = a_pass(48104600000, created_at="2026-12-08T16:30:00Z", run_started_at="2026-12-08T16:30:00Z")
         held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
         self.assertEqual(self.p94(p94_listed(13, self.own(), *filler), held), [second, rerun])
-        self.assertIsNone(self.p94(p94_listed(13, self.own(), *filler, late), pass_stored(48104600000, pass_zip(rerun)),
+        self.assertIsNone(self.p94(p94_listed(13, self.own(), *filler, late), pass_stored(48104600000, pass_zip(a_record("2026-12-08T16:31:00Z"))),
                                    held))
 
 
