@@ -1364,7 +1364,9 @@ class Chain(unittest.TestCase):
         first = {"event": "schedule", "actor": None, "attempt": 1}
         self.assertEqual(pass_.records_before([last], first), [last])
         self.assertEqual(pass_.records_before([], first), [])
-        for attempt in (2, 0, None, True, "1"):
+        self.assertIsNone(pass_.records_before(None, first))
+        self.assertIsNone(pass_.records_before([], dict(first, attempt=2)))
+        for attempt in (2, 0, None, True, "1", 1.0):
             self.assertIsNone(pass_.records_before([last], dict(first, attempt=attempt)), attempt)
         for odd in (None, {}, {"event": "schedule"}, "1"):
             self.assertIsNone(pass_.records_before([last], odd), odd)
@@ -1386,7 +1388,8 @@ class Chain(unittest.TestCase):
                 out = entry.one_pass(None, told, "123", clock=lambda: clock, sleep=slept.append)
             return slept, seen, [e.get("advisory_ask") for e in out["record"]["pull_requests"]]
         self.assertEqual(through(1), ([120], [[last]], [True]))
-        self.assertEqual(through(2), ([180], [None], [False]))
+        for attempt in (2, True):
+            self.assertEqual(through(attempt), ([180], [None], [False]), attempt)
 
     def test_a_successor_starts_only_for_an_item_due_at_the_end(self):  # decisions 0036, 0043
         enqueued = reads(pulls=[pr(reviews=[support.review()])], runs=[run()])

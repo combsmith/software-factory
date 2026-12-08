@@ -4,7 +4,7 @@ Status: accepted. 2026-12-08, the Solution Architect; issue 1750. Extends record
 
 ## Decision
 
-A pass whose attempt is not exactly 1 reads the pass records before it as unread (None). An attempt that is a bool or cannot be read counts as a re-run, as `started_by` already reads it. The entry decides this once, right after it reads what started the pass. So the wait, the reads and the pass all see the same unread records.
+A pass whose attempt is not exactly the whole number 1 reads the pass records before it as unread (None). A bool, a float or an attempt that cannot be read counts as a re-run. The entry decides this once, right after it reads what started the pass. So the wait, the reads and the pass all see the same unread records.
 
 Unread records already mean the whole read gap and an hour of advisory doubt. A re-run therefore waits three minutes and tells no advisory yes.
 
@@ -13,6 +13,7 @@ Unread records already mean the whole read gap and an hour of advisory doubt. A 
 Limits:
 - A re-run of an older pass may list at its old place, so the next pass skips its record. That is not confirmed, and waits on its own trial.
 - The port in `adapters/passes.py` still lists what GitHub lists; it does not read the attempt.
+- `started_by` still reads an attempt of 1.0 as a first attempt.
 
 ## Why
 
@@ -22,5 +23,5 @@ Trial P-83 found that while a re-run's attempt 2 runs, GitHub lists none of atte
 
 | Boundary | Check |
 |---|---|
-| A re-run, a bool attempt or one unread reads the records before it as unread; a first attempt keeps them | `tests/test_controller.py::Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read`, `controller/pass_.py`, mutant: "a re-run's pass reads the records before it" |
-| Through the entry, a re-run waits the whole gap and tells no advisory yes; its first attempt with the same records does both | `tests/test_controller.py::Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read`, `controller/__main__.py`, mutant: "the entry gives a re-run the records before it" |
+| A re-run, a bool or float attempt, or one unread, reads the records before it as unread, even none; a first attempt keeps them | `tests/test_controller.py::Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read`, `controller/pass_.py`, mutant: "a re-run's pass reads the records before it" |
+| Through the entry, a re-run or a bool attempt waits the whole gap and tells no advisory yes; its first attempt with the same records does both | `tests/test_controller.py::Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read`, `controller/__main__.py`, mutant: "the entry gives a re-run the records before it" |

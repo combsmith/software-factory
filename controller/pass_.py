@@ -97,7 +97,7 @@ def records_before(previous, started):
     """The records before this pass, or None, unread, for a re-run or an attempt not read: GitHub lists no record of a
     re-run's first attempt, which may have read and written (trial P-83, decision 1446)."""
     attempt = started.get("attempt") if isinstance(started, dict) else None
-    if attempt != 1 or isinstance(attempt, bool):
+    if type(attempt) is not int or attempt != 1:
         return None
     return previous
 

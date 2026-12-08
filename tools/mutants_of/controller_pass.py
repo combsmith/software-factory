@@ -19,9 +19,13 @@ TARGETS = ("controller/pass_.py",)
 MUTANTS = [
     # A pass that is its own re-run reads the records before it as unread (issue 1750).
     ("a re-run's pass reads the records before it", "controller/pass_.py",
-     "    if attempt != 1 or isinstance(attempt, bool):\n        return None\n", "    if False:\n        return None\n", RERUN),
+     "    if type(attempt) is not int or attempt != 1:\n        return None\n", "    if False:\n        return None\n", RERUN),
     ("a bool attempt reads the records before it", "controller/pass_.py",
-     "    if attempt != 1 or isinstance(attempt, bool):\n", "    if attempt != 1:\n", RERUN),
+     "    if type(attempt) is not int or attempt != 1:\n", "    if not isinstance(attempt, int) or attempt != 1:\n", RERUN),
+    ("a float attempt reads the records before it", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n", "    if type(attempt) not in (int, float) or attempt != 1:\n", RERUN),
+    ("a re-run with no record before it reads them as none", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n        return None\n", "    if previous and (type(attempt) is not int or attempt != 1):\n        return None\n", RERUN),
     # A Run GitHub limited holds its Role's Runs in its installation until the reset, clamped (decision 1269).
     ("GitHub's reset is not held to the most wait", "controller/pass_.py",
      "min(max(reset, least), most)", "max(reset, least)", GITHUB_WAIT),
