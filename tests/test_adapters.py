@@ -6882,6 +6882,10 @@ class Contract(unittest.TestCase):
         found = exchanges("P-92")
         asked = [urllib.parse.urlsplit(e["request"]["call"].split()[1]) for e in found]
         query = [dict(urllib.parse.parse_qsl(a.query)) for a in asked]
+        base = [("branch", "main"), ("event", "workflow_dispatch"), ("per_page", "100")]
+        self.assertEqual([(e["request"]["call"].split()[0], urllib.parse.parse_qsl(a.query))
+                          for e, a in zip(found, asked)],
+                         [("GET", base + ([("created", q["created"])] if q.get("created") else [])) for q in query])
         self.assertEqual({(a.path, q["branch"], q["event"]) for a, q in zip(asked, query)},
                          {("/repos/combsmith/software-factory-canary/actions/workflows/machine-user-approves.yml/runs",
                            "main", "workflow_dispatch")})
