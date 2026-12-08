@@ -1,7 +1,7 @@
 # controller/
 
 The Controller. `pass_.py` is one pass as a function of what it read, the configuration, `now`, the pass records before it and a mint for ids: it builds the context, asks `kernel.decide` and `kernel.issue.decide` about every item, and returns the pass record,
-the Runs to dispatch by run-name, the acts, the view's three files, the alerts and whether a successor starts. It reads no clock, writes nothing and decides nothing itself. `reads.py` holds what it reads to the schemas, `feed.py` and `health.py` write the
+the Runs to dispatch, the acts, the view, the alerts and whether a successor starts. It writes nothing and decides nothing itself. `reads.py` holds what it reads to the schemas, `feed.py` and `health.py` write the
 view, `writes.py` plans writes, `configuration.py` what a pass is told, `shared.py` the schemas, `credentials.py` the credential alert. `__main__.py` is the pass job's entry (decision 0060). `reconcile.py` matches writes to Effects.
 Not built yet, by the stories that hold their rules: relay.py, backpressure.py, notify.py, brakes.py. Built for decisions 0232 and 0224: `issue_holds.py`, how a pull request's issue stands, and `advisory.py`, whether the day's advisory ceiling admits a read.
 
@@ -24,7 +24,7 @@ Not built yet, by the stories that hold their rules: relay.py, backpressure.py, 
 | Each snapshot is read with `config/controller.json`'s accounts, by id, and the run list's wholeness, and kept | `tests/test_controller.py::test_each_snapshot_is_read_with_the_configured_accounts_and_kept` |
 | Only the entry reads the clock and the environment | `tests/test_controller.py::test_only_the_entry_reads_the_clock_or_the_environment` |
 | What the entry cannot read writes nothing, and it says one code | `tests/test_controller.py::test_what_the_entry_cannot_read_writes_nothing` |
-| A pass reads no sooner than three minutes after the last began to read | `tests/test_controller.py::test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read` |
+| A pass reads no sooner than three minutes after the last began to read; a re-run's records before it are unread | `tests/test_controller.py::test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read` |
 | A successor starts only for an act due at the end, not one the pass before made, and never while a Run is unidentified | `tests/test_controller.py::test_a_successor_starts_only_for_an_item_due_at_the_end` |
 | `started_by` is read from the run, an account by its type and id; one held as null is no one's | `tests/test_controller.py::test_started_by_is_read_from_the_run_and_an_account_by_its_type_and_id` |
 | One cause raises one alert, and the pass record keeps them | `tests/test_controller.py::test_one_cause_raises_one_alert`, `tests/test_controller.py::test_the_pass_record_keeps_its_alerts_for_the_tracking_issue` |
