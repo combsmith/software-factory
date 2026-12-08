@@ -845,8 +845,8 @@ def _of_the_factory(data: dict) -> list:
 def fixture_problems(data: dict, root: pathlib.Path = ROOT) -> list:
     """Every problem with one fixture beyond its schema, as the check finds them: who asked, the repos it reads and is
     answered with, credentials and headers. A counter-example under examples/invalid is held to this."""
-    out = ["%s %s" % (where, what) for where, what in _askers(data) + _of_the_factory(data) + _stored(data)
-           + _answered(data)]
+    out = ["%s %s" % (where, what) for where, what in _askers(data) + _of_the_factory(data) + _stored(data)]
+    out += ["%s %s" % (where, what) for where, what in _answered(data)]
     if not out and data.get("repo") in ("%s/%s" % (ORG, CANARY), FACTORY):
         out += ["%s %s" % (where, what) for where, what in _repos(data, _installed(root))]
     out += ["%s %s" % (where, what) for where, what in _credentials(data, "") + _headers(data)]

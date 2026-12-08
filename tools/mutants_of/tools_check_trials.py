@@ -824,5 +824,5 @@ MUTANTS = [
     ("a workflow run read by id is answered with any run", 'tools/check_trials.py',
      '(?:check-runs|actions/runs|actions/jobs)', '(?:check-runs|actions/jobs)', ('tests.test_tools.Trials.test_a_recorded_read_is_answered_with_the_node_it_asked_for',)),
     ("a read's answer is held to nothing", 'tools/check_trials.py',
-     '\n           + _answered(data)]', ']', ('tests.test_tools.Trials.test_a_recorded_read_is_answered_with_the_node_it_asked_for',)),
+     '    out += ["%s %s" % (where, what) for where, what in _answered(data)]\n', '', ('tests.test_tools.Trials.test_a_recorded_read_is_answered_with_the_node_it_asked_for',)),
 ]
