@@ -3359,6 +3359,89 @@ class Entry(unittest.TestCase):
         entry_with(dict(before, issues=[issue(5)]))
         self.assertEqual(probes, [])
 
+    def test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed(self):  # issue 997, decision 0235
+        # Issue 5 is served; 41 to 44 were served by the pass before and have left. Each read of one that left sends one
+        # request through the transport it is handed, counted against `max_issue_requests` beside the issues' own reads.
+        real, spied = entry.configuration, []
+        example = json.loads((ROOT / "examples" / "pass.json").read_text())
+        example["pull_requests"] = [dict(example["pull_requests"][0], facts=dict(example["pull_requests"][0]["facts"],
+                                                                                 item=dict(example["pull_requests"][0]["facts"]["item"], number=7)))]
+        held = {"runs": [], "passes": [], "keys": [], "items": [], "dispatched": [], "owed": []}
+
+        def run(before, budget, issue_cost=0):
+            del spied[:]
+
+            def served(root, release):
+                found = real(root, release)
+                found["kernel"]["issues"]["served_from"] = "2026-10-01T00:00:00Z"
+                found["controller"]["max_issue_requests"] = budget
+                return found
+
+            def snapshot(transport, repo, number, identities, who, runs_whole, clock, **k):
+                return support.facts(item=dict(support.ITEM, number=number)), "A title", "a" * 40
+
+            def issue_read(transport, repo, number, accounts, clock, **_):
+                for _ in range(issue_cost):
+                    try:
+                        transport.send({"method": "GET", "path": "/repos/%s/issues/%d" % (repo, number)})
+                    except github.Unanswered:
+                        pass
+                return test_issue.facts(item=dict(test_issue.ITEM, repo=repo, number=number), read_at=clock()), "An issue"
+
+            def read(transport, item, kept, identities, apps, since, **kw):
+                if item["type"] == "issue" and kept is not None:
+                    spied.append((item["number"], kept))
+                    try:
+                        transport.send({"method": "GET", "path": "/repos/%s/issues/%d/timeline" % (self.HOME, item["number"])})
+                    except github.Unanswered:
+                        pass
+                return ([], [], True)
+            with unittest.mock.patch.object(entry, "configuration", served), \
+                    unittest.mock.patch.object(entry.seen_, "repo_read", lambda *a: True), \
+                    unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
+                    unittest.mock.patch.object(entry.items, "open_issues", lambda *a, **k: ([5], True)), \
+                    unittest.mock.patch.object(entry.issues_, "read", issue_read), \
+                    unittest.mock.patch.object(entry.passes, "records", lambda *a: [before]), \
+                    unittest.mock.patch.object(entry.seen_, "read", read), \
+                    unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
+                    unittest.mock.patch.object(entry.applied, "effects",
+                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                    unittest.mock.patch.object(entry.passes, "written",
+                                               lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
+                code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7])))
+            self.assertEqual(code, 0)
+            return files["pass.json"]
+        issue = lambda n: dict(example["issues"][0], facts=dict(example["issues"][0]["facts"],
+                                                                item=dict(example["issues"][0]["facts"]["item"], number=n)))
+        before = dict(example, now="2026-10-12T11:00:00Z", issues=[issue(n) for n in (5, 41, 42, 43, 44)], left_out=[],
+                      reconciled=dict(held))
+        # A budget of three: three are read as left and stamped; the fourth is not read, nor stamped, but owed, and
+        # reconciliation is short.
+        record = run(before, 3)
+        self.assertEqual(spied, [(n, entry.seen_.LEFT) for n in (41, 42, 43)])
+        self.assertEqual((record["reconciled"]["owed_issues"], [e["number"] for e in record["reconciled"]["left_issues"]]),
+                         ([44], [41, 42, 43]))
+        self.assertIn("reconciliation_unreadable", record["alerts"])
+        # With room, the next pass reads the one owed first, as left, then those stamped as gone, and owes nothing more.
+        record = run(dict(record, now="2026-10-12T11:00:00Z"), 100)
+        self.assertEqual(spied, [(44, entry.seen_.LEFT)] + [(n, entry.seen_.GONE) for n in (41, 42, 43)])
+        self.assertNotIn("owed_issues", record["reconciled"])
+        # One owed is read before one newly left, whatever their numbers; and those kept as left are read as gone after.
+        owing = dict(before, issues=[issue(5), issue(41)], reconciled=dict(held, owed_issues=[50], left_issues=[
+            {"number": 30, "at": "2026-10-12T10:00:00Z"}]))
+        record = run(owing, 1)
+        self.assertEqual(spied, [(50, entry.seen_.LEFT)])
+        self.assertEqual(record["reconciled"]["owed_issues"], [30, 41])
+        # The issues' own reads spend the same budget; one that left is read all the same, so the debt goes down.
+        record = run(before, 3, issue_cost=5)
+        self.assertEqual(spied, [(41, entry.seen_.LEFT)])
+        self.assertEqual(record["reconciled"]["owed_issues"], [42, 43, 44])
+        # With room for all, all are read and nothing is owed.
+        record = run(before, 100)
+        self.assertEqual(len(spied), 4)
+        self.assertNotIn("owed_issues", record["reconciled"])
+        self.assertNotIn("reconciliation_unreadable", record["alerts"])
+
     def test_an_issue_whose_linked_pull_requests_were_not_read_defers_through_the_entry(self):  # S3, Astra
         # Through the real port: an issue that read whole would be accepted defers while its linked pull requests are read
         # short.
