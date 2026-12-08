@@ -243,7 +243,7 @@ MUTANTS = [
     ("the heads are unpacked beside the cases", 'harness/eval/__init__.py',
      '    heads = os.path.realpath(os.path.join(env["RUNNER_TEMP"], "heads"))\n', '    heads = os.path.join(str(place), "heads")\n', APART),
     ("the heads are put beside the cases past the check", 'harness/eval/__init__.py',
-     '    return pathlib.Path(heads)\n', '    return place / "heads"\n', APART),
+     '    return pathlib.Path(os.path.realpath(env["RUNNER_TEMP"]), "heads")\n', '    return place / "heads"\n', APART),
     ("a heads folder inside the scratch is taken", 'harness/eval/__init__.py',
      '    for other in (os.path.realpath(str(workspace)), str(place)):\n', '    for other in (os.path.realpath(str(workspace)),):\n', APART),
     ("a heads folder inside the workspace is taken", 'harness/eval/__init__.py',

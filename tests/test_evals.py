@@ -3453,22 +3453,31 @@ class EvalJob(unittest.TestCase):
             written = json.loads((self.work / job.REPORT).read_text())
             self.assertEqual([c["reasons"] for c in written["cases"] if c["id"] in refused],
                              [["head_unreadable"]] * len(refused), swapped)
+            self.assertTrue((sibling / "poc-one" / "README.md").is_file(), swapped)
             if swapped == "heads":
                 os.unlink(str(heads))
                 shutil.rmtree(str(self.temp / "moved"))
-        # A head swapped in the wait before its case is asked again: it is not asked again.
-        self.clean()
-        (heads / "poc-one").mkdir(parents=True)
-
-        def swap(seconds):
+        # A head, or the heads folder for a link to itself moved, swapped in the wait before a case is asked again: it is
+        # not asked again.
+        def head(seconds):
             shutil.rmtree(str(heads / "poc-one"))
             os.symlink(str(sibling / "poc-one"), str(heads / "poc-one"))
-        cli = live.CLI(said=live.answer(is_error=True, api_error_status=529, terminal_reason="api_error",
-                                        structured_output=None, modelUsage={}), returncode=1)
-        review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=swap)
-        with self.assertRaises(job.Stop) as stopped:
-            review(dict(case, id="poc-one"))
-        self.assertEqual((stopped.exception.code, len(cli.asked())), ("head_unreadable", 1))
+
+        def folder(seconds):
+            os.rename(str(heads), str(self.temp / "moved"))
+            os.symlink(str(self.temp / "moved"), str(heads))
+        for swap in (head, folder):
+            self.clean()
+            shutil.rmtree(str(self.temp / "moved"), ignore_errors=True)
+            (heads / "poc-one").mkdir(parents=True)
+            cli = live.CLI(said=live.answer(is_error=True, api_error_status=529, terminal_reason="api_error",
+                                            structured_output=None, modelUsage={}), returncode=1)
+            review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=swap)
+            with self.assertRaises(job.Stop) as stopped:
+                review(dict(case, id="poc-one"))
+            self.assertEqual((stopped.exception.code, len(cli.asked())), ("head_unreadable", 1), swap.__name__)
+            if swap is folder:
+                os.unlink(str(heads))
 
     def test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run(self):  # issue 309, ruling 5
         # Through the step as the workflow runs it: each case's Task names the Release the dispatch named, which plan
