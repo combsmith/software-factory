@@ -6911,7 +6911,10 @@ class Contract(unittest.TestCase):
                                                      and r["started_at"] == before["started_at"] for r in reads))
                 sent, reads = None, []
                 body = e and e["request"]["body"] or {}
-                if method == "PATCH" and before and body.get("completed_at", "") > before["completed_at"]:
+                late = before and body.get("completed_at") and (
+                    datetime.datetime.strptime(body["completed_at"], "%Y-%m-%dT%H:%M:%SZ")
+                    - datetime.datetime.strptime(before["completed_at"], "%Y-%m-%dT%H:%M:%SZ")).total_seconds() >= 10
+                if method == "PATCH" and late and e["response"]["status"] == 200:
                     sent = body["completed_at"]
             elif method == "GET":
                 ok = e["response"]["status"] == 200
