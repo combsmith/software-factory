@@ -6,7 +6,7 @@ Status: accepted. 2026-12-08, the Solution Architect; issue 1739. Narrows decisi
 
 | What | Decided |
 |---|---|
-| One budget | Every issue's writes read, open, left or gone, spends the one budget of `max_issue_requests` that issue 997 gave the issues that left. Facts and writes each start no read past their own `max_issue_requests`. |
+| One budget | Every issue's writes read, open, left or gone, spends the one writes budget of `max_issue_requests` from issue 997. Facts and writes each start no read past their budget. |
 | Order | Those that left go first, in 997's order. Then the open issues owed, then those waiting, oldest stamp first, then the rest in the listing's order. |
 | Waiting | An open issue not begun is carried in `reconciled.waiting_issues`, stamped once with the record before's `now`. It waits until its read begins or it is no longer served. Unlisted, it keeps waiting. |
 | Whole | Reconciliation is short only while a stamp, of an issue waiting or read now, is older than `since`. Inside the window each read covers the whole window, as an owed pull request's does. |
@@ -18,7 +18,7 @@ Limits: with about 1,000 open issues and few passes, a round can take more than 
 
 ## Why
 
-Unbounded, the open issues' writes reads let anyone who opens many issues spend the Controller's rate limit on every pass. Short on every pass would stop more than the alert: `reconcile` judges no hand approval from a short read (0241). A third budget was rejected, as 20 passes an hour would pass the App's 5,000 requests. So were reading only the issues whose facts were read, which joins two reads 0230 keeps apart, and repo-wide reads, which need a new port read and a trial.
+Unbounded, these reads let anyone who opens many issues spend the Controller's rate limit every pass. Short every pass would stop hand approvals too, as `reconcile` judges none from a short read (0241). Rejected: a third budget, past the App's 5,000 requests an hour; reading only issues whose facts were read, which joins reads 0230 keeps apart; repo-wide reads, which need a new port read and a trial.
 
 ## Boundaries
 
