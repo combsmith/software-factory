@@ -414,6 +414,10 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
     return ("item", why) if why else None
 
 
+# GitHub refuses a comment review with neither a body nor a comment: one the Role left both empty is sent this line.
+NO_COMMENT = "This review raises no new finding that gates."
+
+
 def requests(task: dict, result: dict, head: str, role: dict, since: str = None) -> list:
     """`(effect id, type, request)` for each Effect, in the order written. What each request carries beyond the
     Result's own words is `apply`'s: the commit, the event, the check run's name and conclusion and its key, and for a
@@ -425,7 +429,8 @@ def requests(task: dict, result: dict, head: str, role: dict, since: str = None)
         out.append((push["id"], "push_commits", {"commit": head, "bundle": dict(push["bundle"])}))
     for review in result["effects"].get("submit_review", ()):
         out.append((review["id"], "submit_review", {
-            "commit": head, "event": "COMMENT", "body": review["body"] or "",
+            "commit": head, "event": "COMMENT",
+            "body": review["body"] if (review["body"] or "").strip() else ("" if review["comments"] else NO_COMMENT),
             "comments": [dict(_place(raised[c["finding"]]), finding=c["finding"], body=c["body"])
                          for c in review["comments"]]}))
     for check in result["effects"].get("create_check_run", ()):
