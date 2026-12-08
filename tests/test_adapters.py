@@ -7301,6 +7301,30 @@ class PassRecords(unittest.TestCase):
                                 pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
                 self.assertIsNone(got, (conclusion, attempt))
 
+    def test_trial_p83_shows_a_rerun_lists_none_of_its_first_attempts_record(self):  # issue 1445
+        # Asked as the records port asks, the run listed attempt 1's record after it failed, none while attempt 2 ran
+        # before its upload, and then attempt 2's alone: attempt 1's record is lost to attempt 2 (record 1446).
+        found = exchanges("P-83")
+        repo, run = "combsmith/software-factory-canary", 48084133237
+        lists = [i for i, e in enumerate(found) if "/artifacts?" in e["request"]["call"]]
+        self.assertEqual(lists, [0, 3, 8, 11])
+        for at in lists:
+            self.assertEqual(found[at]["request"]["call"].split()[1],
+                             "/repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100" % (repo, run, passes.NAME))
+            self.assertEqual(found[at]["request"]["headers"]["cache-control"], "no-cache")
+        listed = [artifacts._listed(github.Replay([found[at]]), repo, run, name=passes.NAME, fresh=True) for at in lists]
+        self.assertEqual([a and a["id"] for a in listed], [16179250612, None, 16178012813, 16178012813])
+        self.assertEqual(artifacts.read(github.Replay([found[3]]), repo, run, name=passes.NAME, member=passes.MEMBER,
+                                        fresh=True), (None, True))
+        during, first = body("P-83", 4), body("P-83", 5)
+        self.assertEqual((during["run_attempt"], during["status"]), (2, "in_progress"))
+        self.assertEqual((first["run_attempt"], first["status"], first["conclusion"]), (1, "completed", "failure"))
+        steps = {s["name"]: s["status"] for s in body("P-83", 7)["jobs"][0]["steps"]}
+        self.assertEqual(steps["Upload the pass record"], "pending")
+        # Listed, it would have been told apart by time; no artifact names its attempt.
+        self.assertLess(listed[0]["created_at"], during["run_started_at"])
+        self.assertTrue(all("run_attempt" not in a["workflow_run"] for a in listed if a))
+
     def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
         # A pass that failed or timed out ran steps, and may have told a yes before it stopped: one that lists no record is
         # unread, never passed over (the Solution Architect, 2026-12-02). Only two later passes that record leave it
