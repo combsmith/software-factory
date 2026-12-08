@@ -10,14 +10,14 @@ listed and as downloaded, the one download the transport bounds wider than 64 Ki
 
 One page of a hundred runs is read, whatever their status, newest first by when their latest attempt started (trial
 P-94); the completed ones are walked, the pass's own run passed over, until two records are found. A pass that lists
-none makes the records None, unless it is a first attempt whose conclusion says it
-ran no step or was cancelled: it is no record and is passed over. One that failed or timed out ran steps, and is unread
-until two later passes record.
-One whose artifact is past its retention ends the reading, since every run before it is older still. What cannot be
-read makes the records None, never fewer: the pass then waits the whole read gap and knows no chain
-(`controller/pass_.py`). Each record is handed
-back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say. With them
-unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491, part 2).
+none makes the records None, unless it is a first attempt whose conclusion says it ran no step or was cancelled: it is
+no record and is passed over. One that failed or timed out ran steps, and is unread until two later passes record. A
+first attempt whose artifact is past its retention ends the reading, since every run before it is older still. A
+re-run's attempt that lists none, or lists a record made before it started, is unread. What cannot be read makes the
+records None, never fewer: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each
+record is handed back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to
+say. With them unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491,
+part 2).
 
 What started the pass is read from its own run, by its id, never from anything a dispatch carries (decision 0043): its
 event, its actor by id and type, and its attempt.
@@ -117,6 +117,8 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
     me = next((row for row in ours if row["id"] == own), None)
     if me is None:
         return None
+    if len({row["id"] for row in ours}) != len(ours):
+        return None
     for row in ours:
         # A re-run or an older pass unfinished may yet record.
         if row["id"] != own and row["status"] != "completed" and not (
@@ -135,21 +137,26 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
         if not whole:
             return None
         if held is None:
+            # A re-run's attempt that lists none, past its retention or not, may hide a first that recorded and wrote.
+            if row["run_attempt"] > 1:
+                return None
             if _expired(seen):      # past its retention: every run before it is older still
                 break
             # A pass that succeeded uploaded its record before it wrote: one it does not list is unread, never skipped
-            # (issue 1368). So is one whose conclusion is not in PASSED_OVER, failed or timed out among them, and a
-            # re-run's attempt, whose first may have recorded and written. One cancelled, or that ran no step, and lists
-            # none is passed over.
+            # (issue 1368). So is one whose conclusion is not in PASSED_OVER, failed or timed out among them. One
+            # cancelled, or that ran no step, and lists none is passed over.
             said = row.get("conclusion")
             if not isinstance(said, str) or said not in PASSED_OVER:
-                return None
-            if row["run_attempt"] > 1:
                 return None
             continue
         try:
             record = json.loads(held.decode("utf-8"))
         except ValueError:
+            return None
+        # The artifact is read by run, not attempt: a record made before its run's latest attempt started is an
+        # earlier attempt's, never the newest.
+        made = record.get("now") if isinstance(record, dict) else None
+        if not isinstance(made, str) or made < row["run_started_at"]:
             return None
         found.append(record)
         if len(found) == WANTED:

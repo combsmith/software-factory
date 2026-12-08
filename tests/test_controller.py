@@ -2616,7 +2616,7 @@ class Entry(unittest.TestCase):
         from tests.test_adapters import a_pass, a_record, pass_stored, pass_zip, passes_listed
         before = dict(a_record("2026-10-12T11:59:00Z"), reads=[])
         table = self.table()
-        listed = passes_listed([a_pass(int(self.RUN)), a_pass(30)])
+        listed = passes_listed([a_pass(int(self.RUN)), a_pass(30, run_started_at="2026-10-12T11:58:00Z")])
         table[("GET", listed["request"]["call"].split()[1])] = listed["response"]
         found = pass_stored(30, pass_zip(before))
         table[("GET", found[0]["request"]["call"].split()[1])] = found[0]["response"]
