@@ -206,7 +206,12 @@ def with_structure(the_task: dict, head: str, told: str) -> dict:
     if not (isinstance(head, str) and os.path.isdir(head)):
         # No head to read: left out and said, never a fault.
         return omitting(the_task, 0)
-    body = structure.text(head_files(head), NUMBER.sub("", change[0]["body"]))
+    try:
+        body = structure.text(head_files(head), NUMBER.sub("", change[0]["body"]))
+    except Exception:
+        # Any fault while making the text, a deep tree's RecursionError or a MemoryError among them, leaves the text out
+        # and said; it never fails the Run (issue 1725).
+        return omitting(the_task, characters=0)
     if not body:
         return the_task
     shown = {"id": "structure:" + change[0]["id"].split(":", 1)[1], "trust": "outside", "source": change[0]["source"],

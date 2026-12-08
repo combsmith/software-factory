@@ -1542,6 +1542,23 @@ class Passes(unittest.TestCase):
                 self.assertEqual(run.with_structure(crowded, given, told)["omitted"],
                                  [crowded["omitted"][0], {"kind": "structure", "texts": 1, "characters": 0}, crowded["omitted"][1]])
 
+    def test_a_fault_while_making_the_structure_text_leaves_it_out_and_said(self):
+        the_task = built()
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "kernel"))
+            with open(os.path.join(d, "kernel", "decide.py"), "w") as f:
+                f.write("def decide():  return \"act\"\n")
+            for fault in (RecursionError, MemoryError, ValueError):
+                with self.subTest(fault=fault), unittest.mock.patch.object(structure, "text", side_effect=fault):
+                    cli = CLI()
+                    r = run.answer(the_task, JOB, dict(switched(structure=True), release=the_task["release"]), cli,
+                                   Clock(*[0.0] * 20), SESSION, d)
+                    self.assertEqual((r["status"], len(cli.asked())), ("completed", 1))
+                    args = cli.asked()[0]["args"]
+                    shown = json.loads(args[args.index("-p") + 1].split(engine.TASK, 1)[1])
+                    self.assertEqual((shown["texts"], shown["omitted"]),
+                                     (the_task["texts"], [{"kind": "structure", "texts": 1, "characters": 0}]))
+
     def test_a_task_is_split_at_each_changed_files_header_within_a_bound(self):
         the_task = built()
         parts = passes.split(the_task)
