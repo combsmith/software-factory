@@ -1,6 +1,7 @@
 """The advisory check of issue 589: a changed line of Python that no test notices (tools/untested.py)."""
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import os
@@ -499,6 +500,14 @@ class FirstTests(unittest.TestCase):
         tree(self.root, {"pkg/__init__.py": "", "pkg/sub/__init__.py": "from .mod import f\n",
                          "pkg/sub/mod.py": "def f():\n    pass\n", "user.py": "from pkg.sub import f\n"})
         self.assertEqual(untested.reached(self.root, "pkg/sub/mod.py"), {"pkg.sub.mod", "pkg.sub", "user"})
+
+    def test_a_relative_import_past_the_top_package_binds_nothing(self):  # issue 1724
+        for source, package, bound in (("from .. import mod\n", "pkg.sub", {"mod": "pkg.mod", "from pkg": "pkg"}),
+                                       ("from ... import mod\n", "pkg.sub", {}),
+                                       ("from ...pkg import mod\n", "pkg.sub", {}),
+                                       ("from .... import mod\n", "pkg.sub", {}),
+                                       ("from . import mod\n", "", {})):
+            self.assertEqual(untested.imports(ast.parse(source), package), bound, source)
 
     def test_a_relative_import_in_a_test_module_starts_from_the_tests_package(self):
         tree(self.root, {"kernel/helper.py": "def f():\n    pass\n", "tests/helper.py": "def f():\n    pass\n",

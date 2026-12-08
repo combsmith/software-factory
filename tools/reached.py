@@ -94,6 +94,8 @@ def imports(source: str, path: str, files: frozenset) -> set:
             names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
+            if node.level > len(package):     # Python refuses an import past the top package
+                continue
             if node.level:
                 base = ".".join(package[:len(package) - node.level + 1] + ([base] if base else []))
             names = [base] + [base + "." + alias.name if base else alias.name for alias in node.names]
