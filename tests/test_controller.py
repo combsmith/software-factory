@@ -3360,15 +3360,15 @@ class Entry(unittest.TestCase):
         self.assertEqual(probes, [])
 
     def test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed(self):  # issue 997, decision 0235
-        # Issue 5 is served; 41 to 44 were served by the pass before and have left. Each read of one that left sends one
-        # request through the transport it is handed, counted against `max_issue_requests` beside the issues' own reads.
+        # Issue 5 is served; 41 to 44 were served by the pass before and have left. Each issue's seen read sends one
+        # request; those of the issues that left are counted against `max_issue_requests`, apart from the issues' reads.
         real, spied = entry.configuration, []
         example = json.loads((ROOT / "examples" / "pass.json").read_text())
         example["pull_requests"] = [dict(example["pull_requests"][0], facts=dict(example["pull_requests"][0]["facts"],
                                                                                  item=dict(example["pull_requests"][0]["facts"]["item"], number=7)))]
         held = {"runs": [], "passes": [], "keys": [], "items": [], "dispatched": [], "owed": []}
 
-        def run(before, budget, issue_cost=0):
+        def run(before, budget, issue_cost=0, short=()):
             del spied[:]
 
             def served(root, release):
@@ -3389,13 +3389,13 @@ class Entry(unittest.TestCase):
                 return test_issue.facts(item=dict(test_issue.ITEM, repo=repo, number=number), read_at=clock()), "An issue"
 
             def read(transport, item, kept, identities, apps, since, **kw):
-                if item["type"] == "issue" and kept is not None:
-                    spied.append((item["number"], kept))
+                if item["type"] == "issue":
+                    spied.append((item["number"], kept)) if kept is not None else None
                     try:
                         transport.send({"method": "GET", "path": "/repos/%s/issues/%d/timeline" % (self.HOME, item["number"])})
                     except github.Unanswered:
                         pass
-                return ([], [], True)
+                return ([], [], item["number"] not in short)
             with unittest.mock.patch.object(entry, "configuration", served), \
                     unittest.mock.patch.object(entry.seen_, "repo_read", lambda *a: True), \
                     unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
@@ -3426,16 +3426,22 @@ class Entry(unittest.TestCase):
         record = run(dict(record, now="2026-10-12T11:00:00Z"), 100)
         self.assertEqual(spied, [(44, entry.seen_.LEFT)] + [(n, entry.seen_.GONE) for n in (41, 42, 43)])
         self.assertNotIn("owed_issues", record["reconciled"])
-        # One owed is read before one newly left, whatever their numbers; and those kept as left are read as gone after.
+        # One owed is read before one newly left, or one kept as left, whatever their numbers; those not begun are owed
+        # in the order they would have been read.
         owing = dict(before, issues=[issue(5), issue(41)], reconciled=dict(held, owed_issues=[50], left_issues=[
             {"number": 30, "at": "2026-10-12T10:00:00Z"}]))
         record = run(owing, 1)
         self.assertEqual(spied, [(50, entry.seen_.LEFT)])
-        self.assertEqual(record["reconciled"]["owed_issues"], [30, 41])
-        # The issues' own reads spend the same budget; one that left is read all the same, so the debt goes down.
+        self.assertEqual(record["reconciled"]["owed_issues"], [41, 30])
+        # One owed and always short goes behind those owed and not begun, so it never holds them back.
+        stuck = dict(before, issues=[issue(5)], reconciled=dict(held, owed_issues=[60, 61]))
+        record = run(stuck, 1, short=(60,))
+        self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(60, entry.seen_.LEFT)], [61, 60]))
+        record = run(dict(record, now="2026-10-12T11:00:00Z"), 1, short=(60,))
+        self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(61, entry.seen_.LEFT)], [60]))
+        # The issues' own reads spend none of it.
         record = run(before, 3, issue_cost=5)
-        self.assertEqual(spied, [(41, entry.seen_.LEFT)])
-        self.assertEqual(record["reconciled"]["owed_issues"], [42, 43, 44])
+        self.assertEqual((spied, record["reconciled"]["owed_issues"]), ([(n, entry.seen_.LEFT) for n in (41, 42, 43)], [44]))
         # With room for all, all are read and nothing is owed.
         record = run(before, 100)
         self.assertEqual(len(spied), 4)

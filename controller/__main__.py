@@ -288,7 +288,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     and those the pass before served are owed again, and what was seen is short. `tracking` is the numbers the passes
     recorded the tracking issue under, which is never an issue that left (issue 916). `stages` times what it read of the
     open pull requests, of those newly left, of those gone and of the issues, apart, and the pushes (issue 1025).
-    `budget`, `(Counted, most)`, bounds the issues read as left or gone; the rest are owed (issue 997)."""
+    `budget` bounds the requests of the issues read as left or gone; the rest are owed (issue 997)."""
     controller = config["controller"]
     home, accounts_held = controller["home"]["repo"], controller["accounts"]
     identities, _ = seen_.identities(accounts_held)
@@ -340,17 +340,15 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     # once for them all before their reads, and once more after them where one ended, so that access lost between the
     # two is short, its issues owed (decision 1145).
     told, ended = [], {"repo_read": seen_.repo_read(transport, home)} if newly_issues or gone_issues else {}
-    # Owed first, so a debt the budget leaves is paid next pass.
-    first = lambda n: n not in owing
-    leaving = sorted(((n, seen_.LEFT) for n in newly_issues), key=lambda e: first(e[0])) \
-        + sorted(((n, seen_.GONE) for n in gone_issues), key=lambda e: first(e[0]))
-    counted, most = budget if budget is not None else (transport, None)
-    unbegun, begun = [], 0
-    for number, held in [(n, None) for n in issues] + leaving:
-        if held is not None and most is not None and begun and counted.sent >= most:
+    # Owed first, in the order the last record owes them: those it did not begin, then those read short, so one always
+    # short never holds the rest back.
+    kinds = dict([(n, seen_.LEFT) for n in newly_issues] + [(n, seen_.GONE) for n in gone_issues])
+    leaving = [n for n in reconcile.owed_issues(before) if n in kinds] + [n for n in kinds if n not in owing]
+    counted, unbegun = Counted(transport), []
+    for number, held in [(n, None) for n in issues] + [(n, kinds[n]) for n in leaving]:
+        if held is not None and budget is not None and counted.sent >= budget:
             unbegun.append(number)
             continue
-        begun += held is not None
         began = stages.now()
         try:
             parts.append(seen_.read(counted if held is not None else transport,
@@ -366,7 +364,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         parts.append(([], [], False))
         told = []
     if unbegun:
-        unread_issues += unbegun
+        unread_issues = unbegun + unread_issues
         parts.append(([], [], False))
         newly_issues = [n for n in newly_issues if n not in unbegun]
     stages.tell(tally)
@@ -377,7 +375,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
             parts.append(([], False))
     if before is None:
         parts.append(([], False))
-    return seen_.seen(parts, since, told), unread, sorted(newly), sorted(set(unread_issues)), newly_issues
+    return seen_.seen(parts, since, told), unread, sorted(newly), list(dict.fromkeys(unread_issues)), newly_issues
 
 
 def recorded_passes(transport, config: dict, own: int, before, since: str, sleep=time.sleep, stages=QUIET) -> dict:
@@ -618,7 +616,7 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     seen, unread, gone, unread_issues, gone_issues = writes_seen(
         transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,
         listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,
-        budget=(counted, controller["max_issue_requests"]))
+        budget=controller["max_issue_requests"])
     effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)
     with stages.stage("pause"):
         pause = pause_.read(transport, home.split("/")[0], [home])
