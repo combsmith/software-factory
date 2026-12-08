@@ -394,5 +394,5 @@ MUTANTS = [
      'sleep=time.sleep, noise=os.urandom) -> list:', 'sleep=time.sleep, noise=bytes) -> list:', ADVISE_FORGED),
     # Issue 1730: a standing OUT is held through the folders above it.
     ('the advise step holds a standing folder through a link above it', 'harness/advise.py',
-     '    folder = steps.standing(base, out)\n', '    folder = steps.held(path)\n', ADVISE_COST),
+     '    folder = steps.standing(root, real)\n', '    folder = steps.held(path)\n', ADVISE_COST),
 ]

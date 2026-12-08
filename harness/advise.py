@@ -276,13 +276,13 @@ def unasked_in(folder: steps.Folder) -> bool:
 def folder_of(base, out: str) -> steps.Folder:
     """OUT: the folder `harness.unasked` made, or a new one, held by its descriptor (issue 1409); Stop `out_exists`
     for a link in its path, a file, or a folder holding anything but the first step's file saying no ask."""
-    real = steps.inside(base, out)
-    path = os.path.join(os.path.realpath(str(base)), out)
+    real, root = steps.inside(base, out), os.path.realpath(str(base))
+    path = os.path.join(root, out)
     if real != path:    # a link in its path, or a name not plain, such as "advice/"
         raise steps.Stop("out_exists")
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
-    folder = steps.standing(base, out)
+    folder = steps.standing(root, real)
     # What an earlier start of the step left may have asked: no yes is asked on twice (the Factory Builder, 2026-12-02).
     if os.listdir(folder.fd) != [unasked.COST] or not unasked_in(folder):
         raise steps.Stop("out_exists")
