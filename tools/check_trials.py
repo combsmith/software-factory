@@ -563,23 +563,23 @@ def _a_read(request: dict) -> bool:
 
 # A REST read of one check run, workflow run, its attempt, or job by its id; its answer is that one's (issue 1722).
 BY_ID = re.compile(r"/repos/[^/\s]+/[^/\s]+/(?:check-runs|actions/runs|actions/jobs)/([0-9]{1,20})"
-                   r"(?:/attempts/([0-9]{1,20}))?")
+                   r"(?:/attempts/([0-9]{1,20}))?(?!/?[\w-])")
 ANSWER = "; keep each read with its own answer"
 
 
 def _by_id(request: dict):
     """The id a GET of one check run, workflow run or job asks, by REST or a workflow's token, else None. Its path
-    is its first word, up to a query, a fragment, or a trailing slash, colon or comma."""
+    is its first word, ended by anything but a further segment."""
     words = request.get("call").split() if request.get("via") in ("rest", "workflow") else []
-    path = re.split(r"[?#]", words[1])[0].rstrip(":,/") if len(words) > 1 and words[0] == "GET" else ""
-    asked = BY_ID.fullmatch(re.sub(r"^(?:https://api\.github\.com)?/?", "/", path))
+    path = words[1] if len(words) > 1 and words[0] == "GET" else ""
+    asked = BY_ID.match(re.sub(r"^(?:https://api\.github\.com)?/*", "/", path, flags=re.I))
     return (int(asked.group(1)), None if asked.group(2) is None else int(asked.group(2))) if asked else None
 
 
 def _answered(data) -> list:
     """(path, what is wrong) for each read answered with another node than it asked for: a `node` root by its id, a
     REST read by its path's id. Else one read's answer could stand for another's, and ground a write."""
-    out = []
+    out, held = [], isinstance(data, dict) and data.get("repo") in ("%s/%s" % (ORG, CANARY), FACTORY)
     exchanges = data.get("exchanges") if isinstance(data, dict) else None
     for i, exchange in enumerate(exchanges if isinstance(exchanges, list) else []):
         request = exchange.get("request") if isinstance(exchange, dict) else None
@@ -590,15 +590,19 @@ def _answered(data) -> list:
         body, where = response.get("body"), "exchanges[%d].response.body" % i
         if request.get("via") == "graphql":
             variables = request["body"].get("variables") if isinstance(request["body"].get("variables"), dict) else {}
-            roots = _roots(request["body"]["query"], keyed=True)[0]
+            roots, unread = _roots(request["body"]["query"], keyed=True)
             answers = body.get("data") if isinstance(body, dict) else None
-            if roots and (not isinstance(body, dict) or set(body) - {"data", "errors", "extensions"}
-                          or not isinstance(answers, (dict, type(None)))):
+            if unread:
+                # A fixture of the canary or the Factory's repo has it refused by _repos already.
+                out += [] if held else [(where, "answers a query the check cannot read, so is held to nothing" + ANSWER)]
+                continue
+            if (not isinstance(body, dict) or set(body) - {"data", "errors", "extensions"}
+                    or not isinstance(answers, (dict, type(None)))):
                 out.append((where, "is not a GraphQL answer of data, errors and extensions alone" + ANSWER))
                 continue
             # Only an answer under a key its read asked for counts; a node GitHub did not find is null.
-            out += [("%s.data.%s" % (where, key), "answers no root field its read asked for" + ANSWER)
-                    for key in sorted(set(answers or {}) - {key for _, _, key in roots})] if roots else []
+            if set(answers or {}) - {key for _, _, key in roots}:
+                out.append((where + ".data", "holds a key no root field of its read asked for" + ANSWER))
             for field, args, key in roots if answers is not None else []:
                 node, asked = answers.get(key, ""), _bound(args, "id", variables)
                 if field == "node" and node is not None and (not isinstance(node, dict) or not isinstance(asked, str)

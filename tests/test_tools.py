@@ -10320,7 +10320,7 @@ class Trials(unittest.TestCase):
             self.assertEqual([where for where, _ in problems(change)], ["exchanges[11].response.body.data.posted.id"])
         self.assertEqual(problems(lambda e: posted(e).update(posted=None)), [])
         self.assertEqual([where for where, _ in problems(lambda e: posted(e).update(other={"id": "CR_x"}))],
-                         ["exchanges[11].response.body.data.other"])
+                         ["exchanges[11].response.body.data"])
         unbound = lambda e: (e[11]["request"]["body"].update(variables={}), posted(e)["posted"].pop("id"))
         self.assertEqual([where for where, _ in problems(unbound)], ["exchanges[11].response.body.data.posted.id"])
         # An answer is data, errors and extensions alone, data an object or null.
@@ -10328,6 +10328,12 @@ class Trials(unittest.TestCase):
             found = problems(lambda e: e[11]["response"].update(body=body))
             self.assertEqual([where for where, _ in found], ["exchanges[11].response.body"], body)
         self.assertEqual(problems(lambda e: e[11]["response"].update(body={"data": None, "errors": []})), [])
+        unread = "query($p:ID!){posted:node(id:$p) @include(if:true){id}}"
+        directive = json.loads(json.dumps(data))
+        directive["exchanges"][11]["request"]["body"]["query"] = unread
+        self.assertEqual(check_trials._answered(directive), [])     # the repo's own rules refuse it
+        directive["repo"] = check_trials.ORG
+        self.assertEqual([where for where, _ in check_trials._answered(directive)], ["exchanges[11].response.body"])
         # The answer is read under the root's own name when it has no alias.
         unaliased = lambda e: (e[11]["request"]["body"].update(query=e[11]["request"]["body"]["query"].replace(
             "posted:node", "node")), e[11]["response"]["body"].update(data={"node": {"id": "CR_other"}}))
@@ -10345,7 +10351,8 @@ class Trials(unittest.TestCase):
                           ("GET %sactions/runs/7/attempts/1?x=1" % repo, "rest"),
                           ("GET %scheck-runs/7#a" % repo, "rest"), ("GET %scheck-runs/7" % repo, "workflow"),
                           ("GET https://api.github.com%scheck-runs/7" % repo, "rest"),
-                          ("GET %scheck-runs/7" % repo[1:], "rest")):
+                          ("GET %scheck-runs/7" % repo[1:], "rest"), ("GET %scheck-runs/7." % repo, "rest"),
+                          ("GET https://API.github.com/%scheck-runs/7)" % repo, "rest")):
             found = problems(lambda e: e[9]["request"].update(call=call, via=via))
             self.assertEqual([where for where, _ in found], ["exchanges[9].response.body.id"], call)
         attempt = "GET %sactions/runs/%d/attempts/%%d" % (repo, data["exchanges"][9]["response"]["body"]["id"])
