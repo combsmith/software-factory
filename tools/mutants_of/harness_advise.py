@@ -341,6 +341,9 @@ MUTANTS = [
      '                for name in begun:      #', '                for name in begun[-1:]:      #', ADVISE_UNWRITTEN),
     ('a Result half written leaves its digest begun', 'harness/advise.py',
      '                for name in begun:      #', '                for name in begun[:1]:      #', ADVISE_UNWRITTEN),
+    # Issue 1409: a folder swapped for a link before a half-written Result is removed.
+    ('a half-written Result is removed through the folder by its path', 'harness/advise.py',
+     'os.unlink(name, dir_fd=made.fd)', 'os.unlink(os.path.join(made, name))', ADVISE_UNWRITTEN),
     ('a reader listed twice is asked twice', 'harness/advise.py',
      'list(dict.fromkeys(name for name in config["advisory"] if name in readers))',
      '[name for name in config["advisory"] if name in readers]', ADVISE_UNWRITTEN),

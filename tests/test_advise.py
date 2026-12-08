@@ -519,6 +519,26 @@ class Advise(unittest.TestCase):
             with mock.patch.object(steps, "write", faulty):
                 results, _, _ = advised([response(), completion()])
             self.assertEqual(codes(results), {"kimi": ("completed", None, 0, 1)}, (failing, made))
+        # Issue 1409: the folder swapped for a link before a half-written file is removed: nothing is removed there.
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            (base / "sibling").mkdir()
+            (base / "sibling" / "advice.astra.json").write_text("{}")
+
+            def swapped(folder_, name, data):
+                write(folder_, name, data)
+                if name == "advice.astra.json":
+                    os.rename(base / "advice", base / "moved")
+                    os.symlink(base / "sibling", base / "advice")
+                    raise OSError("disk full")
+            stand_in, clock = Azure([response(), completion()]), Clock()
+            with mock.patch.object(steps, "write", swapped):
+                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            self.assertEqual([lens for lens, _ in written], ["kimi"])
+            self.assertEqual(os.listdir(base / "sibling"), ["advice.astra.json"])
+            self.assertEqual((base / "sibling" / "advice.astra.json").read_text(), "{}")
+            self.assertEqual([name for name in os.listdir(base / "moved") if name.startswith("advice.astra")], [])
         # A reader listed twice is asked once, and its one Result stands.
 
         def twice(changed: dict) -> None:
@@ -707,21 +727,27 @@ class Advise(unittest.TestCase):
             advise.replace(steps.held(where), "linked", {"asks": 1})
             self.assertEqual(((pathlib.Path(where) / "elsewhere").read_text(), os.path.islink(os.path.join(where, "linked")),
                               json.loads((pathlib.Path(where) / "linked").read_text())), ("{}", False, {"asks": 1}))
-        # Issue 1409: the folder swapped for a link to a sibling after its check moves nothing the step replaces.
-        with tempfile.TemporaryDirectory() as where:
-            advice_ = steps.new_folder(where, "advice")
-            sibling, moved = os.path.join(where, "sibling"), os.path.join(where, "moved")
-            steps.write(advice_, "advice-cost.json", {"asks": 0})
-            os.mkdir(sibling)
-            for name, asks in (("advice-cost.json", 9), ("advice-cost.json.new", 7)):
-                steps.write(steps.held(sibling), name, {"asks": asks})
-            os.rename(advice_, moved)
-            os.symlink(sibling, advice_)
-            advise.replace(advice_, "advice-cost.json", {"asks": 1})
-            left = (sorted(os.listdir(sibling)), json.loads(pathlib.Path(sibling, "advice-cost.json").read_text()))
-            self.assertEqual(left, (["advice-cost.json", "advice-cost.json.new"], {"asks": 9}))
-            self.assertEqual((os.listdir(moved), json.loads(pathlib.Path(moved, "advice-cost.json").read_text())),
-                             (["advice-cost.json"], {"asks": 1}))
+        # Issue 1409: the folder swapped for a link to a sibling after its check: nothing in the sibling is written,
+        # removed or replaced; whether the step made the folder or took the first step's.
+        for standing in (False, True):
+            with tempfile.TemporaryDirectory() as where:
+                if standing:
+                    os.mkdir(os.path.join(where, "advice"))
+                    pathlib.Path(where, "advice", "advice-cost.json").write_text('{"asks": 0, "cost_usd": 0}')
+                checked = advise.folder_of(where, "advice")
+                sibling, moved = os.path.join(where, "sibling"), os.path.join(where, "moved")
+                if not standing:
+                    steps.write(checked, "advice-cost.json", {"asks": 0})
+                os.mkdir(sibling)
+                for name, asks in (("advice-cost.json", 9), ("advice-cost.json.new", 7)):
+                    steps.write(steps.held(sibling), name, {"asks": asks})
+                os.rename(checked, moved)
+                os.symlink(sibling, checked)
+                advise.replace(checked, "advice-cost.json", {"asks": 1})
+                left = (sorted(os.listdir(sibling)), json.loads(pathlib.Path(sibling, "advice-cost.json").read_text()))
+                self.assertEqual(left, (["advice-cost.json", "advice-cost.json.new"], {"asks": 9}))
+                self.assertEqual((os.listdir(moved), json.loads(pathlib.Path(moved, "advice-cost.json").read_text())),
+                                 (["advice-cost.json"], {"asks": 1}))
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
