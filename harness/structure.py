@@ -18,10 +18,10 @@ import tokenize
 FILES = 5000                # files read at most: this repo's head holds about 400 of Python
 FILE_BYTES = 4 * 1024 * 1024    # the most characters one file read may hold: this repo's largest is under 2 MiB
 BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as harness/head.py unpacks at most
-# The most tokens one file, and all trees kept, may hold (issue 1725). A tree keeps up to 280 bytes a token, a parse
-# peaks near 800: about 1.5 GB at most. This repo's head holds 1.9 million.
+# The most tokens one file, and all trees kept, may hold (issue 1725). Lines of `lambda:a` peaked at 1.5 GB on Python
+# 3.12, the worst found, `a.b` at 1.1 GB. This repo's head holds 1.9 million.
 FILE_TOKENS = 500000
-TOKENS = 4000000
+TOKENS = 3000000
 SYMBOLS = 30                # what the change touches, shown at most
 NAMED = 10                  # callers, and tests, named for each at most
 CHARS = 12000               # the text's length at most
@@ -59,8 +59,6 @@ def _parse(text: str, most: int) -> tuple:
     try:
         for token in tokenize.generate_tokens(lines):
             tokens += 1
-            if tokens > most:
-                raise Unparsed("too many tokens")
             blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()
             blanks = blanks + 1 if blank else 0
             if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \
@@ -74,6 +72,10 @@ def _parse(text: str, most: int) -> tuple:
                 elifs += token.string == "elif"
             elif token.type == tokenize.STRING and "f" in token.string[:token.string.find(token.string[-1])].lower():
                 count += sum(1 for _ in INNER.finditer(token.string))
+                # Before Python 3.12 an f-string is one token, however many fields it parses into: each character counts.
+                tokens += len(token.string)
+            if tokens > most:
+                raise Unparsed("too many tokens")
             if count > DEEPEST or elifs > DEEPEST:
                 raise Unparsed("too deep")
         return ast.parse(text), tokens

@@ -3244,6 +3244,13 @@ class Structure(unittest.TestCase):
             self.assertIsInstance(structure.parse("x = 1\n"), structure.ast.Module)     # five tokens, the last its end
             with self.assertRaises(structure.Unparsed):
                 structure.parse("x = 12\n" * 2)
+        # Each of an f-string's fields parses into nodes, though Python 3.9 reads the whole string as one token.
+        fields = 'x = f"' + "{a}" * 40 + '"\n'
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=len(fields) + 4):
+            self.assertIsInstance(structure.parse(fields), structure.ast.Module)
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=100):
+            with self.assertRaises(structure.Unparsed):
+                structure.parse(fields)
         files = {"a.py": "def f():\n    pass\n", "b.py": "import a\na.f()\n", "c.py": "import a\na.f()\n"}   # 11, 10, 10
         diff = change("a.py", 2, "+    pass\n")
         with unittest.mock.patch.multiple(structure, TOKENS=21):
@@ -3343,7 +3350,7 @@ class StructureCost(unittest.TestCase):
         self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
         self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
 
-    def test_a_head_built_to_exhaust_memory_keeps_no_more_trees_than_the_token_bounds_allow(self):
+    def test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow(self):
         # Kept whole, these trees took 360 to 540 MB on the desk, by Python's version; a tree's memory grows with its tokens.
         crafted = "a.b\n" * 12000      # 48,001 tokens
         files = dict({"c%02d.py" % i: crafted for i in range(40)}, **{"a.py": "def f():\n    pass\n"})

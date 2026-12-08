@@ -15,7 +15,7 @@ PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_name
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
 TOKEN = 'tests.test_harness.Structure.test_a_file_past_a_bound_of_tokens_is_left_out_and_said'
-MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_keeps_no_more_trees_than_the_token_bounds_allow'
+MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow'
 DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
 MUTANTS = [
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
@@ -221,4 +221,6 @@ MUTANTS = [
      '    return _parse(text, FILE_TOKENS)[0]\n', '    return _parse(text, TOKENS)[0]\n', (TOKEN,)),
     ("one file may hold all the trees' tokens", T,
      'room = min(FILE_TOKENS, TOKENS - spent)', 'room = TOKENS - spent', (TOKEN,)),
+    ("an f-string's characters never count as tokens", T,
+     '                tokens += len(token.string)\n', '                pass\n', (TOKEN,)),
 ]
