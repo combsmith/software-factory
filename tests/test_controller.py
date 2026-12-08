@@ -3506,6 +3506,10 @@ class Entry(unittest.TestCase):
         record, _ = self.budgeted(before, 2, listing=(5, 6, 7), earlier=[dict(before, now="2026-10-11T05:59:59Z")])
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-11T05:59:59Z"}])
         self.assertTrue(unreadable(record))
+        # One the last pass did not decide is never stamped fresher than one it decided (Neon).
+        record, _ = self.budgeted(unasked, 3, listing=(5, 6, 7, 9), earlier=[dict(before, now="2026-10-11T05:59:59Z")])
+        self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 9, "at": "2026-10-11T05:59:59Z"}])
+        self.assertTrue(unreadable(record))
         # The next pass reads those waiting first, oldest stamp first, then the rest in the listing's order.
         waiting = dict(before, reconciled=dict(held, waiting_issues=[
             {"number": 6, "at": "2026-10-12T10:00:00Z"}, {"number": 7, "at": "2026-10-12T09:00:00Z"}]))
@@ -3515,10 +3519,10 @@ class Entry(unittest.TestCase):
         # Those that left go first; one still waiting keeps its first stamp, whole exactly at the window's start.
         left = dict(before, issues=[issue(n) for n in (5, 6, 41)], reconciled=dict(held, waiting_issues=[
             {"number": 6, "at": "2026-10-11T06:00:00Z"}]))
-        record, reads = self.budgeted(left, 1, listing=(5, 6))
+        record, reads = self.budgeted(left, 1, listing=(5, 6), earlier=[dict(before, now="2026-10-12T10:00:00Z")])
         self.assertEqual(reads, [(41, entry.seen_.LEFT)])
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 6, "at": "2026-10-11T06:00:00Z"},
-                                                                  {"number": 5, "at": "2026-10-11T06:00:00Z"}])
+                                                                  {"number": 5, "at": "2026-10-12T10:00:00Z"}])
         self.assertFalse(unreadable(record))
         # One second older, it is short, and says which issue waits.
         aged = dict(left, reconciled=dict(held, waiting_issues=[{"number": 6, "at": "2026-10-11T05:59:59Z"}]))
@@ -3549,7 +3553,8 @@ class Entry(unittest.TestCase):
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-12T09:00:00Z"}])
         # Read short, it stays owed too, behind the one not begun.
         record, _ = self.budgeted(owed, 1, listing=(5, 6, 7), short=(5,))
-        self.assertEqual(record["reconciled"]["owed_issues"], [6, 5])
+        self.assertEqual((record["reconciled"]["owed_issues"], record["reconciled"]["waiting_issues"]),
+                         ([6, 5], [{"number": 7, "at": "2026-10-12T09:00:00Z"}]))
         # One waiting that leaves while the budget is spent is owed, and waits no more.
         record, reads = self.budgeted(dict(left, reconciled=dict(left["reconciled"], owed_issues=[50])), 1, listing=(5,))
         self.assertEqual((reads, record["reconciled"]["owed_issues"], record["reconciled"]["waiting_issues"]),

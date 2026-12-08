@@ -375,10 +375,11 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         parts.append(([], [], False))
         newly_issues = [n for n in newly_issues if n not in unbegun]
     # An open issue not read whole waits, short once its stamp is older than the window; unlisted, each keeps waiting.
-    # A first stamp precedes the last pass's reads: the record two back's now, else `since` (issue 1739).
+    # A first stamp precedes the last pass's reads: the record two back's now, else `since`; one the last pass did
+    # not decide takes the older of the two, never fresher than one it decided (issue 1739, Neon).
     fresh = (before[-2].get("now") if before and len(before) > 1 else None) or since
     waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
-        {"number": n, "at": waited.get(n) or (fresh if n in decided else since)} for n in waits]
+        {"number": n, "at": waited.get(n) or (fresh if n in decided else min(fresh, since))} for n in waits]
     # A stamp past the window misses writes, waiting or read now (Astra).
     if reconcile.aged(waiting + reconcile.waiting_issues(before), since):
         parts.append(([], [], False))
