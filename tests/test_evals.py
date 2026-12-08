@@ -3312,7 +3312,7 @@ class EvalJob(unittest.TestCase):
         self.step(plan)
         self.assertEqual(self.step(fetch, self.home(cases), Heads()), "fetched 2 of 2 cases")
         place, heads, sibling = self.temp / "heldout", self.temp / "heads", self.temp / "sibling"
-        shutil.copytree(str(heads), str(sibling))
+        walk.copy(heads, sibling)
         (place / "plan.json").write_text(json.dumps(dict(json.loads((place / "plan.json").read_text()), planned_at=1000)))
 
         class Swapping(live.CLI):
