@@ -1995,7 +1995,7 @@ class Entry(unittest.TestCase):
         cls.key = test_apply.throwaway_key().decode()
 
     def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None):
-        from tests.test_adapters import open_page, passes_listed
+        from tests.test_adapters import a_pass, open_page, passes_listed
         config = entry.configuration(ROOT, "factory/v0.3.1")
         runs = copy.deepcopy(exchanges("P-17")[4]["response"])
         runs["body"] = {"total_count": 0, "workflow_runs": []}
@@ -2009,7 +2009,9 @@ class Entry(unittest.TestCase):
                 {"status": minted, "headers": {}, "body": {
                     "token": self.TOKEN, "permissions": dict(entry.wanted(config), metadata="read"),
                     "repository_selection": "selected", "repositories": [{"full_name": self.HOME}]}},
-            ("GET", passes_listed([])["request"]["call"].split()[1]): passes_listed([])["response"],
+            # This pass's own run, running, alone on the poller's list: no records before it.
+            ("GET", passes_listed([])["request"]["call"].split()[1]):
+                passes_listed([a_pass(int(self.RUN), status="in_progress")])["response"],
             ("GET", listed_runs % "run.yml"): runs,
             ("GET", listed_runs % "approve.yml"): runs,
             ("POST", "/graphql"): open_page(list(numbers), total)["response"],

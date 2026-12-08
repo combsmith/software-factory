@@ -6893,9 +6893,9 @@ def a_pass(ident: int, **change) -> dict:
 
 
 def passes_listed(rows: list, total=None) -> dict:
-    """The poller's completed runs, newest first, in the answer `trials/P-17.json` recorded for a list of runs."""
+    """The poller's runs, newest first, in the answer `trials/P-17.json` recorded for a list of runs."""
     found = copy.deepcopy(exchanges("P-17")[4])
-    found["request"] = dict(found["request"], call="GET /repos/%s/actions/workflows/%s/runs?branch=main&status=completed"
+    found["request"] = dict(found["request"], call="GET /repos/%s/actions/workflows/%s/runs?branch=main"
                             "&per_page=%d" % (HOME, POLLER, passes.PAGE), headers={"Cache-Control": "no-cache"})
     found["response"]["body"] = {"total_count": len(rows) if total is None else total, "workflow_runs": rows}
     return found
@@ -7248,12 +7248,31 @@ class EffectsRecorded(unittest.TestCase):
         self.assertEqual((got["read"], got["whole"]), ([self.RUN], True))
 
 
+LATER = "2026-10-18T01:30:00Z"    # after the runs `a_pass` makes were created
+
+
+def p94_listed(at: int, own=None, *more) -> dict:
+    """A list trial P-94 recorded, its runs made the poller's on the home repo with their ids, times, states and order,
+    and its count; `own` and `more` add runs, each counted."""
+    recorded = body("P-94", at)
+    rows = [a_pass(r["id"], **{k: r[k] for k in ("status", "conclusion", "run_attempt", "created_at", "run_started_at")})
+            for r in recorded["workflow_runs"]]
+    added = ([own] if own else []) + list(more)
+    return passes_listed(added[:1] + rows + added[1:], recorded["total_count"] + len(added))
+
+
 class PassRecords(unittest.TestCase):
     OWN = 1
 
     def read(self, *found):
-        return passes.records(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]),
-                              HOME, "main", POLLER, self.OWN)
+        """The records read from `found`, whose list is given this pass's own run, running, where it names none."""
+        found = [copy.deepcopy(e) for f in found for e in (f if isinstance(f, list) else [f])]
+        listed = found[0]["response"]["body"] if found and isinstance(found[0]["response"]["body"], dict) else {}
+        rows = listed.get("workflow_runs")
+        if isinstance(rows, list) and all(not isinstance(r, dict) or r.get("id") != self.OWN for r in rows):
+            listed["total_count"] += listed["total_count"] == len(rows)
+            rows.insert(0, a_pass(self.OWN, status="in_progress", conclusion=None))
+        return passes.records(github.Replay(found), HOME, "main", POLLER, self.OWN)
 
     def test_the_last_two_pass_records_are_read(self):
         last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
@@ -7264,7 +7283,7 @@ class PassRecords(unittest.TestCase):
         self.assertEqual(got, [before, last])
         # Runs that are not passes of the poller, from the default branch, of this repo, completed, are passed over.
         others = [a_pass(40, path=".github/workflows/run.yml"), a_pass(41, head_branch="other"),
-                  a_pass(42, status="in_progress"), a_pass(43, event="push"),
+                  a_pass(42, status="queued", created_at=LATER), a_pass(43, event="push"),
                   a_pass(44, repository={"full_name": "a/fork"}), a_pass(45, head_repository={"full_name": "a/fork"}),
                   a_pass(46, repository=HOME), a_pass(47, head_repository=None)]
         got = self.read(passes_listed(others + [a_pass(10)]), pass_stored(10, pass_zip(before)))
@@ -7332,18 +7351,20 @@ class PassRecords(unittest.TestCase):
             listed["request"]["call"] = listed["request"]["call"].replace("per_page=%d" % passes.PAGE, "per_page=100")
             return listed
         cancelled = [a_pass(200 - i, conclusion="cancelled") for i in range(20)]
-        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=101),
+        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)]),
                         *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
                         pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before, last])
-        # The hundredth run counts: 98 cancelled passes, then the two records, while GitHub counts more.
-        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(98)]
-        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=150),
+        # The hundredth run counts: this pass's own run, 97 cancelled passes, then the two records, while GitHub counts
+        # more. A full page under a larger count is not torn.
+        own = a_pass(self.OWN, status="in_progress")
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(97)]
+        got = self.read(hundred([own] + cancelled + [a_pass(20), a_pass(10)], total=150),
                         *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
                         pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before, last])
         # A page that holds fewer than two records while GitHub counts more is unread, never a guess.
-        self.assertIsNone(self.read(hundred(cancelled + [a_pass(30, conclusion="cancelled"), a_pass(20)], total=150),
+        self.assertIsNone(self.read(hundred([own] + cancelled + [a_pass(30, conclusion="cancelled"), a_pass(20)], total=150),
                                     *[pass_stored(r["id"], None) for r in cancelled], pass_stored(30, None),
                                     pass_stored(20, pass_zip(last))))
         # A timed-out pass that lists no record is still unread in front of them (record 1453): this page fixes the
@@ -7407,7 +7428,7 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, pass_zip(b"not json"))))
         self.assertIsNone(self.read(passes_listed([a_pass(20)], total=0), pass_stored(20, last)))
         self.assertIsNone(self.read(passes_listed([dict(a_pass(20), id=True)])))
-        # A page read through with fewer than two found, while GitHub counts more, is not every pass.
+        # A page short of the count GitHub gives is not every pass.
         self.assertIsNone(self.read(passes_listed([a_pass(20)], total=passes.PAGE + 1), pass_stored(20, last)))
         unanswered = passes_listed([])
         unanswered["response"]["status"] = 502
@@ -7415,7 +7436,7 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(passes.records(github.Replay([]), HOME, "main", POLLER, self.OWN))
 
     def test_a_pass_record_alone_is_downloaded_under_a_wider_bound(self):
-        sent = Recording(github.Replay([passes_listed([a_pass(20)])]
+        sent = Recording(github.Replay([passes_listed([a_pass(self.OWN, status="in_progress"), a_pass(20)])]
                                        + pass_stored(20, pass_zip(a_record("2026-10-11T12:57:00Z")))))
         passes.records(sent, HOME, "main", POLLER, self.OWN)
         self.assertEqual([r.get("bound") for r in sent.sent if r.get("follow")], [github.PASSED])
@@ -7475,15 +7496,8 @@ class PassRecords(unittest.TestCase):
                          ["POST", "/repos/%s/actions/runs/%d/rerun" % (repo, a)])
         lists = [0, 4, 6, 10, 13, 14]
         self.assertEqual([i for i, e in enumerate(found) if "status=completed" in e["request"]["call"].split()[1]], lists)
-        for at in lists[:-1]:
-            sent = Recording(github.Replay([found[at]]))
-            got = passes.records(sent, repo, branch, workflow, 0)
-            self.assertEqual((sent.sent[0]["path"], sent.sent[0]["headers"]),
-                             (found[at]["request"]["call"].split()[1], {"Cache-Control": "no-cache"}), at)
+        for at in lists[:-1] + [7]:
             self.assertEqual(found[at]["request"]["headers"].get("cache-control"), "no-cache", at)
-            if at == 4:
-                # A count above the rows listed, on one page: refused here only because no row before it was a pass.
-                self.assertIsNone(got)
         self.assertNotIn("cache-control", found[14]["request"]["headers"])
         asked = [re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1) for e in found]
         rows = {at: body("P-94", at)["workflow_runs"] for at in lists + [7]}
@@ -7529,6 +7543,60 @@ class PassRecords(unittest.TestCase):
             "/compare/%s...%s" % (last["head_sha"], later["head_sha"])))
         self.assertEqual([f["filename"] for f in compared["files"]], ["p94/b.txt"])
         self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
+
+    # Trial P-94's lists, as the port now asks them: unfiltered, ordered by when each run's latest attempt started.
+    A, B, C, D = 48104228387, 48104317793, 48104100000, 48104500000
+
+    def own(self, **change):
+        return a_pass(48104400000, status="in_progress", conclusion=None, created_at="2026-12-08T16:25:00Z",
+                      run_started_at="2026-12-08T16:25:00Z", **change)
+
+    def p94(self, *found, own=48104400000):
+        return passes.records(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]),
+                              HOME, "main", POLLER, own)
+
+    def test_trial_p94_before_the_rerun_both_records_are_read_oldest_first(self):  # issue 1764
+        first, second = a_record("2026-12-08T16:18:20Z"), a_record("2026-12-08T16:18:45Z")
+        got = self.p94(p94_listed(0, self.own()), pass_stored(self.B, pass_zip(second)), pass_stored(self.A, pass_zip(first)))
+        self.assertEqual(got, [first, second])
+
+    def test_trial_p94_a_count_ahead_of_its_rows_is_refused_whatever_was_found(self):  # issue 1764
+        # One second after the re-run: a count of 2 over B alone. A third pass found beside B changes nothing.
+        older, second = a_record("2026-12-08T16:10:00Z"), a_record("2026-12-08T16:18:45Z")
+        third = a_pass(self.C, created_at="2026-12-08T16:10:00Z", run_started_at="2026-12-08T16:10:00Z")
+        self.assertIsNone(self.p94(p94_listed(4, self.own()), pass_stored(self.B, pass_zip(second))))
+        self.assertIsNone(self.p94(p94_listed(4, self.own(), third), pass_stored(self.B, pass_zip(second)),
+                                   pass_stored(self.C, pass_zip(older))))
+
+    def test_trial_p94_a_rerun_still_running_makes_the_records_unread(self):  # issue 1764
+        # Attempt 2 running, which only the unfiltered list showed; `behind` reads past it, for the cache alone.
+        second = a_record("2026-12-08T16:18:45Z")
+        self.assertIsNone(self.p94(p94_listed(7, self.own()), pass_stored(self.B, pass_zip(second))))
+        self.assertEqual(passes.behind(github.Replay([p94_listed(7, self.own())] + pass_stored(self.B, pass_zip(second))),
+                                       HOME, "main", POLLER, 48104400000), [second])
+
+    def test_trial_p94_a_completed_rerun_is_the_newest_pass(self):  # issue 1764
+        # GitHub lists B first, by creation; A's attempt 2 started after B, so its record is the newest.
+        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
+        self.assertEqual(self.p94(p94_listed(13, self.own()), held), [second, rerun])
+        self.assertEqual(passes.behind(github.Replay([p94_listed(13, self.own())] + held), HOME, "main", POLLER,
+                                       48104400000), [second, rerun])
+
+    def test_trial_p94_a_list_without_this_passs_own_run_is_unread(self):  # issue 1764
+        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
+        self.assertIsNone(self.p94(p94_listed(13), held))
+        # A first attempt queued after this one, itself a first attempt, is passed over; behind a re-run of this pass,
+        # or with a time that cannot be read, the records are unread.
+        queued = a_pass(self.D, status="queued", conclusion=None, created_at="2026-12-08T16:26:00Z",
+                        run_started_at="2026-12-08T16:26:00Z")
+        self.assertEqual(self.p94(p94_listed(13, self.own(), queued), held), [second, rerun])
+        self.assertIsNone(self.p94(p94_listed(13, self.own(run_attempt=2), queued), held))
+        self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, created_at="2026-12-08T16:25:00Z")), held))
+        for change in ({"run_started_at": None}, {"run_started_at": "2026-12-08 16:26:00"}, {"created_at": 1},
+                       {"status": None}, {"run_attempt": 0}):
+            self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, **change)), held), change)
 
 
 def open_page(numbers: list, total=None, more: bool = False, after=None, cursor="Y3Vyc29y", repo=HOME) -> dict:

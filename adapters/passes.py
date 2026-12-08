@@ -8,13 +8,14 @@ listed and as downloaded, the one download the transport bounds wider than 64 Ki
 8 MiB read out of the zip. The pass reads the last two passes' records alone, which is all the read gap,
 `passes_since`, the not-run alert and the successor read.
 
-The runs are read newest first, one page of a hundred, completed ones alone, the pass's own run passed over, until two
-records are found. A pass that lists none makes the records None, unless it is a first attempt whose conclusion says it
+One page of a hundred runs is read, whatever their status, newest first by when their latest attempt started (trial
+P-94); the completed ones are walked, the pass's own run passed over, until two records are found. A pass that lists
+none makes the records None, unless it is a first attempt whose conclusion says it
 ran no step or was cancelled: it is no record and is passed over. One that failed or timed out ran steps, and is unread
 until two later passes record.
 One whose artifact is past its retention ends the reading, since every run before it is older still. What cannot be
-read makes the records None, never fewer, and so does a page read through with fewer than two found while GitHub
-counts more: the pass then waits the whole read gap and knows no chain (`controller/pass_.py`). Each record is handed
+read makes the records None, never fewer: the pass then waits the whole read gap and knows no chain
+(`controller/pass_.py`). Each record is handed
 back as its JSON, oldest first; whether it is a `pass/1` is `controller/reads.previous_records`'s to say. With them
 unread, `behind` reads the newest records behind, fewer at worst, for the Runs cache alone (issue 1491, part 2).
 
@@ -50,6 +51,7 @@ EVENTS = {"schedule", "workflow_dispatch", "workflow_run"}
 # stopped, and its missing record is unread (the Solution Architect, 2026-12-02).
 PASSED_OVER = frozenset({"cancelled", "startup_failure", "skipped", "stale", "action_required"})
 RUN_ID = re.compile(r"[1-9][0-9]{0,18}")
+STAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")   # GitHub's form, ordered as text
 
 
 def _id(value) -> bool:
@@ -74,6 +76,17 @@ def _is_pass(row, repo: str, branch: str, poller: str, own: int) -> bool:
     return _is_run_of(row, repo, branch, poller) and row.get("status") == "completed" and row.get("id") != own
 
 
+def _timed(row) -> bool:
+    return (all(isinstance(row.get(k), str) and STAMP.fullmatch(row[k]) for k in ("run_started_at", "created_at"))
+            and isinstance(row.get("status"), str) and _id(row.get("run_attempt")))
+
+
+def _newest_first(rows: list, repo: str, branch: str, poller: str) -> list:
+    """A re-run keeps its place by creation in GitHub's list (trial P-94); nothing bounds what moves `updated_at`."""
+    ours = [row for row in rows if _is_run_of(row, repo, branch, poller)]
+    return sorted(ours, key=lambda row: (row["run_started_at"], row["id"]), reverse=True)
+
+
 def _expired(seen: list) -> bool:
     """Whether the artifact list read, whole, lists the record past its retention."""
     listed = seen[-1]["body"].get("artifacts") if seen and isinstance(seen[-1].get("body"), dict) else None
@@ -87,18 +100,30 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
     record states."""
     try:
         answer = transport.send(request(
-            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&per_page=%d"
+            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d"
             % (repo, poller, branch, PAGE), headers={"Cache-Control": "no-cache"}))
     except Unanswered:
         return None
     body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
     listed, total = body.get("workflow_runs"), body.get("total_count")
-    if not isinstance(listed, list) or type(total) is not int or total < len(listed):
+    if not isinstance(listed, list) or type(total) is not int or total < len(listed) or len(listed) < min(total, PAGE):
         return None
-    found = []
     for row in listed:
         if not isinstance(row, dict) or not _id(row.get("id")):
             return None
+        if _is_run_of(row, repo, branch, poller) and not _timed(row):
+            return None
+    ours = _newest_first(listed, repo, branch, poller)
+    me = next((row for row in ours if row["id"] == own), None)
+    if me is None:
+        return None
+    for row in ours:
+        # A re-run or an older pass unfinished may yet record.
+        if row["id"] != own and row["status"] != "completed" and not (
+                row["run_attempt"] == 1 == me["run_attempt"] and row["created_at"] > me["created_at"]):
+            return None
+    found = []
+    for row in ours:
         if not _is_pass(row, repo, branch, poller, own):
             continue
         seen = []
@@ -119,7 +144,7 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
             said = row.get("conclusion")
             if not isinstance(said, str) or said not in PASSED_OVER:
                 return None
-            if not _id(row.get("run_attempt")) or row["run_attempt"] > 1:
+            if row["run_attempt"] > 1:
                 return None
             continue
         try:
@@ -137,22 +162,25 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
 
 def behind(transport, repo: str, branch: str, poller: str, own: int) -> list:
     """The newest records behind passes that list none, oldest first, two at most, as their JSON, for the Runs cache
-    alone when `records` cannot be read (issue 1491, part 2). The same page is read, and any pass that lists no record is
-    passed over, whatever its conclusion or attempt. What cannot be read ends the reading and keeps what was found before
-    it, so the answer is a list, and empty at worst: what it lacks is read afresh. It is never the records the read gap,
-    the yeses or the doubts are told from: `controller/__main__.read` hands it to the Runs cache alone."""
+    alone when `records` cannot be read (issue 1491, part 2). The same page and order are read, with no deferral; any
+    pass that lists no record is passed over. What cannot be read ends the reading and keeps what was found before it,
+    so the answer is a list, empty at worst."""
     try:
         answer = transport.send(request(
-            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&per_page=%d"
+            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d"
             % (repo, poller, branch, PAGE), headers={"Cache-Control": "no-cache"}))
     except Unanswered:
         return []
     body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
     listed = body.get("workflow_runs")
-    found = []
+    found, rows = [], []
     for row in listed[:PAGE] if isinstance(listed, list) else []:     # the page asked for, whatever came (Astra)
         if not isinstance(row, dict) or not _id(row.get("id")):
             break
+        if _is_run_of(row, repo, branch, poller) and not _timed(row):
+            break
+        rows.append(row)
+    for row in _newest_first(rows, repo, branch, poller):
         if not _is_pass(row, repo, branch, poller, own):
             continue
         seen = []
