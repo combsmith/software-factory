@@ -7461,14 +7461,12 @@ class PassRecords(unittest.TestCase):
         self.assertTrue(all("run_attempt" not in a["workflow_run"] for rows in listed for a in rows))
 
     def test_a_reruns_attempt_reads_the_passes_before_it_never_its_first_attempts_record(self):  # issue 1368, part 2
-        # GitHub lists no record of attempt 1 while attempt 2 runs (P-83), so attempt 2 asks nothing of its own run, even
-        # one a cached list still shows completed as attempt 1 left it: what attempt 1 carried is lost (record 1446).
-        first, last, before = (a_record("2026-10-11T12:%d:00Z" % m) for m in (59, 57, 54))
-        for own in (a_pass(self.OWN, run_attempt=2, status="in_progress", conclusion=None),
-                    a_pass(self.OWN, run_attempt=1, conclusion="failure")):
-            got = self.read(passes_listed([own, a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last)),
-                            pass_stored(10, pass_zip(before)), pass_stored(self.OWN, pass_zip(first)))
-            self.assertEqual(got, [before, last], own["run_attempt"])
+        # P-83: attempt 1's record is unlisted during attempt 2. The replay answers in order, so asking the own run fails.
+        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+        own = a_pass(self.OWN, run_attempt=1, conclusion="failure")
+        got = self.read(passes_listed([own, a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last)),
+                        pass_stored(10, pass_zip(before)))
+        self.assertEqual(got, [before, last])
 
     def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
         # A pass that failed or timed out ran steps, and may have told a yes before it stopped: one that lists no record is

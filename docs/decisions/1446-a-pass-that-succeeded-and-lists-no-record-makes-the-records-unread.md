@@ -13,7 +13,7 @@ A re-run's attempt, or one whose attempt cannot be read, is unread whatever its 
 `records` in `adapters/passes.py` holds the exact form.
 
 Limits:
-- A re-run keeps its run id, so attempt 2 reads the passes before it, never attempt 1's record. What attempt 1 carried is lost: the yeses it told, the doubts it held and its read gap. Platform trial P-83 (issue 1445) found that GitHub lists no artifact of attempt 1 while attempt 2 runs, so the limit stands.
+- A re-run keeps its run id, so attempt 2 reads the passes before it, never attempt 1's record. What attempt 1 carried is lost: the yeses it told, the doubts it held and its read gap. Platform trial P-83 (issue 1445) asks whether GitHub lists that record during attempt 2.
 - A pass that failed after its upload, whose record GitHub does not list yet, is passed over.
 
 ## Why
@@ -28,4 +28,4 @@ The port passed over every pass that listed no record. A record that failed to u
 | A first attempt that said it did not succeed and lists none is passed over | `tests/test_adapters.py::PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread`, `adapters/passes.py`, mutant: "a pass that did not succeed and lists no record is unread" |
 | A pass naming a neutral, empty or unknown conclusion, or none, that lists none is unread | `tests/test_adapters.py::PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread`, `adapters/passes.py`, mutant: "a neutral or unknown conclusion that lists no record is passed over" |
 | A re-run's attempt, or one whose attempt cannot be read, that lists none is unread | `tests/test_adapters.py::PassRecords.test_a_pass_that_succeeded_and_lists_no_record_is_unread`, `adapters/passes.py`, mutant: "a re-run's attempt that lists no record is passed over" |
-| A re-run's attempt 2 reads the passes before it, never its own run's record | `tests/test_adapters.py::PassRecords.test_a_reruns_attempt_reads_the_passes_before_it_never_its_first_attempts_record`, `adapters/passes.py`, mutant: "this pass's own run is read as one before it" |
+| A re-run's attempt 2 reads the passes before it, never its own run's record, which P-83 found GitHub does not list then | `tests/test_adapters.py::PassRecords.test_the_last_two_pass_records_are_read`, `tests/test_adapters.py::PassRecords.test_a_reruns_attempt_reads_the_passes_before_it_never_its_first_attempts_record`, `adapters/passes.py`, mutant: "this pass's own run is read as one before it" |
