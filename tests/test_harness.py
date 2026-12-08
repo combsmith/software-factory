@@ -1884,7 +1884,11 @@ class Job(unittest.TestCase):
                   "harness.run: Stop: path_outside\n"),
                  ("a file that is no JSON", {"facts": "OUTSIDE {"}, None, "harness.run: JSONDecodeError\n"),
                  ("a Run id given that is no id", {"run": "r_01JA7Q OUTSIDE"}, None,
-                  "harness.run: Refused: the Run id cannot be read\n"))
+                  "harness.run: Refused: the Run id cannot be read\n"),
+                 ("a refusal of two lines", {}, (run.task, "build", raises(task.Refused("pr-review's\nOUTSIDE"))),
+                  "harness.run: Refused\n"),
+                 ("a file the job cannot write", {}, (run.steps, "new_folder", raises(OSError("OUTSIDE"))),
+                  "harness.run: OSError\n"))
         for why, written, patched, line in cases:
             with tempfile.TemporaryDirectory() as d:
                 where = pathlib.Path(d)
@@ -1892,20 +1896,20 @@ class Job(unittest.TestCase):
                 paths[1] = written.pop("run", paths[1])
                 for name, value in written.items():
                     (where / ("%s.json" % name)).write_text(value if isinstance(value, str) else json.dumps(value))
-                errors, here = io.StringIO(), pathlib.Path.cwd()
+                printed, errors, here = io.StringIO(), io.StringIO(), pathlib.Path.cwd()
                 module, name, stand_in = patched or (None, None, None)
                 original = getattr(module, name) if patched else None
                 try:
                     if patched:
                         setattr(module, name, stand_in)
                     os.chdir(where)
-                    with contextlib.redirect_stderr(errors):
+                    with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(errors):
                         self.assertEqual(run.main(paths, JOB), 1, why)
                 finally:
                     os.chdir(here)
                     if patched:
                         setattr(module, name, original)
-                self.assertEqual(errors.getvalue(), line, why)
+                self.assertEqual((printed.getvalue(), errors.getvalue()), ("", line), why)
 
     def test_the_cli_starts_in_an_empty_directory_with_only_its_environment(self):  # decision 0004
         stand_in = ("import json, os, sys\n"

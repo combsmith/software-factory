@@ -222,12 +222,14 @@ MUTANTS = [
      'sorted(the_task["omitted"] + [left], key=lambda o: o["kind"])', 'the_task["omitted"] + [left]', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
     # Issue 1779: a refused Run says why, by the code's own words, and quotes no text it read.
     ("a refused Run prints its class alone", 'harness/run.py',
-     '        return "%s: %s" % (type(err).__name__, str(err).partition(":")[0])', '        return type(err).__name__',
+     '        return "%s: %s" % (type(err).__name__, said)', '        return type(err).__name__',
      ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
     ("a refusal's schema complaints are printed", 'harness/run.py',
-     'str(err).partition(":")[0])', 'str(err))', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
+     '    said = str(err).partition(":")[0]', '    said = str(err)', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
     ("any fault's message is printed", 'harness/run.py',
-     '    if isinstance(err, (task.Refused, steps.Stop)):', '    if True:', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
+     '    if isinstance(err, (task.Refused, steps.Stop)) and SAID.fullmatch(said):', '    if SAID.fullmatch(said):', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
     ("a Run id given in the long form is not held to its pattern", 'harness/run.py',
      '    if not (isinstance(run, str) and RUN_ID.fullmatch(run)):', '    if False:', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
+    ("a refusal of more than one line is printed", 'harness/run.py',
+     ' and SAID.fullmatch(said):', ':', ('tests.test_harness.Job.test_a_refused_run_prints_why_and_no_text_it_read',)),
 ]
