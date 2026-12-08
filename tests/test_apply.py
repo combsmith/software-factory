@@ -2052,8 +2052,9 @@ class Job(unittest.TestCase):
                   if kind == "create_check_run"]
         self.assertEqual((first, later["external_id"]), ("%s:e2" % RUN, "r_01JA7Z:e2"))
         held = dict(p93[28]["body"]["check_runs"][0], external_id=first, app={"slug": LOGIN[: -len("[bot]")]})
-        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [held]})), (create, copy.deepcopy(p93[25])),
-                     (got, copy.deepcopy(p93[27])))
+        second = dict(copy.deepcopy(p93[25]["body"]), id=made + 1)
+        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [held]})), (create, ok(second, 201)),
+                     (("GET", "/repos/%s/check-runs/%d" % (ITEM["repo"], made + 1)), copy.deepcopy(p93[27])))
         self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", later, LOGIN)["state"], "sent")
         self.assertEqual([(r["method"], (r.get("body") or {}).get("external_id")) for r in hub.sent],
                          [("GET", None), ("POST", "r_01JA7Z:e2"), ("GET", None)])
