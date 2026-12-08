@@ -597,7 +597,8 @@ def _answered(data) -> list:
                 out += [] if held else [(where, "answers a query the check cannot read, so is held to nothing" + ANSWER)]
                 continue
             if (not isinstance(body, dict) or set(body) - {"data", "errors", "extensions"}
-                    or not isinstance(answers, (dict, type(None)))):
+                    or not isinstance(answers, (dict, type(None)))
+                    or _nodes([body.get("errors"), body.get("extensions")])):
                 out.append((where, "is not a GraphQL answer of data, errors and extensions alone" + ANSWER))
                 continue
             # Only an answer under a key its read asked for counts; a node GitHub did not find is null.

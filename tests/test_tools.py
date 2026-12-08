@@ -10324,7 +10324,8 @@ class Trials(unittest.TestCase):
         unbound = lambda e: (e[11]["request"]["body"].update(variables={}), posted(e)["posted"].pop("id"))
         self.assertEqual([where for where, _ in problems(unbound)], ["exchanges[11].response.body.data.posted.id"])
         # An answer is data, errors and extensions alone, data an object or null.
-        for body in ({"data": [{"id": "CR_x"}]}, [{"id": "CR_x"}], {"data": None, "other": {"id": "CR_x"}}):
+        for body in ({"data": [{"id": "CR_x"}]}, [{"id": "CR_x"}], {"data": None, "other": {"id": "CR_x"}},
+                     {"data": None, "errors": [{"id": "CR_x"}]}):
             found = problems(lambda e: e[11]["response"].update(body=body))
             self.assertEqual([where for where, _ in found], ["exchanges[11].response.body"], body)
         self.assertEqual(problems(lambda e: e[11]["response"].update(body={"data": None, "errors": []})), [])
@@ -10333,6 +10334,8 @@ class Trials(unittest.TestCase):
         directive = json.loads(json.dumps(data))
         directive["exchanges"][11]["request"]["body"]["query"] = unread
         self.assertEqual(check_trials._answered(directive), [])     # the repo's own rules refuse it
+        directive["repo"] = check_trials.FACTORY
+        self.assertEqual(check_trials._answered(directive), [])
         directive["repo"] = check_trials.ORG
         self.assertEqual([where for where, _ in check_trials._answered(directive)], ["exchanges[11].response.body"])
         # The answer is read under the root's own name when it has no alias.
@@ -10363,8 +10366,9 @@ class Trials(unittest.TestCase):
         for n, value in ((2, 1), (1, True), (1, None), (1, 1.0)):
             self.assertEqual([where for where, _ in problems(at(n, value))], ["exchanges[9].response.body.run_attempt"])
         self.assertEqual(problems(at(1, 1)), [])
-        for call in ("GET %scheck-runs/7/annotations" % repo, "GET %scheck-runs/%s" % (repo, "9" * 5000)):
-            self.assertEqual(problems(lambda e: e[9]["request"].update(call=call)), [])
+        for call, via in (("GET %scheck-runs/7/annotations" % repo, "rest"), ("POST %scheck-runs/7" % repo, "workflow"),
+                          ("GET %scheck-runs/%s" % (repo, "9" * 5000), "rest")):
+            self.assertEqual(problems(lambda e: e[9]["request"].update(call=call, via=via)), [])
         # The whole check refuses such a fixture.
         swapped = json.loads(json.dumps(data))
         swap(swapped["exchanges"])
