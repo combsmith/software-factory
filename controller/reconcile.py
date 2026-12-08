@@ -179,6 +179,18 @@ def left_issues(before, since=None) -> list:
     return [e["number"] for e in _last(before).get("left_issues", []) if since is None or _within(e["at"], since)]
 
 
+def waiting_issues(before) -> list:
+    """The open issues a record before this pass did not begin to read for the budget, each with its stamp, the last
+    pass that could have read it: read first, oldest stamp first (issue 1739)."""
+    return list(_last(before).get("waiting_issues", []))
+
+
+def aged(waiting, since: str) -> bool:
+    """Whether an issue waits from before `since`: a read now would miss its writes from then, so reconciliation is
+    short. Inside the window it is whole, as each read covers the window (issue 1739)."""
+    return any(not _within(e["at"], since) for e in waiting)
+
+
 def _one(doc: dict, kind: str) -> dict:
     return {"applied": [doc], "written": []} if kind == APPLIED else {"applied": [], "written": [doc]}
 
@@ -191,7 +203,7 @@ def unfit(effects) -> bool:
 
 
 def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(), gone_issues=(), served_issues=(),
-            hand=(), taken=(), open_=(), home=None) -> dict:
+            hand=(), taken=(), open_=(), home=None, waiting=()) -> dict:
     """What this pass's record carries for the next: what was read in the window and the keys it held, those older than the
     window dropped, and the pull requests whose writes it could not read. A key, which one write alone can match, is stamped
     with when it was read, so it outlasts the write it records. A write matched by its item is credit any such write could
@@ -206,7 +218,8 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     (issue 1191). `left` holds numbers alone, so a leaving drops only the rows of `home`, the pass's repository, as the
     configuration spells it, and another's stay for good. Any pull request of that number read open clears the stamp
     and keeps the home's rows, however its repository is spelled, which only keeps rows longer. With no `home`, every
-    repository is read as it (issue 1190)."""
+    repository is read as it (issue 1190). `waiting`, the open issues not begun, are carried as given, stamps and all,
+    whatever the window (issue 1739)."""
     since = seen["since"] if seen is not None and not errors(seen, "seen") else None
     held = {name: [e for e in rows if name in ("owed", "owed_issues", "hand", "taken") or since is None
                    or _within(e["at"], since, name == "items")]
@@ -255,8 +268,9 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     unstamped = newly_gone | set(served_issues)
     held["left_issues"] = [e for e in held.get("left_issues", []) if e["number"] not in unstamped] + [
         {"number": n, "at": now} for n in sorted(newly_gone)]
-    # A record with no issue to carry carries neither, as one written before them (issue 916).
-    for name in ("owed_issues", "left_issues"):
+    held["waiting_issues"] = [{"number": e["number"], "at": e["at"]} for e in waiting]
+    # A record with no issue to carry carries none, as one written before them (issue 916).
+    for name in ("owed_issues", "left_issues", "waiting_issues"):
         if not held[name]:
             del held[name]
     if not _readable(effects):

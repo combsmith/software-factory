@@ -8,6 +8,7 @@ RATE = ("tests.test_controller.Entry.test_a_rate_limit_is_a_429_or_a_403_with_no
 STAGED = ("tests.test_controller.Entry.test_each_stage_of_a_pass_is_timed_in_the_log_alone_and_times_no_read_differently",)
 
 LEFT_OUT = ("tests.test_controller.Entry.test_a_pull_request_left_out_and_closed_before_the_next_pass_is_read_as_left",)
+WAITING = ("tests.test_controller.Entry.test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window",)
 F849_BUDGET = ("tests.test_controller.Entry.test_the_issue_reads_stop_at_the_passs_budget_and_those_left_out_by_it_are_read_first_by_the_next",)
 TARGETS = ("controller/__main__.py",)
 MUTANTS = [
@@ -62,12 +63,13 @@ MUTANTS = [
     ("a 403 with a time to wait is no rate limit", "controller/__main__.py", ' == "0" or "retry-after" in headers))', ' == "0"))', RATE),
     ("another refusal with no request left is a rate limit", "controller/__main__.py", '(status == 403 and (', '(status in (403, 404) and (', RATE),
     ("any 403 is a rate limit", "controller/__main__.py", '(status == 403 and (str(', '(status == 403 or (str(', RATE),
-    ("the carry's line counts no issue owed", "controller/__main__.py", '"left", "owed_issues", "left_issues", "hands")', '"left", "left_issues", "hands")', STAGED),
-    ("the carry's line counts no issue left", "controller/__main__.py", '"owed_issues", "left_issues", "hands")', '"owed_issues", "hands")', STAGED),
-    ("the carry's line counts no hand approval or taken head", "controller/__main__.py", 'COUNTED = ("hand", "taken",\n', 'COUNTED = (\n', STAGED),
-    ("the carry's line counts no hand approval", "controller/__main__.py", 'COUNTED = ("hand", "taken",\n', 'COUNTED = ("taken",\n', STAGED),
-    ("the carry's line counts no taken head", "controller/__main__.py", 'COUNTED = ("hand", "taken",\n', 'COUNTED = ("hand",\n', STAGED),
-    ("the carry's line counts no hand's thread", "controller/__main__.py", '"owed_issues", "left_issues", "hands")', '"owed_issues", "left_issues")', STAGED),
+    ("the carry's line counts no issue owed", "controller/__main__.py", '"left", "owed_issues",\n', '"left",\n', STAGED),
+    ("the carry's line counts no issue left", "controller/__main__.py", '"left_issues", "waiting_issues", "hands")', '"waiting_issues", "hands")', STAGED),
+    ("the carry's line counts no issue waiting", "controller/__main__.py", '"left_issues", "waiting_issues", "hands")', '"left_issues", "hands")', STAGED),
+    ("the carry's line counts no hand approval or taken head", "controller/__main__.py", 'COUNTED = ("hand", "taken", "runs",', 'COUNTED = ("runs",', STAGED),
+    ("the carry's line counts no hand approval", "controller/__main__.py", 'COUNTED = ("hand", "taken", "runs",', 'COUNTED = ("taken", "runs",', STAGED),
+    ("the carry's line counts no taken head", "controller/__main__.py", 'COUNTED = ("hand", "taken", "runs",', 'COUNTED = ("hand", "runs",', STAGED),
+    ("the carry's line counts no hand's thread", "controller/__main__.py", '"waiting_issues", "hands")', '"waiting_issues")', STAGED),
     ("the open pull requests' reads are not timed", "controller/__main__.py", '        stages.count(tally, "open_pull_requests", seconds)\n', '', STAGED),
     ("the carry's size is not said beside the pass", "controller/__main__.py", "        counts.update(stages.carried(out.get(\"record\")))\n", "", ('tests.test_controller.Entry.test_each_stage_of_a_pass_is_timed_in_the_log_alone_and_times_no_read_differently',)),
     ("the write is timed with the pass", "controller/__main__.py", '        with stages.stage("write"):\n', '        with stages.stage("decide"):\n', ('tests.test_controller.Entry.test_each_stage_of_a_pass_is_timed_in_the_log_alone_and_times_no_read_differently',)),
@@ -194,8 +196,8 @@ MUTANTS = [
     ("an entry left out that names no item is read", 'controller/__main__.py',
      '                if isinstance(e.get("item"), dict) and e["item"].get("type") == "pull_request"}',
      '                if e["item"].get("type") == "pull_request"}', LEFT_OUT),
-    ("the entry stamps none that left", 'controller/__main__.py', 'return seen_.seen(parts, since, told), unread, sorted(newly)',
-     'return seen_.seen(parts, since, told), unread, []', ("tests.test_controller.Entry.test_the_entry_gathers_what_reconciliation_reads",)),
+    ("the entry stamps none that left", 'controller/__main__.py', 'return (seen_.seen(parts, since, told), unread, sorted(newly)',
+     'return (seen_.seen(parts, since, told), unread, []', ("tests.test_controller.Entry.test_the_entry_gathers_what_reconciliation_reads",)),
     # Issue 757: the run record says whether a Run's Engine step started, from the outcome apply writes.
     ("the entry keeps the Engine from records as they were downloaded", 'controller/__main__.py',
      'engines=records.engines(earlier),', 'engines=records.engines(previous),', WIRE_ENTRY),
@@ -306,7 +308,7 @@ MUTANTS = [
     ("an issue that left is handed no repo read", 'controller/__main__.py',
      '**(dict(ended, told=told) if held is not None else {})', '**(dict(told=told) if held is not None else {})', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
     ("the issues ended are not handed on", 'controller/__main__.py',
-     'return seen_.seen(parts, since, told), unread', 'return seen_.seen(parts, since), unread', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
+     'return (seen_.seen(parts, since, told), unread', 'return (seen_.seen(parts, since), unread', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
     ("an owed issue is read as left only where none served has left", 'controller/__main__.py',
      'sorted((was_served - set(issues)) | (owing', 'sorted((was_served - set(issues)) or (owing', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
     ("a second pass not listing the issues is whole", 'controller/__main__.py',
@@ -453,8 +455,8 @@ MUTANTS = [
     ("the served issues' writes are not read", 'controller/__main__.py',
      'clock, owed, stages, served_issues,', 'clock, owed, stages, (),', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("what an issue read short gives is thrown away", 'controller/__main__.py',
-     'parts.append(seen_.read(counted if held is not None else transport,\n                                    {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {})))',
-     'parts.append((lambda p: p if p[-1] is True else ([], [], p[-1]))(seen_.read(counted if held is not None else transport,\n                                    {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {}))))',
+     'parts.append(seen_.read(counted, {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {})))',
+     'parts.append((lambda p: p if p[-1] is True else ([], [], p[-1]))(seen_.read(counted, {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {}))))',
      ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("an issue read short is whole", 'controller/__main__.py',
      '{"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {})))',
@@ -464,13 +466,13 @@ MUTANTS = [
      'if e["facts"]["item"] is not None]', 'if e["facts"]["item"] is not None and "unread" not in e]',
      ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("the Runs' Effects are read before the writes are seen", 'controller/__main__.py',
-     '    seen, unread, gone, unread_issues, gone_issues = writes_seen(\n'
+     '    seen, unread, gone, unread_issues, gone_issues, waiting = writes_seen(\n'
      '        transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,\n'
      '        listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,\n'
      '        budget=controller["max_issue_requests"])\n'
      '    effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)\n',
      '    effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)\n'
-     '    seen, unread, gone, unread_issues, gone_issues = writes_seen(\n'
+     '    seen, unread, gone, unread_issues, gone_issues, waiting = writes_seen(\n'
      '        transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,\n'
      '        listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,\n'
      '        budget=controller["max_issue_requests"])\n',
@@ -482,15 +484,15 @@ MUTANTS = [
      'held is not None else {})))\n        except Unanswered:\n            parts.append(([], [], False))\n',
      'held is not None else {})))\n        except Unanswered:\n            parts.append(([], [], False))\n            unread.clear()\n', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("an issue's writes are read and thrown away", 'controller/__main__.py',
-     'parts.append(seen_.read(counted if held is not None else transport,\n                                    {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {})))',
-     'parts.append(([], []) + seen_.read(counted if held is not None else transport,\n                                    {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {}))[2:])', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
+     'parts.append(seen_.read(counted, {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {})))',
+     'parts.append(([], []) + seen_.read(counted, {"repo": home, "type": "issue", "number": number}, held, identities, apps,\n                                    since, **(dict(ended, told=told) if held is not None else {}))[2:])', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("an issue's writes are read with no identity to tell them by", 'controller/__main__.py',
      '"type": "issue", "number": number}, held, identities, apps,', '"type": "issue", "number": number}, held, {}, apps,', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("an issue's writes are read with no App to tell a check run by", 'controller/__main__.py',
      '"type": "issue", "number": number}, held, identities, apps,', '"type": "issue", "number": number}, held, identities, {},', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("an issue's writes are read as a pull request's", 'controller/__main__.py',
-     '                                    {"repo": home, "type": "issue", "number": number}, held,',
-     '                                    {"repo": home, "type": "pull_request", "number": number}, held,', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
+     'seen_.read(counted, {"repo": home, "type": "issue", "number": number}, held,',
+     'seen_.read(counted, {"repo": home, "type": "pull_request", "number": number}, held,', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("an issue's writes not answered leave reconciliation whole", 'controller/__main__.py',
      '        except Unanswered:\n            parts.append(([], [], False))\n', '        except Unanswered:\n            parts.append(([], [], True))\n', ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("an issue whose writes were not answered is owed as a pull request", 'controller/__main__.py',
@@ -598,15 +600,33 @@ MUTANTS = [
     # Issue 997: the issues read as left or gone stop at a budget of issue requests of their own, those owed first in
     # the order owed; each not begun is owed ahead of those read short, unstamped, and reconciliation is short.
     ("the issues read as left are not bounded", 'controller/__main__.py',
-     '        if held is not None and budget is not None and counted.sent >= budget:\n', '        if False:\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
+     '        if budget is not None and counted.sent >= budget:\n', '        if False:\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
     ("the issues read as left stop one request past the budget", 'controller/__main__.py',
      ' and counted.sent >= budget:\n', ' and counted.sent > budget:\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
     ("the issues read as left are not counted", 'controller/__main__.py',
-     '            parts.append(seen_.read(counted if held is not None else transport,\n',
-     '            parts.append(seen_.read(transport,\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
-    ("the open issues' reads spend the left issues' budget", 'controller/__main__.py',
-     '            parts.append(seen_.read(counted if held is not None else transport,\n',
-     '            parts.append(seen_.read(counted,\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
+     '            parts.append(seen_.read(counted, {', '            parts.append(seen_.read(transport, {', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
+    # Issue 1739: the open issues' writes reads share that budget, after those that left; one not begun waits, stamped
+    # once, read first by the next pass, oldest first, and is short only once its stamp is older than the window.
+    ("the open issues' writes reads are not bounded", 'controller/__main__.py',
+     '        if budget is not None and counted.sent >= budget:\n',
+     '        if budget is not None and counted.sent >= budget and held is not None:\n', WAITING),
+    ("the open issues are read before those that left", 'controller/__main__.py',
+     '[(n, kinds[n]) for n in leaving] + [(n, None) for n in opening]', '[(n, None) for n in opening] + [(n, kinds[n]) for n in leaving]', WAITING),
+    ("the issues waiting are not read first", 'controller/__main__.py',
+     '    opening = sorted([n for n in issues if n in waited], key=waited.get) + [n for n in issues if n not in waited]\n',
+     '    opening = list(issues)\n', WAITING),
+    ("the issues waiting are read newest first", 'controller/__main__.py',
+     'key=waited.get)', 'key=waited.get, reverse=True)', WAITING),
+    ("an issue waiting is stamped anew each pass", 'controller/__main__.py',
+     '"at": waited.get(n) or (before[-1]["now"] if before else since)}', '"at": before[-1]["now"] if before else since}', WAITING),
+    ("an issue waiting past the window is whole", 'controller/__main__.py',
+     '    if reconcile.aged(waiting, since):\n        parts.append(([], [], False))\n', '', WAITING),
+    ("an issue waiting that leaves keeps waiting", 'controller/__main__.py',
+     'waited.items() if not listed and n not in issues]', 'waited.items() if n not in issues]', WAITING),
+    ("the issues waiting stop waiting where the issues cannot be listed", 'controller/__main__.py',
+     'waited.items() if not listed and n not in issues]', 'waited.items() if False]', WAITING),
+    ("the issues waiting are not handed to the record", 'controller/__main__.py',
+     '"waiting_issues": waiting,', '"waiting_issues": [],', WAITING),
     ("the issues owed are not read first", 'controller/__main__.py',
      '    leaving = [n for n in queue if n in kinds] + [n for n in kinds if n not in owing]\n',
      '    leaving = list(kinds)\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
@@ -620,7 +640,7 @@ MUTANTS = [
     ("an issue read short is owed ahead of one not begun", 'controller/__main__.py',
      '        unread_issues = unbegun + unread_issues\n', '        unread_issues = unread_issues + unbegun\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
     ("the issues owed are handed on by number", 'controller/__main__.py',
-     ' list(dict.fromkeys(unread_issues)), newly_issues\n', ' sorted(set(unread_issues)), newly_issues\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
+     ' list(dict.fromkeys(unread_issues)), newly_issues,\n', ' sorted(set(unread_issues)), newly_issues,\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
     ("an issue that left past the budget leaves reconciliation whole", 'controller/__main__.py',
      '        unread_issues = unbegun + unread_issues\n        parts.append(([], [], False))\n',
      '        unread_issues = unbegun + unread_issues\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
