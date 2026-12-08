@@ -8,10 +8,10 @@ from its run-name alone, `run-name/1`, and the item's type from the Intent. A co
 run-name is unidentified: it is reported by its GitHub id, never dropped, and the list is read once more 5 s later, so
 that only what is still unnamed then is reported (decision 0036, rulings 1 and 3).
 
-Every read of the list asks GitHub for the default branch's dispatches alone and sends `Cache-Control: no-cache`, and
-keeps the answer's `date` and `age` for the pass record, which never reach the Kernel (ruling 4). The list is whole
-only when every page was read, each run once, as many as the count GitHub gives, with every row readable and every
-counted run's outcome read (L-53). A Run that did not succeed has its outcome read from its artifact by
+Every read of the list asks for the default branch's dispatches alone, uncached, and keeps each answer's `date` and
+`age` for the pass record, never the Kernel (ruling 4). The list is whole only when each run GitHub counts was read
+once, every row readable and every counted run's outcome read (L-53); past `SERVED`, it is read on in slices
+(issue 1737). A failed Run has its outcome read from its artifact by
 `adapters/artifacts.py`, once the list is final, and for no other Run (decisions 0039 and 0049): one it cannot read
 leaves the list not whole, so that no failed Run is ever read as no attempt. The pass reads at most `OUTCOMES` in one
 read of the records, the newest first, and one past them leaves the list not whole (issue 1492).
@@ -108,10 +108,9 @@ def read_at(answer: dict) -> dict:
 
 
 def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tuple:
-    """Every dispatch of one workflow file from the default branch, slice by slice and page by page, each read uncached.
-    Past `SERVED`, the next slice is the runs created at or before the oldest second of the one before, each id kept
-    once, newest first (issue 1737). Whole only if each slice's count held and it gave as many as it serves, each once,
-    the ids over all number the first slice's count, and the walk moved below each bound within `SLICES` slices."""
+    """Every dispatch of one workflow file from the default branch, each id once, newest first. Past `SERVED`, the next
+    slice is the runs created at or before the last slice's oldest second (issue 1737). Whole only if each slice was,
+    and the ids number the first count."""
     base = "/repos/%s/actions/workflows/%s/runs?branch=%s&event=workflow_dispatch&per_page=%d" % (
         repo, workflow, branch, per_page)
     rows, reads, seen, first, bound = [], [], set(), None, None
@@ -126,8 +125,7 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tu
             return rows, reads, False
         if count <= SERVED:
             return rows, reads, len(seen) == first
-        # The bound is inclusive, so a run of second `bound` not yet served is in the next slice: one that cannot move
-        # below it, or is no time, would read the same rows again, and ends the walk.
+        # Inclusive, so a run of that second not yet served is read; a bound that is no time, or does not move, ends it.
         created = [row.get("created_at") for row in got]
         if not all(_time(c) for c in created) or (bound is not None and not min(created) < bound):
             return rows, reads, False
@@ -136,8 +134,8 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int) -> tu
 
 
 def _slice(transport, url: str, workflow: str, per_page: int, reads: list) -> tuple:
-    """`(rows, count, whole)` of one slice of a workflow's list, each page stamped into `reads`, until GitHub serves no
-    more: whole only if every page was a list and gave the first page's count."""
+    """`(rows, count, whole)` of one slice, each page stamped into `reads`: whole only if every page was a list and
+    gave the first page's count."""
     rows, page, count, whole = [], 1, None, True
     while True:
         answer = transport.send(request("GET", url if page == 1 else "%s&page=%d" % (url, page), headers=FRESH))

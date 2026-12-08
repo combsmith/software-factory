@@ -5996,8 +5996,7 @@ class Contract(unittest.TestCase):
         p43 = exchanges("P-43")
         queued = Records().read(listing("P-17", 3, rows={"name": NAME}))[0]
         gid = exchanges("P-17")[3]["response"]["body"]["workflow_runs"][0]["id"]
-        # A list GitHub counts past the 1,000 runs it serves, as P-43 counted one, read through the port page by page:
-        # past the 1,000th it reads on, the runs created at or before the oldest second it was served (issue 1737).
+        # A list GitHub counts past the 1,000 runs it serves, as P-43 counted one: the port reads on past the 1,000th.
         counted = p43[26]["response"]["body"]["total_count"]
         long_ = [nth_run(n) for n in range(counted)]
         stopped = records.runs(github.Replay(slice_of(long_[:records.SERVED], counted) + slice_of(
