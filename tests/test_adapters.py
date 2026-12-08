@@ -6907,8 +6907,8 @@ class Contract(unittest.TestCase):
             method = e and e["request"]["call"].split()[0]
             if e is None or method in ("PATCH", "POST"):
                 if sent is not None:
-                    found.append(bool(reads) and all(r and r["completed_at"] == sent and r["started_at"] == before["started_at"]
-                                                     and r["id"] == before["id"] for r in reads))
+                    found.append(bool(reads) and all(r and r["completed_at"] == sent and r["id"] == before["id"]
+                                                     and r["started_at"] == before["started_at"] for r in reads))
                 sent, reads = None, []
                 body = e and e["request"]["body"] or {}
                 if method == "PATCH" and before and body.get("completed_at", "") > before["completed_at"]:
