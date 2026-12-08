@@ -326,6 +326,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     owing = set(reconcile.owed_issues(before)) - set(tracking)
     kept_left = set(reconcile.left_issues(before, since)) - set(tracking)
     unread_issues, newly_issues = [], []
+    queue = [n for n in reconcile.owed_issues(before) if n in owing]
     if listed:
         # One served before is read as left whatever an older stamp says, so a second close is read with its own; one
         # owed is read as gone while its stamp is in the window, else as left again, never dropped unread (security, Kimi).
@@ -333,7 +334,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         gone_issues = sorted(kept_left - set(issues) - set(newly_issues))
     else:
         # With nothing served before and nothing owed, there is nothing left unread to tell.
-        unread_issues, gone_issues = sorted(was_served | owing | kept_left), []
+        unread_issues, gone_issues = list(dict.fromkeys(queue + sorted(was_served | owing | kept_left))), []
         if unread_issues:
             parts.append(([], [], False))
     # An issue that left and is not found or deleted ends only where the same token read the repo in this pass, read
@@ -343,7 +344,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     # Owed first, in the order the last record owes them: those it did not begin, then those read short, so one always
     # short never holds the rest back.
     kinds = dict([(n, seen_.LEFT) for n in newly_issues] + [(n, seen_.GONE) for n in gone_issues])
-    leaving = [n for n in reconcile.owed_issues(before) if n in kinds] + [n for n in kinds if n not in owing]
+    leaving = [n for n in queue if n in kinds] + [n for n in kinds if n not in owing]
     counted, unbegun = Counted(transport), []
     for number, held in [(n, None) for n in issues] + [(n, kinds[n]) for n in leaving]:
         if held is not None and budget is not None and counted.sent >= budget:
