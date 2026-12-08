@@ -84,7 +84,10 @@ MUTANTS = [
      '        at = _down(root, [os.path.join(*above)])\n    except OSError:\n        raise Stop("out_exists") from None\n'
      '    try:\n        fd', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
     ("a standing folder may be the base or beside it", 'harness/steps.py',
-     '    if not real.startswith(root + os.sep):\n        raise Stop("path_outside")\n', '', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
+     'if not real.startswith(root.rstrip(os.sep) + os.sep) or ', 'if ', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
+    ("a standing folder's path may climb out through a parent", 'harness/steps.py',
+     ' or os.path.normpath(real) != real or ', ' or ', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
+    ("a standing folder's path may hold a nul", 'harness/steps.py', ' or "\\0" in real:', ':', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
     ("a folder above a refused one is left open", 'harness/steps.py',
      '        if at is not None:      # a link or no folder on the way\n            os.close(at)\n',
      '        pass\n', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),

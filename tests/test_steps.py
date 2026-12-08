@@ -173,7 +173,12 @@ class Shared(unittest.TestCase):
                           os.path.join(d, "moved", "job", "out", "x.json")):
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
                     steps.standing(d, there)
-            for there in (d, os.path.dirname(d), d + "-beside"):
+            os.makedirs(os.path.join(d, "two", "job", "out"))       # a folder deeper above swapped for a link
+            os.rename(os.path.join(d, "two", "job"), os.path.join(d, "two", "job-moved"))
+            os.symlink(os.path.join(d, "sibling", "job"), os.path.join(d, "two", "job"))
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.standing(d, os.path.join(d, "two", "job", "out"))
+            for there in (d, os.path.dirname(d), d + "-beside", d + "/moved/../../x", d + "/./moved", d + "/a\0b"):
                 with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=there):
                     steps.standing(d, there)
             self.assertEqual(os.listdir(os.path.join(d, "sibling", "job", "out")), [])

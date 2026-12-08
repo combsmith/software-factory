@@ -101,7 +101,7 @@ def new_folder(base, path: str) -> Folder:
 def standing(root: str, real: str) -> Folder:
     """The folder at `real`, which `inside` gave below `root`, held name by name as `new_folder` holds one (issue
     1730); Stop `out_exists` for a link on the way, or no folder."""
-    if not real.startswith(root + os.sep):
+    if not real.startswith(root.rstrip(os.sep) + os.sep) or os.path.normpath(real) != real or "\0" in real:
         raise Stop("path_outside")
     *above, name = os.path.relpath(real, root).split(os.sep)
     try:
