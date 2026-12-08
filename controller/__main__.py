@@ -304,26 +304,24 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     gone = set(reconcile.left(before, since)) - set(numbers) - newly
     parts, unread, tally, served, limited = [], [], {}, set(numbers), []
 
-    def one(listed: tuple):
-        """`(part, seconds)`, or None where owed; those that left `pool` at once, each `Limited` (decision 1138)."""
-        number, held = listed
+    def one(entry: tuple):
+        """`(number, part, seconds)`, its part None where owed; one that left is `Limited` (decision 1138)."""
+        number, held = entry
         if number in owed:
-            return None
-        began, own = stages.now(), Limited(transport, limited)
+            return number, None, None
+        began, own = stages.now(), None if number in served else Limited(transport, limited)
         try:
-            part = seen_.read(transport if number in served else own,
-                              {"repo": home, "type": "pull_request", "number": number}, held, identities, apps, since)
-            part = ([], [], False) if own.hit else part
+            part = seen_.read(own or transport, {"repo": home, "type": "pull_request", "number": number}, held,
+                              identities, apps, since)
+            part = ([], [], False) if own and own.hit else part
         except Unanswered:
             part = ([], [], False)
-        return part, stages.since(began)
+        return number, part, stages.since(began)
     ending = [(n, seen_.LEFT) for n in sorted(newly)] + [(n, seen_.GONE) for n in sorted(gone)]
-    for (number, _), got in zip([(n, kept.get(n)) for n in numbers] + ending,
-                                [one((n, kept.get(n))) for n in numbers] + snapshots(ending, one, pool, limited)):
-        if got is None:
+    for number, part, seconds in [one((n, kept.get(n))) for n in numbers] + snapshots(ending, one, pool, limited):
+        if part is None:
             unread.append(number)
             continue
-        part, seconds = got
         stages.count(tally, "seen_open" if number in served else "seen_left" if number in newly else "seen_gone", seconds)
         parts.append(part)
         if part[-1] is not True:
