@@ -246,6 +246,8 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
     """([each file but tests that calls `name`, defined in `rel` over the lines `span`], [each test that reaches it, as
     path::case, or a path alone where no one case does], [each such case not plain]), from `trees` and `indexes`."""
     top, _, attr = name.partition(".")
+    if attr.startswith("__") and attr.endswith("__"):
+        attr = ""       # Python calls a dunder method by its class's syntax, Foo(1) or len(x): so where its class is
     module, callers, tests, odd = module_of(rel), [], [], []
     for path in sorted(trees):
         own = path == rel
@@ -287,10 +289,11 @@ def text(files: dict, diff: str) -> str:
     if absent:
         left.append("%d changed files of Python the head's files lack" % absent)
     order = sorted(lines) + sorted(p for p in files if p not in lines)
-    trees, unread, size, past = {}, [], 0, []
+    trees, unread, size, past, hidden = {}, [], 0, [], 0
     for path in order:
         body = files.get(path)
         if not isinstance(body, str) or not PATH.fullmatch(path):
+            hidden += isinstance(body, str) and path.endswith(".py")
             continue
         if len(trees) + len(unread) >= FILES:
             past.append(path)
@@ -323,6 +326,8 @@ def text(files: dict, diff: str) -> str:
     if len(past) > len(touched_past) and named:
         left.append("%d files past the bound of %d files or %d characters, so not searched" % (
             len(past) - len(touched_past), FILES, BYTES))
+    if hidden and named:
+        left.append("%d files of Python whose paths are not plain, so not searched" % hidden)
     if len(unread) > len(touched_unread) and named:
         left.append("%d other files too deep or too large to parse, so not searched" % (len(unread) - len(touched_unread)))
     if len(named) > SYMBOLS:

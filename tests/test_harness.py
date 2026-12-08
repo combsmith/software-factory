@@ -3172,7 +3172,8 @@ class Structure(unittest.TestCase):
         self.assertEqual(structure.text(files, diff), structure.HEAD + (
             "ok.py:4 g (function)\n  called from: none found\n  tests: none found\n"
             "Left out: 1 changed files of Python whose paths are not plain; "
-            "1 changed functions or classes whose names are not plain.\n"))
+            "1 changed functions or classes whose names are not plain; "
+            "3 files of Python whose paths are not plain, so not searched.\n"))
         self.assertEqual(structure.text(files, change("a b.py", 2, "+    pass\n")),
                          structure.HEAD + "Left out: 1 changed files of Python whose paths are not plain.\n")
         quoted = ('+++ "b/a\\tb.py"', "+++ b/a b.py\t", '+++ "b/\\303\\251.py"')
@@ -3234,6 +3235,12 @@ class Structure(unittest.TestCase):
             text = structure.text({p: "x = 1\n" for p in names}, "".join(change(p, 1, "+x = 1\n") for p in names))
         self.assertIn("too large to parse: p0.py, p1.py, and 1 more.\n", text)
 
+    def test_a_dunder_method_is_used_wherever_its_class_is(self):
+        files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
+                 "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n"}
+        self.assertEqual(structure.text(files, change("a.py", 3, "+        self.x = x\n")), structure.HEAD + (
+            "a.py:2 Foo.__init__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo\n"))
+
     def test_a_relative_import_past_the_top_package_binds_nothing(self):
         files = dict(self.FILES, **{"pkg/sub/far.py": "from .... import mod\n\nmod.f(1)\n",
                                     "pkg/sub/near.py": "from .. import mod\n\nmod.f(1)\n"})
@@ -3256,13 +3263,14 @@ class StructureCost(unittest.TestCase):
 
     def timed(self, files: dict, diff: str) -> float:
         start = time.monotonic()
-        structure.text(files, diff)
+        self.shown = structure.text(files, diff)     # held too, so a file skipped by a bound never passes for fast
         return time.monotonic() - start
 
     def test_a_long_dotted_chain_costs_no_more_than_its_length(self):
         # Read link by link, these lines took about 20 s on the desk.
         files = {"a.py": "def f():\n    pass\n", "b.py": "".join("x%d = a%s\n" % (i, ".a" * 9000) for i in range(6))}
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertNotIn("Left out", self.shown)
         index = structure.index(structure.parse(files["b.py"]), "b.py")
         self.assertEqual(max(len(chain.split(".")) for chain in index["chain"]), structure.CHAIN)
 
@@ -3273,6 +3281,7 @@ class StructureCost(unittest.TestCase):
                  "tests/test_p.py": "from p import f\n" + "".join(
                      "def test_%d():\n    pass\n" % i for i in range(n)) + "f\n" * n}
         self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 3)
+        self.assertIn("tests: tests/test_p.py\n", self.shown)
 
     def test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count(self):
         # Each case looked up in a list of the others took about 14 s on the desk.
@@ -3280,6 +3289,7 @@ class StructureCost(unittest.TestCase):
         files = {"p.py": "def f():\n    pass\n",
                  "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
         self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
+        self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_costs_no_mor
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
+DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_wherever_its_class_is'
 MUTANTS = [
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
     ("a use on a window's last line is missed", T, 'window[1] + 1)', 'window[1])', (SHOWN,)),
@@ -179,4 +180,7 @@ MUTANTS = [
      '    if len(unread) > len(touched_unread) and named:\n', '    if unread and named:\n', (DEEP,)),
     ('a change only to paths not plain says nothing', T,
      '    if not lines and not unsafe:\n', '    if not lines:\n', (PLAIN,)),
+    ('a dunder method is used only where its name is', T,
+     '    if attr.startswith("__") and attr.endswith("__"):\n', '    if False:\n', (DUNDER,)),
+    ('a file of Python whose path is not plain is passed over unsaid', T, '    if hidden and named:\n', '    if False:\n', (PLAIN,)),
 ]
