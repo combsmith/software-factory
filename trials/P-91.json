@@ -13,7 +13,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): the create, sending no started_at and no completed_at (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): the create, sending no started_at and no completed_at (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -32,22 +32,18 @@
    "response": {
     "status": 201,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:27:50 GMT",
-     "x-github-request-id": "F008:18DBD7:4559584:C6FB1E7:6B17F7C6"
+     "date": "Tue, 08 Dec 2026 12:27:50 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:27:50Z",
      "output": {
-      "title": "first",
-      "summary": "first write"
+      "title": "first"
      },
      "app": {
       "slug": "github-actions"
@@ -62,7 +58,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the create (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the create (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -71,22 +67,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:27:51 GMT",
-     "x-github-request-id": "F009:1336B4:3E4A3FA:B188EAA:6B17F7C7"
+     "date": "Tue, 08 Dec 2026 12:27:51 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:27:50Z",
      "output": {
-      "title": "first",
-      "summary": "first write"
+      "title": "first"
      },
      "app": {
       "slug": "github-actions"
@@ -101,7 +93,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the create (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the create (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -110,22 +102,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:11 GMT",
-     "x-github-request-id": "F008:46995:3E6DB4B:B0F43A4:6B17F7DB"
+     "date": "Tue, 08 Dec 2026 12:28:11 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:27:50Z",
      "output": {
-      "title": "first",
-      "summary": "first write"
+      "title": "first"
      },
      "app": {
       "slug": "github-actions"
@@ -140,7 +128,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "PATCH /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): an edit naming neither time (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "PATCH /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): an edit naming neither time (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -155,22 +143,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:12 GMT",
-     "x-github-request-id": "F009:2FAAD3:44A7787:C25A4EB:6B17F7DB"
+     "date": "Tue, 08 Dec 2026 12:28:12 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:27:50Z",
      "output": {
-      "title": "second",
-      "summary": "an edit naming neither time"
+      "title": "second"
      },
      "app": {
       "slug": "github-actions"
@@ -185,7 +169,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the edit naming neither time (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the edit naming neither time (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -194,22 +178,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:12 GMT",
-     "x-github-request-id": "F00A:19CFB9:41CA985:BAD1E0D:6B17F7DC"
+     "date": "Tue, 08 Dec 2026 12:28:12 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:27:50Z",
      "output": {
-      "title": "second",
-      "summary": "an edit naming neither time"
+      "title": "second"
      },
      "app": {
       "slug": "github-actions"
@@ -224,7 +204,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the edit naming neither time (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the edit naming neither time (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -233,22 +213,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:33 GMT",
-     "x-github-request-id": "F008:46995:3E77D4F:B11123C:6B17F7F0"
+     "date": "Tue, 08 Dec 2026 12:28:33 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:27:50Z",
      "output": {
-      "title": "second",
-      "summary": "an edit naming neither time"
+      "title": "second"
      },
      "app": {
       "slug": "github-actions"
@@ -263,7 +239,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "PATCH /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): an edit with completed_at 30 seconds after the completed_at read back (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "PATCH /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): an edit with completed_at 30 seconds after the completed_at read back (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -279,22 +255,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:33 GMT",
-     "x-github-request-id": "F009:2FAAD3:44B1B0E:C277600:6B17F7F1"
+     "date": "Tue, 08 Dec 2026 12:28:33 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:28:20Z",
      "output": {
-      "title": "third",
-      "summary": "an edit with a later completed_at"
+      "title": "third"
      },
      "app": {
       "slug": "github-actions"
@@ -309,7 +281,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the edit with a later completed_at (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the edit with a later completed_at (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -318,22 +290,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:33 GMT",
-     "x-github-request-id": "F00A:19CFB9:41D4045:BAECC70:6B17F7F1"
+     "date": "Tue, 08 Dec 2026 12:28:33 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:28:20Z",
      "output": {
-      "title": "third",
-      "summary": "an edit with a later completed_at"
+      "title": "third"
      },
      "app": {
       "slug": "github-actions"
@@ -348,7 +316,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the edit with a later completed_at (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the edit with a later completed_at (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -357,22 +325,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:54 GMT",
-     "x-github-request-id": "F008:18DBD7:45713E9:C73FD7F:6B17F806"
+     "date": "Tue, 08 Dec 2026 12:28:54 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T12:28:20Z",
      "output": {
-      "title": "third",
-      "summary": "an edit with a later completed_at"
+      "title": "third"
      },
      "app": {
       "slug": "github-actions"
@@ -387,7 +351,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "PATCH /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): an edit with completed_at an hour before the started_at read back (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "PATCH /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): an edit with completed_at an hour before the started_at read back (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -403,22 +367,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:54 GMT",
-     "x-github-request-id": "F009:1336B4:3E633E3:B1D0C00:6B17F806"
+     "date": "Tue, 08 Dec 2026 12:28:54 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T11:27:50Z",
      "output": {
-      "title": "fourth",
-      "summary": "an edit with completed_at an hour before started_at"
+      "title": "fourth"
      },
      "app": {
       "slug": "github-actions"
@@ -433,7 +393,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the edit with an earlier completed_at (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back at once after the edit with an earlier completed_at (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -442,22 +402,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:28:55 GMT",
-     "x-github-request-id": "F00A:26DC14:3F0959A:B400E9D:6B17F807"
+     "date": "Tue, 08 Dec 2026 12:28:55 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T11:27:50Z",
      "output": {
-      "title": "fourth",
-      "summary": "an edit with completed_at an hour before started_at"
+      "title": "fourth"
      },
      "app": {
       "slug": "github-actions"
@@ -472,7 +428,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the edit with an earlier completed_at (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147454900262 (gh api, in the job): read back 20 seconds after the edit with an earlier completed_at (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -481,22 +437,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:29:15 GMT",
-     "x-github-request-id": "F008:18DBD7:45795B5:C756C9E:6B17F81B"
+     "date": "Tue, 08 Dec 2026 12:29:15 GMT"
     },
     "body": {
      "id": 147454900262,
      "name": "p91-status",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-first",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:27:50Z",
      "completed_at": "2026-12-08T11:27:50Z",
      "output": {
-      "title": "fourth",
-      "summary": "an edit with completed_at an hour before started_at"
+      "title": "fourth"
      },
      "app": {
       "slug": "github-actions"
@@ -511,7 +463,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): a create with completed_at an hour before the runner's clock (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "POST /repos/combsmith/software-factory-canary/check-runs (gh api, in the job): a create with completed_at an hour before the runner's clock (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -531,22 +483,18 @@
    "response": {
     "status": 201,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:29:16 GMT",
-     "x-github-request-id": "F00A:26DC14:3F11E51:B41941C:6B17F81B"
+     "date": "Tue, 08 Dec 2026 12:29:16 GMT"
     },
     "body": {
      "id": 147455739042,
      "name": "p91-early",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-early",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:29:16Z",
      "completed_at": "2026-12-08T11:29:15Z",
      "output": {
-      "title": "early",
-      "summary": "a create with completed_at an hour before now"
+      "title": "early"
      },
      "app": {
       "slug": "github-actions"
@@ -561,7 +509,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147455739042 (gh api, in the job): read back at once after the create with an earlier completed_at (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147455739042 (gh api, in the job): read back at once after the create with an earlier completed_at (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -570,22 +518,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:29:16 GMT",
-     "x-github-request-id": "F00B:346AD:41C5D4F:BC08284:6B17F81C"
+     "date": "Tue, 08 Dec 2026 12:29:16 GMT"
     },
     "body": {
      "id": 147455739042,
      "name": "p91-early",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-early",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:29:16Z",
      "completed_at": "2026-12-08T11:29:15Z",
      "output": {
-      "title": "early",
-      "summary": "a create with completed_at an hour before now"
+      "title": "early"
      },
      "app": {
       "slug": "github-actions"
@@ -600,7 +544,7 @@
      "name": "p91-completed-at, run 48059820609, with its own GITHUB_TOKEN and permissions checks: write, contents: read"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147455739042 (gh api, in the job): read back 20 seconds after the create with an earlier completed_at (of the answer, its id, name, head_sha, external_id, status, conclusion, started_at, completed_at, output's title and summary, and app's slug are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/check-runs/147455739042 (gh api, in the job): read back 20 seconds after the create with an earlier completed_at (of the answer, its id, name, external_id, status, conclusion, started_at, completed_at, output's title and app's slug are kept; of the headers, its date)",
     "headers": {
      "accept": "application/vnd.github+json"
     },
@@ -609,22 +553,18 @@
    "response": {
     "status": 200,
     "headers": {
-     "content-type": "application/json; charset=utf-8",
-     "date": "Tue, 08 Dec 2026 12:29:37 GMT",
-     "x-github-request-id": "F008:18DBD7:4580FFE:C76CA37:6B17F831"
+     "date": "Tue, 08 Dec 2026 12:29:37 GMT"
     },
     "body": {
      "id": 147455739042,
      "name": "p91-early",
-     "head_sha": "1ad4a3ec5213efad6280edcad065ddc1035399d5",
      "external_id": "p91-early",
      "status": "completed",
      "conclusion": "neutral",
      "started_at": "2026-12-08T12:29:16Z",
      "completed_at": "2026-12-08T11:29:15Z",
      "output": {
-      "title": "early",
-      "summary": "a create with completed_at an hour before now"
+      "title": "early"
      },
      "app": {
       "slug": "github-actions"
