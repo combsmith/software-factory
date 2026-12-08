@@ -10241,6 +10241,59 @@ class Trials(unittest.TestCase):
         outside["exchanges"][0]["request"]["call"] = "GET /repos/outside/x/pulls/7"
         self.assertTrue(any("on a node no read" in p for p in check_trials.fixture_problems(outside)))
 
+    def test_a_read_by_node_id_is_held_to_the_fixtures_own_repo(self):  # issue 1718
+        data = json.loads((ROOT / "trials" / "P-90.json").read_text())
+        self.assertEqual(check_trials.fixture_problems(data), [])
+        # Its verdict: before and after the force push, the check run names the first head; the pull request moved.
+        first, second = (data["exchanges"][at]["request"]["body"]["commit"] for at in (0, 6))
+        answer = lambda at: data["exchanges"][at]["response"]["body"]
+        for at in (3, 8):
+            self.assertEqual(answer(at)["data"]["posted"]["checkSuite"]["commit"]["oid"], first)
+        for at in (4, 9):
+            self.assertEqual(answer(at)["head_sha"], first)
+        self.assertEqual(answer(7)["data"]["repository"]["pullRequest"]["headRefOid"], second)
+
+        def node(repo_id):
+            packed = b"\x93\x00\xce" + repo_id.to_bytes(4, "big") + b"\x01"
+            return "CR_" + base64.urlsafe_b64encode(packed).decode().rstrip("=")
+
+        query = "query($p:ID!){posted:node(id:$p){id}}"
+        canary, factory = check_trials.ORG + "/" + check_trials.CANARY, check_trials.FACTORY
+
+        def asked(variables, home, text=query):
+            return check_trials._asked({"via": "graphql", "body": {"query": text, "variables": variables}}, home)
+
+        self.assertEqual(asked({"p": node(check_trials.CANARY_ID)}, canary), ({check_trials.ORG}, {canary}, []))
+        self.assertEqual(asked({"p": node(check_trials.FACTORY_ID)}, factory), ({check_trials.ORG}, {factory}, []))
+        literal = '{node(id:"%s"){id}}' % node(check_trials.CANARY_ID)
+        self.assertEqual(asked({}, canary, literal)[2], [])
+        refused = "has a node call whose id is not a node of this fixture's repo"
+        for variables, home in (({"p": node(check_trials.FACTORY_ID)}, canary), ({"p": node(check_trials.CANARY_ID)}, factory),
+                                ({"p": node(7)}, canary), ({"p": "CR_!!"}, canary), ({}, canary), ({"p": None}, canary),
+                                ({"p": "U_" + node(check_trials.CANARY_ID)[3:]}, canary), ({"p": "CR_!!"}, None)):
+            wrong = asked(variables, home)[2]
+            self.assertTrue(wrong and wrong[0].startswith(refused), (variables, home, wrong))
+        two = "query($p:ID!,$j:ID!){posted:node(id:$p){id} job:node(id:$j){id}}"
+        wrong = asked({"p": node(check_trials.CANARY_ID), "j": node(check_trials.FACTORY_ID)}, canary, two)[2]
+        self.assertEqual(len(wrong), 1)
+        self.assertTrue(wrong[0].startswith(refused))
+        outside = json.loads(json.dumps(data))
+        for at in (3, 8):
+            outside["exchanges"][at]["request"]["body"]["variables"]["p"] = node(check_trials.FACTORY_ID)
+        self.assertTrue(any(refused in p for p in check_trials.fixture_problems(outside)))
+        # A read by id grounds a write on the node it answered, and a refused one grounds none.
+        write = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { clientMutationId } }"
+        posted = data["exchanges"][3]["response"]["body"]["data"]["posted"]["id"]
+        for held in (data, outside):
+            held["exchanges"][13]["request"] = {"as": data["exchanges"][13]["request"]["as"], "via": "graphql",
+                                                "call": "POST /graphql", "headers": {},
+                                                "body": {"query": write, "variables": {"id": posted}}}
+            for e in held["exchanges"][:13]:
+                if e["request"]["via"] == "rest" and e["request"]["call"].startswith("GET "):
+                    e["response"]["status"] = 500
+        self.assertFalse(any("on a node no read" in p for p in check_trials.fixture_problems(data)))
+        self.assertTrue(any("on a node no read" in p for p in check_trials.fixture_problems(outside)))
+
     def test_the_eval_jobs_trial_records_the_factorys_own_repo(self):  # issue 309, decision 0173
         # P-63, the eval job's trial, ran in this repo from main: recorded there it holds, and on the canary it is refused.
         data = json.loads((ROOT / "trials" / "P-63.json").read_text())

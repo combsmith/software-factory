@@ -45,11 +45,12 @@ ORG = "combsmith"
 ORG_CALL = re.compile(r"^[A-Z]+ /(apps/|orgs/%s/|installation/|users/%s-sf-[a-z-]+\[bot\]$)" % (ORG, ORG))
 CLIMBS = re.compile(r"(^|/)\.{1,2}(/|$)|%2e", re.I)
 FIXTURE = re.compile(r"^(P-[1-9][0-9]*)(\.[a-z0-9-]+)?\.json$")
-# A fixture of the canary reads the org's repos alone, and is answered with them alone (decision 0035, issue 226): a
+# A fixture of the canary reads the org's repos alone, answered with them alone (decision 0035, issue 226): a
 # REST read names a repo of the org, the org, an App or an installation in its path; a query's root fields are
-# repository, organization and rateLimit, each owner a literal or a declared variable; a command-line read names no
-# other owner's repo; an answer names a repo by nameWithOwner, full_name, a name beside its owner's login, or a URL or
-# resource path under these keys; and an App's read names, and is answered with, only repos its installation reaches.
+# repository, organization, rateLimit and node (READ_BY_NODE), each owner a literal or declared variable; a
+# command-line read names no other owner's repo; an answer names a repo by nameWithOwner, full_name, a name beside
+# its owner's login, or a URL or resource path under these keys; and an App's read names, and is answered with, only
+# repos its installation reaches.
 REST_READ = re.compile(r"^[A-Z]+ /(?:repos/([^/?\s]+)/([^/?\s]+)|orgs/([^/?\s]+)(?:[/?]|$)|app/|apps/|installation/)")
 ANY_REPO = re.compile(r"\brepos/([^/?\s]+)/([^/?\s]+)")
 # A read of the artifact storage follows the redirect of an artifact's download, the exchange just before it, and asks the
@@ -82,7 +83,7 @@ CLI_REPO = re.compile(r"(?:--repo|-R|GH_REPO)[ =]?[\"']?(?:https://github\.com/)
                       r"|\bgh repo \w+ ([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
 GH_API = re.compile(r"\bgh api (?:-X \w+ )?([^\s'\"]+)")
 ROOT_FIELD = re.compile(r"^(?:\w+\s*:\s*)?(\w+)\s*(?:\(([^)]*)\))?$")
-ARGUMENT = re.compile(r"\b(owner|name|login)\s*:\s*(?:\"([^\"]*)\"|\$(\w+))")
+ARGUMENT = re.compile(r"\b(owner|name|login|id)\s*:\s*(?:\"([^\"]*)\"|\$(\w+))")
 # A repo's address, wherever a string holds one: the site, its API, or a git remote, with or without .git.
 URL_REPO = re.compile(r"(?:https?://(?:www\.|api\.)?github\.com/(?:repos/)?|git(?:@|://)github\.com[:/])"
                       r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?=$|[/?#\s\"'])")
@@ -476,6 +477,9 @@ HEAD = re.compile(r"[0-9a-f]{40}")
 CANARY_ID = 1414593263
 # The same of the Factory's own repo, as GitHub answers it.
 FACTORY_ID = 1414556245
+# The node types a fixture may read by id: a check run, whose id leads with its repo's; an account's id leads with the
+# account's (issue 1718).
+READ_BY_NODE = {"CR"}
 
 
 def node_repo(node: str):
@@ -567,7 +571,7 @@ def _nodes(value) -> set:
     return out
 
 
-def _asked(request: dict) -> tuple:
+def _asked(request: dict, home=None) -> tuple:
     """({owners}, {repos}, [what is wrong]) a request names, by its query's root fields, its REST path or its
     command line."""
     owners, repos, wrong = set(), set(), []
@@ -597,6 +601,14 @@ def _asked(request: dict) -> tuple:
                     wrong.append("has an organization call whose login cannot be read: %s" % args[:60])
                     continue
                 owners.add(login)
+            elif field == "node":
+                node = _bound(args, "id", variables)
+                repo = {CANARY_ID: ORG + "/" + CANARY, FACTORY_ID: FACTORY}.get(node_repo(node))
+                if repo is None or repo != home or node.partition("_")[0] not in READ_BY_NODE:
+                    wrong.append("has a node call whose id is not a node of this fixture's repo: %s" % args[:60])
+                    continue
+                owners.add(ORG)
+                repos.add(repo)
             elif field != "rateLimit":
                 wrong.append("has a root field the check does not read: %s" % field)
         if not owners and not wrong:
@@ -721,7 +733,7 @@ def _repos(data: dict, installed) -> list:
         request = exchange.get("request") if isinstance(exchange, dict) else None
         response = exchange.get("response") if isinstance(exchange, dict) and isinstance(exchange.get("response"), dict) else {}
         if isinstance(request, dict) and _a_read(request) and response.get("status") == 200:
-            owners, repos, wrong = _asked(request)
+            owners, repos, wrong = _asked(request, home)
             if not wrong and repos == {home} and set(_named(response.get("body"))) <= {home}:
                 nodes |= _nodes(response.get("body"))
     for i, exchange in enumerate(data.get("exchanges") or []):
@@ -752,7 +764,7 @@ def _repos(data: dict, installed) -> list:
                 out.append((where, "carries a GraphQL write that is not one of WRITES, sent as a request of its own"))
             elif held[1] not in nodes or node_repo(held[1]) != home_id:
                 out.append((where, "carries a write of %s on a node no read of %s alone answered" % (held[0], place)))
-        owners, repos, wrong = _asked(request)
+        owners, repos, wrong = _asked(request, home)
         out += [(where + ".call", what) for what in wrong]
         forks_named = {r.split("/")[0] for r in repos if fork(r)} - _orgs_named(request)
         for owner in sorted(owners - {ORG} - forks_named):
