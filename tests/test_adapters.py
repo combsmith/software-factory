@@ -1654,6 +1654,13 @@ class Records(unittest.TestCase):
         got, _ = self.read(*slice_of(rows[:1000], 1150), *later, per_page=100)
         self.assertEqual((len(got["runs"]), got["complete"]), (1150, False))
 
+    def test_a_later_slice_that_gives_a_run_twice_is_not_whole(self):
+        # The ids still number the first count, so only the slice's own repeat tells a run is missing.
+        rows = [nth_run(n) for n in range(1001)]
+        got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of([rows[1000]] * 2, 2, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertIs(got["complete"], False)
+
     def test_a_later_slice_short_of_its_own_count_is_not_whole(self):
         rows = [nth_run(n) for n in range(1003)]
         got, _ = self.read(*slice_of(rows[:1000], 1003), *slice_of(rows[999:], 5, bound=rows[999]["created_at"]),

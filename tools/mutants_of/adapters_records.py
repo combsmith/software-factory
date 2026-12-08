@@ -223,7 +223,7 @@ MUTANTS = [
      '        whole = whole and total == count\n',
      '        pass\n', ('tests.test_adapters',)),
     ('a run repeated across pages is whole', 'adapters/records.py',
-     ' or len(set(ids)) != len(got):', ':', ('tests.test_adapters',)),
+     ' or len(set(ids)) != len(got):', ':', ('tests.test_adapters.Records.test_a_later_slice_that_gives_a_run_twice_is_not_whole',)),
     ('an Intent no Lifecycle runs is placed', 'adapters/records.py',
      '    if kind is None:\n        return None\n',
      '    if False:\n        return None\n', ('tests.test_adapters',)),

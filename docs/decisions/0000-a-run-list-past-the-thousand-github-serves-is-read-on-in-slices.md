@@ -10,7 +10,7 @@ Status: accepted. 2026-12-08, the Solution Architect's ruling of 2026-12-08; iss
 | The next slice | Past `SERVED`, the runs created at or before the oldest second the slice before gave: an inclusive bound, so a run of that second not yet served is read. |
 | Rows | Kept in the order first seen, newest first, each id once. |
 | Whole | Each slice's count held on its pages, each slice gave as many as it serves with no id twice, and the ids over all number the first count. |
-| Fail closed | Not whole, and the read ends, where a full slice does not move below its bound, its oldest creation is no time, or `SLICES` slices were read and more remain. |
+| Fail closed | Not whole, and the read ends, where a full slice does not move below its bound, any of its creations is no time, or `SLICES` slices were read and more remain. |
 | What bounds it | One item's read, 0199's row, is now bounded by `SLICES` times `SERVED`, 10,000 runs of one workflow, not by `SERVED`. |
 
 `adapters/records.py::_list` holds the exact form.
@@ -35,6 +35,7 @@ On 2026-12-08 the review workflow's list counted 992 runs, and past 1,000 every 
 | A full slice that does not move is not whole, and ends the read | `tests/test_adapters.py::Records.test_a_full_slice_that_does_not_move_below_its_bound_ends_the_read_not_whole`, `adapters/records.py`; mutant: "a slice that does not move is read as whole" |
 | Ids short of the first count are not whole | `tests/test_adapters.py::Records.test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole`, `adapters/records.py`; mutant: "the slices are whole whatever the first count" |
 | A later slice whose count moved is not whole | `tests/test_adapters.py::Records.test_a_later_slice_whose_count_moved_between_its_pages_is_not_whole`, `adapters/records.py`; mutant: "a later slice's count is not held" |
+| A later slice that gives a run twice is not whole | `tests/test_adapters.py::Records.test_a_later_slice_that_gives_a_run_twice_is_not_whole`, `adapters/records.py`; mutant: "a run repeated across pages is whole" |
 | A slice short of its own count is not whole | `tests/test_adapters.py::Records.test_a_later_slice_short_of_its_own_count_is_not_whole`, `adapters/records.py`; mutant: "a slice is whole short of its count" |
 | A bound that is no time is never sent | `tests/test_adapters.py::Records.test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole`, `adapters/records.py`; mutant: "a bound that is no time is sent" |
 | The tenth slice is read, no eleventh, not whole | `tests/test_adapters.py::Records.test_the_tenth_slice_is_read_and_no_eleventh`, `adapters/records.py`; mutant: "the slices are read without bound" |
