@@ -3257,6 +3257,12 @@ class Structure(unittest.TestCase):
             self.assertTrue(structure.text(files, diff).endswith("called from: b.py\n  tests: none found\nLeft out: 1 files"
                                                                  " past the bound of %d files, %d characters or 21 tokens,"
                                                                  " so not searched.\n" % (structure.FILES, structure.BYTES)))
+        # A file refused for the room spends none of it; one that is no Python is never said past the bound.
+        with unittest.mock.patch.multiple(structure, TOKENS=21):
+            shown = structure.text(dict(files, **{"a0.py": "import a\na.f()\nx = 1\n", "a1.py": "def (:\n"}), diff)
+        self.assertIn("called from: b.py\n", shown)
+        self.assertIn("Left out: 2 files past the bound", shown)
+        self.assertIn("; 1 other files too deep or too large to parse", shown)
         with unittest.mock.patch.multiple(structure, TOKENS=20):
             self.assertIn("Left out: 2 files past the bound", structure.text(files, diff))
         with unittest.mock.patch.multiple(structure, TOKENS=11):
