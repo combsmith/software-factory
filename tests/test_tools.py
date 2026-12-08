@@ -10262,22 +10262,24 @@ class Trials(unittest.TestCase):
         refused = "has a node call whose id is not a node of this fixture's repo"
         for variables, home in (({"p": node(check_trials.FACTORY_ID)}, canary), ({"p": node(check_trials.CANARY_ID)}, factory),
                                 ({"p": node(7)}, canary), ({"p": "CR_!!"}, canary), ({}, canary), ({"p": None}, canary),
-                                ({"p": "U_" + node(check_trials.CANARY_ID)[3:]}, canary)):
+                                ({"p": "U_" + node(check_trials.CANARY_ID)[3:]}, canary), ({"p": "CR_!!"}, None)):
             wrong = asked(variables, home)[2]
             self.assertTrue(wrong and wrong[0].startswith(refused), (variables, home, wrong))
         outside = json.loads(json.dumps(data))
         for at in (3, 8):
             outside["exchanges"][at]["request"]["body"]["variables"]["p"] = node(check_trials.FACTORY_ID)
         self.assertTrue(any(refused in p for p in check_trials.fixture_problems(outside)))
-        # A refused read by id grounds no write on the node it answered.
+        # A read by id grounds a write on the node it answered, and a refused one grounds none.
         write = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { clientMutationId } }"
         posted = data["exchanges"][3]["response"]["body"]["data"]["posted"]["id"]
-        outside["exchanges"][13]["request"] = {"as": data["exchanges"][13]["request"]["as"], "via": "graphql",
-                                               "call": "POST /graphql", "headers": {},
-                                               "body": {"query": write, "variables": {"id": posted}}}
-        for e in outside["exchanges"][:13]:
-            if e["request"]["via"] == "rest" and e["request"]["call"].startswith("GET "):
-                e["response"]["status"] = 500
+        for held in (data, outside):
+            held["exchanges"][13]["request"] = {"as": data["exchanges"][13]["request"]["as"], "via": "graphql",
+                                                "call": "POST /graphql", "headers": {},
+                                                "body": {"query": write, "variables": {"id": posted}}}
+            for e in held["exchanges"][:13]:
+                if e["request"]["via"] == "rest" and e["request"]["call"].startswith("GET "):
+                    e["response"]["status"] = 500
+        self.assertFalse(any("on a node no read" in p for p in check_trials.fixture_problems(data)))
         self.assertTrue(any("on a node no read" in p for p in check_trials.fixture_problems(outside)))
 
     def test_the_eval_jobs_trial_records_the_factorys_own_repo(self):  # issue 309, decision 0173

@@ -45,11 +45,12 @@ ORG = "combsmith"
 ORG_CALL = re.compile(r"^[A-Z]+ /(apps/|orgs/%s/|installation/|users/%s-sf-[a-z-]+\[bot\]$)" % (ORG, ORG))
 CLIMBS = re.compile(r"(^|/)\.{1,2}(/|$)|%2e", re.I)
 FIXTURE = re.compile(r"^(P-[1-9][0-9]*)(\.[a-z0-9-]+)?\.json$")
-# A fixture of the canary reads the org's repos alone, and is answered with them alone (decision 0035, issue 226): a
+# A fixture of the canary reads the org's repos alone, answered with them alone (decision 0035, issue 226): a
 # REST read names a repo of the org, the org, an App or an installation in its path; a query's root fields are
-# repository, organization and rateLimit, each owner a literal or a declared variable; a command-line read names no
-# other owner's repo; an answer names a repo by nameWithOwner, full_name, a name beside its owner's login, or a URL or
-# resource path under these keys; and an App's read names, and is answered with, only repos its installation reaches.
+# repository, organization, rateLimit and node (READ_BY_NODE), each owner a literal or declared variable; a
+# command-line read names no other owner's repo; an answer names a repo by nameWithOwner, full_name, a name beside
+# its owner's login, or a URL or resource path under these keys; and an App's read names, and is answered with, only
+# repos its installation reaches.
 REST_READ = re.compile(r"^[A-Z]+ /(?:repos/([^/?\s]+)/([^/?\s]+)|orgs/([^/?\s]+)(?:[/?]|$)|app/|apps/|installation/)")
 ANY_REPO = re.compile(r"\brepos/([^/?\s]+)/([^/?\s]+)")
 # A read of the artifact storage follows the redirect of an artifact's download, the exchange just before it, and asks the

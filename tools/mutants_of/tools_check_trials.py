@@ -802,6 +802,10 @@ MUTANTS = [
      ' or repo != home or ', ' or ', ('tests.test_tools.Trials.test_a_read_by_node_id_is_held_to_the_fixtures_own_repo',)),
     ("a read by node id is refused", 'tools/check_trials.py',
      '            elif field == "node":\n', '            elif field == "node" and False:\n', ('tests.test_tools.Trials.test_a_read_by_node_id_is_held_to_the_fixtures_own_repo',)),
+    ("an unreadable node id is held to no repo", 'tools/check_trials.py',
+     'if repo is None or repo != home or ', 'if repo != home or ', ('tests.test_tools.Trials.test_a_read_by_node_id_is_held_to_the_fixtures_own_repo',)),
+    ("a read by node id grounds no write", 'tools/check_trials.py',
+     '            owners, repos, wrong = _asked(request, home)\n', '            owners, repos, wrong = _asked(request)\n', ('tests.test_tools.Trials.test_a_read_by_node_id_is_held_to_the_fixtures_own_repo',)),
     ("an account's node id may stand for the canary", 'tools/check_trials.py',
      ' or node.partition("_")[0] not in READ_BY_NODE:', ':', ('tests.test_tools.Trials.test_a_read_by_node_id_is_held_to_the_fixtures_own_repo',)),
 ]
