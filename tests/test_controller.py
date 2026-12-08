@@ -3359,10 +3359,10 @@ class Entry(unittest.TestCase):
         entry_with(dict(before, issues=[issue(5)]))
         self.assertEqual(probes, [])
 
-    def budgeted(self, before, budget, listing=(5,), issue_cost=0, short=(), cost=1, whole=True, earlier=None) -> tuple:
+    def budgeted(self, before, budget, listing=(5,), issue_cost=0, short=(), cost=1, whole=True, earlier=()) -> tuple:
         """`(the pass record, each issue's seen read in order as (number, kind))` of a pass with `max_issue_requests`
-        of `budget`, `listing` the open issues, `cost` requests to each issue's seen read, and `earlier` the record
-        before `before`, if any."""
+        of `budget`, `listing` the open issues, `cost` requests to each issue's seen read, and `earlier` the records
+        before `before`, oldest first."""
         real, reads = entry.configuration, []
 
         def served(root, release):
@@ -3396,7 +3396,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
                 unittest.mock.patch.object(entry.items, "open_issues", lambda *a, **k: (list(listing), whole)), \
                 unittest.mock.patch.object(entry.issues_, "read", issue_read), \
-                unittest.mock.patch.object(entry.passes, "records", lambda *a: [earlier, before] if earlier else [before]), \
+                unittest.mock.patch.object(entry.passes, "records", lambda *a: list(earlier) + [before]), \
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                 unittest.mock.patch.object(entry.applied, "effects",
@@ -3492,15 +3492,18 @@ class Entry(unittest.TestCase):
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-11T06:00:00Z"}])
         self.assertNotIn("owed_issues", record["reconciled"])
         self.assertFalse(unreadable(record))
-        # Its stamp is the record two back's now, before the last pass began the read that was whole; one the last
-        # pass did not serve has the window's start.
-        earlier = dict(before, now="2026-10-12T10:00:00Z")
-        record, _ = self.budgeted(before, 2, listing=(5, 6, 7, 8), earlier=earlier)
+        # Its stamp is the record two back's now, before the last pass's whole read; one the last pass did not decide
+        # has the window's start.
+        earlier = [dict(before, now="2026-10-11T05:00:00Z"), dict(before, now="2026-10-12T10:00:00Z",
+                                                                 issues=[issue(n) for n in (5, 6, 7, 8)])]
+        unasked = dict(before, left_out=[{"item": dict(issue(9)["facts"]["item"]), "code": "facts_unanswered"}])
+        record, _ = self.budgeted(unasked, 2, listing=(5, 6, 7, 8, 9), earlier=earlier)
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-12T10:00:00Z"},
-                                                                  {"number": 8, "at": "2026-10-11T06:00:00Z"}])
+                                                                  {"number": 8, "at": "2026-10-11T06:00:00Z"},
+                                                                  {"number": 9, "at": "2026-10-11T06:00:00Z"}])
         # A write after the last pass read the issue but before its now is not lost: once the window passes the
         # stamp two back, the wait is short.
-        record, _ = self.budgeted(before, 2, listing=(5, 6, 7), earlier=dict(before, now="2026-10-11T05:59:59Z"))
+        record, _ = self.budgeted(before, 2, listing=(5, 6, 7), earlier=[dict(before, now="2026-10-11T05:59:59Z")])
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-11T05:59:59Z"}])
         self.assertTrue(unreadable(record))
         # The next pass reads those waiting first, oldest stamp first, then the rest in the listing's order.

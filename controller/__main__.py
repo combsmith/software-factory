@@ -319,6 +319,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         if part[-1] is not True:
             unread.append(number)
     was_served = {e["facts"]["item"]["number"] for e in (before[-1].get("issues") or [])} if before else set()
+    decided = set(was_served)
     was_served |= {e["item"]["number"] for e in ((before[-1].get("left_out") or []) if before else [])
                if isinstance(e.get("item"), dict) and e["item"].get("type") == "issue"}
     # The tracking issue is never one that left, though a pass that could not tell it left it out as unread (Claude).
@@ -375,9 +376,9 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         newly_issues = [n for n in newly_issues if n not in unbegun]
     # An open issue not read whole waits, short once its stamp is older than the window; unlisted, each keeps waiting.
     # A first stamp precedes the last pass's reads: the record two back's now, else `since` (issue 1739).
-    fresh = before[-2]["now"] if before and len(before) > 1 else since
+    fresh = (before[-2].get("now") if before and len(before) > 1 else None) or since
     waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
-        {"number": n, "at": waited.get(n) or (fresh if n in was_served else since)} for n in waits]
+        {"number": n, "at": waited.get(n) or (fresh if n in decided else since)} for n in waits]
     # A stamp past the window misses writes, waiting or read now (Astra).
     if reconcile.aged(waiting + reconcile.waiting_issues(before), since):
         parts.append(([], [], False))
