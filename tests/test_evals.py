@@ -3255,8 +3255,7 @@ class EvalJob(unittest.TestCase):
         self.assertIsInstance(anonymous, github.Live)
 
     def test_a_heads_folder_swapped_for_a_link_writes_and_removes_nothing_outside_it(self):  # issue 1509
-        # The heads folder is swapped for a link to a sibling while the head is read: before it is held, after, and
-        # with the case's head refused. Nothing of the sibling is written or removed, and the head lands where it was held.
+        # Swapped before the folder is held, after it, and with the head refused.
         from harness import eval as job
         case = json.loads(next(iter(self.cases.values())))
         for sha, when, refused in (("1" * 40, "read", False), ("2" * 40, "read", True), ("3" * 40, "held", False)):
@@ -3286,8 +3285,35 @@ class EvalJob(unittest.TestCase):
             self.assertEqual(code, None if (when, refused) == ("read", False) else "head_unreadable", (sha, when))
             self.assertEqual(sorted(p.name for p in sibling.iterdir()), ["kept"], (sha, when))
             self.assertEqual((sibling / "kept" / "file").read_text(), "kept", (sha, when))
-            self.assertEqual(sorted(p.name for p in moved.iterdir()), [] if refused or when == "held" else ["poc-one"])
+            self.assertEqual(sorted(p.name for p in moved.iterdir()), [] if refused or when == "held" else ["poc-one"],
+                             (sha, when))
             os.unlink(str(heads))
+
+    def test_the_run_step_removes_nothing_through_a_heads_folder_swapped_for_a_link(self):  # issue 1509
+        from harness import eval as job
+        from harness.eval import run as step
+        case, live = self.reviewed()
+        cases = {"poc-one": (json.dumps(dict(case, id="poc-one", head="1" * 40), indent=2) + "\n").encode()}
+        self.set(cases)
+        self.step(job.plan)
+        self.assertEqual(self.step(job.fetch, self.home(cases), Heads()), "fetched 1 of 1 cases")
+        place, heads, sibling = self.temp / "heldout", self.temp / "heads", self.temp / "sibling"
+        shutil.copytree(str(heads), str(sibling))
+        (place / "plan.json").write_text(json.dumps(dict(json.loads((place / "plan.json").read_text()), planned_at=1000)))
+
+        class Swapping(live.CLI):
+            def __call__(self, args, env, timeout, **given):
+                if not os.path.islink(str(heads)):
+                    os.rename(str(heads), str(self.temp_moved))
+                    os.symlink(str(sibling), str(heads))
+                return super().__call__(args, env, timeout, **given)
+
+        cli = Swapping(said=live.answer(live.judged(findings=[], effects={})))
+        cli.temp_moved = self.temp / "moved"
+        self.step(step.step, cli, lambda: 1000.0, env=live.JOB)
+        self.assertEqual(len(cli.asked()), 1)
+        self.assertTrue((sibling / "poc-one" / "README.md").is_file(), "nothing removed through the link")
+        os.unlink(str(heads))
 
     def test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run(self):  # issue 309, ruling 5
         # Through the step as the workflow runs it: each case's Task names the Release the dispatch named, which plan

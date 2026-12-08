@@ -21,11 +21,10 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import time
 
-from harness import engine, passes, run as live, task as tasks
+from harness import engine, head as head_, passes, run as live, steps, task as tasks
 from harness.eval import Stop, _planned, exit_with, heads_place, score, transient
 
 # The seconds the job may spend before the last case is started, counted from when `plan` was made: the job's 120
@@ -171,9 +170,18 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
             return attempts[0] if len(attempts) == 1 else dict(attempts[-1], usage=passes._usage(attempts[::-1]))
         finally:
             if head is not None:
-                shutil.rmtree(head, ignore_errors=True)
+                _remove(heads, case["id"])
     review.seen, review.retried = seen, retried
     return review
+
+
+def _remove(heads, ident: str) -> None:
+    # Through the heads folder held: one swapped for a link since the fetch has nothing removed (issue 1509).
+    try:
+        held = steps.held(str(heads))
+    except steps.Stop:
+        return
+    head_.remove(ident, held.fd)
 
 
 def step(env, root, workspace, call=None, clock=time.time):

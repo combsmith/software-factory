@@ -3,6 +3,7 @@
 # Written out, not imported from common.py: this file is protected and common.py is not (issue 1657).
 APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
 NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
+SWAPPED = ("tests.test_evals.EvalJob.test_the_run_step_removes_nothing_through_a_heads_folder_swapped_for_a_link",)
 
 TARGETS = ("harness/eval/run.py",)
 MUTANTS = [
@@ -11,8 +12,13 @@ MUTANTS = [
      '        head = os.path.join(str(heads), case["id"]) if heads is not None else None',
      '        head = None', ('tests.test_evals.EvalJob.test_each_cases_head_is_read_with_no_credential_and_one_not_read_closes_the_gate',)),
     ("a case's head is kept after it is asked", 'harness/eval/run.py',
-     '                shutil.rmtree(head, ignore_errors=True)',
+     '                _remove(heads, case["id"])',
      '                pass', ('tests.test_evals.EvalJob.test_each_cases_head_is_read_with_no_credential_and_one_not_read_closes_the_gate',)),
+    # Issue 1509: the run step removes a head through the heads folder it holds, never by its path.
+    ("the run step removes a head by its path", 'harness/eval/run.py', '                _remove(heads, case["id"])',
+     '                __import__("shutil").rmtree(head, ignore_errors=True)', SWAPPED),
+    ("the run step holds a heads folder through a link", 'harness/eval/run.py', '        held = steps.held(str(heads))\n',
+     '        held = steps.Folder(str(heads), os.open(str(heads), os.O_RDONLY | os.O_DIRECTORY))\n', SWAPPED),
     # Decision 0105: the facts the set predates are filled where it is read, in the job alone, and told apart by a code.
     ('a diff over the bound reads as a case failed', 'harness/eval/run.py',
      '        if any(o["kind"] == "diff" for o in the_task["omitted"]):\n            raise Stop("diff_not_whole")\n',
