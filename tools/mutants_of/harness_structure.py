@@ -14,7 +14,7 @@ CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_costs_no_mor
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
-DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_wherever_its_class_is'
+DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
 MUTANTS = [
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
     ("a use on a window's last line is missed", T, 'window[1] + 1)', 'window[1])', (SHOWN,)),
@@ -183,9 +183,10 @@ MUTANTS = [
     ('a dunder method is used only where its name is', T,
      '            if dunder:', '            if False:', (DUNDER,)),
     ('a dunder method is never used by its own name', T,
-     'return _within(named, window) or _within(called, window)', 'return _within(named, window)', (DUNDER,)),
-    ('a file of Python whose path is not plain is passed over unsaid', T, '    if hidden > unsafe and named:\n', '    if False:\n', (PLAIN,)),
-    ('a changed file whose path is not plain is counted twice', T, '(hidden - unsafe))', 'hidden)', (PLAIN,)),
+     'return _within(named, window) or _within(called, window) and', 'return _within(named, window) and', (DUNDER,)),
+    ('a dunder method is used by its name in a file that never names its class', T,
+     ' and _within(named, (1, float("inf")))\n', '\n', (DUNDER,)),
+    ('a file of Python whose path is not plain is passed over unsaid', T, '    if hidden and named:', '    if False:', (PLAIN,)),
     ('a private method is used wherever its class is', T, ' and attr.endswith("__")\n', '\n', (DUNDER,)),
     ('a relative import to the top package binds nothing', T, 'if node.level > len(parts):', 'if node.level >= len(parts):', (LEVEL,)),
     ('a relative import one level past the top package binds a name', T,

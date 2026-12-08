@@ -3173,7 +3173,7 @@ class Structure(unittest.TestCase):
             "ok.py:4 g (function)\n  called from: none found\n  tests: none found\n"
             "Left out: 1 changed files of Python whose paths are not plain; "
             "1 changed functions or classes whose names are not plain; "
-            "2 other files of Python whose paths are not plain, so not searched.\n"))
+            "3 files of Python whose paths are not plain, so not searched.\n"))
         self.assertEqual(structure.text(files, change("a b.py", 2, "+    pass\n")),
                          structure.HEAD + "Left out: 1 changed files of Python whose paths are not plain.\n")
         quoted = ('+++ "b/a\\tb.py"', "+++ b/a b.py\t", '+++ "b/\\303\\251.py"')
@@ -3235,9 +3235,10 @@ class Structure(unittest.TestCase):
             text = structure.text({p: "x = 1\n" for p in names}, "".join(change(p, 1, "+x = 1\n") for p in names))
         self.assertIn("too large to parse: p0.py, p1.py, and 1 more.\n", text)
 
-    def test_a_dunder_method_is_used_wherever_its_class_is(self):
+    def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
-                 "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n"}
+                 "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n",
+                 "bar.py": "class Bar(dict):\n    def __init__(self):\n        super().__init__()\n"}
         self.assertEqual(structure.text(files, change("a.py", 3, "+        self.x = x\n")), structure.HEAD + (
             "a.py:2 Foo.__init__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo\n"))
         files["a.py"] += "\n    def __len__(self):\n        return 1\n"
