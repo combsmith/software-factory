@@ -17,7 +17,7 @@ things alone one pure function, the Kernel, works out where each item stands and
 next. If a tick is lost, the next one reaches the same answer.
 
 **A Run is one workflow run with up to three jobs.** `run` gives a model a Task and gets back a
-Result that only requests changes. `verify` runs the checks where the author controls nothing.
+Result that only requests changes. `verify` holds the Result to its digest and runs no item code.
 `apply` reads the item again, and only then makes the changes, through the Role's own GitHub App.
 The model never holds a credential that can write. The bytes a Role's own push may land are bounded
 by the guards (`guards/`): pure functions, in a place the Role they bind may not change once it is a
@@ -181,7 +181,7 @@ flowchart TB
     end
     subgraph harness[Harness]
       task[build Task]
-      pre[pre-flight bundle]
+      bun[fill a push's bundle]
       val[validate Result]
     end
     run[run job<br/>LLM credential, read-only token]
@@ -196,7 +196,7 @@ flowchart TB
   pass --> kernel
   pass --> task --> run
   run --> eng
-  run --> pre
+  run --> bun
   run --> verify --> apply
   apply --> val
   apply --> idp
@@ -215,7 +215,7 @@ flowchart TB
 | Effects port | Apply one Effect and read it back | Run in a job that holds an LLM credential |
 | Engine port | Run one vendor CLI on one Task and return its output | Hold a GitHub write credential |
 | Identity port | Mint a token for the Role's App, narrowed to the Effects requested | Mint for a Role other than the one in the Result |
-| Harness | Build the Task, run the pre-flight bundle, validate the Result | Interpret prose |
+| Harness | Build the Task, fill a push's bundle, validate the Result | Interpret prose |
 
 Two ports isolate choices that may change: the engine port (the subscription CLI today, a metered
 API later under FR-73) and the identity port (one App per Role, with the mint rule in one place).
@@ -257,7 +257,7 @@ sequenceDiagram
 `verify` holds no secret and no cache. No job of the Factory's runs the item's code (record
 0219). A Run that writes code answers with a patch, `apply` alone pushes it, and
 the item's own required checks, run on what was pushed, are its build and its verdict. A failing
-check admits another Run, as the Lifecycle bounds it.
+check makes the item eligible for another Run, as the Lifecycle bounds it.
 
 `verify`'s checks are `not_run` for every Intent, never `passed`. The Result
 artifact exists before `apply` starts, so it is the record of what was intended (§3.6).
@@ -731,10 +731,10 @@ answer to validate is `no_answer`. A Result has no field
 for a Role, an App, an actor, a `content_id` or a commit hash: each is the Task's, so a model
 cannot claim one. A code change is a patch, the text `git diff` writes, in the push Effect's
 `patch.body`; the model is handed no bundle to fill. The Harness fills the bundle: the artifact
-`result` and the digest of the patch's text as UTF-8. `run` takes the text out of the Result and
-writes its bytes beside it as `bundle.patch`, in the same artifact. `apply` alone pushes it, taken by
-that digest, and writes the commit's hash after it has read the push back (record 0219). A field
-added later is optional, or the major version goes up. The Harness hands the CLI a copy of
+`result` and the digest of the patch's text as UTF-8. `run` writes the text's bytes beside the
+Result as `bundle.patch`, in the same artifact, and the Result it uploads keeps the bundle and not
+the text. `apply` alone pushes it, taken by that digest, and writes the commit's hash after it has
+read the push back (record 0219). A field added later is optional, or the major version goes up. The Harness hands the CLI a copy of
 `result/1` with its references resolved, the fields the Harness fills removed, `status` narrowed
 to what the Engine may write and `effects` narrowed to the Task's `permitted_effects`.
 
