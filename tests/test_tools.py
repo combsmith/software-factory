@@ -5263,17 +5263,14 @@ class Workflows(unittest.TestCase):
         for name in ("01130-x.md", "1130.md", "1130x.md", "x-1130.md"):
             refused(said(head(["docs/decisions/" + name])), "'docs/decisions/%s' is a decision record" % name)
         refused(said(head(["docs/decisions/0999-x.md"]), 9999), "0999-x.md' is a decision record")
-        # The chain numbered before the rule stands while it drains, both its ends, and not a number past either end.
-        first, last = commits_are_the_maintainers.CHAINED
-        self.assertEqual((first, last >= 253), (235, True))
-        for chained in ("%04d" % first, "%04d" % last):
-            self.assertEqual(said(head(["docs/decisions/%s-x.md" % chained])), [], chained)
-        for outside in ("%04d" % (first - 1), "%04d" % (last + 1)):
-            refused(said(head(["docs/decisions/%s-x.md" % outside])), "%s-x.md' is a decision record" % outside)
+        # The numbers once handed out in advance, 0235 to 0253, have all merged: such a record is now refused (issue 1115).
+        self.assertFalse(hasattr(commits_are_the_maintainers, "CHAINED"))
+        for handed in ("0235", "0247", "0253"):
+            refused(said(head(["docs/decisions/%s-x.md" % handed])), "%s-x.md' is a decision record" % handed)
         # One record at most, though each is numbered as it may be.
-        two = head(["docs/decisions/1130-x.md", "docs/decisions/0240-y.md"])
-        refused(said(two), "the pull request adds 2 decision records, 'docs/decisions/0240-y.md', "
-                           "'docs/decisions/1130-x.md'; it adds one at most")
+        two = head(["docs/decisions/1130-x.md", "docs/decisions/1130-y.md"])
+        refused(said(two), "the pull request adds 2 decision records, 'docs/decisions/1130-x.md', "
+                           "'docs/decisions/1130-y.md'; it adds one at most")
         self.assertEqual(len(said(two)), 1)
         three = head(["docs/decisions/1130-x.md", "docs/decisions/0235-y.md", "docs/decisions/0236-z.md"])
         refused(said(three), "the pull request adds 3 decision records")

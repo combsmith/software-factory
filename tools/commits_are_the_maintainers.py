@@ -39,9 +39,6 @@ FORMAT = "%H%x00%an%x00%ae%x00%cn%x00%ce"
 QUEUED = re.compile(r"refs/heads/gh-readonly-queue/([^/]+)/pr-([1-9][0-9]*)-[0-9a-f]{40}")
 RECORDS = "docs/decisions/"
 RECORD = re.compile(r"docs/decisions/([0-9]{4,})-[^/]*\.md")
-# The first and the last of the records numbered in order before a record took its pull request's number, both in: a
-# record numbered between them stands too, until each has merged and this is taken off. The Builder may hand out more.
-CHAINED = (235, 253)
 
 
 def git(root: pathlib.Path, *args: str) -> str:
@@ -129,14 +126,14 @@ def record_problems(root: pathlib.Path, environ, run=git) -> list:
         found, own = added(root, base, head, run), pull_number(environ)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
         return ["the decision records the pull request adds cannot be read: %r" % err]
-    allowed = {"%04d" % own} | {"%04d" % chained for chained in range(CHAINED[0], CHAINED[1] + 1)}
+    number = "%04d" % own
     why = []
     if len(found) > 1:
         why.append("the pull request adds %d decision records, %s; it adds one at most"
                    % (len(found), ", ".join(map(repr, found))))
     for path in found:
         named = RECORD.fullmatch(path)
-        if named is None or named.group(1) not in allowed:
+        if named is None or named.group(1) != number:
             why.append("%r is a decision record the pull request adds, and a record is numbered by the pull request that "
                        "adds it, %04d" % (path, own))
     return why
