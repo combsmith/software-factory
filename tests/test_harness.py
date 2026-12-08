@@ -1490,6 +1490,16 @@ class Passes(unittest.TestCase):
         self.assertEqual(shown["omitted"], [{"kind": "structure", "texts": 1, "characters": len(expected)}])
         with unittest.mock.patch.object(run, "STRUCTURE_ROOM", task.carried(expected)):
             self.assertEqual(sent(switched(structure=True), the_task)["texts"][-1]["body"], expected)
+        # So is one that would take the CLI's one argument past its bound, the Task without it still asked.
+        alone = len(engine.argv("", the_task, "", "", run.instructions(ROOT, the_task), True)[2].encode())
+        with unittest.mock.patch.object(engine, "LONGEST", alone + task.carried(expected)):
+            shown = sent(switched(structure=True), the_task)
+        self.assertEqual((shown["texts"], [o["kind"] for o in shown["omitted"]]), (the_task["texts"], ["structure"]))
+        with unittest.mock.patch.object(engine, "LONGEST", alone + 2 * task.carried(expected)):
+            self.assertEqual(sent(switched(structure=True), the_task)["texts"][-1]["body"], expected)
+        # A file led by a byte-order mark is read as Python reads it.
+        led = dict(files, **{"kernel/decide.py": "\ufeff" + files["kernel/decide.py"]})
+        self.assertEqual(sent(switched(structure=True), laid=led)["texts"][-1]["body"], expected)
         # The switch is one approach, held as harness/1 holds it; an Intent that reviews nothing is never shown the text.
         for given in ({"structure": 1}, {"structure": "true"}, {"structure": True, "runs": 2}, {"structure": True, "checklist": True}):
             with self.subTest(given=given), self.assertRaises(ValueError):

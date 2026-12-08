@@ -188,35 +188,31 @@ def head_files(head: str) -> dict:
         for name in sorted(n for n in names if n.endswith(".py")):
             path = os.path.join(top, name)
             try:
-                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            except OSError:
-                continue
-            with os.fdopen(fd, "rb") as f:
-                if not os.path.isfile(fd):
-                    continue
-                data = f.read()
-            try:
-                files[os.path.relpath(path, head).replace(os.sep, "/")] = data.decode("utf-8")
-            except UnicodeDecodeError:
+                with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+                    if not os.path.isfile(f.fileno()):
+                        continue
+                    files[os.path.relpath(path, head).replace(os.sep, "/")] = f.read().decode("utf-8-sig")
+            except (OSError, UnicodeDecodeError):
                 continue
     return files
 
 
-def with_structure(the_task: dict, head: str) -> dict:
-    """The Task with one text more, kind `structure`: what its change touches in Python. It is the author's words, so
-    `outside` and by the diff's pusher (SA-10). A text past STRUCTURE_ROOM is left out whole and said."""
+def with_structure(the_task: dict, head: str, told: str) -> dict:
+    """The Task with one text more, kind `structure`: what its change touches in Python, `outside` and by the diff's
+    pusher (SA-10). One past STRUCTURE_ROOM, or taking the CLI's argument past engine.LONGEST, is left out and said."""
     change = [t for t in the_task["texts"] if t["id"].startswith("diff:")]
     if len(change) != 1:
         return the_task
     body = structure.text(head_files(head), NUMBER.sub("", change[0]["body"]))
     if not body:
         return the_task
-    if task.carried(body) > STRUCTURE_ROOM:
-        left = {"kind": "structure", "texts": 1, "characters": len(body)}
-        return dict(the_task, omitted=sorted(the_task["omitted"] + [left], key=lambda o: o["kind"]))
     shown = {"id": "structure:" + change[0]["id"].split(":", 1)[1], "trust": "outside", "source": change[0]["source"],
              "body": body}
-    return dict(the_task, texts=the_task["texts"] + [shown])
+    with_it = dict(the_task, texts=the_task["texts"] + [shown])
+    if task.carried(body) <= STRUCTURE_ROOM and len(engine.argv("", with_it, "", "", told, True)[2].encode()) <= engine.LONGEST:
+        return with_it
+    left = {"kind": "structure", "texts": 1, "characters": len(body)}
+    return dict(the_task, omitted=sorted(the_task["omitted"] + [left], key=lambda o: o["kind"]))
 
 
 def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.monotonic, session: str = None,
@@ -263,7 +259,7 @@ def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.mo
     if review["structure"] is True:
         # Made here, where a live Run and a held-out case meet with the head unpacked, so a replay measures what a live
         # Run would be shown (the Solution Architect's SA-9).
-        the_task = with_structure(the_task, head)
+        the_task = with_structure(the_task, head, told)
     asked = call or cli_call
 
     def called(args, env, timeout):
