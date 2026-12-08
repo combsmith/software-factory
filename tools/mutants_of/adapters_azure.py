@@ -6,6 +6,7 @@ AZURE_KEY = ("tests.test_advisory.Transport.test_the_azure_transport_takes_its_k
 AZURE_BOUND = ("tests.test_advisory.Transport.test_the_azure_transport_bounds_every_answer_in_size_and_time",)
 AZURE_FRAMED = ("tests.test_advisory.Transport.test_the_azure_transport_reads_only_an_answer_framed_as_azure_frames_one",)
 AZURE = "adapters/azure.py"
+AZURE_TRICKLE = ("tests.test_advisory.Transport.test_an_azure_answer_that_trickles_ends_at_its_whole_deadline",)
 AZURE_ASKS = ("tests.test_advisory.Transport.test_the_azure_transport_asks_four_requests_and_no_other",)
 
 TARGETS = ("adapters/azure.py",)
@@ -301,4 +302,33 @@ MUTANTS = [
     ('a delete is sent to the path of its cancel', AZURE,
      '        return "DELETE", "%s/%s" % (RESPONSES, req["id"]), None\n',
      '        return "DELETE", "%s/%s/cancel" % (RESPONSES, req["id"]), None\n', AZURE_ONE),
+    # Issue 1609: one deadline for the whole request, so that an answer that trickles ends at it.
+    ('an Azure answer that trickles is read past its deadline', AZURE,
+     '    if left <= 0:\n', '    if False:\n', AZURE_TRICKLE),
+    ('an Azure read begins with no time left', AZURE,
+     '    if left <= 0:\n', '    if left < 0:\n', AZURE_TRICKLE),
+    ("an Azure request's deadline is the longest wait, not its own", AZURE,
+     'monotonic() + self.timeout,', 'monotonic() + LONGEST,', AZURE_TRICKLE),
+    ('an Azure request sent a byte at a time has no deadline', AZURE,
+     '            self._sock.settimeout(_left(self._due))\n            view = view[',
+     '            view = view[', AZURE_TRICKLE),
+    ('an Azure answer read a byte at a time has no deadline', AZURE,
+     '        timed._sock.settimeout(_left(timed._due))\n', '', AZURE_TRICKLE),
+    ("an Azure connection's socket is not held to the deadline", AZURE,
+     '        self.sock = _Timed(self.sock, self._due)\n', '', AZURE_TRICKLE),
+    ('an Azure connection is made with the whole wait, not the time left', AZURE,
+     'sock = made(at[:2], _left(self._due), source)', 'sock = made(at[:2], timeout, source)', AZURE_TRICKLE),
+    ('an Azure connection tries each address once for each kind of socket', AZURE,
+     'socket.getaddrinfo(*address, 0, socket.SOCK_STREAM)', 'socket.getaddrinfo(*address)', AZURE_TRICKLE),
+    ('an Azure connection tries only the first of its addresses', AZURE,
+     '                except OSError as err:\n                    failed = err\n',
+     '                except OSError as err:\n                    raise\n', AZURE_TRICKLE),
+    ("an Azure handshake waits the connection's whole wait", AZURE,
+     '                sock.settimeout(_left(self._due))', '                _left(self._due)', AZURE_TRICKLE),
+    ('an Azure socket made past the deadline is left open', AZURE,
+     '            except Unanswered:\n                sock.close()\n', '            except Unanswered:\n', AZURE_TRICKLE),
+    ("an Azure connection is closed under its answer's reader", AZURE,
+     '        if self._shut and self._readers <= 0:\n', '        if self._shut:\n', AZURE_TRICKLE),
+    ("an Azure answer's reader leaves its connection open", AZURE,
+     '            self._timed.close(reader=1)\n', '            pass\n', AZURE_TRICKLE),
 ]

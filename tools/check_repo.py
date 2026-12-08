@@ -36,6 +36,9 @@ STDLIB = STDLIB | {"http"}
 # ssl: adapters/azure.py makes its own context, so that a default replaced elsewhere cannot turn verification off.
 # NETWORK refuses it anywhere else.
 STDLIB = STDLIB | {"ssl"}
+# socket: adapters/azure.py tries each of the host's addresses in the time its deadline leaves. NETWORK refuses it anywhere
+# else.
+STDLIB = STDLIB | {"socket"}
 # zipfile and zlib: adapters/artifacts.py opens a Run's artifact, a zip GitHub serves, of one file and bounded.
 STDLIB = STDLIB | {"zipfile", "zlib"}
 # uuid: harness/run.py names a Run's session before the call, so that its usage names it even when the CLI never answers.
