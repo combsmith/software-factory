@@ -5,6 +5,8 @@ from tools.mutants_of.common import F901_NAMES, S3_ENTRY, S3_LINKED, S3_NAMED, W
 # The open pull requests read at once (decision 1138).
 AT_ONCE = ("tests.test_controller.Entry.test_the_open_pull_requests_are_read_four_at_once_and_kept_in_the_listed_order",)
 RATE = ("tests.test_controller.Entry.test_a_rate_limit_is_a_429_or_a_403_with_no_request_left_or_a_time_to_wait",)
+# The pull requests that left read at once (issue 1025, amending decision 1138).
+LEFT_AT_ONCE = ("tests.test_controller.Entry.test_the_pull_requests_that_left_are_read_four_at_once_and_kept_in_the_listed_order",)
 STAGED = ("tests.test_controller.Entry.test_each_stage_of_a_pass_is_timed_in_the_log_alone_and_times_no_read_differently",)
 
 LEFT_OUT = ("tests.test_controller.Entry.test_a_pull_request_left_out_and_closed_before_the_next_pass_is_read_as_left",)
@@ -53,6 +55,10 @@ MUTANTS = [
     ("a fifth thread reads a snapshot at once", "controller/__main__.py", 'ThreadPoolExecutor(max_workers=pool)', 'ThreadPoolExecutor(max_workers=pool + 1)', AT_ONCE),
     ("a snapshot is kept in the order its read ends", "controller/__main__.py", 'out = list(running.map(begun, numbers))', 'out = [f.result() for f in concurrent.futures.as_completed([running.submit(begun, n) for n in numbers])]', AT_ONCE),
     ("a snapshot begins in a thread of its own after a rate limit is seen", "controller/__main__.py", 'return NOT_BEGUN if seen else one(number)', 'return one(number)', AT_ONCE),
+    ("the pull requests that left are read one at a time", "controller/__main__.py", 'snapshots(ending, one, pool, limited)', 'snapshots(ending, one, 1, limited)', LEFT_AT_ONCE),
+    ("a part that left is kept in the order its read ends", "controller/__main__.py", 'out = list(running.map(begun, numbers))', 'out = [f.result() for f in concurrent.futures.as_completed([running.submit(begun, n) for n in numbers])]', LEFT_AT_ONCE),
+    ("a rate limit on a pull request that left is an answer", "controller/__main__.py", 'part = ([], [], False) if own.hit else part', 'part = part', LEFT_AT_ONCE),
+    ("a read begins in a thread after a rate limit", "controller/__main__.py", 'began, own = stages.now(), Limited(transport, limited)', 'began, own = stages.now(), Limited(transport, [])', LEFT_AT_ONCE),
     ("a rate limit's answer is an answer", "controller/__main__.py", '        if rate_limited(answer):\n            self.hit = True\n', '        if False:\n            self.hit = True\n', AT_ONCE),
     ("a rate limit is told to no other snapshot", "controller/__main__.py", '            self.seen.append(True)\n', '', AT_ONCE),
     ("a part that read on past a rate limit keeps its pull request", "controller/__main__.py", '            if own.hit:\n                # A part', '            if False:\n                # A part', AT_ONCE),
@@ -166,7 +172,7 @@ MUTANTS = [
     ('an unread part is not owed', 'controller/__main__.py', '        if part[-1] is not True:\n            unread.append(number)\n', '', WIRE_ENTRY),
     ("the machine user's pushes are not read", 'controller/__main__.py', '        parts.append(seen_.pushes(transport, home, accounts_held["approver"], since, clock=lambda: utc(clock)))\n', '        pass\n', WIRE_ENTRY),
     ('a seen read not answered fails the pass', 'controller/__main__.py', '        except Unanswered:\n            part = ([], [], False)\n', '        except KeyError:\n            part = ([], [], False)\n', WIRE_ENTRY),
-    ('a seen read not answered is whole', 'controller/__main__.py', 'part = ([], [], False)', 'part = ([], [], True)', WIRE_ENTRY),
+    ('a seen read not answered is whole', 'controller/__main__.py', 'except Unanswered:\n            part = ([], [], False)', 'except Unanswered:\n            part = ([], [], True)', WIRE_ENTRY),
     ('pushes not answered fail the pass', 'controller/__main__.py', '        except Unanswered:\n            parts.append(([], False))\n', '        except KeyError:\n            parts.append(([], False))\n', WIRE_ENTRY),
     ('pushes not answered are whole', 'controller/__main__.py', '        except Unanswered:\n            parts.append(([], False))\n', '        except Unanswered:\n            parts.append(([], True))\n', WIRE_ENTRY),
     ('no records before reads whole', 'controller/__main__.py', '    if before is None:\n        parts.append(([], False))\n', '', WIRE_ENTRY),
@@ -181,7 +187,7 @@ MUTANTS = [
     ('a read of what was recorded that is short is whole', 'controller/__main__.py', '"whole": from_runs["whole"] and from_passes["whole"]}', '"whole": from_runs["whole"]}', WIRE_ENTRY),
     ('a read of Runs that is short is whole', 'controller/__main__.py', '"whole": from_runs["whole"] and from_passes["whole"]}', '"whole": from_passes["whole"]}', WIRE_ENTRY),
     # Issue 787: a pull request that left the open set is read for the window, so a write nobody matched keeps its alert.
-    ("a pull request that left is read once", 'controller/__main__.py', '\n                         + [(n, seen_.GONE) for n in sorted(gone)]', '', ("tests.test_controller.Entry.test_a_merged_pull_requests_unmatched_write_alarms_inside_the_window_and_not_past_it",)),
+    ("a pull request that left is read once", 'controller/__main__.py', ' + [(n, seen_.GONE) for n in sorted(gone)]', '', ("tests.test_controller.Entry.test_a_merged_pull_requests_unmatched_write_alarms_inside_the_window_and_not_past_it",)),
     ("an owed pull request that left is read as newly left", 'controller/__main__.py',
      '(set(reconcile.owed(before)) - set(numbers) - held)', '(set(reconcile.owed(before)) - set(numbers))', ("tests.test_controller.Entry.test_a_merged_pull_requests_unmatched_write_alarms_inside_the_window_and_not_past_it",)),
     # Issue 1194: a pull request the last pass left out, and no longer open, has left, as one it decided.
@@ -474,13 +480,13 @@ MUTANTS = [
      '    seen, unread, gone, unread_issues, gone_issues, waiting = writes_seen(\n'
      '        transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,\n'
      '        listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,\n'
-     '        budget=controller["max_issue_requests"])\n'
+     '        budget=controller["max_issue_requests"], pool=pool)\n'
      '    effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)\n',
      '    effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)\n'
      '    seen, unread, gone, unread_issues, gone_issues, waiting = writes_seen(\n'
      '        transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,\n'
      '        listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,\n'
-     '        budget=controller["max_issue_requests"])\n',
+     '        budget=controller["max_issue_requests"], pool=pool)\n',
      ('tests.test_controller.Entry.test_the_served_issues_writes_are_read_for_reconciliation',)),
     ("the issues' writes are read while the tracking issue's number is not", 'controller/__main__.py',
      'is not None] \\\n        if apart is not None else ()', 'is not None]',
@@ -511,7 +517,7 @@ MUTANTS = [
      '"pull_request", "number": number}}, "title": None,\n                     "unread": reads_.MOVED if isinstance(err, facts_.Moved) else reads_.UNANSWERED',
      '"pull_request", "number": number}}, "title": None,\n                     "unread": reads_.UNANSWERED', ('tests.test_controller.Entry.test_a_snapshot_that_moved_is_kept_by_its_code_and_its_writes_are_owed_once',)),
     ("a pull request that moved once is read short", 'controller/__main__.py',
-     '        if number in owed:\n            unread.append(number)\n            continue\n', '', ('tests.test_controller.Entry.test_a_snapshot_that_moved_is_kept_by_its_code_and_its_writes_are_owed_once',)),
+     '        if number in owed:\n            return None\n', '', ('tests.test_controller.Entry.test_a_snapshot_that_moved_is_kept_by_its_code_and_its_writes_are_owed_once',)),
     ("every pull request left out is owed", 'controller/__main__.py',
      'for e in left if page(e["facts"]["item"]) in graced}', 'for e in left}', ('tests.test_controller.Entry.test_a_snapshot_that_moved_is_kept_by_its_code_and_its_writes_are_owed_once',)),
     ('a run id of any form is read', 'controller/__main__.py',
