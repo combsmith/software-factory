@@ -1495,21 +1495,25 @@ class Passes(unittest.TestCase):
         self.assertEqual(sent(switched(structure=True), laid=rest, link=lambda d: os.symlink(
             os.path.join(outside, "lib"), os.path.join(d, "linked")))["texts"][-1]["body"], structure.text(rest, DIFF.decode()))
         # A text past its own room is left out whole and said beside what else was left out, the other texts untouched.
-        crowded = built([text("thread:T1", body="x" * (HARNESS["texts"]["characters"] + 1))])
+        crowded = built([text("thread:T1", body="x" * (HARNESS["texts"]["characters"] + 1)),
+                         text("comment:C1", body="x" * (HARNESS["texts"]["characters"] + 1))])
         with unittest.mock.patch.object(run, "STRUCTURE_ROOM", task.carried(expected) - 1):
             shown = sent(switched(structure=True), crowded)
         self.assertEqual(shown["texts"], crowded["texts"])
-        self.assertEqual(shown["omitted"], [{"kind": "structure", "texts": 1, "characters": len(expected)}] + crowded["omitted"])
-        self.assertEqual([o["kind"] for o in crowded["omitted"]], ["thread"])
+        self.assertEqual(shown["omitted"], [crowded["omitted"][0], {"kind": "structure", "texts": 1, "characters": len(expected)},
+                                            crowded["omitted"][1]])
+        self.assertEqual([o["kind"] for o in crowded["omitted"]], ["comment", "thread"])
         self.assertGreater(run.STRUCTURE_ROOM, structure.CHARS)
         with unittest.mock.patch.object(run, "STRUCTURE_ROOM", task.carried(expected)):
             self.assertEqual(sent(switched(structure=True), the_task)["texts"][-1]["body"], expected)
         # So is one that would take the CLI's one argument past its bound, the Task without it still asked.
-        alone = len(engine.argv("", the_task, "", "", run.instructions(ROOT, the_task), True)[2].encode())
-        with unittest.mock.patch.object(engine, "LONGEST", alone + task.carried(expected)):
+        whole = dict(the_task, texts=the_task["texts"] + [
+            {"id": "structure:" + diff["id"].split(":", 1)[1], "trust": "outside", "source": diff["source"], "body": expected}])
+        longest = len(engine.argv("", whole, "", "", run.instructions(ROOT, the_task), True)[2].encode())
+        with unittest.mock.patch.object(engine, "LONGEST", longest - 1):
             shown = sent(switched(structure=True), the_task)
         self.assertEqual((shown["texts"], [o["kind"] for o in shown["omitted"]]), (the_task["texts"], ["structure"]))
-        with unittest.mock.patch.object(engine, "LONGEST", alone + 2 * task.carried(expected)):
+        with unittest.mock.patch.object(engine, "LONGEST", longest):
             self.assertEqual(sent(switched(structure=True), the_task)["texts"][-1]["body"], expected)
         # A file led by a byte-order mark is read as Python reads it.
         led = dict(files, **{"kernel/decide.py": "\ufeff" + files["kernel/decide.py"]})

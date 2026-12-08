@@ -205,7 +205,7 @@ MUTANTS = [
     ("a file not UTF-8 is read for the structure text", 'harness/run.py',
      'decode("utf-8-sig")', 'decode("utf-8-sig", "replace")', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
     ("a structure text that takes the CLI's argument past its bound is shown", 'harness/run.py',
-     ')[2].encode()) <= engine.LONGEST:', ')[2].encode()) <= engine.LONGEST * 2:', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
+     ')[2].encode()) <= engine.LONGEST:', ')[2].encode()) <= engine.LONGEST + 1:', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
     ("a file led by a byte-order mark is not parsed for the structure text", 'harness/run.py',
      'decode("utf-8-sig")', 'decode("utf-8")', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
     ("a change that touches no Python is shown an empty structure text", 'harness/run.py',
