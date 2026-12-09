@@ -11,6 +11,8 @@ LEFT_OUT = ("tests.test_controller.Entry.test_a_pull_request_left_out_and_closed
 WAITING = ("tests.test_controller.Entry.test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window",)
 ROUND = ("tests.test_controller.Entry.test_an_issue_read_short_on_every_pass_does_not_stop_the_other_waiting_issues_being_read",)
 BEHIND = ("tests.test_controller.Entry.test_an_issue_read_short_is_carried_behind_those_not_begun",)
+OWED = ("tests.test_controller.Entry.test_an_owed_issue_keeps_its_stamp_until_it_is_read_whole",)
+LEFT_ISSUE = ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)
 AHEAD = ("tests.test_controller.Entry.test_an_issue_read_short_then_not_begun_stays_ahead_of_one_that_waits_later",)
 F849_BUDGET = ("tests.test_controller.Entry.test_the_issue_reads_stop_at_the_passs_budget_and_those_left_out_by_it_are_read_first_by_the_next",)
 TARGETS = ("controller/__main__.py",)
@@ -668,7 +670,7 @@ MUTANTS = [
     ("a pull request that moved is an issue whose writes were read", 'controller/__main__.py',
      ' and e["item"].get("type") == "issue" and ', ' and ', WAITING),
     ("with no record two back, a wait is stamped with the last record's time", 'controller/__main__.py',
-     '    fresh = fresh or (datetime', '    fresh = fresh or (before[-1]["now"] if before and len(before) == 1 else None) or (datetime', WAITING),
+     '    fresh = fresh or short\n', '    fresh = fresh or (before[-1]["now"] if before and len(before) == 1 else None) or short\n', WAITING),
     ("an open issue read short is whole", 'controller/__main__.py',
      '        if parts[-1][-1] is not True:\n            (unread_issues',
      '        parts[-1] = parts[-1] if held is not None or number in owing else parts[-1][:2] + (True,)\n        if parts[-1][-1] is not True:\n            (unread_issues', WAITING),
@@ -679,10 +681,38 @@ MUTANTS = [
      '            (unread_issues if held is not None or number in owing else shorts).append(number)\n',
      '            (unread_issues if held is not None else shorts).append(number)\n', WAITING),
     ("an issue read past its wait's window is whole", 'controller/__main__.py',
-     'reconcile.aged(waiting + reconcile.waiting_issues(before), since)', 'reconcile.aged(waiting, since)', WAITING),
+     'reconcile.aged(waiting + [e for e in reconcile.waiting_issues(before) if e["number"] not in tracking] + [', 'reconcile.aged(waiting + [', WAITING),
     ("an issue waiting past the window is whole", 'controller/__main__.py',
-     '    if reconcile.aged(waiting + reconcile.waiting_issues(before), since):\n        parts.append(([], [], False))\n', '',
-     WAITING),
+     '    if reconcile.aged(waiting + [e for e in reconcile.waiting_issues(before) if e["number"] not in tracking] + [\n'
+     '            {"number": n, "at": short} for n in owing if n not in waited], since):\n        parts.append(([], [], False))\n',
+     '', WAITING),
+    # An issue owed keeps its stamp until read whole (issue 1780).
+    ("an issue owed keeps no stamp", 'controller/__main__.py',
+     '    waiting += [{"number": n, "at": waited.get(n) or (short if n in owing else fresh)}\n'
+     '                for n in dict.fromkeys(unread_issues) if n not in stamped]\n', '    waiting += []\n', OWED),
+    ("an owed issue read whole is short whatever its stamp", 'controller/__main__.py',
+     '{"number": n, "at": short} for n in owing if n not in waited]', '{"number": n, "at": short} for n in owing]', OWED),
+    ("an owed issue read whole keeps its stamp", 'controller/__main__.py',
+     'for n in dict.fromkeys(unread_issues) if n not in stamped]',
+     'for n in dict.fromkeys(unread_issues + sorted(owing)) if n not in stamped]', OWED),
+    ("an issue owed for a short read keeps no stamp", 'controller/__main__.py',
+     'for n in dict.fromkeys(unread_issues) if n not in stamped]', 'for n in dict.fromkeys(unbegun) if n not in stamped]', OWED),
+    ("an issue owed is stamped anew each pass", 'controller/__main__.py',
+     '"at": waited.get(n) or (short if n in owing else fresh)}', '"at": short if n in owing else fresh}', OWED),
+    ("an issue first owed takes no stamp", 'controller/__main__.py',
+     'for n in dict.fromkeys(unread_issues) if n not in stamped]',
+     'for n in dict.fromkeys(unread_issues) if n not in stamped and (n in waited or n in owing)]', OWED),
+    ("an owed issue with no stamp is read whole", 'controller/__main__.py',
+     'not in tracking] + [\n            {"number": n, "at": short} for n in owing if n not in waited], since)',
+     'not in tracking], since)', OWED),
+    ("an owed issue with no stamp, not begun, takes a first wait's stamp", 'controller/__main__.py',
+     '"at": waited.get(n) or (short if n in owing else fresh)}', '"at": waited.get(n) or fresh}', OWED),
+    ("the tracking issue's old stamp waits on unlisted", 'controller/__main__.py',
+     'before) if e["number"] not in tracking}', 'before)}', LEFT_ISSUE),
+    ("the tracking issue's stamp from the record before keeps reconciliation short", 'controller/__main__.py',
+     'reconcile.waiting_issues(before) if e["number"] not in tracking]', 'reconcile.waiting_issues(before)]', LEFT_ISSUE),
+    ("the view is not told the tracking issue", 'controller/__main__.py',
+     '"tracking_issues": sorted(set(apart or ()) | told)}', '"tracking_issues": []}', LEFT_ISSUE),
     ("an issue waiting that leaves keeps waiting", 'controller/__main__.py',
      'waited.items() if not listed and n not in issues]', 'waited.items() if n not in issues]', WAITING),
     ("the issues waiting stop waiting where the issues cannot be listed", 'controller/__main__.py',

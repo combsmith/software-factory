@@ -1,6 +1,6 @@
 # 1814. Open issues past the budget wait in a queue, those read short last
 
-Status: accepted. Replaces `docs/decisions/1789-open-issues-past-the-budget-wait-their-turn-stamped-from-the-last-read.md`. 2026-12-09, the Solution Architect, issue 1800. Narrows decision 0230 where the budget leaves an open issue unread, and extends 0235.
+Status: replaced by `docs/decisions/1826-issues-past-the-budget-wait-in-a-queue-and-owed-ones-keep-their-stamp.md`, which holds the rule in force.
 
 ## Decision
 
