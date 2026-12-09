@@ -167,7 +167,8 @@ MUTANTS = [
     # #196 PR 2a: the pass's entry, its reads and the pass record's bound.
     ("this pass's own run is read as one before it", 'adapters/passes.py',
      ' and row.get("id") != own',
-     '', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
+     '', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',
+          'tests.test_adapters.PassRecords.test_a_reruns_attempt_reads_the_passes_before_it_never_its_first_attempts_record')),
     ('a run of another workflow file is a pass', 'adapters/passes.py',
      'path == ".github/workflows/%s" % poller and ',
      '', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),

@@ -7574,6 +7574,17 @@ class PassRecords(unittest.TestCase):
         self.assertLess(listed[0][0]["created_at"], during["run_started_at"])
         self.assertTrue(all("run_attempt" not in a["workflow_run"] for rows in listed for a in rows))
 
+    def test_a_reruns_attempt_reads_the_passes_before_it_never_its_first_attempts_record(self):  # issue 1368, part 2
+        # P-83: attempt 1's record is unlisted during attempt 2. The own row is a stale list (P-94 saw a running
+        # re-run left out), kept completed and started last, so it sorts first and only the own-id filter skips it.
+        last, before = a_record("2026-10-18T12:57:00Z"), a_record("2026-10-18T12:54:00Z")
+        own = a_pass(self.OWN, run_attempt=1, conclusion="failure", run_started_at=LATER)
+        for rows in ([own, a_pass(20), a_pass(10)], [a_pass(20), own, a_pass(10)]):   # P-94: a newer pass lists first
+            found = [passes_listed(rows), pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before))]
+            sent = Recording(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]))
+            self.assertEqual(passes.records(sent, HOME, "main", POLLER, self.OWN), [before, last], [r["id"] for r in rows])
+            self.assertFalse([r["path"] for r in sent.sent if "/actions/runs/%d/" % self.OWN in r["path"]])
+
     def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
         # A pass that failed or timed out ran steps, and may have told a yes before it stopped: one that lists no record is
         # unread, never passed over (the Solution Architect, 2026-12-02). Only two later passes that record leave it
