@@ -241,12 +241,14 @@ def heads_place(env: dict, workspace: pathlib.Path) -> pathlib.Path:
     case file is in it or under a folder above it but the runner's temporary directory, so the read tools' confinement
     (decision 0138) is not the only thing between the model and the answers (issue 623)."""
     place = scratch(env, workspace)
-    heads = os.path.realpath(os.path.join(env["RUNNER_TEMP"], "heads"))
-    # Read part by part, so that the root, whose own path ends in its separator, holds every other.
-    for other in (os.path.realpath(str(workspace)), str(place)):
-        if os.path.commonpath([heads, other]) in (heads, other):
-            raise Stop("scratch_in_workspace")
-    return pathlib.Path(heads)
+    given = os.path.join(os.path.realpath(env["RUNNER_TEMP"]), "heads")
+    # Read part by part, so that the root, whose own path ends in its separator, holds every other. The folder returned is
+    # not resolved: one swapped for a link is the link, which the steps refuse to hold (issue 1735).
+    for heads in (given, os.path.realpath(given)):
+        for other in (os.path.realpath(str(workspace)), str(place)):
+            if os.path.commonpath([heads, other]) in (heads, other):
+                raise Stop("scratch_in_workspace")
+    return pathlib.Path(given)
 
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*(\.json)?")

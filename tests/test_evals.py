@@ -3411,11 +3411,97 @@ class EvalJob(unittest.TestCase):
         cli = Swapping(said=live.answer(live.judged(findings=[], effects={})))
         cli.temp_moved = self.temp / "moved"
         self.step(step.step, cli, lambda: 1000.0, env=live.JOB)
-        self.assertEqual(len(cli.asked()), 2)
+        # The second case is refused, its heads folder now a link (issue 1735).
+        self.assertEqual(len(cli.asked()), 1)
+        self.assertEqual(json.loads((self.work / job.REPORT).read_text())["cases"][1]["reasons"], ["head_unreadable"])
         for ident in ("poc-one", "poc-two"):
             self.assertTrue((sibling / ident / "README.md").is_file(), ident)
         self.assertEqual(sorted(p.name for p in (self.temp / "moved").iterdir()), ["poc-two"])
         os.unlink(str(heads))
+
+    def test_a_head_swapped_for_a_link_after_the_fetch_is_never_the_folder_the_cli_starts_in(self):  # issue 1735
+        # The heads folder swapped before the step, or one case's head swapped within it: that case is refused and
+        # nothing asked of it, and no ask starts in the link's target.
+        from harness import eval as job
+        from harness.eval import run as step
+        plan, fetch = (getattr(getattr(job, n), n, getattr(job, n)) for n in ("plan", "fetch"))
+        case, live = self.reviewed()
+        cases = {i: (json.dumps(dict(case, id=i, head=h), indent=2) + "\n").encode()
+                 for i, h in (("poc-one", "1" * 40), ("poc-two", "2" * 40))}
+        for swapped, refused in (("heads", ["poc-one", "poc-two"]), ("poc-one", ["poc-one"])):
+            self.clean()
+            heads, sibling = self.temp / "heads", self.temp / "sibling"
+            shutil.rmtree(str(sibling), ignore_errors=True)
+            self.set(cases)
+            self.step(plan)
+            self.assertEqual(self.step(fetch, self.home(cases), Heads()), "fetched 2 of 2 cases")
+            walk.copy(heads, sibling)
+            place = self.temp / "heldout"
+            (place / "plan.json").write_text(json.dumps(dict(json.loads((place / "plan.json").read_text()), planned_at=1000)))
+            if swapped == "heads":
+                os.rename(str(heads), str(self.temp / "moved"))
+                os.symlink(str(sibling), str(heads))
+            else:
+                shutil.rmtree(str(heads / swapped))
+                os.symlink(str(sibling / swapped), str(heads / swapped))
+            cli = live.CLI(said=live.answer(live.judged(findings=[], effects={})))
+            self.step(step.step, cli, lambda: 1000.0, env=live.JOB)
+            started = [os.path.realpath(c["head"]) for c in cli.calls]
+            self.assertEqual(sorted({os.path.basename(h) for h in started}),
+                             sorted(set(cases) - set(refused)), swapped)
+            self.assertFalse([h for h in started if h.startswith(os.path.realpath(str(sibling)))], swapped)
+            written = json.loads((self.work / job.REPORT).read_text())
+            self.assertEqual([c["reasons"] for c in written["cases"] if c["id"] in refused],
+                             [["head_unreadable"]] * len(refused), swapped)
+            self.assertTrue((sibling / "poc-one" / "README.md").is_file(), swapped)
+            if swapped == "heads":
+                os.unlink(str(heads))
+                shutil.rmtree(str(self.temp / "moved"))
+        # A head, or the heads folder for a link to itself moved, swapped in the wait before a case is asked again: it is
+        # not asked again.
+        def head(seconds):
+            shutil.rmtree(str(heads / "poc-one"))
+            os.symlink(str(sibling / "poc-one"), str(heads / "poc-one"))
+
+        def folder(seconds):
+            os.rename(str(heads), str(self.temp / "moved"))
+            os.symlink(str(self.temp / "moved"), str(heads))
+
+        def gone(seconds):
+            shutil.rmtree(str(heads / "poc-one"))
+        for swap in (head, folder, gone):
+            self.clean()
+            shutil.rmtree(str(self.temp / "moved"), ignore_errors=True)
+            (heads / "poc-one").mkdir(parents=True)
+            cli = live.CLI(said=live.answer(is_error=True, api_error_status=529, terminal_reason="api_error",
+                                            structured_output=None, modelUsage={}), returncode=1)
+            review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, cli, lambda: 0.0, heads, sleep=swap)
+            with self.assertRaises(job.Stop) as stopped:
+                review(dict(case, id="poc-one"))
+            self.assertEqual((stopped.exception.code, len(cli.asked()), review.retried), ("head_unreadable", 1, {}),
+                             swap.__name__)
+            if swap is folder:
+                os.unlink(str(heads))
+        # A heads folder whose own path is in the workspace is refused, wherever it resolves.
+        temp = self.work / "temp"
+        temp.mkdir()
+        for name in ("heldout", "heads"):
+            (self.temp / ("away-" + name)).mkdir()
+            os.symlink(str(self.temp / ("away-" + name)), str(temp / name))
+        with self.assertRaises(job.Stop) as stopped:
+            job.heads_place(dict(self.env, RUNNER_TEMP=str(temp)), self.work)
+        self.assertEqual(stopped.exception.code, "scratch_in_workspace")
+        shutil.rmtree(str(temp))
+        # And one whose own path is outside but that resolves into the workspace.
+        temp = self.temp / "outside"
+        temp.mkdir()
+        (self.work / "inside").mkdir()
+        os.symlink(str(self.work / "inside"), str(temp / "heads"))
+        with self.assertRaises(job.Stop) as stopped:
+            job.heads_place(dict(self.env, RUNNER_TEMP=str(temp)), self.work)
+        self.assertEqual(stopped.exception.code, "scratch_in_workspace")
+        shutil.rmtree(str(temp))
+        shutil.rmtree(str(self.work / "inside"))
 
     def test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run(self):  # issue 309, ruling 5
         # Through the step as the workflow runs it: each case's Task names the Release the dispatch named, which plan

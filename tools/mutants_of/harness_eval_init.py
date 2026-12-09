@@ -5,6 +5,7 @@ ALSO_AT_JOB = ("tests.test_evals.EvalJob.test_a_pass_at_an_alternate_place_alone
 APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
 NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
 SURPLUS_JOB = ("tests.test_evals.EvalJob.test_the_report_counts_each_cases_gating_findings_away_from_the_place",)
+LINKED = ("tests.test_evals.EvalJob.test_a_head_swapped_for_a_link_after_the_fetch_is_never_the_folder_the_cli_starts_in",)
 SWAPPED = ("tests.test_evals.EvalJob.test_a_heads_folder_swapped_for_a_link_writes_and_removes_nothing_outside_it",)
 
 SCRATCH_PARTS = ("tests.test_evals.EvalJob.test_a_set_of_no_case_ends_the_run_before_anything_is_read",)
@@ -240,21 +241,21 @@ MUTANTS = [
     ("the run's line counts a mark on a case not passed", 'harness/eval/__init__.py', ' if case.get("at_alternate") and case["verdict"] == PASS])', ' if case.get("at_alternate")])', ALSO_AT_JOB),
     # Issue 623: each head is unpacked apart from the cases.
     ("the heads are unpacked beside the cases", 'harness/eval/__init__.py',
-     '    heads = os.path.realpath(os.path.join(env["RUNNER_TEMP"], "heads"))\n', '    heads = os.path.join(str(place), "heads")\n', APART),
+     '    given = os.path.join(os.path.realpath(env["RUNNER_TEMP"]), "heads")\n', '    given = os.path.join(str(place), "heads")\n', APART),
     ("the heads are put beside the cases past the check", 'harness/eval/__init__.py',
-     '    return pathlib.Path(heads)\n', '    return place / "heads"\n', APART),
+     '    return pathlib.Path(given)\n', '    return place / "heads"\n', APART),
     ("a heads folder inside the scratch is taken", 'harness/eval/__init__.py',
-     '    for other in (os.path.realpath(str(workspace)), str(place)):\n', '    for other in (os.path.realpath(str(workspace)),):\n', APART),
+     '        for other in (os.path.realpath(str(workspace)), str(place)):\n', '        for other in (os.path.realpath(str(workspace)),):\n', APART),
     ("a heads folder inside the workspace is taken", 'harness/eval/__init__.py',
-     '    for other in (os.path.realpath(str(workspace)), str(place)):\n', '    for other in (str(place),):\n', APART),
+     '        for other in (os.path.realpath(str(workspace)), str(place)):\n', '        for other in (str(place),):\n', APART),
     ("a heads folder that holds the scratch is taken", 'harness/eval/__init__.py',
-     '        if os.path.commonpath([heads, other]) in (heads, other):\n', '        if os.path.commonpath([heads, other]) == other:\n', APART),
+     '            if os.path.commonpath([heads, other]) in (heads, other):\n', '            if os.path.commonpath([heads, other]) == other:\n', APART),
     ("a heads folder that is the scratch is taken", 'harness/eval/__init__.py',
-     '        if os.path.commonpath([heads, other]) in (heads, other):\n',
-     '        if heads != other and os.path.commonpath([heads, other]) in (heads, other):\n', APART),
+     '            if os.path.commonpath([heads, other]) in (heads, other):\n',
+     '            if heads != other and os.path.commonpath([heads, other]) in (heads, other):\n', APART),
     ("the root is read as holding nothing", 'harness/eval/__init__.py',
-     '        if os.path.commonpath([heads, other]) in (heads, other):\n',
-     '        if heads == other or heads.startswith(other + os.sep) or other.startswith(heads + os.sep):\n', APART),
+     '            if os.path.commonpath([heads, other]) in (heads, other):\n',
+     '            if heads == other or heads.startswith(other + os.sep) or other.startswith(heads + os.sep):\n', APART),
     ("the fetch unpacks each head in the scratch", 'harness/eval/__init__.py',
      'code = head_of(data, heads_place(env, workspace), entry["id"], heads)', 'code = head_of(data, place / "heads", entry["id"], heads)', APART),
     # Issue 626: the scratch is read part by part, the plan makes the heads folder new, and the canary's head is apart.
@@ -1042,6 +1043,13 @@ MUTANTS = [
     ("a gate set's report is not told the cases asked again", 'harness/eval/__init__.py', 'ledger, usages, ahead, getattr(review, "retried", None))\n', 'ledger, usages, ahead)\n', ('tests.test_evals.EvalJob.test_a_gate_sets_report_counts_the_cases_asked_again_and_its_ledger_marks_each',)),
     ("a gate set's ledger marks no case asked again", 'harness/eval/__init__.py', 'usages=usages, retried=retried)["cases"]]', 'usages=usages)["cases"]]', ('tests.test_evals.EvalJob.test_a_gate_sets_report_counts_the_cases_asked_again_and_its_ledger_marks_each',)),
     ('the gate holds no count of cases asked again', 'harness/eval/__init__.py', ' \\\n            or document["retried"] > found["count"]:', ':', ('tests.test_evals.EvalJob.test_a_gate_sets_report_counts_the_cases_asked_again_and_its_ledger_marks_each',)),
+    # Issue 1735: the heads folder is given as its own path, never resolved through a link that replaced it.
+    ("the heads folder is resolved through a link", 'harness/eval/__init__.py',
+     '    return pathlib.Path(given)\n', '    return pathlib.Path(os.path.realpath(given))\n', LINKED),
+    ("a heads folder is checked only where it resolves", 'harness/eval/__init__.py',
+     '    for heads in (given, os.path.realpath(given)):\n', '    for heads in (os.path.realpath(given),):\n', LINKED),
+    ("a heads folder is checked only by its own path", 'harness/eval/__init__.py',
+     '    for heads in (given, os.path.realpath(given)):\n', '    for heads in (given,):\n', LINKED),
     # The owed Muse reads of issues 608 and 626's changes: a Run in the approval's own second, the records always given,
     # and the plan's heads placed by heads_place.
     ('the plan places the heads by their path alone', 'harness/eval/__init__.py',
