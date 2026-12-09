@@ -32,7 +32,6 @@ import json
 import os
 import pathlib
 import re
-import shutil
 import sys
 import time
 
@@ -403,7 +402,7 @@ def head_of(data: bytes, folder: pathlib.Path, ident: str, transport):
     """The head a case names, its tarball read through `transport` and unpacked into `folder` under its id, or the code
     `head_unreadable` when it cannot be read or unpacked whole; None, and nothing read, for a case with no head to read,
     which its schema refuses after (decision 0138). Nothing of the head is printed or kept but its files there."""
-    from harness import head
+    from harness import head, steps
     try:
         case = json.loads(data)
         repo, sha = case["facts"]["item"]["repo"], case["head"]
@@ -411,11 +410,29 @@ def head_of(data: bytes, folder: pathlib.Path, ident: str, transport):
         return None
     if not (isinstance(sha, str) and COMMIT.fullmatch(sha) and isinstance(repo, str)):
         return None
-    folder.mkdir(mode=0o700, exist_ok=True)
+    if not (isinstance(ident, str) and NAME.fullmatch(ident)):
+        return "head_unreadable"
+    # Unpacked and removed through the folder the plan made, held here as the reader's head is (issue 1509): a folder
+    # swapped for a link before it is held is refused, and one swapped after moves nothing outside it.
     try:
-        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))
-    except (head.Refused, OSError, Stop):
-        shutil.rmtree(str(folder / ident), ignore_errors=True)
+        held = steps.held(str(folder))
+    except steps.Stop:
+        return "head_unreadable"
+    try:
+        os.lstat(ident, dir_fd=held.fd)
+        return "head_unreadable"    # a head already there is not this case's to remove
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return "head_unreadable"
+    try:
+        tarred = head.fetch(transport, repo, sha)
+    except (head.Refused, OSError):
+        return "head_unreadable"    # nothing unpacked, so nothing to remove
+    try:
+        head.unpack(tarred, sha, ident, dir_fd=held.fd)
+    except (head.Refused, OSError):
+        head.remove(ident, held.fd)
         return "head_unreadable"
     return None
 

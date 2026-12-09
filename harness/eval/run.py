@@ -21,11 +21,10 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import time
 
-from harness import engine, passes, run as live, task as tasks
+from harness import engine, head as head_, passes, run as live, steps, task as tasks
 from harness.eval import Stop, _planned, exit_with, heads_place, score, transient
 
 # The seconds the job may spend before the last case is started, counted from when `plan` was made: the job's 120
@@ -154,6 +153,7 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         if deadline - clock() < takes:
             raise Stop("unanswered")
         head = os.path.join(str(heads), case["id"]) if heads is not None else None
+        held = _held(heads) if head is not None else None
         try:
             attempts = [live.answer(the_task, env, config, watched, clock, head=head)]
             own(attempts[-1])
@@ -170,10 +170,19 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
             # What every attempt used is the case's, summed as a case's several calls are, on the last attempt's Result.
             return attempts[0] if len(attempts) == 1 else dict(attempts[-1], usage=passes._usage(attempts[::-1]))
         finally:
-            if head is not None:
-                shutil.rmtree(head, ignore_errors=True)
+            if held is not None:
+                head_.remove(case["id"], held.fd)
     review.seen, review.retried = seen, retried
     return review
+
+
+def _held(heads):
+    # The heads folder held before the ask, so a head is removed through it: one swapped for a link meanwhile has nothing
+    # removed outside it, and one already a link is not held and nothing is removed (issue 1509).
+    try:
+        return steps.held(str(heads))
+    except steps.Stop:
+        return None
 
 
 def step(env, root, workspace, call=None, clock=time.time):

@@ -5,6 +5,7 @@ ALSO_AT_JOB = ("tests.test_evals.EvalJob.test_a_pass_at_an_alternate_place_alone
 APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
 NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
 SURPLUS_JOB = ("tests.test_evals.EvalJob.test_the_report_counts_each_cases_gating_findings_away_from_the_place",)
+SWAPPED = ("tests.test_evals.EvalJob.test_a_heads_folder_swapped_for_a_link_writes_and_removes_nothing_outside_it",)
 
 SCRATCH_PARTS = ("tests.test_evals.EvalJob.test_a_set_of_no_case_ends_the_run_before_anything_is_read",)
 SURPLUS_GATE = ("tests.test_evals.EvalJob.test_a_gate_set_fails_a_case_on_the_surplus_bound_alone",)
@@ -270,15 +271,26 @@ MUTANTS = [
      '        heads.mkdir(mode=0o700)\n        place.mkdir(mode=0o700)\n', '        place.mkdir(mode=0o700)\n        heads.mkdir(mode=0o700)\n', APART),
     # Issue 614: a Run is given no part of its case's answer, and its head no history.
     ("the head holds the case's answer", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n        (folder / ident / "answer.json").write_text(json.dumps(case["expected"]))\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / "answer.json").write_text(json.dumps(case["expected"]))\n', NO_ANSWER),
     ("a folder of the head is named for the case's answer", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n        (folder / ident / case["expected"]["criterion"]).mkdir()\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / case["expected"]["criterion"]).mkdir()\n', NO_ANSWER),
     # Issue 622: the head is compared byte for byte, severity varies, and the whole call is compared.
     ("a byte of the head is keyed on the case's verdict", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n        (folder / ident / "mark").write_bytes(b"\\x80" if case["expected"]["verdict"] == "finding" else b"\\x81")\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / "mark").write_bytes(b"\\x80" if case["expected"]["verdict"] == "finding" else b"\\x81")\n', NO_ANSWER),
+    # Issue 1509: the eval unpacks and removes a case's head through the heads folder it holds, never by its path.
+    ("the eval unpacks a case's head by its path", 'harness/eval/__init__.py',
+     'sha, ident, dir_fd=held.fd)\n', 'sha, within(folder, ident))\n', SWAPPED),
+    ("the eval removes a refused head by its path", 'harness/eval/__init__.py', '        head.remove(ident, held.fd)\n',
+     '        __import__("shutil").rmtree(str(folder / ident), ignore_errors=True)\n', SWAPPED),
+    ("the eval holds a heads folder through a link", 'harness/eval/__init__.py', '        held = steps.held(str(folder))\n',
+     '        held = steps.Folder(str(folder), os.open(str(folder), os.O_RDONLY | os.O_DIRECTORY))\n', SWAPPED),
+    ("the eval takes a case id of more than one name", 'harness/eval/__init__.py',
+     '    if not (isinstance(ident, str) and NAME.fullmatch(ident)):\n        return "head_unreadable"\n', '', SWAPPED),
+    ("the eval unpacks over a head already there", 'harness/eval/__init__.py',
+     '        return "head_unreadable"    # a head already there is not this case\'s to remove\n', '', SWAPPED),
     # Issue 610: one Finding at the place, and one gating Finding away from every place, and the report counts them.
     ("the job keeps no count", 'harness/eval/__init__.py', '            surplus[entry["id"]] = said["surplus_gating"]\n', '            pass\n', SURPLUS_JOB),
     ("the job keeps no count of one", 'harness/eval/__init__.py', '        if said.get("surplus_gating"):\n', '        if said.get("surplus_gating", 0) > 1:\n', SURPLUS_JOB),
