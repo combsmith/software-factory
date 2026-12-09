@@ -288,7 +288,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     and those the pass before served are owed again, and what was seen is short. `tracking` is the numbers the passes
     recorded the tracking issue under, which is never an issue that left (issue 916). `stages` times what it read of the
     open pull requests, of those newly left, of those gone and of the issues, apart, and the pushes (issue 1025).
-    `budget` bounds every issue read; one not begun waits, or is owed if it left or was (issue 1739)."""
+    `budget` bounds every issue read; one not whole waits, or is owed if it left or was (issue 1739)."""
     controller = config["controller"]
     home, accounts_held = controller["home"]["repo"], controller["accounts"]
     identities, _ = seen_.identities(accounts_held)
@@ -361,8 +361,9 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
                                     since, **(dict(ended, told=told) if held is not None else {})))
         except Unanswered:
             parts.append(([], [], False))
-        if parts[-1][-1] is not True and (held is not None or number in owing):
-            unread_issues.append(number)
+        # An open issue read short keeps its wait (Carbon).
+        if parts[-1][-1] is not True:
+            (unread_issues if held is not None or number in owing else waits).append(number)
         stages.add(tally, "seen_issues", began)
     if told and not seen_.repo_read(transport, home):
         unread_issues += [g["item"]["number"] for g in told]
@@ -372,9 +373,13 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         unread_issues = unbegun + unread_issues
         parts.append(([], [], False))
         newly_issues = [n for n in newly_issues if n not in unbegun]
-    # An open issue not begun waits, short once its stamp is older than the window; unlisted, each keeps waiting.
-    # A first stamp precedes the last pass's reads: the record two back's now, else `since`.
-    fresh = (before[-2].get("now") if before and len(before) > 1 else None) or since
+    # An open issue not read whole waits, short once its stamp is older than the window; unlisted, each keeps waiting.
+    # First stamps: two back's now if the last pass read issues' writes, else short, a second before `since` (security).
+    fresh = before[-2].get("now") if before and len(before) > 1 and (before[-1].get("issues") or any(
+        isinstance(e.get("item"), dict) and e["item"].get("type") == "issue" and e.get("code") in (reads_.MOVED, reads_.BUDGET)
+        for e in before[-1].get("left_out") or [])) else None
+    fresh = fresh or (datetime.datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=1)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
     waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
         {"number": n, "at": waited.get(n) or fresh} for n in waits]
     # A stamp past the window misses writes, waiting or read now (Astra).

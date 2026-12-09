@@ -1,6 +1,6 @@
 # 1788. Open issues past the issue budget wait their turn, whole in the window
 
-Status: accepted. 2026-12-08, the Solution Architect, the stamp included, keyed by the security read; issue 1739. Narrows decision 0230 where the budget leaves an open issue unread, and extends 0235.
+Status: replaced by `docs/decisions/1789-open-issues-past-the-budget-wait-their-turn-stamped-from-the-last-read.md`, which holds the rule in force.
 
 ## Decision
 
@@ -30,7 +30,7 @@ Unbounded, these reads let anyone opening many issues spend the Controller's rat
 | An issue read once its stamp is older than `since` leaves reconciliation short | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an issue read past its wait's window is whole" |
 | A first wait is stamped with the record two back's `now` | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "a wait is stamped with the last record's time" |
 | With no record two back, a first wait is stamped `since` | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "with no record two back, a wait is stamped with the last record's time" |
-| An open issue begun and read short is short at once and waits no more | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an open issue read short waits" |
+| An open issue begun and read short is short at once and waits no more | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an open issue read short is whole" |
 | Unlisted, those waiting keep waiting | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "the issues waiting stop waiting where the issues cannot be listed" |
 | An owed open issue read short stays owed | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an owed open issue read short is not owed" |
 | An issue waiting keeps its first stamp | `tests/test_controller.py::test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window`, `controller/__main__.py`, mutant: "an issue waiting is stamped anew each pass" |
