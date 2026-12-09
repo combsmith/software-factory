@@ -3405,6 +3405,11 @@ class Entry(unittest.TestCase):
         record = entry_with(before, serving=None)
         self.assertEqual((record["reconciled"]["owed_issues"], [s for s in spied if s[0] == "issue"]), ([5, 41], []))
         self.assertIn("reconciliation_unreadable", record["alerts"])
+        # So too where the issue owed is stamped inside the window (issue 1780).
+        inside = dict(before, issues=[], reconciled=dict(held, owed_issues=[9],
+                                                         waiting_issues=[{"number": 9, "at": "2026-10-12T10:30:00Z"}]))
+        record = entry_with(inside, serving=None)
+        self.assertEqual((record["reconciled"]["owed_issues"], "reconciliation_unreadable" in record["alerts"]), ([9], True))
         # And with nothing served before or owed there is nothing to owe, and nothing short.
         record = entry_with(dict(before, issues=[]), serving=None)
         self.assertNotIn("owed_issues", record["reconciled"])
@@ -3516,6 +3521,10 @@ class Entry(unittest.TestCase):
                 record = entry_with(start, ended=(41,), repo=repo)
                 self.assertEqual((record["reconciled"]["owed_issues"], "reconciliation_unreadable" in record["alerts"],
                                   [e["alert"] for e in record["reconciliation"]]), ([41], True, ["issue_waiting_long"]), repo)
+        # So too where its stamp, from the record two back, is inside the window.
+        record = entry_with(before, ended=(41,), repo=(True, False), older=(earlier,))
+        self.assertEqual((record["reconciled"]["owed_issues"], "reconciliation_unreadable" in record["alerts"],
+                          record["reconciliation"]), ([41], True, []))
         # Nothing left, nothing kept as left: the repo is not read.
         entry_with(dict(before, issues=[issue(5)]))
         self.assertEqual(probes, [])
