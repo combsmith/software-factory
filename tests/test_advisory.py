@@ -1495,7 +1495,7 @@ class Shown(unittest.TestCase):
         self.assertEqual((failed["title"].split(":")[0], failed["annotations"]), ("failed (transport)", []))
         self.assertTrue(advice.showable(failed))
         # A path or words that hide a mark are not annotated as they are: the path is counted as no line.
-        hidden = read(answered(said(line=3, message="One\ufe0f\u3164 two")))
+        hidden = read(answered(said(line=3, message="One\ufe0f\u3164\u034f\u17b4\U0001d173 two")))
         note, = advice.shown(hidden)["annotations"]
         self.assertEqual(note["message"], "One two")
         hidden["findings"][0]["location"]["path"] = "kernel/de\u200bcide.py"

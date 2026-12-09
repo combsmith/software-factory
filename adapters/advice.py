@@ -51,8 +51,9 @@ HEADLINE = 255          # the characters of an annotation's title, GitHub's own 
 MESSAGE = 8000          # the characters of an annotation's message: under GitHub's 64 KiB whatever they are
 # What no annotation's words or path hold: a control but a message's newline and tab, a mark that turns a line, a
 # blank no space, a variation selector, half a surrogate pair; and a line's end, shown as a space.
-UNSHOWN = ("[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f"
-           "\u3164\ud800-\udfff\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
+UNSHOWN = ("[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
+           "\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ud800-\udfff\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb"
+           "\U0001d173-\U0001d17a\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
 PARTED = "[\r\x0b\x0c\x85\u2028\u2029]"
 CODED = re.compile(r"(completed|incomplete \([a-z_]{1,31}\)|failed \([a-z_]{1,31}\)): ([0-9]{1,3}) blocking, ([0-9]{1,3}) "
                    r"major, ([0-9]{1,3}) minor, ([0-9]{1,3}) info; [0-9]{1,3} off the change")
