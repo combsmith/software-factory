@@ -1494,9 +1494,11 @@ def slice_of(rows: list, count: int, bound=None) -> list:
     return pages
 
 
-def older_than(floor: str, count) -> dict:
-    """The one-row read of the runs created before `floor`, as the port asks it for their count (issue 1742)."""
-    found = slice_of([nth_run(0)], count)[0]
+def older_than(floor: str, count, row=None) -> dict:
+    """The one-row read of the runs created before `floor`, as the port asks it for their count, with the newest of them,
+    a second before `floor` unless named (issue 1742)."""
+    second = (datetime.datetime(2026, 12, 8) - datetime.datetime.strptime(floor, "%Y-%m-%dT%H:%M:%SZ")).total_seconds()
+    found = slice_of([] if count == 0 and row is None else [row or nth_run(0, second=int(second) + 1)], count)[0]
     found["request"]["call"] = found["request"]["call"].replace("per_page=100", "per_page=1&created=%3C" + floor)
     return found
 
@@ -1794,6 +1796,30 @@ class Records(unittest.TestCase):
         floor = rows[2]["created_at"]
         got, _ = self.read(*slice_of(rows, 5), older_than(floor, 3), per_page=100, floor=floor)
         self.assertIs(got["complete"], False)
+
+    def test_a_crossing_slice_giving_more_runs_than_it_counts_or_one_run_twice_is_not_whole(self):  # issue 1742
+        rows = [nth_run(0), nth_run(1)]
+        got, _ = self.read(*slice_of(rows, 1), older_than(rows[0]["created_at"], 0), per_page=100,
+                           floor=rows[0]["created_at"])
+        self.assertIs(got["complete"], False)
+        rows[1]["id"] = rows[0]["id"]
+        got, _ = self.read(*slice_of(rows, 2), older_than(rows[0]["created_at"], 1), per_page=100,
+                           floor=rows[0]["created_at"])
+        self.assertIs(got["complete"], False)
+
+    def test_a_count_below_the_floor_without_a_run_before_it_is_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(4)]
+        floor = rows[2]["created_at"]
+        for found in (older_than(floor, 1, row=rows[2]), slice_of([], 1)[0]):
+            found["request"]["call"] = older_than(floor, 1)["request"]["call"]
+            got, _ = self.read(*slice_of(rows, 4), found, per_page=100, floor=floor)
+            self.assertIs(got["complete"], False, found["response"]["body"])
+
+    def test_a_page_ending_in_the_floors_second_reads_on_to_the_next(self):  # issue 1742
+        rows = [nth_run(n) for n in range(300)]
+        rows[100]["created_at"] = floor = rows[99]["created_at"]
+        got, _ = self.read(*slice_of(rows, 300)[:2], older_than(floor, 199), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"]), (101, True))
 
     def test_a_row_whose_creation_is_no_time_at_a_floor_is_not_whole(self):  # issue 1742
         for odd in (None, "2026-12-07", 7):

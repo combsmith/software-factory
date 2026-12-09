@@ -133,7 +133,7 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int, floor
         first = count if first is None else first
         if _crosses(got, floor):
             older = base.replace("per_page=%d" % per_page, "per_page=1") + "&created=%3C" + floor
-            return _below(transport, older, got, rows, reads, seen, first, whole, floor)
+            return _below(transport, older, got, rows, reads, seen, first, whole and len(got) <= count, floor)
         ids = [_id(row) for row in got]
         rows += [row for row, i in zip(got, ids) if i is None or i not in seen]
         seen.update(ids)
@@ -163,15 +163,16 @@ def _crosses(rows: list, floor) -> bool:
 
 
 def _below(transport, url: str, got: list, rows: list, reads: list, seen: set, first: int, whole: bool, floor: str):
-    """A walk ended at the page crossing `floor`, its older rows dropped. Whole only if the slice was, each creation is a
-    time, and the ids kept and the count below, read from `url`, number the first count."""
+    """A walk ended at the page crossing `floor`, its older rows dropped. Whole if the slice was, with times and ids
+    once, and the ids kept and the count read from `url`, with a run before `floor`, number the first."""
     if not all(isinstance(row, dict) and _time(row.get("created_at")) for row in got):
         return rows, reads, False
+    once = len({_id(row) for row in got}) == len(got)
     got = [row for row in got if row["created_at"] >= floor]
     ids = [_id(row) for row in got]
     rows += [row for row, i in zip(got, ids) if i is None or i not in seen]
     seen.update(ids)
-    if not whole or len(set(ids)) != len(got):
+    if not whole or not once:
         return rows, reads, False
     try:
         answer = transport.send(request("GET", url, headers=FRESH))
@@ -180,8 +181,10 @@ def _below(transport, url: str, got: list, rows: list, reads: list, seen: set, f
         reads.append(read_at(answer))
     except Unanswered:
         return rows, reads, False
-    older = answer["body"].get("total_count")
-    return rows, reads, type(older) is int and older >= 0 and len(seen) + older == first
+    older, under = answer["body"].get("total_count"), answer["body"].get("workflow_runs")
+    return rows, reads, type(older) is int and older >= 0 and len(seen) + older == first \
+        and isinstance(under, list) and len(under) == min(older, 1) and all(
+            isinstance(row, dict) and _time(row.get("created_at")) and row["created_at"] < floor for row in under)
 
 
 def _slice(transport, url: str, workflow: str, per_page: int, reads: list, floor=None) -> tuple:
