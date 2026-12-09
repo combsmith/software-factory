@@ -4,9 +4,9 @@ and written to the folder `OUT` for the pass job's next steps (#193's ruling 10 
 
 1. It mints the Controller App's installation token for the home repo, from `CONTROLLER_APP_KEY`, with the reads its
    grant in `config/apps.json` allows and no write, and revokes it when the pass ends, whatever happened.
-2. It reads the last two passes' records (`adapters/passes.py`) and waits out the read gap after the last one's read
-   began (decision 0043).
-3. It reads what started the pass from its own run, `GITHUB_RUN_ID`; `FACTORY_PAUSED` on the org and the repo; the
+2. It reads its own run, `GITHUB_RUN_ID`, where a re-run stops; then the last two passes'
+   records (`adapters/passes.py`), and waits out the read gap after the last one's read began (decision 0043).
+3. It reads `FACTORY_PAUSED` on the org and the repo; the
    run records, with the outcomes the records before it read (`records.known`) and when their Runs began
    (`records.begun`), or with those records unread the newest behind them, for that cache alone (issue 1491), the jobs
    of the rest asked for the open pull requests' Runs alone, 50 at most (decisions 0193 and 0196); the facts of each
@@ -656,12 +656,11 @@ def one_pass(transport, config: dict, run_id: str, clock=time.time, sleep=time.s
     `stages` times each, the wait apart from the reads; `pool` open pull requests are read at once."""
     controller = config["controller"]
     with stages.stage("records_before"):
-        # A re-run stops before any other read and records nothing, so no later pass can miss what it did, on the
-        # poller's page or off it (issue 1773). Its attempt unread stops it too, never read as a dispatch.
+        # A re-run stops before any other read and records nothing, so no later pass can miss what it did (issue 1773).
         started = passes.started(transport, controller["home"]["repo"], run_id)
-        if started is None:
+        if started is None or type(started.get("attempt")) is not int:
             raise Stop("run_unreadable")
-        if type(started.get("attempt")) is not int or started.get("attempt") != 1:
+        if started["attempt"] != 1:
             raise Stop("pass_rerun")
         previous = passes.records(transport, controller["home"]["repo"], controller["home"]["branch"],
                                   controller["workflows"]["poller"], int(run_id))

@@ -1387,21 +1387,25 @@ class Chain(unittest.TestCase):
         clock = 1_791_806_400 - 23 * 3600     # NOW
 
         def through(attempt, before=(last,)):
-            started, slept, seen = dict(first, attempt=attempt), [], []
+            started, slept, seen, asked = dict(first, attempt=attempt), [], [], []
 
             def read(transport, config_, run_id, previous, now, *rest):
                 seen.append(previous)
                 return reads(pulls=[pr(1)], attempt=attempt)
-            with unittest.mock.patch.object(entry.passes, "records", lambda *a: list(before)), \
+            with unittest.mock.patch.object(entry.passes, "records", lambda *a: asked.append(a) or list(before)), \
                     unittest.mock.patch.object(entry.passes, "started", lambda *a: started), \
                     unittest.mock.patch.object(entry, "read", read):
-                out = entry.one_pass(None, told, "123", clock=lambda: clock, sleep=slept.append)
+                try:
+                    out = entry.one_pass(None, told, "123", clock=lambda: clock, sleep=slept.append)
+                except entry.Stop as stop:
+                    # A re-run, or an attempt unread, stops at once: no records asked, no wait, nothing read.
+                    return stop.code, asked, slept, seen
             return slept, seen, [e.get("advisory_ask") for e in out["record"]["pull_requests"]]
         self.assertEqual(through(1), ([120], [[last]], [True]))
-        for attempt in (2, True):
-            with self.assertRaises(entry.Stop) as stopped:
-                through(attempt)
-            self.assertEqual(stopped.exception.code, "pass_rerun", attempt)
+        for attempt in (2, 0):
+            self.assertEqual(through(attempt), ("pass_rerun", [], [], []), attempt)
+        for attempt in (True, 1.0, None):
+            self.assertEqual(through(attempt), ("run_unreadable", [], [], []), attempt)
 
     def test_a_successor_starts_only_for_an_item_due_at_the_end(self):  # decisions 0036, 0043
         enqueued = reads(pulls=[pr(reviews=[support.review()])], runs=[run()])
@@ -3958,23 +3962,23 @@ class Entry(unittest.TestCase):
         self.assertEqual(record["reconciled"]["owed"], [])
 
     def stopped_at_its_run(self, answer):
-        """The entry, its own run answered as given; and what it asked after that read, where only the token's revoke
-        may follow."""
+        """The entry, its own run answered as given, with what it slept; and what it asked after that read, where only
+        the token's revoke may follow."""
         run = ("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))
         table = self.table()
         table[run] = answer
         hub = Hub(table)
-        out = self.run_entry(hub)[:3]
+        code, printed, files, slept = self.run_entry(hub)
         sent = [(r["method"], r["path"]) for _, r in hub.sent]
-        return out, sent[sent.index(run) + 1:]
+        return (code, printed, files, slept), sent[sent.index(run) + 1:]
 
     def test_a_pass_that_is_a_rerun_stops_at_once_and_writes_nothing(self):  # issue 1773
         started = self.table()[("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))]
         for attempt in (2, 3):
             rerun = copy.deepcopy(started)
             rerun["body"]["run_attempt"] = attempt
-            (code, printed, files), sent = self.stopped_at_its_run(rerun)
-            self.assertEqual((code, printed, files), (1, "pass_rerun\n", {}), attempt)
+            out, sent = self.stopped_at_its_run(rerun)
+            self.assertEqual(out, (1, "pass_rerun\n", {}, []), attempt)
             self.assertEqual(sent, [("DELETE", "/installation/token")], attempt)
         # Its first attempt, beside it, passes.
         self.assertEqual(self.run_entry(Hub(self.table()))[:2], (0, "passed\n"))
@@ -3984,8 +3988,8 @@ class Entry(unittest.TestCase):
         unread = copy.deepcopy(started)
         unread["body"]["run_attempt"] = "1"
         for answer in ({"status": 502, "headers": {}, "body": None}, unread):
-            (code, printed, files), sent = self.stopped_at_its_run(answer)
-            self.assertEqual((code, printed, files), (1, "run_unreadable\n", {}), answer["status"])
+            out, sent = self.stopped_at_its_run(answer)
+            self.assertEqual(out, (1, "run_unreadable\n", {}, []), answer["status"])
             self.assertEqual(sent, [("DELETE", "/installation/token")], answer["status"])
 
     def test_the_records_before_are_read_only_after_the_passs_own_attempt(self):  # issue 1773
