@@ -4,7 +4,7 @@ TARGETS = ("harness/reread.py",)
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("a Run's read again downloads every outcome its pass read", 'harness/reread.py',
-     '"number": number}, **held(record))', '"number": number})', ("tests.test_steps.Reread.test_a_runs_records_read_keeps_the_outcomes_its_pass_read",)),
+     '"number": number}, **held(record),', '"number": number},', ("tests.test_steps.Reread.test_a_runs_records_read_keeps_the_outcomes_its_pass_read",)),
     ("outcomes are kept from what is no pass record", 'harness/reread.py',
      'if not isinstance(record, dict) or shared.errors(record, "pass"):', 'if not isinstance(record, dict):', ("tests.test_steps.Reread.test_a_runs_records_read_keeps_the_outcomes_its_pass_read",)),
     ("the kept outcomes are not the pass record's", 'harness/reread.py',
@@ -108,8 +108,14 @@ MUTANTS = [
      'issues_.stood(transport, home, number, who)', 'issues_.stood(transport, home, number, None)', ('tests.test_steps.Reread.test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act',)),
     # Issue 1742: a one-item read of the run list stops at its own item's creation.
     ("the read again hands the run list no floor", 'harness/reread.py',
-     '**held(record),\n                              floor=floor(transport, home, number, now))',
+     '**held(record),\n                              floor=bottom)',
      '**held(record))', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
+    ("the read again's creation is read under the run list's stage", 'harness/reread.py',
+     '    with shared.staged("pull"):     # its own', '    with shared.staged("run_records"):     # its own',
+     ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
+    ("the read again's floor is taken at the facts' clock", 'harness/reread.py',
+     'bottom = floor(transport, home, number, now)', 'bottom = floor(transport, home, number, clock())',
+     ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
     ("the read again's floor is now less BEHIND alone", 'harness/reread.py',
      'records.floor([made.get("created_at") if isinstance(made, dict) else None], now)',
      'records.floor([], now)', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),

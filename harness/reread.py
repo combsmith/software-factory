@@ -70,10 +70,12 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
     `record`, the pass record that admitted the Run, gives the outcomes it read, which are not read again (`held`)."""
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
+    with shared.staged("pull"):     # its own read, named apart from the run list's (decision 0187)
+        bottom = floor(transport, home, number, now)
     with shared.staged("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
                               began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record),
-                              floor=floor(transport, home, number, now))
+                              floor=bottom)
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     with shared.staged("lens_records"):

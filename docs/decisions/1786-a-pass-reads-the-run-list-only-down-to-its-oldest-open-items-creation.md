@@ -6,21 +6,21 @@ Status: accepted. 2026-12-08, the Solution Architect ruled; issue 1742. Amends t
 
 | What | Decided |
 |---|---|
-| The floor | The earlier of the oldest listed open item's creation, and now less `BEHIND`, 45 days, not SA-1742's 35: a re-run keeps its creation. Derived each pass, never stored. |
+| The floor | The earlier of the oldest listed open item's creation, and now less `BEHIND`, 45 days, not SA-1742's 35. Derived each pass, never stored. |
 | Reopened | A reopened item, listed again, pulls the floor back. |
-| The stop | The walk ends at the first page holding a run created before the floor, dropping earlier rows. |
+| The stop | The walk ends at the first page holding a run below the floor, dropping those below. |
 | Whole at a floor | The page rules hold and kept ids plus the count below equal the first count. |
-| No floor | A creation that is no time, or an issue list read short: the whole list, as in 1741. |
+| No floor | A creation not a time, or an issue list read short: the whole list, as 1741 does. |
 | Fail closed | The count below unanswered or no whole number, the sum off, or `SLICES` slices above the floor: not whole. |
 | What bounds it | The runs created since the floor, not the list's age. |
 
-`adapters/records.py::_list` and `records.floor` hold the exact form; `controller/__main__.py` hands the floor; `harness/reread.py` and `harness/read.py` hand their own item's.
+`adapters/records.py::_list` and `records.floor` hold the exact form; `controller/__main__.py` hands the floor, `harness/reread.py` and `harness/read.py` their own item's.
 
-Limits: the count below's `created=<F` waits on 1741's owed trial. `controller/feed.py`'s reach stops at the floor. The stop takes GitHub's newest-creation-first order. An opening Run (issue 342) predates its pull request, so falls below a floor its issue does not set; dormant while no opener is set, issue 1792. Below the floor, `run_unnamed` (and its count toward `runs_unnamed`) and `runs_never_started` age out with no person's act, narrowing 0036 and 0116; issue 1793.
+Limits: the count below's `created=<F` waits on 1741's owed trial. `controller/feed.py`'s reach stops at the floor. The stop takes GitHub's newest-creation-first order. An opening Run (issue 342) predates its pull request, so falls below a floor its issue does not set; dormant while no opener is set, issue 1792. Below the floor, `run_unnamed` (and its count toward `runs_unnamed`) and `runs_never_started` age out with no person's act, narrowing 0036 and 0116; issue 1793. An act's floor can sit above its pass's: `runs_unnamed` and `runs_never_started` count fewer.
 
 ## Why
 
-Every pass reads every run ever dispatched, past 9,991 within months. A run older than the oldest open item is on a closed one, which no per-item rule reads. `BEHIND` keeps the cross-item windows. A re-run keeps its creation, starting up to 30 days on, so `BEHIND` stands 30 days past the longest; the Builder ruled the departure. A window by Run time was rejected: a reopened item would lose its Runs.
+Every pass reads every run ever dispatched, past 9,991 within months. A run older than the oldest open item is on a closed one, which no per-item rule reads. `BEHIND` keeps the cross-item windows. A re-run keeps its creation, starting up to 30 days on, so `BEHIND` stands 30 days past the longest; the Builder ruled the departure. A window by Run time was rejected: a reopened item loses its Runs.
 
 ## Boundaries
 

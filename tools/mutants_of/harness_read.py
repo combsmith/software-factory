@@ -10,10 +10,10 @@ MUTANTS = [
      'facts_.run_files_of(controller), facts_.dispatcher_of(controller),',
      'facts_.run_files_of(controller), facts_.dispatcher_of(controller), began={},', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
     ("the reader downloads every outcome its pass read", 'harness/read.py',
-     '                              **reread.held(record))', '                              )',
+     '**reread.held(record), floor=', 'floor=',
      ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
     ("the reader keeps no outcome its pass read", 'harness/read.py',
-     '                              **reread.held(record))', '                              kept={}, engines={})',
+     '**reread.held(record), floor=', 'kept={}, engines={}, floor=',
      ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
     # Pull request 688, the fourth dry run: the approving act found no Decision, and could not have read its diff.
     ("an approving Run's name is read by the Decision's action", 'harness/read.py',
@@ -219,8 +219,8 @@ MUTANTS = [
      '        pass     # whatever else', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
     # Issue 1742: the reader's read of the run list stops at its pull request's creation.
     ("the reader hands the run list no floor", 'harness/read.py',
-     '**reread.held(record), floor=records.floor([first.get("created_at")], clock()))',
-     '**reread.held(record))', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
-    ("the reader's floor is now less BEHIND alone", 'harness/read.py',
-     'floor=records.floor([first.get("created_at")], clock()))', 'floor=records.floor([], clock()))', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
+     '**reread.held(record), floor=bottom)', '**reread.held(record))', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
+    ("the reader's floor is of another item", 'harness/read.py',
+     'bottom = reread.floor(transport, home, number, clock())', 'bottom = reread.floor(transport, home, number + 1, clock())',
+     ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
 ]

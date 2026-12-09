@@ -292,6 +292,7 @@ class Reader(unittest.TestCase):
             pulled["created_at"] = created
         listed = {"runs": list(runs), "unidentified": [], "complete": complete, "reads": [], "github_ids": {}}
         calls["recorded"], calls["listed"], calls["asked"], calls["opener"] = [], [], [], []
+        calls["pulls"] = []
         calls["opened"], calls["opened_role"] = [], []
         made = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}
 
@@ -331,7 +332,7 @@ class Reader(unittest.TestCase):
                 unittest.mock.patch.object(read.facts_, "opener_of", lambda *told: (12, "Bot")), \
                 unittest.mock.patch.object(read.applied, "opened", read_opened), \
                 unittest.mock.patch.object(read.facts_, "opener_role", lambda kernel: "dev-lead"), \
-                unittest.mock.patch.object(read.pull, "read", lambda *a: pulled), \
+                unittest.mock.patch.object(read.pull, "read", lambda *a: calls["pulls"].append(a[1:]) or pulled), \
                 unittest.mock.patch.object(read.pull, "base", lambda *a: {"head": "b" * 40}), \
                 unittest.mock.patch.object(read.pull, "change", lambda *a: change), \
                 unittest.mock.patch.object(read.texts, "issues", read_issues), \
@@ -381,8 +382,11 @@ class Reader(unittest.TestCase):
         self.assertEqual(self.go(record=dict(RECORD, runs=[failed]))[4]["listed"],
                          [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}, "floor": None})])
         # The pull request read first gives its own creation, the floor of the run list's read (issue 1742).
-        self.assertEqual(self.go(created="2020-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2020-01-01T00:00:00Z")
+        floored = self.go(created="2020-01-01T00:00:00Z")[4]
+        self.assertEqual((floored["listed"][0][1]["floor"], floored["pulls"]), ("2020-01-01T00:00:00Z", [(HOME, 42)] * 2))
         self.assertIsNone(self.go(created="yesterday")[4]["listed"][0][1]["floor"])
+        # A newer one's floor stands at now less `BEHIND`, earlier than the creation.
+        self.assertLess(self.go(created="2999-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2999")
         self.assertEqual(calls["asked"], [{"repo": HOME, "numbers": [42], "lenses": {"pr-review"}, "authority": AUTHORITY}])
         # A list read short holds them to nothing recorded, not whole: the Task is refused rather than built on it.
         self.assertEqual(self.go(complete=False)[4]["recorded"], [({}, False, [])])
@@ -1253,7 +1257,7 @@ class Reread(unittest.TestCase):
                     unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: told.append(k) or tc.listed([])), \
                     unittest.mock.patch.object(reread.facts_, "snapshot", lambda *a, **k: (support.facts(), "t", HEAD)), \
                     unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
-                reread.item("t", config, 42, support.NOW, lambda: support.NOW)
+                reread.item("t", config, 42, support.NOW, lambda: "2026-10-12T13:00:00Z")
             return told[-1]["floor"]
         old, new = "2026-07-01T00:00:00Z", "2026-10-01T00:00:00Z"
         self.assertEqual(item({"number": 42, "created_at": old}), old)
@@ -1263,6 +1267,10 @@ class Reread(unittest.TestCase):
         # A creation unread, or no time, hands no floor: the whole list is read, as before.
         for answer in (github.Unanswered("no"), {"number": 42}, {"number": 42, "created_at": "yesterday"}, ["x"]):
             self.assertIsNone(item(answer), answer)
+        # Any other fault of that read stops the act, named as the pull request's read, not the run list's (0187).
+        with self.assertRaises(KeyError) as named:
+            item(KeyError("status"))
+        self.assertEqual(named.exception.stage, "pull")
 
     def test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act(self):  # decision 0232, issue 964
         # The read again joins the issue a pull request the Factory opened was opened for, as the pass does: its state
