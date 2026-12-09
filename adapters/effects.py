@@ -725,9 +725,9 @@ def _review(transport, item: dict, req: dict, login: str) -> dict:
 
 
 def _check(transport, item: dict, req: dict, login: str) -> dict:
-    """A check run: recovered by its `external_id`, the Effect's own, on the commit (section 3.6), else made once,
-    complete, with its annotations; read back by its id, by this App, on the commit, with as many annotations as were
-    asked. Each annotation's surface is the check run's key and the Finding's ref."""
+    """A check run: recovered by its `external_id` on the commit (section 3.6), else made once, complete, with its
+    annotations; claimed from the create's answer, or read by id if recovered, by this App, on the commit, with the
+    annotations asked. Each annotation's surface is the check run's key and the Finding's ref."""
     if len(req["annotations"]) > ANNOTATIONS:
         return _back("failed", None, reason="too_many_annotations")
     repo, app = item["repo"], login[: -len("[bot]")] if login.endswith("[bot]") else login
@@ -749,13 +749,16 @@ def _check(transport, item: dict, req: dict, login: str) -> dict:
                 "annotations": [{"path": a["path"], "start_line": a["start_line"], "end_line": a["end_line"],
                                  "annotation_level": LEVEL.get(a["severity"], "notice"), "message": a["body"]}
                                 for a in req["annotations"]]}}))
-        made = _body(answer, 201)
-        if not isinstance(made, dict):
+        back = _body(answer, 201)
+        if not isinstance(back, dict):
             return _fault(answer)
-    cid = made.get("id")
-    back = _body(_sent(transport, request("GET", "/repos/%s/check-runs/%d" % (repo, cid))), 200) \
-        if type(cid) is int else None
-    if not (isinstance(back, dict) and back.get("id") == cid and back.get("external_id") == req["external_id"]
+        cid = back.get("id")
+    else:
+        cid = made.get("id")
+        back = _body(_sent(transport, request("GET", "/repos/%s/check-runs/%d" % (repo, cid))), 200) \
+            if type(cid) is int else None
+    if not (isinstance(back, dict) and type(cid) is int and back.get("id") == cid
+            and back.get("external_id") == req["external_id"]
             and back.get("name") == req["name"] and back.get("status") == "completed"
             and back.get("conclusion") == req["conclusion"]
             and back.get("head_sha") == req["commit"] and isinstance(back.get("app"), dict)

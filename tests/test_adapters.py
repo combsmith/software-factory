@@ -6103,7 +6103,7 @@ REFUSALS = {
     ("P-4", 2): None, ("P-4", 3): None, ("P-4", 9): None,   # a trial's own writes and reads of a file
     ("P-43", 3): None,                 # a review written by the trial, which no port writes yet
     ("P-44", 3): "runs",               # a list of runs GitHub did not find
-    # A check run read back by id at once after its create, 404, the write kept: the read Apply asks (P-93).
+    # A check run read by id at once after its create, 404, the write kept; Apply asks it only of one recovered (P-93).
     ("P-93", 7): "apply", ("P-93", 27): "apply",
     ("P-52", 2): None,                 # the org's own variable, refused the Controller's token: no port asks it (issue 362)
     # The queue's writes refused an App without contents: write, which no port makes until it is granted (P-2).
@@ -7093,8 +7093,8 @@ class Contract(unittest.TestCase):
         written, _ = sending.send(*found)
         self.assertEqual([(w["state"], w["reason"]) for w in written["writes"] if w["type"] in effects.DISPATCHES],
                          [("failed", "dispatch_refused"), ("sent", None), ("sent", None)])
-        # A check run read by id just after its create, which P-91.lag recorded as 404 although the write was kept, is
-        # a write sent that claims nothing, never one applied.
+        # A read by id answered 404, as P-91.lag recorded for a check run just made, is asked now only of a check run
+        # recovered from the list (issue 1754): it claims nothing, never one applied.
         from tests import test_apply
         req = apply.requests(test_apply.the_task(), test_apply.result(), test_apply.HEAD, test_apply.ROLE)[1][2]
         made = {"id": 77, "node_id": "CR_kwDOA7", "external_id": "%s:e2" % test_apply.RUN, "head_sha": test_apply.HEAD,
@@ -7106,8 +7106,7 @@ class Contract(unittest.TestCase):
             self.assertEqual((lag["status"], exchanges(name)[at]["request"]["call"].split()[0]), (404, "GET"))
             hub = test_apply.GitHub(
                 (("GET", "/repos/%s/commits/%s/check-runs?check_name=factory%%20%%2F%%20pr-review&filter=all&per_page=100"
-                  % (repo, test_apply.HEAD)), test_apply.ok({"total_count": 0, "check_runs": []})),
-                (("POST", "/repos/%s/check-runs" % repo), test_apply.ok(made, 201)),
+                  % (repo, test_apply.HEAD)), test_apply.ok({"total_count": 1, "check_runs": [made]})),
                 (("GET", "/repos/%s/check-runs/77" % repo), test_apply.ok(lag["body"], lag["status"])))
             self.assertEqual(effects.role_write(hub, test_apply.ITEM, "create_check_run", req, test_apply.LOGIN),
                              {"state": "sent", "key": None, "surfaces": {}, "reason": None})
