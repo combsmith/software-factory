@@ -436,8 +436,8 @@ def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
     nothing where it is neither. The Status is all that comes before the first section, its lines joined, and it
     replaces, or was replaced, only as its first paragraph says, which is the Status tools/check_decisions.py reads
     (issue 1780). A section given twice is counted whole, and a heading of one # after the title, which would end a
-    section unread, is refused (issue 1174). Sections are found as `_sections` and tools/check_decisions.py find
-    them: a fenced line opens none."""
+    section unread, is refused (issue 1174). Sections and lines are told as `_sections` and
+    tools/check_decisions.py tell them: a fenced line opens none."""
     lines, fenced, cut = text.splitlines(), False, None
     for at, line in enumerate(lines):
         fenced = fenced != line.startswith("```")
