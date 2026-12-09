@@ -54,7 +54,8 @@ def held(record) -> dict:
 
 def floor(transport, home: str, number: int, now: str, record=None):
     """Where this item's read of the run list may stop (issue 1742): the earliest of its creation less `LIFE`, now less
-    `BEHIND`, and the unnamed Runs' creations `record` lists, as they are (decision 1794). None where any is unread."""
+    `BEHIND`, and the unnamed Runs' creations `record` lists, as they are (decisions 1794, 1822). None where any is
+    unread."""
     try:
         made = pull.read(transport, home, number)
     except Unanswered:

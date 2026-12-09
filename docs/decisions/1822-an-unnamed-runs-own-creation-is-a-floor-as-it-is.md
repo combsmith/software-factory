@@ -1,4 +1,4 @@
-# 9999. An unnamed Run's own creation is a floor as it is
+# 1822. An unnamed Run's own creation is a floor as it is
 
 Status: accepted. 2026-12-09, the Solution Architect ruled; issue 1819. Amends decisions 1813 and 1794: a Run's life stands behind an item's creation only.
 
