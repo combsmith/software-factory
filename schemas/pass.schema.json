@@ -498,7 +498,7 @@
           }
         },
         "waiting_issues": {
-          "description": "Each open issue the pass's reads hand as waiting for the issue budget, with its stamp, carried as handed (issue 1739). Absent in a record written before it, or with none; then none waits.",
+          "description": "Each open issue whose writes a pass did not read whole for the issue budget, with the stamp the pass gave it when it first waited, kept until read whole or no longer served; reconciliation is short only while a stamp is older than the window (issue 1739). Absent in a record written before it, or with none; then none waits.",
           "type": "array",
           "uniqueItems": true,
           "items": {

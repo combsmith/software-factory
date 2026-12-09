@@ -307,7 +307,7 @@
       "minimum": 1
     },
     "max_issue_requests": {
-      "description": "How many requests one pass sends at most to read the issues, counted as they are sent: once they are spent no further issue's read starts, and each issue not read is left out as `issue_budget`. A read begun finishes, and every pass reads one issue at least (decision 0234). The reads of the issues that left have as many requests again, of their own, those owed first; each not read is owed to the next pass (issue 997).",
+      "description": "How many requests one pass sends at most to read the issues, counted as they are sent: once they are spent no further issue's read starts, and each issue not read is left out as `issue_budget`. A read begun finishes, and every pass reads one issue at least (decision 0234). The writes reads of every issue have as many requests again, of their own: those that left first, each not read owed to the next pass (issue 997); then the open issues, each not read waiting for the next (issue 1739).",
       "type": "integer",
       "minimum": 1
     },

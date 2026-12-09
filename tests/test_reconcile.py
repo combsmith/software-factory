@@ -2118,10 +2118,19 @@ class Carried(unittest.TestCase):
         held = reconcile.carried([], self.effects(), seen(), self.NOW, waiting=waiting)
         self.assertEqual(held["waiting_issues"], waiting)
         before = [{"now": self.NOW, "pull_requests": [], "reconciled": held}]
+        self.assertEqual(reconcile.waiting_issues(before), waiting)
+        # Short only while a stamp is older than the window's start; one exactly at it is whole.
+        self.assertEqual((reconcile.aged(waiting, "2026-10-01T00:00:00Z"), reconcile.aged(waiting, "2026-10-01T00:00:01Z")),
+                         (False, True))
+        self.assertFalse(reconcile.aged([], "2026-10-01T00:00:00Z"))  # none waits: whole (Astra)
         # The next pass carries what it hands, not what the record before held: its own alone, or none.
         later = [{"number": 8, "at": self.NEXT}]
         self.assertEqual(reconcile.carried(before, self.effects(), seen(), self.NEXT, waiting=later)["waiting_issues"], later)
-        self.assertNotIn("waiting_issues", reconcile.carried(before, self.effects(), seen(), self.NEXT))
+        after = reconcile.carried(before, self.effects(), seen(), self.NEXT)
+        self.assertNotIn("waiting_issues", after)
+        self.assertEqual(reconcile.waiting_issues([]), [])
+        # The last record is read, not the first (Astra).
+        self.assertEqual(reconcile.waiting_issues(before + [{"now": self.NEXT, "pull_requests": [], "reconciled": after}]), [])
         # An issue handed twice is carried once, at its oldest stamp, in the place it was first handed.
         twice = [{"number": 7, "at": self.NEXT}, {"number": 6, "at": self.NEXT}, {"number": 7, "at": self.NOW}]
         self.assertEqual(reconcile.carried([], self.effects(), seen(), self.NEXT, waiting=twice)["waiting_issues"],
