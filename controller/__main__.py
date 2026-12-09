@@ -288,7 +288,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     and those the pass before served are owed again, and what was seen is short. `tracking` is the numbers the passes
     recorded the tracking issue under, which is never an issue that left (issue 916). `stages` times what it read of the
     open pull requests, of those newly left, of those gone and of the issues, apart, and the pushes (issue 1025).
-    `budget` bounds every issue read; one not read whole waits, or is owed if it left or was (issue 1739)."""
+    `budget` bounds every issue read; one not whole waits, or is owed if it left or was (issue 1739)."""
     controller = config["controller"]
     home, accounts_held = controller["home"]["repo"], controller["accounts"]
     identities, _ = seen_.identities(accounts_held)
