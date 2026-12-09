@@ -147,8 +147,8 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     number = parts["item"]["number"]
-    # Its creation less a Run's life is the floor of the run list's read, none where it is unread (issue 1742, decision
-    # 1813); the head is read after.
+    # Its creation less a Run's life, or now less `BEHIND` if earlier, is the floor of the run list's read, none where it
+    # is unread (issue 1742, decision 1813); the head is read after.
     with reading("pull"):
         bottom = reread.floor(transport, home, number, clock())
     # The threads are held to what the item's Lenses recorded, read from their Runs (adapters/applied.py, issue 338).
