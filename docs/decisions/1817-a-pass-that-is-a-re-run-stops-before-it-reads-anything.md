@@ -1,4 +1,4 @@
-# 9999. A pass that is a re-run stops before it reads anything
+# 1817. A pass that is a re-run stops before it reads anything
 
 Status: accepted. 2026-12-09, the Solution Architect's ruling on issue 1773. Extends records 1783 and 1446, and narrows 1783's Limit; at the entry an unread attempt no longer reads as a dispatch (0043).
 
