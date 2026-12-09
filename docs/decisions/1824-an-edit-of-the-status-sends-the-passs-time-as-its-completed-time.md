@@ -1,4 +1,4 @@
-# 0000. An edit of the status sends the pass's time as its completed time
+# 1824. An edit of the status sends the pass's time as its completed time
 
 Status: accepted. 2026-12-09, the Solution Architect's ruling on issue 890, from trial P-91. Amends decision 0118's rows "Its conclusion" and "Read back"; its other rows stand.
 
