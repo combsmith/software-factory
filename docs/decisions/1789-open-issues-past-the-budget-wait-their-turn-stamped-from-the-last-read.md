@@ -1,6 +1,6 @@
 # 1789. Open issues past the budget wait their turn, stamped from the last read
 
-Status: replaced by `docs/decisions/0000-open-issues-past-the-budget-wait-in-a-queue-those-read-short-last.md`, which holds the rule in force.
+Status: replaced by `docs/decisions/1814-open-issues-past-the-budget-wait-in-a-queue-those-read-short-last.md`, which holds the rule in force.
 
 ## Decision
 
