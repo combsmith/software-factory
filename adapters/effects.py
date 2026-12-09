@@ -650,6 +650,8 @@ def advisory_permits(item: dict, head: str, lens: str, run: str) -> tuple:
 def advisory_write(transport, item: dict, head: str, run: str, lens: str, output: dict, login: str) -> dict:
     """What showing Lens `lens`'s Result did, read back as `role_write` reads a Role's check run: `{state, key, ...}`,
     through a transport that sends only what `advisory_permits` allows."""
+    if not advice.showable(output):
+        return _back("failed", None, reason="not_showable")     # nor is a check run of it recovered
     allowed = Allowed(transport, *advisory_permits(item, head, lens, run))
     req = {"commit": head, "name": advice.CHECK % lens, "conclusion": "neutral", "external_id": "%s:%s" % (run, lens),
            "annotations": []}
@@ -790,7 +792,8 @@ def _check(transport, item: dict, req: dict, login: str, output=None) -> dict:
             and back.get("conclusion") == req["conclusion"]
             and back.get("head_sha") == req["commit"] and isinstance(back.get("app"), dict)
             and back["app"].get("slug") == app and isinstance(back.get("output"), dict)
-            and back["output"].get("annotations_count") == len(output["annotations"])
+            and type(back["output"].get("annotations_count")) is int
+            and back["output"]["annotations_count"] == len(output["annotations"])
             and isinstance(back.get("node_id"), str) and back["node_id"]):
         return _back("sent", None)
     key = back["node_id"]

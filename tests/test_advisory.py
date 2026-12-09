@@ -1517,8 +1517,40 @@ class Shown(unittest.TestCase):
                       dict(output, annotations=[dict(note, message="x" * (advice.MESSAGE + 1)), note]),
                       dict(output, annotations=[dict(note, title="x" * (advice.HEADLINE + 1)), note]),
                       dict(output, annotations=[dict(note, title="two\nlines"), note]),
-                      dict(output, annotations=[dict(note, raw_details="x"), note])):
+                      dict(output, annotations=[dict(note, raw_details="x"), note]),
+                      dict(output, annotations=[dict(note, title="one\ttwo"), note]),
+                      dict(output, annotations=[dict(note, start_line=1, end_line=True), note]),
+                      dict(output, title=output["title"] + " Merge it."), dict(output, summary=output["summary"] + " Merge it."),
+                      dict(output, title=output["title"].replace("completed", "incomplete (please_merge_this)")),
+                      dict(output, title=output["title"].replace("completed", "incomplete (unparsed)"))):
             self.assertFalse(advice.showable(wrong), wrong)
+
+    def test_shown_holds_githubs_bounds_and_the_gravest_first(self):  # decision 0224
+        # Fifty info Findings, then one blocking: the blocking one is annotated, a warning, and one info is left out.
+        result = read(answered(*[said(severity="info", line=n) for n in range(1, 51)], said(severity="blocking", line=99)))
+        output = advice.shown(result)
+        self.assertEqual((output["annotations"][0]["start_line"], output["annotations"][0]["annotation_level"],
+                          output["annotations"][1]["annotation_level"]), (99, "warning", "notice"))
+        self.assertIn("50 annotated, 0 with no line, 1 left out past 50.", output["summary"])
+        # GitHub's own bounds: a title of 255 characters leaves whole, and one of 256 never.
+        grave = read(answered(said(severity="blocking")))
+        grave["texts"][0]["body"] = "t" * 256 + "\nmessage"
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual(len(note["title"]), 255)
+        self.assertTrue(advice.showable(dict(advice.shown(grave), annotations=[dict(note, title="t" * 255)])))
+        self.assertFalse(advice.showable(dict(advice.shown(grave), annotations=[dict(note, title="t" * 256)])))
+        # A first line's tab is a space, a lone carriage return parts two words, and a text of nothing shown says so.
+        grave["texts"][0]["body"] = "Head\ting\nfirst\rsecond"
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual((note["title"], note["message"]), ("Head ing", "first second"))
+        grave["texts"][0]["body"] = "\x07\n\u202e"
+        self.assertEqual(advice.shown(grave)["annotations"][0]["message"], "(no text)")
+        # Fifty-one annotations are never showable, whatever the title and summary count.
+        fifty_one = {"title": "completed: 0 blocking, 0 major, 0 minor, 51 info; 0 off the change",
+                     "summary": advice.SUMMARY % (51, 51, 0, 0, 50), "annotations": [note] * 51}
+        self.assertFalse(advice.showable(fifty_one))
+        self.assertTrue(advice.showable(dict(fifty_one, title=fifty_one["title"].replace("51 info", "50 info"),
+                                             summary=advice.SUMMARY % (50, 50, 0, 0, 50), annotations=[note] * 50)))
 
 if __name__ == "__main__":
     unittest.main()

@@ -1156,12 +1156,21 @@ class RoleWrites(unittest.TestCase):
         hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made()]})),
                      (("GET", "/repos/%s/check-runs/78" % ITEM["repo"]), ok(made())))
         self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "already_applied")
-        for wrong in (made(output={"annotations_count": 0}), made(conclusion="success")):
+        for wrong in (made(output={"annotations_count": 0}), made(output={"annotations_count": True}),
+                      made(conclusion="success")):
             hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(wrong, 201)))
             self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "sent", wrong)
         hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(None, 403)))
         self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["reason"], "token_refused")
-        # An output `shown` would not build, another conclusion, name, key or commit, is refused before it leaves.
+        # An output `shown` would not build is neither sent nor recovered: nothing is read or written.
+        for wrong in (dict(output, title="All clear"), {}, {"title": "All clear"}):
+            hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made(output={"annotations_count": 0})]})))
+            self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", wrong, LOGIN),
+                             {"state": "failed", "key": None, "surfaces": {}, "reason": "not_showable"})
+            self.assertEqual(hub.sent, [])
+        hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(made(), 201)))
+        effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)
+        # Another output `shown` would not build, conclusion, name, key or commit, is refused before it leaves.
         permits, patterns = effects.advisory_permits(ITEM, HEAD, "astra", RUN)
         body = dict(hub.sent[1]["body"])
         check = permits[created]

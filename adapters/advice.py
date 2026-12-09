@@ -28,6 +28,7 @@ FAILED = ("unparsed", "not_the_model", "no_key", "transport")
 # What the step may say with no answer in hand: nothing was asked, or nothing came back. `rerun` is a later attempt's,
 # which asks no reader (the Solution Architect, 2026-11-28).
 UNASKED = ("too_large", "budget", "no_key", "timed_out", "transport", "rate_limited", "rerun")
+REASONS = FAILED + UNASKED + ("cut_short", "refused")      # advice/1's reasons: a check run's title shows no other
 # An answer wrapped in one fence, which a model asked for JSON alone still writes: the object inside is the answer.
 FENCED = re.compile(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n[ \t]*```", re.S)
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,127}")   # as advice/1 holds a model, in either case
@@ -52,7 +53,7 @@ MESSAGE = 8000          # the characters of an annotation's message: under GitHu
 # blank no space, a variation selector, half a surrogate pair; and a line's end, shown as a space.
 UNSHOWN = ("[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f"
            "\u3164\ud800-\udfff\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
-PARTED = "[\x0b\x0c\x85\u2028\u2029]"
+PARTED = "[\r\x0b\x0c\x85\u2028\u2029]"
 CODED = re.compile(r"(completed|incomplete \([a-z_]{1,31}\)|failed \([a-z_]{1,31}\)): ([0-9]{1,3}) blocking, ([0-9]{1,3}) "
                    r"major, ([0-9]{1,3}) minor, ([0-9]{1,3}) info; [0-9]{1,3} off the change")
 SUMMARY = "An advisory read: it gates nothing. %d finding(s): %d annotated, %d with no line, %d left out past %d."
@@ -395,9 +396,9 @@ def _note(note) -> bool:
     words = [note["message"]] + ([note["title"]] if "title" in note else [])
     return isinstance(note["path"], str) and PLACE.fullmatch(note["path"]) is not None \
         and not re.search(UNSHOWN, note["path"]) and _lined(note["start_line"]) \
-        and note["end_line"] == note["start_line"] and note["annotation_level"] in ("warning", "notice") \
+        and type(note["end_line"]) is int and note["end_line"] == note["start_line"] and note["annotation_level"] in ("warning", "notice") \
         and all(isinstance(said, str) and said.strip() and not re.search(UNSHOWN, said) for said in words) \
-        and len(note["message"]) <= MESSAGE and len(note.get("title", "")) <= HEADLINE and "\n" not in note.get("title", "")
+        and len(note["message"]) <= MESSAGE and len(note.get("title", "")) <= HEADLINE and not re.search("[\n\t]", note.get("title", ""))
 
 
 def showable(output) -> bool:
@@ -408,7 +409,8 @@ def showable(output) -> bool:
     notes, title, summary = output["annotations"], output["title"], output["summary"]
     summed = SUMMED.fullmatch(summary) if isinstance(summary, str) else None
     coded = CODED.fullmatch(title) if isinstance(title, str) else None
-    if coded is None or summed is None:
+    status, _, reason = coded.group(1).partition(" (") if coded else ("", "", "")
+    if coded is None or summed is None or reason[:-1] not in REASONS + ("",) or _status(reason[:-1] or None) != status:
         return False
     total, counted = int(summed.group(1)), [int(n) for n in summed.groups()]
     return total == sum(int(n) for n in coded.groups()[1:]) == sum(counted[1:4]) and counted[4] == ANNOTATIONS \
