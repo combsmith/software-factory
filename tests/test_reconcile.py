@@ -98,9 +98,11 @@ class Matching(unittest.TestCase):
                                              {"lens": "astra", "code": code, "key": "CR_a"}])
             found = check(seen(write), recorded([done]))
             self.assertEqual((found["unmatched"], found["short"]), ([], False), code)
-        # A Lens shown under another key, recorded with none, or a record of no advisory part, matches nothing.
+        # A Lens shown under another key, recorded with none, a key beside a code of no check run read back, or a
+        # record of no advisory part, matches nothing.
         for advisory in ([{"lens": "astra", "code": "shown", "key": "CR_b"}], [{"lens": "astra", "code": "not_written"}],
-                         None):
+                         [{"lens": "astra", "code": "token_not_revoked"}],
+                         [{"lens": "astra", "code": "not_written", "key": "CR_a"}], None):
             done = applied() if advisory is None else dict(applied(), advisory=advisory)
             self.assertEqual(kinds(check(seen(write), recorded([done]))), [("pr-review", "check_run")], advisory)
 

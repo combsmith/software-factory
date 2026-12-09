@@ -559,6 +559,9 @@ MUTANTS = [
      '                keys.setdefault((APPLIED, "create_check_run"), set()).add(a["key"])\n',
      '                pass\n', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
     ('an advisory record with no key matches', 'controller/reconcile.py',
-     'if a.get("key") is not None:',
-     'if True:', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
+     'and a.get("key") is not None:',
+     'and True:', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
+    ('an advisory key is matched whatever its code', 'controller/reconcile.py',
+     'if a["code"] in KEYED and ',
+     'if ', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
 ]

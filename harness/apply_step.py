@@ -4,13 +4,14 @@
     python3 -m harness.apply_step NAME ITEM PASS RESULT OUT [ADVICE]
 
 NAME, ITEM and PASS are the Run's three inputs, RESULT the folder its Result was downloaded into, OUT a new folder,
-ADVICE the advisory Lenses' Results. The job runs whether `run` and `verify` succeeded or not, so that a Run always
-leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is read with a key, nothing is minted and
-nothing is written, and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with the pr-review App's key,
+ADVICE the advisory Lenses' Results. The job runs whether `run` and `verify` succeeded or not, so a Run always
+leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is read with a key, minted or written,
+and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with the pr-review App's key,
 `PR_REVIEW_APP_KEY`, it mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
 to the Decision of the Run the run-name names and to the digest `run` reported, `RUN_DIGEST`, and hands `apply` the
 item read again through that token (`harness/reread.py`), with its diff read again at the head the facts were read at,
-and a mint of the write token its Effects need. Both are revoked before the step ends. OUT holds `applied.json` and `outcome.json`, which the job's last step uploads."""
+and a mint of the write token its Effects need, and a third to show advice. Each is revoked before the step ends.
+OUT holds `applied.json` and `outcome.json`, which the job's last step uploads."""
 from __future__ import annotations
 
 import json
@@ -135,7 +136,7 @@ def _read_back(write, transport, lens: str) -> dict:
     """`{code, key}` of one Lens's check run, `shown` only with a key read back that a record can hold, or why not."""
     try:
         back = write(transport, lens)
-    except (Unanswered, OSError, ValueError, KeyError, TypeError):
+    except Exception:   # NOSONAR whatever one show raises is that Lens's alone, and the Run's record stands
         return {"code": "not_written"}
     key = back.get("key")
     if back.get("state") in ("applied", "already_applied") and isinstance(key, str) and effects.STATUS_KEY.fullmatch(key):

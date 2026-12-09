@@ -810,7 +810,8 @@ class Apply(unittest.TestCase):
             def revoke():
                 calls["revoked"] += 1
                 return revoked
-            return "the read transport", revoke
+            # Each mint its own transport, the first the reads': a write through the wrong token is seen.
+            return "the read transport" if len(calls["minted"]) == 1 else "minted %d" % len(calls["minted"]), revoke
 
         def recorded(admit, result, read_, write, mint, role, config, now, held=None):
             calls["job"].append((admit, result, config))
@@ -934,7 +935,7 @@ class Apply(unittest.TestCase):
             worded = copy.deepcopy(calls["applied"])
             worded["advisory"][0]["key"] = "the check run's node id"
             self.assertNotEqual(validate(worded, schema, schemas=shared.SCHEMAS), [])
-            self.assertEqual(shows, [("the read transport", 42, HEAD, RUN, lens, True, "combsmith-sf-pr-review[bot]")
+            self.assertEqual(shows, [("minted 2", 42, HEAD, RUN, lens, True, "combsmith-sf-pr-review[bot]")
                                      for lens in ("astra", "kimi")])
             self.assertEqual((calls["granted"][-1], calls["minted"][-1][1], calls["revoked"]),
                              ((("effect:create_check_run",), "effect"), {"checks": "read"}, 2))
@@ -993,8 +994,8 @@ class Apply(unittest.TestCase):
                          {"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"})
         raised = lambda transport, lens: 1 / 0 if lens == "astra" else write(transport, lens)
         revoked[0] = True
-        with self.assertRaises(ZeroDivisionError):
-            apply_step.show(held, None, mint, raised, clock, 10)
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
+                         ["not_written", "advice_missing", "shown"])
         raised = lambda transport, lens: {}["key"] if lens == "astra" else write(transport, lens)
         self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
                          ["not_written", "advice_missing", "shown"])
