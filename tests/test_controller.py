@@ -3249,7 +3249,7 @@ class Entry(unittest.TestCase):
         # short is the alert, beside the shortness (Astra).
         record = entry_with(short=(5,), wrote=("controller",))
         self.assertTrue({"write_unmatched", "reconciliation_unreadable"} <= set(record["alerts"]))
-        self.assertEqual([e["item"] for e in record["reconciliation"]],
+        self.assertEqual([e["item"] for e in record["reconciliation"] if e["alert"] == "write_unmatched"],
                          ["https://github.com/%s/issues/%d" % (self.HOME, n) for n in (5, 6)])
         # A pull request read short is owed still, and an issue beside it changes nothing of that, read whole, short or
         # unanswered (Astra).
@@ -3808,7 +3808,8 @@ class Entry(unittest.TestCase):
         self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [9, 4])
 
     def test_a_short_pass_names_each_waiting_issue_stamped_before_the_window(self):  # issue 1811
-        # The window starts at 2026-10-11T06:00:00Z: 6 waits from a second before it, 7 and 5 from inside it.
+        # The window starts at 2026-10-11T06:00:00Z: 6 waits from a second before it, 7 from inside it, and 5 starts
+        # waiting now, stamped two back's now; 6 read short is in both records' lists, and named once.
         before = self.waiting_before([(6, "2026-10-11T05:59:59Z"), (7, "2026-10-12T09:00:00Z")], (5, 6, 7))
         record, _ = self.budgeted(before, 1, listing=(5, 6, 7), short=(6,),
                                   earlier=[dict(before, now="2026-10-12T10:00:00Z")])
@@ -3821,6 +3822,12 @@ class Entry(unittest.TestCase):
         record, _ = self.budgeted(inside, 1, listing=(5, 6, 7), short=(6,),
                                   earlier=[dict(inside, now="2026-10-12T10:00:00Z")])
         self.assertEqual([e for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"], [])
+        # Read whole at last, it waits no more, yet its read missed what came before the window: still named.
+        record, _ = self.budgeted(before, 1, listing=(5, 6, 7), earlier=[dict(before, now="2026-10-12T10:00:00Z")])
+        self.assertNotIn(6, [e["number"] for e in record["reconciled"]["waiting_issues"]])
+        self.assertIn("reconciliation_unreadable", record["alerts"])
+        self.assertEqual([e["item"] for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"],
+                         ["https://github.com/%s/issues/6" % self.HOME])
 
     def test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable(self):  # issue 1802
         first = passed(reads(pulls=[]), now="2026-10-11T12:00:00Z")["record"]

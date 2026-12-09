@@ -527,9 +527,15 @@ MUTANTS = [
      '    held["waiting_issues"] = list(oldest.values())\n', '    held["waiting_issues"] = [{"number": e["number"], "at": e["at"]} for e in waiting]\n', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
     # Issue 1811: a short pass names each issue waiting from before the window.
     ("every waiting issue is named, inside the window too", 'controller/reconcile.py',
-     'for e in waiting if since is not None and aged([e], since)]', 'for e in waiting if since is not None]', ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
-    ("a window not read names every waiting issue", 'controller/reconcile.py',
-     'for e in waiting if since is not None and aged([e], since)]', 'for e in waiting if since is None or aged([e], since)]', ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
+     'for e in once.values() if since is not None and aged([e], since)]', 'for e in once.values() if since is not None]', ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
+    ("a window that is not seen/1 still names the waiting issues", 'controller/reconcile.py',
+     'since = None if seen is None or errors(seen, "seen") else seen["since"]', 'since = None if seen is None else seen["since"]', ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
+    ("an issue in both records' lists is named twice", 'controller/reconcile.py',
+     'for e in once.values() if since is not None and aged([e], since)]', 'for e in waiting if since is not None and aged([e], since)]',
+     ("tests.test_controller.Entry.test_a_short_pass_names_each_waiting_issue_stamped_before_the_window",)),
+    ("only the first aged waiting issue is named", 'controller/reconcile.py',
+     'for e in once.values() if since is not None and aged([e], since)]', 'for e in once.values() if since is not None and aged([e], since)][:1]',
+     ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
     ("the entry names no stamp", 'controller/reconcile.py',
      '"number": e["number"]}), "key": e["at"]}', '"number": e["number"]}), "key": None}', ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
 ]
