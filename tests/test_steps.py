@@ -824,7 +824,10 @@ class Apply(unittest.TestCase):
             if isinstance(advice, dict):
                 os.mkdir(os.path.join(d, "advice"))
                 for name, data in advice.items():
-                    pathlib.Path(d, "advice", name).write_bytes(data)
+                    if data is None:
+                        os.mkfifo(os.path.join(d, "advice", name))     # a file that would never end, were it waited on
+                    else:
+                        pathlib.Path(d, "advice", name).write_bytes(data)
             folders = ["result", "applied"] + ["advice"] * (advice is not None)
             code, printed = ran(apply_step.step, [NAME, ITEM, PASS] + folders,
                                 {k: v for k, v in env.items() if v is not None}, d)
@@ -857,11 +860,30 @@ class Apply(unittest.TestCase):
                              (files("astra", b"{not json"), "advice_invalid"),
                              (files("astra", advice_of("astra", run="r_01JA00")), "advice_not_the_runs"),
                              (files("astra", advice_of("kimi")), "advice_not_the_lens"),
-                             (files("astra", b" " * (apply_step.advice_.LARGEST + 1)), "advice_missing")):
+                             (files("astra", b" " * (apply_step.advice_.LARGEST + 1)), "advice_missing"),
+                             (dict(files("astra", astra), **{"advice.astra.json": None}), "advice_missing"),
+                             (dict(files("astra", astra), **{"advice.astra.sha256": None}), "advice_missing")):
             code, printed, ended, calls = self.go(advice=dict(given, **files("kimi", advice_of("kimi"))))
             self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_},
                                                             {"lens": "kimi", "code": "held"}], code_)
         # No folder, no field: nothing was downloaded to take; nor for a Run of an Intent no advisory Lens reads.
+        # A fault no one foresaw in one Result is that Lens's alone, and the Run's record stands.
+        held_ = apply_step.advice_.held
+        with unittest.mock.patch.object(apply_step.advice_, "held",
+                                        lambda data, *a: held_(data, *a) if b"kimi" in data else 1 / 0):
+            code, printed, ended, calls = self.go(advice=dict(files("astra", astra), **files("kimi", advice_of("kimi"))))
+        self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "advice_invalid"}, held[1]])
+        # Only a Lens advice/1 can name is recorded, and no more than applied/1 holds.
+        harness = json.loads((ROOT / "config" / "harness.json").read_text())
+        many = ["kimi2", "deep-seek"] + ["kimi" + "x" * n for n in range(10)]
+        harness = dict(harness, advisory=["astra"] + many, readers=dict(
+            harness["readers"], **{lens: harness["readers"]["kimi"] for lens in many}))
+        read_json = steps.read_json
+        with unittest.mock.patch.object(apply_step.steps, "read_json",
+                                        lambda root, path: harness if path.endswith("harness.json") else read_json(root, path)):
+            code, printed, ended, calls = self.go(advice=files("astra", astra))
+        self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "held"}] + [
+            {"lens": "kimi" + "x" * n, "code": "advice_missing"} for n in range(7)], printed)
         for advice in (None, "absent"):
             code, printed, ended, calls = self.go(advice=advice)
             self.assertNotIn("advisory", calls["applied"], advice)

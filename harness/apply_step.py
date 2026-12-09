@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 
@@ -29,6 +30,9 @@ from harness.steps import Stop
 APP = "pr-review"
 KEY = "PR_REVIEW_APP_KEY"
 REVIEWING = "review-change"   # the one Intent whose Run the advisory Lenses read (decision 0224)
+LENS = re.compile(r"[a-z]{1,31}")   # a Lens advice/1 can name: no other has a Result
+LENSES = 8      # the most applied/1 records
+REGULAR = (0o170000, 0o100000)  # a mode's file type, and a regular file's, as `stat.S_ISREG` reads them
 
 
 def _ended(run: str, release: str, why: tuple) -> tuple:
@@ -90,12 +94,14 @@ def engine_started(needs):
 
 
 def _bytes(base, path: str, most: int):
-    """At most `most` bytes of the file at `path` inside `base`, or None for one absent or unreadable."""
+    """At most `most` bytes of the regular file at `path` inside `base`, reached through no link and never waited on, or
+    None."""
     try:
-        with open(steps.inside(base, path), "rb") as f:
-            return f.read(most)
+        fd = os.open(steps.inside(base, path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except (OSError, Stop):
         return None
+    with os.fdopen(fd, "rb") as f:
+        return f.read(most) if os.fstat(fd).st_mode & REGULAR[0] == REGULAR[1] else None
 
 
 def advised(base, folder: str, admit: dict, lenses: list, schemas: dict):
@@ -114,7 +120,11 @@ def advised(base, folder: str, admit: dict, lenses: list, schemas: dict):
             digest = said.decode("ascii").removesuffix("\n") if said is not None else None
         except UnicodeDecodeError:
             digest = None
-        shown.append({"lens": lens, "code": advice_.held(data, digest, lens, admit, schemas)[1] or "held"})
+        try:
+            code = advice_.held(data, digest, lens, admit, schemas)[1] or "held"
+        except Exception:   # NOSONAR whatever one Result raises is that Lens's alone, and the Run's record stands
+            code = "advice_invalid"
+        shown.append({"lens": lens, "code": code})
     return shown
 
 
@@ -210,7 +220,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 done = _ended(parts["run"], release, ("environment", shared.unread(err)))
             if admit["intent"] == REVIEWING and len(argv) > 5:
                 readers = harness.get("readers", {})
-                lenses = list(dict.fromkeys(lens for lens in harness["advisory"] if lens in readers))
+                lenses = list(dict.fromkeys(lens for lens in harness["advisory"]
+                                            if lens in readers and LENS.fullmatch(lens)))[:LENSES]
                 shown = advised(base, argv[5], admit, lenses, shared.SCHEMAS)
                 if shown is not None:
                     done = (dict(done[0], advisory=shown), done[1])

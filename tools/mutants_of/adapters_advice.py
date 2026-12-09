@@ -411,4 +411,7 @@ MUTANTS = [
     ("apply takes an advisory Result of another content", ADVICE,
      '    if any(found["content_id"] != admit["content_id"]', '    if False and any(found["content_id"] != admit["content_id"]',
      ADVICE_HELD),
+    ("apply's advisory Result nested too deep is no refusal", ADVICE,
+     '        bad = validate(result, schemas["advice"], schemas=schemas) or unsuited(result)\n    except (ValueError, RecursionError):',
+     '        bad = validate(result, schemas["advice"], schemas=schemas) or unsuited(result)\n    except ValueError:', ADVICE_HELD),
 ]
