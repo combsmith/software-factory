@@ -12,7 +12,7 @@ Unread records already mean the whole read gap and an hour of advisory doubt. A 
 
 Limits:
 - A re-run of an older pass may list at its old place, so the next pass skips its record. That is not confirmed, and waits on its own trial.
-- The port in `adapters/passes.py` still lists what GitHub lists; it does not read the attempt.
+- The port in `adapters/passes.py` does not make this pass's own re-run read as unread; the entry does.
 - `started_by` still reads an attempt of 1.0 as a first attempt.
 
 ## Why
