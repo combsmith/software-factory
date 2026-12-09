@@ -1407,19 +1407,21 @@ class Held(unittest.TestCase):
     def test_apply_takes_a_result_by_its_digest_and_holds_it_to_the_admitted_run(self):  # decision 0224
         data = (json.dumps(read(answered(said()))) + "\n").encode()
         result, code = self.held(data)
-        self.assertEqual((result["lens"], len(result["findings"]), code), ("astra", 1, None))
+        self.assertEqual((result, len(result["findings"]), code), (json.loads(data), 1, None))
         self.assertEqual(self.held(data, "sha256:" + "0" * 64), (None, "advice_digest_differs"))
         self.assertEqual(self.held(data, "sha256:" + hashlib.sha256(data[:-1]).hexdigest()),
                          (None, "advice_digest_differs"))
         for data_, digest in ((None, "sha256:0"), (data, None), ("text", "sha256:0"), (data, b"sha256:0")):
             self.assertEqual(advice.held(data_, digest, "astra", self.ADMIT, SCHEMAS), (None, "advice_missing"))
         # A file one byte past the most `apply` reads is not taken, whatever its digest; one of the most is read.
+        self.assertEqual(advice.LARGEST, 4 * 1024 * 1024)
         large = data + b" " * (advice.LARGEST - len(data))
         self.assertEqual(self.held(large)[1], None)
         self.assertEqual(self.held(large + b" ")[1], "advice_missing")
         for bad in (b"{not json", b"\xff", b"[" * 100000, json.dumps(dict(json.loads(data), status="cut_short")).encode(),
                     json.dumps(dict(json.loads(data), schema="advice/2")).encode(),
-                    json.dumps(dict(json.loads(data), lens="kimi")).encode()):
+                    json.dumps(dict(json.loads(data), lens="kimi")).encode(), data[:-2] + b', "lens": "astra"}',
+                    data.replace(b'"seconds": 12.5', b'"seconds": NaN')):
             self.assertEqual(self.held(bad), (None, "advice_invalid"), bad[:20])
         for admit, code_ in ((dict(self.ADMIT, run="r_01JA00"), "advice_not_the_runs"),
                              (dict(self.ADMIT, release="factory/v0.3.0"), "advice_not_the_runs"),

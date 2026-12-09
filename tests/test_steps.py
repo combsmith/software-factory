@@ -839,11 +839,11 @@ class Apply(unittest.TestCase):
     def test_apply_records_what_it_took_of_each_advisory_result(self):  # decision 0224
         # Each advisory Lens's Result is taken by the digest `advise` wrote beside it, and held to the admitted Run; the
         # applied record says, for each Lens harness.json lists with a reader, held or why not.
-        def advice_of(lens, **changed):
+        def advice_of(lens, content=CONTENT, **changed):
             result = json.loads((ROOT / "examples" / "advice.json").read_text().replace("astra", lens))
             result.update(dict(run=RUN, release=RELEASE), **changed)
             for found in result["findings"]:
-                found["content_id"] = CONTENT
+                found["content_id"] = content
             return (json.dumps(result) + "\n").encode()
 
         def files(lens, data, digest=None):
@@ -856,6 +856,8 @@ class Apply(unittest.TestCase):
         self.assertEqual(calls["applied"]["advisory"], held)
         for given, code_ in ((files("astra", astra, "sha256:" + "0" * 64), "advice_digest_differs"),
                              ({"advice.astra.json": astra}, "advice_missing"), ({}, "advice_missing"),
+                             ({"advice.astra.sha256": files("astra", astra)["advice.astra.sha256"]}, "advice_missing"),
+                             (files("astra", advice_of("astra", content="sha256:" + "0" * 64)), "advice_not_the_content"),
                              (files("astra", astra, "\xff"), "advice_missing"),
                              (files("astra", b"{not json"), "advice_invalid"),
                              (files("astra", advice_of("astra", run="r_01JA00")), "advice_not_the_runs"),
@@ -873,6 +875,7 @@ class Apply(unittest.TestCase):
                                         lambda data, *a: held_(data, *a) if b"kimi" in data else 1 / 0):
             code, printed, ended, calls = self.go(advice=dict(files("astra", astra), **files("kimi", advice_of("kimi"))))
         self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "advice_invalid"}, held[1]])
+        self.assertEqual((code, ended["outcome"]), (0, None), printed)
         # Only a Lens advice/1 can name is recorded, and no more than applied/1 holds.
         harness = json.loads((ROOT / "config" / "harness.json").read_text())
         many = ["kimi2", "deep-seek"] + ["kimi" + "x" * n for n in range(10)]
@@ -884,10 +887,16 @@ class Apply(unittest.TestCase):
             code, printed, ended, calls = self.go(advice=files("astra", astra))
         self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "held"}] + [
             {"lens": "kimi" + "x" * n, "code": "advice_missing"} for n in range(7)], printed)
+        harness = dict(harness, advisory=["kimi", "astra"])   # in the configuration's order, not the alphabet's
+        with unittest.mock.patch.object(apply_step.steps, "read_json",
+                                        lambda root, path: harness if path.endswith("harness.json") else read_json(root, path)):
+            code, printed, ended, calls = self.go(advice=files("astra", astra))
+        self.assertEqual([shown["lens"] for shown in calls["applied"]["advisory"]], ["kimi", "astra"])
         for advice in (None, "absent"):
             code, printed, ended, calls = self.go(advice=advice)
             self.assertNotIn("advisory", calls["applied"], advice)
-        with unittest.mock.patch.object(apply_step, "REVIEWING", "another-intent"):
+        admitted = apply_step.apply.admitted
+        with unittest.mock.patch.object(apply_step.apply, "admitted", lambda *a: dict(admitted(*a), intent="fix-findings")):
             code, printed, ended, calls = self.go(advice=files("astra", astra))
         self.assertNotIn("advisory", calls["applied"])
 

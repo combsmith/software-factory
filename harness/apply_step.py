@@ -94,14 +94,13 @@ def engine_started(needs):
 
 
 def _bytes(base, path: str, most: int):
-    """At most `most` bytes of the regular file at `path` inside `base`, reached through no link and never waited on, or
-    None."""
+    """At most `most` bytes of the regular file at `path` inside `base`, itself no link and never waited on, or None."""
     try:
         fd = os.open(steps.inside(base, path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            return f.read(most) if os.fstat(fd).st_mode & REGULAR[0] == REGULAR[1] else None
     except (OSError, Stop):
         return None
-    with os.fdopen(fd, "rb") as f:
-        return f.read(most) if os.fstat(fd).st_mode & REGULAR[0] == REGULAR[1] else None
 
 
 def advised(base, folder: str, admit: dict, lenses: list, schemas: dict):

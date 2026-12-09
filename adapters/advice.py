@@ -324,7 +324,7 @@ def held(data, digest, lens: str, admit: dict, schemas: dict) -> tuple:
     if digest != "sha256:" + hashlib.sha256(data).hexdigest():
         return None, "advice_digest_differs"
     try:
-        result = json.loads(data.decode("utf-8"))
+        result = json.loads(data.decode("utf-8"), object_pairs_hook=_once)
         bad = validate(result, schemas["advice"], schemas=schemas) or unsuited(result)
     except (ValueError, RecursionError):
         bad = True
