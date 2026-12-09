@@ -1381,27 +1381,32 @@ class Chain(unittest.TestCase):
             self.assertIsNone(pass_.records_before([last], dict(first, attempt=attempt)), attempt)
         for odd in (None, {}, {"event": "schedule"}, "1"):
             self.assertIsNone(pass_.records_before([last], odd), odd)
-        # Through the entry: the wait, the reads and the pass all see the re-run's records as unread, so it waits the
-        # whole gap and tells no advisory yes, while its first attempt with the same records does both.
+        # Through the entry, a first attempt waits from the record before it and tells its advisory yes; a re-run
+        # stops before it reads the records at all (issue 1773).
         told = dict(config(), harness={"readers": {"astra": {}}, "advisory_ceiling_usd_per_day": 5,
                                        "advisory_worst_case_usd": 2})
         clock = 1_791_806_400 - 23 * 3600     # NOW
 
         def through(attempt, before=(last,)):
-            started, slept, seen = dict(first, attempt=attempt), [], []
+            started, slept, seen, asked = dict(first, attempt=attempt), [], [], []
 
             def read(transport, config_, run_id, previous, now, *rest):
                 seen.append(previous)
                 return reads(pulls=[pr(1)], attempt=attempt)
-            with unittest.mock.patch.object(entry.passes, "records", lambda *a: list(before)), \
+            with unittest.mock.patch.object(entry.passes, "records", lambda *a: asked.append(a) or list(before)), \
                     unittest.mock.patch.object(entry.passes, "started", lambda *a: started), \
                     unittest.mock.patch.object(entry, "read", read):
-                out = entry.one_pass(None, told, "123", clock=lambda: clock, sleep=slept.append)
+                try:
+                    out = entry.one_pass(None, told, "123", clock=lambda: clock, sleep=slept.append)
+                except entry.Stop as stop:
+                    # A re-run, or an attempt unread, stops at once: no records asked, no wait, nothing read.
+                    return stop.code, asked, slept, seen
             return slept, seen, [e.get("advisory_ask") for e in out["record"]["pull_requests"]]
         self.assertEqual(through(1), ([120], [[last]], [True]))
-        for attempt in (2, True):
-            self.assertEqual(through(attempt), ([180], [None], [False]), attempt)
-        self.assertEqual(through(2, ()), ([180], [None], [False]))      # even with no records before it
+        for attempt in (2, 0):
+            self.assertEqual(through(attempt), ("pass_rerun", [], [], []), attempt)
+        for attempt in (True, 1.0, None):
+            self.assertEqual(through(attempt), ("run_unreadable", [], [], []), attempt)
 
     def test_a_successor_starts_only_for_an_item_due_at_the_end(self):  # decisions 0036, 0043
         enqueued = reads(pulls=[pr(reviews=[support.review()])], runs=[run()])
@@ -2771,10 +2776,11 @@ class Entry(unittest.TestCase):
         hub = Hub(table)
         code, _, files, slept = self.run_entry(hub)
         self.assertEqual(code, 0)
-        # The last pass's read began a minute ago: two minutes more, waited before anything but the records is read.
+        # The last pass's read began a minute ago: two minutes more, waited before anything but its own run and the
+        # records is read.
         self.assertEqual(slept, [(120, 6)])
-        self.assertEqual([r["path"].split("?")[0].rsplit("/", 1)[-1] for _, r in hub.sent[2:5]],
-                         ["runs", "artifacts", "zip"])
+        self.assertEqual([r["path"].split("?")[0].rsplit("/", 1)[-1] for _, r in hub.sent[2:6]],
+                         [self.RUN, "runs", "artifacts", "zip"])
         self.assertEqual(files["view/health.json"]["previous_pass_at"], "2026-10-12T11:59:00Z")
         # Records that cannot be read wait the whole gap, and the pass knows no chain.
         table[("GET", listed["request"]["call"].split()[1])] = {"status": 502, "headers": {}, "body": None}
@@ -3999,6 +4005,46 @@ class Entry(unittest.TestCase):
         self.assertEqual(record["left_out"], [{"item": {"repo": self.HOME, "type": "issue", "number": 7}, "code": "pull_moved"}])
         self.assertIn({"repo": self.HOME, "type": "pull_request", "number": 7}, spied)
         self.assertEqual(record["reconciled"]["owed"], [])
+
+    def stopped_at_its_run(self, answer):
+        """The entry, its own run answered as given, with what it slept; and what it asked after that read, where only
+        the token's revoke may follow."""
+        run = ("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))
+        table = self.table()
+        table[run] = answer
+        hub = Hub(table)
+        code, printed, files, slept = self.run_entry(hub)
+        sent = [(r["method"], r["path"]) for _, r in hub.sent]
+        return (code, printed, files, slept), sent[sent.index(run) + 1:]
+
+    def test_a_pass_that_is_a_rerun_stops_at_once_and_writes_nothing(self):  # issue 1773
+        started = self.table()[("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))]
+        for attempt in (2, 3):
+            rerun = copy.deepcopy(started)
+            rerun["body"]["run_attempt"] = attempt
+            out, sent = self.stopped_at_its_run(rerun)
+            self.assertEqual(out, (1, "pass_rerun\n", {}, []), attempt)
+            self.assertEqual(sent, [("DELETE", "/installation/token")], attempt)
+        # Its first attempt, beside it, passes.
+        self.assertEqual(self.run_entry(Hub(self.table()))[:2], (0, "passed\n"))
+
+    def test_a_pass_whose_attempt_cannot_be_read_stops_unread(self):  # issue 1773
+        started = self.table()[("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))]
+        unread = copy.deepcopy(started)
+        unread["body"]["run_attempt"] = "1"
+        for answer in ({"status": 502, "headers": {}, "body": None}, unread):
+            out, sent = self.stopped_at_its_run(answer)
+            self.assertEqual(out, (1, "run_unreadable\n", {}, []), answer["status"])
+            self.assertEqual(sent, [("DELETE", "/installation/token")], answer["status"])
+
+    def test_the_records_before_are_read_only_after_the_passs_own_attempt(self):  # issue 1773
+        hub = Hub(self.table())
+        self.assertEqual(self.run_entry(hub)[:2], (0, "passed\n"))
+        paths = [r["path"] for _, r in hub.sent]
+        own = paths.index("/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))
+        listed = [n for n, p in enumerate(paths) if "/actions/workflows/%s/runs" % CONTROLLER["workflows"]["poller"] in p]
+        self.assertTrue(listed)
+        self.assertLess(own, min(listed))
 
     def test_what_the_entry_cannot_read_writes_nothing(self):
         for environ, want in (({"RELEASE": None}, "release_untagged"), ({"RELEASE": "v1"}, "release_untagged"),
