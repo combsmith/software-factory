@@ -12,9 +12,18 @@ DIGITS = frozenset("0123456789")
 
 def previous_records(previous):
     """The pass records before this one, or None if they could not be read or one of them is not a pass record."""
-    if not isinstance(previous, list) or any(errors(r, "pass") for r in previous):
+    if not isinstance(previous, list) or any(errors(r, "pass") or stamped_late(r) for r in previous):
         return None
     return previous
+
+
+def stamped_late(record: dict) -> list:
+    """What pass/1's schema cannot say of a record that validates: a waiting issue stamped after the record's own `now`,
+    which would count that issue whole while its writes go unread (issue 1802)."""
+    # A stamp or a `now` that is no moment is left to its readers: a stamp is then aged, so short.
+    now, waiting = moment(record["now"]), record.get("reconciled", {}).get("waiting_issues", [])
+    return ["$.reconciled.waiting_issues[%d].at: later than the record's now" % at
+            for at, entry in enumerate(waiting) if None not in (now, moment(entry["at"])) and moment(entry["at"]) > now]
 
 
 def run_records(records) -> tuple:

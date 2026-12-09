@@ -415,6 +415,12 @@ def _advice_unsuited(result: dict) -> list:
     return advice.unsuited(result)
 
 
+def _stamped_late(record: dict) -> list:
+    """What no schema here can say of a pass record: a waiting issue stamped after its `now` (issue 1802)."""
+    from controller import reads
+    return reads.stamped_late(record)
+
+
 def _outcome_unsuited(line: dict) -> list:
     """What no schema here can say of a line of a dated outcome file: section 8.7's refusals, as its writer holds them."""
     from controller import outcomes
@@ -498,6 +504,7 @@ def run(root: pathlib.Path = ROOT) -> list:
         errors = errors or (_reason_unsuited(value) if kind == "result" else [])
         errors = errors or (_advice_unsuited(value) if kind == "advice" else [])
         errors = errors or (_outcome_unsuited(value) if kind == "finding-outcome" else [])
+        errors = errors or (_stamped_late(value) if kind == "pass" else [])
         errors = errors or (_held(value) if kind == "eval-set" else [])
         errors = errors or (_unprotected(value) if kind == "consumer" else [])
         for err in errors:
@@ -533,6 +540,8 @@ def run(root: pathlib.Path = ROOT) -> list:
             errors = _advice_unsuited(value)
         if kind == "finding-outcome" and not errors:
             errors = _outcome_unsuited(value)
+        if kind == "pass" and not errors:
+            errors = _stamped_late(value)
         if kind == "config" and not errors:
             # A Role named to open pull requests before open_pull_request has its writer (issue 808), and then before
             # the issues port reads the work branch's head (issue 1059), is tools/check_authority.py's to refuse: the

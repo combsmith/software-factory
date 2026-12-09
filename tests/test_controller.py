@@ -3750,6 +3750,17 @@ class Entry(unittest.TestCase):
         record, reads = self.budgeted(waiting, 100, listing=(5, 6, 7), whole=False)
         self.assertEqual((reads, record["reconciled"]["waiting_issues"]), ([], waiting["reconciled"]["waiting_issues"]))
 
+    def test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable(self):  # issue 1802
+        first = passed(reads(pulls=[]), now="2026-10-11T12:00:00Z")["record"]
+        stamped = lambda at: dict(first, reconciled=dict(first["reconciled"], waiting_issues=[
+            {"number": 6, "at": "2026-10-11T11:00:00Z"}, {"number": 7, "at": at}]))
+        chain = lambda at: passed(reads(pulls=[]), previous=[stamped(at)])["record"]["context"]["passes_since"]
+        self.assertEqual(chain("2026-10-11T12:00:00Z"), "2026-10-11T12:00:00Z")
+        self.assertIsNone(chain("2026-10-11T12:00:01Z"))
+        self.assertEqual(entry.reads_.stamped_late(stamped("2026-10-11T12:00:01Z")),
+                         ["$.reconciled.waiting_issues[1].at: later than the record's now"])
+        self.assertEqual(entry.reads_.stamped_late(first), [])
+
     def test_an_issue_whose_linked_pull_requests_were_not_read_defers_through_the_entry(self):  # S3, Astra
         # Through the real port: an issue that read whole would be accepted defers while its linked pull requests are read
         # short.
