@@ -247,6 +247,10 @@ def controller_permits(config: dict, org: str, repos: list) -> tuple:
             and isinstance(output["summary"], str) and len(output["summary"]) <= SUMMARY_MOST \
             and ("details_url" not in body or (isinstance(body["details_url"], str) and run_url.fullmatch(body["details_url"]) is not None))
 
+    def status_edited(body) -> bool:
+        return isinstance(body, dict) and isinstance(body.get("completed_at"), str) and SINCE.fullmatch(body["completed_at"]) is not None \
+            and status_written({k: v for k, v in body.items() if k != "completed_at"})
+
     def status_made(body) -> bool:
         return status_written(body, ("name", "head_sha", "external_id", "status", "conclusion", "output")) \
             and body["name"] == status_name and isinstance(body["head_sha"], str) and SHA.fullmatch(body["head_sha"]) is not None
@@ -257,7 +261,7 @@ def controller_permits(config: dict, org: str, repos: list) -> tuple:
     permits[("POST", "/repos/%s/check-runs" % home)] = status_made
     statuses = (("GET", re.compile(re.escape("/repos/%s/commits/" % home) + r"[0-9a-f]{40}/check-runs\?check_name=[^&]+&app_id=[0-9]+"
                                    r"&filter=all&per_page=100"), none),
-                ("PATCH", re.compile(re.escape("/repos/%s/check-runs/" % home) + r"[1-9][0-9]{0,18}"), status_written))
+                ("PATCH", re.compile(re.escape("/repos/%s/check-runs/" % home) + r"[1-9][0-9]{0,18}"), status_edited))
     pages = (("GET", re.compile(re.escape(pause_.listed(via) + "&page=") + r"(?:[2-9]|[1-9][0-9]{1,3})"), none),) \
         if via is not None else ()
     return permits, (("PATCH", re.compile(re.escape("/repos/%s/issues/" % home) + r"[1-9][0-9]{0,9}"), edited),) + statuses + pages
@@ -441,10 +445,10 @@ def status_output(decision: dict, record: dict, feed: dict) -> dict:
 def write_status(transport, entry: dict, record: dict, config: dict, status: dict) -> tuple:
     """`(state, key, reason, wrote)` for the status on the item: one check run by the Controller's App for each head, edited
     in place, and sent only when the Decision changed (I-17). GitHub holds the key, so a status that once failed to write is
-    not stale for ever. It never passes or fails, so it can be read as no gate; GitHub would count a neutral check as met, so
-    what keeps it from being one is that no ruleset names it. P-12: `filter=all`, since `latest` lists only the later of two,
+    not stale for ever. It is neutral and no ruleset names it, so it is no gate. P-12: `filter=all`, since `latest` lists only the later of two,
     and that later one is what GitHub shows; and GitHub answers a 200 that may not hold what was sent, so it is read back,
-    its output's title and summary whole among it.
+    its output's title and summary whole among it. P-91: an edit sends the pass's `now` as its completed time, read back;
+    a create sends none.
     `wrote` says a write was sent, whatever it answered: a write GitHub limited still counts against the bound."""
     decision, head, home = entry["decision"], entry["head"], config["home"]["repo"]
     want, name, app = status_id(decision), status["name"], status["app_id"]
@@ -470,7 +474,8 @@ def write_status(transport, entry: dict, record: dict, config: dict, status: dic
     if status.get("run_id"):
         fields["details_url"] = "https://github.com/%s/actions/runs/%s" % (home, status["run_id"])
     if target is not None:
-        answer, took = _sent(transport, request("PATCH", "/repos/%s/check-runs/%d" % (home, target["id"]), body=fields)), 200
+        answer, took = _sent(transport, request("PATCH", "/repos/%s/check-runs/%d" % (home, target["id"]),
+                                                 body=dict(fields, completed_at=record["now"]))), 200
     else:
         took = 201
         answer = _sent(transport, request("POST", "/repos/%s/check-runs" % home, body=dict(fields, name=name, head_sha=head)))
@@ -481,6 +486,7 @@ def write_status(transport, entry: dict, record: dict, config: dict, status: dic
     held = ours(back) and back.get("head_sha") == head and back.get("external_id") == want \
         and back.get("status") == "completed" and back.get("conclusion") == "neutral" \
         and (target is None or back.get("id") == target["id"]) and keyed(back) \
+        and (target is None or back.get("completed_at") == record["now"]) \
         and _body_of(back.get("output")).get("title") == output["title"] \
         and _body_of(back.get("output")).get("summary") == output["summary"]
     return ("applied", back["node_id"], None, True) if held else ("failed", None, "not_read_back", True)
