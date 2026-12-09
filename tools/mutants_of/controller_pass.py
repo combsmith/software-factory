@@ -162,7 +162,7 @@ MUTANTS = [
      '    checked(record, "pass")\n',
      '', ('tests.test_controller.Record.test_a_record_that_cannot_validate_is_refused_and_nothing_is_dispatched',)),
     # Issue 1805: the outgoing record is held to the stamp check the next pass reads it with.
-    ("a pass record stamping a wait after its now is kept", 'controller/pass_.py',
+    ("a pass record with a late or unreal waiting stamp is kept", 'controller/pass_.py',
      '    if late:\n        raise Refused(', '    if False:\n        raise Refused(',
      ('tests.test_controller.Record.test_a_record_that_cannot_validate_is_refused_and_nothing_is_dispatched',)),
     ('a mint that gives an id twice is let through', 'controller/pass_.py',

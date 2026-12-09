@@ -682,6 +682,9 @@ class Record(unittest.TestCase):
         for at in ("2026-10-11T12:00:01Z", "2026-09-31T00:00:00Z"):
             with self.assertRaises(pass_.Refused, msg=at):
                 passed(dict(reads(), waiting_issues=[{"number": 7, "at": at}]), now="2026-10-11T12:00:00Z")
+            with self.assertRaises(pass_.Refused, msg=at):     # after one stamped in time (Astra)
+                passed(dict(reads(), waiting_issues=[{"number": 6, "at": "2026-10-11T12:00:00Z"}, {"number": 8, "at": at}]),
+                       now="2026-10-11T12:00:00Z")
         self.assertEqual(passed(dict(reads(), waiting_issues=[{"number": 7, "at": "2026-10-11T12:00:00Z"}]),
                                 now="2026-10-11T12:00:00Z")["record"]["reconciled"]["waiting_issues"][0]["at"],
                          "2026-10-11T12:00:00Z")
