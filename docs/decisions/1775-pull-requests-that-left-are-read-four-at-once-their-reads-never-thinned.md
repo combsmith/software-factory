@@ -1,6 +1,6 @@
 # 1775. Pull requests that left are read four at once, their reads never thinned
 
-Status: replaced by `docs/decisions/9999-pull-requests-that-left-are-read-four-at-once-until-a-rate-limit.md`, which holds the rule in force.
+Status: replaced by `docs/decisions/1835-pull-requests-that-left-are-read-four-at-once-until-a-rate-limit.md`, which holds the rule in force.
 
 ## Decision
 

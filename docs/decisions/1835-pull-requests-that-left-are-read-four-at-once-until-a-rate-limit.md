@@ -1,4 +1,4 @@
-# 9999. Pull requests that left are read four at once until a rate limit
+# 1835. Pull requests that left are read four at once until a rate limit
 
 Status: accepted. Replaces `docs/decisions/1775-pull-requests-that-left-are-read-four-at-once-their-reads-never-thinned.md`. 2026-12-08, the Solution Architect on issue 1025, part 1, and the Factory Builder on issue 1747. Amends decision 1138.
 
