@@ -1,7 +1,7 @@
 # harness/
 One Run's jobs. `task.py` builds the Task, `engine.py` runs the CLI with no tool or secret but its own, `run.py` writes the Result, its digest, a push's patch. `apply.py` re-reads the item, writes what it may by a narrowed token; `bundle.py` holds a push
 to the base's list, `push.py` lands it; `approve.py` approves (decision 0055). Steps: `read.py`, `verify.py`, `apply_step.py`, `outcome.py`, `approve_step.py`, `reread.py`, `queue.py`, `queue_step.py` (decision 0130), `steps.py`. `eval/`: its `AGENTS.md`.
-`draft.py` builds an opening's draft: title held to `tools/pr_title.py` with the issue's `(#N)`, body led by the closing line (decision 1321).
+`draft.py` builds an opening's draft: title held to `tools/pr_title.py`, the issue's `(#N)` after, body led by the closing line (decision 1321).
 Not built yet, by the stories holding their rules: opening.py, fix.py.
 | Rule | Held by |
 |---|---|
