@@ -995,19 +995,27 @@ class Apply(unittest.TestCase):
         shown = apply_step.show(held, None, mint, write, clock, 10)
         self.assertEqual(shown, [{"lens": "astra", "code": "shown", "key": "CR_astra"}, held[1],
                                  {"lens": "deep", "code": "shown", "key": "CR_deep"}])
-        times[:] = [11]
+        times[:], revokes[:] = [11], []
         self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, write, clock, 10)],
                          ["out_of_time", "advice_missing", "out_of_time"])
         times[:], wrote[:] = [10, 10, 11], []     # none begun once the time is past, and those shown keep their keys
-        self.assertEqual([a.get("key") for a in apply_step.show(held, None, mint, write, clock, 10)],
-                         ["CR_astra", None, None])
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10),
+                         [{"lens": "astra", "code": "shown", "key": "CR_astra"}, held[1],
+                          {"lens": "deep", "code": "out_of_time"}])
         self.assertEqual(wrote, ["astra"])
-        self.assertEqual(apply_step.show(held, "item_not_read", mint, write, clock, 10)[2]["code"], "item_not_read")
+        self.assertEqual(apply_step.show(held, "item_not_read", mint, write, clock, 10),
+                         [{"lens": "astra", "code": "item_not_read"}, held[1], {"lens": "deep", "code": "item_not_read"}])
+        self.assertEqual(revokes, [1])      # one token, of the show begun in time; none past the time or skipped
 
         def refused():
             raise apply_step.identity.Refused("key_unreadable")
         self.assertEqual([a["code"] for a in apply_step.show(held, None, refused, write, clock, 10)],
                          ["token_not_minted", "advice_missing", "token_not_minted"])
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, lambda: {}["mint"], write, clock, 10)],
+                         ["token_not_minted", "advice_missing", "token_not_minted"])     # nor does a mint that raises
+        minted = []
+        self.assertEqual(apply_step.show([held[1]], None, lambda: minted.append(1), write, clock, 10), [held[1]])
+        self.assertEqual(minted, [])        # nothing held, nothing minted
         revoked[0] = None
         self.assertEqual(apply_step.show(held, None, mint, write, clock, 10),
                          [{"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"}, held[1],

@@ -155,7 +155,7 @@ def show(advisory: list, why, mint, write, clock, ends) -> list:
     if held and why is None:
         try:
             transport, revoke = mint()
-        except identity.Refused:
+        except Exception:   # NOSONAR a token not minted, whatever the reason, is the Lenses' alone
             why = "token_not_minted"
     done = {lens: {"code": why} for lens in held if why}
     if held and why is None:
