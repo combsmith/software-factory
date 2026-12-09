@@ -464,8 +464,9 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     # The open pull requests are listed first: the records port asks when a Run began only of theirs (decision 0196),
     # and of no issue's, whose rules read no beginning (decision 0231).
     with stages.stage("pull_request_list") as counts:
+        born = {}
         try:
-            numbers, whole = items.open_pull_requests(transport, home)
+            numbers, whole = items.open_pull_requests(transport, home, created=born)
         except Unanswered:
             numbers, whole = [], False
         counts["count"] = len(numbers)
@@ -483,6 +484,25 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
             while behind and pass_.earlier(reads_.previous_records(behind), now) is None:
                 del behind[0]       # an older record that is not one keeps the newer's (Astra)
             earlier = pass_.earlier(reads_.previous_records(behind), now) or []
+    before = pass_.earlier(reads_.previous_records(previous), now)
+    since = utc(lambda: clock() - WINDOW - controller["not_run_seconds"])
+    from_passes = recorded_passes(transport, config, int(run_id), before, since, sleep, stages)
+    # The open issues the Kernel could serve, none while `issues.served_from` is null, without the tracking issue, by
+    # the number the passes recorded. A list read short is never the whole: no issue is read, and one entry naming no
+    # item says so, which the keyword spans' chain passes over; the pull requests are decided as ever (decision 0252).
+    # Issues whose Apps cannot be told are not listed, as with no date: none is read or decided, and the pass says so.
+    apart = reconcile.tracking(from_passes, before)
+    # Listed before the Runs, whose read stops at the oldest open item's creation (issue 1742).
+    served = None if refused else config["kernel"]["issues"]["served_from"]
+    with stages.stage("issue_list") as counts:
+        issued = {}
+        try:
+            listed, listed_whole = items.open_issues(transport, home, served, apart=apart or (), created=issued)
+        except Unanswered:
+            listed, listed_whole = [], False
+        counts["count"] = len(listed)
+    # An issue list read short may leave out the oldest open item: the Runs are then read whole.
+    floor = records.floor([born.get(n) for n in numbers] + [issued.get(n) for n in listed], now) if listed_whole else None
     with stages.stage("runs") as counts:
         try:
             runs = records.runs(transport, home, branch, run_files(controller), dispatcher(controller),
@@ -490,7 +510,8 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
                                 engines=records.engines(earlier), sleep=sleep,
                                 most=records.OUTCOMES,
                                 advised=records.advised(chain or []), day=now[:len("2026-01-01")],
-                                of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers])
+                                of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers],
+                                floor=floor)
         except Unanswered:
             runs = None
         if isinstance(runs, dict) and isinstance(runs.get("runs"), list):
@@ -532,25 +553,10 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
         facts_reads += dates
         stages.count(tally, "open_pull_requests", seconds)
     stages.tell(tally)
-    before = pass_.earlier(reads_.previous_records(previous), now)
-    since = utc(lambda: clock() - WINDOW - controller["not_run_seconds"])
     # A pull request that moved for the first time is owed to the next pass's reconciliation, not read short here.
     left = [e for e in pulls if "unread" in e]
     graced = pass_.moved_once([e["facts"]["item"] for e in left], [e["unread"] for e in left], before)
     owed = {e["facts"]["item"]["number"] for e in left if page(e["facts"]["item"]) in graced}
-    from_passes = recorded_passes(transport, config, int(run_id), before, since, sleep, stages)
-    # The open issues the Kernel could serve, none while `issues.served_from` is null, without the tracking issue, by
-    # the number the passes recorded. A list read short is never the whole: no issue is read, and one entry naming no
-    # item says so, which the keyword spans' chain passes over; the pull requests are decided as ever (decision 0252).
-    # Issues whose Apps cannot be told are not listed, as with no date: none is read or decided, and the pass says so.
-    apart = reconcile.tracking(from_passes, before)
-    served = None if refused else config["kernel"]["issues"]["served_from"]
-    with stages.stage("issue_list") as counts:
-        try:
-            listed, listed_whole = items.open_issues(transport, home, served, apart=apart or ())
-        except Unanswered:
-            listed, listed_whole = [], False
-        counts["count"] = len(listed)
     issues = [] if listed_whole else [{"facts": {"item": None}, "title": None, "unread": reads_.UNLISTED}]
     # Each issue's own facts, read and dated as a pull request's are; its title beside them. While the tracking
     # issue's number is not read, none is: each is left out as unread, so that one is never served as a Work item. One

@@ -101,9 +101,9 @@ MUTANTS = [
     ("the entry keeps the last record's beginnings alone", 'controller/__main__.py',
      'began=records.begun(earlier),', 'began=records.begun(earlier[-1:]),', WIRE_ENTRY),
     ("the entry bounds the asking to no item", 'controller/__main__.py',
-     'of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers])', 'of=[])', WIRE_ENTRY),
+     'of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers],', 'of=[],', WIRE_ENTRY),
     ("the entry asks the jobs of every Run", 'controller/__main__.py',
-     'of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers])', 'of=None)', WIRE_ENTRY),
+     'of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers],', 'of=None,', WIRE_ENTRY),
     ("the run records are read though the open pull requests were not read whole", 'controller/__main__.py',
      '        raise Stop("pull_requests_unreadable")\n',
      '        records.runs(transport, home, branch, run_files(controller), dispatcher(controller), of=[])\n'
@@ -370,8 +370,8 @@ MUTANTS = [
     ("issues owed for want of a listing are owed with nothing to owe", 'controller/__main__.py',
      '        if unread_issues:\n            parts.append(([], [], False))\n', '        parts.append(([], [], False))\n', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
     ('the listing is handed no tracking issue', 'controller/__main__.py',
-     'apart=apart or ())',
-     'apart=())', S3_ENTRY + S3_LINKED),
+     'apart=apart or (), created',
+     'apart=(), created', S3_ENTRY + S3_LINKED),
     ("the issues are read while the tracking issue's number is not", 'controller/__main__.py',
      '            if apart is None:\n                raise Unanswered("the tracking issue\'s number was not read")\n',
      '', S3_ENTRY),
@@ -380,7 +380,7 @@ MUTANTS = [
     ("no tracking issue known reads as its number not read", 'controller/__main__.py',
      '            if apart is None:\n', '            if not apart:\n', S3_ENTRY),
     ("the listing is handed the tracking issue's number unread", 'controller/__main__.py',
-     'apart=apart or ())', 'apart=apart)', S3_ENTRY),
+     'apart=apart or (), created', 'apart=apart, created', S3_ENTRY),
     # Decision 0233: the tracking issue no record numbers is told at its own read, by its opener and its body.
     ("the port is handed no Controller App", 'controller/__main__.py',
      'controller=(own_app["id"], own_app["type"]) if own_app else None)', 'controller=None)', S3_ENTRY + S3_LINKED),
@@ -595,6 +595,15 @@ MUTANTS = [
     ("the Runs cache keeps nothing behind a failed pass", 'controller/__main__.py',
      '    if chain is None:\n        with stages.stage("records_behind"):\n', '    if False:\n        with stages.stage("records_behind"):\n',
      WIRE_ENTRY),
+    # Issue 1742: the run list's floor, from the open items' creations.
+    ("the open issues' creations do not move the floor", 'controller/__main__.py',
+     ' + [issued.get(n) for n in listed], now)', ', now)', ("tests.test_controller.Entry.test_the_floor_is_the_oldest_listed_creation_issues_included",)),
+    ("an issue list read short still gives a floor", 'controller/__main__.py',
+     ', now) if listed_whole else None\n', ', now)\n',
+     ("tests.test_controller.Entry.test_a_creation_that_is_no_time_or_an_issue_list_read_short_hands_no_floor",)),
+    ("the floor is not handed to the records port", 'controller/__main__.py',
+     '                                floor=floor)', '                                floor=None)',
+     ("tests.test_controller.Entry.test_the_floor_is_the_oldest_listed_creation_issues_included",)),
     # Issue 997: the issues read as left or gone stop at a budget of issue requests of their own, those owed first in
     # the order owed; each not begun is owed ahead of those read short, unstamped, and reconciliation is short.
     ("the issues read as left are not bounded", 'controller/__main__.py',
