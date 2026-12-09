@@ -2087,13 +2087,12 @@ class Job(unittest.TestCase):
                          {"state": "applied", "key": key, "surfaces": {"n2": "%s:n2" % key}, "reason": None})
         self.assertEqual(hub.answers, [(got, p93[27])])
         output = answer["output"]
-        for wrong in ({"external_id": "r_01JA7Z:e2"}, {"head_sha": "0" * 40}, {"app": {"slug": "github-actions"}},
-                      {"output": dict(output, annotations_count=0)}, {"node_id": ""}, {"node_id": None},
+        for wrong in ({"external_id": "r_01JA7Z:e2"}, {"external_id": None}, {"head_sha": "0" * 40},
+                      {"app": {"slug": "github-actions"}}, {"output": dict(output, annotations_count=0)},
+                      {"output": dict(output, annotations_count=2)}, {"node_id": ""}, {"node_id": None},
                       {"id": str(answer["id"])}, {"name": "gates"}, {"status": "in_progress"},
                       {"conclusion": "failure"}):
-            body = p73_made(req, **wrong)
-            if wrong == {"node_id": None}:
-                del body["node_id"]
+            body = {k: v for k, v in p73_made(req, **wrong).items() if v is not None}
             hub = GitHub((listed, copy.deepcopy(p93[24])), (create, ok(body, 201)), (got, ok(answer)))
             self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN),
                              {"state": "sent", "key": None, "surfaces": {}, "reason": None}, wrong)
@@ -2102,6 +2101,14 @@ class Job(unittest.TestCase):
         hub = GitHub((listed, ok({"total_count": 1, "check_runs": [answer]})), (got, copy.deepcopy(p93[27])))
         self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN)["state"], "sent")
         self.assertEqual([r["method"] for r in hub.sent], ["GET", "GET"])
+        # The 201 P-93 caught, with no output and no node id, claims nothing: the Run fails it, and asks nothing more.
+        hub = GitHub((listed, copy.deepcopy(p93[24])), (create, copy.deepcopy(p93[25])), (got, ok(answer)))
+        record, ended, _ = self.go(result(), write=lambda kind, req: effects.role_write(hub, ITEM, kind, req, LOGIN)
+                                   if kind == "create_check_run" else {"state": "applied", "key": "PRR_kwDOA7",
+                                   "surfaces": {c["finding"]: "PRRT_kw7" for c in req["comments"]}})
+        self.assertEqual((record["effects"][1]["state"], record["effects"][1]["reason"]), ("failed", "not_read_back"))
+        self.assertEqual((ended["outcome"], ended["reason"]), ("environment", "effect_failed"))
+        self.assertEqual([r["method"] for r in hub.sent], ["GET", "POST"])
 
     def test_a_refused_draft_mints_nothing(self):  # issue 838
         # A draft refused for its title or its text is the Role's attempt, and no token is minted or write sent for it.
