@@ -138,10 +138,11 @@ def _read_back(write, transport, lens: str) -> dict:
         back = write(transport, lens)
     except Exception:   # NOSONAR whatever one show raises is that Lens's alone, and the Run's record stands
         return {"code": "not_written"}
+    back = back if isinstance(back, dict) else {}
     key = back.get("key")
     if back.get("state") in ("applied", "already_applied") and isinstance(key, str) and effects.STATUS_KEY.fullmatch(key):
         return {"code": "shown", "key": key}
-    return {"code": "not_read_back" if back.get("state") == "sent" else "not_written"}
+    return {"code": "not_read_back" if back.get("state") in ("sent", "applied", "already_applied") else "not_written"}
 
 
 def show(advisory: list, why, mint, write, clock, ends) -> list:
@@ -162,7 +163,10 @@ def show(advisory: list, why, mint, write, clock, ends) -> list:
             for lens in held:
                 done[lens] = {"code": "out_of_time"} if clock() > ends else _read_back(write, transport, lens)
         finally:
-            revoked = revoke()
+            try:
+                revoked = revoke()
+            except Exception:   # NOSONAR a revocation that raised was not confirmed
+                revoked = False
         if revoked is not True:
             done = {lens: dict(d, code="token_not_revoked") for lens, d in done.items()}
     return [dict(a, **done.get(a["lens"], {})) for a in advisory]

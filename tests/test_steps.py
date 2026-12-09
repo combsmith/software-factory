@@ -919,9 +919,9 @@ class Apply(unittest.TestCase):
             return apply_step._ended(admit["run"], admit["release"], (None, None))
 
         def write(transport, item, head, run, lens, output, login):
-            shows.append((transport, item["number"], head, run, lens, effects.advice.showable(output), login))
+            shows.append((transport, item["number"], head, run, lens, output["title"], login))
             return backs.pop(0) if backs else {"state": "applied", "key": "CR_" + lens}
-        both = dict(files("astra", advice_of("astra")), **files("kimi", advice_of("kimi")))
+        both = dict(files("astra", advice_of("astra")), **files("kimi", advice_of("kimi", off_change=0)))
         backs = []
         with unittest.mock.patch.object(apply_step.reread, "item", reread_item), \
                 unittest.mock.patch.object(effects, "advisory_write", write):
@@ -935,14 +935,22 @@ class Apply(unittest.TestCase):
             worded = copy.deepcopy(calls["applied"])
             worded["advisory"][0]["key"] = "the check run's node id"
             self.assertNotEqual(validate(worded, schema, schemas=shared.SCHEMAS), [])
-            self.assertEqual(shows, [("minted 2", 42, HEAD, RUN, lens, True, "combsmith-sf-pr-review[bot]")
-                                     for lens in ("astra", "kimi")])
+            # Each Lens's check run shows its own Result, as `advice.shown` builds it.
+            self.assertEqual(shows, [("minted 2", 42, HEAD, RUN, lens, "completed: 0 blocking, 1 major, 0 minor, 0 info; "
+                                      "%d off the change" % off, "combsmith-sf-pr-review[bot]")
+                                     for lens, off in (("astra", 1), ("kimi", 0))])
+            # Each code a record holds of advice is applied/1's, an earlier Release's held among them.
+            for code_ in ("held", "item_not_read", "superseded", "out_of_time", "token_not_minted", "not_written",
+                          "not_read_back", "token_not_revoked"):
+                given = dict(calls["applied"], advisory=[{"lens": "astra", "code": code_}])
+                self.assertEqual(validate(given, schema, schemas=shared.SCHEMAS), [], code_)
             self.assertEqual((calls["granted"][-1], calls["minted"][-1][1], calls["revoked"]),
                              ((("effect:create_check_run",), "effect"), {"checks": "read"}, 2))
             # What the port read back is each Lens's own: sent and not read back, failed, a key no record holds.
             for back, code_ in (({"state": "sent", "key": None}, "not_read_back"), ({"state": "failed"}, "not_written"),
                                 ({"state": "failed", "key": "CR_astra"}, "not_written"),
-                                ({"state": "applied", "key": "a key"}, "not_written")):
+                                ({"state": "applied", "key": "a key"}, "not_read_back"), (None, "not_written"),
+                                ({"state": "already_applied", "key": "CR_astra"}, "shown")):
                 backs[:] = [back]
                 code, printed, ended, calls = self.go(advice=both, a_job=job)
                 self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], [code_, "shown"], back)
@@ -968,11 +976,17 @@ class Apply(unittest.TestCase):
     def test_apply_shows_advice_in_time_and_through_a_token_it_revokes(self):  # decision 0224
         held = [{"lens": "astra", "code": "held"}, {"lens": "kimi", "code": "advice_missing"},
                 {"lens": "deep", "code": "held"}]
-        revoked, times = [True], []
+        revoked, times, wrote, revokes = [True], [], [], []
 
         def mint():
-            return "t", lambda: revoked[0]
-        write = lambda transport, lens: {"state": "applied", "key": "CR_" + lens}
+            def revoke():
+                revokes.append(1)
+                return revoked[0]() if callable(revoked[0]) else revoked[0]
+            return "t", revoke
+
+        def write(transport, lens):
+            wrote.append(lens)
+            return {"state": "applied", "key": "CR_" + lens}
         clock = lambda: times.pop(0) if times else 0
         shown = apply_step.show(held, None, mint, write, clock, 10)
         self.assertEqual(shown, [{"lens": "astra", "code": "shown", "key": "CR_astra"}, held[1],
@@ -980,9 +994,10 @@ class Apply(unittest.TestCase):
         times[:] = [11]
         self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, write, clock, 10)],
                          ["out_of_time", "advice_missing", "out_of_time"])
-        times[:] = [10, 10, 11]     # none begun once the time is past, and those shown keep their keys
+        times[:], wrote[:] = [10, 10, 11], []     # none begun once the time is past, and those shown keep their keys
         self.assertEqual([a.get("key") for a in apply_step.show(held, None, mint, write, clock, 10)],
                          ["CR_astra", None, None])
+        self.assertEqual(wrote, ["astra"])
         self.assertEqual(apply_step.show(held, "item_not_read", mint, write, clock, 10)[2]["code"], "item_not_read")
 
         def refused():
@@ -992,10 +1007,14 @@ class Apply(unittest.TestCase):
         revoked[0] = None
         self.assertEqual(apply_step.show(held, None, mint, write, clock, 10)[0],
                          {"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"})
+        revoked[0] = lambda: {}["revoked"]      # a revocation that raises is not confirmed
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10)[0],
+                         {"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"})
         raised = lambda transport, lens: 1 / 0 if lens == "astra" else write(transport, lens)
-        revoked[0] = True
+        revoked[0], revokes[:] = True, []
         self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
                          ["not_written", "advice_missing", "shown"])
+        self.assertEqual(revokes, [1])
         raised = lambda transport, lens: {}["key"] if lens == "astra" else write(transport, lens)
         self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
                          ["not_written", "advice_missing", "shown"])
