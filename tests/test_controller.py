@@ -1428,7 +1428,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(start("watch", RELAY), "relay")
         self.assertEqual(start("watch", TOKEN), "public")
         self.assertEqual(start("watch", None), "public")
-        for attempt in (2, 0, True, None, "1"):
+        for attempt in (2, 0, True, None, "1", 1.0):
             self.assertEqual(start("schedule", attempt=attempt), "dispatch", attempt)
         # An account the configuration holds as null is no one's: until a trial records it, none is named.
         held = config(accounts=dict(CONTROLLER["accounts"], workflow_token=None, relay=None))

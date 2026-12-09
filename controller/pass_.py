@@ -110,7 +110,7 @@ def started_by(started, accounts: dict) -> str:
     `relay` from the relay's account, `public` from anyone else. An account the configuration holds as null is no one's.
     """
     started = started if isinstance(started, dict) else {}
-    if started.get("attempt") != 1 or isinstance(started.get("attempt"), bool):
+    if type(started.get("attempt")) is not int or started.get("attempt") != 1:
         return "dispatch"
     event = started.get("event")
     if event == SCHEDULE:
