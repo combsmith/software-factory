@@ -355,7 +355,7 @@ def _readers(harness) -> list:
         elif any("claude" in str(harness["readers"][name].get(pin, "")).casefold() for pin in ("model", "deployment")):
             # A second family's read is never the Engine's own family's (decision 0224).
             out.append("harness: the reader %s is of the Engine's own family; an advisory Lens reads with a second family" % name)
-        elif str(harness["readers"][name].get("host")).startswith("bedrock-runtime.") and harness["readers"][name].get("api") != "chat":
+        elif str(harness["readers"][name].get("host")).endswith(".amazonaws.com") and harness["readers"][name].get("api") != "chat":
             # adapters/azure.py asks a Bedrock host a chat completion alone (the Solution Architect, 2026-12-08).
             out.append("harness: the reader %s is on Bedrock, which is asked a chat alone; set its api to chat" % name)
     # The worst case one read is counted at is no less than what one Run may cost by the readers' own caps and prices:

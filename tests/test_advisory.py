@@ -236,21 +236,26 @@ class Transport(unittest.TestCase):
         class Text(str):
             def __str__(self):
                 return BEDROCK
-        self.assertEqual([azure.family(h) for h in (HOST, BEDROCK, "bedrock-runtime.eu-central-1.amazonaws.com")],
-                         ["azure", "bedrock", "bedrock"])
+        self.assertEqual([azure.family(h) for h in (HOST, BEDROCK, "bedrock-runtime.eu-central-1.amazonaws.com",
+                                                    "bedrock-runtime.ap-southeast-1.amazonaws.com")],
+                         ["azure", "bedrock", "bedrock", "bedrock"])
         for host in ("bedrock-runtime.amazonaws.com", "bedrock.us-west-2.amazonaws.com", "x." + BEDROCK, BEDROCK + ".example.com",
                      "bedrock-runtime-fips.us-west-2.amazonaws.com", "bedrock-runtime.us-gov-west-1.amazonaws.com",
                      "bedrock-runtime.cn-north-1.amazonaws.com.cn", BEDROCK + ":443", "u@" + BEDROCK, BEDROCK.title(),
                      BEDROCK + "\n", "bedrock-runtime.us-west-22.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws-com",
-                     "", None, Text(BEDROCK)):
+                     "bedrock-runtime-us-west-2.amazonaws.com", "bedrock-runtime/us-west-2.amazonaws.com",
+                     "bedrock-runtime.us-west-2xamazonaws.com", "bedrock-runtime.us-northwests-1.amazonaws.com",
+                     "bedrock-runtime.us-" + "a" * 59 + "-1.amazonaws.com", "", None, Text(BEDROCK)):
             self.assertEqual(azure.family(host), "", msg=repr(host))
             with self.assertRaises(azure.Unanswered, msg=repr(host)):
                 azure.Live(host, KEY, 30)
         opener = Capture()
-        live(opener, BEDROCK).send(azure.chat(ASKED))
+        chat = {"model": "a-deployment", "messages": [{"role": "user", "content": "the prompt"}]}
+        live(opener, BEDROCK).send(azure.chat(chat))
         sent, timeout = opener.sent[0]
-        self.assertEqual((sent.full_url, sent.get_method(), sent.get_header("Authorization"), sent.get_header("Api-key"), timeout),
-                         ("https://%s/openai/v1/chat/completions" % BEDROCK, "POST", "Bearer " + KEY, None, 30))
+        self.assertEqual((sent.full_url, sent.get_method(), sent.get_header("Authorization"), sent.get_header("Api-key"), timeout,
+                          json.loads(sent.data)),
+                         ("https://%s/openai/v1/chat/completions" % BEDROCK, "POST", "Bearer " + KEY, None, 30, chat))
         for req in (azure.create(ASKED), azure.read(ID), azure.cancel(ID), azure.delete(ID)):
             with self.assertRaises(azure.Unanswered, msg=req):
                 live(opener, BEDROCK).send(req)

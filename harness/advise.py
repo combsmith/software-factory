@@ -166,7 +166,8 @@ def refusal(reader: dict, prompt, barred, key):
         return barred
     if len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]:
         return "too_large"
-    if not isinstance(key, str) or not key:
+    if not isinstance(key, str) or not key or azure.family(reader["host"]) != "azure":
+        # The step holds the Azure key alone, so it is never sent to a host of another family (decision 0000).
         return "no_key"
     return None
 

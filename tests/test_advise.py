@@ -277,6 +277,12 @@ class Advise(unittest.TestCase):
             results, azure_, _ = advised([], env=env)
             self.assertEqual(codes(results), {"astra": ("failed", "no_key", 0, 0), "kimi": ("failed", "no_key", 0, 0)}, env)
             self.assertEqual(azure_.made, [])
+        # Azure's key is never sent to a Bedrock host; that reader is no_key and the Azure reader is still asked.
+        results, azure_, _ = advised([response()], readers=lambda changed: changed["readers"]["kimi"].update(
+            host="bedrock-runtime.us-west-2.amazonaws.com"))
+        self.assertEqual((codes(results)["kimi"], [made[0] for made in azure_.made]),
+                         (("failed", "no_key", 0, 0), [config()["readers"]["astra"]["host"]] * len(azure_.made)))
+        self.assertEqual(codes(results)["astra"][0], "completed")
         # A prompt of exactly the characters a reader takes is asked, and one character more is not.
         limit = config()["readers"]["astra"]["prompt_characters"]
         _, azure_, _ = advised([response(), completion()], diff=b"")

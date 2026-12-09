@@ -4,7 +4,7 @@
 names no method and no path: the transport alone writes those, so a caller cannot ask for another, and no request of
 this file's is one `adapters/github.py` would send. An answer is `{status, headers, body}`.
 
-`Live` sends HTTPS to the one host its caller names, the configuration's, held to the forms Azure or Bedrock serves
+`Live` sends HTTPS to the one host its caller names, held to the forms Azure or Bedrock serves
 a model's API under, on its own port; Bedrock is asked a chat alone. It sends two APIs' paths alone: Responses, to
 create, read, cancel and delete a response, and Chat Completions, to create one. It takes its key from its caller,
 never the environment, and sends it under its host family's header, Azure's `api-key` or a Bearer, to that host alone:
@@ -13,7 +13,7 @@ seconds as one deadline, from connecting to the answer's last byte; only finding
 calling step's limit. Every answer is bounded in size and refused past the bound or of other than the length it said,
 counted as read, never cut short; no read of the connection under it takes more than the bound and a frame's
 allowance. An answer is read only when it is framed as
-Azure frames each of its own, chunked alone, each chunk's size of hex digits and its data ended by CRLF, or with one
+the reader's host frames each of its own, chunked alone, each chunk's size of hex digits and its data ended by CRLF, or with one
 length of at most ten digits, no larger than the bound, under headers read whole to their blank line, all bounded from
 the first byte. A body is not sent whose object names a member by other than text, or holds a kind of dict, list or
 tuple, or one twice. An answer not of JSON's type or its suffix is text, never read as JSON. One that
@@ -40,8 +40,9 @@ from time import monotonic
 # The whole of what the configuration gives must be this, so a port, a user, a path or a host that only ends so is none.
 HOSTS = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
                    r"\.(?:openai\.azure\.com|services\.ai\.azure\.com|cognitiveservices\.azure\.com)")
-# Bedrock's runtime host of one commercial region, matched whole: no FIPS, GovCloud, China, port or suffix.
-BEDROCK = re.compile(r"bedrock-runtime\.[a-z]{2}-[a-z]+-[0-9]\.amazonaws\.com")
+# Bedrock's runtime host in a commercial region's form, matched whole: no FIPS, GovCloud, port or suffix (China's end
+# .com.cn). A form, not a list: a region AWS does not serve passes and is never answered.
+BEDROCK = re.compile(r"bedrock-runtime\.[a-z]{2}-[a-z]{4,9}-[0-9]\.amazonaws\.com")
 # A host's family picks the header its key goes under, never a field of the configuration (the Solution Architect).
 FAMILIES = (("azure", HOSTS), ("bedrock", BEDROCK))
 RESPONSES = "/openai/v1/responses"
@@ -439,7 +440,8 @@ class Live:
         return "<azure.Live>"
 
     def send(self, req: dict) -> dict:
-        name, value = ("Authorization", "Bearer " + self._key) if self._family == "bedrock" else ("api-key", self._key)
+        # A family with no header here sends no key.
+        name, value = {"azure": ("api-key", self._key), "bedrock": ("Authorization", "Bearer " + self._key)}[self._family]
         headers = {name: value, "Accept": "application/json", "User-Agent": "software-factory"}
         try:
             verb, path, body = wire(req)

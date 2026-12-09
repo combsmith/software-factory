@@ -3592,11 +3592,18 @@ class Repo(unittest.TestCase):
         # A reader's host is Azure's or Bedrock's runtime host of one region; Bedrock is asked a chat alone (the
         # Solution Architect, 2026-12-08), which adapters/azure.py holds too.
         bedrock = dict(block, host="bedrock-runtime.us-west-2.amazonaws.com", api="chat")
-        self.assertEqual((validate(dict(named, readers={"astra": bedrock}), schema), check_examples._readers(dict(named, readers={"astra": bedrock}))), ([], []))
+        for host in (bedrock["host"], "bedrock-runtime.eu-central-1.amazonaws.com"):
+            odd = dict(named, readers={"astra": dict(bedrock, host=host)})
+            self.assertEqual((validate(odd, schema), check_examples._readers(odd)), ([], []), host)
+        # An Azure resource that happens to be named so is Azure's, asked either API.
+        azure_named = dict(block, host="bedrock-runtime.openai.azure.com", api="responses")
+        self.assertEqual(check_examples._readers(dict(named, readers={"astra": azure_named})), [])
         self.assertTrue(caught(check_examples._readers(dict(named, readers={"astra": dict(bedrock, api="responses")})),
                                "the reader astra is on Bedrock, which is asked a chat alone"))
         for host in ("x.bedrock-runtime.us-west-2.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.example.com",
-                     "bedrock-runtime.us-gov-west-1.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.cn"):
+                     "bedrock-runtime.us-gov-west-1.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.cn",
+                     "bedrock-runtime-us-west-2.amazonaws.com", "bedrock-runtime.us-west-2xamazonaws.com",
+                     "bedrock-runtime.us-west-2.amazonaws-com", "bedrock-runtime.us-northwests-1.amazonaws.com"):
             self.assertTrue(validate(dict(named, readers={"astra": dict(bedrock, host=host)}), schema), host)
         # A reader is a second family: one of the Engine's own family, by its model or its deployment, is refused, its
         # family named anywhere in either.
