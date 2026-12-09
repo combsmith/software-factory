@@ -13,7 +13,7 @@ raises nothing: a Pause it could not read is the context's, unless the job asks 
 as a read of the `pause` stage, its part the port's (decision 0192)."""
 from __future__ import annotations
 
-from adapters import applied, facts as facts_, issues as issues_, pause as pause_, records, timeline
+from adapters import applied, facts as facts_, issues as issues_, pause as pause_, pull, records, timeline
 from adapters.github import Unanswered
 from controller import issue_holds, pass_, reads as reads_
 from harness import shared
@@ -52,6 +52,16 @@ def held(record) -> dict:
     return {"kept": records.known([record]), "engines": records.engines([record])}
 
 
+def floor(transport, home: str, number: int, now: str):
+    """Where this one item's read of the run list may stop (issue 1742): its own creation, or now less `BEHIND` if
+    earlier, for the context's reads over other items' Runs. None, the whole list, where the creation cannot be read."""
+    try:
+        made = pull.read(transport, home, number)
+    except Unanswered:
+        return None
+    return records.floor([made.get("created_at") if isinstance(made, dict) else None], now)
+
+
 def item(transport, config: dict, number: int, now: str, clock, name_pause: bool = False, record=None) -> tuple:
     """`(facts, head, runs, context)` of pull request `number` of the home repo, read through `transport`. `config` is
     `controller/configuration.load`'s; `clock` gives the facts' `read_at`, `now` the time the context is built at. With
@@ -62,7 +72,8 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
     with shared.staged("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
-                              began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record))
+                              began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record),
+                              floor=floor(transport, home, number, now))
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     with shared.staged("lens_records"):

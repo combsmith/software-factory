@@ -258,7 +258,7 @@ class Reader(unittest.TestCase):
     """The reader's step, its ports stood in for: what it reads, what it holds them to, and its token."""
 
     def go(self, record=RECORD, head=HEAD, first=HEAD, change=DIFF, revoked=True, argv=None, environ=None, complete=True,
-           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=()):
+           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None):
         """`commit` is what `steps.commit()` gives, or a function that stands in for it; `tarred` what the head's
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
@@ -288,6 +288,8 @@ class Reader(unittest.TestCase):
             return "the reader's transport", revoke
         facts = support.facts(item=dict(support.ITEM, number=42), content_id=CONTENT, threads=list(threads))
         pulled = {"head": {"sha": first}, "number": 42}
+        if created is not None:
+            pulled["created_at"] = created
         listed = {"runs": list(runs), "unidentified": [], "complete": complete, "reads": [], "github_ids": {}}
         calls["recorded"], calls["listed"], calls["asked"], calls["opener"] = [], [], [], []
         calls["opened"], calls["opened_role"] = [], []
@@ -373,11 +375,14 @@ class Reader(unittest.TestCase):
         # No job is asked: this read hands the Kernel no run record, so when a Run began is nothing to it, and jobs
         # that could not be read would refuse a Task for nothing (decision 0199).
         # The outcomes the pass record read are kept, not read again.
-        self.assertEqual(calls["listed"], [(["run.yml", "approve.yml"], reread.held(RECORD))])
+        self.assertEqual(calls["listed"], [(["run.yml", "approve.yml"], dict(reread.held(RECORD), floor=None))])
         failed = dict(tc.run(status="completed", conclusion="failure", outcome="environment"), engine_started=False)
         key = (failed["run"], failed["started_at"])
         self.assertEqual(self.go(record=dict(RECORD, runs=[failed]))[4]["listed"],
-                         [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}})])
+                         [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}, "floor": None})])
+        # The pull request read first gives its own creation, the floor of the run list's read (issue 1742).
+        self.assertEqual(self.go(created="2020-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2020-01-01T00:00:00Z")
+        self.assertIsNone(self.go(created="yesterday")[4]["listed"][0][1]["floor"])
         self.assertEqual(calls["asked"], [{"repo": HOME, "numbers": [42], "lenses": {"pr-review"}, "authority": AUTHORITY}])
         # A list read short holds them to nothing recorded, not whole: the Task is refused rather than built on it.
         self.assertEqual(self.go(complete=False)[4]["recorded"], [({}, False, [])])
@@ -1225,6 +1230,40 @@ class ControllerKey(unittest.TestCase):
 
 
 class Reread(unittest.TestCase):
+    def setUp(self):
+        # Most tests read through a stand-in transport: the item's creation is then unread, so no floor (issue 1742).
+        def unread(*a):
+            raise github.Unanswered("no creation")
+        patched = unittest.mock.patch.object(reread.pull, "read", unread)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_the_read_again_hands_its_own_items_creation_as_the_floor(self):  # issue 1742
+        from controller import configuration
+        config = configuration.load(ROOT, RELEASE, "pr-review")
+        told, asked = [], []
+
+        def item(answer):
+            def pulled(transport, repo, number):
+                asked.append((transport, repo, number))
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            with unittest.mock.patch.object(reread.pull, "read", pulled), \
+                    unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: told.append(k) or tc.listed([])), \
+                    unittest.mock.patch.object(reread.facts_, "snapshot", lambda *a, **k: (support.facts(), "t", HEAD)), \
+                    unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
+                reread.item("t", config, 42, support.NOW, lambda: support.NOW)
+            return told[-1]["floor"]
+        old, new = "2026-07-01T00:00:00Z", "2026-10-01T00:00:00Z"
+        self.assertEqual(item({"number": 42, "created_at": old}), old)
+        self.assertEqual(asked, [("t", HOME, 42)])
+        # A newer item's floor stands at now less `BEHIND`, for the context's reads over other items' Runs.
+        self.assertEqual(item({"number": 42, "created_at": new}), "2026-08-27T13:00:00Z")
+        # A creation unread, or no time, hands no floor: the whole list is read, as before.
+        for answer in (github.Unanswered("no"), {"number": 42}, {"number": 42, "created_at": "yesterday"}, ["x"]):
+            self.assertIsNone(item(answer), answer)
+
     def test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act(self):  # decision 0232, issue 964
         # The read again joins the issue a pull request the Factory opened was opened for, as the pass does: its state
         # and own label events by the issues port, through the read's own transport, told by the account reader the
@@ -1425,7 +1464,7 @@ class Reread(unittest.TestCase):
         # The read asks the records port when this item's Runs began, with nothing kept, and no other item's, so
         # that the act decides on its item's records as the pass does (decision 0199).
         self.assertEqual(began[0], {"began": {}, "on": {"repo": HOME, "type": "pull_request", "number": 42},
-                                    "kept": {}, "engines": {}})
+                                    "kept": {}, "engines": {}, "floor": None})
         # Asked for the Pause by name, a Pause the port could not read is raised as a read of the `pause` stage, its
         # part the port's for the first scope unreadable, the org's before the repo's (decision 0192). Not asked, as
         # apply reads it, the same Pause is the context's and nothing is raised.

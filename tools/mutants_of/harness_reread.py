@@ -106,4 +106,16 @@ MUTANTS = [
      ('tests.test_steps.Reread.test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act',)),
     ("the issue at the act is read with no account reader", 'harness/reread.py',
      'issues_.stood(transport, home, number, who)', 'issues_.stood(transport, home, number, None)', ('tests.test_steps.Reread.test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act',)),
+    # Issue 1742: a one-item read of the run list stops at its own item's creation.
+    ("the read again hands the run list no floor", 'harness/reread.py',
+     '**held(record),\n                              floor=floor(transport, home, number, now))',
+     '**held(record))', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
+    ("the read again's floor is now less BEHIND alone", 'harness/reread.py',
+     'records.floor([made.get("created_at") if isinstance(made, dict) else None], now)',
+     'records.floor([], now)', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
+    ("the read again's creation unread stops the read", 'harness/reread.py',
+     '    except Unanswered:\n        return None\n    return records.floor(',
+     '    except ZeroDivisionError:\n        return None\n    return records.floor(', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
+    ("the read again's creation is read of another item", 'harness/reread.py',
+     'made = pull.read(transport, home, number)', 'made = pull.read(transport, home, number + 1)', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
 ]

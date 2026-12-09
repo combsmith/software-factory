@@ -217,4 +217,10 @@ MUTANTS = [
     ('a head stopped by another error is left for a run to take', 'harness/read.py',
      '        head_.remove("head", folder.fd)     # whatever else',
      '        pass     # whatever else', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
+    # Issue 1742: the reader's read of the run list stops at its pull request's creation.
+    ("the reader hands the run list no floor", 'harness/read.py',
+     '**reread.held(record), floor=records.floor([first.get("created_at")], clock()))',
+     '**reread.held(record))', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
+    ("the reader's floor is now less BEHIND alone", 'harness/read.py',
+     'floor=records.floor([first.get("created_at")], clock()))', 'floor=records.floor([], clock()))', ('tests.test_steps.Reader.test_the_reader_writes_the_tasks_inputs',)),
 ]

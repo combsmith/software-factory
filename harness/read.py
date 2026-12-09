@@ -147,10 +147,13 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     number = parts["item"]["number"]
+    # Read first: its creation is the floor of the run list's read (issue 1742).
+    with reading("pull"):
+        first = pull.read(transport, home, number)
     # The threads are held to what the item's Lenses recorded, read from their Runs (adapters/applied.py, issue 338).
     with reading("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
-                              **reread.held(record))
+                              **reread.held(record), floor=records.floor([first.get("created_at")], clock()))
     with reading("lens_records"):
         found = applied.recorded(transport, home, listed, [number], set(config["kernel"]["required_lenses"]["model"]),
                                  config["authority"])
@@ -160,8 +163,6 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     with reading("snapshot"):
         facts, _, head = facts_.snapshot(transport, home, number, identities, who, True, clock, with_head=True,
                                          opener=opener, recorded=found[number], opened=opened)
-    with reading("pull"):
-        first = pull.read(transport, home, number)
     if str(first["head"]["sha"]) != head:
         raise Stop("head_moved")
     with reading("change"):
