@@ -77,5 +77,15 @@
       "thread": "PRRT_kw7",
       "result": "accepted"
     }
+  ],
+  "advisory": [
+    {
+      "lens": "astra",
+      "code": "held"
+    },
+    {
+      "lens": "kimi",
+      "code": "advice_digest_differs"
+    }
   ]
 }

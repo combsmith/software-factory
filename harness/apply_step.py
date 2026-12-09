@@ -1,12 +1,12 @@
 """The `apply` job's step: one Result written, or refused, through the Role App's own token (#196's ruling 7; decision
 0054). `harness/apply.py` decides; this step reads and writes for it.
 
-    python3 -m harness.apply_step NAME ITEM PASS RESULT OUT
+    python3 -m harness.apply_step NAME ITEM PASS RESULT OUT [ADVICE]
 
-NAME, ITEM and PASS are the Run's three inputs, RESULT the folder its Result was downloaded into, OUT a new folder. The
-job runs whether `run` and `verify` succeeded or not, so that a Run always leaves its outcome; `NEEDS` is their
-results as the workflow gives them, and unless both succeeded nothing is read with a key, nothing is minted and nothing
-is written, and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with the pr-review App's key,
+NAME, ITEM and PASS are the Run's three inputs, RESULT the folder its Result was downloaded into, OUT a new folder,
+ADVICE the advisory Lenses' Results. The job runs whether `run` and `verify` succeeded or not, so that a Run always
+leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is read with a key, nothing is minted and
+nothing is written, and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with the pr-review App's key,
 `PR_REVIEW_APP_KEY`, it mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
 to the Decision of the Run the run-name names and to the digest `run` reported, `RUN_DIGEST`, and hands `apply` the
 item read again through that token (`harness/reread.py`), with its diff read again at the head the facts were read at,
@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 
-from adapters import effects, identity, passes, pull
+from adapters import advice as advice_, effects, identity, passes, pull
 from adapters.facts import Moved
 from adapters.github import Live, Unanswered
 from controller import configuration
@@ -28,6 +29,10 @@ from harness.steps import Stop
 
 APP = "pr-review"
 KEY = "PR_REVIEW_APP_KEY"
+REVIEWING = "review-change"   # the one Intent whose Run the advisory Lenses read (decision 0224)
+LENS = re.compile(r"[a-z]{1,31}")   # a Lens advice/1 can name: no other has a Result
+LENSES = 8      # the most applied/1 records
+REGULAR = (0o170000, 0o100000)  # a mode's file type, and a regular file's, as `stat.S_ISREG` reads them
 
 
 def _ended(run: str, release: str, why: tuple) -> tuple:
@@ -88,9 +93,43 @@ def engine_started(needs):
     return None
 
 
+def _bytes(base, path: str, most: int):
+    """At most `most` bytes of the regular file at `path` inside `base`, itself no link and never waited on, or None."""
+    try:
+        fd = os.open(steps.inside(base, path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            return f.read(most) if os.fstat(fd).st_mode & REGULAR[0] == REGULAR[1] else None
+    except (OSError, Stop):
+        return None
+
+
+def advised(base, folder: str, admit: dict, lenses: list, schemas: dict):
+    """`[{lens, code}]`: each Lens's Result in `folder` `held`, by the digest `advise` wrote beside it, or why not; None
+    with no such folder (decision 0224)."""
+    try:
+        if not os.path.isdir(steps.inside(base, folder)):
+            return None
+    except Stop:
+        return None
+    shown = []
+    for lens in lenses:
+        data = _bytes(base, os.path.join(folder, "advice.%s.json" % lens), advice_.LARGEST + 1)
+        said = _bytes(base, os.path.join(folder, "advice.%s.sha256" % lens), 128)
+        try:
+            digest = said.decode("ascii").removesuffix("\n") if said is not None else None
+        except UnicodeDecodeError:
+            digest = None
+        try:
+            code = advice_.held(data, digest, lens, admit, schemas)[1] or "held"
+        except Exception:   # NOSONAR whatever one Result raises is that Lens's alone, and the Run's record stands
+            code = "advice_invalid"
+        shown.append({"lens": lens, "code": code})
+    return shown
+
+
 def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     """`(applied/1, outcome/1)` of the Run."""
-    name, item, pass_id, found, _ = argv
+    name, item, pass_id, found = argv[:4]
     release = steps.release()
     config = configuration.load(steps.ROOT, release, APP)
     home = config["controller"]["home"]["repo"]
@@ -156,6 +195,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             base = base_at(reading, home, parts["item"]["number"], held["item"][1])
             return bundle.held(asked, base, reading, home)
 
+        harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
+
         def write(transport, kind, req):
             head = held["item"][1]
             login = config["app"]["name"] + "[bot]"
@@ -164,7 +205,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
         told = {"kernel": dict(config["kernel"], lifecycle=config["lifecycles"]["pull_request"]),
                 "rubric": steps.read_json(steps.ROOT, os.path.join("config", "rubric-%s.json" % parts["role"])),
                 "authority": steps.read_json(steps.ROOT, os.path.join("config", "authority.json")),
-                "advisory": steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))["advisory"],
+                "advisory": harness["advisory"],
                 "github_run": environ.get("GITHUB_RUN_ID"), "app": config["app"], "needs": config["needs"],
                 # The bound the Task's diff was cut at, so that it is built again as the Run was given it (issue 327).
                 "max_diff_characters": config["kernel"]["limits"]["max_diff_characters"]}
@@ -176,6 +217,13 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 done = _ended(parts["run"], release, ("superseded", "head_moved"))
             except Unanswered as err:
                 done = _ended(parts["run"], release, ("environment", shared.unread(err)))
+            if admit["intent"] == REVIEWING and len(argv) > 5:
+                readers = harness.get("readers", {})
+                lenses = list(dict.fromkeys(lens for lens in harness["advisory"]
+                                            if lens in readers and LENS.fullmatch(lens)))[:LENSES]
+                shown = advised(base, argv[5], admit, lenses, shared.SCHEMAS)
+                if shown is not None:
+                    done = (dict(done[0], advisory=shown), done[1])
     finally:
         revoked = revoke()
     # A read token GitHub did not confirm revoked may still read: the Run is the Factory's to look at.
@@ -185,9 +233,9 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
 
 
 def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
-    argv = steps.given(argv, environ, steps.INPUTS, ("result", "applied"))
-    if len(argv) != 5:
-        raise Stop("usage: python3 -m harness.apply_step NAME ITEM PASS RESULT OUT")
+    argv = steps.given(argv, environ, steps.INPUTS, ("result", "applied", "advice"))
+    if len(argv) not in (5, 6):
+        raise Stop("usage: python3 -m harness.apply_step NAME ITEM PASS RESULT OUT [ADVICE]")
     folder = steps.new_folder(base, argv[4])
     done, ended = written(argv, environ, base, clock, connect)
     started = engine_started(environ.get("NEEDS"))
