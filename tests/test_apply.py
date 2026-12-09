@@ -2057,7 +2057,7 @@ class Job(unittest.TestCase):
         self.assertEqual(([r["method"] for r in hub.sent], hub.answers), (["GET", "POST"], []))
         self.assertEqual([(e["id"], e["state"], e["key"]) for e in record["effects"]],
                          [("e1", "applied", "PRR_kwDOA7"), ("e2", "applied", answer["node_id"])])
-        self.assertNotEqual(ended["reason"], "effect_failed")
+        self.assertEqual((ended["outcome"], ended["reason"]), (None, None))
         # A next Run's request for the same Effect is keyed by that Run, so the list holding the first one's check run
         # finds it neither its own nor twice: it makes one of its own.
         first = hub.sent[1]["body"]["external_id"]
