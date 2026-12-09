@@ -975,8 +975,12 @@ class Status(unittest.TestCase):
                     node_id="CR_kw", **change)
 
     def took(self, status: int, run: dict):
-        """GitHub's answer to a write, with `run` holding the output the write sent, as P-12 read every one back."""
-        return lambda req: {"status": status, "headers": {}, "body": dict(run, output=dict(run.get("output") or {}, **req["body"]["output"]))}
+        """GitHub's answer to a write, with `run` holding the output the write sent, as P-12 read every one back, and the
+        completed time an edit sent, as P-91 read it back."""
+        def answer(req):
+            time = {"completed_at": req["body"]["completed_at"]} if "completed_at" in req["body"] else {}
+            return {"status": status, "headers": {}, "body": dict(run, output=dict(run.get("output") or {}, **req["body"]["output"]), **time)}
+        return answer
 
     def listing(self, *runs, total=None):
         return {"status": 200, "headers": {}, "body": {"total_count": len(runs) if total is None else total, "check_runs": list(runs)}}
@@ -1040,6 +1044,24 @@ class Status(unittest.TestCase):
             got, sent = self.write(o, self.listing(other), self.took(201, self.run_on(external_id=want)))
             self.assertEqual((got[0], sent[1]["method"]), ("applied", "POST"), other["name"])
 
+    def test_an_edit_of_the_status_sends_the_passs_time_and_a_create_sends_none(self):  # issue 890
+        o = self.record()
+        now = o["record"]["now"]
+        want = effects.status_id(o["record"]["pull_requests"][0]["decision"])
+        old = self.run_on(external_id="d" + "a" * 32, completed_at="2026-10-11T11:00:00Z")
+        got, sent = self.write(o, self.listing(old), self.took(200, dict(old, external_id=want)))
+        self.assertEqual((got, sent[1]["method"], sent[1]["body"]["completed_at"]), (("applied", "CR_kw", None, True), "PATCH", now))
+        self.assertNotIn("started_at", sent[1]["body"])
+        _, sent = self.write(o, self.listing(), self.took(201, self.run_on(external_id=want)))
+        self.assertEqual(sent[1]["method"], "POST")
+        self.assertFalse({"completed_at", "started_at"} & set(sent[1]["body"]))
+        # A later pass with the same Decision finds it there and sends nothing: time alone writes nothing.
+        later = self.record()
+        later["record"]["now"] = "2026-10-11T15:00:00Z"
+        self.assertEqual(effects.status_id(later["record"]["pull_requests"][0]["decision"]), want)
+        got, sent = self.write(later, self.listing(self.run_on(external_id=want, completed_at=now)))
+        self.assertEqual((got[0], len(sent)), ("already_applied", 1))
+
     def test_what_is_not_read_back_fails_and_says_so(self):
         o = self.record()
         want = effects.status_id(o["record"]["pull_requests"][0]["decision"])
@@ -1067,6 +1089,15 @@ class Status(unittest.TestCase):
         old = self.run_on(external_id="d" + "a" * 32)
         got, _ = self.write(o, self.listing(old), self.took(200, dict(old, id=old["id"] + 1, external_id=want)))
         self.assertEqual(got, ("failed", None, "not_read_back", True))
+        # An edit whose completed time GitHub answers as another than the one sent, as none, or as no string (issue 890).
+        def answered(time):
+            def answer(req):
+                body = {k: v for k, v in self.took(200, dict(old, external_id=want))(req)["body"].items() if k != "completed_at"}
+                return {"status": 200, "headers": {}, "body": body if time == "absent" else dict(body, completed_at=time)}
+            return answer
+        for time in ("2026-10-11T12:59:59Z", "absent", None, 1760187600):
+            got, sent = self.write(o, self.listing(old), answered(time))
+            self.assertEqual((got, sent[1]["method"]), (("failed", None, "not_read_back", True), "PATCH"), time)
         # One carrying this Decision with a node id `written/1` cannot hold cannot be matched by reconciliation.
         for node in (None, "CR kw", "C" * 101):
             self.assertEqual(self.write(o, self.listing(dict(self.run_on(external_id=want), node_id=node)))[0], ("failed", None, "not_read_back", False), node)
@@ -1108,9 +1139,17 @@ class Status(unittest.TestCase):
         edit = dict(sent[1]["body"], details_url="https://github.com/combsmith/software-factory/actions/runs/777", external_id=want)
         ok = asked.allowed
         asked.answers[:] = [self.listing(), self.listing()]
-        made = dict(edit, name="factory", head_sha=self.HEAD)
+        made = {k: v for k, v in dict(edit, name="factory", head_sha=self.HEAD).items() if k != "completed_at"}
         ok.send({"method": "PATCH", "path": "/repos/combsmith/software-factory/check-runs/1", "body": edit})
         ok.send({"method": "POST", "path": "/repos/combsmith/software-factory/check-runs", "body": made})
+        # An edit sends the pass's time in pass/1's form, and a create sends none (issue 890).
+        untimed = {k: v for k, v in edit.items() if k != "completed_at"}
+        for body in [untimed] + [dict(edit, completed_at=t) for t in ("2026-10-11", "2026-10-11T13:00:00+00:00",
+                                                                     "2026-10-11T13:00:00.5Z", None, 1760187600)]:
+            with self.assertRaises(github.Unanswered):
+                ok.send({"method": "PATCH", "path": "/repos/combsmith/software-factory/check-runs/1", "body": body})
+        with self.assertRaises(github.Unanswered):
+            ok.send({"method": "POST", "path": "/repos/combsmith/software-factory/check-runs", "body": dict(made, completed_at=edit["completed_at"])})
         wrong = [dict(edit, external_id="anything"), dict(edit, external_id=None), dict(edit, output={"title": "t", "summary": "s", "annotations": []}),
                  dict(edit, output={"title": "t"}), dict(edit, output="t"), dict(edit, output={"title": 1, "summary": "s"}),
                  dict(edit, output={"title": "t", "summary": 1}), dict(edit, output={"title": "t" * 256, "summary": "s"}),
@@ -1285,6 +1324,29 @@ class Status(unittest.TestCase):
         _, sent = self.write(o, self.listing(), self.took(201, dict(runs[0], external_id=want)))
         self.assertLessEqual(set(sent[1]["body"]) - {"details_url"}, set(made["request"]["body"]))
         self.assertLessEqual(set(sent[1]["body"]["output"]), set(made["request"]["body"]["output"]))
+
+    def test_the_status_reads_p91s_answers_as_they_stand(self):  # issue 890
+        # P-91's run was github-actions' and kept only some fields: the name, App, head and node id are the port's, and the
+        # output is answered as sent, as P-12's was. Its completed time is the trial's own.
+        exchanges = json.loads((ROOT / "trials" / "P-91.json").read_text())["exchanges"]
+        moved, kept = exchanges[6], exchanges[3]
+        o = self.record()
+        o["record"]["now"] = moved["request"]["body"]["completed_at"]
+        want = effects.status_id(o["record"]["pull_requests"][0]["decision"])
+        old = self.run_on(external_id="d" + "a" * 32)
+
+        def answer(exchange):
+            def given(req):
+                body = dict(exchange["response"]["body"], name="factory", head_sha=self.HEAD, node_id="CR_kw", external_id=want,
+                            app={"id": self.APP}, id=old["id"], output=req["body"]["output"])
+                return {"status": exchange["response"]["status"], "headers": {}, "body": body}
+            return given
+        got, sent = self.write(o, self.listing(old), answer(moved))
+        self.assertEqual(got, ("applied", "CR_kw", None, True))
+        self.assertLessEqual(set(sent[1]["body"]) - {"external_id", "status", "details_url"}, set(moved["request"]["body"]))
+        # Had GitHub kept the stamped time, as an edit naming none does, it is not read back.
+        got, _ = self.write(o, self.listing(old), answer(kept))
+        self.assertEqual(got, ("failed", None, "not_read_back", True))
 
     def test_the_step_gives_the_status_its_name_its_app_and_its_run(self):
         class Silent:
