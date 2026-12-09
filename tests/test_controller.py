@@ -4340,6 +4340,94 @@ class Entry(unittest.TestCase):
             self.assertEqual(sorted(read[n][0][0] for n in (3, 5, 7, 9)), [1, 2, 3, 4], limited)
             self.assertEqual({n: read[n] for n in (11, 13)}, {11: [(1, True)], 13: [(1, True)]}, limited)
 
+    def test_the_pull_requests_that_left_are_read_four_at_once_and_kept_in_the_listed_order(self):  # issue 1025
+        # Three newly left, two gone: four at once, the first listed ending after three others; the open one first.
+        config = entry.configuration(ROOT, "factory/v0.3.1")
+        now = "2026-10-12T12:00:00Z"
+        before = [{"pull_requests": [{"facts": {"item": {"number": n}}} for n in (3, 5, 6, 7)],
+                   "reconciled": {"runs": [], "passes": [], "keys": [], "items": [], "dispatched": [], "owed": [],
+                                  "left": [{"number": 9, "at": now}, {"number": 11, "at": now}]}}]
+        rate = {"status": 403, "headers": {"x-ratelimit-remaining": "0"}, "body": None}
+
+        def once(future):
+            with contextlib.suppress(concurrent.futures.InvalidStateError):
+                future.set_result(None)
+
+        def entered(pool, limited=None):
+            live, ended, read, sent = [], [], {}, []
+            four, rest, told = (concurrent.futures.Future() for _ in range(3))
+            first = limited in ("/pulls/%d" % n for n in (3, 5, 6, 9))
+            once(told) if not first else None
+
+            class Answers:
+                def send(self, req):
+                    sent.append(req["path"])
+                    return rate if req["path"] == limited else {"status": 200, "headers": {}, "body": {}}
+
+            def seen_read(transport, item, held, *rest_):
+                number, frame = item["number"], sys._getframe()
+                while frame is not None and frame.f_code.co_name != "entered":
+                    frame = frame.f_back
+                worker, path = frame is None, "/pulls/%d" % item["number"]
+                live.append(number)
+                once(four) if len(live) == 4 else None
+                read.setdefault(number, []).append((held, len(live), not worker))
+                try:
+                    if worker and number in (3, 5, 6, 9):
+                        four.result(timeout=10)
+                    if worker and number == 3:
+                        rest.result(timeout=10)
+                    try:
+                        transport.send({"method": "GET", "path": path})
+                    except github.Unanswered:
+                        pass
+                    if worker and path != limited:
+                        told.result(timeout=10)     # the first four end only once the limited one has been answered
+                    return [{"key": "w%d" % number}], [], True
+                finally:
+                    live.remove(number)
+                    ended.append(number)
+                    once(told) if path == limited else None
+                    once(rest) if len(set(ended) & {5, 6, 9}) == 3 else None
+            stages = entry.Stages(ticking(), io.StringIO())
+            with unittest.mock.patch.object(entry.seen_, "read", seen_read), \
+                    unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)):
+                out = entry.writes_seen(Answers(), config, [7], {}, before, "2026-10-11T06:00:00Z", lambda: self.CLOCK,
+                                        (), stages, pool=pool)
+            said = [json.loads(line) for line in stages.out.getvalue().splitlines()]
+            return out, read, sent, said
+        one, read, sent, _ = entered(1)
+        self.assertEqual({n: [(h, at) for h, at, _ in r] for n, r in read.items()},
+                         {7: [(None, 1)], 3: [(entry.seen_.LEFT, 1)], 5: [(entry.seen_.LEFT, 1)],
+                          6: [(entry.seen_.LEFT, 1)], 9: [(entry.seen_.GONE, 1)], 11: [(entry.seen_.GONE, 1)]})
+        self.assertEqual([w["key"] for w in one[0]["writes"]], ["w7", "w3", "w5", "w6", "w9", "w11"])
+        self.assertEqual((one[0]["whole"], one[1], one[2]), (True, [], [3, 5, 6]))
+        four, read, sent, said = entered(4)
+        self.assertEqual(four, one)
+        self.assertEqual(read[7], [(None, 1, True)])
+        self.assertEqual((max(at for n in (3, 5, 6, 9, 11) for _, at, _ in read[n]),
+                          {here for n in (3, 5, 6, 9, 11) for _, _, here in read[n]}), (4, {False}))
+        self.assertEqual({l["stage"]: l.get("count") for l in said if l["stage"].startswith("seen_")},
+                         {"seen_open": 1, "seen_left": 3, "seen_gone": 2, "seen_pushes": None})
+        # A rate limit leaves that one alone short and owed, though it read on; the one not begun is read after, here.
+        for number in (5, 9):
+            limited, read, sent, _ = entered(4, "/pulls/%d" % number)
+            self.assertEqual((limited[0]["whole"], limited[1], limited[2]), (False, [number], [3, 5, 6]), number)
+            self.assertEqual([w["key"] for w in limited[0]["writes"]],
+                             [k for k in ("w7", "w3", "w5", "w6", "w9", "w11") if k != "w%d" % number])
+            self.assertEqual((sent.count("/pulls/%d" % number), read[11]), (1, [(entry.seen_.GONE, 1, True)]), number)
+        found = entry.reconcile.reconcile(limited[0], {"applied": [], "read": [], "at": {}, "whole": True}, [], before,
+                                          config["controller"]["accounts"])
+        self.assertIn("reconciliation_unreadable", entry.reconcile.alerts(found))
+        # An open one's rate limit is its own read's: those that left are still read at once.
+        limited, read, _, _ = entered(4, "/pulls/7")
+        self.assertEqual((limited, {here for _, _, here in read[11]}), (one, {False}))
+        # The pass hands its own pool on.
+        pools, real = [], entry.writes_seen
+        with unittest.mock.patch.object(entry, "writes_seen", lambda *a, **k: pools.append(k.get("pool")) or real(*a, **k)):
+            self.run_entry(Hub(self.table(numbers=[7])), pool=None)
+        self.assertEqual(pools, [entry.POOL])
+
     def test_a_rate_limit_is_a_429_or_a_403_with_no_request_left_or_a_time_to_wait(self):  # decision 1138
         def answer(status, **headers):
             return {"status": status, "headers": headers, "body": None}

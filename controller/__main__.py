@@ -272,7 +272,7 @@ def dated(answer) -> list:
 
 
 def writes_seen(transport, config: dict, numbers: list, kept: dict, before, since: str, clock, owed=(),
-                stages=QUIET, issues=(), listed=True, tracking=(), budget=None) -> tuple:
+                stages=QUIET, issues=(), listed=True, tracking=(), budget=None, pool: int = 1) -> tuple:
     """`(seen/1, the pull requests read short, those read as left for the first time, the issues read short or owed,
     those first read as left, the waiting)`: what each Factory identity wrote
     on what this pass served, on what the pass before served or could not read and has left (decision 0061), and on what
@@ -302,19 +302,27 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     newly = (({e["facts"]["item"]["number"] for e in last} | left_out) - set(numbers)) \
         | (set(reconcile.owed(before)) - set(numbers) - held)
     gone = set(reconcile.left(before, since)) - set(numbers) - newly
-    parts, unread, tally, served = [], [], {}, set(numbers)
-    for number, held in ([(n, kept.get(n)) for n in numbers] + [(n, seen_.LEFT) for n in sorted(newly)]
-                         + [(n, seen_.GONE) for n in sorted(gone)]):
+    parts, unread, tally, served, limited = [], [], {}, set(numbers), []
+
+    def one(entry: tuple):
+        """`(number, part, seconds)`, its part None where owed; one that left is `Limited` (decision 1138)."""
+        number, held = entry
         if number in owed:
-            unread.append(number)
-            continue
-        began = stages.now()
+            return number, None, None
+        began, own = stages.now(), None if number in served else Limited(transport, limited)
         try:
-            part = seen_.read(transport, {"repo": home, "type": "pull_request", "number": number}, held, identities, apps,
-                              since)
+            part = seen_.read(own or transport, {"repo": home, "type": "pull_request", "number": number}, held,
+                              identities, apps, since)
+            part = ([], [], False) if own and own.hit else part
         except Unanswered:
             part = ([], [], False)
-        stages.add(tally, "seen_open" if number in served else "seen_left" if number in newly else "seen_gone", began)
+        return number, part, stages.since(began)
+    ending = [(n, seen_.LEFT) for n in sorted(newly)] + [(n, seen_.GONE) for n in sorted(gone)]
+    for number, part, seconds in [one((n, kept.get(n))) for n in numbers] + snapshots(ending, one, pool, limited):
+        if part is None:
+            unread.append(number)
+            continue
+        stages.count(tally, "seen_open" if number in served else "seen_left" if number in newly else "seen_gone", seconds)
         parts.append(part)
         if part[-1] is not True:
             unread.append(number)
@@ -648,7 +656,7 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     seen, unread, gone, unread_issues, gone_issues, waiting = writes_seen(
         transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,
         listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,
-        budget=controller["max_issue_requests"])
+        budget=controller["max_issue_requests"], pool=pool)
     effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)
     with stages.stage("pause"):
         pause = pause_.read(transport, home.split("/")[0], [home])
