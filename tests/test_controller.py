@@ -3800,7 +3800,7 @@ class Entry(unittest.TestCase):
         self.assertEqual(reads, [(6, None)])
 
     def test_an_issue_read_short_then_not_begun_stays_ahead_of_one_that_waits_later(self):  # issue 1800
-        # Issue 9 was read short last pass, so stands behind 6; issue 4 starts waiting now, behind them both.
+        # The record stands for a pass that read 9 short behind 6; issue 4 starts waiting now, behind them both.
         before = self.waiting_before([(6, "2026-10-12T09:00:00Z"), (9, "2026-10-12T08:00:00Z")], (4, 6, 9))
         record, reads = self.budgeted(before, 1, listing=(4, 6, 9))
         self.assertEqual(reads, [(6, None)])

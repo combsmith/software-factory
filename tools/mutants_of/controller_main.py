@@ -634,7 +634,7 @@ MUTANTS = [
      '    opening = [n for n in queue if n in open_now] + [n for n in waited', '    opening = [n for n in waited', WAITING),
     ("an owed open issue not begun waits", 'controller/__main__.py',
      '(unbegun if held is not None or number in owing else waits)', '(unbegun if held is not None else waits)', WAITING),
-    ("the issues waiting are read newest first", 'controller/__main__.py',
+    ("the issues waiting are read in the record's order reversed", 'controller/__main__.py',
      '[n for n in waited if n in open_now and n not in owing]', '[n for n in reversed(list(waited)) if n in open_now and n not in owing]', WAITING),
     ("an issue waiting that left is read as open too", 'controller/__main__.py',
      '[n for n in waited if n in open_now and n not in owing]', '[n for n in waited if n not in owing]', WAITING),
