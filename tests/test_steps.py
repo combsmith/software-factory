@@ -146,6 +146,43 @@ class Shared(unittest.TestCase):
             steps.write(deep, "x.json", {})
             self.assertEqual(os.listdir(os.path.join(d, "a", "out")), ["x.json"])
 
+    def test_a_standing_folder_is_held_through_the_folders_above_it_as_checked(self):
+        """Issue 1730: a folder above it that is a link, or none, is refused, and one swapped once held moves nothing."""
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            at = os.path.join(d, "stage", "job", "out")
+            for top in ("stage", "sibling"):
+                os.makedirs(os.path.join(d, top, "job", "out"))
+            held = steps.standing(d, at)
+            steps.write(held, "x.json", {})
+            self.assertEqual((str(held), os.listdir(at)), (at, ["x.json"]))
+            del held
+            open_before = len(os.listdir("/dev/fd"))
+            steps.standing(d, at)       # held and let go
+            down = steps._down
+
+            def swapped(root, above):
+                found = down(root, above)
+                os.rename(os.path.join(d, "stage"), os.path.join(d, "moved"))
+                os.symlink(os.path.join(d, "sibling"), os.path.join(d, "stage"))
+                return found
+            with unittest.mock.patch.object(steps, "_down", swapped):
+                steps.write(steps.standing(d, at), "y.json", {})
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "moved", "job", "out"))), ["x.json", "y.json"])
+            for there in (at, os.path.join(d, "stage"), os.path.join(d, "nothing", "out"),
+                          os.path.join(d, "moved", "job", "out", "x.json")):
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
+                    steps.standing(d, there)
+            os.makedirs(os.path.join(d, "two", "job", "out"))       # a folder deeper above swapped for a link
+            os.rename(os.path.join(d, "two", "job"), os.path.join(d, "two", "job-moved"))
+            os.symlink(os.path.join(d, "sibling", "job"), os.path.join(d, "two", "job"))
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.standing(d, os.path.join(d, "two", "job", "out"))
+            for there in (d, os.path.dirname(d), d + "-beside", d + "/moved/../../x", d + "/./moved", d + "/a\0b"):
+                with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=there):
+                    steps.standing(d, there)
+            self.assertEqual(os.listdir(os.path.join(d, "sibling", "job", "out")), [])
+            self.assertEqual(len(os.listdir("/dev/fd")), open_before)      # a refusal leaves no folder open
 
 class ReleaseName(unittest.TestCase):
     """The Release a step runs as, read from its own checkout's tags (the ruling on issue 196's Release name)."""
