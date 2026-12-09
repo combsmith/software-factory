@@ -2153,7 +2153,7 @@ class Carried(unittest.TestCase):
             {"by": "pr-review", "kind": "comment", "item": issue, "key": "IC_1"},
             {"by": "pr-review", "kind": "label", "item": issue, "key": None}])
         # Read whole while 5 still waits: 6 carries nothing, nor does 5 from an older record.
-        self.assertEqual(carried([5], {"reconciliation": last[:5]}, {"reconciliation": last[:2]}), [])
+        self.assertEqual(carried([5], {"reconciliation": last}, {"reconciliation": last[:2]}), [])
         self.assertEqual((carried([6]), carried([6], {"reconciliation": None})), ([], []))
 
     def test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window(self):  # issue 1811
