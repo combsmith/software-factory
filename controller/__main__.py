@@ -345,12 +345,12 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     # short never holds the rest back.
     kinds = dict([(n, seen_.LEFT) for n in newly_issues] + [(n, seen_.GONE) for n in gone_issues])
     leaving = [n for n in queue if n in kinds] + [n for n in kinds if n not in owing]
-    # Then the open issues: owed, waiting by oldest stamp, the listing's (issue 1739).
+    # Then the open issues: owed, waiting in the order the last record holds them, the listing's (issue 1800).
     waited, open_now = {e["number"]: e["at"] for e in reconcile.waiting_issues(before)}, set(issues)
-    opening = [n for n in queue if n in open_now] + sorted([n for n in issues if n in waited and n not in owing],
-                                                          key=waited.get) + [n for n in issues if n not in owing]
+    opening = [n for n in queue if n in open_now] + [n for n in waited if n in open_now and n not in owing] + [
+        n for n in issues if n not in owing]
     opening = list(dict.fromkeys(opening))
-    counted, unbegun, waits = Counted(transport), [], []
+    counted, unbegun, waits, shorts = Counted(transport), [], [], []
     for number, held in [(n, kinds[n]) for n in leaving] + [(n, None) for n in opening]:
         if budget is not None and counted.sent >= budget:
             (unbegun if held is not None or number in owing else waits).append(number)
@@ -361,9 +361,9 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
                                     since, **(dict(ended, told=told) if held is not None else {})))
         except Unanswered:
             parts.append(([], [], False))
-        # An open issue read short keeps its wait (Carbon).
+        # An open issue read short keeps its wait (Carbon), behind those not begun, as one owed (issue 1800).
         if parts[-1][-1] is not True:
-            (unread_issues if held is not None or number in owing else waits).append(number)
+            (unread_issues if held is not None or number in owing else shorts).append(number)
         stages.add(tally, "seen_issues", began)
     if told and not seen_.repo_read(transport, home):
         unread_issues += [g["item"]["number"] for g in told]
@@ -381,7 +381,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     fresh = fresh or (datetime.datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=1)).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
     waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
-        {"number": n, "at": waited.get(n) or fresh} for n in waits]
+        {"number": n, "at": waited.get(n) or fresh} for n in waits + shorts]
     # A stamp past the window misses writes, waiting or read now (Astra).
     if reconcile.aged(waiting + reconcile.waiting_issues(before), since):
         parts.append(([], [], False))

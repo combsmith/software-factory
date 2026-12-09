@@ -1,6 +1,6 @@
 # 1789. Open issues past the budget wait their turn, stamped from the last read
 
-Status: accepted. Replaces `docs/decisions/1788-open-issues-past-the-issue-budget-wait-their-turn-whole-in-the-window.md`. 2026-12-08, the Solution Architect, the short read's wait and the stamp included, keyed by the security read; issue 1739. Narrows decision 0230 where the budget leaves an open issue unread, and extends 0235.
+Status: replaced by `docs/decisions/0000-open-issues-past-the-budget-wait-in-a-queue-those-read-short-last.md`, which holds the rule in force.
 
 ## Decision
 
