@@ -59,7 +59,7 @@ def floor(transport, home: str, number: int, now: str, record=None):
         made = pull.read(transport, home, number)
     except Unanswered:
         return None
-    created, seen = made.get("created_at") if isinstance(made, dict) else None, []
+    created, seen = made.get("created_at") if isinstance(made, dict) and made.get("number") == number else None, []
     if record is not None:
         valid = isinstance(record, dict) and not shared.errors(record, "pass")
         seen = record["context"].get("unidentified_runs") if valid else None

@@ -1271,7 +1271,8 @@ class Reread(unittest.TestCase):
         # A newer item's floor stands at now less `BEHIND`, for the context's reads over other items' Runs.
         self.assertEqual(item({"number": 42, "created_at": new}), "2026-08-27T13:00:00Z")
         # A creation unread, or no time, hands no floor: the whole list is read, as before.
-        for answer in (github.Unanswered("no"), {"number": 42}, {"number": 42, "created_at": "yesterday"}, ["x"]):
+        for answer in (github.Unanswered("no"), {"number": 42}, {"number": 42, "created_at": "yesterday"}, ["x"],
+                       {"number": 43, "created_at": old}):
             self.assertIsNone(item(answer), answer)
         # Any other fault of that read stops the act, named as the pull request's read, not the run list's (0187).
         with self.assertRaises(KeyError) as named:
@@ -1288,7 +1289,7 @@ class Reread(unittest.TestCase):
         record["context"]["unidentified_runs"] = []
         self.assertEqual(self.floor_told(made, record), "2026-08-27T13:00:00Z")
         # The pass's unnamed Runs unread, or one with no time, hand no floor: the whole list is read.
-        for seen in (None, "x", [dict(unnamed, created_at=None)], ["123"]):
+        for seen in (None, "x", [unnamed, dict(unnamed, created_at=None)], ["123"]):
             record["context"]["unidentified_runs"] = seen
             self.assertIsNone(self.floor_told(made, record), seen)
         self.assertIsNone(self.floor_told(made, {"context": None}))
