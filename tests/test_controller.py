@@ -3706,11 +3706,11 @@ class Entry(unittest.TestCase):
         record, _ = self.budgeted(blind, 2, listing=(5, 6, 7), earlier=[dict(before, now="2026-10-12T10:00:00Z")])
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-11T05:59:59Z"}])
         self.assertTrue(unreadable(record))
-        # The next pass reads those waiting first, oldest stamp first, then the rest in the listing's order.
+        # The next pass reads those waiting first, in the record's order whatever their stamps, then the rest as listed.
         waiting = dict(before, reconciled=dict(held, waiting_issues=[
             {"number": 6, "at": "2026-10-12T10:00:00Z"}, {"number": 7, "at": "2026-10-12T09:00:00Z"}]))
         record, reads = self.budgeted(waiting, 2, listing=(5, 6, 7))
-        self.assertEqual(reads, [(7, None), (6, None)])
+        self.assertEqual(reads, [(6, None), (7, None)])
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 5, "at": "2026-10-11T05:59:59Z"}])
         # Those that left go first; one still waiting keeps its first stamp, whole exactly at the window's start.
         left = dict(before, issues=[issue(n) for n in (5, 6, 41)], reconciled=dict(held, waiting_issues=[
@@ -3739,7 +3739,7 @@ class Entry(unittest.TestCase):
         # One begun and read short is short at once, and keeps waiting with its first stamp, so no later pass stamps
         # it anew; one read short that did not wait waits from now on (Carbon).
         record, reads = self.budgeted(waiting, 100, listing=(5, 6, 7), short=(6, 5))
-        self.assertEqual((reads, unreadable(record)), ([(7, None), (6, None), (5, None)], True))
+        self.assertEqual((reads, unreadable(record)), ([(6, None), (7, None), (5, None)], True))
         self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 6, "at": "2026-10-12T10:00:00Z"},
                                                                   {"number": 5, "at": "2026-10-11T05:59:59Z"}])
         # One waiting read short alone is short too, its stamp in the window (Astra).
@@ -3762,6 +3762,50 @@ class Entry(unittest.TestCase):
         # Where the issues cannot be listed, none is read and none can be told to have left: those waiting keep waiting.
         record, reads = self.budgeted(waiting, 100, listing=(5, 6, 7), whole=False)
         self.assertEqual((reads, record["reconciled"]["waiting_issues"]), ([], waiting["reconciled"]["waiting_issues"]))
+
+    def waiting_before(self, waiting, listing):
+        """A pass record listing `listing` as open issues, with `waiting` as `(number, stamp)` waiting in that order."""
+        example = json.loads((ROOT / "examples" / "pass.json").read_text())
+        issue = lambda n: dict(example["issues"][0], facts=dict(example["issues"][0]["facts"],
+                                                                item=dict(example["issues"][0]["facts"]["item"], number=n)))
+        held = {"runs": [], "passes": [], "keys": [], "items": [], "dispatched": [], "owed": [],
+                "waiting_issues": [{"number": n, "at": at} for n, at in waiting]}
+        return dict(example, now="2026-10-12T11:00:00Z", issues=[issue(n) for n in listing], left_out=[], reconciled=held)
+
+    def test_an_issue_read_short_on_every_pass_does_not_stop_the_other_waiting_issues_being_read(self):  # issue 1800
+        # Issue 5 waits longest and reads short on every pass; at a budget of one, 6 and 7 are still read in turn.
+        record = self.waiting_before([(5, "2026-10-12T08:00:00Z"), (6, "2026-10-12T09:00:00Z"),
+                                      (7, "2026-10-12T09:00:00Z")], (5, 6, 7))
+        turns = []
+        for _ in range(4):
+            record, reads = self.budgeted(record, 1, listing=(7, 6, 5), short=(5,))
+            record = dict(record, now="2026-10-12T11:00:00Z")
+            turns += reads
+        self.assertEqual(turns, [(5, None), (6, None), (7, None), (5, None)])
+        self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 6, "at": "2026-10-11T05:59:59Z"},
+                                                                  {"number": 7, "at": "2026-10-11T05:59:59Z"},
+                                                                  {"number": 5, "at": "2026-10-12T08:00:00Z"}])
+
+    def test_an_issue_read_short_is_carried_behind_those_not_begun(self):  # issue 1800
+        before = self.waiting_before([(5, "2026-10-12T08:00:00Z"), (6, "2026-10-12T09:00:00Z")], (5, 6, 7))
+        record, reads = self.budgeted(before, 1, listing=(5, 6, 7), short=(5,))
+        self.assertEqual(reads, [(5, None)])
+        self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [6, 7, 5])
+        # Each read short goes behind the one not begun, in the order read (Astra).
+        record, reads = self.budgeted(before, 2, listing=(5, 6, 7), short=(5, 6))
+        self.assertEqual(reads, [(5, None), (6, None)])
+        self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [7, 5, 6])
+        # Equal stamps: the record's order holds, not the listing's (Astra).
+        tied = self.waiting_before([(6, "2026-10-12T09:00:00Z"), (5, "2026-10-12T09:00:00Z")], (5, 6))
+        record, reads = self.budgeted(tied, 1, listing=(5, 6))
+        self.assertEqual(reads, [(6, None)])
+
+    def test_an_issue_read_short_then_not_begun_stays_ahead_of_one_that_waits_later(self):  # issue 1800
+        # The record stands for a pass that read 9 short behind 6; issue 4 starts waiting now, behind them both.
+        before = self.waiting_before([(6, "2026-10-12T09:00:00Z"), (9, "2026-10-12T08:00:00Z")], (4, 6, 9))
+        record, reads = self.budgeted(before, 1, listing=(4, 6, 9))
+        self.assertEqual(reads, [(6, None)])
+        self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [9, 4])
 
     def test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable(self):  # issue 1802
         first = passed(reads(pulls=[]), now="2026-10-11T12:00:00Z")["record"]

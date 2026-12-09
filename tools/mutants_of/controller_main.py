@@ -9,6 +9,9 @@ STAGED = ("tests.test_controller.Entry.test_each_stage_of_a_pass_is_timed_in_the
 
 LEFT_OUT = ("tests.test_controller.Entry.test_a_pull_request_left_out_and_closed_before_the_next_pass_is_read_as_left",)
 WAITING = ("tests.test_controller.Entry.test_open_issues_past_the_budget_wait_their_turn_and_are_short_only_past_the_window",)
+ROUND = ("tests.test_controller.Entry.test_an_issue_read_short_on_every_pass_does_not_stop_the_other_waiting_issues_being_read",)
+BEHIND = ("tests.test_controller.Entry.test_an_issue_read_short_is_carried_behind_those_not_begun",)
+AHEAD = ("tests.test_controller.Entry.test_an_issue_read_short_then_not_begun_stays_ahead_of_one_that_waits_later",)
 F849_BUDGET = ("tests.test_controller.Entry.test_the_issue_reads_stop_at_the_passs_budget_and_those_left_out_by_it_are_read_first_by_the_next",)
 TARGETS = ("controller/__main__.py",)
 MUTANTS = [
@@ -362,10 +365,10 @@ MUTANTS = [
     ("the issues owed before are not asked", 'controller/__main__.py',
      '    owing = set(reconcile.owed_issues(before)) - set(tracking)\n', '    owing = set()\n', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
     ("an issue that left read short is not owed", 'controller/__main__.py',
-     '            (unread_issues if held is not None or number in owing else waits).append(number)\n',
-     '            (unread_issues if number in owing else waits).append(number)\n', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
+     '            (unread_issues if held is not None or number in owing else shorts).append(number)\n',
+     '            (unread_issues if number in owing else shorts).append(number)\n', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
     ("an open issue read short is owed", 'controller/__main__.py',
-     '            (unread_issues if held is not None or number in owing else waits).append(number)\n',
+     '            (unread_issues if held is not None or number in owing else shorts).append(number)\n',
      '            unread_issues.append(number)\n', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
     ("the issues are read as listed whatever kept them from the listing", 'controller/__main__.py',
      'listed=apart is not None and served is not None and listed_whole, ', 'listed=True, ', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
@@ -626,13 +629,22 @@ MUTANTS = [
     ("the open issues are read before those that left", 'controller/__main__.py',
      '[(n, kinds[n]) for n in leaving] + [(n, None) for n in opening]', '[(n, None) for n in opening] + [(n, kinds[n]) for n in leaving]', WAITING),
     ("the issues waiting are not read first", 'controller/__main__.py',
-     'sorted([n for n in issues if n in waited and n not in owing],', 'sorted([],', WAITING),
+     ' + [n for n in waited if n in open_now and n not in owing] + [', ' + [', WAITING),
     ("the owed open issues are not read first", 'controller/__main__.py',
-     '    opening = [n for n in queue if n in open_now] + sorted(', '    opening = sorted(', WAITING),
+     '    opening = [n for n in queue if n in open_now] + [n for n in waited', '    opening = [n for n in waited', WAITING),
     ("an owed open issue not begun waits", 'controller/__main__.py',
      '(unbegun if held is not None or number in owing else waits)', '(unbegun if held is not None else waits)', WAITING),
-    ("the issues waiting are read newest first", 'controller/__main__.py',
-     'key=waited.get)', 'key=waited.get, reverse=True)', WAITING),
+    ("the issues waiting are read in the record's order reversed", 'controller/__main__.py',
+     '[n for n in waited if n in open_now and n not in owing]', '[n for n in reversed(list(waited)) if n in open_now and n not in owing]', WAITING),
+    ("an issue waiting that left is read as open too", 'controller/__main__.py',
+     '[n for n in waited if n in open_now and n not in owing]', '[n for n in waited if n not in owing]', WAITING),
+    # Issue 1800: the waiting are a queue, read in the record's order; one read short goes behind those not begun.
+    ("the waiting are read oldest stamp first", 'controller/__main__.py',
+     '[n for n in waited if n in open_now and n not in owing]', 'sorted([n for n in waited if n in open_now and n not in owing], key=waited.get)', ROUND),
+    ("an issue read short keeps its place", 'controller/__main__.py',
+     'number in owing else shorts).append(number)', 'number in owing else waits).append(number)', BEHIND),
+    ("the waiting are carried by number", 'controller/__main__.py',
+     'for n in waits + shorts]', 'for n in sorted(waits + shorts)]', AHEAD),
     ("an issue waiting is stamped anew each pass", 'controller/__main__.py',
      '"at": waited.get(n) or fresh}', '"at": fresh}', WAITING),
     ("a wait is stamped with the last record's time", 'controller/__main__.py',
@@ -661,11 +673,11 @@ MUTANTS = [
      '        if parts[-1][-1] is not True:\n            (unread_issues',
      '        parts[-1] = parts[-1] if held is not None or number in owing else parts[-1][:2] + (True,)\n        if parts[-1][-1] is not True:\n            (unread_issues', WAITING),
     ("an open issue read short waits no more", 'controller/__main__.py',
-     '            (unread_issues if held is not None or number in owing else waits).append(number)\n',
+     '            (unread_issues if held is not None or number in owing else shorts).append(number)\n',
      '            (unread_issues if held is not None or number in owing else []).append(number)\n', WAITING),
     ("an owed open issue read short is not owed", 'controller/__main__.py',
-     '            (unread_issues if held is not None or number in owing else waits).append(number)\n',
-     '            (unread_issues if held is not None else waits).append(number)\n', WAITING),
+     '            (unread_issues if held is not None or number in owing else shorts).append(number)\n',
+     '            (unread_issues if held is not None else shorts).append(number)\n', WAITING),
     ("an issue read past its wait's window is whole", 'controller/__main__.py',
      'reconcile.aged(waiting + reconcile.waiting_issues(before), since)', 'reconcile.aged(waiting, since)', WAITING),
     ("an issue waiting past the window is whole", 'controller/__main__.py',
