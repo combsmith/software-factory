@@ -7711,7 +7711,8 @@ class Context(unittest.TestCase):
         for near in ("Status: replaced `docs/decisions/0001-x.md`.",
                      "Status: accepted. Later replaced by `docs/decisions/0001-x.md`.",
                      "Status: accepted.\n\nStatus: replaced by `docs/decisions/0001-x.md`.",
-                     "Status: replaced by\n\n`docs/decisions/0001-x.md`."):
+                     "Status: replaced by\n\n`docs/decisions/0001-x.md`.",
+                     "Status: replaced by docs/decisions/0001-x.md."):
             self.assertTrue(caught(self.budgeted(near, decision="w " * 300), "are 301 words, and the most is 300"), near)
 
     def test_a_new_records_one_heading_of_its_depth_is_its_title(self):
