@@ -4457,8 +4457,7 @@ class Entry(unittest.TestCase):
         self.assertEqual(pools, [entry.POOL])
 
     def test_a_rate_limit_any_read_of_the_pass_meets_keeps_its_later_reads_out_of_threads(self):  # issue 1747
-        # One met before the snapshots, by the opening Runs' read, holds back both pools; one met by the issue list,
-        # between them, holds back the reads that left alone.
+        # One met before the snapshots, by the issue list or the opening Runs' read, holds back both pools.
         path = "/repos/%s/limited" % self.HOME
         opened, listing = entry.applied.opened, entry.items.open_issues
 
@@ -4468,7 +4467,7 @@ class Entry(unittest.TestCase):
                 return real(transport, *a, **k)
             return ask
         for status, told in ((200, [[], []]), (429, [[True], [True]])):
-            for where, expected in (("/opened", told), ("/issues", [[], told[1]])):
+            for where in ("/opened", "/issues"):
                 table, handed, real = self.table(numbers=[7]), [], entry.snapshots
                 for at in ("/opened", "/issues"):
                     table[("GET", path + at)] = {"status": status if at == where else 200, "headers": {}, "body": []}
@@ -4477,7 +4476,7 @@ class Entry(unittest.TestCase):
                         unittest.mock.patch.object(entry, "snapshots",
                                                    lambda n, one, pool, seen: handed.append(list(seen)) or real(n, one, pool, seen)):
                     code, _, _, _ = self.run_entry(Hub(table), pool=None)
-                self.assertEqual((code, handed), (0, expected), (status, where))
+                self.assertEqual((code, handed), (0, told), (status, where))
         # One an open pull request's snapshot met holds back the reads that left.
         table, handed, real = self.table(numbers=[7]), [], entry.snapshots
         table[("GET", "/repos/%s/pulls/7" % self.HOME)] = {"status": 429, "headers": {}, "body": None}
