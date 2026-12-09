@@ -125,7 +125,8 @@ MUTANTS = [
     # Issue 1792: an opening Run is made before its pull request, by up to a Run's life.
     ("the floor stands no Run's life behind the oldest creation", "adapters/records.py",
      " + [_less(c, LIFE) for c in created])", " + list(created))",
-     ("tests.test_controller.Floor.test_an_opening_run_made_its_life_before_its_pull_request_is_at_the_floor",)),
+     ("tests.test_controller.Floor.test_an_opening_run_made_its_life_before_its_pull_request_is_at_the_floor",
+      "tests.test_adapters.Records.test_an_opening_run_made_before_its_pull_request_is_read_and_binds_it")),
     ("a Run's life is a day short", "adapters/records.py",
      "LIFE = 32 * 24 * 60 * 60 ", "LIFE = 31 * 24 * 60 * 60 ",
      ("tests.test_controller.Floor.test_a_runs_life_spans_its_re_runs_and_one_attempt",)),
