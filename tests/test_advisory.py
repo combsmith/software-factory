@@ -4,6 +4,7 @@ Nothing here reaches the network: the live transport is held by what it refuses 
 stand-in opener was handed."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -1394,6 +1395,40 @@ class Parser(unittest.TestCase):
             self.assertEqual([result["usage"][name] for name in ("cost_usd", "input_tokens", "output_tokens")],
                              [None, None, None], at)
             self.assertEqual(result["usage"]["answering_model"], told["model"] if at == 2 else None, at)
+
+
+class Held(unittest.TestCase):
+    ADMIT = {"run": TOLD["run"], "release": TOLD["release"], "content_id": TOLD["content_id"]}
+
+    def held(self, data, digest=None, lens="astra", admit=None):
+        digest = "sha256:" + hashlib.sha256(data).hexdigest() if digest is None else digest
+        return advice.held(data, digest, lens, self.ADMIT if admit is None else admit, SCHEMAS)
+
+    def test_apply_takes_a_result_by_its_digest_and_holds_it_to_the_admitted_run(self):  # decision 0224
+        data = (json.dumps(read(answered(said()))) + "\n").encode()
+        result, code = self.held(data)
+        self.assertEqual((result["lens"], len(result["findings"]), code), ("astra", 1, None))
+        self.assertEqual(self.held(data, "sha256:" + "0" * 64), (None, "advice_digest_differs"))
+        self.assertEqual(self.held(data, "sha256:" + hashlib.sha256(data[:-1]).hexdigest()),
+                         (None, "advice_digest_differs"))
+        for data_, digest in ((None, "sha256:0"), (data, None), ("text", "sha256:0"), (data, b"sha256:0")):
+            self.assertEqual(advice.held(data_, digest, "astra", self.ADMIT, SCHEMAS), (None, "advice_missing"))
+        # A file one byte past the most `apply` reads is not taken, whatever its digest; one of the most is read.
+        large = data + b" " * (advice.LARGEST - len(data))
+        self.assertEqual(self.held(large)[1], None)
+        self.assertEqual(self.held(large + b" ")[1], "advice_missing")
+        for bad in (b"{not json", b"\xff", b"[" * 100000, json.dumps(dict(json.loads(data), status="cut_short")).encode(),
+                    json.dumps(dict(json.loads(data), schema="advice/2")).encode(),
+                    json.dumps(dict(json.loads(data), lens="kimi")).encode()):
+            self.assertEqual(self.held(bad), (None, "advice_invalid"), bad[:20])
+        for admit, code_ in ((dict(self.ADMIT, run="r_01JA00"), "advice_not_the_runs"),
+                             (dict(self.ADMIT, release="factory/v0.3.0"), "advice_not_the_runs"),
+                             (dict(self.ADMIT, content_id="sha256:5d0d"), "advice_not_the_content")):
+            self.assertEqual(self.held(data, admit=admit), (None, code_))
+        self.assertEqual(self.held(data, lens="kimi"), (None, "advice_not_the_lens"))
+        # A read with no Finding holds no content to differ.
+        empty = (json.dumps(read(answered())) + "\n").encode()
+        self.assertEqual(self.held(empty, admit=dict(self.ADMIT, content_id="sha256:5d0d"))[1], None)
 
 
 if __name__ == "__main__":

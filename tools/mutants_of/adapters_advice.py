@@ -5,6 +5,7 @@ ADVICE_FOUND = ("tests.test_advisory.Parser.test_a_readers_findings_become_advis
 ADVICE_READ = ("tests.test_advisory.Parser.test_an_answer_is_a_read_only_when_it_completed_whole_from_the_pinned_model_and_parses",)
 ADVICE_AGREE = ("tests.test_advisory.Schemas.test_an_advisory_results_status_findings_and_texts_agree_as_the_parser_builds_them",)
 ADVICE_COST = ("tests.test_advisory.Parser.test_a_result_says_what_the_read_cost_and_a_read_never_asked_says_why",)
+ADVICE_HELD = ("tests.test_advisory.Held.test_apply_takes_a_result_by_its_digest_and_holds_it_to_the_admitted_run",)
 ADVICE_TRIAL = ("tests.test_advisory.Parser.test_what_azure_answered_in_its_trial_is_read_as_the_trial_recorded",)
 
 TARGETS = ("adapters/advice.py",)
@@ -387,4 +388,27 @@ MUTANTS = [
     ("a cancelled response read again is still running", ADVICE,
      '    if state in ("queued", "in_progress"):\n',
      '    if state in ("queued", "in_progress", "cancelled"):\n', ADVICE_TRIAL),
+    # Decision 0224: apply takes each advisory Result by the digest advise wrote, and holds it to the admitted Run.
+    ("apply takes an advisory Result of any size", ADVICE,
+     ' or not isinstance(digest, str) or len(data) > LARGEST:', ' or not isinstance(digest, str):', ADVICE_HELD),
+    ("apply refuses an advisory Result of the most it reads", ADVICE,
+     ' or len(data) > LARGEST:', ' or len(data) >= LARGEST:', ADVICE_HELD),
+    ("apply takes an advisory Result with no digest", ADVICE,
+     ' or not isinstance(digest, str) or ', ' or ', ADVICE_HELD),
+    ("apply takes an advisory Result whatever its digest", ADVICE,
+     '    if digest != "sha256:" + hashlib.sha256(data).hexdigest():\n', '    if False:\n', ADVICE_HELD),
+    ("apply takes an advisory Result its own rules refuse", ADVICE,
+     'bad = validate(result, schemas["advice"], schemas=schemas) or unsuited(result)',
+     'bad = validate(result, schemas["advice"], schemas=schemas)', ADVICE_HELD),
+    ("apply takes an advisory Result of another Release", ADVICE,
+     'if (result["run"], result["release"]) != (admit["run"], admit["release"]):',
+     'if result["run"] != admit["run"]:', ADVICE_HELD),
+    ("apply takes an advisory Result of another Run", ADVICE,
+     'if (result["run"], result["release"]) != (admit["run"], admit["release"]):',
+     'if result["release"] != admit["release"]:', ADVICE_HELD),
+    ("apply takes an advisory Result of another Lens", ADVICE,
+     '    if result["lens"] != lens:\n', '    if False:\n', ADVICE_HELD),
+    ("apply takes an advisory Result of another content", ADVICE,
+     '    if any(found["content_id"] != admit["content_id"]', '    if False and any(found["content_id"] != admit["content_id"]',
+     ADVICE_HELD),
 ]

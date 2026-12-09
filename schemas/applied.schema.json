@@ -117,6 +117,36 @@
           }
         }
       }
+    },
+    "advisory": {
+      "description": "What apply took of each advisory Lens's Result, in the order harness.json lists the Lenses: held, or why not (decision 0224). Only a review-change Run's record whose job downloaded the advisory Results has it; none was read without it",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lens",
+          "code"
+        ],
+        "properties": {
+          "lens": {
+            "type": "string",
+            "pattern": "^[a-z]{1,31}$"
+          },
+          "code": {
+            "enum": [
+              "held",
+              "advice_missing",
+              "advice_digest_differs",
+              "advice_invalid",
+              "advice_not_the_runs",
+              "advice_not_the_lens",
+              "advice_not_the_content"
+            ]
+          }
+        }
+      }
     }
   }
 }

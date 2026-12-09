@@ -120,6 +120,19 @@ MUTANTS = [
      '    return head\n', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
     # Issue 139: a Role's push that touches the base's list is refused; the list is read at the base commit.
     ('apply is given no advisory reviewer', 'harness/apply_step.py',
-     '"advisory": steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))["advisory"]', '"advisory": []',
+     '"advisory": harness["advisory"]', '"advisory": []',
      ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
+    # Decision 0224: the applied record says what apply took of each advisory Lens's Result, by its digest.
+    ("apply records advice for a Run of any Intent", 'harness/apply_step.py',
+     'if admit["intent"] == REVIEWING and len(argv) > 5:', 'if len(argv) > 5:', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+    ("apply records advice with no folder of it", 'harness/apply_step.py',
+     '        if not os.path.isdir(steps.inside(base, folder)):\n', '        if False:\n', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+    ("apply records advice for a Lens with no reader", 'harness/apply_step.py',
+     'for lens in harness["advisory"] if lens in readers))', 'for lens in harness["advisory"]))', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+    ("apply reads an advisory digest with its line's end", 'harness/apply_step.py',
+     '.removesuffix("\\n")', '', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+    ("apply reads no more of an advisory Result than the most it takes", 'harness/apply_step.py',
+     'advice_.LARGEST + 1)', 'advice_.LARGEST)', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+    ("apply records nothing of the advice", 'harness/apply_step.py',
+     '                    done = (dict(done[0], advisory=shown), done[1])\n', '                    pass\n', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
 ]

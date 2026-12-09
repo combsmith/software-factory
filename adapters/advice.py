@@ -43,6 +43,7 @@ DEAREST = 100000        # the most dollars advice/1 holds a cost of; a cost abov
 CHECK = "advisory-%s"
 # The reasons a chat completion's one choice may say it ended for: any other has not ended.
 ENDINGS = ("stop", "length", "content_filter", "tool_calls", "function_call")
+LARGEST = 4 * 1024 * 1024   # the bytes of a Result's file `apply` reads: one larger is not taken
 
 
 def _count(value):
@@ -313,3 +314,26 @@ def read(told: dict, answer: dict, asks: int, seconds, schemas: dict) -> dict:
         return _result(told, reason or "unparsed", [], [], 0, spent, schemas)
     findings, texts, off = _findings(told, found)
     return _result(told, None, findings, texts, off, spent, schemas)
+
+
+def held(data, digest, lens: str, admit: dict, schemas: dict) -> tuple:
+    """`(result, None)` for Lens `lens`'s Result that `apply` may take, or `(None, code)`: its bytes taken by `digest`,
+    then held to `advice/1`, to `unsuited`, and to the admitted Run's run, Release, Lens and content."""
+    if not isinstance(data, bytes) or not isinstance(digest, str) or len(data) > LARGEST:
+        return None, "advice_missing"
+    if digest != "sha256:" + hashlib.sha256(data).hexdigest():
+        return None, "advice_digest_differs"
+    try:
+        result = json.loads(data.decode("utf-8"))
+        bad = validate(result, schemas["advice"], schemas=schemas) or unsuited(result)
+    except (ValueError, RecursionError):
+        bad = True
+    if bad:
+        return None, "advice_invalid"
+    if (result["run"], result["release"]) != (admit["run"], admit["release"]):
+        return None, "advice_not_the_runs"
+    if result["lens"] != lens:
+        return None, "advice_not_the_lens"
+    if any(found["content_id"] != admit["content_id"] for found in result["findings"]):
+        return None, "advice_not_the_content"
+    return result, None
