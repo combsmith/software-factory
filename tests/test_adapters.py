@@ -1815,6 +1815,18 @@ class Records(unittest.TestCase):
             got, _ = self.read(*slice_of(rows, 4), found, per_page=100, floor=floor)
             self.assertIs(got["complete"], False, found["response"]["body"])
 
+    def test_an_unnamed_run_below_the_floor_is_dropped_and_one_in_its_second_is_unidentified(self):  # issue 1793
+        rows = [nth_run(n) for n in range(5)]
+        floor = rows[2]["created_at"]
+        rows[3]["name"] = "p17-p22-run-records"
+        got, slept = self.read(*slice_of(rows, 5), older_than(floor, 2), per_page=100, floor=floor)
+        self.assertEqual((got["unidentified"], got["complete"], slept), ([], True, []))
+        rows[2]["name"] = "p17-p22-run-records"
+        read = slice_of(rows, 5) + [older_than(floor, 2)]
+        got, slept = self.read(*read, *copy.deepcopy(read), per_page=100, floor=floor)
+        self.assertEqual(([u["run"] for u in got["unidentified"]], got["complete"], slept),
+                         ([str(rows[2]["id"])], True, [records.WAIT]))
+
     def test_a_page_ending_in_the_floors_second_reads_on_to_the_next(self):  # issue 1742
         rows = [nth_run(n) for n in range(300)]
         rows[100]["created_at"] = floor = rows[99]["created_at"]

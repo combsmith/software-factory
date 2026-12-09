@@ -180,9 +180,9 @@ def automatic_causes(runs: list, now: str, rule: dict) -> list:
 
 
 def never_started(runs: list, now: str, rule: dict) -> bool:
-    """Whether Runs that never ran have stood on different items since any Run last succeeded, by the pause's own counts
-    and with no window. The pause lapses each hour while the cause goes on, and a lasting cause runs each item to a Hold
-    that then dispatches nothing more, so the name outlasts the pause until a Run shows the cause is gone (decision 0116). A Run said to start after
+    """Whether Runs that never ran have stood on different items since any Run last succeeded, by the pause's counts
+    and with no window but the read's floor (decision 1786). The pause lapses each hour, but a lasting cause runs each item to a Hold
+    that dispatches nothing more, so the name outlasts the pause until a Run shows the cause is gone (decision 0116). A Run said to start after
     the pass counts for neither side, as the pause reads it: GitHub's clock is not the runner's."""
     done = sorted((r for r in runs if r["status"] == "completed" and seconds(now, r["started_at"]) is not None
                    and seconds(now, r["started_at"]) >= 0), key=lambda r: r["started_at"])
