@@ -1785,7 +1785,7 @@ class Records(unittest.TestCase):
     def test_a_row_whose_creation_is_no_time_at_a_floor_is_not_whole(self):  # issue 1742
         for odd in (None, "2026-12-07", 7):
             rows = [nth_run(n) for n in range(5)]
-            rows[1]["created_at"] = odd
+            rows[3]["created_at"] = odd
             floor = rows[2]["created_at"]
             got, _ = self.read(*slice_of(rows, 5), older_than(floor, 2), per_page=100, floor=floor)
             self.assertIs(got["complete"], False, odd)

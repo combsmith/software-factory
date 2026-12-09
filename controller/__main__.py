@@ -501,7 +501,6 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
         except Unanswered:
             listed, listed_whole = [], False
         counts["count"] = len(listed)
-    issues = [] if listed_whole else [{"facts": {"item": None}, "title": None, "unread": reads_.UNLISTED}]
     # An issue list read short may leave out the oldest open item: the Runs are then read whole.
     floor = records.floor([born.get(n) for n in numbers] + [issued.get(n) for n in listed], now) if listed_whole else None
     with stages.stage("runs") as counts:
@@ -558,6 +557,7 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     left = [e for e in pulls if "unread" in e]
     graced = pass_.moved_once([e["facts"]["item"] for e in left], [e["unread"] for e in left], before)
     owed = {e["facts"]["item"]["number"] for e in left if page(e["facts"]["item"]) in graced}
+    issues = [] if listed_whole else [{"facts": {"item": None}, "title": None, "unread": reads_.UNLISTED}]
     # Each issue's own facts, read and dated as a pull request's are; its title beside them. While the tracking
     # issue's number is not read, none is: each is left out as unread, so that one is never served as a Work item. One
     # no record numbers is told at its own read, by its opener and its body, and is no Work item, nor left out: it was
