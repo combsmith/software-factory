@@ -498,7 +498,7 @@
           }
         },
         "waiting_issues": {
-          "description": "Each open issue whose writes a pass did not read whole for the issue budget, with the stamp the pass gave it when it first waited, kept until read whole or no longer served; reconciliation is short only while a stamp is older than the window (issue 1739). A stamp is never later than the record's `now`: `controller/reads.py` refuses a record holding one (issue 1802). Absent in a record written before it, or with none; then none waits.",
+          "description": "Each open issue whose writes a pass did not read whole for the issue budget, with the stamp the pass gave it when it first waited, kept until read whole or no longer served; reconciliation is short only while a stamp is older than the window (issue 1739). A stamp is a real date never later than the record's `now`: `controller/reads.py` refuses a record holding another (issue 1802). Absent in a record written before it, or with none; then none waits.",
           "type": "array",
           "uniqueItems": true,
           "items": {

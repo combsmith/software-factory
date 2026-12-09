@@ -3757,8 +3757,10 @@ class Entry(unittest.TestCase):
         chain = lambda at: passed(reads(pulls=[]), previous=[stamped(at)])["record"]["context"]["passes_since"]
         self.assertEqual(chain("2026-10-11T12:00:00Z"), "2026-10-11T12:00:00Z")
         self.assertIsNone(chain("2026-10-11T12:00:01Z"))
+        # A day 31 in a 30-day month fits the schema's pattern and sorts before now as text, yet is no time (security).
+        self.assertIsNone(chain("2026-09-31T00:00:00Z"))
         self.assertEqual(entry.reads_.stamped_late(stamped("2026-10-11T12:00:01Z")),
-                         ["$.reconciled.waiting_issues[1].at: later than the record's now"])
+                         ["$.reconciled.waiting_issues[1].at: no time at or before the record's now"])
         self.assertEqual(entry.reads_.stamped_late(first), [])
 
     def test_an_issue_whose_linked_pull_requests_were_not_read_defers_through_the_entry(self):  # S3, Astra

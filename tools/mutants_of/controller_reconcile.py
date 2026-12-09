@@ -509,7 +509,10 @@ MUTANTS = [
     ("the issues waiting are read from no record", 'controller/reconcile.py',
      '    return list(_last(before).get("waiting_issues", []))\n', '    return []\n', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
     ("an issue waiting from the window's start is short", 'controller/reconcile.py',
-     'return any(not _within(e["at"], since) for e in waiting)', 'return any(e["at"] <= since for e in waiting)', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
+     'return any(moment(e["at"]) is None or not _within(e["at"], since) for e in waiting)', 'return any(e["at"] <= since for e in waiting)', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
+    # Issue 1802: a stamp on no real date, which the schema's pattern lets in, is aged, never read as text inside the window.
+    ("an issue waiting from no real date is whole", 'controller/reconcile.py',
+     'return any(moment(e["at"]) is None or not _within(', 'return any(not _within(', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
     ("an issue handed twice keeps its first stamp, not its oldest", 'controller/reconcile.py',
      'if e["number"] not in oldest or e["at"] < oldest[e["number"]]["at"]:', 'if e["number"] not in oldest:', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
     ("an issue handed twice is carried twice", 'controller/reconcile.py',

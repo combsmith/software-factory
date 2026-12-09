@@ -2123,6 +2123,8 @@ class Carried(unittest.TestCase):
         self.assertEqual((reconcile.aged(waiting, "2026-10-01T00:00:00Z"), reconcile.aged(waiting, "2026-10-01T00:00:01Z")),
                          (False, True))
         self.assertFalse(reconcile.aged([], "2026-10-01T00:00:00Z"))  # none waits: whole (Astra)
+        # A stamp on no real date is aged, though as text it would read as inside the window (issue 1802).
+        self.assertTrue(reconcile.aged([{"number": 7, "at": "2026-09-31T00:00:00Z"}], "2026-09-30T00:00:00Z"))
         # The next pass carries what it hands, not what the record before held: its own alone, or none.
         later = [{"number": 8, "at": self.NEXT}]
         self.assertEqual(reconcile.carried(before, self.effects(), seen(), self.NEXT, waiting=later)["waiting_issues"], later)

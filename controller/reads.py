@@ -19,11 +19,15 @@ def previous_records(previous):
 
 def stamped_late(record: dict) -> list:
     """What pass/1's schema cannot say of a record that validates: a waiting issue stamped after the record's own `now`,
-    which would count that issue whole while its writes go unread (issue 1802)."""
-    # A stamp or a `now` that is no moment is left to its readers: a stamp is then aged, so short.
+    or on no real date, which would count that issue whole while its writes go unread (issue 1802)."""
+    # The schema's pattern lets a day 31 into every month: a stamp passes only once it parses, so not as text.
     now, waiting = moment(record["now"]), record.get("reconciled", {}).get("waiting_issues", [])
-    return ["$.reconciled.waiting_issues[%d].at: later than the record's now" % at
-            for at, entry in enumerate(waiting) if None not in (now, moment(entry["at"])) and moment(entry["at"]) > now]
+    return ["$.reconciled.waiting_issues[%d].at: no time at or before the record's now" % at
+            for at, entry in enumerate(waiting) if not _not_later(moment(entry["at"]), now)]
+
+
+def _not_later(stamp, now) -> bool:
+    return None not in (stamp, now) and stamp <= now
 
 
 def run_records(records) -> tuple:
