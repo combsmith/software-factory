@@ -1,4 +1,4 @@
-# 0000. A pass reads the run list only down to its oldest open item's creation
+# 1786. A pass reads the run list only down to its oldest open item's creation
 
 Status: accepted. 2026-12-08, the Solution Architect ruled; issue 1742. Amends the "What bounds it" row of decision 1741.
 
