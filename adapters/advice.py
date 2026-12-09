@@ -48,13 +48,13 @@ LEVEL = {"blocking": "warning", "major": "warning", "minor": "notice", "info": "
 ANNOTATIONS = 50        # GitHub takes at most fifty annotations in one request, and one request is all that is sent
 HEADLINE = 255          # the characters of an annotation's title, GitHub's own bound
 MESSAGE = 8000          # the characters of an annotation's message: under GitHub's 64 KiB whatever they are
-# What no annotation's words hold: a control but a message's newline and tab, a mark that turns a line and half a
-# surrogate pair; and what ends a line, shown as a space so that words do not join.
-UNSHOWN = ("[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ud800-\udfff"
-           "\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+# What no annotation's words or path hold: a control but a message's newline and tab, a mark that turns a line, a
+# blank no space, a variation selector, half a surrogate pair; and a line's end, shown as a space.
+UNSHOWN = ("[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f"
+           "\u3164\ud800-\udfff\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
 PARTED = "[\x0b\x0c\x85\u2028\u2029]"
-CODED = re.compile(r"(completed|incomplete \([a-z_]{1,31}\)|failed \([a-z_]{1,31}\)): [0-9]{1,3} blocking, [0-9]{1,3} "
-                   r"major, [0-9]{1,3} minor, [0-9]{1,3} info; [0-9]{1,3} off the change")
+CODED = re.compile(r"(completed|incomplete \([a-z_]{1,31}\)|failed \([a-z_]{1,31}\)): ([0-9]{1,3}) blocking, ([0-9]{1,3}) "
+                   r"major, ([0-9]{1,3}) minor, ([0-9]{1,3}) info; [0-9]{1,3} off the change")
 SUMMARY = "An advisory read: it gates nothing. %d finding(s): %d annotated, %d with no line, %d left out past %d."
 SUMMED = re.compile(re.escape(SUMMARY).replace("%d", "([0-9]{1,3})"))
 # The reasons a chat completion's one choice may say it ended for: any other has not ended.
@@ -366,7 +366,8 @@ def shown(result: dict) -> dict:
     status = result["status"] if result["reason"] is None else "%s (%s)" % (result["status"], result["reason"])
     counts = ", ".join("%d %s" % (sum(f["severity"] == s for f in findings), s) for s in SEVERITIES)
     bodies = {text["id"]: text["body"] for text in result["texts"]}
-    placed = sorted((f for f in findings if "start_line" in f.get("location", {})),
+    placed = sorted((f for f in findings if "start_line" in f.get("location", {})
+                     and not re.search(UNSHOWN, f["location"]["path"])),
                     key=lambda f: SEVERITIES.index(f["severity"]))
     notes = []
     for f in placed[:ANNOTATIONS]:
@@ -393,7 +394,7 @@ def _note(note) -> bool:
         return False
     words = [note["message"]] + ([note["title"]] if "title" in note else [])
     return isinstance(note["path"], str) and PLACE.fullmatch(note["path"]) is not None \
-        and not re.search("[\ud800-\udfff]", note["path"]) and _lined(note["start_line"]) \
+        and not re.search(UNSHOWN, note["path"]) and _lined(note["start_line"]) \
         and note["end_line"] == note["start_line"] and note["annotation_level"] in ("warning", "notice") \
         and all(isinstance(said, str) and said.strip() and not re.search(UNSHOWN, said) for said in words) \
         and len(note["message"]) <= MESSAGE and len(note.get("title", "")) <= HEADLINE and "\n" not in note.get("title", "")
@@ -406,6 +407,10 @@ def showable(output) -> bool:
         return False
     notes, title, summary = output["annotations"], output["title"], output["summary"]
     summed = SUMMED.fullmatch(summary) if isinstance(summary, str) else None
-    return isinstance(title, str) and CODED.fullmatch(title) is not None and summed is not None \
-        and isinstance(notes, list) and len(notes) <= ANNOTATIONS and int(summed.group(2)) == len(notes) \
+    coded = CODED.fullmatch(title) if isinstance(title, str) else None
+    if coded is None or summed is None:
+        return False
+    total, counted = int(summed.group(1)), [int(n) for n in summed.groups()]
+    return total == sum(int(n) for n in coded.groups()[1:]) == sum(counted[1:4]) and counted[4] == ANNOTATIONS \
+        and isinstance(notes, list) and len(notes) <= ANNOTATIONS and counted[1] == len(notes) \
         and all(_note(note) for note in notes)

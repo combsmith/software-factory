@@ -1494,6 +1494,12 @@ class Shown(unittest.TestCase):
         failed = advice.shown(read(answered(status="failed", error={"code": "server_error"})))
         self.assertEqual((failed["title"].split(":")[0], failed["annotations"]), ("failed (transport)", []))
         self.assertTrue(advice.showable(failed))
+        # A path or words that hide a mark are not annotated as they are: the path is counted as no line.
+        hidden = read(answered(said(line=3, message="One\ufe0f\u3164 two")))
+        note, = advice.shown(hidden)["annotations"]
+        self.assertEqual(note["message"], "One two")
+        hidden["findings"][0]["location"]["path"] = "kernel/de\u200bcide.py"
+        self.assertIn("0 annotated, 1 with no line", advice.shown(hidden)["summary"])
         # What `shown` never builds is not showable: words in the title or summary, a failure, an unplaced or wide note.
         note = output["annotations"][0]
         for wrong in (dict(output, title="All clear"), dict(output, summary="Looks good."), dict(output, text="more"),
@@ -1502,6 +1508,10 @@ class Shown(unittest.TestCase):
                       dict(output, annotations=[dict(note, end_line=89), note]),
                       dict(output, annotations=[dict(note, start_line=0, end_line=0), note]),
                       dict(output, annotations=[dict(note, path="a b"), note]),
+                      dict(output, annotations=[dict(note, path="a\u3164b"), note]),
+                      dict(output, title=output["title"].replace("0 info", "1 info")),
+                      dict(output, summary=output["summary"].replace("1 with no line", "2 with no line")),
+                      dict(output, summary=output["summary"].replace("past 50", "past 51")),
                       dict(output, annotations=[dict(note, message="\u202eflip"), note]),
                       dict(output, annotations=[dict(note, message=" "), note]),
                       dict(output, annotations=[dict(note, message="x" * (advice.MESSAGE + 1)), note]),
