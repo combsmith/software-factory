@@ -52,14 +52,20 @@ def held(record) -> dict:
     return {"kept": records.known([record]), "engines": records.engines([record])}
 
 
-def floor(transport, home: str, number: int, now: str):
-    """Where this one item's read of the run list may stop (issue 1742): its own creation, or now less `BEHIND` if
-    earlier, for the context's reads over other items' Runs. None, the whole list, where the creation cannot be read."""
+def floor(transport, home: str, number: int, now: str, record=None):
+    """Where this item's read of the run list may stop (issue 1742): the earliest of its creation, now less `BEHIND`,
+    and the creations of the unnamed Runs `record` lists (decision 1794). None, the whole list, where any is unread."""
     try:
         made = pull.read(transport, home, number)
     except Unanswered:
         return None
-    return records.floor([made.get("created_at") if isinstance(made, dict) else None], now)
+    created, seen = made.get("created_at") if isinstance(made, dict) else None, []
+    if record is not None:
+        context = record.get("context") if isinstance(record, dict) else None
+        seen = context.get("unidentified_runs") if isinstance(context, dict) else None
+        if not isinstance(seen, list):
+            return None
+    return records.floor([created] + [u.get("created_at") if isinstance(u, dict) else None for u in seen], now)
 
 
 def item(transport, config: dict, number: int, now: str, clock, name_pause: bool = False, record=None) -> tuple:
@@ -71,7 +77,7 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
     with shared.staged("pull"):     # its own read, named apart from the run list's (decision 0187)
-        bottom = floor(transport, home, number, now)
+        bottom = floor(transport, home, number, now, record)
     with shared.staged("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
                               began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record),

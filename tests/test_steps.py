@@ -1242,23 +1242,29 @@ class Reread(unittest.TestCase):
         patched.start()
         self.addCleanup(patched.stop)
 
-    def test_the_read_again_hands_its_own_items_creation_as_the_floor(self):  # issue 1742
+    def floor_told(self, answer, record=None, asked=None):
+        """The floor the read again hands `records.runs`, its item's read answering `answer`."""
         from controller import configuration
         config = configuration.load(ROOT, RELEASE, "pr-review")
-        told, asked = [], []
+        told = []
+
+        def pulled(transport, repo, number):
+            (asked if asked is not None else []).append((transport, repo, number))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with unittest.mock.patch.object(reread.pull, "read", pulled), \
+                unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: told.append(k) or tc.listed([])), \
+                unittest.mock.patch.object(reread.facts_, "snapshot", lambda *a, **k: (support.facts(), "t", HEAD)), \
+                unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
+            reread.item("t", config, 42, support.NOW, lambda: "2026-10-12T13:00:00Z", record=record)
+        return told[-1]["floor"]
+
+    def test_the_read_again_hands_its_own_items_creation_as_the_floor(self):  # issue 1742
+        asked = []
 
         def item(answer):
-            def pulled(transport, repo, number):
-                asked.append((transport, repo, number))
-                if isinstance(answer, Exception):
-                    raise answer
-                return answer
-            with unittest.mock.patch.object(reread.pull, "read", pulled), \
-                    unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: told.append(k) or tc.listed([])), \
-                    unittest.mock.patch.object(reread.facts_, "snapshot", lambda *a, **k: (support.facts(), "t", HEAD)), \
-                    unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
-                reread.item("t", config, 42, support.NOW, lambda: "2026-10-12T13:00:00Z")
-            return told[-1]["floor"]
+            return self.floor_told(answer, asked=asked)
         old, new = "2026-07-01T00:00:00Z", "2026-10-01T00:00:00Z"
         self.assertEqual(item({"number": 42, "created_at": old}), old)
         self.assertEqual(asked, [("t", HOME, 42)])
@@ -1271,6 +1277,20 @@ class Reread(unittest.TestCase):
         with self.assertRaises(KeyError) as named:
             item(KeyError("status"))
         self.assertEqual(named.exception.stage, "pull")
+
+    def test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted(self):  # record 1794
+        made = {"number": 42, "created_at": "2026-10-01T00:00:00Z"}
+        unnamed = {"run": "123", "created_at": "2026-06-01T00:00:00Z", "status": "completed"}
+        record = copy.deepcopy(RECORD)
+        record["context"]["unidentified_runs"] = [unnamed]
+        self.assertEqual(self.floor_told(made, record), "2026-06-01T00:00:00Z")
+        record["context"]["unidentified_runs"] = []
+        self.assertEqual(self.floor_told(made, record), "2026-08-27T13:00:00Z")
+        # The pass's unnamed Runs unread, or one with no time, hand no floor: the whole list is read.
+        for seen in (None, "x", [dict(unnamed, created_at=None)], ["123"]):
+            record["context"]["unidentified_runs"] = seen
+            self.assertIsNone(self.floor_told(made, record), seen)
+        self.assertIsNone(self.floor_told(made, {"context": None}))
 
     def test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act(self):  # decision 0232, issue 964
         # The read again joins the issue a pull request the Factory opened was opened for, as the pass does: its state
