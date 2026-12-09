@@ -1,9 +1,8 @@
 # harness/
-One Run's jobs. `task.py` builds the Task, `engine.py` runs the CLI with no tool or secret but its own, `run.py` writes the Result, its digest and a push's patch. `apply.py` re-reads the item and writes what it may by a narrowed token; `bundle.py` holds a push
+One Run's jobs. `task.py` builds the Task, `engine.py` runs the CLI with no tool or secret but its own, `run.py` writes the Result, its digest, a push's patch. `apply.py` re-reads the item, writes what it may by a narrowed token; `bundle.py` holds a push
 to the base's list, `push.py` lands it; `approve.py` approves (decision 0055). Steps: `read.py`, `verify.py`, `apply_step.py`, `outcome.py`, `approve_step.py`, `reread.py`, `queue.py`, `queue_step.py` (decision 0130), `steps.py`. `eval/`: its `AGENTS.md`.
-`draft.py` builds an opening's draft: its title held to `tools/pr_title.py` with the issue's `(#N)` after it, and its body led by the closing line (decision 1321).
-Not built yet, by the stories that hold their rules: opening.py, fix.py.
-
+`draft.py` builds an opening's draft: title held to `tools/pr_title.py`, the issue's `(#N)` after, body led by the closing line (decision 1321).
+Not built yet, by the stories holding their rules: opening.py, fix.py.
 | Rule | Held by |
 |---|---|
 | A Task is built from the Decision that admitted its Run, and nothing else | `tests/test_harness.py::test_a_task_is_built_from_the_decision_that_admitted_its_run` |
@@ -14,7 +13,7 @@ Not built yet, by the stories that hold their rules: opening.py, fix.py.
 | The CLI is given no tool, or a review the read tools alone held to its head (decision 0138), the Task as data after a fixed instruction, and the Task's limits | `tests/test_harness.py::test_the_cli_is_given_no_tool` |
 | A Task too long for one argument is refused before the CLI starts | `tests/test_harness.py::test_a_task_too_long_for_one_argument_is_refused_before_the_cli_starts` |
 | An issue's Run is found among the issues; an Effect is claimed only from what was read back | `tests/test_harness.py::test_an_issues_run_is_found_among_the_issues`, `tests/test_apply.py::test_an_effect_is_claimed_only_from_what_was_read_back` |
-| The CLI is handed `result/1` resolved, with the Harness's fields removed and status and Effects narrowed | `tests/test_harness.py::test_the_cli_is_handed_result_1_resolved_and_narrowed` |
+| The CLI is handed `result/1` resolved, the Harness's fields removed, status and Effects narrowed | `tests/test_harness.py::test_the_cli_is_handed_result_1_resolved_and_narrowed` |
 | The CLI's version is held to the pin before and after the call; a step runs as its checkout's one Release tag | `tests/test_harness.py::test_the_version_is_held_before_and_after_the_call`, `tests/test_steps.py::test_the_release_is_its_one_tag` |
 | The Harness fills `release`, `usage` and `shown`, what the Task showed by digest, and keeps none of the model's prose | `tests/test_harness.py::test_a_result_the_engine_wrote_is_filled_and_kept`, `tests/test_harness.py::test_the_harness_fills_shown` |
 | An answer that does not validate is a `failed` Result, `result_invalid`; a CLI with no answer is `no_answer`; both with empty lists | `tests/test_harness.py::test_an_answer_that_does_not_validate_is_no_result` |
@@ -27,9 +26,10 @@ Not built yet, by the stories that hold their rules: opening.py, fix.py.
 | `apply` refuses an Effect not permitted, a thread off the item, or a Finding posted other than once or out of place | `tests/test_apply.py::test_effects_the_task_does_not_permit_or_findings_posted_other_than_once_write_nothing` |
 | A Disposition is its Role's half, on each Finding shown alone; `security` never on declined or deferred | `tests/test_apply.py::test_a_disposition_gives_one_half_and_only_the_half_its_role_may_make`, `tests/test_apply.py::test_each_finding_shown_is_ruled` |
 | A review is a comment on the admitted commit; a check run is named by `apply`; a Finding is written from its surface | `tests/test_apply.py::test_a_result_on_the_item_as_admitted_is_written_and_recorded_from_what_was_read_back` |
-| The Result is taken by the digest `run` reported, and held to its schema | `tests/test_apply.py::test_a_result_is_taken_by_the_digest_run_reported_and_held_to_its_schema` |
+| One check run per Run, keyed by it, never retried in it | `tests/test_apply.py::test_a_check_run_is_made_once_a_run_keyed_by_the_run` |
+| The Result is taken by the digest `run` reported, held to its schema | `tests/test_apply.py::test_a_result_is_taken_by_the_digest_run_reported_and_held_to_its_schema` |
 | A Role's push is held to the base's protected paths and model Lens inputs, read from its bundle, before anything is minted | `tests/test_apply.py::test_a_push_is_held_before_anything_is_minted_and_its_refusal_recorded` |
-| Nothing is minted for a refused Result, and the token is revoked whatever happens | `tests/test_apply.py::test_nothing_is_minted_for_a_refused_result_and_the_token_is_revoked_whatever_happens` |
+| Nothing is minted for a refused Result; the token is revoked whatever happens | `tests/test_apply.py::test_nothing_is_minted_for_a_refused_result_and_the_token_is_revoked_whatever_happens` |
 | The approving act sends one write, the approval of the commit it read, and claims only what it reads back | `tests/test_approve.py::test_the_act_sends_one_write_and_it_is_the_approval` |
 | It approves only through the approver's token, for a Decision that issued the approval, what the Kernel still wants | `tests/test_approve.py::test_the_act_approves_only_what_the_kernel_asked_again_still_wants` |
 | The reader reads the Task's inputs, held to the Decision, revokes its token first, and names a read not answered | `tests/test_steps.py::test_the_reader_writes_the_tasks_inputs`, `tests/test_steps.py::test_the_reader_fails_closed` |

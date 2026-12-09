@@ -177,7 +177,7 @@
             "const": true
           },
           "cause": {
-            "description": "Why a case was unanswered or stopped by the Engine, where the job found it: an exception's class and the last line of this repo's code it passed, a step's code, the CLI's subtype and exit, how it says it ended and the vendor's status (issue 615), or that it timed out. Never a message.",
+            "description": "Why a case was unanswered or stopped by the Engine, where the job found it: an exception's class and the last line of this repo's code it passed, a step's code, the CLI's subtype and exit, how it says it ended and the vendor's status (issue 615), that it timed out, or the HTTP status the held-out home refused its read with (issue 1486). Never a message.",
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -209,6 +209,11 @@
                 "enum": ["api_error", "structured_output_retry_exhausted", "other"]
               },
               "api_error_status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "status": {
                 "type": "integer",
                 "minimum": 100,
                 "maximum": 599
@@ -356,7 +361,7 @@
             "const": true
           },
           "cause": {
-            "description": "Why a case was unanswered or stopped by the Engine, where the job found it: an exception's class and the last line of this repo's code it passed, a step's code, the CLI's subtype and exit, how it says it ended and the vendor's status (issue 615), or that it timed out. Never a message.",
+            "description": "Why a case was unanswered or stopped by the Engine, where the job found it: an exception's class and the last line of this repo's code it passed, a step's code, the CLI's subtype and exit, how it says it ended and the vendor's status (issue 615), that it timed out, or the HTTP status the held-out home refused its read with (issue 1486). Never a message.",
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -388,6 +393,11 @@
                 "enum": ["api_error", "structured_output_retry_exhausted", "other"]
               },
               "api_error_status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "status": {
                 "type": "integer",
                 "minimum": 100,
                 "maximum": 599

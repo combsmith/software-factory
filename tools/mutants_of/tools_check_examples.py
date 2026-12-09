@@ -14,6 +14,7 @@ AGREE_TESTS = ("tests.test_advisory.Schemas.test_an_advisory_results_status_find
 
 OUTCOME_CODES = ("tests.test_tools.Examples.test_text_let_into_an_outcome_line_or_a_scorecard_is_caught",)
 OUTCOME_REFUSED = ("tests.test_tools.Examples.test_an_outcome_line_its_writer_refuses_is_caught",)
+STAMPED_LATE = ("tests.test_tools.Examples.test_a_pass_record_that_stamps_a_waiting_issue_after_its_own_time_is_caught",)
 SCORECARD = ("tests.test_tools.Examples.test_a_scorecard_shows_no_share_below_the_least_sample_and_no_score_for_human",)
 
 TARGETS = ("tools/check_examples.py",)
@@ -258,6 +259,11 @@ MUTANTS = [
      '        errors = errors or (_outcome_unsuited(value) if kind == "finding-outcome" else [])\n', '', OUTCOME_REFUSED),
     ("an outcome counter-example is held to its schema alone", 'tools/check_examples.py',
      '        if kind == "finding-outcome" and not errors:\n            errors = _outcome_unsuited(value)\n', '', OUTCOME_REFUSED),
+    # Issue 1802: a pass record, an example's or a counter-example's, is refused a waiting issue stamped after its now.
+    ("a pass example is held to its schema alone", 'tools/check_examples.py',
+     '        errors = errors or (_stamped_late(value) if kind == "pass" else [])\n', '', STAMPED_LATE),
+    ("a pass counter-example is held to its schema alone", 'tools/check_examples.py',
+     '        if kind == "pass" and not errors:\n            errors = _stamped_late(value)\n', '', STAMPED_LATE),
     # Decision 0224: a reader's model and deployment are pinned under readers in the pin's file.
     ('a reader may be no advisory Lens', 'tools/check_examples.py',
      '        if name not in harness["advisory"]:\n',

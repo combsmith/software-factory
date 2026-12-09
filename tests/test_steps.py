@@ -146,6 +146,43 @@ class Shared(unittest.TestCase):
             steps.write(deep, "x.json", {})
             self.assertEqual(os.listdir(os.path.join(d, "a", "out")), ["x.json"])
 
+    def test_a_standing_folder_is_held_through_the_folders_above_it_as_checked(self):
+        """Issue 1730: a folder above it that is a link, or none, is refused, and one swapped once held moves nothing."""
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            at = os.path.join(d, "stage", "job", "out")
+            for top in ("stage", "sibling"):
+                os.makedirs(os.path.join(d, top, "job", "out"))
+            held = steps.standing(d, at)
+            steps.write(held, "x.json", {})
+            self.assertEqual((str(held), os.listdir(at)), (at, ["x.json"]))
+            del held
+            open_before = len(os.listdir("/dev/fd"))
+            steps.standing(d, at)       # held and let go
+            down = steps._down
+
+            def swapped(root, above):
+                found = down(root, above)
+                os.rename(os.path.join(d, "stage"), os.path.join(d, "moved"))
+                os.symlink(os.path.join(d, "sibling"), os.path.join(d, "stage"))
+                return found
+            with unittest.mock.patch.object(steps, "_down", swapped):
+                steps.write(steps.standing(d, at), "y.json", {})
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "moved", "job", "out"))), ["x.json", "y.json"])
+            for there in (at, os.path.join(d, "stage"), os.path.join(d, "nothing", "out"),
+                          os.path.join(d, "moved", "job", "out", "x.json")):
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
+                    steps.standing(d, there)
+            os.makedirs(os.path.join(d, "two", "job", "out"))       # a folder deeper above swapped for a link
+            os.rename(os.path.join(d, "two", "job"), os.path.join(d, "two", "job-moved"))
+            os.symlink(os.path.join(d, "sibling", "job"), os.path.join(d, "two", "job"))
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.standing(d, os.path.join(d, "two", "job", "out"))
+            for there in (d, os.path.dirname(d), d + "-beside", d + "/moved/../../x", d + "/./moved", d + "/a\0b"):
+                with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=there):
+                    steps.standing(d, there)
+            self.assertEqual(os.listdir(os.path.join(d, "sibling", "job", "out")), [])
+            self.assertEqual(len(os.listdir("/dev/fd")), open_before)      # a refusal leaves no folder open
 
 class ReleaseName(unittest.TestCase):
     """The Release a step runs as, read from its own checkout's tags (the ruling on issue 196's Release name)."""
@@ -258,7 +295,7 @@ class Reader(unittest.TestCase):
     """The reader's step, its ports stood in for: what it reads, what it holds them to, and its token."""
 
     def go(self, record=RECORD, head=HEAD, first=HEAD, change=DIFF, revoked=True, argv=None, environ=None, complete=True,
-           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=()):
+           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None):
         """`commit` is what `steps.commit()` gives, or a function that stands in for it; `tarred` what the head's
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
@@ -288,8 +325,11 @@ class Reader(unittest.TestCase):
             return "the reader's transport", revoke
         facts = support.facts(item=dict(support.ITEM, number=42), content_id=CONTENT, threads=list(threads))
         pulled = {"head": {"sha": first}, "number": 42}
+        if created is not None:
+            pulled["created_at"] = created
         listed = {"runs": list(runs), "unidentified": [], "complete": complete, "reads": [], "github_ids": {}}
         calls["recorded"], calls["listed"], calls["asked"], calls["opener"] = [], [], [], []
+        calls["pulls"] = []
         calls["opened"], calls["opened_role"] = [], []
         made = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}
 
@@ -329,7 +369,7 @@ class Reader(unittest.TestCase):
                 unittest.mock.patch.object(read.facts_, "opener_of", lambda *told: (12, "Bot")), \
                 unittest.mock.patch.object(read.applied, "opened", read_opened), \
                 unittest.mock.patch.object(read.facts_, "opener_role", lambda kernel: "dev-lead"), \
-                unittest.mock.patch.object(read.pull, "read", lambda *a: pulled), \
+                unittest.mock.patch.object(read.pull, "read", lambda *a: calls["pulls"].append(a[1:]) or pulled), \
                 unittest.mock.patch.object(read.pull, "base", lambda *a: {"head": "b" * 40}), \
                 unittest.mock.patch.object(read.pull, "change", lambda *a: change), \
                 unittest.mock.patch.object(read.texts, "issues", read_issues), \
@@ -373,11 +413,17 @@ class Reader(unittest.TestCase):
         # No job is asked: this read hands the Kernel no run record, so when a Run began is nothing to it, and jobs
         # that could not be read would refuse a Task for nothing (decision 0199).
         # The outcomes the pass record read are kept, not read again.
-        self.assertEqual(calls["listed"], [(["run.yml", "approve.yml"], reread.held(RECORD))])
+        self.assertEqual(calls["listed"], [(["run.yml", "approve.yml"], dict(reread.held(RECORD), floor=None))])
         failed = dict(tc.run(status="completed", conclusion="failure", outcome="environment"), engine_started=False)
         key = (failed["run"], failed["started_at"])
         self.assertEqual(self.go(record=dict(RECORD, runs=[failed]))[4]["listed"],
-                         [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}})])
+                         [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}, "floor": None})])
+        # The pull request read first gives its own creation, the floor of the run list's read (issue 1742).
+        floored = self.go(created="2020-01-01T00:00:00Z")[4]
+        self.assertEqual((floored["listed"][0][1]["floor"], floored["pulls"]), ("2020-01-01T00:00:00Z", [(HOME, 42)] * 2))
+        self.assertIsNone(self.go(created="yesterday")[4]["listed"][0][1]["floor"])
+        # A newer one's floor stands at now less `BEHIND`, earlier than the creation.
+        self.assertLess(self.go(created="2999-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2999")
         self.assertEqual(calls["asked"], [{"repo": HOME, "numbers": [42], "lenses": {"pr-review"}, "authority": AUTHORITY}])
         # A list read short holds them to nothing recorded, not whole: the Task is refused rather than built on it.
         self.assertEqual(self.go(complete=False)[4]["recorded"], [({}, False, [])])
@@ -1225,6 +1271,67 @@ class ControllerKey(unittest.TestCase):
 
 
 class Reread(unittest.TestCase):
+    def setUp(self):
+        # Most tests read through a stand-in transport: the item's creation is then unread, so no floor (issue 1742).
+        def unread(*a):
+            raise github.Unanswered("no creation")
+        patched = unittest.mock.patch.object(reread.pull, "read", unread)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def floor_told(self, answer, record=RECORD, asked=None):
+        """The floor the read again hands `records.runs`, its item's read answering `answer`."""
+        from controller import configuration
+        config = configuration.load(ROOT, RELEASE, "pr-review")
+        told = []
+
+        def pulled(transport, repo, number):
+            (asked if asked is not None else []).append((transport, repo, number))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with unittest.mock.patch.object(reread.pull, "read", pulled), \
+                unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: told.append(k) or tc.listed([])), \
+                unittest.mock.patch.object(reread.facts_, "snapshot", lambda *a, **k: (support.facts(), "t", HEAD)), \
+                unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
+            reread.item("t", config, 42, support.NOW, lambda: "2026-10-13T13:00:00Z", record=record)
+        return told[-1]["floor"]
+
+    def test_the_read_again_hands_its_own_items_creation_as_the_floor(self):  # issue 1742
+        asked = []
+
+        def item(answer):
+            return self.floor_told(answer, asked=asked)
+        old, new = "2026-07-01T00:00:00Z", "2026-10-01T00:00:00Z"
+        self.assertEqual(item({"number": 42, "created_at": old}), old)
+        self.assertEqual(asked, [("t", HOME, 42)])
+        # A newer item's floor stands at now less `BEHIND`, for the context's reads over other items' Runs.
+        self.assertEqual(item({"number": 42, "created_at": new}), "2026-08-27T13:00:00Z")
+        # A creation unread, or no time, hands no floor: the whole list is read, as before.
+        for answer in (github.Unanswered("no"), {"number": 42}, {"number": 42, "created_at": "yesterday"}, ["x"],
+                       {"number": 43, "created_at": old}):
+            self.assertIsNone(item(answer), answer)
+        # Any other fault of that read stops the act, named as the pull request's read, not the run list's (0187).
+        with self.assertRaises(KeyError) as named:
+            item(KeyError("status"))
+        self.assertEqual(named.exception.stage, "pull")
+
+    def test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted(self):  # record 1794
+        made = {"number": 42, "created_at": "2026-10-01T00:00:00Z"}
+        unnamed = {"run": "123", "created_at": "2026-06-01T00:00:00Z", "status": "completed"}
+        record = copy.deepcopy(RECORD)
+        record["context"]["unidentified_runs"] = [dict(unnamed, run="124", created_at="2026-09-01T00:00:00Z"), unnamed]
+        self.assertEqual(self.floor_told(made, record), "2026-06-01T00:00:00Z")
+        self.assertIsNone(self.floor_told(made, dict(record, schema="act/1")))
+        record["context"]["unidentified_runs"] = []
+        self.assertEqual(self.floor_told(made, record), "2026-08-27T13:00:00Z")
+        # The pass's unnamed Runs unread, or one with no time, hand no floor: the whole list is read.
+        for seen in (None, "x", [unnamed, dict(unnamed, created_at=None)], ["123"]):
+            record["context"]["unidentified_runs"] = seen
+            self.assertIsNone(self.floor_told(made, record), seen)
+        self.assertIsNone(self.floor_told(made, {"context": None}))
+        self.assertIsNone(self.floor_told(made, None))
+
     def test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act(self):  # decision 0232, issue 964
         # The read again joins the issue a pull request the Factory opened was opened for, as the pass does: its state
         # and own label events by the issues port, through the read's own transport, told by the account reader the
@@ -1425,7 +1532,7 @@ class Reread(unittest.TestCase):
         # The read asks the records port when this item's Runs began, with nothing kept, and no other item's, so
         # that the act decides on its item's records as the pass does (decision 0199).
         self.assertEqual(began[0], {"began": {}, "on": {"repo": HOME, "type": "pull_request", "number": 42},
-                                    "kept": {}, "engines": {}})
+                                    "kept": {}, "engines": {}, "floor": None})
         # Asked for the Pause by name, a Pause the port could not read is raised as a read of the `pause` stage, its
         # part the port's for the first scope unreadable, the org's before the repo's (decision 0192). Not asked, as
         # apply reads it, the same Pause is the context's and nothing is raised.

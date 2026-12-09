@@ -1,6 +1,7 @@
 """The held-out home's cases, read for the eval job alone (design §3.13 and §4.9, issue 309): each case a manifest names,
 `GET /repos/{owner}/{repo}/contents/{role}/{id}.json`, through the one transport, with the Maintainer's read-only token for the
-home and nothing else (decision 0053). A case is handed back as the bytes its manifest hashed, or not at all, with a code that says why.
+home and nothing else (decision 0053). A case is handed back as the bytes its manifest hashed, or not at all, with a code that says why
+and the status GitHub refused it with (issue 1486).
 
 The home's owner and name are the job's environment's, never this repo's, and no refusal, code or message here names
 them, a case's path or a byte of a case: what the job prints is counts and codes. A case is read from GitHub's JSON
@@ -11,7 +12,7 @@ import base64
 import hashlib
 import re
 
-from adapters.github import Unanswered, request
+from adapters.github import RedirectRefused, Unanswered, request
 
 LARGEST = 1024 * 1024       # bytes a case may be: a facts snapshot and a diff; GitHub inlines a file's content to 1 MiB
 OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
@@ -26,41 +27,51 @@ def home(owner, name) -> bool:
             and NAME.fullmatch(name) is not None and name not in (".", ".."))
 
 
+def held(status):
+    """`status` if it is an HTTP status, an int from 100 to 599, else None: nothing of an answer but its number."""
+    return status if type(status) is int and 100 <= status <= 599 else None
+
+
 def case(transport, owner: str, name: str, role: str, entry) -> tuple:
-    """`(bytes, None)` for one case the manifest names, read whole and hashing to its sha256; `(None, code)` otherwise:
-    `not_this_set` for an entry or a Role that cannot name a file, `not_found`, `too_large`, `hash_differs`, or
-    `unanswered` for anything GitHub did not answer as a file."""
+    """`(bytes, None, None)` for a case read whole and hashing to its sha256; else `(None, code, status)`: `not_this_set`,
+    `not_found`, `too_large`, `hash_differs` or `unanswered`, and the `held` status GitHub answered other than 200, a
+    refused redirect's too, or None."""
     if not (isinstance(entry, dict) and isinstance(entry.get("id"), str) and PART.fullmatch(entry["id"])
             and isinstance(entry.get("sha256"), str) and SHA256.fullmatch(entry["sha256"])
             and isinstance(role, str) and PART.fullmatch(role)):
-        return None, "not_this_set"
+        return None, "not_this_set", None
     if not home(owner, name):
-        return None, "unanswered"
+        return None, "unanswered", None
     path = "%s/%s.json" % (role, entry["id"])
     try:
         answer = transport.send(request("GET", "/repos/%s/%s/contents/%s" % (owner, name, path)))
+    except RedirectRefused as refused:
+        return None, "unanswered", held(refused.status)
     except Unanswered:
-        return None, "unanswered"
-    if answer["status"] == 404:
-        return None, "not_found"
+        return None, "unanswered", None
+    status = held(answer["status"])
+    if status == 404:
+        return None, "not_found", 404
+    if status != 200:
+        return None, "unanswered", status
     body = answer["body"]
-    if answer["status"] != 200 or not isinstance(body, dict):
-        return None, "unanswered"
+    if not isinstance(body, dict):
+        return None, "unanswered", None
     size = body.get("size")
     if body.get("type") != "file" or body.get("path") != path or type(size) is not int or size < 0:
-        return None, "not_found"
+        return None, "not_found", None
     if size > LARGEST:
-        return None, "too_large"
+        return None, "too_large", None
     content = body.get("content")
     if body.get("encoding") != "base64" or not isinstance(content, str):
-        return None, "unanswered"
+        return None, "unanswered", None
     try:
         data = base64.b64decode(content.replace("\n", ""), validate=True)
     except ValueError:      # binascii.Error, what bad base64 raises, is one
-        return None, "unanswered"
+        return None, "unanswered", None
     if len(data) != size:
-        return None, "unanswered"
+        return None, "unanswered", None
     if hashlib.sha256(data).hexdigest() != entry["sha256"]:
-        return None, "hash_differs"
-    return data, None
+        return None, "hash_differs", None
+    return data, None, None
 

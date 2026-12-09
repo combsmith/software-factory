@@ -61,6 +61,7 @@ RAW = {
     "adapters.queue.queued": {"pull_requests": R}, "adapters.queue.enqueue": {"contents": W},
     "adapters.queue.dequeue": {"contents": W}, "adapters.queue.resolve": {"contents": W},
     "adapters.records._began": {"actions": R},                         # a run's jobs, for when it began (0193)
+    "adapters.records._below": {"actions": R},                         # the count of runs below the floor (1742)
     "adapters.records._slice": {"actions": R},
     "adapters.rules._file_at": {"contents": R},                        # a file at the base: what a push may not touch
     "adapters.seen._check_runs": {"pull_requests": R, "checks": R},    # its head, its checks, then its suites' count
@@ -125,6 +126,7 @@ SITES = {
     "adapters.queue.resolve": 1,
     "adapters.queue.threads": 1,
     "adapters.records._began": 1,
+    "adapters.records._below": 1,
     "adapters.records._slice": 1,
     "adapters.rules._file_at": 1,
     "adapters.seen._check_runs": 3,
@@ -168,6 +170,7 @@ APPROVING = [
     "adapters.pull.last_push",
     "adapters.pull.read",
     "adapters.records._began",
+    "adapters.records._below",
     "adapters.records._slice",
     "adapters.threads._read",
     "adapters.timeline.Accounts",

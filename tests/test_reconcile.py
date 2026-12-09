@@ -2084,9 +2084,10 @@ class Carried(unittest.TestCase):
         # One that leaves again is stamped anew, once (Muse).
         anew = reconcile.carried(before, self.effects(), seen(), self.NEXT, gone_issues=[41])
         self.assertEqual(anew["left_issues"], [{"number": 41, "at": self.NEXT}])
-        # Two owed and two left in one pass are each carried, and read back (Astra).
-        two = reconcile.carried([], self.effects(), seen(), self.NOW, unread_issues=[10, 9], gone_issues=[42, 41])
-        self.assertEqual((two["owed_issues"], two["left_issues"]), ([9, 10], [{"number": 41, "at": self.NOW}, {"number": 42, "at": self.NOW}]))
+        # Two owed and two left in one pass are each carried, and read back (Astra); the owed once each, in the order the
+        # pass owed them, which is the order the next reads them in (issue 997).
+        two = reconcile.carried([], self.effects(), seen(), self.NOW, unread_issues=[10, 9, 10], gone_issues=[42, 41])
+        self.assertEqual((two["owed_issues"], two["left_issues"]), ([10, 9], [{"number": 41, "at": self.NOW}, {"number": 42, "at": self.NOW}]))
         self.assertEqual(reconcile.left_issues([{"now": self.NOW, "pull_requests": [], "reconciled": two}]), [41, 42])
         # Another that leaves keeps the first one's stamp beside its own (Astra).
         other = reconcile.carried(before, self.effects(), seen(), self.NEXT, gone_issues=[42])
@@ -2111,6 +2112,31 @@ class Carried(unittest.TestCase):
         bare = [{"now": self.NOW, "pull_requests": [], "reconciled": reconcile.carried([], self.effects(), seen(), self.NOW)}]
         self.assertEqual((reconcile.owed_issues(bare), reconcile.left_issues(bare), reconcile.left_issues(bare, SINCE)),
                          ([], [], []))
+
+    def test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window(self):  # issue 1739
+        waiting = [{"number": 7, "at": "2026-10-01T00:00:00Z"}, {"number": 6, "at": self.NOW}]
+        held = reconcile.carried([], self.effects(), seen(), self.NOW, waiting=waiting)
+        self.assertEqual(held["waiting_issues"], waiting)
+        before = [{"now": self.NOW, "pull_requests": [], "reconciled": held}]
+        self.assertEqual(reconcile.waiting_issues(before), waiting)
+        # Short only while a stamp is older than the window's start; one exactly at it is whole.
+        self.assertEqual((reconcile.aged(waiting, "2026-10-01T00:00:00Z"), reconcile.aged(waiting, "2026-10-01T00:00:01Z")),
+                         (False, True))
+        self.assertFalse(reconcile.aged([], "2026-10-01T00:00:00Z"))  # none waits: whole (Astra)
+        # A stamp on no real date is aged, though as text it would read as inside the window (issue 1802).
+        self.assertTrue(reconcile.aged([{"number": 7, "at": "2026-09-31T00:00:00Z"}], "2026-09-30T00:00:00Z"))
+        # The next pass carries what it hands, not what the record before held: its own alone, or none.
+        later = [{"number": 8, "at": self.NEXT}]
+        self.assertEqual(reconcile.carried(before, self.effects(), seen(), self.NEXT, waiting=later)["waiting_issues"], later)
+        after = reconcile.carried(before, self.effects(), seen(), self.NEXT)
+        self.assertNotIn("waiting_issues", after)
+        self.assertEqual(reconcile.waiting_issues([]), [])
+        # The last record is read, not the first (Astra).
+        self.assertEqual(reconcile.waiting_issues(before + [{"now": self.NEXT, "pull_requests": [], "reconciled": after}]), [])
+        # An issue handed twice is carried once, at its oldest stamp, in the place it was first handed.
+        twice = [{"number": 7, "at": self.NEXT}, {"number": 6, "at": self.NEXT}, {"number": 7, "at": self.NOW}]
+        self.assertEqual(reconcile.carried([], self.effects(), seen(), self.NEXT, waiting=twice)["waiting_issues"],
+                         [{"number": 7, "at": self.NOW}, {"number": 6, "at": self.NEXT}])
 
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
         read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed")),

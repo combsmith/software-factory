@@ -24,7 +24,7 @@ Not built yet, by the stories that hold their rules: relay.py, backpressure.py, 
 | Each snapshot is read with `config/controller.json`'s accounts, by id, and the run list's wholeness, and kept | `tests/test_controller.py::test_each_snapshot_is_read_with_the_configured_accounts_and_kept` |
 | Only the entry reads the clock and the environment | `tests/test_controller.py::test_only_the_entry_reads_the_clock_or_the_environment` |
 | What the entry cannot read writes nothing, and it says one code | `tests/test_controller.py::test_what_the_entry_cannot_read_writes_nothing` |
-| A pass reads no sooner than three minutes after the last began to read | `tests/test_controller.py::test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read` |
+| Every pass, even a re-run, waits three minutes after the last began to read | `tests/test_controller.py::test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read` |
 | A successor starts only for an act due at the end, not one the pass before made, and never while a Run is unidentified | `tests/test_controller.py::test_a_successor_starts_only_for_an_item_due_at_the_end` |
 | `started_by` is read from the run, an account by its type and id; one held as null is no one's | `tests/test_controller.py::test_started_by_is_read_from_the_run_and_an_account_by_its_type_and_id` |
 | One cause raises one alert, and the pass record keeps them | `tests/test_controller.py::test_one_cause_raises_one_alert`, `tests/test_controller.py::test_the_pass_record_keeps_its_alerts_for_the_tracking_issue` |

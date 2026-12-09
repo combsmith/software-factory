@@ -2020,6 +2020,45 @@ class Job(unittest.TestCase):
         self.assertEqual(shared.errors(ended, "outcome"), [])
         return record, ended, calls
 
+    def test_a_check_run_is_made_once_a_run_keyed_by_the_run(self):  # issue 1748
+        # P-93 round 7: the list before the create held nothing, the create was taken, the read by id at once was 404.
+        p93 = [e["response"] for e in json.loads((ROOT / "trials" / "P-93.json").read_text())["exchanges"]]
+        listed = ("GET", "/repos/%s/commits/%s/check-runs?check_name=factory%%20%%2F%%20pr-review&filter=all&per_page=100"
+                  % (ITEM["repo"], HEAD))
+        made = p93[25]["body"]["id"]
+        create = ("POST", "/repos/%s/check-runs" % ITEM["repo"])
+        got = ("GET", "/repos/%s/check-runs/%d" % (ITEM["repo"], made))
+        self.assertEqual([(a["status"], a["body"].get("total_count")) for a in (p93[24], p93[25], p93[27])],
+                         [(200, 0), (201, None), (404, None)])
+
+        def writing(hub):
+            def write(kind, req):
+                if kind == "create_check_run":
+                    return effects.role_write(hub, ITEM, kind, req, LOGIN)
+                return {"state": "applied", "key": "PRR_kwDOA7",
+                        "surfaces": {c["finding"]: "PRRT_kw7" for c in req["comments"]}}
+            return write
+        hub = GitHub((listed, copy.deepcopy(p93[24])), (create, copy.deepcopy(p93[25])), (got, copy.deepcopy(p93[27])))
+        record, ended, calls = self.go(result(), write=writing(hub))
+        # One POST, no retry: the lagging list is never asked again in this Run, and the Effect is claimed by nothing.
+        self.assertEqual(([r["method"] for r in hub.sent], hub.answers), (["GET", "POST", "GET"], []))
+        self.assertEqual([(e["id"], e["state"], e["reason"]) for e in record["effects"]],
+                         [("e1", "applied", None), ("e2", "failed", "not_read_back")])
+        self.assertEqual((ended["outcome"], ended["reason"]), ("environment", "effect_failed"))
+        # A next Run's request for the same Effect is keyed by that Run, so the list holding the first one's check run
+        # finds it neither its own nor twice: it makes one of its own.
+        first = hub.sent[1]["body"]["external_id"]
+        later, = [req for _, kind, req in apply.requests(the_task(run="r_01JA7Z"), result(run="r_01JA7Z"), HEAD, ROLE)
+                  if kind == "create_check_run"]
+        self.assertEqual((first, later["external_id"]), ("%s:e2" % RUN, "r_01JA7Z:e2"))
+        held = dict(p93[28]["body"]["check_runs"][0], external_id=first, app={"slug": LOGIN[: -len("[bot]")]})
+        second = dict(copy.deepcopy(p93[25]["body"]), id=made + 1)
+        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [held]})), (create, ok(second, 201)),
+                     (("GET", "/repos/%s/check-runs/%d" % (ITEM["repo"], made + 1)), copy.deepcopy(p93[27])))
+        self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", later, LOGIN)["state"], "sent")
+        self.assertEqual([(r["method"], (r.get("body") or {}).get("external_id")) for r in hub.sent],
+                         [("GET", None), ("POST", "r_01JA7Z:e2"), ("GET", None)])
+
     def test_a_refused_draft_mints_nothing(self):  # issue 838
         # A draft refused for its title or its text is the Role's attempt, and no token is minted or write sent for it.
         task = the_task(item=Opening.ISSUE, permitted_effects=["submit_review", "create_check_run", "open_pull_request"])

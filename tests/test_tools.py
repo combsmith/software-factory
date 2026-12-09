@@ -426,6 +426,12 @@ class Examples(unittest.TestCase):
         self.assertTrue(caught(check_examples.run(clone({"examples/finding-outcome.wrong.json": wrong})), said))
         self.assertEqual([p for p in check_examples.run() if "finding-outcome" in p], [])
 
+    def test_a_pass_record_that_stamps_a_waiting_issue_after_its_own_time_is_caught(self):  # issue 1802
+        wrong = (ROOT / "examples" / "invalid" / "pass.a-waiting-issue-stamped-after-its-records-time.json").read_text()
+        said = "pass.wrong.json: $.reconciled.waiting_issues[0].at: no time at or before the record's now"
+        self.assertTrue(caught(check_examples.run(clone({"examples/pass.wrong.json": wrong})), said))
+        self.assertEqual([p for p in check_examples.run() if "pass." in p], [])
+
     def test_the_facts_hold_no_score(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])
 

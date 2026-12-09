@@ -100,8 +100,8 @@ class Stages:
     fails says less, and never fails the pass; with no timer nothing is timed or said. Timing changes no read."""
 
     # What the carry's line counts of it, by these names alone.
-    COUNTED = ("hand", "taken",
-               "runs", "passes", "keys", "items", "dispatched", "owed", "left", "owed_issues", "left_issues", "hands")
+    COUNTED = ("hand", "taken", "runs", "passes", "keys", "items", "dispatched", "owed", "left", "owed_issues",
+               "left_issues", "waiting_issues", "hands")
     FARTHEST = 1e300      # a reading no clock gives: two inside it differ by a finite number
 
     def __init__(self, timer=None, out=None):
@@ -272,23 +272,23 @@ def dated(answer) -> list:
 
 
 def writes_seen(transport, config: dict, numbers: list, kept: dict, before, since: str, clock, owed=(),
-                stages=QUIET, issues=(), listed=True, tracking=()) -> tuple:
+                stages=QUIET, issues=(), listed=True, tracking=(), budget=None) -> tuple:
     """`(seen/1, the pull requests read short, those read as left for the first time, the issues read short or owed,
-    those read as left for the first time)`: what each Factory identity wrote
+    those first read as left, the waiting)`: what each Factory identity wrote
     on what this pass served, on what the pass before served or could not read and has left (decision 0061), and on what
     a pass before read as left inside the window, so that a write nobody matched keeps its alert until the window passes
-    it (issue 787). What a snapshot could not read is short, and one that
-    is short is read again by the next pass, so that nothing leaves unread. So is a pass with no records before it to say
-    what has left. Nothing is guessed. One `owed`, a pull request that moved for the first time, is not read: it is owed
+    it (issue 787). What a snapshot could not read is short, and read again by the next pass; so is a pass with no
+    records before it. One `owed`, a pull request that moved for the first time, is not read: it is owed
     to the next pass, as one read short is, and leaves this reconciliation whole (#658). Each of `issues`, the served
-    open issues, is read too, with nothing kept of it. One read short leaves what was seen short and is not owed: what
+    open issues, is read on the budget, nothing kept. One read short leaves what was seen short and is not owed: what
     is owed is read as a pull request that left, and an open issue is read again by the next pass as it is (issue 837).
     An issue the pass before served, or owed, that is not among `issues` has left: it is read as a pull request that left
     is, with its close, and one a pass before read as left inside the window as gone; one read short is owed to the next
     pass. Where the issues were not `listed`, read whole of the served ones, none has left that can be told: those owed
     and those the pass before served are owed again, and what was seen is short. `tracking` is the numbers the passes
     recorded the tracking issue under, which is never an issue that left (issue 916). `stages` times what it read of the
-    open pull requests, of those newly left, of those gone and of the issues, apart, and the pushes (issue 1025)."""
+    open pull requests, of those newly left, of those gone and of the issues, apart, and the pushes (issue 1025).
+    `budget` bounds every issue read; one not whole waits, or is owed if it left or was (issue 1739)."""
     controller = config["controller"]
     home, accounts_held = controller["home"]["repo"], controller["accounts"]
     identities, _ = seen_.identities(accounts_held)
@@ -326,6 +326,7 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     owing = set(reconcile.owed_issues(before)) - set(tracking)
     kept_left = set(reconcile.left_issues(before, since)) - set(tracking)
     unread_issues, newly_issues = [], []
+    queue = [n for n in reconcile.owed_issues(before) if n in owing]
     if listed:
         # One served before is read as left whatever an older stamp says, so a second close is read with its own; one
         # owed is read as gone while its stamp is in the window, else as left again, never dropped unread (security, Kimi).
@@ -333,28 +334,57 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
         gone_issues = sorted(kept_left - set(issues) - set(newly_issues))
     else:
         # With nothing served before and nothing owed, there is nothing left unread to tell.
-        unread_issues, gone_issues = sorted(was_served | owing | kept_left), []
+        unread_issues, gone_issues = list(dict.fromkeys(queue + sorted(was_served | owing | kept_left))), []
         if unread_issues:
             parts.append(([], [], False))
     # An issue that left and is not found or deleted ends only where the same token read the repo in this pass, read
     # once for them all before their reads, and once more after them where one ended, so that access lost between the
     # two is short, its issues owed (decision 1145).
     told, ended = [], {"repo_read": seen_.repo_read(transport, home)} if newly_issues or gone_issues else {}
-    for number, held in ([(n, None) for n in issues] + [(n, seen_.LEFT) for n in newly_issues]
-                         + [(n, seen_.GONE) for n in gone_issues]):
+    # Owed first, in the order the last record owes them: those it did not begin, then those read short, so one always
+    # short never holds the rest back.
+    kinds = dict([(n, seen_.LEFT) for n in newly_issues] + [(n, seen_.GONE) for n in gone_issues])
+    leaving = [n for n in queue if n in kinds] + [n for n in kinds if n not in owing]
+    # Then the open issues: owed, waiting by oldest stamp, the listing's (issue 1739).
+    waited, open_now = {e["number"]: e["at"] for e in reconcile.waiting_issues(before)}, set(issues)
+    opening = [n for n in queue if n in open_now] + sorted([n for n in issues if n in waited and n not in owing],
+                                                          key=waited.get) + [n for n in issues if n not in owing]
+    opening = list(dict.fromkeys(opening))
+    counted, unbegun, waits = Counted(transport), [], []
+    for number, held in [(n, kinds[n]) for n in leaving] + [(n, None) for n in opening]:
+        if budget is not None and counted.sent >= budget:
+            (unbegun if held is not None or number in owing else waits).append(number)
+            continue
         began = stages.now()
         try:
-            parts.append(seen_.read(transport, {"repo": home, "type": "issue", "number": number}, held, identities, apps,
+            parts.append(seen_.read(counted, {"repo": home, "type": "issue", "number": number}, held, identities, apps,
                                     since, **(dict(ended, told=told) if held is not None else {})))
         except Unanswered:
             parts.append(([], [], False))
-        if parts[-1][-1] is not True and held is not None:
-            unread_issues.append(number)
+        # An open issue read short keeps its wait (Carbon).
+        if parts[-1][-1] is not True:
+            (unread_issues if held is not None or number in owing else waits).append(number)
         stages.add(tally, "seen_issues", began)
     if told and not seen_.repo_read(transport, home):
         unread_issues += [g["item"]["number"] for g in told]
         parts.append(([], [], False))
         told = []
+    if unbegun:
+        unread_issues = unbegun + unread_issues
+        parts.append(([], [], False))
+        newly_issues = [n for n in newly_issues if n not in unbegun]
+    # An open issue not read whole waits, short once its stamp is older than the window; unlisted, each keeps waiting.
+    # First stamps: two back's now if the last pass read issues' writes, else short, a second before `since` (security).
+    fresh = before[-2].get("now") if before and len(before) > 1 and (before[-1].get("issues") or any(
+        isinstance(e.get("item"), dict) and e["item"].get("type") == "issue" and e.get("code") in (reads_.MOVED, reads_.BUDGET)
+        for e in before[-1].get("left_out") or [])) else None
+    fresh = fresh or (datetime.datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=1)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+    waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
+        {"number": n, "at": waited.get(n) or fresh} for n in waits]
+    # A stamp past the window misses writes, waiting or read now (Astra).
+    if reconcile.aged(waiting + reconcile.waiting_issues(before), since):
+        parts.append(([], [], False))
     stages.tell(tally)
     with stages.stage("seen_pushes"):
         try:
@@ -363,7 +393,8 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
             parts.append(([], False))
     if before is None:
         parts.append(([], False))
-    return seen_.seen(parts, since, told), unread, sorted(newly), sorted(set(unread_issues)), newly_issues
+    return (seen_.seen(parts, since, told), unread, sorted(newly), list(dict.fromkeys(unread_issues)), newly_issues,
+            waiting)
 
 
 def recorded_passes(transport, config: dict, own: int, before, since: str, sleep=time.sleep, stages=QUIET) -> dict:
@@ -451,8 +482,9 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     # The open pull requests are listed first: the records port asks when a Run began only of theirs (decision 0196),
     # and of no issue's, whose rules read no beginning (decision 0231).
     with stages.stage("pull_request_list") as counts:
+        born = {}
         try:
-            numbers, whole = items.open_pull_requests(transport, home)
+            numbers, whole = items.open_pull_requests(transport, home, created=born)
         except Unanswered:
             numbers, whole = [], False
         counts["count"] = len(numbers)
@@ -470,6 +502,25 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
             while behind and pass_.earlier(reads_.previous_records(behind), now) is None:
                 del behind[0]       # an older record that is not one keeps the newer's (Astra)
             earlier = pass_.earlier(reads_.previous_records(behind), now) or []
+    before = pass_.earlier(reads_.previous_records(previous), now)
+    since = utc(lambda: clock() - WINDOW - controller["not_run_seconds"])
+    from_passes = recorded_passes(transport, config, int(run_id), before, since, sleep, stages)
+    # The open issues the Kernel could serve, none while `issues.served_from` is null, without the tracking issue, by
+    # the number the passes recorded. A list read short is never the whole: no issue is read, and one entry naming no
+    # item says so, which the keyword spans' chain passes over; the pull requests are decided as ever (decision 0252).
+    # Issues whose Apps cannot be told are not listed, as with no date: none is read or decided, and the pass says so.
+    apart = reconcile.tracking(from_passes, before)
+    # Listed before the Runs, whose read stops at the oldest open item's creation (issue 1742).
+    served = None if refused else config["kernel"]["issues"]["served_from"]
+    with stages.stage("issue_list") as counts:
+        issued = {}
+        try:
+            listed, listed_whole = items.open_issues(transport, home, served, apart=apart or (), created=issued)
+        except Unanswered:
+            listed, listed_whole = [], False
+        counts["count"] = len(listed)
+    # An issue list read short may leave out the oldest open item: the Runs are then read whole.
+    floor = records.floor([born.get(n) for n in numbers] + [issued.get(n) for n in listed], now) if listed_whole else None
     with stages.stage("runs") as counts:
         try:
             runs = records.runs(transport, home, branch, run_files(controller), dispatcher(controller),
@@ -477,7 +528,8 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
                                 engines=records.engines(earlier), sleep=sleep,
                                 most=records.OUTCOMES,
                                 advised=records.advised(chain or []), day=now[:len("2026-01-01")],
-                                of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers])
+                                of=[{"repo": home, "type": "pull_request", "number": number} for number in numbers],
+                                floor=floor)
         except Unanswered:
             runs = None
         if isinstance(runs, dict) and isinstance(runs.get("runs"), list):
@@ -519,25 +571,10 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
         facts_reads += dates
         stages.count(tally, "open_pull_requests", seconds)
     stages.tell(tally)
-    before = pass_.earlier(reads_.previous_records(previous), now)
-    since = utc(lambda: clock() - WINDOW - controller["not_run_seconds"])
     # A pull request that moved for the first time is owed to the next pass's reconciliation, not read short here.
     left = [e for e in pulls if "unread" in e]
     graced = pass_.moved_once([e["facts"]["item"] for e in left], [e["unread"] for e in left], before)
     owed = {e["facts"]["item"]["number"] for e in left if page(e["facts"]["item"]) in graced}
-    from_passes = recorded_passes(transport, config, int(run_id), before, since, sleep, stages)
-    # The open issues the Kernel could serve, none while `issues.served_from` is null, without the tracking issue, by
-    # the number the passes recorded. A list read short is never the whole: no issue is read, and one entry naming no
-    # item says so, which the keyword spans' chain passes over; the pull requests are decided as ever (decision 0252).
-    # Issues whose Apps cannot be told are not listed, as with no date: none is read or decided, and the pass says so.
-    apart = reconcile.tracking(from_passes, before)
-    served = None if refused else config["kernel"]["issues"]["served_from"]
-    with stages.stage("issue_list") as counts:
-        try:
-            listed, listed_whole = items.open_issues(transport, home, served, apart=apart or ())
-        except Unanswered:
-            listed, listed_whole = [], False
-        counts["count"] = len(listed)
     issues = [] if listed_whole else [{"facts": {"item": None}, "title": None, "unread": reads_.UNLISTED}]
     # Each issue's own facts, read and dated as a pull request's are; its title beside them. While the tracking
     # issue's number is not read, none is: each is left out as unread, so that one is never served as a Work item. One
@@ -601,16 +638,17 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
         if apart is not None else ()
     # One listed that is neither served nor left out was told as the tracking issue at its own read: it never left (codex).
     told = set(listed) - set(served_issues) if apart is not None and listed_whole else set()
-    seen, unread, gone, unread_issues, gone_issues = writes_seen(
+    seen, unread, gone, unread_issues, gone_issues, waiting = writes_seen(
         transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,
-        listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told)
+        listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,
+        budget=controller["max_issue_requests"])
     effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)
     with stages.stage("pause"):
         pause = pause_.read(transport, home.split("/")[0], [home])
     return {"started": started, "pause": pause,
             "records": runs, "pull_requests": pulls, "issues": issues, pass_.ISSUE_APPS: refused,
             "facts_reads": facts_reads, "usage": {}, "seen": seen, "unread": unread, "gone": gone,
-            "unread_issues": unread_issues, "gone_issues": gone_issues, "effects": effects}
+            "unread_issues": unread_issues, "gone_issues": gone_issues, "waiting_issues": waiting, "effects": effects}
 
 
 def one_pass(transport, config: dict, run_id: str, clock=time.time, sleep=time.sleep, stages=QUIET, pool: int = 1) -> dict:
@@ -621,6 +659,7 @@ def one_pass(transport, config: dict, run_id: str, clock=time.time, sleep=time.s
         previous = passes.records(transport, controller["home"]["repo"], controller["home"]["branch"],
                                   controller["workflows"]["poller"], int(run_id))
         started = passes.started(transport, controller["home"]["repo"], run_id)
+        previous = pass_.records_before(previous, started)
     with stages.stage("wait"):
         sleep(pass_.wait_before_reading(previous, utc(clock), config, started))
     reads = read(transport, config, run_id, previous, utc(clock), clock, started, sleep, stages, pool)

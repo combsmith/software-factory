@@ -780,9 +780,14 @@ is no longer the one the Run was admitted for, `apply` writes nothing and the Ru
 bind.
 
 Two bindings stop `apply` being steered. An approval is submitted for exactly the commit of the
-content the Decision admitted, never for a pull request by number alone. And the commit bundle is
-taken by the identifier and digest that the `run` job reported, never by name, because the code
-under test in `verify` can upload artifacts of its own.
+content the Decision admitted, never for a pull request by number alone. And the Result is taken
+by the identifier and digest that the `run` job reported, and its commit bundle by the digest the
+Result names, never by name: any step that reaches the workflow run's artifact token can upload
+under one of the Run's names (record 0219).
+
+No job of the Factory's runs the item's code. The item's own required checks run it on its head,
+holding no credential of the Factory's; for a Run that writes code, on the head `apply` pushed
+(record 0219, `tests/test_tools.py::test_no_job_of_a_run_runs_the_items_code`).
 
 There is no Effect that starts a Run. Only Admission does that.
 
@@ -2020,7 +2025,8 @@ The flow is one pull request, with two authors in sequence on separate files:
    on that commit, and that is the record.
 4. The implementing Role adds its commits to the same branch. `apply` refuses any change to the
    contract or to a test it names.
-5. `verify` and the Consumer's own checks run them. The Kernel reads one result per criterion.
+5. The Consumer's own checks run them on the item's head; no job of the Factory's does (record
+   0219). The Kernel reads one result per criterion.
 
 Failing tests therefore never reach the default branch, where they would break every other pull
 request's checks and the merge queue. "One author per change" holds file by file: no file in the

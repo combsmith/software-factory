@@ -5,6 +5,7 @@ ALSO_AT_JOB = ("tests.test_evals.EvalJob.test_a_pass_at_an_alternate_place_alone
 APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
 NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
 SURPLUS_JOB = ("tests.test_evals.EvalJob.test_the_report_counts_each_cases_gating_findings_away_from_the_place",)
+SWAPPED = ("tests.test_evals.EvalJob.test_a_heads_folder_swapped_for_a_link_writes_and_removes_nothing_outside_it",)
 
 SCRATCH_PARTS = ("tests.test_evals.EvalJob.test_a_set_of_no_case_ends_the_run_before_anything_is_read",)
 SURPLUS_GATE = ("tests.test_evals.EvalJob.test_a_gate_set_fails_a_case_on_the_surplus_bound_alone",)
@@ -270,15 +271,26 @@ MUTANTS = [
      '        heads.mkdir(mode=0o700)\n        place.mkdir(mode=0o700)\n', '        place.mkdir(mode=0o700)\n        heads.mkdir(mode=0o700)\n', APART),
     # Issue 614: a Run is given no part of its case's answer, and its head no history.
     ("the head holds the case's answer", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n        (folder / ident / "answer.json").write_text(json.dumps(case["expected"]))\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / "answer.json").write_text(json.dumps(case["expected"]))\n', NO_ANSWER),
     ("a folder of the head is named for the case's answer", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n        (folder / ident / case["expected"]["criterion"]).mkdir()\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / case["expected"]["criterion"]).mkdir()\n', NO_ANSWER),
     # Issue 622: the head is compared byte for byte, severity varies, and the whole call is compared.
     ("a byte of the head is keyed on the case's verdict", 'harness/eval/__init__.py',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n',
-     '        head.unpack(head.fetch(transport, repo, sha), sha, within(folder, ident))\n        (folder / ident / "mark").write_bytes(b"\\x80" if case["expected"]["verdict"] == "finding" else b"\\x81")\n', NO_ANSWER),
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n',
+     '        head.unpack(tarred, sha, ident, dir_fd=held.fd)\n        (folder / ident / "mark").write_bytes(b"\\x80" if case["expected"]["verdict"] == "finding" else b"\\x81")\n', NO_ANSWER),
+    # Issue 1509: the eval unpacks and removes a case's head through the heads folder it holds, never by its path.
+    ("the eval unpacks a case's head by its path", 'harness/eval/__init__.py',
+     'sha, ident, dir_fd=held.fd)\n', 'sha, within(folder, ident))\n', SWAPPED),
+    ("the eval removes a refused head by its path", 'harness/eval/__init__.py', '        head.remove(ident, held.fd)\n',
+     '        __import__("shutil").rmtree(str(folder / ident), ignore_errors=True)\n', SWAPPED),
+    ("the eval holds a heads folder through a link", 'harness/eval/__init__.py', '        held = steps.held(str(folder))\n',
+     '        held = steps.Folder(str(folder), os.open(str(folder), os.O_RDONLY | os.O_DIRECTORY))\n', SWAPPED),
+    ("the eval takes a case id of more than one name", 'harness/eval/__init__.py',
+     '    if not (isinstance(ident, str) and NAME.fullmatch(ident)):\n        return "head_unreadable"\n', '', SWAPPED),
+    ("the eval unpacks over a head already there", 'harness/eval/__init__.py',
+     '        return "head_unreadable"    # a head already there is not this case\'s to remove\n', '', SWAPPED),
     # Issue 610: one Finding at the place, and one gating Finding away from every place, and the report counts them.
     ("the job keeps no count", 'harness/eval/__init__.py', '            surplus[entry["id"]] = said["surplus_gating"]\n', '            pass\n', SURPLUS_JOB),
     ("the job keeps no count of one", 'harness/eval/__init__.py', '        if said.get("surplus_gating"):\n', '        if said.get("surplus_gating", 0) > 1:\n', SURPLUS_JOB),
@@ -408,8 +420,8 @@ MUTANTS = [
      '        print("eval_step_failed")   # interrupt',
      '        import traceback; traceback.print_exc()   # interrupt', ('tests.test_evals.EvalJob.test_a_step_says_counts_and_codes_and_never_what_it_raised',)),
     ('a case GitHub did not answer stops the fetch', 'harness/eval/__init__.py',
-     '        except Exception as err:\n            data, code = None, "unanswered"\n',
-     "        except KeyError as err:\n            data, code = None, 'unanswered'\n", ('tests.test_evals.EvalJob.test_a_case_the_home_does_not_answer_is_unanswered_and_the_rest_are_fetched',)),
+     '        except Exception as err:\n            data, code, status = None, "unanswered", None\n',
+     "        except KeyError as err:\n            data, code, status = None, 'unanswered', None\n", ('tests.test_evals.EvalJob.test_a_case_the_home_does_not_answer_is_unanswered_and_the_rest_are_fetched',)),
     ('a case that is no eval-case is reviewed', 'harness/eval/__init__.py',
      '        if _errors(case, "eval-case") or case["id"]',
      '        if case["id"]', ('tests.test_evals.EvalJob.test_a_case_that_is_no_case_of_this_set_is_unreadable',)),
@@ -723,8 +735,8 @@ MUTANTS = [
      '    return listed\n',
      '    if not any(cell["few"] for cell in listed):\n        print("whole", file=sys.stderr)\n    return listed\n', ('tests.test_evals.EvalJob.test_a_gate_sets_sealed_ledger_says_where_two_of_its_groups_overlap_in_a_few_cases_and_nothing_public_does',)),
     ('the preflight is never fetched', 'harness/eval/__init__.py',
-     '    if kept["preflight"]:\n        ahead = _fetched(',
-     '    if False:\n        ahead = _fetched(', ('tests.test_evals.EvalJob.test_a_gate_sets_dispatch_asks_its_preflight_first_and_a_broken_one_stops_it',)),
+     '    if kept["preflight"]:\n        ahead, _ = _fetched(',
+     '    if False:\n        ahead, _ = _fetched(', ('tests.test_evals.EvalJob.test_a_gate_sets_dispatch_asks_its_preflight_first_and_a_broken_one_stops_it',)),
     ("a broken preflight asks the set's cases anyway", 'harness/eval/__init__.py',
      '    why = {e["id"]: "unanswered" for e in found["cases"]} if preflight_stops(ahead) else _read(place, "fetched.json")\n',
      '    why = _read(place, "fetched.json")\n', ('tests.test_evals.EvalJob.test_a_gate_sets_dispatch_asks_its_preflight_first_and_a_broken_one_stops_it',)),
@@ -952,7 +964,7 @@ MUTANTS = [
     ('a case the Engine stopped says nothing of the CLI', 'harness/eval/__init__.py',
      '            causes[entry["id"]] = seen_of(review)\n', '            pass\n', ('tests.test_evals.EvalJob.test_a_case_the_engine_stopped_says_what_the_cli_said_of_it',)),
     ("what the home's read raised is not kept", 'harness/eval/__init__.py',
-     '            data, code = None, "unanswered"\n            causes[entry["id"]] = cause_of(err)\n', '            data, code = None, "unanswered"\n', ('tests.test_evals.EvalJob.test_an_unanswered_case_says_why_by_its_class_its_place_and_its_code',)),
+     '            data, code, status = None, "unanswered", None\n            causes[entry["id"]] = cause_of(err)\n', '            data, code, status = None, "unanswered", None\n', ('tests.test_evals.EvalJob.test_an_unanswered_case_says_why_by_its_class_its_place_and_its_code',)),
     ('the report carries no cause', 'harness/eval/__init__.py',
      '**({"cause": causes[e["id"]]} if causes.get(e["id"]) else {})', '**{}', ('tests.test_evals.EvalJob.test_an_unanswered_case_says_why_by_its_class_its_place_and_its_code',)),
     # Issue 616: the report names the model, the prompt and the rubric, and what each case used.
@@ -1035,4 +1047,22 @@ MUTANTS = [
     ('the plan places the heads by their path alone', 'harness/eval/__init__.py',
      '    place, heads = scratch(env, workspace), heads_place(env, workspace)\n', '    place, heads = scratch(env, workspace), pathlib.Path(os.path.realpath(os.path.join(env["RUNNER_TEMP"], "heads")))\n',
      APART),
+    # Issue 1486: a held-out read GitHub refused names its status in the report, a number the schema holds.
+    ("a refused held-out read's status is not its cause", 'harness/eval/__init__.py', '            causes[entry["id"]] = {"status": status}\n', '            pass\n', ('tests.test_evals.EvalJob.test_a_held_out_read_github_refused_names_its_status_in_the_report',)),
+    ("a held-out read is not told its status", 'harness/eval/__init__.py', '            data, code, status = heldout.case(', '            data, code, _ = heldout.case(', ('tests.test_evals.EvalJob.test_a_held_out_read_github_refused_names_its_status_in_the_report',)),
+    # The Solution Architect's ruling of 2026-12-08 on issue 1486: a fetch the home gave no case stops, its statuses told.
+    ('a fetch the home gave no case goes on', 'harness/eval/__init__.py', '    if len(refused) == len(found["cases"]):\n        raise Stop(', '    if False:\n        raise Stop(', ('tests.test_evals.EvalJob.test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone',)),
+    ('a fetch the home gave one case stops', 'harness/eval/__init__.py', 'if len(refused) == len(found["cases"]):', 'if len(refused) >= len(found["cases"]) - 1:', ('tests.test_evals.EvalJob.test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone',)),
+    ("a fetch's stop tells no status", 'harness/eval/__init__.py', 'raise Stop("home_unreadable", "".join(', 'raise Stop("home_unreadable", "" and "".join(', ('tests.test_evals.EvalJob.test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone',)),
+    ("a fetch's stop tells its statuses unsorted", 'harness/eval/__init__.py', 'for s in sorted(set(refused))', 'for s in dict.fromkeys(refused)', ('tests.test_evals.EvalJob.test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone',)),
+    ("a fetch's stop miscounts a status", 'harness/eval/__init__.py', '% (s, refused.count(s))', '% (s, len(refused))', ('tests.test_evals.EvalJob.test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone',)),
+    ('a case whose head is unreadable is counted as refused', 'harness/eval/__init__.py', '        if code in ("unanswered", "not_found"):\n            refused.append(', '        if True:\n            refused.append(', ('tests.test_evals.EvalJob.test_a_case_the_home_gave_whose_head_is_unreadable_is_no_stop',)),
+    ('a file of another hash is counted as refused', 'harness/eval/__init__.py', '        if code in ("unanswered", "not_found"):\n            refused.append(', '        if data is None:\n            refused.append(', ('tests.test_evals.EvalJob.test_the_manifest_holds_a_cases_raw_bytes_and_the_fill_never_touches_them',)),
+    ('a file GitHub did not find is no refusal', 'harness/eval/__init__.py', 'if code in ("unanswered", "not_found"):', 'if code == "unanswered":', ('tests.test_evals.EvalJob.test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone',)),
+    ('a read with no status is told by none', 'harness/eval/__init__.py', 'refused.append("none" if status is None else str(status))', 'refused.append(str(status))', ('tests.test_evals.EvalJob.test_a_fetch_the_home_gave_no_case_stops_and_tells_its_statuses_alone',)),
+    ("a stop prints any tally", 'harness/eval/__init__.py', 'print(stop.code + stop.tally if isinstance(stop.tally, str) and TALLY.fullmatch(stop.tally) else stop.code)', 'print(stop.code + str(stop.tally))', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
+    ("a stop prints a tally that only starts as TALLY", 'harness/eval/__init__.py', 'TALLY.fullmatch(stop.tally)', 'TALLY.match(stop.tally)', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
+    ("a stop's tally of another type is held to TALLY", 'harness/eval/__init__.py', 'if isinstance(stop.tally, str) and TALLY', 'if TALLY', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
+    ("a stop's tally holds any number", 'harness/eval/__init__.py', '( status=([1-5][0-9]{2}|none) [0-9]+)*', '( status=([0-9]+|none) [0-9]+)*', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
+    ("a stop's tally holds a slash", 'harness/eval/__init__.py', '( status=([1-5][0-9]{2}|none) [0-9]+)*', '( status=([1-5][0-9]{2}|none) [0-9/]+)*', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
 ]
