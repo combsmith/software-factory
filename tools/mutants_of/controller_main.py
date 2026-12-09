@@ -698,7 +698,17 @@ MUTANTS = [
      '        newly_issues = [n for n in newly_issues if n not in unbegun]\n', '        pass\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
     ("the issues read as left are bounded by no budget", 'controller/__main__.py',
      '        budget=controller["max_issue_requests"])', '        budget=None)', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
-    ("the entry gives a re-run the records before it", "controller/__main__.py",
-     "        previous = pass_.records_before(previous, started)\n", "", (
-         "tests.test_controller.Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read",)),
+    # A re-run stops at the entry before any other read (issue 1773).
+    ("a re-run pass goes on", "controller/__main__.py",
+     '        if type(started.get("attempt")) is not int or started.get("attempt") != 1:\n            raise Stop("pass_rerun")\n',
+     "", ("tests.test_controller.Entry.test_a_pass_that_is_a_rerun_stops_at_once_and_writes_nothing",)),
+    ("a pass whose attempt cannot be read goes on", "controller/__main__.py",
+     '        if started is None:\n            raise Stop("run_unreadable")\n', "",
+     ("tests.test_controller.Entry.test_a_pass_whose_attempt_cannot_be_read_stops_unread",)),
+    ("the records are read before the attempt", "controller/__main__.py",
+     '        started = passes.started(transport, controller["home"]["repo"], run_id)\n',
+     '        previous = passes.records(transport, controller["home"]["repo"], controller["home"]["branch"],\n'
+     '                                  controller["workflows"]["poller"], int(run_id))\n'
+     '        started = passes.started(transport, controller["home"]["repo"], run_id)\n',
+     ("tests.test_controller.Entry.test_the_records_before_are_read_only_after_the_passs_own_attempt",)),
 ]

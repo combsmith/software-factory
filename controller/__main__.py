@@ -656,9 +656,15 @@ def one_pass(transport, config: dict, run_id: str, clock=time.time, sleep=time.s
     `stages` times each, the wait apart from the reads; `pool` open pull requests are read at once."""
     controller = config["controller"]
     with stages.stage("records_before"):
+        # A re-run stops before any other read and records nothing, so no later pass can miss what it did, on the
+        # poller's page or off it (issue 1773). Its attempt unread stops it too, never read as a dispatch.
+        started = passes.started(transport, controller["home"]["repo"], run_id)
+        if started is None:
+            raise Stop("run_unreadable")
+        if type(started.get("attempt")) is not int or started.get("attempt") != 1:
+            raise Stop("pass_rerun")
         previous = passes.records(transport, controller["home"]["repo"], controller["home"]["branch"],
                                   controller["workflows"]["poller"], int(run_id))
-        started = passes.started(transport, controller["home"]["repo"], run_id)
         previous = pass_.records_before(previous, started)
     with stages.stage("wait"):
         sleep(pass_.wait_before_reading(previous, utc(clock), config, started))

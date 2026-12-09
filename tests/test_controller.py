@@ -1380,8 +1380,8 @@ class Chain(unittest.TestCase):
             self.assertIsNone(pass_.records_before([last], dict(first, attempt=attempt)), attempt)
         for odd in (None, {}, {"event": "schedule"}, "1"):
             self.assertIsNone(pass_.records_before([last], odd), odd)
-        # Through the entry: the wait, the reads and the pass all see the re-run's records as unread, so it waits the
-        # whole gap and tells no advisory yes, while its first attempt with the same records does both.
+        # Through the entry, a first attempt waits from the record before it and tells its advisory yes; a re-run
+        # stops before it reads the records at all (issue 1773).
         told = dict(config(), harness={"readers": {"astra": {}}, "advisory_ceiling_usd_per_day": 5,
                                        "advisory_worst_case_usd": 2})
         clock = 1_791_806_400 - 23 * 3600     # NOW
@@ -1399,8 +1399,9 @@ class Chain(unittest.TestCase):
             return slept, seen, [e.get("advisory_ask") for e in out["record"]["pull_requests"]]
         self.assertEqual(through(1), ([120], [[last]], [True]))
         for attempt in (2, True):
-            self.assertEqual(through(attempt), ([180], [None], [False]), attempt)
-        self.assertEqual(through(2, ()), ([180], [None], [False]))      # even with no records before it
+            with self.assertRaises(entry.Stop) as stopped:
+                through(attempt)
+            self.assertEqual(stopped.exception.code, "pass_rerun", attempt)
 
     def test_a_successor_starts_only_for_an_item_due_at_the_end(self):  # decisions 0036, 0043
         enqueued = reads(pulls=[pr(reviews=[support.review()])], runs=[run()])
@@ -3954,6 +3955,46 @@ class Entry(unittest.TestCase):
         self.assertEqual(record["left_out"], [{"item": {"repo": self.HOME, "type": "issue", "number": 7}, "code": "pull_moved"}])
         self.assertIn({"repo": self.HOME, "type": "pull_request", "number": 7}, spied)
         self.assertEqual(record["reconciled"]["owed"], [])
+
+    def stopped_at_its_run(self, answer):
+        """The entry, its own run answered as given; and what it asked after that read, where only the token's revoke
+        may follow."""
+        run = ("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))
+        table = self.table()
+        table[run] = answer
+        hub = Hub(table)
+        out = self.run_entry(hub)[:3]
+        sent = [(r["method"], r["path"]) for _, r in hub.sent]
+        return out, sent[sent.index(run) + 1:]
+
+    def test_a_pass_that_is_a_rerun_stops_at_once_and_writes_nothing(self):  # issue 1773
+        started = self.table()[("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))]
+        for attempt in (2, 3):
+            rerun = copy.deepcopy(started)
+            rerun["body"]["run_attempt"] = attempt
+            (code, printed, files), sent = self.stopped_at_its_run(rerun)
+            self.assertEqual((code, printed, files), (1, "pass_rerun\n", {}), attempt)
+            self.assertEqual(sent, [("DELETE", "/installation/token")], attempt)
+        # Its first attempt, beside it, passes.
+        self.assertEqual(self.run_entry(Hub(self.table()))[:2], (0, "passed\n"))
+
+    def test_a_pass_whose_attempt_cannot_be_read_stops_unread(self):  # issue 1773
+        started = self.table()[("GET", "/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))]
+        unread = copy.deepcopy(started)
+        unread["body"]["run_attempt"] = "1"
+        for answer in ({"status": 502, "headers": {}, "body": None}, unread):
+            (code, printed, files), sent = self.stopped_at_its_run(answer)
+            self.assertEqual((code, printed, files), (1, "run_unreadable\n", {}), answer["status"])
+            self.assertEqual(sent, [("DELETE", "/installation/token")], answer["status"])
+
+    def test_the_records_before_are_read_only_after_the_passs_own_attempt(self):  # issue 1773
+        hub = Hub(self.table())
+        self.assertEqual(self.run_entry(hub)[:2], (0, "passed\n"))
+        paths = [r["path"] for _, r in hub.sent]
+        own = paths.index("/repos/%s/actions/runs/%s" % (self.HOME, self.RUN))
+        listed = [n for n, p in enumerate(paths) if "/actions/workflows/%s/runs" % CONTROLLER["workflows"]["poller"] in p]
+        self.assertTrue(listed)
+        self.assertLess(own, min(listed))
 
     def test_what_the_entry_cannot_read_writes_nothing(self):
         for environ, want in (({"RELEASE": None}, "release_untagged"), ({"RELEASE": "v1"}, "release_untagged"),
