@@ -1,4 +1,4 @@
-# 0000. A check run Apply made is claimed from the create's own answer
+# 1823. A check run Apply made is claimed from the create's own answer
 
 Status: accepted. 2026-12-09, the Solution Architect's ruling on issue 1754. Adds to record 0054, changing its row "What is claimed" for a Role's check run; record 0118 is the precedent.
 
