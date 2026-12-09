@@ -1362,11 +1362,11 @@ class Chain(unittest.TestCase):
         self.assertEqual((CONTROLLER["read_gap_seconds"], CONTROLLER["not_run_seconds"]), (180, 6 * 3600))
         # A pass that is its own re-run reads the records before it as unread (issue 1750, decision 1446).
         first = {"event": "schedule", "actor": None, "attempt": 1}
-        self.assertEqual(pass_.records_before([last], first), [last])
+        self.assertEqual(pass_.records_before([quiet, last], first), [quiet, last])
         self.assertEqual(pass_.records_before([], first), [])
         self.assertIsNone(pass_.records_before(None, first))
         self.assertIsNone(pass_.records_before([], dict(first, attempt=2)))
-        for attempt in (2, 0, None, True, "1", 1.0):
+        for attempt in (2, 3, 0, None, True, "1", 1.0):
             self.assertIsNone(pass_.records_before([last], dict(first, attempt=attempt)), attempt)
         for odd in (None, {}, {"event": "schedule"}, "1"):
             self.assertIsNone(pass_.records_before([last], odd), odd)
@@ -1376,13 +1376,13 @@ class Chain(unittest.TestCase):
                                        "advisory_worst_case_usd": 2})
         clock = 1_791_806_400 - 23 * 3600     # NOW
 
-        def through(attempt):
+        def through(attempt, before=(last,)):
             started, slept, seen = dict(first, attempt=attempt), [], []
 
             def read(transport, config_, run_id, previous, now, *rest):
                 seen.append(previous)
                 return reads(pulls=[pr(1)], attempt=attempt)
-            with unittest.mock.patch.object(entry.passes, "records", lambda *a: [last]), \
+            with unittest.mock.patch.object(entry.passes, "records", lambda *a: list(before)), \
                     unittest.mock.patch.object(entry.passes, "started", lambda *a: started), \
                     unittest.mock.patch.object(entry, "read", read):
                 out = entry.one_pass(None, told, "123", clock=lambda: clock, sleep=slept.append)
@@ -1390,6 +1390,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(through(1), ([120], [[last]], [True]))
         for attempt in (2, True):
             self.assertEqual(through(attempt), ([180], [None], [False]), attempt)
+        self.assertEqual(through(2, ()), ([180], [None], [False]))      # even with no records before it
 
     def test_a_successor_starts_only_for_an_item_due_at_the_end(self):  # decisions 0036, 0043
         enqueued = reads(pulls=[pr(reviews=[support.review()])], runs=[run()])
