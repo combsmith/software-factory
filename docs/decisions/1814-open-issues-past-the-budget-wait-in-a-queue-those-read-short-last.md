@@ -1,6 +1,6 @@
 # 1814. Open issues past the budget wait in a queue, those read short last
 
-Status: replaced by `docs/decisions/0000-issues-past-the-budget-wait-in-a-queue-and-owed-ones-keep-their-stamp.md`, which holds the rule in force.
+Status: replaced by `docs/decisions/1826-issues-past-the-budget-wait-in-a-queue-and-owed-ones-keep-their-stamp.md`, which holds the rule in force.
 
 ## Decision
 

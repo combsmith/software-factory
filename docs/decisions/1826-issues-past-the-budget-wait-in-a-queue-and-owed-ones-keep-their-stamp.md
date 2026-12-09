@@ -1,4 +1,4 @@
-# 0000. Issues past the budget wait in a queue, and owed ones keep their stamp
+# 1826. Issues past the budget wait in a queue, and owed ones keep their stamp
 
 Status: accepted. Replaces `docs/decisions/1814-open-issues-past-the-budget-wait-in-a-queue-those-read-short-last.md`. 2026-12-09, the Solution Architect, issue 1780. Narrows decision 0230 where the budget leaves an open issue unread, and extends 0235.
 

@@ -181,7 +181,7 @@ def left_issues(before, since=None) -> list:
 
 def waiting_issues(before) -> list:
     """The open issues a record before this pass did not read whole for the budget, each with its stamp, set when it
-    first waited, as the next pass reads them: kept unlisted, not begun, read short (1800), then those owed (1780)."""
+    first waited, as the next pass reads them: kept unlisted, not begun, read short (1800), then owed (1780)."""
     return list(_last(before).get("waiting_issues", []))
 
 
