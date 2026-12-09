@@ -2113,6 +2113,20 @@ class Carried(unittest.TestCase):
         self.assertEqual((reconcile.owed_issues(bare), reconcile.left_issues(bare), reconcile.left_issues(bare, SINCE)),
                          ([], [], []))
 
+    def test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window(self):  # issue 1739
+        waiting = [{"number": 7, "at": "2026-10-01T00:00:00Z"}, {"number": 6, "at": self.NOW}]
+        held = reconcile.carried([], self.effects(), seen(), self.NOW, waiting=waiting)
+        self.assertEqual(held["waiting_issues"], waiting)
+        before = [{"now": self.NOW, "pull_requests": [], "reconciled": held}]
+        # The next pass carries what it hands, not what the record before held: its own alone, or none.
+        later = [{"number": 8, "at": self.NEXT}]
+        self.assertEqual(reconcile.carried(before, self.effects(), seen(), self.NEXT, waiting=later)["waiting_issues"], later)
+        self.assertNotIn("waiting_issues", reconcile.carried(before, self.effects(), seen(), self.NEXT))
+        # An issue handed twice is carried once, at its oldest stamp, in the place it was first handed.
+        twice = [{"number": 7, "at": self.NEXT}, {"number": 6, "at": self.NEXT}, {"number": 7, "at": self.NOW}]
+        self.assertEqual(reconcile.carried([], self.effects(), seen(), self.NEXT, waiting=twice)["waiting_issues"],
+                         [{"number": 7, "at": self.NOW}, {"number": 6, "at": self.NEXT}])
+
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
         read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed")),
                             written_=[written(("dequeue", ITEM, None, None, "applied"), ("status_on_item", ITEM, None, "S", "applied"),

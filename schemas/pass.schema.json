@@ -496,6 +496,20 @@
               "at": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"}
             }
           }
+        },
+        "waiting_issues": {
+          "description": "Each open issue the pass's reads hand as waiting for the issue budget, with its stamp, carried as handed (issue 1739). Absent in a record written before it, or with none; then none waits.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["number", "at"],
+            "properties": {
+              "number": {"type": "integer", "minimum": 1},
+              "at": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"}
+            }
+          }
         }
       }
     }

@@ -191,7 +191,7 @@ def unfit(effects) -> bool:
 
 
 def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(), gone_issues=(), served_issues=(),
-            hand=(), taken=(), open_=(), home=None) -> dict:
+            hand=(), taken=(), open_=(), home=None, waiting=()) -> dict:
     """What this pass's record carries for the next: what was read in the window and the keys it held, those older than the
     window dropped, and the pull requests whose writes it could not read. A key, which one write alone can match, is stamped
     with when it was read, so it outlasts the write it records. A write matched by its item is credit any such write could
@@ -255,8 +255,15 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     unstamped = newly_gone | set(served_issues)
     held["left_issues"] = [e for e in held.get("left_issues", []) if e["number"] not in unstamped] + [
         {"number": n, "at": now} for n in sorted(newly_gone)]
-    # A record with no issue to carry carries neither, as one written before them (issue 916).
-    for name in ("owed_issues", "left_issues"):
+    # The open issues the pass's reads hand as waiting, each with its stamp, whatever the window (issue 1739).
+    # One entry to an issue, its oldest stamp: the schema's uniqueItems cannot key on the number alone.
+    oldest = {}
+    for e in waiting:
+        if e["number"] not in oldest or e["at"] < oldest[e["number"]]["at"]:
+            oldest[e["number"]] = {"number": e["number"], "at": e["at"]}
+    held["waiting_issues"] = list(oldest.values())
+    # A record with no issue to carry carries none, as one written before them (issue 916).
+    for name in ("owed_issues", "left_issues", "waiting_issues"):
         if not held[name]:
             del held[name]
     if not _readable(effects):

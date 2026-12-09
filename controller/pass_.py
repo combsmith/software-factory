@@ -592,7 +592,8 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
               "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),
                                                reads.get("gone") or (), reads.get("unread_issues") or (),
                                                reads.get("gone_issues") or (), served, found["hand"], found["taken"],
-                                               opened, config["controller"]["home"]["repo"])}
+                                               opened, config["controller"]["home"]["repo"],
+                                               reads.get("waiting_issues") or ())}
     carry = sorted([{"run": rid, "told_at": at} for rid, at in unlisted.items()]
                    + [{"run": e["run"], "told_at": now} for e in record["pull_requests"] if e.get("advisory_ask") is True],
                    key=lambda e: e["run"])
