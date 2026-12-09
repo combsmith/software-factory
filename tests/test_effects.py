@@ -1052,8 +1052,8 @@ class Status(unittest.TestCase):
         got, sent = self.write(o, self.listing(old), self.took(200, dict(old, external_id=want)))
         self.assertEqual((got, sent[1]["method"], sent[1]["body"]["completed_at"]), (("applied", "CR_kw", None, True), "PATCH", now))
         self.assertNotIn("started_at", sent[1]["body"])
-        _, sent = self.write(o, self.listing(), self.took(201, self.run_on(external_id=want)))
-        self.assertEqual(sent[1]["method"], "POST")
+        got, sent = self.write(o, self.listing(), self.took(201, self.run_on(external_id=want, completed_at="2026-10-11T13:00:02Z")))
+        self.assertEqual((got, sent[1]["method"]), (("applied", "CR_kw", None, True), "POST"))
         self.assertFalse({"completed_at", "started_at"} & set(sent[1]["body"]))
         # A later pass with the same Decision finds it there and sends nothing: time alone writes nothing.
         later = self.record()
@@ -1145,7 +1145,7 @@ class Status(unittest.TestCase):
         # An edit sends the pass's time in pass/1's form, and a create sends none (issue 890).
         untimed = {k: v for k, v in edit.items() if k != "completed_at"}
         for body in [untimed] + [dict(edit, completed_at=t) for t in ("2026-10-11", "2026-10-11T13:00:00+00:00",
-                                                                     "2026-10-11T13:00:00.5Z", None, 1760187600)]:
+                                                                     "2026-10-11T13:00:00.5Z", "2026-10-11T13:00:00Zx", None, 1760187600)]:
             with self.assertRaises(github.Unanswered):
                 ok.send({"method": "PATCH", "path": "/repos/combsmith/software-factory/check-runs/1", "body": body})
         with self.assertRaises(github.Unanswered):
@@ -1154,7 +1154,8 @@ class Status(unittest.TestCase):
                  dict(edit, output={"title": "t"}), dict(edit, output="t"), dict(edit, output={"title": 1, "summary": "s"}),
                  dict(edit, output={"title": "t", "summary": 1}), dict(edit, output={"title": "t" * 256, "summary": "s"}),
                  dict(edit, output={"title": "t", "summary": "s" * 4097}), dict(edit, details_url="https://example.com/"),
-                 dict(edit, details_url="https://github.com/other/repo/actions/runs/777"), dict(edit, details_url=7)]
+                 dict(edit, details_url="https://github.com/other/repo/actions/runs/777"), dict(edit, details_url=7),
+                 dict(edit, started_at="2026-10-11T12:00:00Z")]
         for body in wrong:
             with self.assertRaises(github.Unanswered):
                 ok.send({"method": "PATCH", "path": "/repos/combsmith/software-factory/check-runs/1", "body": body})
@@ -1344,6 +1345,7 @@ class Status(unittest.TestCase):
         got, sent = self.write(o, self.listing(old), answer(moved))
         self.assertEqual(got, ("applied", "CR_kw", None, True))
         self.assertLessEqual(set(sent[1]["body"]) - {"external_id", "status", "details_url"}, set(moved["request"]["body"]))
+        self.assertEqual(sent[1]["body"]["completed_at"], moved["request"]["body"]["completed_at"])
         # Had GitHub kept the stamped time, as an edit naming none does, it is not read back.
         got, _ = self.write(o, self.listing(old), answer(kept))
         self.assertEqual(got, ("failed", None, "not_read_back", True))

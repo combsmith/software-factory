@@ -13,7 +13,7 @@ Status: accepted. 2026-12-09, the Solution Architect's ruling on issue 890, from
 | The time's source | `record["now"]`. Neither the port nor the Kernel reads a clock. The key hashes the Decision alone, so time alone writes nothing. |
 | What is not sent | `started_at`, ever; any time on a create, or on a status already there. |
 
-Limits: P-91's writer was `github-actions`, not the Factory's App; if the App is answered otherwise, the edit fails `not_read_back` once and the next pass finds it there. A pass's `now` before the run's `started_at` is taken and reads as ended before it began; that needs a clock off by more than the gap between two passes.
+Limits: P-91's writer was `github-actions`, not the Factory's App; if the App's answer drops or changes the time alone, the edit fails `not_read_back` once and the next pass finds it there. A pass's `now` before the run's `started_at` is taken and reads as ended before it began; that needs a clock off by more than the gap between two passes.
 
 ## Why
 
