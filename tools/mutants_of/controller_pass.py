@@ -646,4 +646,10 @@ MUTANTS = [
      ("tests.test_controller.Entry.test_a_short_pass_names_each_waiting_issue_stamped_before_the_window",)),
     ("the tracking issue's stamp from the record before is named", 'controller/pass_.py',
      '"number"] not in (reads.get("tracking_issues") or ())]', '"number"] not in ()]', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
+    ("a waiting issue's unmatched writes are not carried", 'controller/pass_.py',
+     'found["unmatched"] += reconcile_.unmatched_waiting(', 'found["unmatched"] += [] and reconcile_.unmatched_waiting(',
+     ("tests.test_controller.Entry.test_a_waiting_issue_keeps_its_unmatched_write_alert_until_it_is_read_whole",)),
+    ("the record before's waits keep their alerts, not this pass's", 'controller/pass_.py',
+     '[e["number"] for e in reads.get("waiting_issues") or ()]', '[e["number"] for e in reconcile_.waiting_issues(before)]',
+     ("tests.test_controller.Entry.test_a_waiting_issue_keeps_its_unmatched_write_alert_until_it_is_read_whole",)),
 ]

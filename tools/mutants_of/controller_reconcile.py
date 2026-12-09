@@ -544,4 +544,7 @@ MUTANTS = [
      ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
     ("the entry names no stamp", 'controller/reconcile.py',
      '"number": e["number"]}), "key": e["at"]} for', '"number": e["number"]}), "key": None} for', ("tests.test_reconcile.Carried.test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window",)),
+    ("the oldest record's unmatched writes are carried, not the last's", 'controller/reconcile.py',
+     'named = before[-1].get("reconciliation")', 'named = before[0].get("reconciliation")',
+     ("tests.test_controller.Entry.test_a_waiting_issue_keeps_its_unmatched_write_alert_until_it_is_read_whole",)),
 ]
