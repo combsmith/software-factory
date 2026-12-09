@@ -40,7 +40,7 @@ BEHIND = 45 * 24 * 60 * 60    # the floor stands at least this far behind now: p
                               # run's creation, plus every window the pass reads Runs over
 LIFE = 35 * 24 * 60 * 60      # how far an opening Run may predate its pull request: GitHub's ceiling on one workflow run,
                               # every queue and approval in it, counted from the run's creation (issue 1792). A run
-                              # re-run late is not covered if GitHub counts it per attempt (issue 1818)
+                              # re-run late in its 30 days is not covered if GitHub counts per attempt (issue 1818)
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
 OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)
