@@ -4058,23 +4058,24 @@ class Floor(unittest.TestCase):
         self.assertGreaterEqual(len(found), 9)
         self.assertEqual({k: v for k, v in found.items() if not 0 < v <= records.BEHIND - rerun}, {})
 
-    def test_runs_that_never_started_below_the_floor_are_forgotten_until_their_item_is_open(self):  # issue 1793
+    def test_runs_that_never_started_below_the_floor_are_forgotten_until_an_open_item_predates_them(self):  # issue 1793
         from tests.test_adapters import nth_run, older_than, slice_of
         now = "2026-12-08T00:00:00Z"
         below = records.floor([], now)
-        behind = records.BEHIND
-        rows = [nth_run(n, second=behind + n, conclusion="startup_failure", status="completed", run_attempt=1,
-                        name=NAME.replace("#264", "#%d" % (264 + n % 2)).replace("r_01JA6Z", "r_%07dA" % n))
-                for n in (1, 2, 3)]
-        kept = {(records.named(r["name"])["run"], r["run_started_at"]): None for r in rows}
 
-        def never_started(floor, older):
-            got = records.runs(github.Replay(slice_of(rows, 3) + [older_than(floor, older)]), canary(), "main",
-                               [WORKFLOW], DISPATCHER, per_page=100, sleep=lambda s: None, kept=kept, floor=floor)
+        def never_started(third, floor):
+            # Seconds past the floor now less `BEHIND`: two Runs above it, the third as given, on two items.
+            rows = [nth_run(n, second=records.BEHIND - ahead, conclusion="startup_failure", status="completed",
+                            run_attempt=1, name=NAME.replace("#264", "#%d" % (264 + n % 2)).replace(
+                                "r_01JA6Z", "r_%07dA" % n)) for n, ahead in ((1, 2), (2, 1), (3, third))]
+            kept = {(records.named(r["name"])["run"], r["run_started_at"]): None for r in rows}
+            older = [older_than(floor, 1)] if rows[2]["created_at"] < floor else []
+            got = records.runs(github.Replay(slice_of(rows, 3) + older), canary(), "main", [WORKFLOW], DISPATCHER,
+                               per_page=100, sleep=lambda s: None, kept=kept, floor=floor)
             return got["complete"], pass_.never_started(got["runs"], now, {"faults": 3, "items": 2})
-        self.assertEqual(never_started(below, 3), (True, False))
-        self.assertEqual(never_started(records.floor(["2026-10-01T00:00:00Z"], now), 0), (True, True))
-
+        self.assertEqual(never_started(-1, below), (True, False))
+        self.assertEqual(never_started(0, below), (True, True))
+        self.assertEqual(never_started(-1, records.floor(["2026-10-01T00:00:00Z"], now)), (True, True))
 
 class Advisory(unittest.TestCase):
     """`controller/advisory.py`: whether the day's ceiling admits one more advisory read (decision 0224)."""

@@ -1815,7 +1815,7 @@ class Records(unittest.TestCase):
             got, _ = self.read(*slice_of(rows, 4), found, per_page=100, floor=floor)
             self.assertIs(got["complete"], False, found["response"]["body"])
 
-    def test_an_unnamed_run_a_second_before_the_floor_is_dropped_and_one_in_its_second_is_unidentified(self):  # 1793
+    def test_an_unnamed_run_below_the_floor_is_dropped_and_one_in_its_second_is_unidentified(self):  # issue 1793
         rows = [nth_run(n) for n in range(5)]
         floor = rows[2]["created_at"]
         rows[3]["name"] = "p17-p22-run-records"
