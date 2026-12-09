@@ -2771,10 +2771,11 @@ class Entry(unittest.TestCase):
         hub = Hub(table)
         code, _, files, slept = self.run_entry(hub)
         self.assertEqual(code, 0)
-        # The last pass's read began a minute ago: two minutes more, waited before anything but the records is read.
+        # The last pass's read began a minute ago: two minutes more, waited before anything but its own run and the
+        # records is read.
         self.assertEqual(slept, [(120, 6)])
-        self.assertEqual([r["path"].split("?")[0].rsplit("/", 1)[-1] for _, r in hub.sent[2:5]],
-                         ["runs", "artifacts", "zip"])
+        self.assertEqual([r["path"].split("?")[0].rsplit("/", 1)[-1] for _, r in hub.sent[2:6]],
+                         [self.RUN, "runs", "artifacts", "zip"])
         self.assertEqual(files["view/health.json"]["previous_pass_at"], "2026-10-12T11:59:00Z")
         # Records that cannot be read wait the whole gap, and the pass knows no chain.
         table[("GET", listed["request"]["call"].split()[1])] = {"status": 502, "headers": {}, "body": None}
