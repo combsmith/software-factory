@@ -3439,6 +3439,8 @@ class Entry(unittest.TestCase):
                               "waiting_issues" in record["reconciled"], "reconciliation_unreadable" in record["alerts"],
                               [e for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"]),
                              ([], False, False, False, []), held_)
+        record = entry_with(dict(before, issues=[], reconciled=held_), tracked=(9,), listing=(9,), whole=False)
+        self.assertEqual(("waiting_issues" in record["reconciled"], "reconciliation_unreadable" in record["alerts"]), (False,) * 2)
         # Owed and listed again, it is read once, as served (Muse).
         entry_with(dict(before, issues=[issue(5)], reconciled=dict(held, owed_issues=[41])), listing=(5, 41))
         self.assertEqual([s for s in spied if s[1] == 41], [("issue", 41, None)])

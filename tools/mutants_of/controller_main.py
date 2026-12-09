@@ -707,6 +707,8 @@ MUTANTS = [
      'not in tracking], since)', OWED),
     ("an owed issue with no stamp, not begun, takes a first wait's stamp", 'controller/__main__.py',
      '"at": waited.get(n) or (short if n in owing else fresh)}', '"at": waited.get(n) or fresh}', OWED),
+    ("the tracking issue's old stamp waits on unlisted", 'controller/__main__.py',
+     'before) if e["number"] not in tracking}', 'before)}', LEFT_ISSUE),
     ("the tracking issue's stamp from the record before keeps reconciliation short", 'controller/__main__.py',
      'reconcile.waiting_issues(before) if e["number"] not in tracking]', 'reconcile.waiting_issues(before)]', LEFT_ISSUE),
     ("the view is not told the tracking issue", 'controller/__main__.py',

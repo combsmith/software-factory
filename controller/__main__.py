@@ -346,7 +346,8 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     kinds = dict([(n, seen_.LEFT) for n in newly_issues] + [(n, seen_.GONE) for n in gone_issues])
     leaving = [n for n in queue if n in kinds] + [n for n in kinds if n not in owing]
     # Then the open issues: owed, waiting in the order the last record holds them, the listing's (issue 1800).
-    waited, open_now = {e["number"]: e["at"] for e in reconcile.waiting_issues(before)}, set(issues)
+    waited, open_now = {e["number"]: e["at"] for e in reconcile.waiting_issues(before) if e["number"] not in tracking}, set(
+        issues)
     opening = [n for n in queue if n in open_now] + [n for n in waited if n in open_now and n not in owing] + [
         n for n in issues if n not in owing]
     opening = list(dict.fromkeys(opening))
