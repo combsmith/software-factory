@@ -147,10 +147,13 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     number = parts["item"]["number"]
+    # Its creation is the floor of the run list's read, none where it is unread (issue 1742); the head is read after.
+    with reading("pull"):
+        bottom = reread.floor(transport, home, number, clock())
     # The threads are held to what the item's Lenses recorded, read from their Runs (adapters/applied.py, issue 338).
     with reading("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
-                              **reread.held(record))
+                              **reread.held(record), floor=bottom)
     with reading("lens_records"):
         found = applied.recorded(transport, home, listed, [number], set(config["kernel"]["required_lenses"]["model"]),
                                  config["authority"])

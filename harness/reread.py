@@ -13,7 +13,7 @@ raises nothing: a Pause it could not read is the context's, unless the job asks 
 as a read of the `pause` stage, its part the port's (decision 0192)."""
 from __future__ import annotations
 
-from adapters import applied, facts as facts_, issues as issues_, pause as pause_, records, timeline
+from adapters import applied, facts as facts_, issues as issues_, pause as pause_, pull, records, timeline
 from adapters.github import Unanswered
 from controller import issue_holds, pass_, reads as reads_
 from harness import shared
@@ -52,6 +52,22 @@ def held(record) -> dict:
     return {"kept": records.known([record]), "engines": records.engines([record])}
 
 
+def floor(transport, home: str, number: int, now: str, record=None):
+    """Where this item's read of the run list may stop (issue 1742): the earliest of its creation, now less `BEHIND`,
+    and the creations of the unnamed Runs `record` lists (decision 1794). None, the whole list, where any is unread."""
+    try:
+        made = pull.read(transport, home, number)
+    except Unanswered:
+        return None
+    created, seen = made.get("created_at") if isinstance(made, dict) and made.get("number") == number else None, []
+    if record is not None:
+        valid = isinstance(record, dict) and not shared.errors(record, "pass")
+        seen = record["context"].get("unidentified_runs") if valid else None
+        if not isinstance(seen, list):
+            return None
+    return records.floor([created] + [u.get("created_at") if isinstance(u, dict) else None for u in seen], now)
+
+
 def item(transport, config: dict, number: int, now: str, clock, name_pause: bool = False, record=None) -> tuple:
     """`(facts, head, runs, context)` of pull request `number` of the home repo, read through `transport`. `config` is
     `controller/configuration.load`'s; `clock` gives the facts' `read_at`, `now` the time the context is built at. With
@@ -60,9 +76,12 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
     `record`, the pass record that admitted the Run, gives the outcomes it read, which are not read again (`held`)."""
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
+    with shared.staged("pull"):     # its own read, named apart from the run list's (decision 0187)
+        bottom = floor(transport, home, number, now, {} if record is None else record)
     with shared.staged("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
-                              began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record))
+                              began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record),
+                              floor=bottom)
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     with shared.staged("lens_records"):
