@@ -3492,6 +3492,16 @@ class EvalJob(unittest.TestCase):
             job.heads_place(dict(self.env, RUNNER_TEMP=str(temp)), self.work)
         self.assertEqual(stopped.exception.code, "scratch_in_workspace")
         shutil.rmtree(str(temp))
+        # And one whose own path is outside but that resolves into the workspace.
+        temp = self.temp / "outside"
+        temp.mkdir()
+        (self.work / "inside").mkdir()
+        os.symlink(str(self.work / "inside"), str(temp / "heads"))
+        with self.assertRaises(job.Stop) as stopped:
+            job.heads_place(dict(self.env, RUNNER_TEMP=str(temp)), self.work)
+        self.assertEqual(stopped.exception.code, "scratch_in_workspace")
+        shutil.rmtree(str(temp))
+        shutil.rmtree(str(self.work / "inside"))
 
     def test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run(self):  # issue 309, ruling 5
         # Through the step as the workflow runs it: each case's Task names the Release the dispatch named, which plan

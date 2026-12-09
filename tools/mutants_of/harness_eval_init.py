@@ -1048,6 +1048,8 @@ MUTANTS = [
      '    return pathlib.Path(given)\n', '    return pathlib.Path(os.path.realpath(given))\n', LINKED),
     ("a heads folder is checked only where it resolves", 'harness/eval/__init__.py',
      '    for heads in (given, os.path.realpath(given)):\n', '    for heads in (os.path.realpath(given),):\n', LINKED),
+    ("a heads folder is checked only by its own path", 'harness/eval/__init__.py',
+     '    for heads in (given, os.path.realpath(given)):\n', '    for heads in (given,):\n', LINKED),
     # The owed Muse reads of issues 608 and 626's changes: a Run in the approval's own second, the records always given,
     # and the plan's heads placed by heads_place.
     ('the plan places the heads by their path alone', 'harness/eval/__init__.py',
