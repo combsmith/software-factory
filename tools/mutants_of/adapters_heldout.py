@@ -4,10 +4,10 @@ TARGETS = ("adapters/heldout.py",)
 MUTANTS = [
     # A change to a path only a person decides waits under its own code (issue 746, decision 0207).
     ('a held-out case of another hash is read', 'adapters/heldout.py',
-     '    if hashlib.sha256(data).hexdigest() != entry["sha256"]:\n        return None, "hash_differs"\n',
+     '    if hashlib.sha256(data).hexdigest() != entry["sha256"]:\n        return None, "hash_differs", None\n',
      '', ('tests.test_adapters.Heldout.test_a_held_out_case_not_read_whole_says_why',)),
     ('a held-out case GitHub did not find is unanswered', 'adapters/heldout.py',
-     '    if answer["status"] == 404:\n        return None, "not_found"\n',
+     '    if status == 404:\n        return None, "not_found", 404\n',
      '', ('tests.test_adapters.Heldout.test_a_held_out_case_not_read_whole_says_why',)),
     ('a held-out case of any size is read', 'adapters/heldout.py',
      '    if size > LARGEST:\n',
@@ -28,8 +28,8 @@ MUTANTS = [
      ', validate=True)',
      ', validate=False)', ('tests.test_adapters.Heldout.test_a_held_out_case_not_read_whole_says_why',)),
     ('a held-out answer GitHub refused is read', 'adapters/heldout.py',
-     '    if answer["status"] != 200 or not isinstance(body, dict):\n',
-     '    if not isinstance(body, dict):\n', ('tests.test_adapters.Heldout.test_a_held_out_case_not_read_whole_says_why',)),
+     '    if status != 200:\n        return None, "unanswered", status\n',
+     '', ('tests.test_adapters.Heldout.test_a_held_out_case_not_read_whole_says_why',)),
     ('a held-out id or Role may hold a slash', 'adapters/heldout.py',
      'PART = re.compile(r"[a-z0-9][a-z0-9-]*")',
      'PART = re.compile(r"[a-z0-9][a-z0-9/-]*")', ('tests.test_adapters.Heldout.test_a_held_out_case_not_read_whole_says_why',)),
@@ -54,4 +54,14 @@ MUTANTS = [
     ('a home that climbs out is asked', 'adapters/heldout.py',
      ' and name not in (".", "..")',
      '', ('tests.test_adapters.Heldout.test_a_held_out_case_not_read_whole_says_why',)),
+    # Issue 1486: a read GitHub refused hands back its status, and one it did not answer, or answered 200, none.
+    ("a refused redirect's status is not handed back", 'adapters/heldout.py', '        return None, "unanswered", held(refused.status)\n', '        return None, "unanswered", None\n', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ('a redirect is read as no answer at all', 'adapters/heldout.py', '    except RedirectRefused as refused:\n        return None, "unanswered", held(refused.status)\n', '', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ("a 404's status is not handed back", 'adapters/heldout.py', '        return None, "not_found", 404\n', '        return None, "not_found", None\n', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ("a refusal's status is not handed back", 'adapters/heldout.py', '        return None, "unanswered", status\n', '        return None, "unanswered", None\n', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ("a 200 that is no case hands back its status", 'adapters/heldout.py', '    if not isinstance(body, dict):\n        return None, "unanswered", None\n', '    if not isinstance(body, dict):\n        return None, "unanswered", 200\n', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ("a status below HTTP's is handed back", 'adapters/heldout.py', 'type(status) is int and 100 <= status <= 599', 'type(status) is int and status <= 599', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ("a status past HTTP's is handed back", 'adapters/heldout.py', 'type(status) is int and 100 <= status <= 599', 'type(status) is int and 100 <= status', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ('a status in words is handed back', 'adapters/heldout.py', 'return status if type(status) is int and 100', 'return status if isinstance(status, (int, str)) and 100', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
+    ("a status not held is tested as it came", 'adapters/heldout.py', '    status = held(answer["status"])\n', '    status = answer["status"]\n', ('tests.test_adapters.Heldout.test_a_held_out_read_github_refused_hands_back_its_status',)),
 ]

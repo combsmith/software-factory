@@ -5928,7 +5928,7 @@ class Heldout(unittest.TestCase):
         manifest = home_set(("c-1", self.ONE), ("c-2", self.TWO))
         home = github.Replay([home_file("c-1", self.ONE), home_file("c-2", self.TWO)])
         self.assertEqual([heldout.case(home, "o", "home", manifest["role"], e) for e in manifest["cases"]],
-                         [(self.ONE, None), (self.TWO, None)])
+                         [(self.ONE, None, None), (self.TWO, None, None)])
 
     def test_a_held_out_case_not_read_whole_says_why(self):
         entry = home_set(("c-1", self.ONE))["cases"][0]
@@ -5950,15 +5950,16 @@ class Heldout(unittest.TestCase):
                             ([home_file("c-1", self.ONE, content="not base64!")], "unanswered"),
                             ([home_file("c-1", self.ONE, size=len(self.ONE) - 1)], "unanswered"),
                             ([home_file("c-1", self.ONE, content=None)], "unanswered")):
-            self.assertEqual(read(found), (None, code), code)
+            status = 404 if found == [missing] else 500 if found == [refused] else None
+            self.assertEqual(read(found), (None, code, status), code)
         refused["response"]["body"] = "not json"
         refused["response"]["status"] = 200
-        self.assertEqual(read([refused]), (None, "unanswered"))
-        self.assertEqual(read([home_file("c-1", self.ONE, size=heldout.LARGEST)]), (None, "unanswered"))
+        self.assertEqual(read([refused]), (None, "unanswered", None))
+        self.assertEqual(read([home_file("c-1", self.ONE, size=heldout.LARGEST)]), (None, "unanswered", None))
         # GitHub's base64 holds its alphabet and line breaks alone: anything else is no answer of GitHub's.
         loose = home_file("c-1", self.ONE)
         loose["response"]["body"]["content"] = "*" + loose["response"]["body"]["content"]
-        self.assertEqual(read([loose]), (None, "unanswered"))
+        self.assertEqual(read([loose]), (None, "unanswered", None))
         # A case or a Role that could name another file, and a home that could name another repo or climb out of one,
         # are refused before anything is asked: the stand-in would answer anything, and is asked nothing.
         asked = []
@@ -5972,13 +5973,51 @@ class Heldout(unittest.TestCase):
                             (dict(entry, id="a/b"), "pr-review"), (dict(entry, id="c%2e1"), "pr-review"),
                             (dict(entry, sha256="x"), "pr-review"), ("c-1", "pr-review"), (entry, "pr-review/.."), (entry, "a/b"), (entry, "pr%2ereview"),
                             (entry, "Pr-Review"), (entry, None), (dict(entry, id=7), "pr-review")):
-            self.assertEqual(heldout.case(Anything(), "o", "home", role, which), (None, "not_this_set"), (which, role))
+            self.assertEqual(heldout.case(Anything(), "o", "home", role, which), (None, "not_this_set", None), (which, role))
         for owner, name in (("o", ".."), ("o", "."), ("o/x", "home"), ("o", "home/contents"), ("-o", "home"),
                             ("o", "home?ref=x"), ("o", "home%2fx"), (None, "home"), ("o", ""), ("o", None)):
-            self.assertEqual(heldout.case(Anything(), owner, name, "pr-review", entry), (None, "unanswered"), (owner, name))
+            self.assertEqual(heldout.case(Anything(), owner, name, "pr-review", entry), (None, "unanswered", None), (owner, name))
         self.assertEqual(asked, [])
-        self.assertEqual(heldout.case(Anything(), "o", "home", "pr-review", entry), (self.ONE, None))
+        self.assertEqual(heldout.case(Anything(), "o", "home", "pr-review", entry), (self.ONE, None, None))
         self.assertEqual(asked, ["/repos/o/home/contents/pr-review/c-1.json"])
+
+    def test_a_held_out_read_github_refused_hands_back_its_status(self):
+        # Issue 1486: a read GitHub answered other than 200, a redirect too, hands back that status beside its code; one
+        # with no status, or a 200 that is no case, hands back none.
+        entry = home_set(("c-1", self.ONE))["cases"][0]
+
+        def answered(status, body=None):
+            found = home_file("c-1", self.ONE)
+            found["response"].update(status=status, body={"message": "x"} if body is None else body)
+            return heldout.case(github.Replay([found]), "o", "home", "pr-review", entry)
+        for status, code in ((401, "unanswered"), (403, "unanswered"), (404, "not_found"), (500, "unanswered"),
+                             (201, "unanswered"), (301, "unanswered"), (307, "unanswered")):
+            self.assertEqual(answered(status), (None, code, status), status)
+        self.assertEqual(answered(200, "not json"), (None, "unanswered", None))
+        self.assertEqual(heldout.case(github.Replay([]), "o", "home", "pr-review", entry), (None, "unanswered", None))
+        self.assertEqual(heldout.case(github.Replay([home_file("c-1", self.TWO)]), "o", "home", "pr-review", entry),
+                         (None, "hash_differs", None))
+        # Only a number of HTTP's is a status, and nothing else of the answer is handed back: not a redirect's address.
+
+        class Answering:
+            def __init__(self, answer):
+                self.answer = answer
+
+            def send(self, req):
+                if isinstance(self.answer, Exception):
+                    raise self.answer
+                return self.answer
+        moved = {"status": 302, "headers": {"location": "https://github.com/o/home-moved"}, "body": "o/home-moved"}
+        for answer, said in ((moved, (None, "unanswered", 302)), (github.RedirectRefused(302), (None, "unanswered", 302)),
+                             ({"status": "401", "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             ({"status": 600, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             ({"status": 99, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             ({"status": True, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             (github.RedirectRefused(600), (None, "unanswered", None)),
+                             ({"status": 404.0, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             (github.Unanswered("o/home-moved"), (None, "unanswered", None))):
+            self.assertEqual(heldout.case(Answering(answer), "o", "home", "pr-review", entry), said, answer)
+        self.assertEqual([heldout.held(n) for n in (100, 599, 99, 600, "401", True, None)], [100, 599] + [None] * 5)
 def per_hundred(found: dict) -> dict:
     """A fixture's exchange asked as the port asks a list: a full page of a hundred, GitHub's answer kept."""
     found = copy.deepcopy(found)
