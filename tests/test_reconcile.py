@@ -2122,6 +2122,10 @@ class Carried(unittest.TestCase):
         later = [{"number": 8, "at": self.NEXT}]
         self.assertEqual(reconcile.carried(before, self.effects(), seen(), self.NEXT, waiting=later)["waiting_issues"], later)
         self.assertNotIn("waiting_issues", reconcile.carried(before, self.effects(), seen(), self.NEXT))
+        # An issue handed twice is carried once, at its oldest stamp, in the place it was first handed.
+        twice = [{"number": 7, "at": self.NEXT}, {"number": 6, "at": self.NEXT}, {"number": 7, "at": self.NOW}]
+        self.assertEqual(reconcile.carried([], self.effects(), seen(), self.NEXT, waiting=twice)["waiting_issues"],
+                         [{"number": 7, "at": self.NOW}, {"number": 6, "at": self.NEXT}])
 
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
         read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed")),

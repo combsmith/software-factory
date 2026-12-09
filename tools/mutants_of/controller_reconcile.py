@@ -504,6 +504,10 @@ MUTANTS = [
      '            seconds.append({"item": w["item"], "key": w["key"], "head": w["commit"]}) if w["key"] else None', HAND_CARRY),
     # Issue 1739: the open issues waiting for the budget, carried with their stamps.
     ("the issues waiting are not carried", 'controller/reconcile.py',
-     '    held["waiting_issues"] = [{"number": e["number"], "at": e["at"]} for e in waiting]\n', '    held["waiting_issues"] = []\n',
+     '    held["waiting_issues"] = list(oldest.values())\n', '    held["waiting_issues"] = []\n',
      ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
+    ("an issue handed twice keeps its first stamp, not its oldest", 'controller/reconcile.py',
+     'if e["number"] not in oldest or e["at"] < oldest[e["number"]]["at"]:', 'if e["number"] not in oldest:', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
+    ("an issue handed twice is carried twice", 'controller/reconcile.py',
+     '    held["waiting_issues"] = list(oldest.values())\n', '    held["waiting_issues"] = [{"number": e["number"], "at": e["at"]} for e in waiting]\n', ("tests.test_reconcile.Carried.test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window",)),
 ]
