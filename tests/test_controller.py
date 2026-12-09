@@ -4248,6 +4248,9 @@ class Floor(unittest.TestCase):
     def test_a_creation_too_early_to_stand_a_runs_life_behind_gives_no_floor(self):  # issue 1792
         self.assertIsNone(records.floor(["0001-01-01T00:00:00Z"], self.NOW))
 
+    def test_a_floor_before_the_year_1000_keeps_four_digits(self):  # issue 1792: glibc's `%Y` drops them
+        self.assertEqual(records.floor(["1000-01-15T00:00:00Z"], self.NOW), "0999-12-14T00:00:00Z")
+
     def test_the_creations_may_be_read_once(self):  # issue 1792
         self.assertEqual(records.floor(iter(["2026-06-01T00:00:00Z"]), self.NOW),
                          records.floor(["2026-06-01T00:00:00Z"], self.NOW))

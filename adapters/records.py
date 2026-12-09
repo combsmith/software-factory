@@ -125,8 +125,7 @@ def floor(created, now: str):
 
 
 def _less(when: str, seconds: int) -> str:
-    return (datetime.datetime.strptime(when, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=seconds)).strftime(
-        "%Y-%m-%dT%H:%M:%SZ")
+    return (datetime.datetime.strptime(when, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=seconds)).isoformat() + "Z"
 
 
 def _list(transport, repo: str, workflow: str, branch: str, per_page: int, floor=None) -> tuple:

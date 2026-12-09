@@ -423,7 +423,7 @@ class Reader(unittest.TestCase):
         self.assertEqual((floored["listed"][0][1]["floor"], floored["pulls"]), ("2019-11-30T00:00:00Z", [(HOME, 42)] * 2))
         self.assertIsNone(self.go(created="yesterday")[4]["listed"][0][1]["floor"])
         # A newer one's floor stands at now less `BEHIND`, earlier than the creation.
-        self.assertLess(self.go(created="2999-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2999")
+        self.assertLess(self.go(created="2999-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2998")
         self.assertEqual(calls["asked"], [{"repo": HOME, "numbers": [42], "lenses": {"pr-review"}, "authority": AUTHORITY}])
         # A list read short holds them to nothing recorded, not whole: the Task is refused rather than built on it.
         self.assertEqual(self.go(complete=False)[4]["recorded"], [({}, False, [])])
