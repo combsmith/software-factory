@@ -185,6 +185,16 @@ def waiting_issues(before) -> list:
     return list(_last(before).get("waiting_issues", []))
 
 
+def unmatched_waiting(before, waiting, home: str) -> list:
+    """Each unmatched write the last record names on an issue in `waiting`, whose writes are not read, as `reconcile`
+    finds one, until a read decides it (issue 1752); never a dispatch or re-run, read from the runs every pass."""
+    numbers = {key({"repo": home, "type": "issue", "number": n}): n for n in waiting}
+    named = before[-1].get("reconciliation") if isinstance(before, list) and before else None
+    return [{"by": e["by"], "kind": e["write"], "item": {"repo": home, "type": "issue", "number": numbers[e["item"]]},
+             "key": e["key"]} for e in (named if isinstance(named, list) else [])
+            if e["alert"] == "write_unmatched" and e["write"] not in ("dispatch", "rerun") and e["item"] in numbers]
+
+
 def aged(waiting, since: str) -> bool:
     """Whether an issue waits from before `since`: a read now would miss its writes from then, so reconciliation is
     short. Inside the window it is whole, as each read covers the window (issue 1739)."""

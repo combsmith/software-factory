@@ -3535,7 +3535,8 @@ class Entry(unittest.TestCase):
         entry_with(dict(before, issues=[issue(5)]))
         self.assertEqual(probes, [])
 
-    def budgeted(self, before, budget, listing=(5,), issue_cost=0, short=(), cost=1, whole=True, earlier=()) -> tuple:
+    def budgeted(self, before, budget, listing=(5,), issue_cost=0, short=(), cost=1, whole=True, earlier=(),
+                 wrote=()) -> tuple:
         """`(the pass record, each issue's seen read in order as (number, kind))` of a pass with `max_issue_requests`
         of `budget`, `listing` the open issues, `cost` requests to each issue's seen read, and `earlier` the records
         before `before`, oldest first."""
@@ -3566,7 +3567,9 @@ class Entry(unittest.TestCase):
                         transport.send({"method": "GET", "path": "/repos/%s/issues/%d/timeline" % (self.HOME, item["number"])})
                     except github.Unanswered:
                         pass
-            return ([], [], item["number"] not in short)
+            writes = [{"by": "controller", "kind": "label", "item": dict(item), "key": None, "at": "2026-10-12T11:30:00Z"}
+                      ] if item["type"] == "issue" and item["number"] in wrote else []
+            return (writes, [], item["number"] not in short)
         with unittest.mock.patch.object(entry, "configuration", served), \
                 unittest.mock.patch.object(entry.seen_, "repo_read", lambda *a: True), \
                 unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
@@ -3802,6 +3805,28 @@ class Entry(unittest.TestCase):
         held = {"runs": [], "passes": [], "keys": [], "items": [], "dispatched": [], "owed": [],
                 "waiting_issues": [{"number": n, "at": at} for n, at in waiting]}
         return dict(example, now="2026-10-12T11:00:00Z", issues=[issue(n) for n in listing], left_out=[], reconciled=held)
+
+    def test_a_waiting_issue_keeps_its_unmatched_write_alert_until_it_is_read_whole(self):  # issue 1752
+        alerted = lambda record: [e["item"] for e in record["reconciliation"] if e["alert"] == "write_unmatched"]
+        six, seven = ("https://github.com/%s/issues/%d" % (self.HOME, n) for n in (6, 7))
+        later = lambda record: dict(record, now="2026-10-12T11:00:00Z")
+        behind = lambda record, *first: dict(later(record), reconciled=dict(record["reconciled"], waiting_issues=[
+            {"number": n, "at": "2026-10-12T09:00:00Z"} for n in first]))
+        found, _ = self.budgeted(self.waiting_before([], (5, 6, 7)), 3, listing=(5, 6, 7), wrote=(6,))
+        self.assertEqual(alerted(found), [six])
+        record, reads = self.budgeted(behind(found, 7, 5), 1, listing=(5, 6, 7), wrote=(7,))
+        self.assertEqual((reads, [e["number"] for e in record["reconciled"]["waiting_issues"]]), ([(7, None)], [5, 6]))
+        self.assertEqual((alerted(record), "write_unmatched" in record["alerts"]), ([seven, six], True))
+        record, reads = self.budgeted(later(record), 1, listing=(5, 6, 7))
+        self.assertEqual((reads, alerted(record)), ([(5, None)], [seven, six]))
+        # Begun and read short, it still waits, and its alert stands.
+        record, reads = self.budgeted(later(record), 1, listing=(5, 6, 7), short=(6,))
+        self.assertEqual((reads, alerted(record)), ([(6, None)], [seven, six]))
+        # Each read whole ends its own alert alone.
+        record, reads = self.budgeted(later(record), 1, listing=(5, 6, 7))
+        self.assertEqual((reads, alerted(record)), ([(7, None)], [six]))
+        record, reads = self.budgeted(later(record), 2, listing=(5, 6, 7))
+        self.assertEqual((reads, alerted(record), "write_unmatched" in record["alerts"]), ([(5, None), (6, None)], [], False))
 
     def test_an_issue_read_short_on_every_pass_does_not_stop_the_other_waiting_issues_being_read(self):  # issue 1800
         # Issue 5 waits longest and reads short on every pass; at a budget of one, 6 and 7 are still read in turn.

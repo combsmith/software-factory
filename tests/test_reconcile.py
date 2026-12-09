@@ -2141,6 +2141,21 @@ class Carried(unittest.TestCase):
         self.assertEqual(reconcile.carried([], self.effects(), seen(), self.NEXT, waiting=twice)["waiting_issues"],
                          [{"number": 7, "at": self.NOW}, {"number": 6, "at": self.NEXT}])
 
+    def test_a_waiting_issues_unmatched_writes_are_carried_from_the_last_record_alone(self):  # issue 1752
+        home, url = ITEM["repo"], "https://github.com/%s/issues/%d" % (ITEM["repo"], 6)
+        named = lambda write="comment", key="IC_1", alert="write_unmatched", item=url: {
+            "alert": alert, "by": "pr-review", "write": write, "item": item, "key": key}
+        last = [named(), named("label", None), named(alert="issue_waiting_long"), named("dispatch", self.RUN),
+                named("rerun", self.RUN), named(item=url.replace("/6", "/5"))]
+        carried = lambda waiting, *records: reconcile.unmatched_waiting(list(records), waiting, home)
+        issue = {"repo": home, "type": "issue", "number": 6}
+        self.assertEqual(carried([6], {"reconciliation": [named("label", "old")]}, {"reconciliation": last}), [
+            {"by": "pr-review", "kind": "comment", "item": issue, "key": "IC_1"},
+            {"by": "pr-review", "kind": "label", "item": issue, "key": None}])
+        # Read whole while 5 still waits: 6 carries nothing, nor does 5 from an older record.
+        self.assertEqual(carried([5], {"reconciliation": last}, {"reconciliation": last[:2]}), [])
+        self.assertEqual((carried([6]), carried([6], {"reconciliation": None})), ([], []))
+
     def test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window(self):  # issue 1811
         waiting = [{"number": 7, "at": "2026-10-10T23:59:59Z"}, {"number": 6, "at": SINCE}]
         named = {"alert": "issue_waiting_long", "by": None, "write": "other",
