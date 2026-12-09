@@ -4245,6 +4245,13 @@ class Floor(unittest.TestCase):
         self.assertGreater(records.floor(["2026-09-20T00:00:00Z"], self.NOW),
                            (made - datetime.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
+    def test_a_creation_too_early_to_stand_a_runs_life_behind_gives_no_floor(self):  # issue 1792
+        self.assertIsNone(records.floor(["0001-01-01T00:00:00Z"], self.NOW))
+
+    def test_the_creations_may_be_read_once(self):  # issue 1792
+        self.assertEqual(records.floor(iter(["2026-06-01T00:00:00Z"]), self.NOW),
+                         records.floor(["2026-06-01T00:00:00Z"], self.NOW))
+
     def test_a_runs_life_spans_its_re_runs_and_one_attempt(self):  # issue 1792
         # GitHub re-runs a run up to 30 days on; one attempt queues up to 24 hours, then runs every job to its timeout.
         minutes = 0
@@ -4252,7 +4259,7 @@ class Floor(unittest.TestCase):
             text = (ROOT / ".github" / "workflows" / name).read_text()
             called = re.findall(r"^    uses: [^ ]*/\.github/workflows/([a-z-]+\.yml)@", text, re.M)
             for each in [text] + [(ROOT / ".github" / "workflows" / c).read_text() for c in called]:
-                minutes += sum(int(m) for m in re.findall(r"^    timeout-minutes: ([0-9]+)$", each, re.M))
+                minutes += sum(int(m) for m in re.findall(r"^    timeout-minutes:(.*)$", each, re.M))
         self.assertGreater(minutes, 60)
         self.assertGreaterEqual(records.LIFE - 30 * 24 * 60 * 60, 24 * 60 * 60 + minutes * 60)
 

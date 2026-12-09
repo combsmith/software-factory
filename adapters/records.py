@@ -115,9 +115,13 @@ def read_at(answer: dict) -> dict:
 def floor(created, now: str):
     """Where a read of the run list may stop (issue 1742): the earliest of `now` less `BEHIND` and the items' creations,
     `created`, each less `LIFE`. None, a full read, where any of them is no time."""
+    created = list(created)
     if not _time(now) or not all(_time(c) for c in created):
         return None
-    return min([_less(now, BEHIND)] + [_less(c, LIFE) for c in created])
+    try:
+        return min([_less(now, BEHIND)] + [_less(c, LIFE) for c in created])
+    except OverflowError:
+        return None
 
 
 def _less(when: str, seconds: int) -> str:
