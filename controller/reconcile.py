@@ -179,18 +179,6 @@ def left_issues(before, since=None) -> list:
     return [e["number"] for e in _last(before).get("left_issues", []) if since is None or _within(e["at"], since)]
 
 
-def waiting_issues(before) -> list:
-    """The open issues a record before this pass did not read whole for the budget, each with its stamp, set when it
-    first waited: read first, oldest stamp first (issue 1739)."""
-    return list(_last(before).get("waiting_issues", []))
-
-
-def aged(waiting, since: str) -> bool:
-    """Whether an issue waits from before `since`: a read now would miss its writes from then, so reconciliation is
-    short. Inside the window it is whole, as each read covers the window (issue 1739)."""
-    return any(not _within(e["at"], since) for e in waiting)
-
-
 def _one(doc: dict, kind: str) -> dict:
     return {"applied": [doc], "written": []} if kind == APPLIED else {"applied": [], "written": [doc]}
 
@@ -267,7 +255,7 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     unstamped = newly_gone | set(served_issues)
     held["left_issues"] = [e for e in held.get("left_issues", []) if e["number"] not in unstamped] + [
         {"number": n, "at": now} for n in sorted(newly_gone)]
-    # The open issues the budget left unbegun, as the pass stamped them, whatever the window (issue 1739).
+    # The open issues the pass's reads hand as waiting, each with its stamp, whatever the window (issue 1739).
     held["waiting_issues"] = [{"number": e["number"], "at": e["at"]} for e in waiting]
     # A record with no issue to carry carries none, as one written before them (issue 916).
     for name in ("owed_issues", "left_issues", "waiting_issues"):

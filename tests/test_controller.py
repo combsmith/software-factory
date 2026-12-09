@@ -3363,10 +3363,9 @@ class Entry(unittest.TestCase):
         entry_with(dict(before, issues=[issue(5)]))
         self.assertEqual(probes, [])
 
-    def budgeted(self, before, budget, listing=(5,), issue_cost=0, short=(), cost=1, whole=True, earlier=()) -> tuple:
+    def budgeted(self, before, budget, issue_cost=0, short=(), cost=1, whole=True) -> tuple:
         """`(the pass record, each issue's seen read in order as (number, kind))` of a pass with `max_issue_requests`
-        of `budget`, `listing` the open issues, `cost` requests to each issue's seen read, and `earlier` the records
-        before `before`, oldest first."""
+        of `budget`, issue 5 open, and `cost` requests to each issue's seen read."""
         real, reads = entry.configuration, []
 
         def served(root, release):
@@ -3398,9 +3397,9 @@ class Entry(unittest.TestCase):
         with unittest.mock.patch.object(entry, "configuration", served), \
                 unittest.mock.patch.object(entry.seen_, "repo_read", lambda *a: True), \
                 unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
-                unittest.mock.patch.object(entry.items, "open_issues", lambda *a, **k: (list(listing), whole)), \
+                unittest.mock.patch.object(entry.items, "open_issues", lambda *a, **k: ([5], whole)), \
                 unittest.mock.patch.object(entry.issues_, "read", issue_read), \
-                unittest.mock.patch.object(entry.passes, "records", lambda *a: list(earlier) + [before]), \
+                unittest.mock.patch.object(entry.passes, "records", lambda *a: [before]), \
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                 unittest.mock.patch.object(entry.applied, "effects",
