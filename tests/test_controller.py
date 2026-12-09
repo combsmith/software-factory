@@ -3431,10 +3431,14 @@ class Entry(unittest.TestCase):
         del told[:]
         self.assertEqual(([s for s in spied if s[1] == 9], "owed_issues" in record["reconciled"]), ([], False))
         # Owed, or kept as left, by a pass that could not tell it, it is never read as left either (Muse).
-        for held_ in (dict(held, owed_issues=[9]), dict(held, left_issues=[{"number": 9, "at": "2026-10-12T10:00:00Z"}])):
+        # Owed with a stamp from before the window, its stamp leaves with it and keeps nothing short (Astra, 1780).
+        for held_ in (dict(held, owed_issues=[9]), dict(held, left_issues=[{"number": 9, "at": "2026-10-12T10:00:00Z"}]),
+                      dict(held, owed_issues=[9], waiting_issues=[{"number": 9, "at": "2026-09-01T00:00:00Z"}])):
             record = entry_with(dict(before, reconciled=held_), tracked=(9,), listing=(5, 9))
             self.assertEqual(([s for s in spied if s[1] == 9], "owed_issues" in record["reconciled"],
-                              "waiting_issues" in record["reconciled"]), ([], False, False), held_)
+                              "waiting_issues" in record["reconciled"], "reconciliation_unreadable" in record["alerts"],
+                              [e for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"]),
+                             ([], False, False, False, []), held_)
         # Owed and listed again, it is read once, as served (Muse).
         entry_with(dict(before, issues=[issue(5)], reconciled=dict(held, owed_issues=[41])), listing=(5, 41))
         self.assertEqual([s for s in spied if s[1] == 41], [("issue", 41, None)])
@@ -3857,6 +3861,9 @@ class Entry(unittest.TestCase):
             # Read whole at last, it reads only from the window's start: short where its stamp is older.
             record, reads = passes(record, 100, listing=(5,))
             self.assertEqual((reads[0], 6 in stamps(record), unreadable(record)), ((6, entry.seen_.LEFT), False, short), at)
+            # And the short pass names it, by the stamp it had, though it is owed no more (Astra).
+            self.assertEqual([(e["item"], e["key"]) for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"],
+                             [("https://github.com/%s/issues/6" % self.HOME, at)] if short else [], at)
             record, _ = passes(dict(record, now="2026-10-12T11:00:00Z"), 100, listing=(5,))
             self.assertFalse(unreadable(record), at)
         # Left and read short, it keeps its stamp too.
@@ -3871,6 +3878,12 @@ class Entry(unittest.TestCase):
         # First owed, read whole by the last pass, it takes a first wait's stamp: two back's now.
         record, _ = owes([], [50])
         self.assertEqual((record["reconciled"]["owed_issues"], stamps(record)[6]), ([6], "2026-10-12T10:00:00Z"))
+        # Owed by a record with no stamp for it, and not begun, it takes a second before the window, never two back's now,
+        # so the pass that reads it whole is short (Muse, Astra).
+        record, _ = owes([], [50, 6])
+        self.assertEqual((record["reconciled"]["owed_issues"], stamps(record)[6]), ([6], "2026-10-11T05:59:59Z"))
+        record, _ = passes(record, 100, listing=(5,))
+        self.assertTrue(unreadable(record))
         # Owed by a record with no stamp for it, it is short when read whole, and whole the pass after.
         record, reads = owes([], [6], budget=100, tail=False)
         self.assertEqual((reads[0], unreadable(record)), ((6, entry.seen_.LEFT), True))

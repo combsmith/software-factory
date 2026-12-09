@@ -387,8 +387,8 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     stamped = {e["number"] for e in waiting}
     waiting += [{"number": n, "at": waited.get(n) or (short if n in owing else fresh)}
                 for n in dict.fromkeys(unread_issues) if n not in stamped]
-    # A stamp past the window misses writes, waiting, owed or read now (Astra).
-    if reconcile.aged(waiting + reconcile.waiting_issues(before) + [
+    # A stamp past the window misses writes, waiting, owed or read now (Astra); never the tracking issue's (1780).
+    if reconcile.aged(waiting + [e for e in reconcile.waiting_issues(before) if e["number"] not in tracking] + [
             {"number": n, "at": short} for n in owing if n not in waited], since):
         parts.append(([], [], False))
     stages.tell(tally)
@@ -654,7 +654,8 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     return {"started": started, "pause": pause,
             "records": runs, "pull_requests": pulls, "issues": issues, pass_.ISSUE_APPS: refused,
             "facts_reads": facts_reads, "usage": {}, "seen": seen, "unread": unread, "gone": gone,
-            "unread_issues": unread_issues, "gone_issues": gone_issues, "waiting_issues": waiting, "effects": effects}
+            "unread_issues": unread_issues, "gone_issues": gone_issues, "waiting_issues": waiting, "effects": effects,
+            "tracking_issues": sorted(set(apart or ()) | told)}
 
 
 def one_pass(transport, config: dict, run_id: str, clock=time.time, sleep=time.sleep, stages=QUIET, pool: int = 1) -> dict:

@@ -595,9 +595,10 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
                                                opened, config["controller"]["home"]["repo"],
                                                reads.get("waiting_issues") or ())}
     # Each issue waiting from before the window, now or in the record before, is named beside the short alert it
-    # raises (issue 1811).
+    # raises (issue 1811); never the tracking issue (1780).
     record["reconciliation"] += reconcile_.waiting_long(
-        record["reconciled"].get("waiting_issues", []) + reconcile_.waiting_issues(before), reads.get("seen"),
+        record["reconciled"].get("waiting_issues", []) + [e for e in reconcile_.waiting_issues(before) if e[
+            "number"] not in (reads.get("tracking_issues") or ())], reads.get("seen"),
         config["controller"]["home"]["repo"])
     carry = sorted([{"run": rid, "told_at": at} for rid, at in unlisted.items()]
                    + [{"run": e["run"], "told_at": now} for e in record["pull_requests"] if e.get("advisory_ask") is True],
