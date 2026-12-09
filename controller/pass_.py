@@ -594,6 +594,9 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
                                                reads.get("gone_issues") or (), served, found["hand"], found["taken"],
                                                opened, config["controller"]["home"]["repo"],
                                                reads.get("waiting_issues") or ())}
+    # Each issue waiting from before the window is named beside the short alert it raises (issue 1811).
+    record["reconciliation"] += reconcile_.waiting_long(record["reconciled"].get("waiting_issues", []), reads.get("seen"),
+                                                        config["controller"]["home"]["repo"])
     carry = sorted([{"run": rid, "told_at": at} for rid, at in unlisted.items()]
                    + [{"run": e["run"], "told_at": now} for e in record["pull_requests"] if e.get("advisory_ask") is True],
                    key=lambda e: e["run"])

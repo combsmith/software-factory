@@ -3807,6 +3807,21 @@ class Entry(unittest.TestCase):
         self.assertEqual(reads, [(6, None)])
         self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [9, 4])
 
+    def test_a_short_pass_names_each_waiting_issue_stamped_before_the_window(self):  # issue 1811
+        # The window starts at 2026-10-11T06:00:00Z: 6 waits from a second before it, 7 and 5 from inside it.
+        before = self.waiting_before([(6, "2026-10-11T05:59:59Z"), (7, "2026-10-12T09:00:00Z")], (5, 6, 7))
+        record, _ = self.budgeted(before, 1, listing=(5, 6, 7), short=(6,),
+                                  earlier=[dict(before, now="2026-10-12T10:00:00Z")])
+        named = [e for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"]
+        self.assertIn("reconciliation_unreadable", record["alerts"])
+        self.assertEqual(named, [{"alert": "issue_waiting_long", "by": None, "write": "other",
+                                  "item": "https://github.com/%s/issues/6" % self.HOME, "key": "2026-10-11T05:59:59Z"}])
+        # Stamped at the window's start, it is inside it, and no entry names it.
+        inside = self.waiting_before([(6, "2026-10-11T06:00:00Z"), (7, "2026-10-12T09:00:00Z")], (5, 6, 7))
+        record, _ = self.budgeted(inside, 1, listing=(5, 6, 7), short=(6,),
+                                  earlier=[dict(inside, now="2026-10-12T10:00:00Z")])
+        self.assertEqual([e for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"], [])
+
     def test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable(self):  # issue 1802
         first = passed(reads(pulls=[]), now="2026-10-11T12:00:00Z")["record"]
         stamped = lambda at: dict(first, reconciled=dict(first["reconciled"], waiting_issues=[

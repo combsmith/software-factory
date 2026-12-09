@@ -2141,6 +2141,14 @@ class Carried(unittest.TestCase):
         self.assertEqual(reconcile.carried([], self.effects(), seen(), self.NEXT, waiting=twice)["waiting_issues"],
                          [{"number": 7, "at": self.NOW}, {"number": 6, "at": self.NEXT}])
 
+    def test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window(self):  # issue 1811
+        waiting = [{"number": 7, "at": "2026-10-10T23:59:59Z"}, {"number": 6, "at": SINCE}]
+        named = {"alert": "issue_waiting_long", "by": None, "write": "other",
+                 "item": "https://github.com/%s/issues/7" % ITEM["repo"], "key": "2026-10-10T23:59:59Z"}
+        self.assertEqual(reconcile.waiting_long(waiting, seen(), ITEM["repo"]), [named])
+        # With no window read, no stamp can be told aged: the pass is short already, and names none.
+        self.assertEqual(reconcile.waiting_long(waiting, None, ITEM["repo"]), [])
+
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
         read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed")),
                             written_=[written(("dequeue", ITEM, None, None, "applied"), ("status_on_item", ITEM, None, "S", "applied"),

@@ -192,6 +192,15 @@ def aged(waiting, since: str) -> bool:
     return any(moment(e["at"]) is None or not _within(e["at"], since) for e in waiting)
 
 
+def waiting_long(waiting, seen, home: str) -> list:
+    """The view's entry for each open issue the record holds waiting from before the window, so a person told that
+    reconciliation is short sees which issue keeps it short: its stamp as the key, from the record alone (issue 1811)."""
+    since = seen["since"] if seen is not None and not errors(seen, "seen") else None
+    return [{"alert": "issue_waiting_long", "by": None, "write": "other",
+             "item": key({"repo": home, "type": "issue", "number": e["number"]}), "key": e["at"]}
+            for e in waiting if since is not None and aged([e], since)]
+
+
 def _one(doc: dict, kind: str) -> dict:
     return {"applied": [doc], "written": []} if kind == APPLIED else {"applied": [], "written": [doc]}
 
