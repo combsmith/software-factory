@@ -38,8 +38,8 @@ SLICES = 10          # the most slices of one workflow's list read, past which i
                      # as each later slice gives its bound's run again
 BEHIND = 45 * 24 * 60 * 60    # the floor stands at least this far behind now: past GitHub's 30 days of re-runs, which keep a
                               # run's creation, plus every window the pass reads Runs over
-LIFE = 32 * 24 * 60 * 60      # how far an opening Run may predate its pull request: 30 days of re-runs, then one attempt's
-                              # 24 h queue and jobs (issue 1792)
+LIFE = 35 * 24 * 60 * 60      # how far an opening Run may predate its pull request: GitHub's ceiling on one workflow run,
+                              # every queue and approval in it (issue 1792)
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
 OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)
