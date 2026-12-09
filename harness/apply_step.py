@@ -274,6 +274,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                         if held["item"][0]["content_id"] != admit["content_id"] or done[1]["outcome"] == "superseded" \
                         else None
                     login = config["app"]["name"] + "[bot]"
+                    # The third token could write the gating check run too: it reaches GitHub only inside
+                    # advisory_write's allowlist, and goes nowhere else.
                     shown = show(shown, why, lambda: mint(identity.permissions(config["app"], config["needs"],
                                                                                ["create_check_run"])),
                                  lambda transport, lens: effects.advisory_write(
