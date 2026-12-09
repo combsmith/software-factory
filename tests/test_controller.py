@@ -1335,7 +1335,7 @@ class Chain(unittest.TestCase):
                       dict(started, actor={"id": 1, "type": "User"})):
             self.assertEqual(pass_.wait_before_reading([], NOW, cfg, other), 0, other)
 
-    def test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read(self):  # decision 0043
+    def test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read(self):  # decision 0043, issue 1750
         cfg = config()
         last = earlier("2026-10-11T12:59:30Z", read_at=["2026-10-11T12:59:10Z", "2026-10-11T12:59:00Z"])
         self.assertEqual(pass_.wait_before_reading([last], NOW, cfg), 120)
@@ -1360,6 +1360,37 @@ class Chain(unittest.TestCase):
         quiet = dict(copy.deepcopy(last), reads=[])
         self.assertEqual(pass_.wait_before_reading([quiet], NOW, cfg), 150)
         self.assertEqual((CONTROLLER["read_gap_seconds"], CONTROLLER["not_run_seconds"]), (180, 6 * 3600))
+        # A pass that is its own re-run reads the records before it as unread (issue 1750, decision 1446).
+        first = {"event": "schedule", "actor": None, "attempt": 1}
+        self.assertEqual(pass_.records_before([quiet, last], first), [quiet, last])
+        self.assertEqual(pass_.records_before([], first), [])
+        self.assertIsNone(pass_.records_before(None, first))
+        self.assertIsNone(pass_.records_before([], dict(first, attempt=2)))
+        for attempt in (2, 3, 0, None, True, "1", 1.0):
+            self.assertIsNone(pass_.records_before([last], dict(first, attempt=attempt)), attempt)
+        for odd in (None, {}, {"event": "schedule"}, "1"):
+            self.assertIsNone(pass_.records_before([last], odd), odd)
+        # Through the entry: the wait, the reads and the pass all see the re-run's records as unread, so it waits the
+        # whole gap and tells no advisory yes, while its first attempt with the same records does both.
+        told = dict(config(), harness={"readers": {"astra": {}}, "advisory_ceiling_usd_per_day": 5,
+                                       "advisory_worst_case_usd": 2})
+        clock = 1_791_806_400 - 23 * 3600     # NOW
+
+        def through(attempt, before=(last,)):
+            started, slept, seen = dict(first, attempt=attempt), [], []
+
+            def read(transport, config_, run_id, previous, now, *rest):
+                seen.append(previous)
+                return reads(pulls=[pr(1)], attempt=attempt)
+            with unittest.mock.patch.object(entry.passes, "records", lambda *a: list(before)), \
+                    unittest.mock.patch.object(entry.passes, "started", lambda *a: started), \
+                    unittest.mock.patch.object(entry, "read", read):
+                out = entry.one_pass(None, told, "123", clock=lambda: clock, sleep=slept.append)
+            return slept, seen, [e.get("advisory_ask") for e in out["record"]["pull_requests"]]
+        self.assertEqual(through(1), ([120], [[last]], [True]))
+        for attempt in (2, True):
+            self.assertEqual(through(attempt), ([180], [None], [False]), attempt)
+        self.assertEqual(through(2, ()), ([180], [None], [False]))      # even with no records before it
 
     def test_a_successor_starts_only_for_an_item_due_at_the_end(self):  # decisions 0036, 0043
         enqueued = reads(pulls=[pr(reviews=[support.review()])], runs=[run()])

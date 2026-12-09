@@ -641,6 +641,7 @@ def one_pass(transport, config: dict, run_id: str, clock=time.time, sleep=time.s
         previous = passes.records(transport, controller["home"]["repo"], controller["home"]["branch"],
                                   controller["workflows"]["poller"], int(run_id))
         started = passes.started(transport, controller["home"]["repo"], run_id)
+        previous = pass_.records_before(previous, started)
     with stages.stage("wait"):
         sleep(pass_.wait_before_reading(previous, utc(clock), config, started))
     reads = read(transport, config, run_id, previous, utc(clock), clock, started, sleep, stages, pool)

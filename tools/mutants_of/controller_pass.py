@@ -14,8 +14,18 @@ LASTED_ISSUE = ("tests.test_controller.Record.test_the_records_carry_how_long_an
 SKIPPED = ("tests.test_controller.Record.test_an_issue_the_budget_skips_keeps_its_deferral_and_reaches_its_bound",)
 HAND_PASS = ('tests.test_controller.Record.test_a_hand_approval_merged_between_passes_stays_information',)
 GITHUB_WAIT = ("tests.test_controller.Context.test_a_github_limit_defers_a_pushing_roles_runs_in_its_installation_until_its_reset",)
+RERUN = ("tests.test_controller.Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read",)
 TARGETS = ("controller/pass_.py",)
 MUTANTS = [
+    # A pass that is its own re-run reads the records before it as unread (issue 1750).
+    ("a re-run's pass reads the records before it", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n        return None\n", "    if False:\n        return None\n", RERUN),
+    ("a bool attempt reads the records before it", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n", "    if not isinstance(attempt, int) or attempt != 1:\n", RERUN),
+    ("a float attempt reads the records before it", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n", "    if type(attempt) not in (int, float) or attempt != 1:\n", RERUN),
+    ("a re-run with no record before it reads them as none", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n        return None\n", "    if previous and (type(attempt) is not int or attempt != 1):\n        return None\n", RERUN),
     # A Run GitHub limited holds its Role's Runs in its installation until the reset, clamped (decision 1269).
     ("GitHub's reset is not held to the most wait", "controller/pass_.py",
      "min(max(reset, least), most)", "max(reset, least)", GITHUB_WAIT),

@@ -637,4 +637,7 @@ MUTANTS = [
      '        newly_issues = [n for n in newly_issues if n not in unbegun]\n', '        pass\n', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
     ("the issues read as left are bounded by no budget", 'controller/__main__.py',
      '        budget=controller["max_issue_requests"])', '        budget=None)', ("tests.test_controller.Entry.test_the_issues_read_as_left_stop_at_the_passs_budget_and_the_rest_are_owed",)),
+    ("the entry gives a re-run the records before it", "controller/__main__.py",
+     "        previous = pass_.records_before(previous, started)\n", "", (
+         "tests.test_controller.Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read",)),
 ]
