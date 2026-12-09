@@ -7895,6 +7895,59 @@ class PassRecords(unittest.TestCase):
         self.assertEqual([f["filename"] for f in compared["files"]], ["p94/b.txt"])
         self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
 
+    def test_trial_p95_shows_the_unfiltered_list_keeps_a_rerun_as_it_completes(self):  # issue 1773
+        # The list records reads gave run A with its re-run's attempt at once when attempt 2 completed and through the
+        # minute after, where the completed list left it out; A's artifacts by run were its latest attempt's: none.
+        found = exchanges("P-95")
+        repo = json.loads((ROOT / "trials" / "P-95.json").read_text())["repo"]
+        a, b = 48332819556, 48332870227
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 3 + [201] + [200] * 22)
+        self.assertEqual(found[3]["request"]["call"].split()[:2],
+                         ["POST", "/repos/%s/actions/runs/%d/rerun" % (repo, a)])
+        paths = [e["request"]["call"].split()[1] for e in found]
+        unfiltered = [i for i, path in enumerate(paths) if "/runs?branch=" in path and "status=" not in path]
+        completed = [i for i, path in enumerate(paths) if "status=completed" in path]
+        artifacts = [i for i, path in enumerate(paths) if "/artifacts?name=pass" in path]
+        self.assertEqual((unfiltered, completed, artifacts), ([0, 5, 8] + list(range(11, 20)), [9, 20], [1, 6, 10, 21]))
+        for at in unfiltered + completed + artifacts:
+            self.assertEqual(found[at]["request"]["headers"].get("cache-control"), "no-cache", at)
+        asked = [re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1) for e in found]
+        rows = {at: body("P-95", at)["workflow_runs"] for at in unfiltered + completed}
+        # (1): every unfiltered list counts the rows it gives.
+        self.assertEqual({(body("P-95", at)["total_count"], len(rows[at])) for at in unfiltered}, {(2, 2)})
+        self.assertEqual([[r["id"] for r in rows[at]] for at in unfiltered], [[b, a]] * 12)
+        self.assertEqual([(r["run_attempt"], r["status"]) for r in rows[0]], [(1, "completed")] * 2)
+        self.assertEqual((rows[5][1]["run_attempt"], rows[5][1]["status"]), (2, "in_progress"))
+        # (2): from the first read of A that gives attempt 2 completed, through 60 seconds after, A is listed so.
+        done = body("P-95", 7)
+        self.assertEqual((done["run_attempt"], done["status"], done["conclusion"]), (2, "completed", "failure"))
+        self.assertLess(done["updated_at"], asked[7])
+        self.assertEqual(asked[8], asked[7])
+        last = datetime.datetime.fromisoformat(asked[19][:-1]) - datetime.datetime.fromisoformat(asked[7][:-1])
+        self.assertEqual(last.total_seconds(), 60)
+        for at in [8] + list(range(11, 20)):
+            self.assertEqual(rows[at][1], done, at)
+        # The completed list left A out the whole minute.
+        self.assertEqual([([r["id"] for r in rows[at]], body("P-95", at)["total_count"]) for at in completed],
+                         [([b], 1)] * 2)
+        # A's artifacts by run: attempt 1's before the re-run, none once it began.
+        before = body("P-95", 1)["artifacts"]
+        self.assertEqual([(x["id"], x["name"], x["expired"], x["workflow_run"]["id"]) for x in before],
+                         [(16298612880, "pass", False, a)])
+        self.assertLess(before[0]["created_at"], body("P-95", 4)["run_started_at"])
+        self.assertEqual([body("P-95", at)["total_count"] for at in artifacts[1:]], [0, 0, 0])
+        first, second = body("P-95", 22), body("P-95", 23)
+        self.assertEqual((first["run_attempt"], first["conclusion"], first["updated_at"]),
+                         (1, "success", body("P-95", 2)["updated_at"]))
+        self.assertEqual((second["run_attempt"], second["conclusion"]), (2, "failure"))
+        # The trial workflow at B's head, which differs from A's by one file outside it.
+        said = body("P-95", 24)
+        self.assertIn("permissions: {}\n", said)
+        self.assertIn("if: github.run_attempt != '1'\n        run: |\n          sleep 60\n          exit 1\n", said)
+        compared = body("P-95", 25)
+        self.assertEqual([f["filename"] for f in compared["files"]], ["p95/b.txt"])
+        self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
+
     # Trial P-94's lists 0, 4 and 13 were asked with status=completed: the tests on them are rules on P-94's rows, read
     # as the unfiltered list would give them, not replays. List 7 alone was asked as the port now asks.
     A, B, C, D = 48104228387, 48104317793, 48104100000, 48104500000
