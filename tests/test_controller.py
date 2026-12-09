@@ -3769,6 +3769,14 @@ class Entry(unittest.TestCase):
         history = lambda records: passed(reads(pulls=[]), previous=records)["record"]["context"]["passes_since"]
         self.assertIsNotNone(history([first, later]))
         self.assertIsNone(history([early, later]))
+        # Late mid-list in the later record, or in a record between two others, the chain is unreadable (Astra).
+        self.assertIsNone(history([first, dict(later, reconciled=dict(later["reconciled"], waiting_issues=[
+            {"number": 6, "at": "2026-10-11T12:04:00Z"}, {"number": 7, "at": "2026-10-11T12:05:01Z"},
+            {"number": 8, "at": "2026-10-11T12:05:00Z"}]))]))
+        middle = passed(reads(pulls=[]), now="2026-10-11T12:04:00Z", previous=[first])["record"]
+        self.assertIsNotNone(history([first, middle, later]))
+        self.assertIsNone(history([first, dict(middle, reconciled=dict(middle["reconciled"], waiting_issues=[
+            {"number": 7, "at": "2026-10-11T12:04:01Z"}])), later]))
         # A record whose own now is no real date bounds no stamp, so its waits are refused (Astra, Carbon).
         self.assertEqual(len(entry.reads_.stamped_late(dict(stamped("2026-10-11T11:00:00Z"), now="2026-09-31T12:00:00Z"))), 2)
 
