@@ -64,6 +64,8 @@ MUTANTS = [
      '            for at, entry in enumerate(waiting) if', '            for at, entry in list(enumerate(waiting))[-1:] if', STAMPED),
     ("only the last pass record's waiting stamps are read", 'controller/reads.py',
      'or stamped_late(r) for r in previous)', 'or (r is previous[-1] and stamped_late(r)) for r in previous)', STAMPED),
+    ("only the first pass record's waiting stamps are read", 'controller/reads.py',
+     'or stamped_late(r) for r in previous)', 'or (r is previous[0] and stamped_late(r)) for r in previous)', STAMPED),
     ("a record whose now is no real date bounds its stamps", 'controller/reads.py',
      '    return None not in (stamp, now) and stamp <= now\n', '    return stamp is not None and (now is None or stamp <= now)\n', STAMPED),
     ('an unreadable copy of an item does not count as a copy', 'controller/reads.py',
