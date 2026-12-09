@@ -3750,6 +3750,28 @@ class Entry(unittest.TestCase):
         record, reads = self.budgeted(waiting, 100, listing=(5, 6, 7), whole=False)
         self.assertEqual((reads, record["reconciled"]["waiting_issues"]), ([], waiting["reconciled"]["waiting_issues"]))
 
+    def test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable(self):  # issue 1802
+        first = passed(reads(pulls=[]), now="2026-10-11T12:00:00Z")["record"]
+        stamped = lambda at: dict(first, reconciled=dict(first["reconciled"], waiting_issues=[
+            {"number": 6, "at": "2026-10-11T11:00:00Z"}, {"number": 7, "at": at}]))
+        chain = lambda at: passed(reads(pulls=[]), previous=[stamped(at)])["record"]["context"]["passes_since"]
+        self.assertEqual(chain("2026-10-11T12:00:00Z"), "2026-10-11T12:00:00Z")
+        self.assertIsNone(chain("2026-10-11T12:00:01Z"))
+        # A day 31 in a 30-day month fits the schema's pattern and sorts before now as text, yet is no time (security).
+        self.assertIsNone(chain("2026-09-31T00:00:00Z"))
+        self.assertEqual(entry.reads_.stamped_late(stamped("2026-10-11T12:00:01Z")),
+                         ["$.reconciled.waiting_issues[1].at: no time at or before the record's now"])
+        self.assertEqual(entry.reads_.stamped_late(first), [])
+        # Late and first in its list, or in the earlier of two records, the whole chain is still unreadable (Astra).
+        early = dict(first, reconciled=dict(first["reconciled"], waiting_issues=[
+            {"number": 7, "at": "2026-10-11T12:00:01Z"}, {"number": 8, "at": "2026-10-11T12:00:00Z"}]))
+        later = passed(reads(pulls=[]), now="2026-10-11T12:05:00Z", previous=[first])["record"]
+        history = lambda records: passed(reads(pulls=[]), previous=records)["record"]["context"]["passes_since"]
+        self.assertIsNotNone(history([first, later]))
+        self.assertIsNone(history([early, later]))
+        # A record whose own now is no real date bounds no stamp, so its waits are refused (Astra, Carbon).
+        self.assertEqual(len(entry.reads_.stamped_late(dict(stamped("2026-10-11T11:00:00Z"), now="2026-09-31T12:00:00Z"))), 2)
+
     def test_an_issue_whose_linked_pull_requests_were_not_read_defers_through_the_entry(self):  # S3, Astra
         # Through the real port: an issue that read whole would be accepted defers while its linked pull requests are read
         # short.

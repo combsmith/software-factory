@@ -188,7 +188,8 @@ def waiting_issues(before) -> list:
 def aged(waiting, since: str) -> bool:
     """Whether an issue waits from before `since`: a read now would miss its writes from then, so reconciliation is
     short. Inside the window it is whole, as each read covers the window (issue 1739)."""
-    return any(not _within(e["at"], since) for e in waiting)
+    # A stamp on no real date, which the schema's pattern lets in, is aged: compared as text it could read as inside.
+    return any(moment(e["at"]) is None or not _within(e["at"], since) for e in waiting)
 
 
 def _one(doc: dict, kind: str) -> dict:
