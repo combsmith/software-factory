@@ -248,7 +248,6 @@ def controller_permits(config: dict, org: str, repos: list) -> tuple:
             and ("details_url" not in body or (isinstance(body["details_url"], str) and run_url.fullmatch(body["details_url"]) is not None))
 
     def status_edited(body) -> bool:
-        # P-91: an edit keeps GitHub's first stamp unless it sends a time, so it sends the pass's (issue 890).
         return isinstance(body, dict) and isinstance(body.get("completed_at"), str) and SINCE.fullmatch(body["completed_at"]) is not None \
             and status_written({k: v for k, v in body.items() if k != "completed_at"})
 
@@ -446,11 +445,10 @@ def status_output(decision: dict, record: dict, feed: dict) -> dict:
 def write_status(transport, entry: dict, record: dict, config: dict, status: dict) -> tuple:
     """`(state, key, reason, wrote)` for the status on the item: one check run by the Controller's App for each head, edited
     in place, and sent only when the Decision changed (I-17). GitHub holds the key, so a status that once failed to write is
-    not stale for ever. It never passes or fails, so it can be read as no gate; GitHub would count a neutral check as met, so
-    what keeps it from being one is that no ruleset names it. P-12: `filter=all`, since `latest` lists only the later of two,
+    not stale for ever. It is neutral and no ruleset names it, so it is no gate. P-12: `filter=all`, since `latest` lists only the later of two,
     and that later one is what GitHub shows; and GitHub answers a 200 that may not hold what was sent, so it is read back,
-    its output's title and summary whole among it. P-91: an edit moves the completed time only when it sends one, so an edit
-    sends the pass's `now` and reads it back; a create sends none, since GitHub stamps its own moment.
+    its output's title and summary whole among it. P-91: an edit sends the pass's `now` as its completed time, read back;
+    a create sends none.
     `wrote` says a write was sent, whatever it answered: a write GitHub limited still counts against the bound."""
     decision, head, home = entry["decision"], entry["head"], config["home"]["repo"]
     want, name, app = status_id(decision), status["name"], status["app_id"]
