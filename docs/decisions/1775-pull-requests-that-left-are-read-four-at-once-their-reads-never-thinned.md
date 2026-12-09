@@ -1,6 +1,6 @@
 # 1775. Pull requests that left are read four at once, their reads never thinned
 
-Status: accepted. The Solution Architect's ruling of 2026-12-08 on issue 1025, part 1. Amends decision 1138's rows "What is read at once" and "Rejected and deferred".
+Status: replaced by `docs/decisions/1835-pull-requests-that-left-are-read-four-at-once-until-a-rate-limit.md`, which holds the rule in force.
 
 ## Decision
 

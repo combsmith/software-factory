@@ -191,18 +191,29 @@ def rate_limited(answer) -> bool:
     return status == 429 or (status == 403 and (str(headers.get("x-ratelimit-remaining")) == "0" or "retry-after" in headers))
 
 
-class Limited:
-    """One snapshot's transport, its account reader's too: a rate limit is no answer, never retried, `hit` and told
-    to the pass's `seen` (decision 1138)."""
+class Watched:
+    """The transport, telling `seen` of each rate limit, its answers unchanged (issue 1747)."""
 
     def __init__(self, transport, seen: list):
-        self.transport, self.seen, self.hit = transport, seen, False
+        self.transport, self.seen = transport, seen
+
+    def send(self, req):
+        answer = self.transport.send(req)
+        if rate_limited(answer):
+            self.seen.append(True)
+        return answer
+
+
+class Limited:
+    """One snapshot's transport: a rate limit is no answer, never retried, and `hit` (decision 1138)."""
+
+    def __init__(self, transport):
+        self.transport, self.hit = transport, False
 
     def send(self, req):
         answer = self.transport.send(req)
         if rate_limited(answer):
             self.hit = True
-            self.seen.append(True)
             raise Unanswered("GitHub answered a rate limit")
         return answer
 
@@ -272,7 +283,7 @@ def dated(answer) -> list:
 
 
 def writes_seen(transport, config: dict, numbers: list, kept: dict, before, since: str, clock, owed=(),
-                stages=QUIET, issues=(), listed=True, tracking=(), budget=None, pool: int = 1) -> tuple:
+                stages=QUIET, issues=(), listed=True, tracking=(), budget=None, pool: int = 1, limited=None) -> tuple:
     """`(seen/1, the pull requests read short, those read as left for the first time, the issues read short or owed,
     those first read as left, the waiting)`: what each Factory identity wrote
     on what this pass served, on what the pass before served or could not read and has left (decision 0061), and on what
@@ -302,14 +313,17 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     newly = (({e["facts"]["item"]["number"] for e in last} | left_out) - set(numbers)) \
         | (set(reconcile.owed(before)) - set(numbers) - held)
     gone = set(reconcile.left(before, since)) - set(numbers) - newly
-    parts, unread, tally, served, limited = [], [], {}, set(numbers), []
+    parts, unread, tally, served = [], [], {}, set(numbers)
+    if limited is None:
+        limited = []
+        transport = Watched(transport, limited)
 
     def one(entry: tuple):
         """`(number, part, seconds)`, its part None where owed; one that left is `Limited` (decision 1138)."""
         number, held = entry
         if number in owed:
             return number, None, None
-        began, own = stages.now(), None if number in served else Limited(transport, limited)
+        began, own = stages.now(), None if number in served else Limited(transport)
         try:
             part = seen_.read(own or transport, {"repo": home, "type": "pull_request", "number": number}, held,
                               identities, apps, since)
@@ -492,6 +506,8 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     to a recorded exchange, whose answers come in order (decision 1138)."""
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
+    limited = []
+    transport = Watched(transport, limited)
     with stages.stage("accounts"):
         identities, who, refused = reader(transport, config)
     # The open pull requests are listed first: the records port asks when a Run began only of theirs (decision 0196),
@@ -557,12 +573,11 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
                                  config["authority"])
         # What each opening Run recorded of the pull request it opened, which binds it to its issue (issue 342).
         made = applied.opened(transport, home, runs, facts_.opener_role(config["kernel"]))
-    seen = []
 
     def one(number: int) -> tuple:
         """`(entry, kept, facts reads, seconds)` of one open pull request's snapshot, read whole in its own thread."""
         began = stages.now()
-        held, own = {}, Limited(transport, seen)
+        held, own = {}, Limited(transport)
         through = Dated(own)
         try:
             facts, title, head = facts_.snapshot(through, home, number, identities, who.through(own), runs_whole,
@@ -579,7 +594,7 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
                     None, [], stages.since(began))
     pulls, kept, facts_reads, tally = [], {}, [], {}
     # Each thread timed its own reads; added up here in the listed order.
-    for number, (pull, held, dates, seconds) in zip(numbers, snapshots(numbers, one, pool, seen)):
+    for number, (pull, held, dates, seconds) in zip(numbers, snapshots(numbers, one, pool, limited)):
         pulls.append(pull)
         if held is not None:
             kept[number] = held
@@ -656,7 +671,7 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     seen, unread, gone, unread_issues, gone_issues, waiting = writes_seen(
         transport, config, numbers, kept, before, since, clock, owed, stages, served_issues,
         listed=apart is not None and served is not None and listed_whole, tracking=set(apart or ()) | told,
-        budget=controller["max_issue_requests"], pool=pool)
+        budget=controller["max_issue_requests"], pool=pool, limited=limited)
     effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)
     with stages.stage("pause"):
         pause = pause_.read(transport, home.split("/")[0], [home])

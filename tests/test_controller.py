@@ -4378,7 +4378,7 @@ class Entry(unittest.TestCase):
             with contextlib.suppress(concurrent.futures.InvalidStateError):
                 future.set_result(None)
 
-        def entered(pool, limited=None):
+        def entered(pool, limited=None, before_=None):
             live, ended, read, sent = [], [], {}, []
             four, rest, told = (concurrent.futures.Future() for _ in range(3))
             first = limited in ("/pulls/%d" % n for n in (3, 5, 6, 9))
@@ -4418,7 +4418,7 @@ class Entry(unittest.TestCase):
             with unittest.mock.patch.object(entry.seen_, "read", seen_read), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)):
                 out = entry.writes_seen(Answers(), config, [7], {}, before, "2026-10-11T06:00:00Z", lambda: self.CLOCK,
-                                        (), stages, pool=pool)
+                                        (), stages, pool=pool, limited=before_)
             said = [json.loads(line) for line in stages.out.getvalue().splitlines()]
             return out, read, sent, said
         one, read, sent, _ = entered(1)
@@ -4444,14 +4444,46 @@ class Entry(unittest.TestCase):
         found = entry.reconcile.reconcile(limited[0], {"applied": [], "read": [], "at": {}, "whole": True}, [], before,
                                           config["controller"]["accounts"])
         self.assertIn("reconciliation_unreadable", entry.reconcile.alerts(found))
-        # An open one's rate limit is its own read's: those that left are still read at once.
+        # An open one's rate limit leaves its own read as it was, and those that left begin in no thread (issue 1747).
         limited, read, _, _ = entered(4, "/pulls/7")
-        self.assertEqual((limited, {here for _, _, here in read[11]}), (one, {False}))
+        self.assertEqual((limited, {here for n in (3, 5, 6, 9, 11) for _, _, here in read[n]}), (one, {True}))
+        # So does one the pass met before, by any read.
+        _, read, _, _ = entered(4, limited=None, before_=[True])
+        self.assertEqual({here for n in (3, 5, 6, 9, 11) for _, _, here in read[n]}, {True})
         # The pass hands its own pool on.
         pools, real = [], entry.writes_seen
         with unittest.mock.patch.object(entry, "writes_seen", lambda *a, **k: pools.append(k.get("pool")) or real(*a, **k)):
             self.run_entry(Hub(self.table(numbers=[7])), pool=None)
         self.assertEqual(pools, [entry.POOL])
+
+    def test_a_rate_limit_any_read_of_the_pass_meets_keeps_its_later_reads_out_of_threads(self):  # issue 1747
+        # One met before the snapshots, by the issue list or the opening Runs' read, holds back both pools.
+        path = "/repos/%s/limited" % self.HOME
+        opened, listing = entry.applied.opened, entry.items.open_issues
+
+        def asking(where, real):
+            def ask(transport, *a, **k):
+                transport.send({"method": "GET", "path": path + where, "accept": "application/json", "body": None})
+                return real(transport, *a, **k)
+            return ask
+        for status, told in ((200, [[], []]), (429, [[True], [True]])):
+            for where in ("/opened", "/issues"):
+                table, handed, real = self.table(numbers=[7]), [], entry.snapshots
+                for at in ("/opened", "/issues"):
+                    table[("GET", path + at)] = {"status": status if at == where else 200, "headers": {}, "body": []}
+                with unittest.mock.patch.object(entry.applied, "opened", asking("/opened", opened)), \
+                        unittest.mock.patch.object(entry.items, "open_issues", asking("/issues", listing)), \
+                        unittest.mock.patch.object(entry, "snapshots",
+                                                   lambda n, one, pool, seen: handed.append(list(seen)) or real(n, one, pool, seen)):
+                    code, _, _, _ = self.run_entry(Hub(table), pool=None)
+                self.assertEqual((code, handed), (0, told), (status, where))
+        # One an open pull request's snapshot met holds back the reads that left.
+        table, handed, real = self.table(numbers=[7]), [], entry.snapshots
+        table[("GET", "/repos/%s/pulls/7" % self.HOME)] = {"status": 429, "headers": {}, "body": None}
+        with unittest.mock.patch.object(entry, "snapshots",
+                                        lambda n, one, pool, seen: handed.append(list(seen)) or real(n, one, pool, seen)):
+            code, _, _, _ = self.run_entry(Hub(table), pool=None)
+        self.assertEqual((code, handed), (0, [[], [True]]))
 
     def test_a_rate_limit_is_a_429_or_a_403_with_no_request_left_or_a_time_to_wait(self):  # decision 1138
         def answer(status, **headers):
