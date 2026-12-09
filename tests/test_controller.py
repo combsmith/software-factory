@@ -678,6 +678,16 @@ class Record(unittest.TestCase):
                        {"schema": "controller/2"}):
             with self.assertRaises(pass_.Refused, msg=broken):
                 passed(cfg=config(**broken))
+        # A waiting stamp after the pass's own now, or on no real date, is refused before any dispatch (issue 1805).
+        for at in ("2026-10-11T12:00:01Z", "2026-09-31T00:00:00Z"):
+            with self.assertRaises(pass_.Refused, msg=at):
+                passed(dict(reads(), waiting_issues=[{"number": 7, "at": at}]), now="2026-10-11T12:00:00Z")
+            with self.assertRaises(pass_.Refused, msg=at):     # after one stamped in time (Astra)
+                passed(dict(reads(), waiting_issues=[{"number": 6, "at": "2026-10-11T12:00:00Z"}, {"number": 8, "at": at}]),
+                       now="2026-10-11T12:00:00Z")
+        self.assertEqual(passed(dict(reads(), waiting_issues=[{"number": 7, "at": "2026-10-11T12:00:00Z"}]),
+                                now="2026-10-11T12:00:00Z")["record"]["reconciled"]["waiting_issues"][0]["at"],
+                         "2026-10-11T12:00:00Z")
 
     def test_an_item_whose_facts_are_not_facts_is_left_out_and_raises_one_alert(self):  # issue 193, security pass
         # A path git allows and the schema does not, such as one ending in a newline, from anyone's pull request: the

@@ -604,6 +604,10 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     if until is not None:
         record["advisory_doubt_until"] = until
     checked(record, "pass")
+    # The next pass would refuse a late or unparseable waiting stamp in this record, so refuse it now (issue 1805).
+    late = reads_.stamped_late(record)
+    if late:
+        raise Refused("pass/1: %s" % "; ".join(late))
     entries = record["pull_requests"] + record["issues"]
     ids = [record["pass"]] + [e["run"] for e in entries if e["run"] is not None]
     if len(set(ids)) != len(ids):
