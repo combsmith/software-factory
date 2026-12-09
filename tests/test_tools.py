@@ -7687,6 +7687,16 @@ class Context(unittest.TestCase):
         self.assertEqual(self.budgeted(decision="| a | b |\n|---|---|\n" + "| w — | w |\n" * 4 + "w " * 289), [])
         self.assertEqual(self.budgeted(decision="w " * 301, before=1), [])
 
+    def test_a_replaced_record_keeps_the_larger_budget(self):
+        # Issue 1780: a record whose Status opens "replaced by" keeps 450 words, so a long record can be replaced.
+        replaced = "Status: replaced by `docs/decisions/0001-x.md`."
+        self.assertEqual(self.budgeted(replaced, decision="w " * 400, why="w " * 50), [])
+        self.assertTrue(caught(self.budgeted(replaced, decision="w " * 401, why="w " * 50), "are 451 words, and the most is 450"))
+        for near in ("Status: replaced `docs/decisions/0001-x.md`.",
+                     "Status: accepted. Later replaced by `docs/decisions/0001-x.md`.",
+                     "Status: accepted.\n\nStatus: replaced by `docs/decisions/0001-x.md`."):
+            self.assertTrue(caught(self.budgeted(near, decision="w " * 300), "are 301 words, and the most is 300"), near)
+
     def test_a_new_records_one_heading_of_its_depth_is_its_title(self):
         # Issue 1174: a heading of one # after the title would end the section above it unread, and its words would be
         # counted by no budget: from the cutover it is refused, in the Status and in a section alike.
