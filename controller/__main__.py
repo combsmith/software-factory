@@ -378,12 +378,18 @@ def writes_seen(transport, config: dict, numbers: list, kept: dict, before, sinc
     fresh = before[-2].get("now") if before and len(before) > 1 and (before[-1].get("issues") or any(
         isinstance(e.get("item"), dict) and e["item"].get("type") == "issue" and e.get("code") in (reads_.MOVED, reads_.BUDGET)
         for e in before[-1].get("left_out") or [])) else None
-    fresh = fresh or (datetime.datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=1)).strftime(
+    short = (datetime.datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ") - datetime.timedelta(seconds=1)).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
+    fresh = fresh or short
     waiting = [{"number": n, "at": at} for n, at in waited.items() if not listed and n not in issues] + [
         {"number": n, "at": waited.get(n) or fresh} for n in waits + shorts]
-    # A stamp past the window misses writes, waiting or read now (Astra).
-    if reconcile.aged(waiting + reconcile.waiting_issues(before), since):
+    # An issue owed keeps its stamp, or takes one when first owed, until read whole; one owed unstamped is short (1780).
+    stamped = {e["number"] for e in waiting}
+    waiting += [{"number": n, "at": waited.get(n) or (short if n in owing else fresh)}
+                for n in dict.fromkeys(unread_issues) if n not in stamped]
+    # A stamp past the window misses writes, waiting, owed or read now (Astra).
+    if reconcile.aged(waiting + reconcile.waiting_issues(before) + [
+            {"number": n, "at": short} for n in owing if n not in waited], since):
         parts.append(([], [], False))
     stages.tell(tally)
     with stages.stage("seen_pushes"):

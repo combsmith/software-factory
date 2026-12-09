@@ -181,7 +181,7 @@ def left_issues(before, since=None) -> list:
 
 def waiting_issues(before) -> list:
     """The open issues a record before this pass did not read whole for the budget, each with its stamp, set when it
-    first waited, as the next pass reads them: kept unlisted, not begun, read short (issue 1800)."""
+    first waited, as the next pass reads them: kept unlisted, not begun, read short (1800), then those owed (1780)."""
     return list(_last(before).get("waiting_issues", []))
 
 
@@ -193,8 +193,8 @@ def aged(waiting, since: str) -> bool:
 
 
 def waiting_long(waiting, seen, home: str) -> list:
-    """The view's entry, its stamp as the key and named once, for each open issue `aged` finds waiting from before the
-    window, so a person told reconciliation is short sees which issue keeps it short (issue 1811)."""
+    """The view's entry, its stamp as the key and named once, for each issue `aged` finds waiting or owed from before
+    the window, so a person told reconciliation is short sees which issue keeps it short (1811)."""
     since = None if seen is None or errors(seen, "seen") else seen["since"]
     once = {}
     for e in waiting:

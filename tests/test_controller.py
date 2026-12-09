@@ -3428,7 +3428,8 @@ class Entry(unittest.TestCase):
         # Owed, or kept as left, by a pass that could not tell it, it is never read as left either (Muse).
         for held_ in (dict(held, owed_issues=[9]), dict(held, left_issues=[{"number": 9, "at": "2026-10-12T10:00:00Z"}])):
             record = entry_with(dict(before, reconciled=held_), tracked=(9,), listing=(5, 9))
-            self.assertEqual(([s for s in spied if s[1] == 9], "owed_issues" in record["reconciled"]), ([], False), held_)
+            self.assertEqual(([s for s in spied if s[1] == 9], "owed_issues" in record["reconciled"],
+                              "waiting_issues" in record["reconciled"]), ([], False, False), held_)
         # Owed and listed again, it is read once, as served (Muse).
         entry_with(dict(before, issues=[issue(5)], reconciled=dict(held, owed_issues=[41])), listing=(5, 41))
         self.assertEqual([s for s in spied if s[1] == 41], [("issue", 41, None)])
@@ -3483,7 +3484,8 @@ class Entry(unittest.TestCase):
         # Read short with a write on it, the write still reaches reconciliation, and the issue is owed (Astra).
         record = entry_with(before, short=(41,), wrote=("controller",))
         self.assertEqual((record["reconciled"]["owed_issues"], "write_unmatched" in record["alerts"]), ([41], True))
-        self.assertEqual(sorted(e["write"] for e in record["reconciliation"] if e["item"].endswith("/issues/41")), ["close", "label"])
+        self.assertEqual(sorted(e["write"] for e in record["reconciliation"] if e["item"].endswith("/issues/41")
+                                and e["alert"] != "issue_waiting_long"), ["close", "label"])
         # Its read not answered, as left or as gone, it is owed, and reconciliation is short (Kimi).
         for start in (before, kept):
             record = entry_with(start, unanswered=(41,))
@@ -3508,11 +3510,12 @@ class Entry(unittest.TestCase):
         record = entry_with(two, ended=(9, 41))
         self.assertEqual((record["reconciliation"], len(probes)), ([gone(9), gone(41)], 2))
         for start in (before, kept):
-            # Not read before the reads, the issue is owed whatever a later read of the repo answers (Carbon).
+            # Not read before the reads, the issue is owed whatever a later read of the repo answers (Carbon), and
+            # named only as owed from before the window (issue 1780).
             for repo in (False, (True, False), (False, True)):
                 record = entry_with(start, ended=(41,), repo=repo)
                 self.assertEqual((record["reconciled"]["owed_issues"], "reconciliation_unreadable" in record["alerts"],
-                                  record["reconciliation"]), ([41], True, []), repo)
+                                  [e["alert"] for e in record["reconciliation"]]), ([41], True, ["issue_waiting_long"]), repo)
         # Nothing left, nothing kept as left: the repo is not read.
         entry_with(dict(before, issues=[issue(5)]))
         self.assertEqual(probes, [])
@@ -3752,22 +3755,29 @@ class Entry(unittest.TestCase):
         record, _ = self.budgeted(waiting, 100, listing=(5, 6, 7), short=(6,))
         self.assertEqual((record["reconciled"]["waiting_issues"], unreadable(record)),
                          ([{"number": 6, "at": "2026-10-12T10:00:00Z"}], True))
-        # One owed and still open is read before those waiting; past the budget it stays owed, never waits (security).
+        # One owed and still open is read before those waiting; past the budget it stays owed, keeping its stamp behind
+        # those waiting, never taking a turn among them (security, issue 1780).
         owed = dict(waiting, reconciled=dict(waiting["reconciled"], owed_issues=[5, 6]))
         record, reads = self.budgeted(owed, 1, listing=(5, 6, 7))
         self.assertEqual((reads, record["reconciled"]["owed_issues"], unreadable(record)), ([(5, None)], [6], True))
-        self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-12T09:00:00Z"}])
+        self.assertEqual(record["reconciled"]["waiting_issues"], [{"number": 7, "at": "2026-10-12T09:00:00Z"},
+                                                                  {"number": 6, "at": "2026-10-12T10:00:00Z"}])
         # Read short, it stays owed too, behind the one not begun.
         record, _ = self.budgeted(owed, 1, listing=(5, 6, 7), short=(5,))
         self.assertEqual((record["reconciled"]["owed_issues"], record["reconciled"]["waiting_issues"]),
-                         ([6, 5], [{"number": 7, "at": "2026-10-12T09:00:00Z"}]))
-        # One waiting that leaves while the budget is spent is owed, and waits no more.
+                         ([6, 5], [{"number": 7, "at": "2026-10-12T09:00:00Z"}, {"number": 6, "at": "2026-10-12T10:00:00Z"},
+                                   {"number": 5, "at": "2026-10-11T05:59:59Z"}]))
+        # One waiting that leaves while the budget is spent is owed, its turn over, and keeps its stamp (issue 1780).
         record, reads = self.budgeted(dict(left, reconciled=dict(left["reconciled"], owed_issues=[50])), 1, listing=(5,))
         self.assertEqual((reads, record["reconciled"]["owed_issues"], record["reconciled"]["waiting_issues"]),
-                         ([(50, entry.seen_.LEFT)], [6, 41], [{"number": 5, "at": "2026-10-11T05:59:59Z"}]))
-        # Where the issues cannot be listed, none is read and none can be told to have left: those waiting keep waiting.
+                         ([(50, entry.seen_.LEFT)], [6, 41], [{"number": 5, "at": "2026-10-11T05:59:59Z"},
+                                                              {"number": 6, "at": "2026-10-11T06:00:00Z"},
+                                                              {"number": 41, "at": "2026-10-11T05:59:59Z"}]))
+        # Where the issues cannot be listed, none is read and none can be told to have left: those waiting keep waiting,
+        # and one now owed is stamped behind them (issue 1780).
         record, reads = self.budgeted(waiting, 100, listing=(5, 6, 7), whole=False)
-        self.assertEqual((reads, record["reconciled"]["waiting_issues"]), ([], waiting["reconciled"]["waiting_issues"]))
+        self.assertEqual((reads, record["reconciled"]["waiting_issues"]),
+                         ([], waiting["reconciled"]["waiting_issues"] + [{"number": 5, "at": "2026-10-11T05:59:59Z"}]))
 
     def waiting_before(self, waiting, listing):
         """A pass record listing `listing` as open issues, with `waiting` as `(number, stamp)` waiting in that order."""
@@ -3813,6 +3823,52 @@ class Entry(unittest.TestCase):
         self.assertEqual(reads, [(6, None)])
         self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [9, 4])
 
+    def test_an_owed_issue_keeps_its_stamp_until_it_is_read_whole(self):  # issue 1780
+        # The window starts at 2026-10-11T06:00:00Z. Issue 6 waits, then closes while owed issue 50 spends the budget.
+        unreadable = lambda record: "reconciliation_unreadable" in record["alerts"]
+        stamps = lambda record: {e["number"]: e["at"] for e in record["reconciled"].get("waiting_issues", [])}
+        earlier = lambda record: [dict(record, now="2026-10-12T10:00:00Z")]
+
+        def owes(waiting, owed, listing=(5,), budget=1, short=(), whole=True, tail=True, served=(5, 6)):
+            before = self.waiting_before(waiting, served)
+            before["reconciled"]["owed_issues"] = list(owed)
+            record, reads = self.budgeted(before, budget, listing=listing, short=short, whole=whole,
+                                          earlier=earlier(before) if tail else ())
+            # Every issue owed has its stamp.
+            self.assertLessEqual(set(record["reconciled"].get("owed_issues", [])), set(stamps(record)))
+            return dict(record, now="2026-10-12T11:00:00Z"), reads
+        for at, short in (("2026-10-11T06:00:00Z", False), ("2026-10-11T05:59:59Z", True)):
+            record, reads = owes([(6, at)], [50])
+            self.assertEqual((reads, record["reconciled"]["owed_issues"], stamps(record)[6]),
+                             ([(50, entry.seen_.LEFT)], [6], at))
+            # Read whole at last, it reads only from the window's start: short where its stamp is older.
+            record, reads = self.budgeted(record, 100, listing=(5,))
+            self.assertEqual((reads[0], 6 in stamps(record), unreadable(record)), ((6, entry.seen_.LEFT), False, short), at)
+            record, _ = self.budgeted(dict(record, now="2026-10-12T11:00:00Z"), 100, listing=(5,))
+            self.assertFalse(unreadable(record), at)
+        # Left and read short, it keeps its stamp too.
+        record, _ = owes([(6, "2026-10-12T09:00:00Z")], [50], budget=100, short=(6,))
+        self.assertEqual(stamps(record)[6], "2026-10-12T09:00:00Z")
+        # Owed by a pass that could not list, then open and not begun, it keeps its first stamp.
+        record, _ = owes([(6, "2026-10-12T09:00:00Z")], [], listing=(5, 6), whole=False)
+        self.assertEqual((record["reconciled"]["owed_issues"], stamps(record)[6]), ([5, 6], "2026-10-12T09:00:00Z"))
+        record, reads = self.budgeted(record, 1, listing=(5, 6))
+        self.assertEqual((reads, record["reconciled"]["owed_issues"]), ([(5, None)], [6]))
+        self.assertEqual(stamps(record)[6], "2026-10-12T09:00:00Z")
+        # First owed, read whole by the last pass, it takes a first wait's stamp: two back's now.
+        record, _ = owes([], [50])
+        self.assertEqual((record["reconciled"]["owed_issues"], stamps(record)[6]), ([6], "2026-10-12T10:00:00Z"))
+        # Owed by a record with no stamp for it, it is short when read whole, and whole the pass after.
+        record, reads = owes([], [6], budget=100, tail=False)
+        self.assertEqual((reads[0], unreadable(record)), ((6, entry.seen_.LEFT), True))
+        record, _ = self.budgeted(record, 100, listing=(5,))
+        self.assertFalse(unreadable(record))
+        # Owed and open, its stamp takes no turn among the waiting: owed first, then the waiting in the record's order,
+        # and the record holds those waiting before those owed.
+        record, reads = owes([(7, "2026-10-12T09:00:00Z"), (6, "2026-10-12T08:00:00Z")], [7], listing=(5, 6, 7),
+                             short=(7,), served=(5, 6, 7))
+        self.assertEqual((reads, list(stamps(record))), ([(7, None)], [6, 5, 7]))
+
     def test_a_short_pass_names_each_waiting_issue_stamped_before_the_window(self):  # issue 1811
         # The window starts at 2026-10-11T06:00:00Z: 6 waits from a second before it, 7 from inside it, and 5 starts
         # waiting now, stamped two back's now; 6 read short is in both records' lists, and named once.
@@ -3840,6 +3896,12 @@ class Entry(unittest.TestCase):
         self.assertIn("reconciliation_unreadable", record["alerts"])
         self.assertEqual([(e["item"], e["key"]) for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"],
                          [("https://github.com/%s/issues/%d" % (self.HOME, n), "2026-10-11T05:59:59Z") for n in (6, 7)])
+        # One owed from before the window, closed and not begun, is named too (issue 1780).
+        owed = self.waiting_before([(6, "2026-10-11T05:59:59Z")], (5, 6))
+        owed["reconciled"]["owed_issues"] = [50, 6]
+        record, _ = self.budgeted(owed, 1, listing=(5,), earlier=[dict(owed, now="2026-10-12T10:00:00Z")])
+        self.assertEqual([e["item"] for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"],
+                         ["https://github.com/%s/issues/6" % self.HOME])
 
     def test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable(self):  # issue 1802
         first = passed(reads(pulls=[]), now="2026-10-11T12:00:00Z")["record"]
