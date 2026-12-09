@@ -6,8 +6,8 @@ Status: accepted. 2026-12-08, the Solution Architect ruled; issue 1742. Amends t
 
 | What | Decided |
 |---|---|
-| The floor | The earlier of the oldest creation among the open items listed, and now less `BEHIND`, 45 days. Derived each pass, never stored. |
-| Reopened | A reopened item is listed again, so its creation pulls the floor back. |
+| The floor | The earlier of the oldest creation among the open items listed, and now less `BEHIND`, 45 days, not SA-1742's 35: a re-run keeps its creation. Derived each pass, never stored. |
+| Reopened | A reopened item, listed again, pulls the floor back. |
 | The stop | The walk ends at the first page holding a run created before the floor; rows before it are dropped. |
 | Whole at a floor | The page rules hold, and the ids kept plus the count below equal the first count. |
 | No floor | A creation that is no time, or an issue list read short: the whole list is read, as 1741 reads it. |
@@ -16,11 +16,11 @@ Status: accepted. 2026-12-08, the Solution Architect ruled; issue 1742. Amends t
 
 `adapters/records.py::_list` and `records.floor` hold the exact form; `controller/__main__.py` hands the floor.
 
-Limits: the count below asks `created=<F`, which waits on 1741's owed trial. The one-item reads in `harness/` still read the whole list until part 2. `controller/feed.py`'s reach stops at the floor. The stop takes GitHub's order, newest creation first. An opening Run (issue 342) predates its pull request, so it falls below a floor its issue does not set; dormant while no opener is configured.
+Limits: the count below asks `created=<F`, which waits on 1741's owed trial. The one-item reads in `harness/` still read the whole list until part 2. `controller/feed.py`'s reach stops at the floor. The stop takes GitHub's order, newest creation first. An opening Run (issue 342) predates its pull request, so it falls below a floor its issue does not set; dormant while no opener is set, issue 1792.
 
 ## Why
 
-Every pass reads every run ever dispatched, past 9,991 within months. A Run cannot predate its item, so every run older than the oldest open item is on a closed one, and the Kernel's per-item rules never read it. `BEHIND` keeps the cross-item windows. A re-run keeps its creation and moves its start, up to 30 days on, so `BEHIND` stands 30 days past the longest. A window by Run time was rejected: a reopened item would lose its Runs.
+Every pass reads every run ever dispatched, past 9,991 within months. A run older than the oldest open item is on a closed one, which no per-item rule reads. `BEHIND` keeps the cross-item windows. A re-run keeps its creation and moves its start, up to 30 days on, so `BEHIND` stands 30 days past the longest; the Builder ruled the departure. A window by Run time was rejected: a reopened item would lose its Runs.
 
 ## Boundaries
 
