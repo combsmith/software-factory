@@ -1257,7 +1257,7 @@ class Reread(unittest.TestCase):
                 unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: told.append(k) or tc.listed([])), \
                 unittest.mock.patch.object(reread.facts_, "snapshot", lambda *a, **k: (support.facts(), "t", HEAD)), \
                 unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
-            reread.item("t", config, 42, support.NOW, lambda: "2026-10-12T13:00:00Z", record=record)
+            reread.item("t", config, 42, support.NOW, lambda: "2026-10-13T13:00:00Z", record=record)
         return told[-1]["floor"]
 
     def test_the_read_again_hands_its_own_items_creation_as_the_floor(self):  # issue 1742
@@ -1282,8 +1282,9 @@ class Reread(unittest.TestCase):
         made = {"number": 42, "created_at": "2026-10-01T00:00:00Z"}
         unnamed = {"run": "123", "created_at": "2026-06-01T00:00:00Z", "status": "completed"}
         record = copy.deepcopy(RECORD)
-        record["context"]["unidentified_runs"] = [unnamed]
+        record["context"]["unidentified_runs"] = [dict(unnamed, run="124", created_at="2026-09-01T00:00:00Z"), unnamed]
         self.assertEqual(self.floor_told(made, record), "2026-06-01T00:00:00Z")
+        self.assertIsNone(self.floor_told(made, dict(record, schema="act/1")))
         record["context"]["unidentified_runs"] = []
         self.assertEqual(self.floor_told(made, record), "2026-08-27T13:00:00Z")
         # The pass's unnamed Runs unread, or one with no time, hand no floor: the whole list is read.

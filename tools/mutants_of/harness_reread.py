@@ -130,4 +130,7 @@ MUTANTS = [
     ("a pass's unnamed Runs unread still give a floor", 'harness/reread.py',
      '        if not isinstance(seen, list):\n            return None', '        if not isinstance(seen, list):\n            seen = []',
      ('tests.test_steps.Reread.test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted',)),
+    ("a record not a pass's still gives a floor", 'harness/reread.py',
+     'isinstance(record, dict) and not shared.errors(record, "pass")', 'isinstance(record, dict)',
+     ('tests.test_steps.Reread.test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted',)),
 ]

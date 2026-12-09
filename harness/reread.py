@@ -61,8 +61,8 @@ def floor(transport, home: str, number: int, now: str, record=None):
         return None
     created, seen = made.get("created_at") if isinstance(made, dict) else None, []
     if record is not None:
-        context = record.get("context") if isinstance(record, dict) else None
-        seen = context.get("unidentified_runs") if isinstance(context, dict) else None
+        valid = isinstance(record, dict) and not shared.errors(record, "pass")
+        seen = record["context"].get("unidentified_runs") if valid else None
         if not isinstance(seen, list):
             return None
     return records.floor([created] + [u.get("created_at") if isinstance(u, dict) else None for u in seen], now)
