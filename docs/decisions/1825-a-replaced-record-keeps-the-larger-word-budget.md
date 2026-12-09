@@ -1,4 +1,4 @@
-# 0000. A replaced record keeps the larger word budget
+# 1825. A replaced record keeps the larger word budget
 
 Status: accepted. 2026-12-09, the Solution Architect's ruling on issue 1780. Extends record 1166.
 
