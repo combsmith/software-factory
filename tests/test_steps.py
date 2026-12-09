@@ -953,7 +953,9 @@ class Apply(unittest.TestCase):
                                 ({"state": "already_applied", "key": "CR_astra"}, "shown")):
                 backs[:] = [back]
                 code, printed, ended, calls = self.go(advice=both, a_job=job)
-                self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], [code_, "shown"], back)
+                self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_, "key": "CR_astra"}
+                                                                if code_ == "shown" else {"lens": "astra", "code": code_},
+                                                                {"lens": "kimi", "code": "shown", "key": "CR_kimi"}], back)
             # A Lens not held is not shown; a content moved, or a Run superseded, shows none.
             shows[:] = []
             code, printed, ended, calls = self.go(advice=files("kimi", advice_of("kimi")), a_job=job)
@@ -972,6 +974,8 @@ class Apply(unittest.TestCase):
                 return apply_step._ended(admit["run"], admit["release"], ("superseded", "head_moved"))
             code, printed, ended, calls = self.go(advice=both, a_job=moved)
             self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["superseded"] * 2)
+            self.assertEqual([show[4] for show in shows], ["kimi"])     # none was written since
+            self.assertEqual(len(calls["minted"]), 1)     # the reads' token alone: none to write a check run
 
     def test_apply_shows_advice_in_time_and_through_a_token_it_revokes(self):  # decision 0224
         held = [{"lens": "astra", "code": "held"}, {"lens": "kimi", "code": "advice_missing"},
@@ -1005,8 +1009,9 @@ class Apply(unittest.TestCase):
         self.assertEqual([a["code"] for a in apply_step.show(held, None, refused, write, clock, 10)],
                          ["token_not_minted", "advice_missing", "token_not_minted"])
         revoked[0] = None
-        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10)[0],
-                         {"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"})
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10),
+                         [{"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"}, held[1],
+                          {"lens": "deep", "code": "token_not_revoked", "key": "CR_deep"}])
         revoked[0] = lambda: {}["revoked"]      # a revocation that raises is not confirmed
         self.assertEqual(apply_step.show(held, None, mint, write, clock, 10)[0],
                          {"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"})
