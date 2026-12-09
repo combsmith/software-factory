@@ -13,7 +13,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:10:23Z): the unfiltered list after A and B completed, before the re-run (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:10:23Z): the unfiltered list after A and B completed, before the re-run (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -32,35 +32,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:10:03Z",
-              "run_started_at": "2026-12-09T15:09:53Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:09:53Z"
             }
           ]
         }
@@ -73,7 +61,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:10:23Z): run A's pass artifacts after attempt 1, before the re-run (of each artifact listed, its id, name, expired, created_at, updated_at, expires_at, workflow_run are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:10:23Z): run A's pass artifacts after attempt 1, before the re-run (each artifact its id, name, expired, created_at and workflow_run.id kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -95,14 +83,8 @@
               "name": "pass",
               "expired": false,
               "created_at": "2026-12-09T15:10:00Z",
-              "updated_at": "2026-12-09T15:10:00Z",
-              "expires_at": "2027-03-09T15:09:53Z",
               "workflow_run": {
-                "id": 48332819556,
-                "repository_id": 1414593263,
-                "head_repository_id": 1414593263,
-                "head_branch": "trial/p-95",
-                "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b"
+                "id": 48332819556
               }
             }
           ]
@@ -116,7 +98,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:10:23Z): run A, before the re-run (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:10:23Z): run A, before the re-run (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json"
         },
@@ -131,19 +113,13 @@
         },
         "body": {
           "id": 48332819556,
-          "name": "p95-rerun-completion",
-          "path": ".github/workflows/p95-rerun-completion.yml",
-          "head_branch": "trial/p-95",
           "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-          "event": "push",
           "status": "completed",
           "conclusion": "success",
           "run_attempt": 1,
-          "run_number": 1,
           "created_at": "2026-12-09T15:09:53Z",
           "updated_at": "2026-12-09T15:10:03Z",
-          "run_started_at": "2026-12-09T15:09:53Z",
-          "previous_attempt_url": null
+          "run_started_at": "2026-12-09T15:09:53Z"
         }
       }
     },
@@ -177,7 +153,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:10:32Z): run A while attempt 2 runs, before it fails (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:10:32Z): run A while attempt 2 runs, before it fails (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json"
         },
@@ -192,19 +168,13 @@
         },
         "body": {
           "id": 48332819556,
-          "name": "p95-rerun-completion",
-          "path": ".github/workflows/p95-rerun-completion.yml",
-          "head_branch": "trial/p-95",
           "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-          "event": "push",
           "status": "in_progress",
           "conclusion": null,
           "run_attempt": 2,
-          "run_number": 1,
           "created_at": "2026-12-09T15:09:53Z",
           "updated_at": "2026-12-09T15:10:31Z",
-          "run_started_at": "2026-12-09T15:10:24Z",
-          "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+          "run_started_at": "2026-12-09T15:10:24Z"
         }
       }
     },
@@ -215,7 +185,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:10:33Z): the unfiltered list while attempt 2 runs (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:10:33Z): the unfiltered list while attempt 2 runs (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -234,35 +204,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "in_progress",
               "conclusion": null,
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:10:31Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -275,7 +233,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:10:33Z): run A's pass artifacts while attempt 2 runs, before it fails (of each artifact listed, its id, name, expired, created_at, updated_at, expires_at, workflow_run are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:10:33Z): run A's pass artifacts while attempt 2 runs, before it fails (each artifact its id, name, expired, created_at and workflow_run.id kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -302,7 +260,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:11:41Z): run A, the first read that gives attempt 2 completed (the polls before it are not kept) (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:11:41Z): run A, the first read that gives attempt 2 completed (the polls before it are not kept) (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json"
         },
@@ -317,19 +275,13 @@
         },
         "body": {
           "id": 48332819556,
-          "name": "p95-rerun-completion",
-          "path": ".github/workflows/p95-rerun-completion.yml",
-          "head_branch": "trial/p-95",
           "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-          "event": "push",
           "status": "completed",
           "conclusion": "failure",
           "run_attempt": 2,
-          "run_number": 1,
           "created_at": "2026-12-09T15:09:53Z",
           "updated_at": "2026-12-09T15:11:38Z",
-          "run_started_at": "2026-12-09T15:10:24Z",
-          "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+          "run_started_at": "2026-12-09T15:10:24Z"
         }
       }
     },
@@ -340,7 +292,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:41Z): the unfiltered list at once after attempt 2 completed (+0 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:41Z): the unfiltered list at once after attempt 2 completed (+0 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -359,35 +311,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -400,7 +340,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100&status=completed (gh api, at 2026-12-09T15:11:41Z): the completed list at once after attempt 2 completed (+0 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100&status=completed (gh api, at 2026-12-09T15:11:41Z): the completed list at once after attempt 2 completed (+0 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -419,19 +359,13 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             }
           ]
         }
@@ -444,7 +378,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:11:42Z): run A's pass artifacts at once after attempt 2 completed, having failed before its upload (+0 s) (of each artifact listed, its id, name, expired, created_at, updated_at, expires_at, workflow_run are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:11:42Z): run A's pass artifacts at once after attempt 2 completed, having failed before its upload (+0 s) (each artifact its id, name, expired, created_at and workflow_run.id kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -471,7 +405,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:42Z): the unfiltered list 1 s after attempt 2 completed (+1 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:42Z): the unfiltered list 1 s after attempt 2 completed (+1 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -490,35 +424,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -531,7 +453,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:44Z): the unfiltered list 3 s after attempt 2 completed (+3 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:44Z): the unfiltered list 3 s after attempt 2 completed (+3 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -550,35 +472,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -591,7 +501,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:46Z): the unfiltered list 5 s after attempt 2 completed (+5 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:46Z): the unfiltered list 5 s after attempt 2 completed (+5 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -610,35 +520,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -651,7 +549,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:51Z): the unfiltered list 10 s after attempt 2 completed (+10 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:51Z): the unfiltered list 10 s after attempt 2 completed (+10 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -670,35 +568,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -711,7 +597,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:56Z): the unfiltered list 15 s after attempt 2 completed (+15 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:56Z): the unfiltered list 15 s after attempt 2 completed (+15 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -730,35 +616,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -771,7 +645,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:01Z): the unfiltered list 20 s after attempt 2 completed (+20 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:01Z): the unfiltered list 20 s after attempt 2 completed (+20 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -790,35 +664,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -831,7 +693,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:11Z): the unfiltered list 30 s after attempt 2 completed (+30 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:11Z): the unfiltered list 30 s after attempt 2 completed (+30 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -850,35 +712,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -891,7 +741,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:26Z): the unfiltered list 45 s after attempt 2 completed (+45 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:26Z): the unfiltered list 45 s after attempt 2 completed (+45 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -910,35 +760,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -951,7 +789,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:41Z): the unfiltered list 60 s after attempt 2 completed (+60 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:41Z): the unfiltered list 60 s after attempt 2 completed (+60 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -970,35 +808,23 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             },
             {
               "id": 48332819556,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-              "event": "push",
               "status": "completed",
               "conclusion": "failure",
               "run_attempt": 2,
-              "run_number": 1,
               "created_at": "2026-12-09T15:09:53Z",
               "updated_at": "2026-12-09T15:11:38Z",
-              "run_started_at": "2026-12-09T15:10:24Z",
-              "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+              "run_started_at": "2026-12-09T15:10:24Z"
             }
           ]
         }
@@ -1011,7 +837,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100&status=completed (gh api, at 2026-12-09T15:12:41Z): the completed list 60 s after attempt 2 completed (+60 s) (of each run listed, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100&status=completed (gh api, at 2026-12-09T15:12:41Z): the completed list 60 s after attempt 2 completed (+60 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -1030,19 +856,13 @@
           "workflow_runs": [
             {
               "id": 48332870227,
-              "name": "p95-rerun-completion",
-              "path": ".github/workflows/p95-rerun-completion.yml",
-              "head_branch": "trial/p-95",
               "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30",
-              "event": "push",
               "status": "completed",
               "conclusion": "success",
               "run_attempt": 1,
-              "run_number": 2,
               "created_at": "2026-12-09T15:10:07Z",
               "updated_at": "2026-12-09T15:10:22Z",
-              "run_started_at": "2026-12-09T15:10:07Z",
-              "previous_attempt_url": null
+              "run_started_at": "2026-12-09T15:10:07Z"
             }
           ]
         }
@@ -1055,7 +875,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:12:42Z): run A's pass artifacts 60 s after attempt 2 completed (+60 s) (of each artifact listed, its id, name, expired, created_at, updated_at, expires_at, workflow_run are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:12:42Z): run A's pass artifacts 60 s after attempt 2 completed (+60 s) (each artifact its id, name, expired, created_at and workflow_run.id kept)",
         "headers": {
           "accept": "application/vnd.github+json",
           "cache-control": "no-cache"
@@ -1082,7 +902,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1 (gh api, at 2026-12-09T15:12:42Z): run A's attempt 1 (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1 (gh api, at 2026-12-09T15:12:42Z): run A's attempt 1 (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json"
         },
@@ -1097,19 +917,13 @@
         },
         "body": {
           "id": 48332819556,
-          "name": "p95-rerun-completion",
-          "path": ".github/workflows/p95-rerun-completion.yml",
-          "head_branch": "trial/p-95",
           "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-          "event": "push",
           "status": "completed",
           "conclusion": "success",
           "run_attempt": 1,
-          "run_number": 1,
           "created_at": "2026-12-09T15:09:53Z",
           "updated_at": "2026-12-09T15:10:03Z",
-          "run_started_at": "2026-12-09T15:09:53Z",
-          "previous_attempt_url": null
+          "run_started_at": "2026-12-09T15:09:53Z"
         }
       }
     },
@@ -1120,7 +934,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/2 (gh api, at 2026-12-09T15:12:42Z): run A's attempt 2 (of the run, its id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at, previous_attempt_url are kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/2 (gh api, at 2026-12-09T15:12:42Z): run A's attempt 2 (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
         "headers": {
           "accept": "application/vnd.github+json"
         },
@@ -1135,19 +949,13 @@
         },
         "body": {
           "id": 48332819556,
-          "name": "p95-rerun-completion",
-          "path": ".github/workflows/p95-rerun-completion.yml",
-          "head_branch": "trial/p-95",
           "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b",
-          "event": "push",
           "status": "completed",
           "conclusion": "failure",
           "run_attempt": 2,
-          "run_number": 1,
           "created_at": "2026-12-09T15:10:27Z",
           "updated_at": "2026-12-09T15:11:38Z",
-          "run_started_at": "2026-12-09T15:10:24Z",
-          "previous_attempt_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1"
+          "run_started_at": "2026-12-09T15:10:24Z"
         }
       }
     },
@@ -1158,7 +966,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p95-rerun-completion.yml?ref=74507888f2bf2ab00f8eacb9992c4691fef26a30 (gh api, at 2026-12-09T15:12:43Z): the trial workflow at run B's head_sha, which holds run A's file unchanged, read before the clean-up (the whole file is kept)",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p95-rerun-completion.yml?ref=74507888f2bf2ab00f8eacb9992c4691fef26a30 (gh api, at 2026-12-09T15:12:43Z): the trial workflow at run B's head_sha, which holds run A's file unchanged, read before the clean-up (its content decoded from base64, the whole file kept)",
         "headers": {
           "accept": "application/vnd.github+json"
         },
