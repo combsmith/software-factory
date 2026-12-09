@@ -53,8 +53,9 @@ def held(record) -> dict:
 
 
 def floor(transport, home: str, number: int, now: str, record=None):
-    """Where this item's read of the run list may stop (issue 1742): the earliest of its creation, now less `BEHIND`,
-    and the creations of the unnamed Runs `record` lists (decision 1794). None, the whole list, where any is unread."""
+    """Where this item's read of the run list may stop (issue 1742): the earliest of its creation less `LIFE`, now less
+    `BEHIND`, and the unnamed Runs' creations `record` lists, as they are (decisions 1794, 1822). None where any is
+    unread."""
     try:
         made = pull.read(transport, home, number)
     except Unanswered:
@@ -65,7 +66,7 @@ def floor(transport, home: str, number: int, now: str, record=None):
         seen = record["context"].get("unidentified_runs") if valid else None
         if not isinstance(seen, list):
             return None
-    return records.floor([created] + [u.get("created_at") if isinstance(u, dict) else None for u in seen], now)
+    return records.floor([created], now, [u.get("created_at") if isinstance(u, dict) else None for u in seen])
 
 
 def item(transport, config: dict, number: int, now: str, clock, name_pause: bool = False, record=None) -> tuple:

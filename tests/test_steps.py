@@ -1320,8 +1320,9 @@ class Reread(unittest.TestCase):
         made = {"number": 42, "created_at": "2026-10-10T00:00:00Z"}
         unnamed = {"run": "123", "created_at": "2026-06-01T00:00:00Z", "status": "completed"}
         record = copy.deepcopy(RECORD)
-        record["context"]["unidentified_runs"] = [dict(unnamed, run="124", created_at="2026-09-01T00:00:00Z"), unnamed]
-        self.assertEqual(self.floor_told(made, record), "2026-04-27T00:00:00Z")
+        record["context"]["unidentified_runs"] = [dict(unnamed, run="124", created_at="2026-09-01T00:00:00Z"), unnamed,
+                                                  dict(unnamed, run="125", created_at="2026-08-01T00:00:00Z")]
+        self.assertEqual(self.floor_told(made, record), "2026-06-01T00:00:00Z")
         self.assertIsNone(self.floor_told(made, dict(record, schema="act/1")))
         record["context"]["unidentified_runs"] = []
         self.assertEqual(self.floor_told(made, record), "2026-08-27T13:00:00Z")

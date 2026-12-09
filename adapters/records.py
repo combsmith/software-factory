@@ -113,14 +113,14 @@ def read_at(answer: dict) -> dict:
     return {"read": "runs", "date": _http_date(headers.get("date")), "age": int(age)}
 
 
-def floor(created, now: str):
-    """Where a read of the run list may stop (issue 1742): the earliest of `now` less `BEHIND` and the items' creations,
-    `created`, each less `LIFE`. None, a full read, where any of them is no time."""
-    created = list(created)
-    if not _time(now) or not all(_time(c) for c in created):
+def floor(created, now: str, runs=()):
+    """Where a read of the run list may stop (issue 1742): the earliest of `now` less `BEHIND`, the items' creations,
+    `created`, each less `LIFE`, and the Runs', `runs`, as they are. None, a full read, where any is no time."""
+    created, runs = list(created), list(runs)
+    if not _time(now) or not all(_time(c) for c in created + runs):
         return None
     try:
-        return min([_less(now, BEHIND)] + [_less(c, LIFE) for c in created])
+        return min([_less(now, BEHIND)] + [_less(c, LIFE) for c in created] + runs)
     except OverflowError:
         return None
 
