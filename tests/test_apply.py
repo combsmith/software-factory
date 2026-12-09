@@ -1136,6 +1136,45 @@ class RoleWrites(unittest.TestCase):
         effects.role_write(hub, ITEM, "create_check_run", info, LOGIN)
         self.assertEqual(hub.sent[1]["body"]["output"]["annotations"][0]["annotation_level"], "notice")
 
+    def test_an_advisory_check_run_is_neutral_its_lenss_own_and_read_back_like_a_roles(self):  # decision 0224
+        # An advisory Lens's Result is shown as one check run, named for the Lens and keyed by the Run and the Lens,
+        # neutral and complete, on the head, with the output `advice.shown` built; the token sends nothing else.
+        advice = effects.advice
+        output = advice.shown(json.loads((ROOT / "examples" / "advice.json").read_text()))
+        listed = ("GET", "/repos/%s/commits/%s/check-runs?check_name=advisory-astra&filter=all&per_page=100"
+                  % (ITEM["repo"], HEAD))
+        made = lambda **over: dict({"id": 78, "node_id": "CR_kwDOA8", "external_id": "%s:astra" % RUN, "head_sha": HEAD,
+                                    "name": "advisory-astra", "status": "completed", "conclusion": "neutral",
+                                    "app": {"slug": "combsmith-sf-pr-review"}, "output": {"annotations_count": 1}},
+                                   **over)
+        created = ("POST", "/repos/%s/check-runs" % ITEM["repo"])
+        hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(made(), 201)))
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN),
+                         {"state": "applied", "key": "CR_kwDOA8", "surfaces": {}, "reason": None})
+        self.assertEqual(hub.sent[1]["body"], {"name": "advisory-astra", "head_sha": HEAD, "external_id": RUN + ":astra",
+                                               "status": "completed", "conclusion": "neutral", "output": output})
+        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made()]})),
+                     (("GET", "/repos/%s/check-runs/78" % ITEM["repo"]), ok(made())))
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "already_applied")
+        for wrong in (made(output={"annotations_count": 0}), made(conclusion="success")):
+            hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(wrong, 201)))
+            self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "sent", wrong)
+        hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(None, 403)))
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["reason"], "token_refused")
+        # An output `shown` would not build, another conclusion, name, key or commit, is refused before it leaves.
+        permits, patterns = effects.advisory_permits(ITEM, HEAD, "astra", RUN)
+        body = dict(hub.sent[1]["body"])
+        check = permits[created]
+        self.assertTrue(check(body))
+        for over in ({"conclusion": "success"}, {"name": "advisory-kimi"}, {"external_id": RUN + ":kimi"},
+                     {"head_sha": "0" * 40}, {"status": "in_progress"}, {"details_url": "https://example.com"},
+                     {"output": dict(output, title="All clear")}, {"output": dict(output, text="more")},
+                     {"output": dict(output, annotations=[dict(output["annotations"][0], annotation_level="failure")])}):
+            self.assertFalse(check(dict(body, **over)), over)
+        self.assertEqual(sorted(permits), [listed, created])
+        self.assertEqual([path.pattern for _, path, _ in patterns],
+                         [r"/repos/%s/check-runs/[1-9][0-9]{0,18}" % re.escape(ITEM["repo"])])
+
     def test_the_role_app_is_granted_what_apply_reads_again(self):  # the Maintainer, 2026-10-22
         # Granted, and read again by trial P-39 on 2026-10-27: apply reads the item, the run records and the Pause
         # again with the Role App's own token, read-only (decision 0184: slice 1's third dry run stopped without the Pause).
