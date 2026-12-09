@@ -186,13 +186,13 @@ def waiting_issues(before) -> list:
 
 
 def unmatched_waiting(before, waiting, home: str) -> list:
-    """Each unmatched write the last record names on an issue in `waiting`, as `reconcile` finds one: a waiting issue's
-    writes are not read, so its alert stands until a read decides it again (issue 1752)."""
+    """Each unmatched write the last record names on an issue in `waiting`, whose writes are not read, as `reconcile`
+    finds one, until a read decides it (issue 1752); never a dispatch or re-run, read from the runs every pass."""
     numbers = {key({"repo": home, "type": "issue", "number": n}): n for n in waiting}
     named = before[-1].get("reconciliation") if isinstance(before, list) and before else None
     return [{"by": e["by"], "kind": e["write"], "item": {"repo": home, "type": "issue", "number": numbers[e["item"]]},
              "key": e["key"]} for e in (named if isinstance(named, list) else [])
-            if e["alert"] == "write_unmatched" and e["item"] in numbers]
+            if e["alert"] == "write_unmatched" and e["write"] not in ("dispatch", "rerun") and e["item"] in numbers]
 
 
 def aged(waiting, since: str) -> bool:

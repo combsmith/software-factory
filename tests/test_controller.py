@@ -3808,23 +3808,25 @@ class Entry(unittest.TestCase):
 
     def test_a_waiting_issue_keeps_its_unmatched_write_alert_until_it_is_read_whole(self):  # issue 1752
         alerted = lambda record: [e["item"] for e in record["reconciliation"] if e["alert"] == "write_unmatched"]
-        six = "https://github.com/%s/issues/6" % self.HOME
+        six, seven = ("https://github.com/%s/issues/%d" % (self.HOME, n) for n in (6, 7))
         later = lambda record: dict(record, now="2026-10-12T11:00:00Z")
         behind = lambda record, *first: dict(later(record), reconciled=dict(record["reconciled"], waiting_issues=[
             {"number": n, "at": "2026-10-12T09:00:00Z"} for n in first]))
         found, _ = self.budgeted(self.waiting_before([], (5, 6, 7)), 3, listing=(5, 6, 7), wrote=(6,))
         self.assertEqual(alerted(found), [six])
-        record, reads = self.budgeted(behind(found, 7, 5), 1, listing=(5, 6, 7))
+        record, reads = self.budgeted(behind(found, 7, 5), 1, listing=(5, 6, 7), wrote=(7,))
         self.assertEqual((reads, [e["number"] for e in record["reconciled"]["waiting_issues"]]), ([(7, None)], [5, 6]))
-        self.assertEqual((alerted(record), "write_unmatched" in record["alerts"]), ([six], True))
+        self.assertEqual((alerted(record), "write_unmatched" in record["alerts"]), ([seven, six], True))
         record, reads = self.budgeted(later(record), 1, listing=(5, 6, 7))
-        self.assertEqual((reads, alerted(record)), ([(5, None)], [six]))
-        # Read whole again, its alert ends.
+        self.assertEqual((reads, alerted(record)), ([(5, None)], [seven, six]))
+        # Begun and read short, it still waits, and its alert stands.
+        record, reads = self.budgeted(later(record), 1, listing=(5, 6, 7), short=(6,))
+        self.assertEqual((reads, alerted(record)), ([(6, None)], [seven, six]))
+        # Each read whole ends its own alert alone.
         record, reads = self.budgeted(later(record), 1, listing=(5, 6, 7))
-        self.assertEqual((reads, alerted(record), "write_unmatched" in record["alerts"]), ([(6, None)], [], False))
-        # Only the last record's alert is carried.
-        record, _ = self.budgeted(behind(record, 7, 5), 1, listing=(5, 6, 7), earlier=[found])
-        self.assertEqual((6 in [e["number"] for e in record["reconciled"]["waiting_issues"]], alerted(record)), (True, []))
+        self.assertEqual((reads, alerted(record)), ([(7, None)], [six]))
+        record, reads = self.budgeted(later(record), 2, listing=(5, 6, 7))
+        self.assertEqual((reads, alerted(record), "write_unmatched" in record["alerts"]), ([(5, None), (6, None)], [], False))
 
     def test_an_issue_read_short_on_every_pass_does_not_stop_the_other_waiting_issues_being_read(self):  # issue 1800
         # Issue 5 waits longest and reads short on every pass; at a budget of one, 6 and 7 are still read in turn.
