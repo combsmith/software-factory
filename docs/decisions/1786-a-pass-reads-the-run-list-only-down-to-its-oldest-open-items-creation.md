@@ -6,21 +6,21 @@ Status: accepted. 2026-12-08, the Solution Architect ruled; issue 1742. Amends t
 
 | What | Decided |
 |---|---|
-| The floor | The earlier of the oldest listed open item's creation, and now less `BEHIND`, 45 days, not SA-1742's 35. Derived each pass, never stored. |
+| The floor | The earlier of the oldest listed open item's creation, and now less `BEHIND`, 45 days, not SA-1742's 35: a re-run keeps its creation. Derived each pass, never stored. |
 | Reopened | A reopened item, listed again, pulls the floor back. |
-| The stop | The walk ends at the first page holding a run below the floor, dropping those below. |
+| The stop | The walk ends at the first page holding a run created before the floor, dropping earlier rows. |
 | Whole at a floor | The page rules hold and kept ids plus the count below equal the first count. |
-| No floor | A creation not a time, or an issue list read short: the whole list, as 1741 does. |
+| No floor | A creation that is no time, or an issue list read short: the whole list, as in 1741. |
 | Fail closed | The count below unanswered or no whole number, the sum off, or `SLICES` slices above the floor: not whole. |
 | What bounds it | The runs created since the floor, not the list's age. |
 
-`adapters/records.py::_list` and `records.floor` hold the exact form; `controller/__main__.py` hands the floor, `harness/reread.py` and `harness/read.py` their own item's.
+`adapters/records.py::_list` and `records.floor` hold the exact form; `controller/__main__.py` hands the floor.
 
-Limits: the count below's `created=<F` waits on 1741's owed trial. `controller/feed.py`'s reach stops at the floor. The stop takes GitHub's newest-creation-first order. An opening Run (issue 342) predates its pull request, so falls below a floor its issue does not set; dormant while no opener is set, issue 1792. Below the floor, `run_unnamed` (and its count toward `runs_unnamed`) and `runs_never_started` age out with no person's act, narrowing 0036 and 0116; issue 1793. An act's floor can sit above its pass's: `runs_unnamed` and `runs_never_started` count fewer.
+Limits: the count below's `created=<F` waits on 1741's owed trial. `harness/`'s one-item reads read the whole list until part 2. `controller/feed.py`'s reach stops at the floor. The stop takes GitHub's newest-creation-first order. An opening Run (issue 342) predates its pull request, so falls below a floor its issue does not set; dormant while no opener is set, issue 1792. Below the floor, `run_unnamed` (and its count toward `runs_unnamed`) and `runs_never_started` age out with no person's act, narrowing 0036 and 0116; issue 1793.
 
 ## Why
 
-Every pass reads every run ever dispatched, past 9,991 within months. A run older than the oldest open item is on a closed one, which no per-item rule reads. `BEHIND` keeps the cross-item windows. A re-run keeps its creation, starting up to 30 days on, so `BEHIND` stands 30 days past the longest; the Builder ruled the departure. A window by Run time was rejected: a reopened item loses its Runs.
+Every pass reads every run ever dispatched, past 9,991 within months. A run older than the oldest open item is on a closed one, which no per-item rule reads. `BEHIND` keeps the cross-item windows. A re-run keeps its creation, starting up to 30 days on, so `BEHIND` stands 30 days past the longest; the Builder ruled the departure. A window by Run time was rejected: a reopened item would lose its Runs.
 
 ## Boundaries
 
@@ -38,4 +38,3 @@ Every pass reads every run ever dispatched, past 9,991 within months. A run olde
 | The open issues' creations, a reopened one's too, move the floor | `tests/test_controller.py::Entry.test_the_floor_is_the_oldest_listed_creation_issues_included`, `controller/__main__.py`; mutant: "the open issues' creations do not move the floor" |
 | An issue list read short hands no floor | `tests/test_controller.py::Entry.test_a_creation_that_is_no_time_or_an_issue_list_read_short_hands_no_floor`, `controller/__main__.py`; mutant: "an issue list read short still gives a floor" |
 | No configured window over Runs reaches within 30 days of `BEHIND` | `tests/test_controller.py::Floor.test_no_configured_window_over_runs_reaches_past_behind`, `adapters/records.py`; mutant: "the floor stands no re-run behind the longest window" |
-| A one-item read hands its own item's creation, or no floor where it is unread | `tests/test_steps.py::Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor`, `tests/test_steps.py::Reader.test_the_reader_writes_the_tasks_inputs`, `harness/reread.py`; mutant: "the read again hands the run list no floor" |
