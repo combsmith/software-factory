@@ -10,10 +10,12 @@ import ast
 import contextlib
 import concurrent.futures
 import copy
+import datetime
 import io
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -2188,10 +2190,10 @@ class Entry(unittest.TestCase):
         return handed[0]
 
     def test_the_floor_is_the_oldest_listed_creation_issues_included(self):  # issue 1742
-        # The issue, opened 400 days back and listed again as reopened, moves the floor to its creation.
+        # The issue, opened 400 days back and listed again as reopened, moves the floor to its creation less `LIFE`.
         self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {5: "2025-09-07T08:00:00Z", 6: "2026-10-10T00:00:00Z"}),
-                         "2025-09-07T08:00:00Z")
-        self.assertEqual(self.floor_handed({7: "2026-08-01T00:00:00Z"}, {5: "2026-10-10T00:00:00Z"}), "2026-08-01T00:00:00Z")
+                         "2025-08-06T08:00:00Z")
+        self.assertEqual(self.floor_handed({7: "2026-08-01T00:00:00Z"}, {5: "2026-10-10T00:00:00Z"}), "2026-06-30T00:00:00Z")
         # Every item newer than BEHIND: now less 45 days.
         self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {}), "2026-08-28T12:00:00Z")
 
@@ -4232,9 +4234,27 @@ class Floor(unittest.TestCase):
     NOW = "2026-10-12T12:00:00Z"
 
     def test_the_floor_is_the_oldest_creation_or_now_less_behind(self):  # issue 1742
-        self.assertEqual(records.floor(["2026-10-01T00:00:00Z", "2026-08-01T09:00:00Z"], self.NOW), "2026-08-01T09:00:00Z")
+        self.assertEqual(records.floor(["2026-10-01T00:00:00Z", "2026-08-01T09:00:00Z"], self.NOW), "2026-06-30T09:00:00Z")
         self.assertEqual(records.floor(["2026-10-01T00:00:00Z"], self.NOW), "2026-08-28T12:00:00Z")
         self.assertEqual(records.floor([], self.NOW), "2026-08-28T12:00:00Z")
+
+    def test_an_opening_run_made_its_life_before_its_pull_request_is_at_the_floor(self):  # issue 1792
+        # A Run made at the floor is kept, one a second before it is below (`_list`'s own test holds the second).
+        made = datetime.datetime(2026, 9, 20) - datetime.timedelta(seconds=records.LIFE)
+        self.assertEqual(records.floor(["2026-09-20T00:00:00Z"], self.NOW), made.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.assertGreater(records.floor(["2026-09-20T00:00:00Z"], self.NOW),
+                           (made - datetime.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    def test_a_runs_life_spans_its_re_runs_and_one_attempt(self):  # issue 1792
+        # GitHub re-runs a run up to 30 days on; one attempt queues up to 24 hours, then runs every job to its timeout.
+        minutes = 0
+        for name in (CONTROLLER["workflows"][k] for k in ("run", "approval", "queue")):
+            text = (ROOT / ".github" / "workflows" / name).read_text()
+            called = re.findall(r"^    uses: [^ ]*/\.github/workflows/([a-z-]+\.yml)@", text, re.M)
+            for each in [text] + [(ROOT / ".github" / "workflows" / c).read_text() for c in called]:
+                minutes += sum(int(m) for m in re.findall(r"^    timeout-minutes: ([0-9]+)$", each, re.M))
+        self.assertGreater(minutes, 60)
+        self.assertGreaterEqual(records.LIFE - 30 * 24 * 60 * 60, 24 * 60 * 60 + minutes * 60)
 
     def test_a_creation_or_a_now_that_is_no_time_gives_no_floor(self):  # issue 1742
         for odd in (None, "2026-10-01", 7, "2026-10-01T00:00:00Z "):
