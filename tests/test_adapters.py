@@ -7911,6 +7911,76 @@ class PassRecords(unittest.TestCase):
         self.assertEqual([f["filename"] for f in compared["files"]], ["p94/b.txt"])
         self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
 
+    def test_trial_p95_shows_the_unfiltered_list_keeps_a_rerun_as_it_completes(self):  # issue 1773
+        # The list records reads gave run A with its re-run's attempt at once when attempt 2 completed and at each read
+        # through the minute after, where the completed list left it out; A's artifacts list gave none once it re-ran.
+        found = exchanges("P-95")
+        repo = json.loads((ROOT / "trials" / "P-95.json").read_text())["repo"]
+        a, b = 48332819556, 48332870227
+        runs = "/repos/%s/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100" % repo
+        run = "/repos/%s/actions/runs/%d" % (repo, a)
+        art = run + "/artifacts?name=pass&per_page=100"
+        first, last = body("P-95", 2), body("P-95", 19)["workflow_runs"][0]
+        said = [("GET", runs), ("GET", art), ("GET", run), ("POST", run + "/rerun"), ("GET", run), ("GET", runs),
+                ("GET", art), ("GET", run), ("GET", runs), ("GET", runs + "&status=completed"), ("GET", art)]
+        said += [("GET", runs)] * 9 + [("GET", runs + "&status=completed"), ("GET", art), ("GET", run + "/attempts/1"),
+                                       ("GET", run + "/attempts/2"),
+                                       ("GET", "/repos/%s/contents/.github/workflows/p95-rerun-completion.yml?ref=%s"
+                                        % (repo, last["head_sha"])),
+                                       ("GET", "/repos/%s/compare/%s...%s" % (repo, first["head_sha"], last["head_sha"]))]
+        self.assertEqual([tuple(e["request"]["call"].split()[:2]) for e in found], said)
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 3 + [201] + [200] * 22)
+        unfiltered, completed, artifacts = [0, 5, 8] + list(range(11, 20)), [9, 20], [1, 6, 10, 21]
+        for at in unfiltered + completed + artifacts:
+            self.assertEqual(found[at]["request"]["headers"].get("cache-control"), "no-cache", at)
+        asked = [datetime.datetime.strptime(re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1),
+                                            "%Y-%m-%dT%H:%M:%SZ") for e in found]
+        rows = {at: body("P-95", at)["workflow_runs"] for at in unfiltered + completed}
+        # (1): every unfiltered list counts the rows it gives, B then A.
+        self.assertEqual({(body("P-95", at)["total_count"], len(rows[at])) for at in unfiltered}, {(2, 2)})
+        self.assertEqual([[r["id"] for r in rows[at]] for at in unfiltered], [[b, a]] * 12)
+        self.assertEqual([(r["run_attempt"], r["status"], r["conclusion"]) for r in rows[0]],
+                         [(1, "completed", "success")] * 2)
+        self.assertEqual(rows[0][1], first)
+        self.assertEqual({r["id"]: r for at in unfiltered + completed for r in rows[at]}[b], rows[0][0])
+        running = body("P-95", 4)
+        self.assertEqual((running["run_attempt"], running["status"]), (2, "in_progress"))
+        self.assertEqual((rows[5][1]["run_attempt"], rows[5][1]["status"]), (2, "in_progress"))
+        # (2): from the first read of A that gives attempt 2 completed, at each read through 60 seconds after.
+        done = body("P-95", 7)
+        self.assertEqual((done["run_attempt"], done["status"], done["conclusion"]), (2, "completed", "failure"))
+        self.assertEqual((asked[7] - datetime.datetime.strptime(done["updated_at"], "%Y-%m-%dT%H:%M:%SZ")).seconds, 3)
+        self.assertEqual([(asked[at] - asked[7]).seconds for at in [8] + list(range(11, 20))],
+                         [0, 1, 3, 5, 10, 15, 20, 30, 45, 60])
+        for at in [8] + list(range(11, 20)):
+            self.assertEqual(rows[at][1], done, at)
+        self.assertEqual(last, rows[0][0])
+        # The completed list left A out at once and a minute after.
+        self.assertEqual([(asked[at] - asked[7]).seconds for at in completed + artifacts[2:]], [0, 60, 1, 61])
+        self.assertEqual([([r["id"] for r in rows[at]], body("P-95", at)["total_count"]) for at in completed],
+                         [([b], 1)] * 2)
+        # A's artifacts list: attempt 1's before the re-run, none while attempt 2 ran, nor after it failed.
+        before = body("P-95", 1)["artifacts"]
+        self.assertEqual([(x["id"], x["name"], x["expired"], x["workflow_run"]["id"]) for x in before],
+                         [(16298612880, "pass", False, a)])
+        self.assertLess(before[0]["created_at"], running["run_started_at"])
+        self.assertEqual([body("P-95", at) for at in artifacts[1:]], [{"total_count": 0, "artifacts": []}] * 3)
+        one, two = body("P-95", 22), body("P-95", 23)
+        self.assertEqual(one, first)
+        self.assertEqual((two["run_attempt"], two["conclusion"], two["run_started_at"]),
+                         (2, "failure", running["run_started_at"]))
+        # The trial workflow at B's head: a re-run fails before the upload, which differs from A's by one file outside it.
+        workflow = body("P-95", 24)
+        self.assertIn("permissions: {}\n", workflow)
+        fail = workflow.index("if: github.run_attempt != '1'\n        run: |\n          sleep 60\n          exit 1\n")
+        upload = workflow.index("uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
+                                "        with:\n          name: pass\n")
+        self.assertLess(fail, upload)
+        self.assertEqual(workflow.count("uses: "), 1)
+        compared = body("P-95", 25)
+        self.assertEqual([f["filename"] for f in compared["files"]], ["p95/b.txt"])
+        self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
+
     # Trial P-94's lists 0, 4 and 13 were asked with status=completed: the tests on them are rules on P-94's rows, read
     # as the unfiltered list would give them, not replays. List 7 alone was asked as the port now asks.
     A, B, C, D = 48104228387, 48104317793, 48104100000, 48104500000

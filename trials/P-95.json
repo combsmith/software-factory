@@ -1,0 +1,485 @@
+{
+  "schema": "trial/1",
+  "trial": "P-95",
+  "question": "In the canary, one workflow's two runs on one branch, A and then B, each upload an artifact named `pass` with `actions/upload-artifact` at cf430e030ddbb5b0abf93d22962f4752f3646cd9 (v7.0.2) and complete with `success`; the Maintainer then re-runs A whole, and attempt 2 waits a minute and fails before any upload. What does the list `adapters/passes.py`'s `records` reads, `GET /repos/{repo}/actions/workflows/{workflow}/runs?branch={branch}&per_page=100` with `Cache-Control: no-cache`, give for A at once when attempt 2 completes and through the minute after; and what does `GET /repos/{repo}/actions/runs/{run_id}/artifacts?name=pass&per_page=100` give for A then: attempt 1's artifact, or none? (issue 1773)",
+  "pass": "Stated before the run, from the limits of record 1783 and the Solution Architect's ruling of 2026-12-08 on issue 1764. Pass if (1) every read of the unfiltered list answers 200 and a `total_count` equal to the rows it lists; and (2) at every read of it from the first read of A that gives attempt 2 `completed` through 60 seconds after, the list gives A with `run_attempt` 2 and `status` `completed`, so `records` never reads B's record as the newest while A's re-run is out of the list. A fail of (2) with A missing means the unfiltered list, like the completed list in trial P-94, leaves a re-run out once it completes, and the limit in record 1783 stands for that window. Recorded, deciding nothing: the list before the re-run and while attempt 2 runs; the completed list at once and a minute after; what A's artifacts list gives before the re-run, while attempt 2 runs, at once after it fails and a minute later, with each artifact's id, `created_at` and `expired`; and what `attempts/1` and `attempts/2` give. Either answer of the artifacts list is safe for the port as record 1783 builds it: a listed artifact made before attempt 2 started is unread, and a list of none is unread. Not asked: a re-run of failed jobs alone; a re-run more than 100 runs back; `overwrite: true`; a re-run that succeeds. Every read is through the Maintainer's login in the canary alone; the runs are a trial workflow's on a branch of its own, `permissions: {}`, no secret, the artifact holding only its attempt's number; the branch and its workflow runs are deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-09T15:10:23Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:10:23Z): the unfiltered list after A and B completed, before the re-run (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:10:23 GMT", "x-github-request-id": "E70E:3795E3:1014C97:2E6E94D:6B196F5F"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:10:03Z", "run_started_at": "2026-12-09T15:09:53Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:10:23Z): run A's pass artifacts after attempt 1, before the re-run (each artifact its id, name, expired, created_at and workflow_run.id kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:10:23 GMT", "x-github-request-id": "E70F:206651:EF445F:2B34C61:6B196F5F"},
+        "body": {
+          "total_count": 1,
+          "artifacts": [
+            {
+              "id": 16298612880,
+              "name": "pass",
+              "expired": false,
+              "created_at": "2026-12-09T15:10:00Z",
+              "workflow_run": {"id": 48332819556}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:10:23Z): run A, before the re-run (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:10:24 GMT", "x-github-request-id": "E710:26F233:FC4567:2D86F21:6B196F60"},
+        "body": {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:10:03Z", "run_started_at": "2026-12-09T15:09:53Z"}
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/actions/runs/48332819556/rerun (gh api, at 2026-12-09T15:10:24Z): the re-run of the whole of run A",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 201,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:10:25 GMT", "x-github-request-id": "E711:29FFFB:EEB2E4:2B0BDF3:6B196F60"},
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:10:32Z): run A while attempt 2 runs, before it fails (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:10:33 GMT", "x-github-request-id": "E718:2C8431:FAE629:2D466D1:6B196F68"},
+        "body": {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "in_progress", "conclusion": null, "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:10:31Z", "run_started_at": "2026-12-09T15:10:24Z"}
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:10:33Z): the unfiltered list while attempt 2 runs (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:10:33 GMT", "x-github-request-id": "E719:5CA2A:ECA007:2AA9966:6B196F69"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "in_progress", "conclusion": null, "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:10:31Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:10:33Z): run A's pass artifacts while attempt 2 runs, before it fails (each artifact its id, name, expired, created_at and workflow_run.id kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:10:33 GMT", "x-github-request-id": "E71A:2B7D48:F51422:2C315C0:6B196F69"},
+        "body": {
+          "total_count": 0,
+          "artifacts": []
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556 (gh api, at 2026-12-09T15:11:41Z): run A, the first read that gives attempt 2 completed (the polls before it are not kept) (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:41 GMT", "x-github-request-id": "EEE6:19738F:E1D865:28F32BC:6B196FAD"},
+        "body": {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:41Z): the unfiltered list at once after attempt 2 completed (+0 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:41 GMT", "x-github-request-id": "EEE7:186AAD:E2DFD9:2920F14:6B196FAD"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100&status=completed (gh api, at 2026-12-09T15:11:41Z): the completed list at once after attempt 2 completed (+0 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:42 GMT", "x-github-request-id": "EEE8:2AAA1F:E32BA0:291CB56:6B196FAD"},
+        "body": {
+          "total_count": 1,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:11:42Z): run A's pass artifacts at once after attempt 2 completed, having failed before its upload (+0 s) (each artifact its id, name, expired, created_at and workflow_run.id kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:42 GMT", "x-github-request-id": "EEE9:186AAD:E2E6C2:29222A5:6B196FAE"},
+        "body": {
+          "total_count": 0,
+          "artifacts": []
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:42Z): the unfiltered list 1 s after attempt 2 completed (+1 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:42 GMT", "x-github-request-id": "EEEA:2012BB:E5140C:2986ABD:6B196FAE"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:44Z): the unfiltered list 3 s after attempt 2 completed (+3 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:44 GMT", "x-github-request-id": "EEEB:1C605D:E6D66F:29BD514:6B196FB0"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:46Z): the unfiltered list 5 s after attempt 2 completed (+5 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:46 GMT", "x-github-request-id": "EEEC:1A406C:CEFF3E:2579E75:6B196FB2"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:51Z): the unfiltered list 10 s after attempt 2 completed (+10 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:51 GMT", "x-github-request-id": "EEEE:184ED:E37ACA:2931858:6B196FB7"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:11:56Z): the unfiltered list 15 s after attempt 2 completed (+15 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:11:56 GMT", "x-github-request-id": "EEEF:3FC32A:DA1619:2781ECB:6B196FBC"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:01Z): the unfiltered list 20 s after attempt 2 completed (+20 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:01 GMT", "x-github-request-id": "EEF1:184ED:E3C79A:293F432:6B196FC1"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:11Z): the unfiltered list 30 s after attempt 2 completed (+30 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:11 GMT", "x-github-request-id": "EEF5:277EE2:E64A34:29B3161:6B196FCB"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:26Z): the unfiltered list 45 s after attempt 2 completed (+45 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:26 GMT", "x-github-request-id": "EEF8:184ED:E49D30:2965E58:6B196FDA"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100 (gh api, at 2026-12-09T15:12:41Z): the unfiltered list 60 s after attempt 2 completed (+60 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:41 GMT", "x-github-request-id": "EEFA:22EEB6:F5B966:2C4E845:6B196FE9"},
+        "body": {
+          "total_count": 2,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"},
+            {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100&status=completed (gh api, at 2026-12-09T15:12:41Z): the completed list 60 s after attempt 2 completed (+60 s) (each run its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:42 GMT", "x-github-request-id": "EEFB:4295B:F44CCF:2C14AEB:6B196FE9"},
+        "body": {
+          "total_count": 1,
+          "workflow_runs": [
+            {"id": 48332870227, "head_sha": "74507888f2bf2ab00f8eacb9992c4691fef26a30", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:10:07Z", "updated_at": "2026-12-09T15:10:22Z", "run_started_at": "2026-12-09T15:10:07Z"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/artifacts?name=pass&per_page=100 (gh api, at 2026-12-09T15:12:42Z): run A's pass artifacts 60 s after attempt 2 completed (+60 s) (each artifact its id, name, expired, created_at and workflow_run.id kept)",
+        "headers": {"accept": "application/vnd.github+json", "cache-control": "no-cache"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:42 GMT", "x-github-request-id": "EEFC:210037:10BCBDE:30782CF:6B196FEA"},
+        "body": {
+          "total_count": 0,
+          "artifacts": []
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/1 (gh api, at 2026-12-09T15:12:42Z): run A's attempt 1 (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:42 GMT", "x-github-request-id": "EEFD:F0BFA:1054C21:2F28F60:6B196FEA"},
+        "body": {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "success", "run_attempt": 1, "created_at": "2026-12-09T15:09:53Z", "updated_at": "2026-12-09T15:10:03Z", "run_started_at": "2026-12-09T15:09:53Z"}
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/48332819556/attempts/2 (gh api, at 2026-12-09T15:12:42Z): run A's attempt 2 (its id, head_sha, status, conclusion, run_attempt, created_at, updated_at, run_started_at kept)",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:43 GMT", "x-github-request-id": "EEFE:5E00A:10BCE1C:304E536:6B196FEA"},
+        "body": {"id": 48332819556, "head_sha": "c6f698ce381ada979e51735c25497cb03fb9846b", "status": "completed", "conclusion": "failure", "run_attempt": 2, "created_at": "2026-12-09T15:10:27Z", "updated_at": "2026-12-09T15:11:38Z", "run_started_at": "2026-12-09T15:10:24Z"}
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p95-rerun-completion.yml?ref=74507888f2bf2ab00f8eacb9992c4691fef26a30 (gh api, at 2026-12-09T15:12:43Z): the trial workflow at run B's head_sha, which holds run A's file unchanged, read before the clean-up (its content decoded from base64, the whole file kept)",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:43 GMT", "x-github-request-id": "EEFF:132003:FB22E2:2D5AEF6:6B196FEB"},
+        "body": "# Platform trial P-95 (combsmith/software-factory#1773): the runs list at a re-run's completion, and a run's\n# artifacts once its re-run fails before uploading. Attempt 1 uploads `pass` and succeeds. A re-run waits, then\n# fails before any upload. The file holds only the attempt's number.\nname: p95-rerun-completion\non:\n  push:\n    branches: [\"trial/p-95\"]\n    paths: [\"p95/**\", \".github/workflows/p95-rerun-completion.yml\"]\npermissions: {}\njobs:\n  pass:\n    name: p95 / pass\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    steps:\n      - name: Write the attempt's number\n        env:\n          ATTEMPT: ${{ github.run_attempt }}\n        run: |\n          mkdir pass\n          printf '{\"attempt\": %d}\\n' \"$ATTEMPT\" > pass/pass.json\n      - name: Wait, then fail before the upload, on a re-run\n        if: github.run_attempt != '1'\n        run: |\n          sleep 60\n          exit 1\n      - name: Upload the pass record\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: pass\n          path: pass/pass.json\n          if-no-files-found: error\n"
+      }
+    },
+    {
+      "request": {
+        "as": {"kind": "person", "name": "don-petry, the Maintainer, through his own gh login"},
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/compare/c6f698ce381ada979e51735c25497cb03fb9846b...74507888f2bf2ab00f8eacb9992c4691fef26a30 (gh api, at 2026-12-09T15:12:43Z): the comparison of A's head with B's (its status, ahead_by, behind_by and each file's filename and status are kept)",
+        "headers": {"accept": "application/vnd.github+json"},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {"content-type": "application/json; charset=utf-8", "date": "Wed, 09 Dec 2026 15:12:44 GMT", "x-github-request-id": "EF00:1EFBB:F2FF19:2BE47E0:6B196FEB"},
+        "body": {
+          "status": "ahead",
+          "ahead_by": 1,
+          "behind_by": 0,
+          "files": [
+            {"filename": "p95/b.txt", "status": "added"}
+          ]
+        }
+      }
+    }
+  ],
+  "removed": ["exchanges[0].request.headers.authorization", "exchanges[1].request.headers.authorization", "exchanges[2].request.headers.authorization", "exchanges[3].request.headers.authorization", "exchanges[4].request.headers.authorization", "exchanges[5].request.headers.authorization", "exchanges[6].request.headers.authorization", "exchanges[7].request.headers.authorization", "exchanges[8].request.headers.authorization", "exchanges[9].request.headers.authorization", "exchanges[10].request.headers.authorization", "exchanges[11].request.headers.authorization", "exchanges[12].request.headers.authorization", "exchanges[13].request.headers.authorization", "exchanges[14].request.headers.authorization", "exchanges[15].request.headers.authorization", "exchanges[16].request.headers.authorization", "exchanges[17].request.headers.authorization", "exchanges[18].request.headers.authorization", "exchanges[19].request.headers.authorization", "exchanges[20].request.headers.authorization", "exchanges[21].request.headers.authorization", "exchanges[22].request.headers.authorization", "exchanges[23].request.headers.authorization", "exchanges[24].request.headers.authorization", "exchanges[25].request.headers.authorization"],
+  "verdict": "pass"
+}
