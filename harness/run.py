@@ -120,6 +120,8 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     A ninth path, the workflow's form's, is the head the reader unpacked, which a review reads (decision 0138)."""
     inside = os.path.realpath(str(pathlib.Path.cwd() if base is None else base))
     record, run, facts, diff, texts, role, findings, out = paths[:8]
+    if not (isinstance(run, str) and RUN_ID.fullmatch(run)):    # in every form, so a refusal prints only an id
+        raise task.Refused("the Run id cannot be read")
     head = os.path.realpath(os.path.join(inside, paths[8])) if len(paths) > 8 else None
     if head is not None and not head.startswith(inside + os.sep):
         raise task.Refused("a path the job was given is outside the directory it runs in")
@@ -303,6 +305,18 @@ def from_folder(folder: str, out: str, base=None) -> list:
     return [named[0], run] + named[1:] + [out, os.path.join(folder, "head")]
 
 
+# What a refusal may print: one short line of words and ids; anything else prints its class alone.
+SAID = re.compile(r"[A-Za-z0-9_ ,.;/'-]{1,200}")
+
+
+def why(err) -> str:
+    """A refusal's or Stop's own words, the code's own text and ids (issue 1779); another fault's class alone."""
+    if not isinstance(err, (task.Refused, steps.Stop)):
+        return type(err).__name__
+    said = str(err).partition(":")[0]   # a schema's complaints, after the colon, can quote a value read
+    return "%s: %s" % (type(err).__name__, said) if SAID.fullmatch(said) else type(err).__name__
+
+
 def main(argv: list, job_env: dict) -> int:
     argv = argv or ["task", "result"]      # the workflow's form: the reader's folder, and the Result's
     if len(argv) not in (2, 8, 9):
@@ -314,7 +328,7 @@ def main(argv: list, job_env: dict) -> int:
             argv = from_folder(argv[0], argv[1])
         digest = job(argv, job_env, configuration())
     except (task.Refused, steps.Stop, OSError, ValueError) as err:
-        print("harness.run: %s" % type(err).__name__, file=sys.stderr)
+        print("harness.run: %s" % why(err), file=sys.stderr)
         return 1
     print("result.json %s" % digest)
     # The job's output, by the file GitHub names for a step's outputs: the digest alone, which `verify` and `apply`
