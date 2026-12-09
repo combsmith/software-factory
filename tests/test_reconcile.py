@@ -2150,6 +2150,8 @@ class Carried(unittest.TestCase):
         self.assertEqual(reconcile.waiting_long(waiting + [{"number": 8, "at": "2026-10-10T23:59:58Z"}], seen(), ITEM["repo"]),
                          [named, dict(named, item="https://github.com/%s/issues/8" % ITEM["repo"], key="2026-10-10T23:59:58Z")])
         # With no window read, no stamp can be told aged: the pass is short already, and names none.
+        # In both lists, an issue is named once, by its stamp from before the window wherever that stamp stands.
+        self.assertEqual(reconcile.waiting_long([{"number": 7, "at": SINCE}] + waiting + waiting, seen(), ITEM["repo"]), [named])
         self.assertEqual(reconcile.waiting_long(waiting, None, ITEM["repo"]), [])
         self.assertEqual(reconcile.waiting_long(waiting, dict(seen(), whole="yes"), ITEM["repo"]), [])
 

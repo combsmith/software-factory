@@ -641,4 +641,8 @@ MUTANTS = [
      'record["reconciled"].get("waiting_issues", []) + reconcile_.waiting_issues(before), reads.get("seen"),',
      'record["reconciled"].get("waiting_issues", []), reads.get("seen"),',
      ("tests.test_controller.Entry.test_a_short_pass_names_each_waiting_issue_stamped_before_the_window",)),
+    ("only the record before's waits are named, not this pass's", 'controller/pass_.py',
+     'record["reconciled"].get("waiting_issues", []) + reconcile_.waiting_issues(before), reads.get("seen"),',
+     'reconcile_.waiting_issues(before), reads.get("seen"),',
+     ("tests.test_controller.Entry.test_a_short_pass_names_each_waiting_issue_stamped_before_the_window",)),
 ]

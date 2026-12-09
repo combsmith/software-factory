@@ -3828,6 +3828,12 @@ class Entry(unittest.TestCase):
         self.assertIn("reconciliation_unreadable", record["alerts"])
         self.assertEqual([e["item"] for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"],
                          ["https://github.com/%s/issues/6" % self.HOME])
+        # None waited before; those left waiting now take two back's stamp, a second before the window: each named.
+        none = self.waiting_before([], (5, 6, 7))
+        record, _ = self.budgeted(none, 1, listing=(5, 6, 7), earlier=[dict(none, now="2026-10-11T05:59:59Z")])
+        self.assertIn("reconciliation_unreadable", record["alerts"])
+        self.assertEqual([(e["item"], e["key"]) for e in record["reconciliation"] if e["alert"] == "issue_waiting_long"],
+                         [("https://github.com/%s/issues/%d" % (self.HOME, n), "2026-10-11T05:59:59Z") for n in (6, 7)])
 
     def test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable(self):  # issue 1802
         first = passed(reads(pulls=[]), now="2026-10-11T12:00:00Z")["record"]

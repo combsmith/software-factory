@@ -198,10 +198,10 @@ def waiting_long(waiting, seen, home: str) -> list:
     since = None if seen is None or errors(seen, "seen") else seen["since"]
     once = {}
     for e in waiting:
-        once.setdefault(e["number"], e)
+        if since is not None and aged([e], since):
+            once.setdefault(e["number"], e)
     return [{"alert": "issue_waiting_long", "by": None, "write": "other",
-             "item": key({"repo": home, "type": "issue", "number": e["number"]}), "key": e["at"]}
-            for e in once.values() if since is not None and aged([e], since)]
+             "item": key({"repo": home, "type": "issue", "number": e["number"]}), "key": e["at"]} for e in once.values()]
 
 
 def _one(doc: dict, kind: str) -> dict:
