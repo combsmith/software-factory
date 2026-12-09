@@ -418,12 +418,12 @@ class Reader(unittest.TestCase):
         key = (failed["run"], failed["started_at"])
         self.assertEqual(self.go(record=dict(RECORD, runs=[failed]))[4]["listed"],
                          [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}, "floor": None})])
-        # The pull request read first gives its own creation, the floor of the run list's read (issue 1742).
+        # The pull request read first gives its own creation less `LIFE`, the floor of the run list's read (issues 1742, 1792).
         floored = self.go(created="2020-01-01T00:00:00Z")[4]
-        self.assertEqual((floored["listed"][0][1]["floor"], floored["pulls"]), ("2020-01-01T00:00:00Z", [(HOME, 42)] * 2))
+        self.assertEqual((floored["listed"][0][1]["floor"], floored["pulls"]), ("2019-11-27T00:00:00Z", [(HOME, 42)] * 2))
         self.assertIsNone(self.go(created="yesterday")[4]["listed"][0][1]["floor"])
         # A newer one's floor stands at now less `BEHIND`, earlier than the creation.
-        self.assertLess(self.go(created="2999-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2999")
+        self.assertLess(self.go(created="2999-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2998")
         self.assertEqual(calls["asked"], [{"repo": HOME, "numbers": [42], "lenses": {"pr-review"}, "authority": AUTHORITY}])
         # A list read short holds them to nothing recorded, not whole: the Task is refused rather than built on it.
         self.assertEqual(self.go(complete=False)[4]["recorded"], [({}, False, [])])
@@ -1302,8 +1302,8 @@ class Reread(unittest.TestCase):
 
         def item(answer):
             return self.floor_told(answer, asked=asked)
-        old, new = "2026-07-01T00:00:00Z", "2026-10-01T00:00:00Z"
-        self.assertEqual(item({"number": 42, "created_at": old}), old)
+        old, new = "2026-07-01T00:00:00Z", "2026-10-10T00:00:00Z"
+        self.assertEqual(item({"number": 42, "created_at": old}), "2026-05-27T00:00:00Z")
         self.assertEqual(asked, [("t", HOME, 42)])
         # A newer item's floor stands at now less `BEHIND`, for the context's reads over other items' Runs.
         self.assertEqual(item({"number": 42, "created_at": new}), "2026-08-27T13:00:00Z")
@@ -1317,11 +1317,11 @@ class Reread(unittest.TestCase):
         self.assertEqual(named.exception.stage, "pull")
 
     def test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted(self):  # record 1794
-        made = {"number": 42, "created_at": "2026-10-01T00:00:00Z"}
+        made = {"number": 42, "created_at": "2026-10-10T00:00:00Z"}
         unnamed = {"run": "123", "created_at": "2026-06-01T00:00:00Z", "status": "completed"}
         record = copy.deepcopy(RECORD)
         record["context"]["unidentified_runs"] = [dict(unnamed, run="124", created_at="2026-09-01T00:00:00Z"), unnamed]
-        self.assertEqual(self.floor_told(made, record), "2026-06-01T00:00:00Z")
+        self.assertEqual(self.floor_told(made, record), "2026-04-27T00:00:00Z")
         self.assertIsNone(self.floor_told(made, dict(record, schema="act/1")))
         record["context"]["unidentified_runs"] = []
         self.assertEqual(self.floor_told(made, record), "2026-08-27T13:00:00Z")

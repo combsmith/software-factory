@@ -10,6 +10,7 @@ import ast
 import contextlib
 import concurrent.futures
 import copy
+import datetime
 import io
 import json
 import os
@@ -2200,12 +2201,12 @@ class Entry(unittest.TestCase):
         return handed[0]
 
     def test_the_floor_is_the_oldest_listed_creation_issues_included(self):  # issue 1742
-        # The issue, opened 400 days back and listed again as reopened, moves the floor to its creation.
+        # The issue, opened 400 days back and listed again as reopened, moves the floor to its creation less `LIFE`.
         self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {5: "2025-09-07T08:00:00Z", 6: "2026-10-10T00:00:00Z"}),
-                         "2025-09-07T08:00:00Z")
-        self.assertEqual(self.floor_handed({7: "2026-08-01T00:00:00Z"}, {5: "2026-10-10T00:00:00Z"}), "2026-08-01T00:00:00Z")
+                         "2025-08-03T08:00:00Z")
+        self.assertEqual(self.floor_handed({7: "2026-08-01T00:00:00Z"}, {5: "2026-10-10T00:00:00Z"}), "2026-06-27T00:00:00Z")
         # Every item newer than BEHIND: now less 45 days.
-        self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {}), "2026-08-28T12:00:00Z")
+        self.assertEqual(self.floor_handed({7: "2026-10-10T00:00:00Z"}, {}), "2026-08-28T12:00:00Z")
 
     def test_a_creation_that_is_no_time_or_an_issue_list_read_short_hands_no_floor(self):  # issue 1742
         for pulls, issues in (({7: None}, {}), ({7: "2026-10-01T00:00:00Z"}, {5: "2026-10-01"})):
@@ -4252,9 +4253,30 @@ class Floor(unittest.TestCase):
     NOW = "2026-10-12T12:00:00Z"
 
     def test_the_floor_is_the_oldest_creation_or_now_less_behind(self):  # issue 1742
-        self.assertEqual(records.floor(["2026-10-01T00:00:00Z", "2026-08-01T09:00:00Z"], self.NOW), "2026-08-01T09:00:00Z")
-        self.assertEqual(records.floor(["2026-10-01T00:00:00Z"], self.NOW), "2026-08-28T12:00:00Z")
+        self.assertEqual(records.floor(["2026-10-01T00:00:00Z", "2026-08-01T09:00:00Z"], self.NOW), "2026-06-27T09:00:00Z")
+        self.assertEqual(records.floor(["2026-10-10T00:00:00Z"], self.NOW), "2026-08-28T12:00:00Z")
         self.assertEqual(records.floor([], self.NOW), "2026-08-28T12:00:00Z")
+
+    def test_an_opening_run_made_its_life_before_its_pull_request_is_at_the_floor(self):  # issue 1792
+        # A Run made at the floor is kept, one a second before it is below (`_list`'s own test holds the second).
+        made = datetime.datetime(2026, 9, 20) - datetime.timedelta(seconds=records.LIFE)
+        self.assertEqual(records.floor(["2026-09-20T00:00:00Z"], self.NOW), made.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.assertGreater(records.floor(["2026-09-20T00:00:00Z"], self.NOW),
+                           (made - datetime.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    def test_a_creation_too_early_to_stand_a_runs_life_behind_gives_no_floor(self):  # issue 1792
+        self.assertIsNone(records.floor(["0001-01-01T00:00:00Z"], self.NOW))
+
+    def test_a_floor_before_the_year_1000_keeps_four_digits(self):  # issue 1792: glibc's `%Y` drops them
+        self.assertEqual(records.floor(["1000-01-15T00:00:00Z"], self.NOW), "0999-12-11T00:00:00Z")
+
+    def test_the_creations_may_be_read_once(self):  # issue 1792
+        self.assertEqual(records.floor(iter(["2026-06-01T00:00:00Z"]), self.NOW),
+                         records.floor(["2026-06-01T00:00:00Z"], self.NOW))
+
+    def test_a_runs_life_is_githubs_ceiling_on_one_run(self):  # issue 1792
+        # GitHub ends a workflow run 35 days on, every job's queue and approval included.
+        self.assertGreaterEqual(records.LIFE, 35 * 24 * 60 * 60)
 
     def test_a_creation_or_a_now_that_is_no_time_gives_no_floor(self):  # issue 1742
         for odd in (None, "2026-10-01", 7, "2026-10-01T00:00:00Z "):

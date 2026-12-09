@@ -1753,6 +1753,22 @@ class Records(unittest.TestCase):
         self.assertEqual(([r["run"] for r in got["runs"]], got["complete"], len(got["reads"])),
                          ([records.named(r["name"])["run"] for r in rows[:3]], True, 2))
 
+    def test_an_opening_run_made_before_its_pull_request_is_read_and_binds_it(self):  # issue 1792
+        # Its issue is not among the open ones listed, so the floor comes from the pull request, made 29 days after the
+        # Run (a re-run keeps its creation) and 20 days before now.
+        kernel = json.loads((ROOT / "config" / "defaults.json").read_text())
+        kernel["issues"]["intents"]["open-pull-request"] = {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}
+        now, pull, other = "2026-12-08T00:00:00Z", "2026-11-18T00:00:00Z", "2026-11-19T00:00:00Z"
+        row = nth_run(1, second=49 * 24 * 60 * 60, status="completed", conclusion="success",
+                      name="sf %s#36 open-pull-request dev-lead sha256:5d0c r_0000001A" % canary())
+        got, _ = self.read(*slice_of([row], 1), per_page=100, floor=records.floor([pull, other], now))
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"]), (["r_0000001A"], True))
+        record = dict(lens_applied("r_0000001A"), findings=[], effects=[
+            {"id": "e1", "type": "open_pull_request", "state": "applied", "key": "26", "reason": None}])
+        found = applied.opened(github.Replay(applied_stored(canary(), row["id"], record)), canary(), got,
+                               facts.opener_role(kernel))
+        self.assertEqual(found, {"named": {26: [("r_0000001A", 36)]}, "unreadable": set(), "whole": True})
+
     def test_the_walk_ends_at_the_page_that_crosses_the_floor_in_the_first_slice_or_a_later_one(self):  # issue 1742
         rows = [nth_run(n) for n in range(300)]
         floor = rows[150]["created_at"]
