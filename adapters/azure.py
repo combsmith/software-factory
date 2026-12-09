@@ -1,18 +1,19 @@
 """The second transport: what an advisory Lens's reader is asked through, and nothing else (decision 0224). With
-`adapters/github.py` it is one of the two files in this repo that reach the network, and it may not name GitHub's host
+`adapters/github.py` it is one of the two files that reach the network, and it may not name GitHub's host
 (tools/check_repo.py). A request is one of five acts, built by `create`, `read`, `cancel`, `delete` or `chat`, and
 names no method and no path: the transport alone writes those, so a caller cannot ask for another, and no request of
 this file's is one `adapters/github.py` would send. An answer is `{status, headers, body}`.
 
-`Live` sends HTTPS to the one host its caller names, which is the configuration's, held to the forms Azure serves a
-model's API under, on its own port. It sends the paths of two APIs alone: Responses, to create a response, read it,
-cancel it and delete it, and Chat Completions, to create one. It takes its key from its caller and never from the
-environment, and sends it under Azure's own header to that host and no other: it follows no redirect, refused before
-its Location is read, and uses no proxy. A request has its caller's limit in seconds as one deadline, from connecting
-to the answer's last byte; only finding the host's address is bounded by the calling step's limit. Every answer is
-bounded in size and refused past the bound or of other than the length it said, counted as read, never cut short; no read of the
-connection under it takes more than the bound and a frame's allowance. An answer is read only when it is framed as
-Azure frames each of its own, chunked alone, each chunk's size of hex digits and its data ended by CRLF, or with one
+`Live` sends HTTPS to the one host its caller names, held to the forms Azure or Bedrock serves
+a model's API under, on its own port; Bedrock is asked a chat alone. It sends two APIs' paths alone: Responses, to
+create, read, cancel and delete a response, and Chat Completions, to create one. It takes its key from its caller,
+never the environment, and sends it under its host family's header, Azure's `api-key` or a Bearer, to that host alone:
+it follows no redirect, refused before its Location is read, and uses no proxy. A request has its caller's limit in
+seconds as one deadline, from connecting to the answer's last byte; only finding the host's address is bounded by the
+calling step's limit. Every answer is bounded in size and refused past the bound or of other than the length it said,
+counted as read, never cut short; no read of the connection under it takes more than the bound and a frame's
+allowance. An answer is read only when it is framed as
+the reader's host frames each of its own, chunked alone, each chunk's size of hex digits and its data ended by CRLF, or with one
 length of at most ten digits, no larger than the bound, under headers read whole to their blank line, all bounded from
 the first byte. A body is not sent whose object names a member by other than text, or holds a kind of dict, list or
 tuple, or one twice. An answer not of JSON's type or its suffix is text, never read as JSON. One that
@@ -39,6 +40,11 @@ from time import monotonic
 # The whole of what the configuration gives must be this, so a port, a user, a path or a host that only ends so is none.
 HOSTS = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
                    r"\.(?:openai\.azure\.com|services\.ai\.azure\.com|cognitiveservices\.azure\.com)")
+# Bedrock's runtime host in a commercial region's form, matched whole: no FIPS, GovCloud, port or suffix (China's end
+# .com.cn). A form, not a list: a region AWS does not serve passes and is never answered.
+BEDROCK = re.compile(r"bedrock-runtime\.[a-z]{2}-[a-z]{4,9}-[0-9]\.amazonaws\.com")
+# A host's family picks the header its key goes under, never a field of the configuration (the Solution Architect).
+FAMILIES = (("azure", HOSTS), ("bedrock", BEDROCK))
 RESPONSES = "/openai/v1/responses"
 CHAT = "/openai/v1/chat/completions"
 # A response's id as a path's one segment: no slash, dot, percent or query, so it names no other path.
@@ -71,12 +77,21 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def http_error_302(self, req, fp, code, msg, headers):
         if fp is not None:
             fp.close()
-        raise Unanswered("Azure answered %d, a redirect; the transport follows none" % code)
+        raise Unanswered("the reader's host answered %d, a redirect; the transport follows none" % code)
 
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return self.http_error_302(req, fp, code, msg, headers)
+
+
+def family(host) -> str:
+    """The family whose form `host` matches whole, or "" for a host of none."""
+    if type(host) is str:
+        for name, form in FAMILIES:
+            if form.fullmatch(host):
+                return name
+    return ""
 
 
 def request(act: str, ident, body) -> dict:
@@ -406,16 +421,16 @@ def _context() -> ssl.SSLContext:
 class Live:
     """HTTPS to the one host named, with the key and the seconds its caller gives it."""
 
-    __slots__ = ("opener", "_host", "_key", "_seconds")
+    __slots__ = ("opener", "_host", "_family", "_key", "_seconds")
 
     def __init__(self, host: str, key: str, seconds: int):
-        if type(host) is not str or not HOSTS.fullmatch(host):
-            raise Unanswered("the host is one of Azure's, for a model's API, as the configuration names it")
+        if not family(host):
+            raise Unanswered("the reader's host is one of Azure's or Bedrock's, for a model's API, as the configuration names it")
         if type(key) is not str or not key or not key.isascii() or any(not c.isprintable() or c == " " for c in key):
             raise Unanswered("a key is one word, given by the caller")
         if type(seconds) is not int or not 1 <= seconds <= LONGEST:
             raise Unanswered("a wait's limit is a whole number of seconds, from 1 to %d" % LONGEST)
-        self._host, self._key, self._seconds = host, key, seconds
+        self._host, self._family, self._key, self._seconds = host, family(host), key, seconds
         # No proxy from the environment, and no redirect: the request and its key go to the host named, or nowhere. The
         # context is made here, so that a default context replaced elsewhere cannot send the key to a host unverified.
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
@@ -425,9 +440,13 @@ class Live:
         return "<azure.Live>"
 
     def send(self, req: dict) -> dict:
-        headers = {"api-key": self._key, "Accept": "application/json", "User-Agent": "software-factory"}
+        # A family with no header here sends no key.
+        name, value = {"azure": ("api-key", self._key), "bedrock": ("Authorization", "Bearer " + self._key)}[self._family]
+        headers = {name: value, "Accept": "application/json", "User-Agent": "software-factory"}
         try:
             verb, path, body = wire(req)
+            if self._family == "bedrock" and path != CHAT:
+                raise Unanswered("the reader's host is asked a chat completion alone")
             data = None
             _named(body, [WALK])
             if body is not None:
@@ -440,14 +459,14 @@ class Live:
             except urllib.error.HTTPError as err:
                 with err:
                     if err.code in REDIRECTS:
-                        raise Unanswered("Azure answered %d, a redirect; the transport follows none" % err.code)
+                        raise Unanswered("the reader's host answered %d, a redirect; the transport follows none" % err.code)
                     said = _framed(err.headers)
                     return _answer(err.code, err.headers, _bounded(_capped(err), said))
         except Unanswered as err:
             refused = str(err)
         except (urllib.error.URLError, OSError, ValueError, TypeError, RecursionError,
                 http.client.HTTPException) as err:
-            refused = "Azure could not be reached, or its answer was cut short: %s" % type(err).__name__
+            refused = "the reader's host could not be reached, or its answer was cut short: %s" % type(err).__name__
         # Raised once every handler has ended, from nothing and with no context, so that no error that holds the key or
         # the address rides along as its context or its cause, nor one its caller was handling when it called.
         try:
