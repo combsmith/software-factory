@@ -3777,7 +3777,7 @@ class Entry(unittest.TestCase):
                                       (7, "2026-10-12T09:00:00Z")], (5, 6, 7))
         turns = []
         for _ in range(4):
-            record, reads = self.budgeted(record, 1, listing=(5, 6, 7), short=(5,))
+            record, reads = self.budgeted(record, 1, listing=(7, 6, 5), short=(5,))
             record = dict(record, now="2026-10-12T11:00:00Z")
             turns += reads
         self.assertEqual(turns, [(5, None), (6, None), (7, None), (5, None)])
@@ -3790,6 +3790,14 @@ class Entry(unittest.TestCase):
         record, reads = self.budgeted(before, 1, listing=(5, 6, 7), short=(5,))
         self.assertEqual(reads, [(5, None)])
         self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [6, 7, 5])
+        # Each read short goes behind the one not begun, in the order read (Astra).
+        record, reads = self.budgeted(before, 2, listing=(5, 6, 7), short=(5, 6))
+        self.assertEqual(reads, [(5, None), (6, None)])
+        self.assertEqual([e["number"] for e in record["reconciled"]["waiting_issues"]], [7, 5, 6])
+        # Equal stamps: the record's order holds, not the listing's (Astra).
+        tied = self.waiting_before([(6, "2026-10-12T09:00:00Z"), (5, "2026-10-12T09:00:00Z")], (5, 6))
+        record, reads = self.budgeted(tied, 1, listing=(5, 6))
+        self.assertEqual(reads, [(6, None)])
 
     def test_an_issue_read_short_then_not_begun_stays_ahead_of_one_that_waits_later(self):  # issue 1800
         # Issue 9 was read short last pass, so stands behind 6; issue 4 starts waiting now, behind them both.

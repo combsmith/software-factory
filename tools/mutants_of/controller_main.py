@@ -636,6 +636,8 @@ MUTANTS = [
      '(unbegun if held is not None or number in owing else waits)', '(unbegun if held is not None else waits)', WAITING),
     ("the issues waiting are read newest first", 'controller/__main__.py',
      '[n for n in waited if n in open_now and n not in owing]', '[n for n in reversed(list(waited)) if n in open_now and n not in owing]', WAITING),
+    ("an issue waiting that left is read as open too", 'controller/__main__.py',
+     '[n for n in waited if n in open_now and n not in owing]', '[n for n in waited if n not in owing]', WAITING),
     # Issue 1800: the waiting are a queue, read in the record's order; one read short goes behind those not begun.
     ("the waiting are read oldest stamp first", 'controller/__main__.py',
      '[n for n in waited if n in open_now and n not in owing]', 'sorted([n for n in waited if n in open_now and n not in owing], key=waited.get)', ROUND),
