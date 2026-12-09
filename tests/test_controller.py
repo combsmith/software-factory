@@ -4308,6 +4308,15 @@ class Floor(unittest.TestCase):
         self.assertGreater(records.floor(["2026-09-20T00:00:00Z"], self.NOW),
                            (made - datetime.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
+    def test_a_runs_own_creation_is_the_floor_as_it_is(self):  # issue 1819
+        item = "2026-09-20T00:00:00Z"
+        self.assertEqual(records.floor([item], self.NOW, ["2026-06-01T00:00:00Z"]), "2026-06-01T00:00:00Z")
+        # A Run made after the item's creation less `LIFE` leaves the floor there.
+        self.assertEqual(records.floor([item], self.NOW, ["2026-09-01T00:00:00Z"]), records.floor([item], self.NOW))
+        self.assertEqual(records.floor([], self.NOW, iter(["2026-08-01T00:00:00Z"])), "2026-08-01T00:00:00Z")
+        for odd in (None, "2026-06-01", 7):
+            self.assertIsNone(records.floor([item], self.NOW, ["2026-06-01T00:00:00Z", odd]), odd)
+
     def test_a_creation_too_early_to_stand_a_runs_life_behind_gives_no_floor(self):  # issue 1792
         self.assertIsNone(records.floor(["0001-01-01T00:00:00Z"], self.NOW))
 

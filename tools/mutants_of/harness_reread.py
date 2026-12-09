@@ -117,7 +117,7 @@ MUTANTS = [
      'bottom = floor(transport, home, number, now, {}', 'bottom = floor(transport, home, number, clock(), {}',
      ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
     ("the read again's floor is now less BEHIND alone", 'harness/reread.py',
-     'records.floor([created] + ', 'records.floor(', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
+     'records.floor([created], now, ', 'records.floor([], now, ', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
     ("the read again's creation unread stops the read", 'harness/reread.py',
      '    except Unanswered:\n        return None\n    created, seen',
      '    except ZeroDivisionError:\n        return None\n    created, seen', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
@@ -125,7 +125,12 @@ MUTANTS = [
      'made = pull.read(transport, home, number)', 'made = pull.read(transport, home, number + 1)', ('tests.test_steps.Reread.test_the_read_again_hands_its_own_items_creation_as_the_floor',)),
     # Record 1794: the act reads down to every unnamed Run its pass record lists.
     ("the read again's floor leaves out the pass's unnamed Runs", 'harness/reread.py',
-     '[created] + [u.get("created_at") if isinstance(u, dict) else None for u in seen]', '[created]',
+     ', [u.get("created_at") if isinstance(u, dict) else None for u in seen])', ')',
+     ('tests.test_steps.Reread.test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted',)),
+    # Issue 1819: the unnamed Runs' creations are handed as Runs, so no Run's life stands behind them.
+    ("the read again hands its unnamed Runs as items", 'harness/reread.py',
+     'records.floor([created], now, [u.get("created_at") if isinstance(u, dict) else None for u in seen])',
+     'records.floor([created] + [u.get("created_at") if isinstance(u, dict) else None for u in seen], now)',
      ('tests.test_steps.Reread.test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted',)),
     ("a pass's unnamed Runs unread still give a floor", 'harness/reread.py',
      '        if not isinstance(seen, list):\n            return None', '        if not isinstance(seen, list):\n            seen = []',
