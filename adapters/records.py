@@ -36,7 +36,8 @@ PAGE = 100           # runs on one page of a workflow's list
 SERVED = 1000        # the most runs one slice of a list serves, however many it counts (L-53); past it, read on (issue 1737)
 SLICES = 10          # the most slices of one workflow's list read, past which it is not whole (issue 1737): 9,991 runs,
                      # as each later slice gives its bound's run again
-BEHIND = 35 * 24 * 60 * 60    # the floor stands at least this far behind now, past every window the pass reads Runs over
+BEHIND = 45 * 24 * 60 * 60    # the floor stands at least this far behind now: past GitHub's 30 days of re-runs, which keep a
+                              # run's creation, plus every window the pass reads Runs over
 WAIT = 5             # seconds before the one second read of a list holding an unidentified Run (decision 0036)
 JOBS = 50            # the most Runs whose jobs one read of the records asks for (decision 0193)
 OUTCOMES = 100       # the most failed Runs whose outcome one read of the records asks for, the newest first (issue 1492)

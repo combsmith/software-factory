@@ -2089,8 +2089,8 @@ class Entry(unittest.TestCase):
         self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {5: "2025-09-07T08:00:00Z", 6: "2026-10-10T00:00:00Z"}),
                          "2025-09-07T08:00:00Z")
         self.assertEqual(self.floor_handed({7: "2026-08-01T00:00:00Z"}, {5: "2026-10-10T00:00:00Z"}), "2026-08-01T00:00:00Z")
-        # Every item newer than BEHIND: now less 35 days.
-        self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {}), "2026-09-07T12:00:00Z")
+        # Every item newer than BEHIND: now less 45 days.
+        self.assertEqual(self.floor_handed({7: "2026-10-01T00:00:00Z"}, {}), "2026-08-28T12:00:00Z")
 
     def test_a_creation_that_is_no_time_or_an_issue_list_read_short_hands_no_floor(self):  # issue 1742
         for pulls, issues in (({7: None}, {}), ({7: "2026-10-01T00:00:00Z"}, {5: "2026-10-01"})):
@@ -3963,8 +3963,8 @@ class Floor(unittest.TestCase):
 
     def test_the_floor_is_the_oldest_creation_or_now_less_behind(self):  # issue 1742
         self.assertEqual(records.floor(["2026-10-01T00:00:00Z", "2026-08-01T09:00:00Z"], self.NOW), "2026-08-01T09:00:00Z")
-        self.assertEqual(records.floor(["2026-10-01T00:00:00Z"], self.NOW), "2026-09-07T12:00:00Z")
-        self.assertEqual(records.floor([], self.NOW), "2026-09-07T12:00:00Z")
+        self.assertEqual(records.floor(["2026-10-01T00:00:00Z"], self.NOW), "2026-08-28T12:00:00Z")
+        self.assertEqual(records.floor([], self.NOW), "2026-08-28T12:00:00Z")
 
     def test_a_creation_or_a_now_that_is_no_time_gives_no_floor(self):  # issue 1742
         for odd in (None, "2026-10-01", 7, "2026-10-01T00:00:00Z "):
@@ -3972,6 +3972,8 @@ class Floor(unittest.TestCase):
         self.assertIsNone(records.floor([], "now"))
 
     def test_no_configured_window_over_runs_reaches_past_behind(self):  # issue 1742
+        # A re-run, up to 30 days on, keeps its creation and moves its start.
+        rerun = 30 * 24 * 60 * 60
         defaults = json.loads((ROOT / "config" / "defaults.json").read_text())
 
         def windows(found):
@@ -3983,7 +3985,7 @@ class Floor(unittest.TestCase):
         found = dict(windows(CONTROLLER), **dict(windows(defaults["limits"])),
                      reconciliation=entry.WINDOW + CONTROLLER["not_run_seconds"])
         self.assertGreaterEqual(len(found), 9)
-        self.assertEqual({k: v for k, v in found.items() if not 0 < v <= records.BEHIND}, {})
+        self.assertEqual({k: v for k, v in found.items() if not 0 < v <= records.BEHIND - rerun}, {})
 
 
 class Advisory(unittest.TestCase):
