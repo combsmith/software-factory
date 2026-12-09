@@ -2118,7 +2118,9 @@ class Carried(unittest.TestCase):
         held = reconcile.carried([], self.effects(), seen(), self.NOW, waiting=waiting)
         self.assertEqual(held["waiting_issues"], waiting)
         before = [{"now": self.NOW, "pull_requests": [], "reconciled": held}]
-        # The next pass carries what it hands, not what the record before held: none waits, none is carried.
+        # The next pass carries what it hands, not what the record before held: its own alone, or none.
+        later = [{"number": 8, "at": self.NEXT}]
+        self.assertEqual(reconcile.carried(before, self.effects(), seen(), self.NEXT, waiting=later)["waiting_issues"], later)
         self.assertNotIn("waiting_issues", reconcile.carried(before, self.effects(), seen(), self.NEXT))
 
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
