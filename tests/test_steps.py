@@ -1242,7 +1242,7 @@ class Reread(unittest.TestCase):
         patched.start()
         self.addCleanup(patched.stop)
 
-    def floor_told(self, answer, record=None, asked=None):
+    def floor_told(self, answer, record=RECORD, asked=None):
         """The floor the read again hands `records.runs`, its item's read answering `answer`."""
         from controller import configuration
         config = configuration.load(ROOT, RELEASE, "pr-review")
@@ -1293,6 +1293,7 @@ class Reread(unittest.TestCase):
             record["context"]["unidentified_runs"] = seen
             self.assertIsNone(self.floor_told(made, record), seen)
         self.assertIsNone(self.floor_told(made, {"context": None}))
+        self.assertIsNone(self.floor_told(made, None))
 
     def test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act(self):  # decision 0232, issue 964
         # The read again joins the issue a pull request the Factory opened was opened for, as the pass does: its state

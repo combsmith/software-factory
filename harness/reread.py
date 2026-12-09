@@ -77,7 +77,7 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
     with shared.staged("pull"):     # its own read, named apart from the run list's (decision 0187)
-        bottom = floor(transport, home, number, now, record)
+        bottom = floor(transport, home, number, now, {} if record is None else record)
     with shared.staged("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
                               began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record),
