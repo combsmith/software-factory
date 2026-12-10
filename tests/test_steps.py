@@ -25,6 +25,7 @@ from tests import support
 from tests import test_approve as ta
 from tests import test_controller as tc
 from tests.test_adapters import Recording, a_pass, a_record, pass_stored, pass_zip, passes_listed
+from tools.jsonschema_lite import validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HOME = "combsmith/software-factory"
@@ -782,6 +783,20 @@ class Verify(unittest.TestCase):
 NEEDS = json.dumps({"run": {"result": "success", "outputs": {}}, "verify": {"result": "success", "outputs": {}}})
 
 
+def advice_of(lens, content=CONTENT, **changed) -> bytes:
+    """An advisory Lens's Result of the admitted Run, as `advise` writes it."""
+    result = json.loads((ROOT / "examples" / "advice.json").read_text().replace("astra", lens))
+    result.update(dict(run=RUN, release=RELEASE), **changed)
+    for found in result["findings"]:
+        found["content_id"] = content
+    return (json.dumps(result) + "\n").encode()
+
+
+def files(lens, data, digest=None) -> dict:
+    said = "sha256:" + hashlib.sha256(data).hexdigest() + "\n" if digest is None else digest
+    return {"advice.%s.json" % lens: data, "advice.%s.sha256" % lens: said.encode()}
+
+
 class Apply(unittest.TestCase):
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
            advice=None):
@@ -795,7 +810,8 @@ class Apply(unittest.TestCase):
             def revoke():
                 calls["revoked"] += 1
                 return revoked
-            return "the read transport", revoke
+            # Each mint its own transport, the first the reads': a write through the wrong token is seen.
+            return "the read transport" if len(calls["minted"]) == 1 else "minted %d" % len(calls["minted"]), revoke
 
         def recorded(admit, result, read_, write, mint, role, config, now, held=None):
             calls["job"].append((admit, result, config))
@@ -838,21 +854,11 @@ class Apply(unittest.TestCase):
 
     def test_apply_records_what_it_took_of_each_advisory_result(self):  # decision 0224
         # Each advisory Lens's Result is taken by the digest `advise` wrote beside it, and held to the admitted Run; the
-        # applied record says, for each Lens harness.json lists with a reader, held or why not.
-        def advice_of(lens, content=CONTENT, **changed):
-            result = json.loads((ROOT / "examples" / "advice.json").read_text().replace("astra", lens))
-            result.update(dict(run=RUN, release=RELEASE), **changed)
-            for found in result["findings"]:
-                found["content_id"] = content
-            return (json.dumps(result) + "\n").encode()
-
-        def files(lens, data, digest=None):
-            said = "sha256:" + hashlib.sha256(data).hexdigest() + "\n" if digest is None else digest
-            return {"advice.%s.json" % lens: data, "advice.%s.sha256" % lens: said.encode()}
+        # record says, for each Lens with a reader, why it was not shown: here, of an item not read again.
         astra = advice_of("astra")
         code, printed, ended, calls = self.go(advice=dict(files("astra", astra), **files("kimi", advice_of("kimi"))))
         self.assertEqual((code, ended["outcome"]), (0, None), printed)
-        held = [{"lens": "astra", "code": "held"}, {"lens": "kimi", "code": "held"}]
+        held = [{"lens": "astra", "code": "item_not_read"}, {"lens": "kimi", "code": "item_not_read"}]
         self.assertEqual(calls["applied"]["advisory"], held)
         for given, code_ in ((files("astra", astra, "sha256:" + "0" * 64), "advice_digest_differs"),
                              ({"advice.astra.json": astra}, "advice_missing"), ({}, "advice_missing"),
@@ -867,7 +873,7 @@ class Apply(unittest.TestCase):
                              (dict(files("astra", astra), **{"advice.astra.sha256": None}), "advice_missing")):
             code, printed, ended, calls = self.go(advice=dict(given, **files("kimi", advice_of("kimi"))))
             self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_},
-                                                            {"lens": "kimi", "code": "held"}], code_)
+                                                            {"lens": "kimi", "code": "item_not_read"}], code_)
         # No folder, no field: nothing was downloaded to take; nor for a Run of an Intent no advisory Lens reads.
         # A fault no one foresaw in one Result is that Lens's alone, and the Run's record stands.
         held_ = apply_step.advice_.held
@@ -885,7 +891,7 @@ class Apply(unittest.TestCase):
         with unittest.mock.patch.object(apply_step.steps, "read_json",
                                         lambda root, path: harness if path.endswith("harness.json") else read_json(root, path)):
             code, printed, ended, calls = self.go(advice=files("astra", astra))
-        self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "held"}] + [
+        self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "item_not_read"}] + [
             {"lens": "kimi" + "x" * n, "code": "advice_missing"} for n in range(7)], printed)
         harness = dict(harness, advisory=["kimi", "astra"])   # in the configuration's order, not the alphabet's
         with unittest.mock.patch.object(apply_step.steps, "read_json",
@@ -899,6 +905,133 @@ class Apply(unittest.TestCase):
         with unittest.mock.patch.object(apply_step.apply, "admitted", lambda *a: dict(admitted(*a), intent="fix-findings")):
             code, printed, ended, calls = self.go(advice=files("astra", astra))
         self.assertNotIn("advisory", calls["applied"])
+
+    def test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run(self):  # decision 0224
+        # Of the content admitted, read again, each Result held is shown through one token of the check run's write
+        # alone, revoked after, by the effects port; the record keeps each check run's key, and the outcome stands.
+        shows, content = [], [CONTENT]
+
+        def reread_item(transport, config, number, now, clock, record=None):
+            return {"content_id": content[0]}, HEAD, [], {}
+
+        def job(admit, result, read_, write, mint, role, config, now, held):
+            read_()
+            return apply_step._ended(admit["run"], admit["release"], (None, None))
+
+        def write(transport, item, head, run, lens, output, login):
+            shows.append((transport, item["number"], head, run, lens, output["title"], login))
+            return backs.pop(0) if backs else {"state": "applied", "key": "CR_" + lens}
+        both = dict(files("astra", advice_of("astra")), **files("kimi", advice_of("kimi", off_change=0)))
+        backs = []
+        with unittest.mock.patch.object(apply_step.reread, "item", reread_item), \
+                unittest.mock.patch.object(effects, "advisory_write", write):
+            code, printed, ended, calls = self.go(advice=both, a_job=job)
+            self.assertEqual((code, ended["outcome"]), (0, None), printed)
+            self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "shown", "key": "CR_astra"},
+                                                            {"lens": "kimi", "code": "shown", "key": "CR_kimi"}])
+            # The record holds each key as applied/1 does, and no key in words.
+            schema = shared.SCHEMAS["applied"]
+            self.assertEqual(validate(calls["applied"], schema, schemas=shared.SCHEMAS), [])
+            worded = copy.deepcopy(calls["applied"])
+            worded["advisory"][0]["key"] = "the check run's node id"
+            self.assertNotEqual(validate(worded, schema, schemas=shared.SCHEMAS), [])
+            # Each Lens's check run shows its own Result, as `advice.shown` builds it.
+            self.assertEqual(shows, [("minted 2", 42, HEAD, RUN, lens, "completed: 0 blocking, 1 major, 0 minor, 0 info; "
+                                      "%d off the change" % off, "combsmith-sf-pr-review[bot]")
+                                     for lens, off in (("astra", 1), ("kimi", 0))])
+            # Each code a record holds of advice is applied/1's, an earlier Release's held among them.
+            for code_ in ("held", "item_not_read", "superseded", "out_of_time", "token_not_minted", "not_written",
+                          "not_read_back", "token_not_revoked"):
+                given = dict(calls["applied"], advisory=[{"lens": "astra", "code": code_}])
+                self.assertEqual(validate(given, schema, schemas=shared.SCHEMAS), [], code_)
+            self.assertEqual((calls["granted"][-1], calls["minted"][-1][1], calls["revoked"]),
+                             ((("effect:create_check_run",), "effect"), {"checks": "read"}, 2))
+            # What the port read back is each Lens's own: sent and not read back, failed, a key no record holds.
+            for back, code_ in (({"state": "sent", "key": None}, "not_read_back"), ({"state": "failed"}, "not_written"),
+                                ({"state": "failed", "key": "CR_astra"}, "not_written"),
+                                ({"state": "applied", "key": "a key"}, "not_read_back"), (None, "not_written"),
+                                ({"state": "already_applied", "key": "CR_astra"}, "shown")):
+                backs[:] = [back]
+                code, printed, ended, calls = self.go(advice=both, a_job=job)
+                self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_, "key": "CR_astra"}
+                                                                if code_ == "shown" else {"lens": "astra", "code": code_},
+                                                                {"lens": "kimi", "code": "shown", "key": "CR_kimi"}], back)
+            # A Lens not held is not shown; a content moved, or a Run superseded, shows none.
+            shows[:] = []
+            code, printed, ended, calls = self.go(advice=files("kimi", advice_of("kimi")), a_job=job)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["advice_missing", "shown"])
+            self.assertEqual([show[4] for show in shows], ["kimi"])
+            with unittest.mock.patch.object(apply_step, "SHOWING", -1):     # none begun once the step's time is past
+                code, printed, ended, calls = self.go(advice=both, a_job=job)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["out_of_time"] * 2)
+            content[0] = "sha256:" + "0" * 64
+            code, printed, ended, calls = self.go(advice=both, a_job=job)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["superseded"] * 2)
+            content[0] = CONTENT
+
+            def moved(admit, result, read_, *rest):
+                read_()
+                return apply_step._ended(admit["run"], admit["release"], ("superseded", "head_moved"))
+            code, printed, ended, calls = self.go(advice=both, a_job=moved)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["superseded"] * 2)
+            self.assertEqual([show[4] for show in shows], ["kimi"])     # none was written since
+            self.assertEqual(len(calls["minted"]), 1)     # the reads' token alone: none to write a check run
+
+    def test_apply_shows_advice_in_time_and_through_a_token_it_revokes(self):  # decision 0224
+        held = [{"lens": "astra", "code": "held"}, {"lens": "kimi", "code": "advice_missing"},
+                {"lens": "deep", "code": "held"}]
+        revoked, times, wrote, revokes = [True], [], [], []
+
+        def mint():
+            def revoke():
+                revokes.append(1)
+                return revoked[0]() if callable(revoked[0]) else revoked[0]
+            return "t", revoke
+
+        def write(transport, lens):
+            wrote.append(lens)
+            return {"state": "applied", "key": "CR_" + lens}
+        clock = lambda: times.pop(0) if times else 0
+        shown = apply_step.show(held, None, mint, write, clock, 10)
+        self.assertEqual(shown, [{"lens": "astra", "code": "shown", "key": "CR_astra"}, held[1],
+                                 {"lens": "deep", "code": "shown", "key": "CR_deep"}])
+        times[:], revokes[:] = [11], []
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, write, clock, 10)],
+                         ["out_of_time", "advice_missing", "out_of_time"])
+        times[:], wrote[:] = [10, 10, 11], []     # none begun once the time is past, and those shown keep their keys
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10),
+                         [{"lens": "astra", "code": "shown", "key": "CR_astra"}, held[1],
+                          {"lens": "deep", "code": "out_of_time"}])
+        self.assertEqual(wrote, ["astra"])
+        self.assertEqual(apply_step.show(held, "item_not_read", mint, write, clock, 10),
+                         [{"lens": "astra", "code": "item_not_read"}, held[1], {"lens": "deep", "code": "item_not_read"}])
+        self.assertEqual(revokes, [1])      # one token, of the show begun in time; none past the time or skipped
+
+        def refused():
+            raise apply_step.identity.Refused("key_unreadable")
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, refused, write, clock, 10)],
+                         ["token_not_minted", "advice_missing", "token_not_minted"])
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, lambda: {}["mint"], write, clock, 10)],
+                         ["token_not_minted", "advice_missing", "token_not_minted"])     # nor does a mint that raises
+        minted = []
+        self.assertEqual(apply_step.show([held[1]], None, lambda: minted.append(1), write, clock, 10), [held[1]])
+        self.assertEqual(minted, [])        # nothing held, nothing minted
+        revoked[0] = None
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10),
+                         [{"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"}, held[1],
+                          {"lens": "deep", "code": "token_not_revoked", "key": "CR_deep"}])
+        revoked[0] = lambda: {}["revoked"]      # a revocation that raises is not confirmed
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10)[0],
+                         {"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"})
+        raised = lambda transport, lens: 1 / 0 if lens == "astra" else write(transport, lens)
+        revoked[0], revokes[:] = True, []
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
+                         ["not_written", "advice_missing", "shown"])
+        self.assertEqual(revokes, [1])
+        raised = lambda transport, lens: {}["key"] if lens == "astra" else write(transport, lens)
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
+                         ["not_written", "advice_missing", "shown"])
+        self.assertEqual(apply_step.show([held[1]], None, refused, write, clock, 10), [held[1]])
 
     def test_apply_waits_for_its_jobs(self):
         for needs, want in ((json.dumps({"run": {"result": "failure"}, "verify": {"result": "skipped"}}), "run_failed"),

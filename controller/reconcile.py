@@ -49,6 +49,8 @@ DISPATCHES = ("dispatch_run", "dispatch_approval", "dispatch_queue")
 # A Decision that says the item had what a merge needs: an approval of its content standing, read by the Kernel.
 MERGEABLE = ("converged", "queued")
 LANDED = ("applied", "already_applied")
+# The codes of an advisory Lens whose check run was read back, the only ones whose key is matched (decision 0224).
+KEYED = ("shown", "token_not_revoked")
 HAND = "hand"           # who a person's resolution of a thread a Role opened is by, as `adapters/seen.py` reads it
 # The waits for a person alone (decisions 0052, 0200, 0207), under which an unmatched approval may be a hand's (0241).
 PERSON_WAITS = ("model_lens_input_needs_person", "path_needs_person")
@@ -336,6 +338,10 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
         for e in done["effects"]:
             if e["state"] in LANDED and e["key"] is not None:
                 keys.setdefault((APPLIED, e["type"]), set()).add(e["key"])
+        # An advisory Lens's check run, shown by the Role's App beside its Effects, is the Run's too (decision 0224).
+        for a in done.get("advisory", ()):
+            if a["code"] in KEYED and a.get("key") is not None:
+                keys.setdefault((APPLIED, "create_check_run"), set()).add(a["key"])
     for done in effects["written"]:
         for w in done["writes"]:
             # The tracking issue written, open, with its assignee dropped is recorded as failed under its number: the
