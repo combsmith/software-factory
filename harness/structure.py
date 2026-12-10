@@ -34,6 +34,10 @@ BLANKS = 16
 # Python 3.9's ast.parse seeks each f-string field from the string's start: an f-string is charged its length times
 # each `{` over this too (issue 1840). A unit of that charge took 0.2 microseconds on 3.9; a token, 0.5.
 FIELD_SCAN = 1000
+# The most characters a number, or an f-string's run of digits, may hold. Python 3.9 before 3.9.14 reads a decimal
+# integer in time quadratic in its digits; 3.9.14 on refuses one past 4,300, as this does any number (issue 1745).
+DIGITS = 4300
+RUN = re.compile("[0-9][0-9_]*")     # each run matched once: linear
 # A path or a name the text shows: the head's author wrote it, so it is held to plain characters and a length.
 PATH = re.compile(r"(?=.{1,200}$)(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.py")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
@@ -48,6 +52,7 @@ HEAD = ("What this change touches in Python, read from the head by ast and never
 
 class Unparsed(SyntaxError):
     """A text ast.parse is never given, since it could crash the process, or that is no Python."""
+    tokens = 0      # counted before the token pass or ast.parse refused it, so the trees' room pays for it
 
 
 def parse(text: str) -> ast.Module:
@@ -74,18 +79,28 @@ def _parse(text: str, most: int) -> tuple:
                 count += 1
                 elifs += token.string == "elif"
             elif token.type == tokenize.STRING and "f" in token.string[:token.string.find(token.string[-1])].lower():
-                count += sum(1 for _ in INNER.finditer(token.string))
                 # Before Python 3.12 an f-string is one token, however many fields it parses into: each character counts.
                 tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN
+                if tokens > most:   # before the scans below, which need not read a text already refused
+                    raise Unparsed("too many tokens")
+                count += sum(1 for _ in INNER.finditer(token.string))
+                # Digits in its plain text or a format spec are refused too: safe, since none is that long.
+                if any(run.end() - run.start() > DIGITS for run in RUN.finditer(token.string)):
+                    raise Unparsed("too long a number")
+            elif token.type == tokenize.NUMBER and len(token.string) > DIGITS:
+                raise Unparsed("too long a number")
             if tokens > most:
                 raise Unparsed("too many tokens")
             if count > DEEPEST or elifs > DEEPEST:
                 raise Unparsed("too deep")
         return ast.parse(text), tokens
-    except Unparsed:
+    except Unparsed as err:
+        err.tokens = tokens
         raise
     except (SyntaxError, ValueError, RecursionError, MemoryError, tokenize.TokenError) as err:
-        raise Unparsed(type(err).__name__) from None
+        unparsed = Unparsed(type(err).__name__)
+        unparsed.tokens = tokens
+        raise unparsed from None
 
 
 def touched(diff: str, replaced: dict = None) -> tuple:
@@ -327,7 +342,9 @@ def text(files: dict, diff: str) -> str:
             try:
                 trees[path], tokens = _parse(body, room)
                 spent += tokens
-            except Unparsed as err:     # refused for the trees' room alone: past the bound
+            except Unparsed as err:
+                spent += err.tokens
+                # Refused for the trees' room alone: past the bound.
                 (past if str(err) == "too many tokens" and room < FILE_TOKENS else unread).append(path)
     for path, runs in replaced.items():
         if path in trees:
