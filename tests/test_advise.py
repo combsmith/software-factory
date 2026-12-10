@@ -710,7 +710,7 @@ class Advise(unittest.TestCase):
             self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], left), create)
         results, azure_, _ = advised([], env=FIRST)
         self.assertEqual((azure_.sent, azure_.removed, [r["usage"]["undeleted"] for r in results.values()]), ([], [], [0, 0]))
-        # A delete not confirmed, a 404 among them, is counted and logged by the Lens alone; it changes nothing else.
+        # A delete not confirmed, a 404 among them, is counted and logged; it changes nothing else.
         held, kept, _ = advised([response(ident="resp_9"), completion()])
         for answer in ({"status": 404, "headers": {}, "body": {"error": {"code": "not_found"}}}, DOWN,
                        dict(gone("resp_9"), body={"id": "resp_9", "object": "response", "deleted": False}),
@@ -724,7 +724,7 @@ class Advise(unittest.TestCase):
                 self.assertEqual(results["astra"][field], held["astra"][field], answer)
             self.assertEqual(dict(results["astra"]["usage"], undeleted=0), held["astra"]["usage"], answer)
             self.assertEqual((results["kimi"], spent(azure_)), (held["kimi"], spent(kept)), answer)
-        # A create never answered may have stored a response it has no id to delete: it is counted, never sent a delete.
+        # A create never answered has no id to delete: it is counted, never sent a delete.
         with mock.patch("sys.stderr", io.StringIO()) as said_:
             results, azure_, _ = advised([azure.Unanswered("down"), completion()])
         self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"], said_.getvalue()),
