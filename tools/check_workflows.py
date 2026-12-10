@@ -420,6 +420,13 @@ jobs:
           name: advice-cost
           path: advice/advice-cost.json
           if-no-files-found: ignore
+      - name: Upload each reader's Result, before the Engine can rewrite it
+        id: advice
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: advice
+          path: advice/advice.*
+          if-no-files-found: ignore
       - name: Run the Engine
         id: engine
         env:
@@ -435,13 +442,6 @@ jobs:
           name: result
           path: result/
           if-no-files-found: error
-      - name: Upload each reader's Result, for apply
-        id: advice
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: advice
-          path: advice/advice.*
-          if-no-files-found: ignore
       - name: Upload the reader's outcome, which it leaves when the Run's Release is not its pass's
         id: reader
         if: failure() && steps.read.outcome == 'failure'

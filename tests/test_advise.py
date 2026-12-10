@@ -1123,10 +1123,10 @@ class Advise(unittest.TestCase):
                 self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
             self.assertEqual(output.read_text(), "digests={}\n")
             output.write_text("before=1\n")
-            one = [("astra", "sha256:" + "a" * 64)]
+            one = [("kimi", "sha256:" + "a" * 64)]
             with mock.patch.object(advise, "job", return_value=one), mock.patch.object(sys, "stdout", Unwritable()):
                 self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
-            self.assertEqual(output.read_text(), "before=1\ndigests={\"astra\":\"sha256:%s\"}\n" % ("a" * 64))
+            self.assertEqual(output.read_text(), "before=1\ndigests={\"kimi\":\"sha256:%s\"}\n" % ("a" * 64))
             output.unlink()
             with mock.patch.object(advise, "job", side_effect=steps.Stop("out_exists")), \
                     mock.patch.object(sys, "stderr", io.StringIO()):
