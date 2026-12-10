@@ -124,6 +124,11 @@ def lasted(began: float, clock) -> float:
     return round(clock() - began, 1)
 
 
+def read_end(ended: list, clock):
+    """A clock that stops where the delete began, if it has: the delete's time is not the read's."""
+    return lambda: ended[0] if ended else clock()
+
+
 def asks_of(sent: list) -> int:
     """The asks among what was sent, each counted when sent, since a request not answered may still be billed."""
     return min(2, sum(act in ("create", "chat") for act in sent))
@@ -200,8 +205,9 @@ def due(reader, prompt, barred, key) -> bool:
 
 
 def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent: list, transport, clock,
-        sleep) -> dict:
-    """One reader's Result. `sent` is given each request's act as it is sent, for the caller that must count them."""
+        sleep, ended: list) -> dict:
+    """One reader's Result. `sent` is given each request's act as it is sent, and `ended` where its delete began, for
+    the caller that must count them."""
     began = clock()
     why = refusal(reader, prompt, barred, key)
     if why is not None:
@@ -228,8 +234,6 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
             sent.append(UNSTORED)
         return answer
 
-    ended = []      # where the read ended and the delete began: the delete's time is not the read's
-
     def remove(ident) -> None:
         ended.append(clock())
         try:
@@ -241,7 +245,7 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status
             pass
     answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
-    return advice.read(told, answer, asks, lasted(began, lambda: ended[0] if ended else clock()), shared.SCHEMAS,
+    return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS,
                        undeleted_of(sent))
 
 
@@ -402,7 +406,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
         for n, lens in enumerate(names):
-            sent, told, began = [], tolds[lens], clock()
+            sent, ended, told, began = [], [], tolds[lens], clock()
             if told is None:
                 continue
             ledger.append([sent, None])
@@ -411,11 +415,11 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
                 # A delete is not to spend a later reader's share: the turn before one keeps the delete's wait.
                 turn -= DELETE_WAIT if turn < until and reader.get("api") == "responses" else 0
-                result = one(reader, told, prompt, barred, keys[lens], turn, sent, transport, clock, sleep)
+                result = one(reader, told, prompt, barred, keys[lens], turn, sent, transport, clock, sleep, ended)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
-                    result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS,
-                                            undeleted_of(sent))
+                    result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),
+                                            shared.SCHEMAS, undeleted_of(sent))
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     continue
             ledger[-1][1] = result["usage"]

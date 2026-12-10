@@ -693,12 +693,19 @@ class Advise(unittest.TestCase):
         results, _, _ = advised([response(ident="resp_9"), completion()], clock=clock,
                                 deletes=[lambda request: clock.sleep(advise.DELETE_WAIT) or gone(request["id"])])
         self.assertEqual((results["astra"]["usage"]["seconds"], clock.now), (0, advise.DELETE_WAIT))
+        clock = Clock()     # and so where a read raises
+        results, _, _ = advised([response("queued", "", ident="resp_9"), RuntimeError("no"), response("cancelled", ""),
+                                 completion()], clock=clock,
+                                deletes=[lambda request: clock.sleep(advise.DELETE_WAIT) or gone(request["id"])])
+        self.assertEqual((codes(results)["astra"], results["astra"]["usage"]["seconds"], clock.now),
+                         (("failed", "transport", 0, 1), advise.POLL, advise.POLL + advise.DELETE_WAIT))
         results, azure_, _ = advised([completion(), response()],
                                      readers=lambda changed: changed["advisory"].reverse())
         self.assertEqual((codes(results), azure_.made[0][2]), (BOTH, advise.WHOLE - config()["readers"]["astra"]["share"]))
         # None for a chat reader, a create not answered 200, or a reader refused before anything is sent. A 4xx stored
         # nothing; a 5xx may have, so it is counted.
-        for create, left in ((dict(DOWN, status=400), 0), (DOWN, 1), (dict(DOWN, status="400"), 1)):
+        for create, left in ((dict(DOWN, status=400), 0), (DOWN, 1), (dict(DOWN, status="400"), 1),
+                             (dict(response(), body="cut"), 1)):
             results, azure_, _ = advised([create, completion()])
             self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], left), create)
         results, azure_, _ = advised([], env=FIRST)
@@ -718,8 +725,13 @@ class Advise(unittest.TestCase):
             self.assertEqual(dict(results["astra"]["usage"], undeleted=0), held["astra"]["usage"], answer)
             self.assertEqual((results["kimi"], spent(azure_)), (held["kimi"], spent(kept)), answer)
         # A create never answered may have stored a response it has no id to delete: it is counted, never sent a delete.
-        results, azure_, _ = advised([azure.Unanswered("down"), completion()])
-        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], 1))
+        with mock.patch("sys.stderr", io.StringIO()) as said_:
+            results, azure_, _ = advised([azure.Unanswered("down"), completion()])
+        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"], said_.getvalue()),
+                         ([], 1, "harness.advise: astra undeleted 1\n"))
+        # A rate limit's refusal clears its own create alone, never the one sent after it.
+        results, _, _ = advised([LIMITED, response(ident="resp_9"), completion()], deletes=[DOWN])
+        self.assertEqual((codes(results)["astra"][3], results["astra"]["usage"]["undeleted"]), (2, 1))
         with mock.patch.object(sys, "stderr", Unwritable()):        # its log line, unwritten, loses no Result
             results, _, _ = advised([azure.Unanswered("down"), completion()])
         self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 1), "kimi": ("completed", None, 0, 1)})
