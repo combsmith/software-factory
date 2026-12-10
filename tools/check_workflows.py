@@ -413,6 +413,13 @@ jobs:
           ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}
         timeout-minutes: 28
         run: python3 -m harness.advise
+      - name: Upload what the readers cost, which the Controller's pass reads
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: advice-cost
+          path: advice/advice-cost.json
+          if-no-files-found: ignore
       - name: Run the Engine
         id: engine
         env:
@@ -428,13 +435,6 @@ jobs:
           name: result
           path: result/
           if-no-files-found: error
-      - name: Upload what the readers cost, which the Controller's pass reads
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: advice-cost
-          path: advice/advice-cost.json
-          if-no-files-found: ignore
       - name: Upload each reader's Result, for apply
         id: advice
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -504,11 +504,6 @@ jobs:
         with:
           artifact-ids: ${{ needs.run.outputs.reader }}
           path: reader-outcome
-      - if: always() && needs.run.outputs.advice != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.run.outputs.advice }}
-          path: advice
       - name: Apply the Result
         if: always()
         env:
@@ -516,7 +511,6 @@ jobs:
           ITEM: ${{ inputs.item }}
           PASS: ${{ inputs.pass }}
           RUN_DIGEST: ${{ needs.run.outputs.digest }}
-          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}
           PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}
         timeout-minutes: 4
         run: python3 -m harness.apply_step

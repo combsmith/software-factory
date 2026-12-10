@@ -6286,6 +6286,8 @@ class Workflows(unittest.TestCase):
         model = "          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n"
         reader = "          READER_APP_KEY: ${{ secrets.READER_APP_KEY }}\n"
         advisory = "          ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}\n"
+        cost = good[good.index("      - name: Upload what the readers cost"):good.index("      - name: Run the Engine\n")]
+        engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
             "the reader's key beside the model": good.replace(model, model + reader),
@@ -6330,12 +6332,11 @@ class Workflows(unittest.TestCase):
             "no advise step": good.replace("        run: python3 -m harness.advise\n", ""),
             "the advise step past the model's": good.replace("        timeout-minutes: 28\n", "        timeout-minutes: 40\n"),
             "no digests handed on": good.replace("      advice_digests: ${{ steps.advise.outputs.digests }}\n", ""),
-            "no digests handed to apply": good.replace("          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}\n", ""),
             "no first step saying none was asked": good.replace("        run: python3 -m harness.unasked\n", ""),
             "the first job with no tags": good.replace("          fetch-tags: true\n", "", 1),
             "a cost a failure leaves behind": good.replace("      - name: Upload what the readers cost, which the Controller's pass reads\n        if: always()\n",
                                                            "      - name: Upload what the readers cost, which the Controller's pass reads\n"),
-            "advice taken where there is none": good.replace("      - if: always() && needs.run.outputs.advice != ''\n", "      - if: always()\n"),
+            "a cost the Engine can rewrite": good.replace(cost + engine, engine + cost),
             "the job's old limit": good.replace("    timeout-minutes: 64\n    environment: factory-run\n",
                                                 "    timeout-minutes: 33\n    environment: factory-run\n"),
         }
@@ -6431,7 +6432,7 @@ class Workflows(unittest.TestCase):
                 ("step",): {"env", "id", "if", "name", "run", "timeout-minutes", "uses", "with"},
                 ("env",): {"ADVISORY_AZURE_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
                            "GH_TOKEN", "ITEM", "NAME",
-                           "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
+                           "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "APPROVER_TOKEN",
                            "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY"},
                 "actions/checkout": {"ref", "fetch-tags", "persist-credentials"},
                 "actions/upload-artifact": {"name", "path", "if-no-files-found"},

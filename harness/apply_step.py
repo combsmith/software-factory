@@ -33,7 +33,6 @@ REVIEWING = "review-change"   # the one Intent whose Run the advisory Lenses rea
 LENS = re.compile(r"[a-z]{1,31}")   # a Lens advice/1 can name: no other has a Result
 LENSES = 8      # the most applied/1 records
 REGULAR = (0o170000, 0o100000)  # a mode's file type, and a regular file's, as `stat.S_ISREG` reads them
-DIGESTS = 4096  # the most of `ADVICE_DIGESTS` read: LENSES digests by their Lenses come to under 1,000
 
 
 def _ended(run: str, release: str, why: tuple) -> tuple:
@@ -104,19 +103,9 @@ def _bytes(base, path: str, most: int):
         return None
 
 
-def digests(said) -> dict:
-    """Each Lens's digest as the advise step handed it on through the `run` job's outputs, out of reach of the Engine's
-    step, which can write the folder before its upload; {} for anything else (issue 934)."""
-    try:
-        given = json.loads(said) if isinstance(said, str) and len(said) <= DIGESTS else None
-    except (ValueError, RecursionError):
-        return {}
-    return given if isinstance(given, dict) else {}
-
-
-def advised(base, folder: str, admit: dict, lenses: list, schemas: dict, digest: dict):
-    """`[{lens, code}]`: each Lens's Result in `folder` `held`, by its digest in `digest`, never by a file beside it, or
-    why not; None with no such folder (decision 0224, issue 934)."""
+def advised(base, folder: str, admit: dict, lenses: list, schemas: dict):
+    """`[{lens, code}]`: each Lens's Result in `folder` `held`, by the digest `advise` wrote beside it, or why not; None
+    with no such folder (decision 0224)."""
     try:
         if not os.path.isdir(steps.inside(base, folder)):
             return None
@@ -125,8 +114,13 @@ def advised(base, folder: str, admit: dict, lenses: list, schemas: dict, digest:
     shown = []
     for lens in lenses:
         data = _bytes(base, os.path.join(folder, "advice.%s.json" % lens), advice_.LARGEST + 1)
+        said = _bytes(base, os.path.join(folder, "advice.%s.sha256" % lens), 128)
         try:
-            code = advice_.held(data, digest.get(lens), lens, admit, schemas)[1] or "held"
+            digest = said.decode("ascii").removesuffix("\n") if said is not None else None
+        except UnicodeDecodeError:
+            digest = None
+        try:
+            code = advice_.held(data, digest, lens, admit, schemas)[1] or "held"
         except Exception:   # NOSONAR whatever one Result raises is that Lens's alone, and the Run's record stands
             code = "advice_invalid"
         shown.append({"lens": lens, "code": code})
@@ -227,7 +221,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 readers = harness.get("readers", {})
                 lenses = list(dict.fromkeys(lens for lens in harness["advisory"]
                                             if lens in readers and LENS.fullmatch(lens)))[:LENSES]
-                shown = advised(base, argv[5], admit, lenses, shared.SCHEMAS, digests(environ.get("ADVICE_DIGESTS")))
+                shown = advised(base, argv[5], admit, lenses, shared.SCHEMAS)
                 if shown is not None:
                     done = (dict(done[0], advisory=shown), done[1])
     finally:

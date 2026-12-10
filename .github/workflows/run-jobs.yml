@@ -1,7 +1,7 @@
 # A Run's four jobs, called by run.yml at the Release's channel, with the item's lane on the calling job (#196's rulings 6 and 7; decisions 0004, 0050, 0054, 0058, 0064).
 # `run` reads what the Task is built from with the reader's key in a step of its own, whose token is revoked before the model's step; the model's step holds the model's credential alone, and the Engine sets the scrub and `--tools ""`.
-# Between the two, the advise step asks the advisory readers (decision 0224): it alone holds `ADVISORY_AZURE_KEY`, and no other secret; the module asks no one unless the Run is a review with the pass's yes, and exits 0 on any fault inside it, though a failed import or flush still fails it, as `unasked`'s does. Its limit, 28 minutes, is 4 past the 24 the readers share (harness/advise.WHOLE), for the last reader's cancel and delete past it (a second and advise.DELETE_WAIT's 10), the name lookup and the writes; tests/test_advise.py holds it past the first two. The job's rose from 33 to 64: its steps' 59 and 5 for the checkout and the uploads. It hands on each Result's digest by its Lens as the job's output `advice_digests`, out of the Engine's reach, and `apply` takes each Result by it, never by the file beside it (issue 934).
-# Before anything that can stop the Run, the step `unasked` writes the Run's advisory cost with no asks, from the run-name and the checkout's one Release tag, which is why `run` fetches its tags; it holds no secret and always exits 0. The advise step replaces that file. It goes up as the artifact `advice-cost`, which the Controller's pass reads, under `if: always()`, so a Run that stopped early says it asked no one. The readers' Results go up as one artifact, `advice`, only where every step before passed, and `apply` downloads it by the id `run` hands on, or not at all where there is none. Both uploads stand after the model's step and the Result's upload, so an upload's fault never keeps the model from being asked.
+# Between the two, the advise step asks the advisory readers (decision 0224): it alone holds `ADVISORY_AZURE_KEY`, and no other secret; the module asks no one unless the Run is a review with the pass's yes, and exits 0 on any fault inside it, though a failed import or flush still fails it, as `unasked`'s does. Its limit, 28 minutes, is 4 past the 24 the readers share (harness/advise.WHOLE), for the last reader's cancel and delete past it (a second and advise.DELETE_WAIT's 10), the name lookup and the writes; tests/test_advise.py holds it past the first two. The job's rose from 33 to 64: its steps' 59 and 5 for the checkout and the uploads. It hands on each Result's digest by its Lens as the job's output `advice_digests`, out of the Engine's reach, for `apply` to take each Result by once it downloads them (issue 934).
+# Before anything that can stop the Run, the step `unasked` writes the Run's advisory cost with no asks, from the run-name and the checkout's one Release tag, which is why `run` fetches its tags; it holds no secret and always exits 0. The advise step replaces that file. It goes up as the artifact `advice-cost`, which the Controller's pass reads, under `if: always()`, so a Run that stopped early says it asked no one, and before the Engine, whose step could rewrite it to count no spend; a fault in that upload keeps the model from being asked. The readers' Results go up as one artifact, `advice`, only where every step before passed, which `apply` does not download yet, so no advice is shown or trusted from a file beside it (issue 934); it stands after the model's step and the Result's upload.
 # `verify` holds no secret and no cache, and takes the Result by the digest `run` reported. `apply` runs whatever failed before it: it writes nothing unless both succeeded, and its last step always leaves the Run's outcome.
 # The first job checks out this workflow's own commit (trial P-55) and hands it on; every later job checks out exactly that commit, with its tags, so that every job runs one Release and each step that needs the Release's name reads its one tag (harness/steps.release). Never the item's code. The CLI is installed at the Engine's pin, its sha256 the one the vendor's release manifest gives for linux-x64.
 name: sf-run-jobs
@@ -77,6 +77,13 @@ jobs:
           ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}
         timeout-minutes: 28
         run: python3 -m harness.advise
+      - name: Upload what the readers cost, which the Controller's pass reads
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: advice-cost
+          path: advice/advice-cost.json
+          if-no-files-found: ignore
       - name: Run the Engine
         id: engine
         env:
@@ -92,13 +99,6 @@ jobs:
           name: result
           path: result/
           if-no-files-found: error
-      - name: Upload what the readers cost, which the Controller's pass reads
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: advice-cost
-          path: advice/advice-cost.json
-          if-no-files-found: ignore
       - name: Upload each reader's Result, for apply
         id: advice
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -168,11 +168,6 @@ jobs:
         with:
           artifact-ids: ${{ needs.run.outputs.reader }}
           path: reader-outcome
-      - if: always() && needs.run.outputs.advice != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.run.outputs.advice }}
-          path: advice
       - name: Apply the Result
         if: always()
         env:
@@ -180,7 +175,6 @@ jobs:
           ITEM: ${{ inputs.item }}
           PASS: ${{ inputs.pass }}
           RUN_DIGEST: ${{ needs.run.outputs.digest }}
-          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}
           PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}
         timeout-minutes: 4
         run: python3 -m harness.apply_step
