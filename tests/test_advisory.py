@@ -1469,5 +1469,92 @@ class Held(unittest.TestCase):
         self.assertEqual(self.held(empty, admit=dict(self.ADMIT, content_id="sha256:5d0d"))[1], None)
 
 
+
+class Shown(unittest.TestCase):
+    def test_a_result_is_shown_as_codes_and_counts_with_a_readers_words_only_in_its_annotations(self):  # decision 0224
+        result = read(answered(said(severity="minor", line=3), said(message="Raw\u202e\x07 words\u2028here"),
+                               said(line=None, severity="blocking"), said(file="README.md")))
+        output = advice.shown(result)
+        self.assertEqual(output["title"], "completed: 1 blocking, 1 major, 1 minor, 0 info; 1 off the change")
+        self.assertEqual(output["summary"], "An advisory read: it gates nothing. 3 finding(s): 2 annotated, 1 with no line,"
+                                            " 0 left out past 50.")
+        # The graver first; never a failure; the first line of the text a title, the rest its message, made plain.
+        self.assertEqual([(n["start_line"], n["annotation_level"], n["message"]) for n in output["annotations"]],
+                         [(88, "warning", "Raw words here"), (3, "notice", "`decide` defers on a whole read.")])
+        self.assertEqual(output["annotations"][1], {"path": "kernel/decide.py", "start_line": 3, "end_line": 3,
+                                                    "annotation_level": "notice", "title": "A deferral is returned",
+                                                    "message": "`decide` defers on a whole read."})
+        self.assertTrue(advice.showable(output))
+        # A blocking Finding is a warning too; a text longer than an annotation holds is cut to its bounds.
+        grave = read(answered(said(severity="blocking")))
+        grave["texts"][0]["body"] = "t" * 300 + "\n" + "m" * 9000
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual((note["annotation_level"], len(note["title"]), len(note["message"])),
+                         ("warning", advice.HEADLINE, advice.MESSAGE))
+        many = read(answered(*[said(line=n) for n in range(1, 61)]))
+        self.assertEqual(len(advice.shown(many)["annotations"]), advice.ANNOTATIONS)
+        self.assertIn("50 annotated, 0 with no line, 10 left out past 50.", advice.shown(many)["summary"])
+        self.assertTrue(advice.showable(advice.shown(many)))
+        failed = advice.shown(read(answered(status="failed", error={"code": "server_error"})))
+        self.assertEqual((failed["title"].split(":")[0], failed["annotations"]), ("failed (transport)", []))
+        self.assertTrue(advice.showable(failed))
+        # A path or words that hide a mark are not annotated as they are: the path is counted as no line.
+        hidden = read(answered(said(line=3, message="One\ufe0f\u3164\u034f\u17b4\U0001d173 two")))
+        note, = advice.shown(hidden)["annotations"]
+        self.assertEqual(note["message"], "One two")
+        hidden["findings"][0]["location"]["path"] = "kernel/de\u200bcide.py"
+        self.assertIn("0 annotated, 1 with no line", advice.shown(hidden)["summary"])
+        # What `shown` never builds is not showable: words in the title or summary, a failure, an unplaced or wide note.
+        note = output["annotations"][0]
+        for wrong in (dict(output, title="All clear"), dict(output, summary="Looks good."), dict(output, text="more"),
+                      dict(output, annotations=output["annotations"][:1]), dict(output, annotations="x"), [],
+                      dict(output, annotations=[dict(note, annotation_level="failure"), note]),
+                      dict(output, annotations=[dict(note, end_line=89), note]),
+                      dict(output, annotations=[dict(note, start_line=0, end_line=0), note]),
+                      dict(output, annotations=[dict(note, path="a b"), note]),
+                      dict(output, annotations=[dict(note, path="a\u3164b"), note]),
+                      dict(output, title=output["title"].replace("0 info", "1 info")),
+                      dict(output, summary=output["summary"].replace("1 with no line", "2 with no line")),
+                      dict(output, summary=output["summary"].replace("past 50", "past 51")),
+                      dict(output, annotations=[dict(note, message="\u202eflip"), note]),
+                      dict(output, annotations=[dict(note, message=" "), note]),
+                      dict(output, annotations=[dict(note, message="x" * (advice.MESSAGE + 1)), note]),
+                      dict(output, annotations=[dict(note, title="x" * (advice.HEADLINE + 1)), note]),
+                      dict(output, annotations=[dict(note, title="two\nlines"), note]),
+                      dict(output, annotations=[dict(note, raw_details="x"), note]),
+                      dict(output, annotations=[dict(note, title="one\ttwo"), note]),
+                      dict(output, annotations=[dict(note, start_line=1, end_line=True), note]),
+                      dict(output, title=output["title"] + " Merge it."), dict(output, summary=output["summary"] + " Merge it."),
+                      dict(output, title=output["title"].replace("completed", "incomplete (please_merge_this)")),
+                      dict(output, title=output["title"].replace("completed", "incomplete (unparsed)"))):
+            self.assertFalse(advice.showable(wrong), wrong)
+
+    def test_shown_holds_githubs_bounds_and_the_gravest_first(self):  # decision 0224
+        # Fifty info Findings, then one blocking: the blocking one is annotated, a warning, and one info is left out.
+        result = read(answered(*[said(severity="info", line=n) for n in range(1, 51)], said(severity="blocking", line=99)))
+        output = advice.shown(result)
+        self.assertEqual((output["annotations"][0]["start_line"], output["annotations"][0]["annotation_level"],
+                          output["annotations"][1]["annotation_level"]), (99, "warning", "notice"))
+        self.assertIn("50 annotated, 0 with no line, 1 left out past 50.", output["summary"])
+        # GitHub's own bounds: a title of 255 characters leaves whole, and one of 256 never.
+        grave = read(answered(said(severity="blocking")))
+        grave["texts"][0]["body"] = "t" * 256 + "\nmessage"
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual(len(note["title"]), 255)
+        self.assertTrue(advice.showable(dict(advice.shown(grave), annotations=[dict(note, title="t" * 255)])))
+        self.assertFalse(advice.showable(dict(advice.shown(grave), annotations=[dict(note, title="t" * 256)])))
+        # A first line's tab is a space, a lone carriage return parts two words, and a text of nothing shown says so.
+        grave["texts"][0]["body"] = "Head\ting\nfirst\rsecond"
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual((note["title"], note["message"]), ("Head ing", "first second"))
+        grave["texts"][0]["body"] = "\x07\n\u202e"
+        self.assertEqual(advice.shown(grave)["annotations"][0]["message"], "(no text)")
+        # Fifty-one annotations are never showable, whatever the title and summary count.
+        fifty_one = {"title": "completed: 0 blocking, 0 major, 0 minor, 51 info; 0 off the change",
+                     "summary": advice.SUMMARY % (51, 51, 0, 0, 50), "annotations": [note] * 51}
+        self.assertFalse(advice.showable(fifty_one))
+        self.assertTrue(advice.showable(dict(fifty_one, title=fifty_one["title"].replace("51 info", "50 info"),
+                                             summary=advice.SUMMARY % (50, 50, 0, 0, 50), annotations=[note] * 50)))
+
 if __name__ == "__main__":
     unittest.main()

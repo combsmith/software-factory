@@ -28,6 +28,7 @@ FAILED = ("unparsed", "not_the_model", "no_key", "transport")
 # What the step may say with no answer in hand: nothing was asked, or nothing came back. `rerun` is a later attempt's,
 # which asks no reader (the Solution Architect, 2026-11-28).
 UNASKED = ("too_large", "budget", "no_key", "timed_out", "transport", "rate_limited", "rerun")
+REASONS = FAILED + UNASKED + ("cut_short", "refused")      # advice/1's reasons: a check run's title shows no other
 # An answer wrapped in one fence, which a model asked for JSON alone still writes: the object inside is the answer.
 FENCED = re.compile(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n[ \t]*```", re.S)
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,127}")   # as advice/1 holds a model, in either case
@@ -41,6 +42,23 @@ DEAREST = 100000        # the most dollars advice/1 holds a cost of; a cost abov
 # The name of the check run that shows an advisory Lens's Result. It is always neutral, and no ruleset may name it
 # (tools/check_rulesets.py), since a ruleset counts a neutral check as met.
 CHECK = "advisory-%s"
+# What `apply` shows of a Result (decision 0224, "What is shown"). No annotation is a `failure`: a reader is wrong
+# too often for a red mark, so the two graver severities are a `warning`, the others a `notice`.
+SEVERITIES = ("blocking", "major", "minor", "info")
+LEVEL = {"blocking": "warning", "major": "warning", "minor": "notice", "info": "notice"}
+ANNOTATIONS = 50        # GitHub takes at most fifty annotations in one request, and one request is all that is sent
+HEADLINE = 255          # the characters of an annotation's title, GitHub's own bound
+MESSAGE = 8000          # the characters of an annotation's message: under GitHub's 64 KiB whatever they are
+# What no annotation's words or path hold: a control but a message's newline and tab, a mark that turns a line, a
+# blank no space, a variation selector, half a surrogate pair; and a line's end, shown as a space.
+UNSHOWN = ("[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
+           "\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ud800-\udfff\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb"
+           "\U0001d173-\U0001d17a\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
+PARTED = "[\r\x0b\x0c\x85\u2028\u2029]"
+CODED = re.compile(r"(completed|incomplete \([a-z_]{1,31}\)|failed \([a-z_]{1,31}\)): ([0-9]{1,3}) blocking, ([0-9]{1,3}) "
+                   r"major, ([0-9]{1,3}) minor, ([0-9]{1,3}) info; [0-9]{1,3} off the change")
+SUMMARY = "An advisory read: it gates nothing. %d finding(s): %d annotated, %d with no line, %d left out past %d."
+SUMMED = re.compile(re.escape(SUMMARY).replace("%d", "([0-9]{1,3})"))
 # The reasons a chat completion's one choice may say it ended for: any other has not ended.
 ENDINGS = ("stop", "length", "content_filter", "tool_calls", "function_call")
 LARGEST = 4 * 1024 * 1024   # the bytes of a Result's file `apply` reads: one larger is not taken
@@ -337,3 +355,65 @@ def held(data, digest, lens: str, admit: dict, schemas: dict) -> tuple:
     if any(found["content_id"] != admit["content_id"] for found in result["findings"]):
         return None, "advice_not_the_content"
     return result, None
+
+
+def _words(text: str, parted: str) -> str:
+    return re.sub(UNSHOWN, "", re.sub(parted, " ", text)).strip()
+
+
+def shown(result: dict) -> dict:
+    """A check run's output for a Result `held` took (decision 0224): a title and summary of codes and counts; a
+    reader's words in annotations alone. One with no line, or past the fiftieth, the graver first, is counted alone."""
+    findings = result["findings"]
+    status = result["status"] if result["reason"] is None else "%s (%s)" % (result["status"], result["reason"])
+    counts = ", ".join("%d %s" % (sum(f["severity"] == s for f in findings), s) for s in SEVERITIES)
+    bodies = {text["id"]: text["body"] for text in result["texts"]}
+    placed = sorted((f for f in findings if "start_line" in f.get("location", {})
+                     and not re.search(UNSHOWN, f["location"]["path"])),
+                    key=lambda f: SEVERITIES.index(f["severity"]))
+    notes = []
+    for f in placed[:ANNOTATIONS]:
+        first, _, rest = bodies[f["id"]].partition("\n")
+        first, rest = _words(first, PARTED + "|\t"), _words(rest, PARTED)
+        line = f["location"]["start_line"]
+        note = {"path": f["location"]["path"], "start_line": line, "end_line": line,
+                "annotation_level": LEVEL[f["severity"]], "message": (rest or first or "(no text)")[:MESSAGE]}
+        if first and rest:
+            note["title"] = first[:HEADLINE]
+        notes.append(note)
+    summary = SUMMARY % (len(findings), len(notes), len(findings) - len(placed), len(placed) - len(notes), ANNOTATIONS)
+    return {"title": "%s: %s; %d off the change" % (status, counts, result["off_change"]), "summary": summary,
+            "annotations": notes}
+
+
+def _lined(value) -> bool:
+    return type(value) is int and 1 <= value <= 999999999
+
+
+def _note(note) -> bool:
+    if not isinstance(note, dict) or set(note) - {"title"} != {"path", "start_line", "end_line", "annotation_level",
+                                                              "message"}:
+        return False
+    words = [note["message"]] + ([note["title"]] if "title" in note else [])
+    return isinstance(note["path"], str) and PLACE.fullmatch(note["path"]) is not None \
+        and not re.search(UNSHOWN, note["path"]) and _lined(note["start_line"]) \
+        and type(note["end_line"]) is int and note["end_line"] == note["start_line"] and note["annotation_level"] in ("warning", "notice") \
+        and all(isinstance(said, str) and said.strip() and not re.search(UNSHOWN, said) for said in words) \
+        and len(note["message"]) <= MESSAGE and len(note.get("title", "")) <= HEADLINE and not re.search("[\n\t]", note.get("title", ""))
+
+
+def showable(output) -> bool:
+    """Whether a check run's output is of the form `shown` builds, and nothing beside it: codes and counts, then at
+    most fifty annotations, each a path, a line, a level that is no failure and bounded words."""
+    if not isinstance(output, dict) or set(output) != {"title", "summary", "annotations"}:
+        return False
+    notes, title, summary = output["annotations"], output["title"], output["summary"]
+    summed = SUMMED.fullmatch(summary) if isinstance(summary, str) else None
+    coded = CODED.fullmatch(title) if isinstance(title, str) else None
+    status, _, reason = coded.group(1).partition(" (") if coded else ("", "", "")
+    if coded is None or summed is None or reason[:-1] not in REASONS + ("",) or _status(reason[:-1] or None) != status:
+        return False
+    total, counted = int(summed.group(1)), [int(n) for n in summed.groups()]
+    return total == sum(int(n) for n in coded.groups()[1:]) == sum(counted[1:4]) and counted[4] == ANNOTATIONS \
+        and isinstance(notes, list) and len(notes) <= ANNOTATIONS and counted[1] == len(notes) \
+        and all(_note(note) for note in notes)

@@ -34,7 +34,7 @@ import sys
 import time
 import urllib.parse
 
-from adapters import acceptance, checks, edits, identity, pause as pause_, threads
+from adapters import acceptance, advice, checks, edits, identity, pause as pause_, threads
 from adapters.github import Live, Unanswered, request
 from controller import feed as feed_
 from controller import writes as writes_
@@ -639,6 +639,34 @@ def role_permits(item: dict, head: str, name: str) -> tuple:
     return permits, patterns
 
 
+def advisory_permits(item: dict, head: str, lens: str, run: str) -> tuple:
+    """`(permits, patterns)`, for `Allowed`: Lens `lens`'s one check run, neutral and complete, keyed by the Run and
+    the Lens, on `head`, its output one `advice.showable` holds, and the two reads that recover it (decision 0224)."""
+    repo, name = item["repo"], advice.CHECK % lens
+
+    def check(body) -> bool:
+        return isinstance(body, dict) and body == {"name": name, "head_sha": head, "external_id": "%s:%s" % (run, lens),
+                                                   "status": "completed", "conclusion": "neutral",
+                                                   "output": body.get("output")} and advice.showable(body["output"])
+    listed = "/repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100" % (repo, head, name)
+    return ({("POST", "/repos/%s/check-runs" % repo): check, ("GET", listed): lambda body: body is None},
+            [("GET", re.compile(r"/repos/%s/check-runs/[1-9][0-9]{0,18}" % re.escape(repo)), lambda body: body is None)])
+
+
+def advisory_write(transport, item: dict, head: str, run: str, lens: str, output: dict, login: str) -> dict:
+    """What showing Lens `lens`'s Result did, read back as `role_write` reads a Role's check run: `{state, key, ...}`,
+    through a transport that sends only what `advisory_permits` allows."""
+    if not advice.showable(output):
+        return _back("failed", None, reason="not_showable")     # nor is a check run of it recovered
+    allowed = Allowed(transport, *advisory_permits(item, head, lens, run))
+    req = {"commit": head, "name": advice.CHECK % lens, "conclusion": "neutral", "external_id": "%s:%s" % (run, lens),
+           "annotations": []}
+    try:
+        return _check(allowed, item, req, login, output)
+    except _TokenRefused:
+        return _back("refused", None, reason="token_refused")
+
+
 class _TokenRefused(Exception):
     """GitHub would not take the credential, on a read or a write: the write ends refused, and so does every later one."""
 
@@ -730,12 +758,17 @@ def _review(transport, item: dict, req: dict, login: str) -> dict:
     return _back(state, back["node_id"], {c["finding"]: th for c, th in zip(req["comments"], threads)})
 
 
-def _check(transport, item: dict, req: dict, login: str) -> dict:
+def _check(transport, item: dict, req: dict, login: str, output=None) -> dict:
     """A check run: recovered by its `external_id` on the commit (section 3.6), else made once, complete, with its
-    annotations; claimed from the create's answer, or read by id if recovered, by this App, on the commit, with the
-    annotations asked. Each annotation's surface is the check run's key and the Finding's ref."""
+    annotations, or `output`; claimed from the create's answer, or read by id if recovered, by this App, on the commit.
+    Each annotation's surface is the check run's key and the Finding's ref."""
     if len(req["annotations"]) > ANNOTATIONS:
         return _back("failed", None, reason="too_many_annotations")
+    output = output or {
+        "title": req["name"], "summary": "%d finding(s) that do not gate" % len(req["annotations"]),
+        "annotations": [{"path": a["path"], "start_line": a["start_line"], "end_line": a["end_line"],
+                         "annotation_level": LEVEL.get(a["severity"], "notice"), "message": a["body"]}
+                        for a in req["annotations"]]}
     repo, app = item["repo"], login[: -len("[bot]")] if login.endswith("[bot]") else login
     listed = _body(_sent(transport, request("GET", "/repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100" % (
         repo, req["commit"], urllib.parse.quote(req["name"], safe="")))), 200)
@@ -750,11 +783,7 @@ def _check(transport, item: dict, req: dict, login: str) -> dict:
     if made is None:
         answer = _sent(transport, request("POST", "/repos/%s/check-runs" % repo, body={
             "name": req["name"], "head_sha": req["commit"], "external_id": req["external_id"], "status": "completed",
-            "conclusion": req["conclusion"], "output": {
-                "title": req["name"], "summary": "%d finding(s) that do not gate" % len(req["annotations"]),
-                "annotations": [{"path": a["path"], "start_line": a["start_line"], "end_line": a["end_line"],
-                                 "annotation_level": LEVEL.get(a["severity"], "notice"), "message": a["body"]}
-                                for a in req["annotations"]]}}))
+            "conclusion": req["conclusion"], "output": output}))
         back = _body(answer, 201)
         if not isinstance(back, dict):
             return _fault(answer)
@@ -769,7 +798,8 @@ def _check(transport, item: dict, req: dict, login: str) -> dict:
             and back.get("conclusion") == req["conclusion"]
             and back.get("head_sha") == req["commit"] and isinstance(back.get("app"), dict)
             and back["app"].get("slug") == app and isinstance(back.get("output"), dict)
-            and back["output"].get("annotations_count") == len(req["annotations"])
+            and type(back["output"].get("annotations_count")) is int
+            and back["output"]["annotations_count"] == len(output["annotations"])
             and isinstance(back.get("node_id"), str) and back["node_id"]):
         return _back("sent", None)
     key = back["node_id"]
