@@ -74,8 +74,9 @@ class Azure:
 
     def send(self, request: dict) -> dict:
         if request["act"] == "delete":      # its Live's wait, the count sent before it; its answer from `deletes`
-            self.removed.append((request, self.made.pop()[2], len(self.sent)))
+            self.removed.append((request, self.made.pop(), len(self.sent)))
             answer = self.deletes.pop(0) if self.deletes else gone(request["id"])
+            answer = answer(request) if callable(answer) else answer
             if isinstance(answer, BaseException):
                 raise answer
             return answer
@@ -489,7 +490,7 @@ class Advise(unittest.TestCase):
         def slow(changed: dict) -> None:
             changed["readers"]["astra"]["seconds"] = 900
         results, azure_, clock = advised([LIMITED, response(), completion()], readers=slow)
-        turn = advise.WHOLE - config()["readers"]["kimi"]["share"]
+        turn = advise.WHOLE - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT
         self.assertEqual((codes(results)["astra"], [made[2] for made in azure_.made[:2]]),
                          (("completed", None, 1, 2), [turn, turn - 20]))
         # A wait that outlasts the turn asks nothing more: the rate limit is the Result.
@@ -509,13 +510,13 @@ class Advise(unittest.TestCase):
         # A response not ended when its reader's turn is spent, where only the next reader's share is left of the step,
         # is cancelled, and is that reader's own Result, `timed_out`; the next reader is still asked (trial P-78).
         kimi = config()["readers"]["kimi"]["share"]
-        polls = (advise.WHOLE - kimi) // advise.POLL - 1      # astra, asked first, has the step but kimi's share
+        polls = (advise.WHOLE - kimi - advise.DELETE_WAIT) // advise.POLL - 1      # astra has the step but kimi's share
         results, azure_, clock = advised([response("queued", "")] + [response("in_progress", "")] * polls
                                          + [response("cancelled", ""), completion()])
         self.assertEqual(codes(results), {"astra": ("incomplete", "timed_out", 0, 1), "kimi": ("completed", None, 0, 1)})
         self.assertEqual(azure_.sent[-2], azure.cancel("resp_1"))
         self.assertLessEqual(clock.now, advise.WHOLE)
-        turn = advise.WHOLE - kimi - advise.POLL     # astra's last read, the last that left it POLL of its turn
+        turn = advise.WHOLE - kimi - advise.DELETE_WAIT - advise.POLL     # astra's last read, the last that left it POLL of its turn
         self.assertEqual((results["astra"]["usage"]["seconds"], results["astra"]["usage"]["cost_usd"]), (turn, None))
         # Each request after the first, a read or the cancel, waits only what is left of its reader's turn when it is
         # sent: astra's last read and its cancel, sent POLL before its turn ends, wait POLL.
@@ -670,7 +671,7 @@ class Advise(unittest.TestCase):
         refused = response("incomplete", "", ident="resp_9")
         refused["body"]["incomplete_details"] = {"reason": "content_filter"}
         unread = [response("queued", "", ident="resp_9"), azure.Unanswered("down"), response("cancelled", "")]
-        polls = (advise.WHOLE - config()["readers"]["kimi"]["share"]) // advise.POLL - 1
+        polls = (advise.WHOLE - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT) // advise.POLL - 1
         spent_ = [response("queued", "", ident="resp_9")] + [response("in_progress", "")] * polls + [DOWN]
         for name, answers, acts, want in (
                 ("completed", [response(ident="resp_9")], ["create"], ("completed", None, 1, 1)),
@@ -683,19 +684,31 @@ class Advise(unittest.TestCase):
             results, azure_, _ = advised(answers + [completion()])
             self.assertEqual(codes(results), {"astra": want, "kimi": ("completed", None, 0, 1)}, name)
             self.assertEqual([sent["act"] for sent in azure_.sent], acts + ["chat"], name)
-            self.assertEqual(azure_.removed, [(azure.delete("resp_9"), advise.DELETE_WAIT, len(acts))], name)
+            self.assertEqual(azure_.removed, [(azure.delete("resp_9"), azure_.made[0][:2] + (advise.DELETE_WAIT,), len(acts))], name)
             self.assertEqual([r["usage"]["undeleted"] for r in results.values()], [0, 0], name)
         self.assertEqual(advise.DELETE_WAIT, 10)
-        # None for a chat reader, a create not answered 200, or a reader refused before anything is sent.
-        results, azure_, _ = advised([DOWN, completion()])
-        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], 0))
+        # The delete's wait is not the read's: astra's seconds stop where it begins, and its turn ends that much before
+        # kimi's share, so the delete spends none of it. A chat reader before a share keeps its whole turn.
+        clock = Clock()
+        results, _, _ = advised([response(ident="resp_9"), completion()], clock=clock,
+                                deletes=[lambda request: clock.sleep(advise.DELETE_WAIT) or gone(request["id"])])
+        self.assertEqual((results["astra"]["usage"]["seconds"], clock.now), (0, advise.DELETE_WAIT))
+        results, azure_, _ = advised([completion(), response()],
+                                     readers=lambda changed: changed["advisory"].reverse())
+        self.assertEqual((codes(results), azure_.made[0][2]), (BOTH, advise.WHOLE - config()["readers"]["astra"]["share"]))
+        # None for a chat reader, a create not answered 200, or a reader refused before anything is sent. A 4xx stored
+        # nothing; a 5xx may have, so it is counted.
+        for create, left in ((dict(DOWN, status=400), 0), (DOWN, 1), (dict(DOWN, status="400"), 1)):
+            results, azure_, _ = advised([create, completion()])
+            self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], left), create)
         results, azure_, _ = advised([], env=FIRST)
         self.assertEqual((azure_.sent, azure_.removed, [r["usage"]["undeleted"] for r in results.values()]), ([], [], [0, 0]))
         # A delete not confirmed, a 404 among them, is counted and logged by the Lens alone; it changes nothing else.
         held, kept, _ = advised([response(ident="resp_9"), completion()])
         for answer in ({"status": 404, "headers": {}, "body": {"error": {"code": "not_found"}}}, DOWN,
                        dict(gone("resp_9"), body={"id": "resp_9", "object": "response", "deleted": False}),
-                       gone("resp_1"), dict(gone("resp_9"), body=["resp_9"]), azure.Unanswered("down"), RuntimeError("no")):
+                       gone("resp_1"), dict(gone("resp_9"), body=["resp_9"]), azure.Unanswered("down"), RuntimeError("no"),
+                       dict(gone("resp_9"), status=404), dict(gone("resp_9"), body={"id": "resp_9", "deleted": 1})):
             with mock.patch("sys.stderr", io.StringIO()) as said_:
                 results, azure_, _ = advised([response(ident="resp_9"), completion()], deletes=[answer])
             self.assertEqual((results["astra"]["usage"]["undeleted"], len(azure_.removed)), (1, 1), answer)

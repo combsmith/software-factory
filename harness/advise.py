@@ -49,8 +49,8 @@ INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
 # tools/check_examples.py holds the readers' shares to. The workflow that runs the step is to give it a limit past it.
 WHOLE = 1440
-# A stored response is deleted by its create's id, once, on its own wait past the turn and WHOLE, which the
-# workflow's limit adds for each Responses reader. Only a 200 saying `deleted` of that id counts (record 0224).
+# A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
+# for the last, which the workflow's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
 DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
 # What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises.
 UNSTORED, DELETED = "stored nothing", "deleted"
@@ -223,11 +223,15 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
             live[0] = limited()     # a later request waits only what is left of its turn, never the whole of its seconds
         sent.append(request["act"])
         answer = live[0].send(request)
-        if request["act"] == "create" and answer.get("status") != 200:
+        status = answer.get("status")
+        if request["act"] == "create" and type(status) is int and 400 <= status < 500:     # a 5xx may have stored it
             sent.append(UNSTORED)
         return answer
 
+    ended = []      # where the read ended and the delete began: the delete's time is not the read's
+
     def remove(ident) -> None:
+        ended.append(clock())
         try:
             gone = transport(reader["host"], secret, DELETE_WAIT).send(azure.delete(ident))
             body = gone.get("body")
@@ -237,7 +241,8 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status
             pass
     answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
-    return advice.read(told, answer, asks, lasted(began, clock), shared.SCHEMAS, undeleted_of(sent))
+    return advice.read(told, answer, asks, lasted(began, lambda: ended[0] if ended else clock()), shared.SCHEMAS,
+                       undeleted_of(sent))
 
 
 def bytes_in(folder: steps.Folder, name: str, most: int) -> bytes:
@@ -404,6 +409,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             try:
                 reader = readers[lens]
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
+                # A delete is not to spend a later reader's share: the turn before one keeps the delete's wait.
+                turn -= DELETE_WAIT if turn < until and reader.get("api") == "responses" else 0
                 result = one(reader, told, prompt, barred, keys[lens], turn, sent, transport, clock, sleep)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
