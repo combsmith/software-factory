@@ -4,9 +4,9 @@
 
 TASK is what `harness.read` wrote; OUT what `harness.unasked` made, or one this step makes. For a review of a change
 that is no dependency's, it asks each reader `config/harness.json` configures, in `advisory`'s order, once, and again
-only after an unbilled rate limit's wait. It reads the diff and the Run's files, nothing from GitHub, and holds one
-secret, `ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader that can be
-asked; one whose settings build no `advice/1` is not asked.
+only after an unbilled rate limit's wait. It reads the diff and the Run's files, not GitHub, and holds one secret
+per host family, named in `KEYS`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader
+whose settings build one; any other is not asked.
 
 `advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19): two
 asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, null where one
@@ -42,7 +42,8 @@ from adapters import advice, azure
 from harness import shared, steps, task, unasked
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-KEY = "ADVISORY_AZURE_KEY"
+# A reader is given its host family's secret alone (decision 1771).
+KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY"}
 REVIEWING = "review-change"
 INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
@@ -160,16 +161,24 @@ def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tupl
 
 
 def refusal(reader: dict, prompt, barred, key):
-    """The code a reader is refused by before anything is sent, or None. `barred` is the code the step bars every
-    reader by, `rerun` or `budget`, or None."""
+    """The code a reader is refused by before anything is sent, or None. `barred` bars every reader: `rerun`,
+    `budget` or None."""
     if barred is not None:
         return barred
+    family, secret = key if type(key) is tuple and len(key) == 2 else ("", "")
+    if not isinstance(secret, str) or not secret or not family or family != azure.family(reader["host"]):
+        return "no_key"     # a second check that the key is the host's family's
     if len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]:
         return "too_large"
-    if not isinstance(key, str) or not key or azure.family(reader["host"]) != "azure":
-        # The step holds the Azure key alone, so it is never sent to a host of another family (decision 1771).
-        return "no_key"
     return None
+
+
+def key_of(reader, env: dict) -> tuple:
+    """`(family, secret)` of the reader's host; the secret "" where there is none."""
+    family = azure.family(reader.get("host") if isinstance(reader, dict) else None)
+    name = KEYS.get(family)
+    key = env.get(name) if name else None
+    return family, key if isinstance(key, str) else ""
 
 
 def due(reader, prompt, barred, key) -> bool:
@@ -191,10 +200,12 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         # Under the second a wait is given at least, its turn is spent: an ask would bill past it (issue 1592).
         return advice.unasked(told, "timed_out", 0, 0, shared.SCHEMAS)
 
+    secret = key[1]
+
     def limited():
         """A transport that waits the reader's `seconds`, or what is left of its turn where that is less."""
-        return transport(reader["host"], key, min(reader["seconds"], max(1, int(until - clock()))))
-    live = [transport(reader["host"], key, min(reader["seconds"], int(left)))]     # the left the floor was held to
+        return transport(reader["host"], secret, min(reader["seconds"], max(1, int(until - clock()))))
+    live = [transport(reader["host"], secret, min(reader["seconds"], int(left)))]     # the left the floor was held to
 
     def send(request: dict) -> dict:
         if sent:
@@ -347,17 +358,17 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
 
         # The yes grants the Run's first attempt alone (the Solution Architect, 2026-11-28).
         barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
-        key = env.get(KEY)
+        keys = {lens: key_of(readers[lens], env) for lens in names}
         bounds = [readers[lens].get("prompt_characters") for lens in names if isinstance(readers[lens], dict)]
         most = max([bound for bound in bounds if type(bound) is int and bound > 0], default=0)
         prompt = ""     # refused whatever the diff says, so it is not read
-        if barred is None and isinstance(key, str) and key:
+        if barred is None and any(secret for _, secret in keys.values()):
             try:
                 prompt = prompt_of(root, folder, most, noise(16).hex())
             except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
                 prompt = None
         tolds = {lens: told_of(lens) for lens in names}
-        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, key)]
+        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
@@ -369,7 +380,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             try:
                 reader = readers[lens]
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
-                result = one(reader, told, prompt, barred, key, turn, sent, transport, clock, sleep)
+                result = one(reader, told, prompt, barred, keys[lens], turn, sent, transport, clock, sleep)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS)

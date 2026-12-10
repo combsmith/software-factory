@@ -302,6 +302,53 @@ class Advise(unittest.TestCase):
             results, azure_, _ = advised([], **made)
             self.assertEqual((results, azure_.made), ({}, []), made)
 
+    def test_each_familys_key_goes_to_its_own_host_alone(self):
+        bedrock = "bedrock-runtime.us-west-2.amazonaws.com"
+
+        def moved(changed: dict) -> None:
+            changed["readers"]["kimi"]["host"] = bedrock
+        azure_key, bedrock_key = "a" * 32, "b" * 32
+        # With both secrets, each reader is reached at its host under its own family's key, and never the other's.
+        results, azure_, _ = advised([response(), completion()], readers=moved,
+                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+        self.assertEqual(codes(results), BOTH)
+        self.assertEqual({(host, key) for host, key, _ in azure_.made},
+                         {(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)})
+        # With both set and both readers on Azure, each is given Azure's key alone.
+        _, azure_, _ = advised([response(), completion()],
+                               env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+        self.assertEqual({key for _, key, _ in azure_.made}, {azure_key})
+        # With Bedrock's alone, the Azure reader is no_key, even with a prompt too large for it, asks nothing and costs
+        # nought; the Bedrock reader is counted before it is asked, and is asked with the diff.
+
+        def alone(changed: dict) -> None:
+            moved(changed)
+            changed["readers"]["astra"]["prompt_characters"] = 1
+        results, azure_, _ = advised([completion()], readers=alone, env=dict(FIRST, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                     mid=True)
+        self.assertEqual((codes(results)["astra"], codes(results)["kimi"][0]), (("failed", "no_key", 0, 0), "completed"))
+        self.assertEqual([(seen["asks"], seen["cost_usd"]) for seen in azure_.seen], [(2, None)])
+        self.assertIn("diff --git a/x b/x", azure_.sent[0]["body"]["messages"][1]["content"])
+        self.assertEqual([made[:2] for made in azure_.made], [(bedrock, bedrock_key)])
+        self.assertEqual(spent(azure_), (1, results["kimi"]["usage"]["cost_usd"]))
+        # A second check refuses a key named for another family than the host's, or for none.
+        reader = dict(config()["readers"]["kimi"], host=bedrock)
+        for key in (("azure", azure_key), ("", bedrock_key), bedrock_key):
+            self.assertEqual(advise.refusal(reader, ("a", "b"), None, key), "no_key", key)
+        self.assertEqual(advise.refusal(dict(reader, host="example.com"), ("a", "b"), None, ("", azure_key)), "no_key")
+        self.assertEqual(advise.key_of({"host": "example.com"}, dict(KEYED, ADVISORY_BEDROCK_KEY=bedrock_key)), ("", ""))
+        self.assertIsNone(advise.refusal(reader, ("a", "b"), None, ("bedrock", bedrock_key)))
+        # A host of no family is given no key at all, whatever secrets are set.
+        results, azure_, _ = advised([response()], env=dict(KEYED, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                     readers=lambda changed: changed["readers"]["kimi"].update(host="example.com"))
+        self.assertEqual((codes(results)["kimi"], {made[0] for made in azure_.made}),
+                         (("failed", "no_key", 0, 0), {config()["readers"]["astra"]["host"]}))
+        # A secret no reader's family takes reads no diff: no code is made for a prompt.
+        made = []
+        results, _, _ = advised([], env=dict(FIRST, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                noise=lambda n: made.append(n) or b"0" * n)
+        self.assertEqual((codes(results), made), ({lens: ("failed", "no_key", 0, 0) for lens in ("astra", "kimi")}, []))
+
     def test_a_task_file_is_read_through_no_link_and_never_whole(self):
         # A link at the diff or the rules asks no reader, and nothing it points to is sent (issue 1590).
         refused = {"astra": ("failed", "transport", 0, 0), "kimi": ("failed", "transport", 0, 0)}
