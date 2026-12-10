@@ -3427,7 +3427,7 @@ class Structure(unittest.TestCase):
                 structure.parse("x = 12\n" * 2)
         # Each of an f-string's fields parses into nodes, though Python 3.9 reads the whole string as one token.
         fields = 'x = f"' + "{a}" * 40 + '"\n'
-        with unittest.mock.patch.multiple(structure, FILE_TOKENS=len(fields) + 4):
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=len(fields) + 4 + 123 * 40 // structure.FIELD_SCAN):
             self.assertIsInstance(structure.parse(fields), structure.ast.Module)
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=100):
             with self.assertRaises(structure.Unparsed):
@@ -3454,6 +3454,22 @@ class Structure(unittest.TestCase):
                 "Left out: changed files too deep or too large to parse: a.py.\n"))
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=11, TOKENS=21):
             self.assertIn("called from: b.py\n", structure.text(files, diff))
+
+    def test_a_python_3_9_fstring_is_charged_its_length_for_each_field(self):
+        # Python 3.12 splits an f-string into tokens; a 3.9 one is given here, at the bound and past it.
+        body = 'f"' + "x" * 2000 + "{a}" * 100 + '"'
+        charged = 3 + len(body) + len(body) * 100 // structure.FIELD_SCAN      # three tokens, the characters, the fields
+        self.assertEqual((structure.FIELD_SCAN, charged), (1000, 2536))
+        end = structure.tokenize.TokenInfo(structure.tokenize.ENDMARKER, "", (2, 0), (2, 0), "")
+        for most in (charged, charged - 1):
+            tokens = [structure.tokenize.TokenInfo(structure.tokenize.NAME, "x", (1, 0), (1, 1), ""),
+                      structure.tokenize.TokenInfo(structure.tokenize.STRING, body, (1, 1), (1, 1), ""), end]
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", return_value=iter(tokens)), \
+                    unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
+                if most == charged:
+                    self.assertEqual(structure._parse("x\n", most), ("parsed", charged))
+                else:
+                    self.assertRaises(structure.Unparsed, structure._parse, "x\n", most)
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
@@ -3536,6 +3552,15 @@ class StructureCost(unittest.TestCase):
             self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
         self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
         self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
+
+    def test_an_fstring_of_many_fields_costs_no_more_than_its_length(self):
+        # Python 3.9 looks for each field from the string's start: uncharged, these took about 10 s on the desk.
+        crafted = 'x = f"' + "x" * 469000 + "{a}" * 9990 + '"\n'
+        files = dict({"b%d.py" % i: crafted for i in range(6)}, **{"a.py": "def f():\n    pass\n"})
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("a.py:1 f (function)\n", self.shown)
+        if sys.version_info < (3, 12):      # 3.12 reads each field as its own tokens, in time linear in them
+            self.assertIn("Left out: 6 other files too deep or too large to parse, so not searched.\n", self.shown)
 
     def test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow(self):
         # Kept whole, these trees took 360 to 540 MB on the desk, by Python's version; a tree's memory grows with its tokens.
