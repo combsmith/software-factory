@@ -50,7 +50,7 @@ INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # tools/check_examples.py holds the readers' shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
 WHOLE = 1440
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
-# for the last, which the workflow's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
+# for the last, which run-jobs.yml's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
 DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
 # What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises.
 UNSTORED, DELETED = "stored nothing", "deleted"

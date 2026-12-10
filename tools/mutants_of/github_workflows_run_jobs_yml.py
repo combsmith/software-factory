@@ -57,5 +57,6 @@ MUTANTS = [
      "      - name: Upload what the readers cost, which the Controller's pass reads\n        if: always()\n",
      "      - name: Upload what the readers cost, which the Controller's pass reads\n", ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
     ("the advise step is cut where the readers' share ends", '.github/workflows/run-jobs.yml',
-     '        timeout-minutes: 28\n', '        timeout-minutes: 24\n', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+     '        timeout-minutes: 28\n', '        timeout-minutes: 24\n', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',
+      'tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete')),
 ]

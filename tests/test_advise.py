@@ -1084,6 +1084,13 @@ class Advise(unittest.TestCase):
                 advise.job("task", "task", KEYED, base=base, transport=stand_in)
             self.assertEqual(stand_in.made, [])
 
+    def test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete(self):  # issue 934
+        # The last reader's cancel is sent with a second at least, and its delete waits DELETE_WAIT, past WHOLE.
+        lines = (ROOT / ".github" / "workflows" / "run-jobs.yml").read_text().split("\n")
+        at = lines.index("        id: advise")
+        limit = next(int(line.split(":")[1]) for line in lines[at:] if line.strip().startswith("timeout-minutes:"))
+        self.assertGreater(60 * limit, advise.WHOLE + 1 + advise.DELETE_WAIT)
+
     def test_the_step_hands_on_each_results_digest_as_its_output(self):  # issue 934
         # The output `digests` is each Result's digest by its Lens, one line of JSON: apply holds each Result to it, since
         # it left the job by its outputs, not with the folder the Engine's step could write.
