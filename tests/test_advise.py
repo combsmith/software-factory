@@ -1084,6 +1084,48 @@ class Advise(unittest.TestCase):
                 advise.job("task", "task", KEYED, base=base, transport=stand_in)
             self.assertEqual(stand_in.made, [])
 
+    def test_the_step_hands_on_each_results_digest_as_its_output(self):  # issue 934
+        # The output `digests` is each Result's digest by its Lens, one line of JSON: apply holds each Result to it, since
+        # it left the job by its outputs, not with the folder the Engine's step could write.
+        here, job = os.getcwd(), advise.job
+        self.addCleanup(os.chdir, here)
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            os.chdir(where)
+            clock, stand_in = Clock(), Azure([response(), completion()])
+            output = base / "output"
+            with mock.patch.object(advise, "job", lambda t, o, e: job(t, o, e, base=base, transport=stand_in,
+                                                                       clock=clock, sleep=clock.sleep)), \
+                    mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(advise.main(["task", "advice"], dict(KEYED, GITHUB_OUTPUT=str(output))), 0)
+            said = output.read_text()
+            self.assertEqual(said.count("\n"), 1)
+            self.assertTrue(said.startswith("digests=") and said.endswith("\n"), said)
+            digests = json.loads(said[len("digests="):])
+            self.assertEqual(digests, {lens: (base / "advice" / ("advice.%s.sha256" % lens)).read_text().strip()
+                                       for lens in ("astra", "kimi")})
+            for lens, digest in digests.items():
+                data = (base / "advice" / ("advice.%s.json" % lens)).read_bytes()
+                self.assertEqual(digest, "sha256:" + hashlib.sha256(data).hexdigest())
+        # None written is an empty map; a step stopped writes no output, and the job reads none; nor is an output
+        # written where the step has none, nor does one that cannot be written fail the job.
+        with tempfile.TemporaryDirectory() as where:
+            output = pathlib.Path(where) / "output"
+            with mock.patch.object(advise, "job", return_value=[]):
+                self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
+            self.assertEqual(output.read_text(), "digests={}\n")
+            output.unlink()
+            with mock.patch.object(advise, "job", side_effect=steps.Stop("out_exists")), \
+                    mock.patch.object(sys, "stderr", io.StringIO()):
+                self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
+            self.assertFalse(output.exists())
+            for env in ({}, {"GITHUB_OUTPUT": ""}, {"GITHUB_OUTPUT": where}):
+                with mock.patch.object(advise, "job", return_value=[("astra", "sha256:" + "a" * 64)]), \
+                        mock.patch.object(sys, "stderr", io.StringIO()), mock.patch.object(sys, "stdout", io.StringIO()):
+                    self.assertEqual(advise.main(["task", "advice"], env), 0)
+            self.assertEqual(os.listdir(where), [])
+
 
 class Unwritable:
     def write(self, text):

@@ -24,7 +24,7 @@ Time. The readers share WHOLE seconds, one after another: a reader's turn ends w
 reader to be asked is left, and the last runs to the end (trial P-78); an unreadable share is none. Each request waits
 the reader's `seconds`, or the rest of its turn if less. A reader whose turn is spent unasked is sent nothing:
 `timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`)
-and bounds one socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. No workflow runs it yet.
+and bounds one socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. run-jobs.yml runs it.
 
 A reader gets `roles/pr-review/advisory-reader.md` as instructions, the rules and diff as data inside per-Run code
 markers (issue 1591), no tool.
@@ -47,7 +47,7 @@ KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY"}
 REVIEWING = "review-change"
 INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
-# tools/check_examples.py holds the readers' shares to. The workflow that runs the step is to give it a limit past it.
+# tools/check_examples.py holds the readers' shares to. run-jobs.yml gives the step 25 minutes, a limit past it.
 WHOLE = 1440
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
 # for the last, which the workflow's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
@@ -457,11 +457,22 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     return written
 
 
+def hand_on(env: dict, written: list) -> None:
+    """Each Result's digest by its Lens as the step's output `digests`, one line of JSON, where the step has outputs:
+    a Result is then held to a digest that left the job by its outputs, not by the folder (issue 934)."""
+    output = env.get("GITHUB_OUTPUT")
+    if isinstance(output, str) and output:
+        with open(output, "a", encoding="utf-8") as f:
+            f.write("digests=%s\n" % json.dumps(dict(written), separators=(",", ":"), sort_keys=True))
+
+
 def main(argv: list, env: dict) -> int:
     argv = argv or ["task", "advice"]
     try:
-        for lens, digest in job(argv[0], argv[1], env):
+        written = job(argv[0], argv[1], env)
+        for lens, digest in written:
             print("advice.%s.json %s" % (lens, digest))
+        hand_on(env, written)
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
         try:
             print("harness.advise: %s" % (err.code if isinstance(err, steps.Stop) else type(err).__name__), file=sys.stderr)
