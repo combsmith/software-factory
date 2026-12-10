@@ -31,8 +31,8 @@ DEEPEST = 10000
 FLAT = (")", "]", "}", ",")
 INNER = re.compile(r"[^\w\s'\")\]},]|%s" % "|".join(keyword.kwlist))
 BLANKS = 16
-# Python 3.9's ast.parse looks for each field of an f-string from the string's start, so a field costs up to the string's
-# length: an f-string is charged its length times its fields over this as well (issue 1840).
+# Python 3.9's ast.parse seeks each f-string field from the string's start: an f-string is charged its length times
+# each `{` over this too (issue 1840). A unit of that charge took 0.2 microseconds on 3.9; a token, 0.5.
 FIELD_SCAN = 1000
 # A path or a name the text shows: the head's author wrote it, so it is held to plain characters and a length.
 PATH = re.compile(r"(?=.{1,200}$)(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.py")

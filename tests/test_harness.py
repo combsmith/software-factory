@@ -3427,8 +3427,13 @@ class Structure(unittest.TestCase):
                 structure.parse("x = 12\n" * 2)
         # Each of an f-string's fields parses into nodes, though Python 3.9 reads the whole string as one token.
         fields = 'x = f"' + "{a}" * 40 + '"\n'
-        with unittest.mock.patch.multiple(structure, FILE_TOKENS=len(fields) + 4 + 123 * 40 // structure.FIELD_SCAN):
+        string = fields[4:-1]
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=len(fields) + 4 + len(string) * 40 // structure.FIELD_SCAN):
             self.assertIsInstance(structure.parse(fields), structure.ast.Module)
+        if sys.version_info >= (3, 12):     # where it is split into tokens, each is charged once and no more
+            for most, parsed in ((126, True), (125, False)):
+                with unittest.mock.patch.multiple(structure, FILE_TOKENS=most):
+                    self.assertEqual(self._parses(fields), parsed)
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=100):
             with self.assertRaises(structure.Unparsed):
                 structure.parse(fields)
@@ -3455,15 +3460,21 @@ class Structure(unittest.TestCase):
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=11, TOKENS=21):
             self.assertIn("called from: b.py\n", structure.text(files, diff))
 
+    def _parses(self, text: str) -> bool:
+        try:
+            return isinstance(structure.parse(text), structure.ast.Module)
+        except structure.Unparsed:
+            return False
+
     def test_a_python_3_9_fstring_is_charged_its_length_for_each_field(self):
-        # Python 3.12 splits an f-string into tokens; a 3.9 one is given here, at the bound and past it.
-        body = 'f"' + "x" * 2000 + "{a}" * 100 + '"'
-        charged = 3 + len(body) + len(body) * 100 // structure.FIELD_SCAN      # three tokens, the characters, the fields
-        self.assertEqual((structure.FIELD_SCAN, charged), (1000, 2536))
+        # Python 3.12 splits an f-string into tokens; two 3.9 ones are given here, at the bound and past it.
+        body = 'f"' + "x" * 2000 + "{a}{b}" * 50 + '"'
+        charged = 4 + 2 * (len(body) + len(body) * 100 // structure.FIELD_SCAN)     # four tokens, characters, each `{`
+        self.assertEqual((structure.FIELD_SCAN, charged), (1000, 5070))
         end = structure.tokenize.TokenInfo(structure.tokenize.ENDMARKER, "", (2, 0), (2, 0), "")
+        string = structure.tokenize.TokenInfo(structure.tokenize.STRING, body, (1, 1), (1, 1), "")
         for most in (charged, charged - 1):
-            tokens = [structure.tokenize.TokenInfo(structure.tokenize.NAME, "x", (1, 0), (1, 1), ""),
-                      structure.tokenize.TokenInfo(structure.tokenize.STRING, body, (1, 1), (1, 1), ""), end]
+            tokens = [structure.tokenize.TokenInfo(structure.tokenize.NAME, "x", (1, 0), (1, 1), ""), string, string, end]
             with unittest.mock.patch.object(structure.tokenize, "generate_tokens", return_value=iter(tokens)), \
                     unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
                 if most == charged:
@@ -3553,9 +3564,10 @@ class StructureCost(unittest.TestCase):
         self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
         self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
 
+    @support.wall_clock
     def test_an_fstring_of_many_fields_costs_no_more_than_its_length(self):
         # Python 3.9 looks for each field from the string's start: uncharged, these took about 10 s on the desk.
-        crafted = 'x = f"' + "x" * 469000 + "{a}" * 9990 + '"\n'
+        crafted = 'x = f"' + "x" * 464000 + "{a}{bc}" * 4995 + '"\n'
         files = dict({"b%d.py" % i: crafted for i in range(6)}, **{"a.py": "def f():\n    pass\n"})
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("a.py:1 f (function)\n", self.shown)

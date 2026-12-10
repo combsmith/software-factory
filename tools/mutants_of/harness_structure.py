@@ -22,6 +22,8 @@ MUTANTS = [
     ("a 3.9 f-string's fields cost nothing beyond its characters", T,
      ' + len(token.string) * token.string.count("{") // FIELD_SCAN\n', '\n', (FIELDS,)),
     ("a 3.9 f-string's fields are charged at half their scan", T, 'FIELD_SCAN = 1000\n', 'FIELD_SCAN = 2000\n', (FIELDS,)),
+    ("only a file's last 3.9 f-string is charged", T, 'tokens += len(token.string) +', 'tokens = len(token.string) +',
+     (FIELDS,)),
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
     ("a use on a window's last line is missed", T, 'window[1] + 1)', 'window[1])', (SHOWN,)),
     ('a method is called only from a file naming its class', T,
