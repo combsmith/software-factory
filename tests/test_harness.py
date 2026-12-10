@@ -3602,7 +3602,10 @@ class StructureCost(unittest.TestCase):
         files = dict({"b%d.py" % i: crafted for i in range(6)}, **{"a.py": "def f():\n    pass\n"})
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("a.py:1 f (function)\n", self.shown)
-        self.assertIn("Left out: 6 other files too deep or too large to parse, so not searched.\n", self.shown)
+        # The first refused file spends the trees' room it was charged, so the rest are past the bound.
+        self.assertIn("Left out: 5 files past the bound of %d files, %d characters or %d tokens, so not searched; 1 other files"
+                      " too deep or too large to parse, so not searched.\n" % (structure.FILES, structure.BYTES, structure.TOKENS),
+                      self.shown)
 
     def test_a_long_number_costs_no_more_than_its_length(self):
         # Python 3.9 turns a decimal literal into an int in time quadratic in its digits: this took about 8 s on the desk.
