@@ -916,22 +916,25 @@ class Apply(unittest.TestCase):
         beside = lambda data: {"advice.astra.json": data,
                                "advice.astra.sha256": ("sha256:" + hashlib.sha256(data).hexdigest() + "\n").encode()}
         handed = {"handed.astra": files("astra", astra)["handed.astra"]}
-        for folder, want in ((dict(beside(astra), **handed), "item_not_read"),
+        stale = dict(beside(astra), **handed, **{"advice.astra.sha256": beside(other)["advice.astra.sha256"]})
+        for folder, want in ((dict(beside(astra), **handed), "item_not_read"), (stale, "item_not_read"),
                              (dict(beside(other), **handed), "advice_digest_differs"), (beside(astra), "advice_missing")):
             code, printed, ended, calls = self.go(advice=folder)
             self.assertEqual(calls["applied"]["advisory"][0], {"lens": "astra", "code": want}, printed)
-        # Only a JSON object of at most DIGESTS characters is read; anything else hands on none.
+        # Only a JSON object of at most 4,096 characters is read; anything else hands on none.
         # Nesting too deep raises RecursionError on 3.9 but parses on 3.12, so "deep" stands for it on every Python.
         both = dict(files("astra", astra), **files("kimi", advice_of("kimi")))
         whole = json.dumps({n[len("handed."):]: d for n, d in both.items() if n.startswith("handed.")})
+        crossed = json.dumps({"astra": json.loads(whole)["kimi"], "kimi": json.loads(whole)["astra"]})
+        nan = whole[:-1] + ', "other": NaN}'
         loads = json.loads
 
         def deep(said, *a, **k):
             if said == "deep":
                 raise RecursionError("maximum recursion depth exceeded")
             return loads(said, *a, **k)
-        for said, want in ((whole.ljust(apply_step.DIGESTS), "item_not_read"),
-                           (whole.ljust(apply_step.DIGESTS + 1), "advice_missing"), ("not json", "advice_missing"),
+        for said, want in ((whole.ljust(4096), "item_not_read"), (crossed, "advice_digest_differs"), (nan, "advice_missing"),
+                           (whole.ljust(4097), "advice_missing"), ("not json", "advice_missing"),
                            ("deep", "advice_missing"), (json.dumps([whole]), "advice_missing"), (None, "advice_missing")):
             with unittest.mock.patch.object(apply_step.json, "loads", deep):
                 code, printed, ended, calls = self.go(advice=both, environ={"ADVICE_DIGESTS": said})

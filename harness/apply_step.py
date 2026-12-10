@@ -107,11 +107,15 @@ def _bytes(base, path: str, most: int):
         return None
 
 
+def _constant(name: str):
+    raise ValueError("%s is no value of JSON's" % name)
+
+
 def digests(said) -> dict:
     """`ADVICE_DIGESTS`: each Lens's digest as the advise step handed it on through the `run` job's outputs, out of reach
     of the Engine's step, which could write the folder; {} for anything else (issue 934)."""
     try:
-        given = json.loads(said) if isinstance(said, str) and len(said) <= DIGESTS else None
+        given = json.loads(said, parse_constant=_constant) if isinstance(said, str) and len(said) <= DIGESTS else None
     except (ValueError, RecursionError):
         return {}
     return given if isinstance(given, dict) else {}
