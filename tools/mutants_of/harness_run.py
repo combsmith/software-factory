@@ -218,6 +218,12 @@ MUTANTS = [
     ("a structure text with no head to read is left out unsaid", 'harness/run.py',
      '        return omitting(the_task, 0)', '        return the_task',
      ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
+    ("a fault while making the structure text fails the Run", 'harness/run.py',
+     '    except Exception:\n        # Any fault while making', '    except OSError:\n        # Any fault while making',
+     ('tests.test_harness.Passes.test_a_fault_while_making_the_structure_text_leaves_it_out_and_said',)),
+    ("a fault while making the structure text leaves it out unsaid", 'harness/run.py',
+     '        return omitting(the_task, characters=0)', '        return the_task',
+     ('tests.test_harness.Passes.test_a_fault_while_making_the_structure_text_leaves_it_out_and_said',)),
     ("a structure text left out is said before what else was", 'harness/run.py',
      'sorted(the_task["omitted"] + [left], key=lambda o: o["kind"])', 'the_task["omitted"] + [left]', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
     # Issue 1779: a refused Run says why, by the code's own words, and quotes no text it read.
