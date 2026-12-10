@@ -105,7 +105,7 @@ def _bytes(base, path: str, most: int):
 
 
 def digests(said) -> dict:
-    """Each Lens's digest as the advise step handed it on through the `run` job's outputs, out of reach of the Engine's
+    """`ADVICE_DIGESTS`: each Lens's digest as the advise step handed it on through the `run` job's outputs, out of reach of the Engine's
     step, which can write the folder before its upload; {} for anything else (issue 934)."""
     try:
         given = json.loads(said) if isinstance(said, str) and len(said) <= DIGESTS else None

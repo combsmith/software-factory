@@ -152,7 +152,7 @@ MUTANTS = [
      'isinstance(said, str) and len(said) <= DIGESTS', 'isinstance(said, str)', ('tests.test_steps.Apply.test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it',)),
     ("apply reads less of the handed-on digests than DIGESTS", 'harness/apply_step.py',
      'len(said) <= DIGESTS', 'len(said) < DIGESTS', ('tests.test_steps.Apply.test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it',)),
-    ("handed-on digests that are no object stop apply's record", 'harness/apply_step.py',
+    ("handed-on digests that are no object are taken as digests", 'harness/apply_step.py',
      'return given if isinstance(given, dict) else {}', 'return given or {}', ('tests.test_steps.Apply.test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it',)),
     ("handed-on digests that are no JSON stop apply's record", 'harness/apply_step.py',
      'except (ValueError, RecursionError):\n        return {}', 'except RecursionError:\n        return {}', ('tests.test_steps.Apply.test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it',)),

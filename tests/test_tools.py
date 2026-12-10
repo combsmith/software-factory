@@ -6286,6 +6286,8 @@ class Workflows(unittest.TestCase):
         model = "          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n"
         reader = "          READER_APP_KEY: ${{ secrets.READER_APP_KEY }}\n"
         advisory = "          ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}\n"
+        cost = good[good.index("      - name: Upload what the readers cost"):good.index("      - name: Run the Engine\n")]
+        engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
             "the reader's key beside the model": good.replace(model, model + reader),
@@ -6335,6 +6337,7 @@ class Workflows(unittest.TestCase):
             "the first job with no tags": good.replace("          fetch-tags: true\n", "", 1),
             "a cost a failure leaves behind": good.replace("      - name: Upload what the readers cost, which the Controller's pass reads\n        if: always()\n",
                                                            "      - name: Upload what the readers cost, which the Controller's pass reads\n"),
+            "a cost the Engine can rewrite": good.replace(cost + engine, engine + cost),
             "advice taken where there is none": good.replace("      - if: always() && needs.run.outputs.advice != ''\n", "      - if: always()\n"),
             "the job's old limit": good.replace("    timeout-minutes: 64\n    environment: factory-run\n",
                                                 "    timeout-minutes: 33\n    environment: factory-run\n"),

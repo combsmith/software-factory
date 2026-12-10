@@ -921,11 +921,19 @@ class Apply(unittest.TestCase):
             code, printed, ended, calls = self.advised(folder, digests)
             self.assertEqual(calls["applied"]["advisory"][0], {"lens": "astra", "code": want}, printed)
         # Only a JSON object of at most DIGESTS characters is read; anything else hands on no digest.
+        # Nesting too deep raises RecursionError on 3.9 but parses on 3.12, so "deep" stands for it on every Python.
         whole = json.dumps(dict(handed, kimi="sha256:" + hashlib.sha256(self.advice_of("kimi")).hexdigest()))
+        loads = json.loads
+
+        def deep(said, *a, **k):
+            if said == "deep":
+                raise RecursionError("maximum recursion depth exceeded")
+            return loads(said, *a, **k)
         for said, want in ((whole.ljust(apply_step.DIGESTS), "held"), (whole.ljust(apply_step.DIGESTS + 1), "advice_missing"),
-                           ("not json", "advice_missing"), ("[" * 2000 + "]" * 2000, "advice_missing"),
+                           ("not json", "advice_missing"), ("deep", "advice_missing"),
                            (json.dumps([handed]), "advice_missing"), (None, "advice_missing")):
-            code, printed, ended, calls = self.advised(beside(astra), said)
+            with unittest.mock.patch.object(apply_step.json, "loads", deep):
+                code, printed, ended, calls = self.advised(beside(astra), said)
             self.assertEqual((code, calls["applied"]["advisory"]), (0, [{"lens": "astra", "code": want},
                                                                        {"lens": "kimi", "code": want}]), said)
 
