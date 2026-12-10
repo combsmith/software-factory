@@ -20,6 +20,8 @@ ADVISE_SPENT = ("tests.test_advise.Advise.test_a_reader_whose_turn_is_spent_befo
 ADVISE_UNWRITTEN = ("tests.test_advise.Advise.test_a_result_that_cannot_be_written_is_that_readers_loss_alone",)
 ADVISE_FILES = ("tests.test_advise.Advise.test_a_task_file_is_read_through_no_link_and_never_whole",)
 ADVISE_FORGED = ("tests.test_advise.Advise.test_a_diff_that_forges_the_markers_cannot_end_the_data",)
+ADVISE_DELETE = ("tests.test_advise.Advise."
+                 "test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -318,8 +320,8 @@ MUTANTS = [
     ('a reader whose transport is not reached counts an ask', 'harness/advise.py',
      '    live = [transport(', '    sent.append("create")\n    live = [transport(', ADVISE_SENT),
     ('an ask is not counted as it is sent', 'harness/advise.py',
-     '        sent.append(request["act"])\n        return live[0].send(request)\n',
-     '        return live[0].send(request)\n', ADVISE_COST),
+     '        sent.append(request["act"])\n        answer = live[0].send(request)\n',
+     '        answer = live[0].send(request)\n', ADVISE_COST),
     ('a step stopped after a rate limit counts one ask', 'harness/advise.py',
      'usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger',
      'usage or {"asks": min(1, asks_of(sent)), "cost_usd": None} for sent, usage in ledger', ADVISE_COST),
@@ -420,4 +422,30 @@ MUTANTS = [
     # Issue 1730: a standing OUT is held through the folders above it.
     ('the advise step holds a standing folder through a link above it', 'harness/advise.py',
      '    folder = steps.standing(root, real)\n', '    folder = steps.held(path)\n', ADVISE_COST),
+    # Issue 1051: each response stored is deleted by its own id, and one not known deleted is counted (record 0224).
+    ('a response is not deleted after a cancel', 'harness/advise.py',
+     '        remove(ident)\n', '        if state in ENDED:\n            remove(ident)\n', ADVISE_DELETE),
+    ('a 404 counts as deleted', 'harness/advise.py',
+     '            if gone.get("status") == 200 and', '            if gone.get("status") == 404 or gone.get("status") == 200 and',
+     ADVISE_DELETE),
+    ("a failed delete changes the Result's status", 'harness/advise.py',
+     '            pass\n    answer, asks = asked(',
+     '            pass\n        if DELETED not in sent:\n            raise azure.Unanswered("undeleted")\n    answer, asks = asked(',
+     ADVISE_DELETE),
+    ('a delete names another id', 'harness/advise.py',
+     '.send(azure.delete(ident))', '.send(azure.delete("resp_1"))', ADVISE_DELETE),
+    ('an unanswered create counts nought', 'harness/advise.py',
+     '                                            undeleted_of(sent))', '                                            0)', ADVISE_DELETE),
+    ('a raised delete loses the Result', 'harness/advise.py',
+     '        except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status\n            pass\n',
+     '        except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status\n            raise\n',
+     ADVISE_DELETE),
+    ('a chat reader is sent a delete', 'harness/advise.py',
+     'if reader["api"] != "responses" or answer.get("status") != 200', 'if reader["api"] not in ("responses", "chat") or answer.get("status") != 200',
+     ADVISE_DELETE),
+    ("a log line unwritten loses the Result", 'harness/advise.py',
+     '            except Exception:       # NOSONAR a stderr that cannot be written loses no Result\n                pass\n',
+     '            except ZeroDivisionError:\n                pass\n', ADVISE_DELETE),
+    ("the delete waits the reader's seconds", 'harness/advise.py',
+     'transport(reader["host"], secret, DELETE_WAIT)', 'transport(reader["host"], secret, reader["seconds"])', ADVISE_DELETE),
 ]

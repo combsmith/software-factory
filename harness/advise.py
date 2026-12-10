@@ -49,6 +49,11 @@ INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
 # tools/check_examples.py holds the readers' shares to. The workflow that runs the step is to give it a limit past it.
 WHOLE = 1440
+# A stored response is deleted by its create's id, once, on its own wait past the turn and WHOLE, which the
+# workflow's limit adds for each Responses reader. Only a 200 saying `deleted` of that id counts (record 0224).
+DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
+# What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises.
+UNSTORED, DELETED = "stored nothing", "deleted"
 POLL = 10               # seconds between two reads of a response still running
 LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
 RUNNING = ("queued", "in_progress")
@@ -124,9 +129,14 @@ def asks_of(sent: list) -> int:
     return min(2, sum(act in ("create", "chat") for act in sent))
 
 
-def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tuple:
+def undeleted_of(sent: list) -> int:
+    """The creates of the Responses API among what was sent not known deleted: one never answered may have stored."""
+    return min(2, sent.count("create") - sent.count(UNSTORED) - sent.count(DELETED))
+
+
+def asked(send, reader: dict, request: dict, until: float, clock, sleep, remove=lambda ident: None) -> tuple:
     """`(answer, asks)` for one reader: the request sent once, and once more after the wait a rate limit names; a
-    response of the Responses API read until it has ended, and cancelled wherever this leaves it not known to have."""
+    response of the Responses API read until it has ended, cancelled where not known to have, then `remove`d."""
     asks, answer = 0, None
     while True:
         asks += 1
@@ -157,6 +167,7 @@ def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tupl
                 send(azure.cancel(ident))
             except Exception:       # NOSONAR best effort: what a cancel answers, or that it does not, changes nothing
                 pass
+        remove(ident)
     return answer, asks
 
 
@@ -211,9 +222,22 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         if sent:
             live[0] = limited()     # a later request waits only what is left of its turn, never the whole of its seconds
         sent.append(request["act"])
-        return live[0].send(request)
-    answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep)
-    return advice.read(told, answer, asks, lasted(began, clock), shared.SCHEMAS)
+        answer = live[0].send(request)
+        if request["act"] == "create" and answer.get("status") != 200:
+            sent.append(UNSTORED)
+        return answer
+
+    def remove(ident) -> None:
+        try:
+            gone = transport(reader["host"], secret, DELETE_WAIT).send(azure.delete(ident))
+            body = gone.get("body")
+            if gone.get("status") == 200 and isinstance(body, dict) and body.get("deleted") is True \
+                    and body.get("id") == ident:
+                sent.append(DELETED)
+        except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status
+            pass
+    answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
+    return advice.read(told, answer, asks, lasted(began, clock), shared.SCHEMAS, undeleted_of(sent))
 
 
 def bytes_in(folder: steps.Folder, name: str, most: int) -> bytes:
@@ -383,10 +407,16 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 result = one(reader, told, prompt, barred, keys[lens], turn, sent, transport, clock, sleep)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
-                    result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS)
+                    result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS,
+                                            undeleted_of(sent))
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     continue
             ledger[-1][1] = result["usage"]
+            try:
+                if result["usage"]["undeleted"]:
+                    print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
+            except Exception:       # NOSONAR a stderr that cannot be written loses no Result
+                pass
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
             begun = []

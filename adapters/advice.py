@@ -76,7 +76,7 @@ def _counts(usage: dict, names: tuple, silent: bool) -> tuple:
     return asked, answered
 
 
-def _usage(told: dict, model, tokens: tuple, asks: int, seconds) -> dict:
+def _usage(told: dict, model, tokens: tuple, asks: int, seconds, undeleted: int) -> dict:
     asked, answered = tokens
     cost = None
     # Only the pinned model's answer is priced: another's is not the model's, and its prices are not the pinned one's.
@@ -93,7 +93,7 @@ def _usage(told: dict, model, tokens: tuple, asks: int, seconds) -> dict:
     return {"api": told["api"], "deployment": told["deployment"], "model": told["model"],
             "answering_model": model if type(model) is str and MODEL.fullmatch(model) else None,
             "effort": told["effort"], "asks": asks, "input_tokens": asked, "output_tokens": answered,
-            "cost_usd": cost, "seconds": seconds}
+            "cost_usd": cost, "seconds": seconds, "undeleted": undeleted}
 
 
 def _status(reason) -> str:
@@ -136,12 +136,12 @@ def _result(told: dict, reason, findings: list, texts: list, off: int, usage: di
     return result
 
 
-def unasked(told: dict, reason: str, asks: int, seconds, schemas: dict) -> dict:
+def unasked(told: dict, reason: str, asks: int, seconds, schemas: dict, undeleted: int = 0) -> dict:
     """The Result of a read that has no answer: over the day's ceiling, too large to ask, no key, out of time, Azure
     not reached, or a re-run's, which asks nobody."""
     if reason not in UNASKED:
         raise ValueError("no answer in hand is one of %s" % ", ".join(UNASKED))
-    return _result(told, reason, [], [], 0, _usage(told, None, (None, None), asks, seconds), schemas)
+    return _result(told, reason, [], [], 0, _usage(told, None, (None, None), asks, seconds, undeleted), schemas)
 
 
 def _fault(body) -> str:
@@ -285,7 +285,7 @@ def _findings(told: dict, answer: dict) -> tuple:
     return findings, texts, off
 
 
-def read(told: dict, answer: dict, asks: int, seconds, schemas: dict) -> dict:
+def read(told: dict, answer: dict, asks: int, seconds, schemas: dict, undeleted: int = 0) -> dict:
     """The Result of what the transport returned for the last ask. `told` is the step's own: the run, the release, the
     Lens, the content id, the change's paths, the API, the deployment, the pinned model, the effort, the cap on a text
     and the prices. Only the last ask is priced, so a cost is never lower than billed only if every ask before it billed
@@ -303,7 +303,7 @@ def read(told: dict, answer: dict, asks: int, seconds, schemas: dict) -> dict:
     names = ("input_tokens", "output_tokens") if told["api"] == "responses" else ("prompt_tokens", "completion_tokens")
     model = body.get("model") if ended else None      # one that has not answered names no model that did
     reason, text = (None, None) if not known else _responses(body) if told["api"] == "responses" else _chat(body)
-    spent = _usage(told, model, _counts(usage, names, ended and _silent(body, told["api"])), asks, seconds)
+    spent = _usage(told, model, _counts(usage, names, ended and _silent(body, told["api"])), asks, seconds, undeleted)
     if not known:
         reason = "rate_limited" if status == 429 else "no_key" if status in (401, 403) else _fault(body) or "transport"
         return _result(told, reason, [], [], 0, spent, schemas)

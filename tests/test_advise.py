@@ -37,15 +37,16 @@ def said(*findings) -> str:
     return json.dumps({"schema": "advice-answer/1", "findings": list(findings)})
 
 
-def response(state: str = "completed", text: str = None, status: int = 200, headers: dict = None, model: str = None) -> dict:
+def response(state: str = "completed", text: str = None, status: int = 200, headers: dict = None, model: str = None,
+             ident: str = "resp_1") -> dict:
     model = config()["readers"]["astra"]["model"] if model is None else model
-    body = {"id": "resp_1", "status": state, "model": model, "usage": {"input_tokens": 1000, "output_tokens": 500},
+    body = {"id": ident, "status": state, "model": model, "usage": {"input_tokens": 1000, "output_tokens": 500},
             "output": [{"type": "message", "content": [{"type": "output_text", "text": said(FOUND) if text is None else text}]}]}
     return {"status": status, "headers": headers or {}, "body": body}
 
 
 def completion(text: str = None) -> dict:
-    body = {"model": config()["readers"]["kimi"]["model"], "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
+    body = {"id": "chatcmpl-1", "model": config()["readers"]["kimi"]["model"], "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
             "choices": [{"finish_reason": "stop", "message": {"content": said() if text is None else text}}]}
     return {"status": 200, "headers": {}, "body": body}
 
@@ -55,19 +56,29 @@ KEYED = dict(FIRST, ADVISORY_AZURE_KEY="k" * 32)
 LIMITED = {"status": 429, "headers": {"retry-after": "20"}, "body": {"error": {"code": "rate_limit_exceeded"}}}
 
 
+def gone(ident: str) -> dict:
+    return {"status": 200, "headers": {}, "body": {"id": ident, "object": "response", "deleted": True}}
+
+
 class Azure:
     """A stand-in for `azure.Live`: it keeps how it was made and what it was sent, and answers in turn, or as a
-    function of the request. `during` is called at each send."""
+    function of the request. `during` is called at each send. A delete is kept apart, in `removed`."""
 
-    def __init__(self, answers, during=None):
+    def __init__(self, answers, during=None, deletes=()):
         self.answers, self.made, self.sent = answers if callable(answers) else list(answers), [], []
-        self.during = during
+        self.during, self.deletes, self.removed = during, list(deletes), []
 
     def __call__(self, host, key, seconds):
         self.made.append((host, key, seconds))
         return self
 
     def send(self, request: dict) -> dict:
+        if request["act"] == "delete":      # its Live's wait, the count sent before it; its answer from `deletes`
+            self.removed.append((request, self.made.pop()[2], len(self.sent)))
+            answer = self.deletes.pop(0) if self.deletes else gone(request["id"])
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
         self.sent.append(request)
         if self.during:
             self.during()
@@ -133,14 +144,14 @@ def cost_in(base: pathlib.Path) -> dict:
 
 
 def advised(answers, env=None, first: bool = False, readers=None, mid: bool = False, clock=None, noise=None,
-            **made) -> tuple:
+            deletes=(), **made) -> tuple:
     """`({lens: Result}, the stand-in, the clock)` of one run of the step, each Result held to advice/1 and its digest.
     With `first`, `harness.unasked` runs before it, as in the workflow; with `mid`, the cost file is read at each send."""
     with tempfile.TemporaryDirectory() as where:
         base = pathlib.Path(where)
         folder(base, **made)
         clock = Clock() if clock is None else clock
-        stand_in = Azure(answers, (lambda: stand_in.seen.append(cost_in(base))) if mid else None)
+        stand_in = Azure(answers, (lambda: stand_in.seen.append(cost_in(base))) if mid else None, deletes)
         stand_in.seen = []
         if first:
             attempt = {name: said for name, said in (KEYED if env is None else env).items() if name == ATTEMPT}
@@ -652,6 +663,53 @@ class Advise(unittest.TestCase):
         for state in ("failed", "cancelled", "incomplete"):
             _, azure_, _ = advised([response(state, ""), completion()])
             self.assertEqual([sent["act"] for sent in azure_.sent], ["create", "chat"], state)
+
+    def test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted(self):  # 1051
+        # Whatever its end, a response created is deleted once, by its own id, after all else sent for it, on its own
+        # Live that waits DELETE_WAIT, past the turn if need be; a cancelled one is never read again.
+        refused = response("incomplete", "", ident="resp_9")
+        refused["body"]["incomplete_details"] = {"reason": "content_filter"}
+        unread = [response("queued", "", ident="resp_9"), azure.Unanswered("down"), response("cancelled", "")]
+        polls = (advise.WHOLE - config()["readers"]["kimi"]["share"]) // advise.POLL - 1
+        spent_ = [response("queued", "", ident="resp_9")] + [response("in_progress", "")] * polls + [DOWN]
+        for name, answers, acts, want in (
+                ("completed", [response(ident="resp_9")], ["create"], ("completed", None, 1, 1)),
+                ("incomplete", [response("incomplete", "", ident="resp_9")], ["create"], ("incomplete", "cut_short", 0, 1)),
+                ("refused", [refused], ["create"], ("incomplete", "refused", 0, 1)),
+                ("failed", [response("failed", "", ident="resp_9")], ["create"], ("failed", "transport", 0, 1)),
+                ("cancelled", [response("cancelled", "", ident="resp_9")], ["create"], ("failed", "transport", 0, 1)),
+                ("unanswered", unread, ["create", "read", "cancel"], ("failed", "transport", 0, 1)),
+                ("timed out", spent_, ["create"] + ["read"] * polls + ["cancel"], ("incomplete", "timed_out", 0, 1))):
+            results, azure_, _ = advised(answers + [completion()])
+            self.assertEqual(codes(results), {"astra": want, "kimi": ("completed", None, 0, 1)}, name)
+            self.assertEqual([sent["act"] for sent in azure_.sent], acts + ["chat"], name)
+            self.assertEqual(azure_.removed, [(azure.delete("resp_9"), advise.DELETE_WAIT, len(acts))], name)
+            self.assertEqual([r["usage"]["undeleted"] for r in results.values()], [0, 0], name)
+        self.assertEqual(advise.DELETE_WAIT, 10)
+        # None for a chat reader, a create not answered 200, or a reader refused before anything is sent.
+        results, azure_, _ = advised([DOWN, completion()])
+        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], 0))
+        results, azure_, _ = advised([], env=FIRST)
+        self.assertEqual((azure_.sent, azure_.removed, [r["usage"]["undeleted"] for r in results.values()]), ([], [], [0, 0]))
+        # A delete not confirmed, a 404 among them, is counted and logged by the Lens alone; it changes nothing else.
+        held, kept, _ = advised([response(ident="resp_9"), completion()])
+        for answer in ({"status": 404, "headers": {}, "body": {"error": {"code": "not_found"}}}, DOWN,
+                       dict(gone("resp_9"), body={"id": "resp_9", "object": "response", "deleted": False}),
+                       gone("resp_1"), dict(gone("resp_9"), body=["resp_9"]), azure.Unanswered("down"), RuntimeError("no")):
+            with mock.patch("sys.stderr", io.StringIO()) as said_:
+                results, azure_, _ = advised([response(ident="resp_9"), completion()], deletes=[answer])
+            self.assertEqual((results["astra"]["usage"]["undeleted"], len(azure_.removed)), (1, 1), answer)
+            self.assertEqual(said_.getvalue(), "harness.advise: astra undeleted 1\n", answer)
+            for field in ("status", "reason", "findings"):
+                self.assertEqual(results["astra"][field], held["astra"][field], answer)
+            self.assertEqual(dict(results["astra"]["usage"], undeleted=0), held["astra"]["usage"], answer)
+            self.assertEqual((results["kimi"], spent(azure_)), (held["kimi"], spent(kept)), answer)
+        # A create never answered may have stored a response it has no id to delete: it is counted, never sent a delete.
+        results, azure_, _ = advised([azure.Unanswered("down"), completion()])
+        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], 1))
+        with mock.patch.object(sys, "stderr", Unwritable()):        # its log line, unwritten, loses no Result
+            results, _, _ = advised([azure.Unanswered("down"), completion()])
+        self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 1), "kimi": ("completed", None, 0, 1)})
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}
