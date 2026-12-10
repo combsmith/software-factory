@@ -554,4 +554,11 @@ MUTANTS = [
      'and e["item"] in numbers]', 'and bool(numbers)]', ("tests.test_reconcile.Carried.test_a_waiting_issues_unmatched_writes_are_carried_from_the_last_record_alone",)),
     ("a carried write loses its key", 'controller/reconcile.py',
      '"number": numbers[e["item"]]},\n             "key": e["key"]}', '"number": numbers[e["item"]]},\n             "key": None}', ("tests.test_reconcile.Carried.test_a_waiting_issues_unmatched_writes_are_carried_from_the_last_record_alone",)),
+    # Decision 0224: an advisory Lens's check run is matched to the key its Run recorded.
+    ('an advisory check run is matched to nothing', 'controller/reconcile.py',
+     '                keys.setdefault((APPLIED, "create_check_run"), set()).add(a["key"])\n',
+     '                pass\n', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
+    ('an advisory record with no key matches', 'controller/reconcile.py',
+     'if a.get("key") is not None:',
+     'if True:', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
 ]

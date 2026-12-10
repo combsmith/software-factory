@@ -336,6 +336,10 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
         for e in done["effects"]:
             if e["state"] in LANDED and e["key"] is not None:
                 keys.setdefault((APPLIED, e["type"]), set()).add(e["key"])
+        # An advisory Lens's check run, shown by the Role's App beside its Effects, is the Run's too (decision 0224).
+        for a in done.get("advisory", ()):
+            if a.get("key") is not None:
+                keys.setdefault((APPLIED, "create_check_run"), set()).add(a["key"])
     for done in effects["written"]:
         for w in done["writes"]:
             # The tracking issue written, open, with its assignee dropped is recorded as failed under its number: the
