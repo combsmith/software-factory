@@ -31,6 +31,9 @@ DEEPEST = 10000
 FLAT = (")", "]", "}", ",")
 INNER = re.compile(r"[^\w\s'\")\]},]|%s" % "|".join(keyword.kwlist))
 BLANKS = 16
+# Python 3.9's ast.parse seeks each f-string field from the string's start: an f-string is charged its length times
+# each `{` over this too (issue 1840). A unit of that charge took 0.2 microseconds on 3.9; a token, 0.5.
+FIELD_SCAN = 1000
 # A path or a name the text shows: the head's author wrote it, so it is held to plain characters and a length.
 PATH = re.compile(r"(?=.{1,200}$)(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.py")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
@@ -73,7 +76,7 @@ def _parse(text: str, most: int) -> tuple:
             elif token.type == tokenize.STRING and "f" in token.string[:token.string.find(token.string[-1])].lower():
                 count += sum(1 for _ in INNER.finditer(token.string))
                 # Before Python 3.12 an f-string is one token, however many fields it parses into: each character counts.
-                tokens += len(token.string)
+                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN
             if tokens > most:
                 raise Unparsed("too many tokens")
             if count > DEEPEST or elifs > DEEPEST:

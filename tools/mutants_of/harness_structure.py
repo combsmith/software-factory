@@ -17,7 +17,13 @@ LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_packag
 TOKEN = 'tests.test_harness.Structure.test_a_file_past_a_bound_of_tokens_is_left_out_and_said'
 MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow'
 DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
+FIELDS = 'tests.test_harness.Structure.test_a_python_3_9_fstring_is_charged_its_length_for_each_field'
 MUTANTS = [
+    ("a 3.9 f-string's fields cost nothing beyond its characters", T,
+     ' + len(token.string) * token.string.count("{") // FIELD_SCAN\n', '\n', (FIELDS,)),
+    ("a 3.9 f-string's fields are charged at half their scan", T, 'FIELD_SCAN = 1000\n', 'FIELD_SCAN = 2000\n', (FIELDS,)),
+    ("only a file's last 3.9 f-string is charged", T, 'tokens += len(token.string) +', 'tokens = len(token.string) +',
+     (FIELDS,)),
     ("a call within the symbol's own lines is a call", T, ' if not skip[0] <= at <= skip[1])', ')', (METHOD,)),
     ("a use on a window's last line is missed", T, 'window[1] + 1)', 'window[1])', (SHOWN,)),
     ('a method is called only from a file naming its class', T,
