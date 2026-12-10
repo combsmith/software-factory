@@ -516,6 +516,7 @@ jobs:
           ITEM: ${{ inputs.item }}
           PASS: ${{ inputs.pass }}
           RUN_DIGEST: ${{ needs.run.outputs.digest }}
+          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}
           PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}
         timeout-minutes: 4
         run: python3 -m harness.apply_step
