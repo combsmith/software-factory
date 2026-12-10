@@ -1115,6 +1115,11 @@ class Advise(unittest.TestCase):
             with mock.patch.object(advise, "job", return_value=[]):
                 self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
             self.assertEqual(output.read_text(), "digests={}\n")
+            output.write_text("before=1\n")
+            one = [("astra", "sha256:" + "a" * 64)]
+            with mock.patch.object(advise, "job", return_value=one), mock.patch.object(sys, "stdout", Unwritable()):
+                self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
+            self.assertEqual(output.read_text(), "before=1\ndigests={\"astra\":\"sha256:%s\"}\n" % ("a" * 64))
             output.unlink()
             with mock.patch.object(advise, "job", side_effect=steps.Stop("out_exists")), \
                     mock.patch.object(sys, "stderr", io.StringIO()):
@@ -1122,8 +1127,10 @@ class Advise(unittest.TestCase):
             self.assertFalse(output.exists())
             for env in ({}, {"GITHUB_OUTPUT": ""}, {"GITHUB_OUTPUT": where}):
                 with mock.patch.object(advise, "job", return_value=[("astra", "sha256:" + "a" * 64)]), \
-                        mock.patch.object(sys, "stderr", io.StringIO()), mock.patch.object(sys, "stdout", io.StringIO()):
+                        mock.patch.object(sys, "stderr", io.StringIO()) as said, \
+                        mock.patch.object(sys, "stdout", io.StringIO()):
                     self.assertEqual(advise.main(["task", "advice"], env), 0)
+                self.assertEqual(said.getvalue() == "", env != {"GITHUB_OUTPUT": where}, env)
             self.assertEqual(os.listdir(where), [])
 
 

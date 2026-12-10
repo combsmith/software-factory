@@ -476,4 +476,12 @@ MUTANTS = [
      'f.write("digests=%s\\n" %', 'f.write("digest=%s\\n" %', ADVISE_OUTPUT),
     ("the step's output is not written", 'harness/advise.py',
      '        hand_on(env, written)\n', '', ADVISE_OUTPUT),
+    ("the step's output waits on its log", 'harness/advise.py',
+     '        hand_on(env, written)\n        for lens, digest in written:\n            print("advice.%s.json %s" % (lens, digest))\n',
+     '        for lens, digest in written:\n            print("advice.%s.json %s" % (lens, digest))\n        hand_on(env, written)\n',
+     ADVISE_OUTPUT),
+    ("the step's output is opened where the step has none", 'harness/advise.py',
+     '    if isinstance(output, str) and output:\n', '    if True:\n', ADVISE_OUTPUT),
+    ("the step's output replaces what the job wrote before", 'harness/advise.py',
+     'with open(output, "a", encoding="utf-8") as f:', 'with open(output, "w", encoding="utf-8") as f:', ADVISE_OUTPUT),
 ]

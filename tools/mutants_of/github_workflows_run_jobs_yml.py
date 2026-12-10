@@ -37,7 +37,7 @@ MUTANTS = [
      '      commit: ${{ steps.commit.outputs.commit }}\n', '      commit: ${{ inputs.item }}\n',
      ('tests.test_tools.Workflows.test_no_job_of_a_run_runs_the_items_code',)),
     ("the run job runs on a runner of its own", '.github/workflows/run-jobs.yml',
-     '    runs-on: ubuntu-24.04\n    timeout-minutes: 58\n', '    runs-on: self-hosted\n    timeout-minutes: 58\n',
+     '    runs-on: ubuntu-24.04\n    timeout-minutes: 64\n', '    runs-on: self-hosted\n    timeout-minutes: 64\n',
      ('tests.test_tools.Workflows.test_no_job_of_a_run_runs_the_items_code',)),
     ("the Result is uploaded from the harness's folder", '.github/workflows/run-jobs.yml',
      '          path: result/\n', '          path: harness/\n',
@@ -57,5 +57,5 @@ MUTANTS = [
      "      - name: Upload what the readers cost, which the Controller's pass reads\n        if: always()\n",
      "      - name: Upload what the readers cost, which the Controller's pass reads\n", ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
     ("the advise step is cut where the readers' share ends", '.github/workflows/run-jobs.yml',
-     '        timeout-minutes: 25\n', '        timeout-minutes: 24\n', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+     '        timeout-minutes: 28\n', '        timeout-minutes: 24\n', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
 ]

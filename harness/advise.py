@@ -47,7 +47,7 @@ KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY"}
 REVIEWING = "review-change"
 INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
-# tools/check_examples.py holds the readers' shares to. run-jobs.yml gives the step 25 minutes, a limit past it.
+# tools/check_examples.py holds the readers' shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
 WHOLE = 1440
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
 # for the last, which the workflow's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
@@ -470,9 +470,9 @@ def main(argv: list, env: dict) -> int:
     argv = argv or ["task", "advice"]
     try:
         written = job(argv[0], argv[1], env)
+        hand_on(env, written)
         for lens, digest in written:
             print("advice.%s.json %s" % (lens, digest))
-        hand_on(env, written)
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
         try:
             print("harness.advise: %s" % (err.code if isinstance(err, steps.Stop) else type(err).__name__), file=sys.stderr)

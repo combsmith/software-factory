@@ -357,7 +357,7 @@ permissions: {}
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 58
+    timeout-minutes: 64
     environment: factory-run
     permissions:
       contents: read
@@ -407,11 +407,11 @@ jobs:
           READER_APP_KEY: ${{ secrets.READER_APP_KEY }}
         timeout-minutes: 6
         run: python3 -m harness.read
-      - name: Ask the advisory readers, which never fails the Run
+      - name: Ask the advisory readers, which exits 0 whatever a reader does
         id: advise
         env:
           ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}
-        timeout-minutes: 25
+        timeout-minutes: 28
         run: python3 -m harness.advise
       - name: Run the Engine
         id: engine

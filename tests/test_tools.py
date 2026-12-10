@@ -6328,14 +6328,14 @@ class Workflows(unittest.TestCase):
             "the advisory key in apply": good.replace("          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n",
                                                       "          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n" + advisory),
             "no advise step": good.replace("        run: python3 -m harness.advise\n", ""),
-            "the advise step past the model's": good.replace("        timeout-minutes: 25\n", "        timeout-minutes: 30\n"),
+            "the advise step past the model's": good.replace("        timeout-minutes: 28\n", "        timeout-minutes: 40\n"),
             "no digests handed on": good.replace("      advice_digests: ${{ steps.advise.outputs.digests }}\n", ""),
             "no first step saying none was asked": good.replace("        run: python3 -m harness.unasked\n", ""),
             "the first job with no tags": good.replace("          fetch-tags: true\n", "", 1),
             "a cost a failure leaves behind": good.replace("      - name: Upload what the readers cost, which the Controller's pass reads\n        if: always()\n",
                                                            "      - name: Upload what the readers cost, which the Controller's pass reads\n"),
             "advice taken where there is none": good.replace("      - if: always() && needs.run.outputs.advice != ''\n", "      - if: always()\n"),
-            "the job's old limit": good.replace("    timeout-minutes: 58\n    environment: factory-run\n",
+            "the job's old limit": good.replace("    timeout-minutes: 64\n    environment: factory-run\n",
                                                 "    timeout-minutes: 33\n    environment: factory-run\n"),
         }
         for why, text in broken.items():
@@ -6538,8 +6538,8 @@ class Workflows(unittest.TestCase):
                 ("the item handed on as the commit", good.replace("      commit: ${{ steps.commit.outputs.commit }}\n",
                                                                   "      commit: ${{ inputs.item }}\n")),
                 ("the commit handed on by another step", good.replace("        id: commit\n", "        id: other\n")),
-                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 58\n",
-                                                     "    runs-on: self-hosted\n    timeout-minutes: 58\n")),
+                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 64\n",
+                                                     "    runs-on: self-hosted\n    timeout-minutes: 64\n")),
                 ("the Result uploaded from the harness", good.replace("          path: result/\n", "          path: harness/\n")),
                 ("the Result downloaded into the Release's folder", good.replace(
                     "          artifact-ids: ${{ needs.run.outputs.artifact }}\n          path: result\n      - name: Verify the Result\n",
