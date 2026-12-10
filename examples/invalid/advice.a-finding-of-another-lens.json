@@ -47,6 +47,7 @@
     "input_tokens": 48211,
     "output_tokens": 9120,
     "cost_usd": 0.93,
-    "seconds": 318.4
+    "seconds": 318.4,
+    "undeleted": 0
   }
 }

@@ -862,7 +862,7 @@ class Schemas(unittest.TestCase):
         for place, fields in ((held, "findings lens off_change reason release run schema status texts usage"),
                               (held["properties"]["texts"]["items"], "body category criterion id"),
                               (held["properties"]["usage"], "answering_model api asks cost_usd deployment effort input_tokens "
-                                                            "model output_tokens seconds"),
+                                                            "model output_tokens seconds undeleted"),
                               (advised, "category content_id criterion id schema severity source surface"),
                               (advised["properties"]["source"], "actor kind lens"), (advised["properties"]["surface"], "key type"),
                               (advised["properties"]["location"], "path")):
@@ -870,7 +870,8 @@ class Schemas(unittest.TestCase):
         self.assertEqual(advised["properties"]["severity"]["enum"], SCHEMAS["finding"]["properties"]["severity"]["enum"])
         failed = dict(loaded("examples/advice.rate-limited.json"), status="failed", reason="transport")
         self.assertEqual(jsonschema_lite.validate(failed, SCHEMAS["advice"], schemas=SCHEMAS), [])
-        for field, most in (("cost_usd", 100000), ("seconds", 86400), ("input_tokens", 10 ** 9), ("output_tokens", 10 ** 9)):
+        for field, most in (("cost_usd", 100000), ("seconds", 86400), ("input_tokens", 10 ** 9), ("output_tokens", 10 ** 9),
+                            ("undeleted", 2)):
             figure = held["properties"]["usage"]["properties"][field]
             self.assertEqual(jsonschema_lite.validate(most, figure), [], field)
             self.assertTrue(jsonschema_lite.validate(most + 1, figure), field)
@@ -1238,7 +1239,10 @@ class Parser(unittest.TestCase):
         usage = read(answered(said()), asks=2, seconds=318.4)["usage"]
         self.assertEqual(usage, {"api": "responses", "deployment": "astra-reader", "model": "astra-model",
                                  "answering_model": "astra-model", "effort": "xhigh", "asks": 2, "input_tokens": 1000,
-                                 "output_tokens": 500, "cost_usd": 0.0125, "seconds": 318.4})
+                                 "output_tokens": 500, "cost_usd": 0.0125, "seconds": 318.4, "undeleted": 0})
+        # What is left stored is the step's count, carried as it is told whatever the read's end (issue 1051).
+        self.assertEqual(advice.read(TOLD, answered(said()), 2, 1, SCHEMAS, 2)["usage"]["undeleted"], 2)
+        self.assertEqual(advice.unasked(TOLD, "transport", 1, 1, SCHEMAS, 1)["usage"]["undeleted"], 1)
         chat = read(chatted(said()), KIMI)["usage"]
         self.assertEqual((chat["api"], chat["deployment"], chat["model"]), ("chat", "Kimi-Reader", "kimi-model"))
         self.assertEqual(read(chatted(said()), KIMI)["usage"]["cost_usd"], 0.0125)

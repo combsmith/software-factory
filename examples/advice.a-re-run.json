@@ -18,6 +18,7 @@
     "input_tokens": null,
     "output_tokens": null,
     "cost_usd": null,
-    "seconds": 0
+    "seconds": 0,
+    "undeleted": 0
   }
 }
