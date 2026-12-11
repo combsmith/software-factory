@@ -1,6 +1,7 @@
 """A Role's push, whole: every check it passes before its first write, then the reads and writes of one commit on the
 Run's work branch, each asked of `guards/push.py` (issue 838; the Solution Architect's ruling 2 of 2026-11-28). It is
-a composition of tested functions and decides nothing itself; only `apply`'s dispatch calls it, which `tests/test_harness.py` pins.
+a composition of tested functions and decides nothing itself; nothing calls it until `apply`'s dispatch does, which
+`tests/test_harness.py` pins.
 
 `push(reader, sender, told)` gives `(landed, None)`, `guards/push.py`'s `landed` of the push, the commit it made and
 the branch it was told (decisions 1207 and 1208), or `(None, code)` with nothing written past the step that refused.

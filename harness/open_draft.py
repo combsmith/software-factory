@@ -1,5 +1,5 @@
 """An opening Run's draft after its push (issue 838; the Solution Architect's ruling of 2026-12-10). It decides
-nothing itself; only `apply`'s dispatch calls it, which `tests/test_harness.py` pins.
+nothing itself; nothing calls it until `apply`'s dispatch does, which `tests/test_harness.py` pins.
 
 `text(opening, issue)`: `(None, (title, body))`, the draft `apply` writes, or `(code, None)` by `harness/draft.py`,
 which asks `guards/opening.py`, then by `adapters/opening.py`'s bounds; asked before any token is minted.
