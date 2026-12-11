@@ -5212,8 +5212,7 @@ class Workflows(unittest.TestCase):
     def test_each_record_a_pull_request_adds_is_numbered_by_it(self):
         # Decision 1121: a decision record takes the number of the pull request that adds it, and a pull request adds
         # one at most. The commits' job reads the records the head adds in git, the head fetched, and the number from
-        # the event's payload, or on a merge group from the queue's ref; until it drains, the chain numbered before
-        # this rule, from 0235, stands as well.
+        # the event's payload, or on a merge group from the queue's ref.
         origin = tree({"docs/decisions/0001-a.md": "# 0001. A\n", "docs/decisions/0002-b.md": "# 0002. B\n"})
         env = dict(os.environ, GIT_AUTHOR_NAME="A", GIT_AUTHOR_EMAIL="a@example.com", GIT_COMMITTER_NAME="A",
                    GIT_COMMITTER_EMAIL="a@example.com", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
@@ -5282,20 +5281,20 @@ class Workflows(unittest.TestCase):
         refused(said(one, 1131), "'docs/decisions/1130-x.md' is a decision record the pull request adds, and a record is "
                                  "numbered by the pull request that adds it, 1131")
         refused(said(one, 1131, "merge_group"), "numbered by the pull request that adds it, 1131")
+        # The number is the whole of the pull request's, never a part of it.
+        refused(said(one, 11130), "numbered by the pull request that adds it, 11130")
         for name in ("01130-x.md", "1130.md", "1130x.md", "x-1130.md"):
             refused(said(head(["docs/decisions/" + name])), "'docs/decisions/%s' is a decision record" % name)
         refused(said(head(["docs/decisions/0999-x.md"]), 9999), "0999-x.md' is a decision record")
-        # The chain numbered before the rule stands while it drains, both its ends, and not a number past either end.
-        first, last = commits_are_the_maintainers.CHAINED
-        self.assertEqual((first, last >= 253), (235, True))
-        for chained in ("%04d" % first, "%04d" % last):
-            self.assertEqual(said(head(["docs/decisions/%s-x.md" % chained])), [], chained)
-        for outside in ("%04d" % (first - 1), "%04d" % (last + 1)):
-            refused(said(head(["docs/decisions/%s-x.md" % outside])), "%s-x.md' is a decision record" % outside)
+        # The numbers once handed out in advance, 0235 to 0253, have all merged or been given up: such a record is
+        # now refused (issue 1115).
+        self.assertFalse(hasattr(commits_are_the_maintainers, "CHAINED"))
+        for handed in range(235, 254):
+            refused(said(head(["docs/decisions/%04d-x.md" % handed])), "%04d-x.md' is a decision record" % handed)
         # One record at most, though each is numbered as it may be.
-        two = head(["docs/decisions/1130-x.md", "docs/decisions/0240-y.md"])
-        refused(said(two), "the pull request adds 2 decision records, 'docs/decisions/0240-y.md', "
-                           "'docs/decisions/1130-x.md'; it adds one at most")
+        two = head(["docs/decisions/1130-x.md", "docs/decisions/1130-y.md"])
+        refused(said(two), "the pull request adds 2 decision records, 'docs/decisions/1130-x.md', "
+                           "'docs/decisions/1130-y.md'; it adds one at most")
         self.assertEqual(len(said(two)), 1)
         three = head(["docs/decisions/1130-x.md", "docs/decisions/0235-y.md", "docs/decisions/0236-z.md"])
         refused(said(three), "the pull request adds 3 decision records")
