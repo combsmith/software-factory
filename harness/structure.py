@@ -14,6 +14,7 @@ import io
 import keyword
 import re
 import tokenize
+import unicodedata
 
 FILES = 5000                # files read at most: this repo's head holds about 400 of Python
 FILE_BYTES = 4 * 1024 * 1024    # the most characters one file read may hold: this repo's largest is under 2 MiB
@@ -52,6 +53,9 @@ WIDE = 32
 # Python 3.12's ast.parse reads the rest of the text at each top-level mark that starts with a brace, colon or `!` in an
 # f-string's field, `!=` too: each is charged its own line and the lines after, in bytes, over this many.
 REST = 8000
+# Python 3.9's NFKC sorts a run of combining marks in a name in time quadratic in it, and an f-string reaches ast.parse
+# whole: one holding a longer run is refused (issue 1841). A name's marks are tokens, charged by WIDE.
+MARKS = 32
 FSTRING = (getattr(tokenize, "FSTRING_START", -1), getattr(tokenize, "FSTRING_END", -2))     # Python 3.12 on
 # A path or a name the text shows: the head's author wrote it, so it is held to plain characters and a length.
 PATH = re.compile(r"(?=.{1,200}$)(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.py")
@@ -120,6 +124,8 @@ def _parse(text: str, most: int) -> tuple:
                 tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN
                 if tokens > most:   # before the scans below, which need not read a text already refused
                     raise Unparsed("too many tokens")
+                if not token.string.isascii() and _marked(token.string):
+                    raise Unparsed("too many marks")
                 count += sum(1 for _ in INNER.finditer(token.string))
                 # Digits in its plain text or a format spec are refused too: safe, since none is that long.
                 if any(run.end() - run.start() > DIGITS for run in RUN.finditer(token.string)):
@@ -141,6 +147,15 @@ def _parse(text: str, most: int) -> tuple:
         unparsed = Unparsed(type(err).__name__)
         unparsed.tokens = tokens
         raise unparsed from None
+
+
+def _marked(text: str) -> bool:
+    run = 0
+    for char in text:
+        run = run + 1 if unicodedata.combining(char) else 0
+        if run > MARKS:
+            return True
+    return False
 
 
 def touched(diff: str, replaced: dict = None) -> tuple:

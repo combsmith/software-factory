@@ -3580,6 +3580,33 @@ class Structure(unittest.TestCase):
                     structure._parse(text, 10)
                 self.assertEqual((str(refused.exception), refused.exception.tokens), ("too many tokens", 11))
 
+    def test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused(self):
+        # 3.9's tokens are given on any Python, since 3.12 makes the fields tokens of their own.
+        t, mark, run = structure.tokenize, "\u0316", "\u0301" * (structure.MARKS // 2)
+        self.assertEqual(structure.MARKS, 32)
+
+        def parsed(string: str) -> tuple:
+            text = "x = " + string + "\n"
+            made = [t.TokenInfo(kind, value, (row, start), (row, end), text if row == 1 else "")
+                    for kind, value, row, start, end in ((t.NAME, "x", 1, 0, 1), (t.OP, "=", 1, 2, 3),
+                                                         (t.STRING, string, 1, 4, 4 + len(string)),
+                                                         (t.NEWLINE, "\n", 1, len(text) - 1, len(text)), (t.ENDMARKER, "", 2, 0, 0))]
+
+            def given(readline):
+                while readline():
+                    pass
+                return iter(made)
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
+                    unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
+                return structure._parse(text, 10 ** 6)
+        for string in ("f'{a" + run + mark * 16 + "}'", "f'{a" + (run + mark * 16 + "b") * 50 + "}'",
+                       "'" + run + mark * 17 + "'", "'{a" + run * 3 + "}'"):
+            self.assertEqual(parsed(string)[0], "parsed", msg=len(string))
+        for string in ("f'{a" + run + mark * 17 + "}'", "F'" + mark * 33 + "'", "rf'b" + run * 3 + "'"):
+            with self.assertRaises(structure.Unparsed, msg=string[:4]) as refused:
+                parsed(string)
+            self.assertEqual(str(refused.exception), "too many marks")
+
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
                  "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n",
@@ -3705,6 +3732,17 @@ class StructureCost(unittest.TestCase):
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=50000, TOKENS=300000):
             self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("Left out: 10 files past the bound", self.shown)
+
+    def test_names_of_combining_marks_cost_no_more_than_their_length(self):
+        # NFKC sorts marks out of order in time quadratic in their run: on the desk's Python 3.9 the f-strings took
+        # about 27 s unrefused. A name is held by its line's charge (issue 1843); one file took 105 s before.
+        marks = "\u0301" * 4500 + "\u0316" * 4500
+        shapes = [("f'{a" + marks + "}'\n") * 53, "a" + marks * 50 + " = 1\n",
+                  ("a" + marks[4475:4525] + " = 1\n") * 9000, ("a" + marks[4000:5000] + " = 1\n") * 29]
+        self.assertTrue(all(len(shape) < structure.FILE_BYTES for shape in shapes))
+        files = dict({"a.py": "def f():\n    pass\n"}, **{"b%d.py" % i: shapes[max(0, i - 5)] for i in range(9)})
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("called from" if sys.version_info >= (3, 12) else "Left out: 7 other files too deep", self.shown)
 
     def test_files_refused_in_the_token_pass_cost_no_more_than_the_trees_room(self):
         # Each refused near its own bound, uncharged, these took about 7 s on the desk; at the real bounds, 80 s.
