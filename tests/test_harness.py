@@ -3173,22 +3173,239 @@ class Push(unittest.TestCase):
     def test_nothing_calls_the_push_until_apply_dispatches_it(self):
         # The dispatch, wiring only, lands last (the Solution Architect, 2026-11-28): until it does, no module but the
         # tests imports the push, so no push leaves by it.
-        import ast
-        callers = []
-        for path in walk.files(ROOT):
-            rel = path.relative_to(ROOT).as_posix()
-            if path.suffix != ".py" or rel.startswith("tests/"):
-                continue
-            for node in ast.walk(ast.parse(path.read_text(), rel)):
-                names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
-                module = node.module if isinstance(node, ast.ImportFrom) else None
-                if isinstance(node, ast.ImportFrom) and node.level:
-                    # A relative import, read from the file's own package: `from . import push` in harness/.
-                    package = path.relative_to(ROOT).parent.parts[:len(path.relative_to(ROOT).parent.parts) - node.level + 1]
-                    module = ".".join(package + ((node.module,) if node.module else ()))
-                if "harness.push" in names or module == "harness.push" or module == "harness" and "push" in names:
-                    callers.append(rel)
-        self.assertEqual(callers, [])
+        self.assertEqual(importers("harness.push"), [])
+
+
+def importers(dotted: str) -> list:
+    """Each file of Python outside `tests/` that imports module `dotted`, `harness.push` say, in any form."""
+    import ast
+    package_name, _, leaf = dotted.rpartition(".")
+    callers = []
+    for path in walk.files(ROOT):
+        rel = path.relative_to(ROOT).as_posix()
+        if path.suffix != ".py" or rel.startswith("tests/"):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(), rel)):
+            names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+            module = node.module if isinstance(node, ast.ImportFrom) else None
+            if isinstance(node, ast.ImportFrom) and node.level:
+                # A relative import, read from the file's own package: `from . import push` in harness/.
+                package = path.relative_to(ROOT).parent.parts[:len(path.relative_to(ROOT).parent.parts) - node.level + 1]
+                module = ".".join(package + ((node.module,) if node.module else ()))
+            if dotted in names or module == dotted or module == package_name and leaf in names:
+                callers.append(rel)
+    return callers
+
+
+class Opening(unittest.TestCase):
+    """`harness/open_draft.py`, the draft after a push (issue 838): each check refuses before any write, the Role's token
+    narrowed to it writes the draft, one not read back is closed, and nothing calls it yet."""
+    DEFAULT = "d" * 40
+    HOME = {"repo": "combsmith/widgets", "branch": "main"}
+
+    class Sequenced:
+        """Answers each request by method and path, from a list in turn; keeps what was sent."""
+        def __init__(self, script):
+            self.script, self.sent, self.bodies = {k: list(v) for k, v in script.items()}, [], []
+
+        def send(self, req):
+            self.sent.append((req["method"], req["path"]))
+            self.bodies.append(req.get("body"))
+            left = self.script.get((req["method"], req["path"]))
+            return left.pop(0) if left else None
+
+    def told(self, **over) -> dict:
+        from tests.test_adapters import LANDED, OPENED_FROM, OPENED_IN, OPENER
+        return dict({"effect": "e2", "issue": 12, "repo": OPENED_IN, "branch": OPENED_FROM, "commit": LANDED,
+                     "paths": ["docs/written.md"], "previous": [], "judged": None, "title": "docs: say it (#12)",
+                     "body": "Closes #12\n\nText.", "login": OPENER}, **over)
+
+    def script(self, read=None, after=None) -> dict:
+        """GitHub opening the draft: none listed, one made, and its read-backs, `read` then `after`."""
+        from tests.test_adapters import Opening as Port
+        made = Port.pull()
+        return {Port.LIST: [{"status": 200, "body": []}], Port.OPEN: [{"status": 201, "body": made}],
+                Port.READ: [{"status": 200, "body": made if read is None else read}] + (after or []),
+                ("PATCH", Port.READ[1]): [{"status": 200, "body": dict(made, state="closed")}]}
+
+    def opened(self, told=None, script=None, default=None, lists=None, files=None, home=None):
+        """`open_draft`'s entry, what the Role's token sent, and each read's heads."""
+        from adapters import rules
+        from harness import open_draft as opening
+        from tests.test_apply import own_list
+        asked = {"default": [], "list": [], "workflows": []}
+        self.reads = []
+
+        def default_head(transport, repo):
+            asked["default"].append((transport, repo))
+            self.reads.append(("default", len(asked["list"]), len(asked["workflows"])))
+            said = default(len(asked["default"])) if callable(default) else default
+            return self.DEFAULT if said is None else said or None
+
+        def listed_at(transport, repo, sha):
+            self.assertEqual(transport, "the read token")
+            asked["list"].append((repo, sha))
+            return lists(sha) if lists else (own_list(), None)
+
+        def workflows_at(transport, repo, sha):
+            self.assertEqual(transport, "the read token")
+            asked["workflows"].append((repo, sha))
+            return files(sha) if files else ({}, None)
+        live = self.Sequenced(self.script() if script is None else script)
+        with unittest.mock.patch.object(opening, "_home", lambda: home or self.HOME), \
+                unittest.mock.patch.object(opening.issues, "default_head", default_head), \
+                unittest.mock.patch.object(rules, "listed_at", listed_at), \
+                unittest.mock.patch.object(rules, "workflows_at", workflows_at):
+            entry = opening.open_draft("the read token", live, self.told() if told is None else told)
+        self.bodies = live.bodies
+        return entry, live.sent, asked
+
+    def test_a_draft_is_opened_through_every_check_and_recorded_by_its_number(self):
+        from tests.test_adapters import LANDED, OPENED_IN, Opening as Port
+        entry, sent, asked = self.opened()
+        self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "applied", "key": "7", "reason": None})
+        self.assertEqual(sent, [Port.LIST, Port.OPEN, Port.READ])
+        # The list and the workflows at the default branch's head and at the work's commit, by the read token alone.
+        # The default head is read again right before the write.
+        self.assertEqual(asked, {"default": [("the read token", OPENED_IN)] * 2, "list": [(OPENED_IN, self.DEFAULT),
+                         (OPENED_IN, LANDED)], "workflows": [(OPENED_IN, self.DEFAULT), (OPENED_IN, LANDED)]})
+        # The first before any list or workflow is read, the second after both are, so none is read at a stale base.
+        self.assertEqual(self.reads, [("default", 0, 0), ("default", 2, 2)])
+        # The draft written is the one told: its title and body as they are.
+        made = self.bodies[sent.index(Port.OPEN)]
+        self.assertEqual((made["title"], made["body"], made["draft"]), ("docs: say it (#12)", "Closes #12\n\nText.", True))
+        # Where the work's commit is the default branch's head, each is read there once.
+        _, _, asked = self.opened(default=LANDED)
+        self.assertEqual((asked["list"], asked["workflows"]), ([(OPENED_IN, LANDED)], [(OPENED_IN, LANDED)]))
+        # The workflows are held to the default head's list: this repo's own pass on it, whatever the commit's list
+        # leaves out.
+        from tests.test_apply import own_list
+        ours = {".github/workflows/release.yml": (ROOT / ".github" / "workflows" / "release.yml").read_text()}
+        entry, _, _ = self.opened(lists=lambda sha: (own_list() if sha == self.DEFAULT else ["docs/x.md"], None),
+                                  files=lambda sha: (ours, None))
+        self.assertEqual(entry["state"], "applied")
+
+    def test_each_check_refuses_before_anything_is_sent(self):
+        from adapters import opening as port, rules
+        from guards import judged, workflows
+        from harness import open_draft as opening
+        from tests.test_apply import own_list
+        from tests.test_adapters import LANDED
+        from tests.test_guards import CONTRACT_AT, contract
+        unread = (None, rules.UNREADABLE)
+        started = {".github/workflows/x.yml": "name: x\non: pull_request\njobs:\n  a:\n    runs-on: ubuntu-24.04\n"
+                                              "    steps:\n      - run: make\n        env:\n          T: ${{ secrets.T }}\n"}
+        refused = workflows.refusal_at(started, own_list(), "main", self.HOME["repo"])
+        self.assertIsNotNone(refused)
+        for said, given, code in (
+                ("another repo", dict(home={"repo": "combsmith/software-factory", "branch": "main"}), judged.CONSUMER),
+                ("no default head", dict(default=False), opening.BASE_UNREAD),
+                ("the default head's list unread", dict(lists=lambda sha: unread if sha == self.DEFAULT else (own_list(), None)),
+                 rules.UNREADABLE),
+                ("the commit's list unread", dict(lists=lambda sha: unread if sha == LANDED else (own_list(), None)),
+                 rules.UNREADABLE),
+                ("a path on the default head's list", dict(lists=lambda sha: (own_list() + ["docs/"] * (sha == self.DEFAULT), None)),
+                 "push_protected"),
+                ("a path on the commit's list", dict(lists=lambda sha: (own_list() + ["docs/written.md"] * (sha == LANDED), None)),
+                 "push_protected"),
+                ("a path renamed from one on the list", dict(told=self.told(previous=["bin/run.sh"]),
+                                                             lists=lambda sha: (own_list() + ["bin/"] * (sha == LANDED), None)),
+                 "push_protected"),
+                ("the default head's workflows unread", dict(files=lambda sha: (None, rules.WORKFLOWS_UNREADABLE)
+                                                             if sha == self.DEFAULT else ({}, None)), rules.WORKFLOWS_UNREADABLE),
+                ("the commit's workflows unread", dict(files=lambda sha: (None, rules.WORKFLOWS_UNREADABLE)
+                                                       if sha == LANDED else ({}, None)), rules.WORKFLOWS_UNREADABLE),
+                ("a command beside a secret at the commit", dict(files=lambda sha: (started if sha == LANDED else {}, None)),
+                 refused),
+                ("a command beside a secret at the default head", dict(files=lambda sha: (started if sha == self.DEFAULT
+                                                                                           else {}, None)), refused),
+                ("a path the contract judges", dict(told=self.told(judged=(contract(protected_paths=["docs/"]), CONTRACT_AT))),
+                 "push_protected"),
+                ("a contract unread", dict(told=self.told(judged=(contract(schema="acceptance/2"), CONTRACT_AT))),
+                 judged.UNREADABLE),
+                ("a contract in no pair", dict(told=self.told(judged=contract())), judged.UNREADABLE),
+                ("the default head moved before the write", dict(default=lambda n: "e" * 40 if n > 1 else None),
+                 opening.BASE_MOVED),
+                ("the default head unread before the write", dict(default=lambda n: False if n > 1 else None),
+                 opening.BASE_UNREAD),
+                ("a title GitHub would not take", dict(told=self.told(title="t" * 257)), port.TITLE_BYTES)):
+            entry, sent, _ = self.opened(**given)
+            self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "refused", "key": None,
+                                     "reason": code}, said)
+            self.assertEqual(sent, [], said)
+        # A contract the push did not judge by changes nothing.
+        entry, _, _ = self.opened(told=self.told(judged=(contract(protected_paths=["spec/"]), CONTRACT_AT)))
+        self.assertEqual(entry["state"], "applied")
+        # A title refused is refused before any read.
+        self.assertEqual(self.opened(told=self.told(body=7))[2], {"default": [], "list": [], "workflows": []})
+        # A request told wrongly is refused by its own code, with no Effect or reads at all: its keys, no Effect's id,
+        # an issue its work branch does not name, a commit that is no sha, or no paths changed.
+        for told in ({k: v for k, v in self.told().items() if k != "previous"}, self.told(force=True), [self.told()],
+                     self.told(effect=None), self.told(effect=""), self.told(issue=13), self.told(issue="12"),
+                     self.told(issue=True), self.told(branch=7), self.told(branch="main"),
+                     self.told(branch="factory-work/issue-12"), self.told(commit="main"), self.told(commit=["a" * 40]),
+                     self.told(commit="A" * 40), self.told(paths=[]), self.told(paths="docs/written.md")):
+            entry, sent, asked = self.opened(told=told)
+            self.assertEqual(entry, {"id": None, "type": "open_pull_request", "state": "refused", "key": None,
+                                     "reason": opening.TOLD_WRONGLY})
+            self.assertEqual((sent, asked["default"]), ([], []))
+
+    def test_a_draft_not_read_back_as_the_pushs_is_closed_and_never_claimed(self):
+        from harness import open_draft as opening
+        from tests.test_adapters import Opening as Port
+        other = dict(Port.pull(), head=dict(Port.pull()["head"], sha="b" * 40))
+        closed = dict(other, state="closed")
+        # Read back at another head: the draft is closed by the token narrowed to it, then read back closed.
+        for after, code, sent in (([{"status": 200, "body": other}, {"status": 200, "body": closed}], opening.CLOSED,
+                                   [Port.LIST, Port.OPEN, Port.READ, Port.READ, ("PATCH", Port.READ[1]), Port.READ]),
+                                  ([{"status": 200, "body": other}, {"status": 200, "body": other}], opening.NOT_CLOSED,
+                                   [Port.LIST, Port.OPEN, Port.READ, Port.READ, ("PATCH", Port.READ[1]), Port.READ]),
+                                  ([{"status": 200, "body": closed}], opening.CLOSED, [Port.LIST, Port.OPEN, Port.READ, Port.READ]),
+                                  ([], opening.NOT_CLOSED, [Port.LIST, Port.OPEN, Port.READ, Port.READ])):
+            entry, got, _ = self.opened(script=self.script(read=other, after=after))
+            self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "failed", "key": None,
+                                     "reason": code}, code)
+            self.assertEqual(got, sent, code)
+        # Each write goes by the Role's token narrowed to it: the opening's sends no edit, the close's no draft.
+        from adapters import github, opening as port
+        given = {}
+        with unittest.mock.patch.object(port, "write", lambda sender, *rest: given.setdefault("write", sender) and {
+                    "state": "sent", "number": 7}), \
+                unittest.mock.patch.object(port, "close", lambda sender, *rest: given.setdefault("close", sender) and {
+                    "state": "closed"}):
+            self.assertEqual(self.opened()[0]["reason"], opening.CLOSED)
+        # One sent with no number read back is never closed: there is nothing this call knows it made.
+        with unittest.mock.patch.object(port, "write", lambda *given: {"state": "sent"}), \
+                unittest.mock.patch.object(port, "close", lambda *given: self.fail("closed")):
+            self.assertEqual(self.opened()[0]["reason"], "not_read_back")
+        for which, req in (("write", github.request("PATCH", Port.READ[1], body={"state": "closed"})),
+                           ("close", github.request("POST", Port.OPEN[1], body={"title": "t"})),
+                           ("close", github.request("PATCH", Port.READ[1].replace("/7", "/8"), body={"state": "closed"}))):
+            with self.assertRaises(github.Unanswered, msg=which):
+                given[which].send(req)
+        # One this call did not make is never closed: a draft found open at another head is GitHub's, left as it is.
+        script = self.script(read=other)
+        script[Port.LIST] = [{"status": 200, "body": [other]}]
+        entry, got, _ = self.opened(script=script)
+        self.assertEqual((entry["state"], entry["reason"], got), ("failed", "not_read_back", [Port.LIST, Port.READ]))
+
+    def test_the_text_is_the_drafts_held_to_githubs_bounds_before_any_token(self):
+        from adapters import opening as port
+        from harness import draft, open_draft as opening
+        from tests.test_apply import Opening as Text
+        self.assertEqual(opening.text(Text.GOOD, 838), (None, draft.draft(Text.GOOD, 838)[1]))
+        self.assertEqual(opening.text(Text().opening("docs: close the glossary"), 838), ("opening_closes", None))
+        with unittest.mock.patch.object(opening.draft, "draft", lambda made, issue: (None, ("t" * 257, "b"))):
+            self.assertEqual(opening.text(Text.GOOD, 838), (port.TITLE_BYTES, None))
+
+    def test_the_home_is_the_factorys_own_as_the_controller_names_it(self):
+        from harness import open_draft as opening
+        self.assertEqual(opening._home(), {"repo": "combsmith/software-factory", "branch": "main"})
+
+    def test_nothing_calls_the_opening_until_apply_dispatches_it(self):
+        # The dispatch lands in part 4 (the Solution Architect, 2026-12-10): until it does, no module but the tests
+        # imports the opening, so no draft is opened by it.
+        self.assertEqual(importers("harness.open_draft"), [])
 
 
 def change(path: str, start: int, rows: str, old: str = None, count: str = "") -> str:

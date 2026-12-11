@@ -111,6 +111,8 @@ MUTANTS = [
      '    {"path": "tools/mutants_of/harness_approve_step.*", "is"', '    {"path": "tools/mutants_of/harness_approve_step.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     ("a push's bundle: its mutants are pushed by a Role at another suffix", "config/hooks.json",
      '    {"path": "tools/mutants_of/harness_bundle.*", "is"', '    {"path": "tools/mutants_of/harness_bundle.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("an opening Run's draft after its push: its mutants are pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "tools/mutants_of/harness_open_draft.*", "is"', '    {"path": "tools/mutants_of/harness_open_draft.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     ("an opening Run's draft: its mutants are pushed by a Role at another suffix", "config/hooks.json",
      '    {"path": "tools/mutants_of/harness_draft.*", "is"', '    {"path": "tools/mutants_of/harness_draft.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     ("the Engine: its mutants are pushed by a Role at another suffix", "config/hooks.json",

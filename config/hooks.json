@@ -105,6 +105,7 @@
     {"path": "tools/mutants_of/harness_eval_run.*", "is": "the mutants of the eval's run step, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_eval_seal.*", "is": "the mutants of the eval's seal, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_head.*", "is": "the mutants of the head a review reads, which reaches code a Role may push"},
+    {"path": "tools/mutants_of/harness_open_draft.*", "is": "the mutants of an opening Run's draft after its push, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_outcome.*", "is": "the mutants of a Run's outcome, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_push.*", "is": "the mutants of a Role's push, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_push_loop.*", "is": "the mutants of the push loop, which reaches code a Role may push"},
