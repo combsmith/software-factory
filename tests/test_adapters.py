@@ -8971,7 +8971,8 @@ class Issues(unittest.TestCase):
                                 roles=dict(held["accounts"]["roles"], **{"dev-lead": None, "business-analyst": {
                                     "id": 42, "type": "Bot", "login": role[0]}}))
         _, approver, lenses, factory = facts_.accounts_of(held)
-        self.assertEqual(facts_.roles_of(held) - factory, {role[1:]})
+        configured = {(a["id"], a["type"]) for a in json.loads((ROOT / "config" / "controller.json").read_text())["accounts"]["roles"].values()}
+        self.assertEqual(facts_.roles_of(held) - factory - configured, {role[1:]})
         events = [issue_event("commented", 1, role), issue_event("labeled", 2, role, label={"name": "x"}),
                   issue_event("labeled", 3, CONTROLLER_APP, label={"name": "y"})]
         router = Router(github.Replay(issue_read(events)), {"don-petry": "admin"})

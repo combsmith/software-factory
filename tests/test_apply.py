@@ -2197,9 +2197,9 @@ class Job(unittest.TestCase):
         self.assertEqual([kind for _, kind, _ in calls["written"]], ["push_commits", "submit_review", "create_check_run"])
         self.assertEqual(calls["written"][0][2], {"commit": HEAD, "bundle": push_effect(data)["bundle"]})
         self.assertEqual(calls["mint"][0]["contents"], "write")
-        # Without a grant for it, the token is never minted wider than the Effects: the push waits on its write.
+        # Without a grant for it, the token is never minted wider than the Effects: the pr-review App holds no push.
         record, ended, calls = self.go(res, task=task, held=holding(None))
-        self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"]), (("environment", "effect_not_grantable"), []))
+        self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"]), (("environment", "effect_not_granted"), []))
         # Held after every other check: a Result refused for itself is never held, nor is one that pushes nothing.
         seen.clear()
         record, ended, calls = self.go(result(run="r_01JA7Z", effects=res["effects"]), task=task, held=holding(None))

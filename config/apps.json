@@ -1,6 +1,14 @@
 {
   "schema": "apps/1",
   "needs": {
+    "effect:push_commits": {
+      "permission": "contents",
+      "level": "write"
+    },
+    "effect:open_pull_request": {
+      "permission": "pull_requests",
+      "level": "write"
+    },
     "effect:submit_review": {
       "permission": "pull_requests",
       "level": "write"
@@ -488,6 +496,44 @@
           "level": "read",
           "needs": [
             "read:release.repo"
+          ]
+        }
+      }
+    },
+    "qa-lead": {
+      "name": "combsmith-sf-qa-lead",
+      "app_id": 6161036,
+      "key": {
+        "environment": "factory-apply",
+        "secret": "QA_LEAD_APP_KEY"
+      },
+      "installed_on": [
+        "combsmith/software-factory",
+        "combsmith/software-factory-canary"
+      ],
+      "permissions": {
+        "contents": {
+          "level": "write",
+          "needs": [
+            "effect:push_commits"
+          ]
+        },
+        "issues": {
+          "level": "read",
+          "needs": [
+            "read:task.issue_texts"
+          ]
+        },
+        "metadata": {
+          "level": "read",
+          "needs": [
+            "read:facts.item"
+          ]
+        },
+        "pull_requests": {
+          "level": "write",
+          "needs": [
+            "effect:open_pull_request"
           ]
         }
       }

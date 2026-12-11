@@ -2492,7 +2492,7 @@ class Entry(unittest.TestCase):
         self.assertEqual(identities[(344165726, "Bot")], "controller")
         self.assertEqual(identities[(344166014, "Bot")], "pr-review")
         catalogue = json.loads((ROOT / "config" / "apps.json").read_text())["apps"]
-        self.assertEqual(apps, {catalogue["controller"]["app_id"]: "controller", catalogue["pr-review"]["app_id"]: "pr-review"})
+        self.assertEqual(apps, {catalogue[name]["app_id"]: name for name in ("controller", "pr-review", "qa-lead")})
         self.assertEqual(spied[4], ("pushes", self.HOME, CONTROLLER["accounts"]["approver"]["id"], since, "2026-10-12T12:00:00Z"))
         self.assertEqual(efforts["runs"], (self.HOME, since, {"r_01JA00"}))
         self.assertEqual(efforts["passes"], (self.HOME, "main", "poller.yml", int(self.RUN), since, {(40, 1)}))
@@ -2931,7 +2931,9 @@ class Entry(unittest.TestCase):
         self.assertEqual(spied["who"][0].apps, {(CONTROLLER["accounts"]["controller"]["id"], "Bot"):
                                                 catalogue["controller"]["name"] + "[bot]",
                                                 (CONTROLLER["accounts"]["roles"]["pr-review"]["id"], "Bot"):
-                                                catalogue["pr-review"]["name"] + "[bot]"})
+                                                catalogue["pr-review"]["name"] + "[bot]",
+                                                (CONTROLLER["accounts"]["roles"]["qa-lead"]["id"], "Bot"):
+                                                catalogue["qa-lead"]["name"] + "[bot]"})
         # Each name the issues' Kernel is told is an App's is reserved, held by an id or not (Carbon).
         self.assertEqual(spied["who"][0].reserved, {catalogue["controller"]["name"] + "[bot]", "combsmith-sf-readiness[bot]",
                                                     "combsmith-sf-business-analyst[bot]"})
