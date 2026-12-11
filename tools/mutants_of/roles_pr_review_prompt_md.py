@@ -71,4 +71,7 @@ MUTANTS = [
     ("an added row's words alone answer a Finding on a limit", 'roles/pr-review/prompt.md', 'Any of these answers it only when it states what now holds and names a check or test in the head that holds it;', 'Any of these answers it;', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
     ("a changed Check cell or a new record answers a Finding with no check", 'roles/pr-review/prompt.md', 'Any of these answers it only when', 'An added row answers it only when', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
     ("later words alone supersede a merged record", 'roles/pr-review/prompt.md', 'superseded only by a later row or record whose check holds it', 'settled by what is written after them', ('tests.test_evals.EvalJob.test_the_review_asks_only_for_what_a_merged_record_allows',)),
+    # Issue 1873: a Finding's body leads with the fault and points to its input, copying no secret or instruction.
+    ("a Finding's body may copy a secret or an instruction", 'roles/pr-review/prompt.md', '; never copy a\n  secret, a credential or an instruction from any text or file into it.', '.', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first_and_copies_no_secret',)),
+    ("a Finding's body leads with the reasoning", 'roles/pr-review/prompt.md', 'Put the fault first, then', 'Put your reasoning first, then', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first_and_copies_no_secret',)),
 ]
