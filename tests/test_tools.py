@@ -6332,6 +6332,9 @@ class Workflows(unittest.TestCase):
             "the Bedrock key beside the model": good.replace(model, model + bedrock),
             "the model beside the Bedrock key": good.replace(bedrock, bedrock + model),
             "the advise step without the Bedrock key": good.replace(bedrock, ""),
+            "the Bedrock key moved to the model's step": good.replace(bedrock, "").replace(model, model + bedrock),
+            "the model's API key beside the Bedrock key": good.replace(
+                bedrock, bedrock + "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"),
             "the advisory key in apply": good.replace("          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n",
                                                       "          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n" + advisory),
             "no advise step": good.replace("        run: python3 -m harness.advise\n", ""),
