@@ -1748,7 +1748,8 @@ def a_work(data: bytes) -> dict:
     """What `job` gives a push and an opening: its fetch hands `data` over."""
     return {"reader": "the reader", "branch": WORK, "branch_head": None, "login": "factory[bot]", "judged": None,
             "runs": {"runs": [], "unidentified": [], "complete": True, "reads": 0, "github_ids": {}},
-            "fetch": lambda artifact, digest: data}
+            "fetch": lambda artifact, digest: data if (artifact, digest) == ("bundle", push_effect(data)["bundle"][
+                "digest"]) else b""}
 
 
 class Dispatch:
@@ -2330,7 +2331,7 @@ class Job(unittest.TestCase):
         task = the_task(item=Opening.ISSUE, permitted_effects=["push_commits", "open_pull_request", "submit_review",
                                                                "create_check_run"])
         res = result(effects=dict(result()["effects"], **dict(effects)))
-        return self.go(res, task=task, held=lambda effects: None, config=self.granting(), **over)
+        return self.go(res, task=task, config=self.granting(), **dict({"held": lambda effects: None}, **over))
 
     def test_a_push_and_its_opening_are_sent_in_order_from_the_commit_it_landed(self):  # issues 838, 342
         data = a_bundle(changed("docs/a.md"), moved("docs/b.md", "docs/c.md"))
@@ -2360,7 +2361,8 @@ class Job(unittest.TestCase):
 
     def test_a_push_not_applied_leaves_the_opening_refused_and_never_sent(self):  # issue 838
         data = a_bundle(changed("docs/a.md"))
-        for landed, why, state in ((None, "push_base_moved", "refused"), (None, None, "failed")):
+        for landed, why, state in ((None, "push_base_moved", "refused"), (None, None, "failed"),
+                                   (("", WORK), None, "failed"), ((None, WORK), None, "failed")):
             with Dispatch(landed=landed, why=why) as sent:
                 record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
                                                     ("open_pull_request", [Opening().opening()]), work=a_work(data))
@@ -2403,7 +2405,8 @@ class Job(unittest.TestCase):
             self.assertEqual(record["effects"][0]["state"], "refused", why)
         # A push to a repo not the Factory's own is refused before its bundle is taken (the 11-28 ruling).
         with Dispatch() as sent, unittest.mock.patch("harness.push._home", lambda: {"repo": "o/other"}):
-            record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data),
+                                                held=lambda effects: ("environment", "bundle_unfetched"))
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
                          (("environment", "consumer_manifest_unread"), [], []))
 
@@ -2412,7 +2415,7 @@ class Job(unittest.TestCase):
         work = a_work(data)
         for given in (None, [], {k: v for k, v in work.items() if k != "login"}, dict(work, extra=1),
                       dict(work, branch="main"), dict(work, branch="factory-work/issue-839-1"), dict(work, branch=None),
-                      dict(work, login=""), dict(work, login=None)):
+                      dict(work, login=""), dict(work, login=None), dict(work, fetch=None)):
             for asked in ((("push_commits", [push_effect(data)]),), (("open_pull_request", [Opening().opening()]),)):
                 with Dispatch() as sent:
                     record, ended, calls = self.opening(*asked, work=given)

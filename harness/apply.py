@@ -208,6 +208,7 @@ def _given(work, item: dict) -> bool:
         return False
     shaped = WORK_BRANCH.fullmatch(work["branch"]) if isinstance(work["branch"], str) else None
     return bool(shaped) and isinstance(work["login"], str) and bool(work["login"]) \
+        and callable(work.get("fetch", bundle.fetch_bundle)) \
         and (item["type"] != "issue" or shaped.group(1) == str(item["number"]))
 
 
@@ -248,9 +249,6 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         return None, ("environment", NOT_GIVEN)
     told, branch, paths = {}, work["branch"], None
     for push in pushes:
-        why = judged.consumer(item["repo"], pushing._home()["repo"])
-        if why is not None:
-            return None, ("environment", why)
         data, why = _fetched(push["bundle"], work.get("fetch", bundle.fetch_bundle))
         if why is not None:
             return None, why
@@ -288,7 +286,7 @@ def _sent(work: dict, transport, kind: str, req: dict, written: list, write) -> 
             return {"state": "refused", "reason": why}
         # Only a commit on the branch it was told has landed.
         return {"state": "applied", "key": landed[0], "branch": landed[1]} if landed and landed[1] == req["branch"] \
-            else {}
+            and isinstance(landed[0], str) and sending.SHA.fullmatch(landed[0]) else {}
     if kind == OPENED:
         if req["commit"] is None:
             req = dict(req, commit=next(back["key"] for _, k, back in written if k == PUSHED))
@@ -691,9 +689,12 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     if off is not None:
         record = applied(admit, result, [], role, refused=off)
         return record, outcome(admit, record, ("item", off))
-    # A push is held to the base's list before any token is minted: refused, nothing is written (issue 139).
+    # A push is held to the base's list before any token is minted: refused, nothing is written (issue 139); one to a
+    # repo not the Factory's own, before its bundle is taken (the 11-28 ruling).
     if result["status"] == "completed" and result["effects"].get("push_commits"):
-        pushed = held(result["effects"]) if held is not None else ("environment", "push_not_held")
+        why = judged.consumer(admit["item"]["repo"], pushing._home()["repo"])
+        pushed = ("environment", why) if why is not None else held(result["effects"]) if held is not None \
+            else ("environment", "push_not_held")
         if pushed is not None:
             record = applied(admit, result, [], role, refused=pushed[1])
             return record, outcome(admit, record, pushed)
