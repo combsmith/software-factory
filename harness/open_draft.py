@@ -5,9 +5,9 @@ nothing itself; nothing calls it until `apply`'s dispatch does, which `tests/tes
 which asks `guards/opening.py`, then by `adapters/opening.py`'s bounds; asked before any token is minted.
 
 `open_draft(reader, sender, told)`: `harness/apply.py`'s `opened` entry. Each check runs once all before it passed: the
-repo is the Factory's own (decision 0004); no file the work changes is on the list at the default branch's head or
-the work's commit; the workflows at both hold no command beside a secret a work branch can start (decision 0239).
-Then the draft is written through the Role's token narrowed to it, and one not read back is closed.
+repo is the Factory's own (decision 0004); no file changed is on the list at the default head or the work's commit;
+the workflows at both hold no command beside a secret a work branch can start (decision 0239). The default head is
+read again, then the draft written by the Role's token narrowed to it; one not read back is closed.
 
 Limits: a file renamed or removed by the base since the work's parent is not read here.
 """
@@ -21,10 +21,11 @@ from adapters import opening as port
 from guards import judged, workflows
 from harness import apply, draft
 
-TOLD = ("effect", "issue", "repo", "branch", "commit", "paths", "previous", "title", "body", "login")
+TOLD = ("effect", "issue", "repo", "branch", "commit", "paths", "previous", "judged", "title", "body", "login")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOLD_WRONGLY = "opening_told_wrongly"
 BASE_UNREAD = "opening_base_unread"     # the default branch's head could not be read
+BASE_MOVED = "opening_base_moved"       # or it moved between the checks and the write
 CLOSED = "opening_closed"               # a draft not read back as the push's was closed
 NOT_CLOSED = "opening_not_closed"       # and its close was not read back
 
@@ -43,38 +44,60 @@ def text(opening, issue) -> tuple:
     return (why, None) if why is not None else (None, made)
 
 
-def _checked(reader, told, home) -> str:
-    """None once every check passed, or the first code why not."""
+def _wrong(told) -> bool:
+    """Whether `told` is not an opening's: its keys, an issue its work branch names, and the paths its push changed."""
+    if type(told) is not dict or set(told) != set(TOLD):
+        return True
+    shaped = apply.WORK_BRANCH.fullmatch(told["branch"]) if isinstance(told["branch"], str) else None
+    paths = told["paths"]
+    return type(told["issue"]) is not int or not shaped or shaped.group(1) != str(told["issue"]) \
+        or type(paths) is not list or not paths
+
+
+def _checked(reader, told, home) -> tuple:
+    """`(default, None)`, the default branch's head, once every check passed, or `(None, code)` of the first that did
+    not; the contract's paths are on the list as the push's are (decision 0025)."""
     repo = told["repo"]
     why = judged.consumer(repo, home["repo"])
     if why is not None:
-        return why
+        return None, why
     default = issues.default_head(reader, repo)
     if default is None:
-        return BASE_UNREAD
+        return None, BASE_UNREAD
     heads, lists = tuple(dict.fromkeys((default, told["commit"]))), []
     for sha in heads:
         said, why = rules.listed_at(reader, repo, sha)
         if why is not None:
-            return why
+            return None, why
         lists.append(said)
-    why = apply.push_refusal(told["paths"], told["previous"], sorted(set(lists[0] + lists[-1])))
+    patterns = lists[0] + lists[-1]
+    if told["judged"] is not None:
+        said, why = judged.paths(*told["judged"]) if type(told["judged"]) is tuple and len(told["judged"]) == 2 \
+            else (None, judged.UNREADABLE)
+        if why is not None:
+            return None, why
+        patterns += said
+    why = apply.push_refusal(told["paths"], told["previous"], sorted(set(patterns)))
     if why is not None:
-        return why
+        return None, why
     for sha in heads:
         files, why = rules.workflows_at(reader, repo, sha)
         why = why or workflows.refusal_at(files, lists[0], home["branch"], home["repo"])
         if why is not None:
-            return why
-    return None
+            return None, why
+    return default, None
 
 
 def open_draft(reader, sender, told) -> dict:
     """The `opened` entry of the draft opened from `told["branch"]`, or of why none was: see the module's text."""
-    if type(told) is not dict or set(told) != set(TOLD):
+    if _wrong(told):
         return apply.opened(None, None, None, {"state": "refused", "reason": TOLD_WRONGLY})
     home, repo, branch = _home(), told["repo"], told["branch"]
-    why = _checked(reader, told, home)
+    why = port.refusal(told["title"], told["body"])
+    default, why = (None, why) if why is not None else _checked(reader, told, home)
+    again = issues.default_head(reader, repo) if why is None else default
+    if again != default:
+        why = BASE_UNREAD if again is None else BASE_MOVED
     if why is not None:
         return apply.opened(told["effect"], told["issue"], branch, {"state": "refused", "reason": why})
     back = port.write(effects.Allowed(sender, *port.allowed(repo, branch, home["branch"], told["title"], told["body"])),

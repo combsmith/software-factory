@@ -3216,7 +3216,7 @@ class Opening(unittest.TestCase):
     def told(self, **over) -> dict:
         from tests.test_adapters import LANDED, OPENED_FROM, OPENED_IN, OPENER
         return dict({"effect": "e2", "issue": 12, "repo": OPENED_IN, "branch": OPENED_FROM, "commit": LANDED,
-                     "paths": ["docs/written.md"], "previous": [], "title": "docs: say it (#12)",
+                     "paths": ["docs/written.md"], "previous": [], "judged": None, "title": "docs: say it (#12)",
                      "body": "Closes #12\n\nText.", "login": OPENER}, **over)
 
     def script(self, read=None, after=None) -> dict:
@@ -3236,7 +3236,8 @@ class Opening(unittest.TestCase):
 
         def default_head(transport, repo):
             asked["default"].append((transport, repo))
-            return self.DEFAULT if default is None else default or None
+            said = default(len(asked["default"])) if callable(default) else default
+            return self.DEFAULT if said is None else said or None
 
         def listed_at(transport, repo, sha):
             self.assertEqual(transport, "the read token")
@@ -3261,7 +3262,8 @@ class Opening(unittest.TestCase):
         self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "applied", "key": "7", "reason": None})
         self.assertEqual(sent, [Port.LIST, Port.OPEN, Port.READ])
         # The list and the workflows at the default branch's head and at the work's commit, by the read token alone.
-        self.assertEqual(asked, {"default": [("the read token", OPENED_IN)], "list": [(OPENED_IN, self.DEFAULT),
+        # The default head is read again right before the write.
+        self.assertEqual(asked, {"default": [("the read token", OPENED_IN)] * 2, "list": [(OPENED_IN, self.DEFAULT),
                          (OPENED_IN, LANDED)], "workflows": [(OPENED_IN, self.DEFAULT), (OPENED_IN, LANDED)]})
         # Where the work's commit is the default branch's head, each is read there once.
         _, _, asked = self.opened(default=LANDED)
@@ -3280,6 +3282,7 @@ class Opening(unittest.TestCase):
         from harness import open_draft as opening
         from tests.test_apply import own_list
         from tests.test_adapters import LANDED
+        from tests.test_guards import CONTRACT_AT, contract
         unread = (None, rules.UNREADABLE)
         started = {".github/workflows/x.yml": "name: x\non: pull_request\njobs:\n  a:\n    runs-on: ubuntu-24.04\n"
                                               "    steps:\n      - run: make\n        env:\n          T: ${{ secrets.T }}\n"}
@@ -3307,15 +3310,31 @@ class Opening(unittest.TestCase):
                  refused),
                 ("a command beside a secret at the default head", dict(files=lambda sha: (started if sha == self.DEFAULT
                                                                                            else {}, None)), refused),
-                ("a title GitHub would not take", dict(told=self.told(title="t" * 257)), port.TOLD_WRONGLY),
-                ("a commit that is no sha", dict(told=self.told(commit="main")), port.TOLD_WRONGLY),
-                ("a branch that is the base", dict(told=self.told(branch="main")), port.TOLD_WRONGLY)):
+                ("a path the contract judges", dict(told=self.told(judged=(contract(protected_paths=["docs/"]), CONTRACT_AT))),
+                 "push_protected"),
+                ("a contract unread", dict(told=self.told(judged=(contract(schema="acceptance/2"), CONTRACT_AT))),
+                 judged.UNREADABLE),
+                ("a contract in no pair", dict(told=self.told(judged=contract())), judged.UNREADABLE),
+                ("the default head moved before the write", dict(default=lambda n: "e" * 40 if n > 1 else None),
+                 opening.BASE_MOVED),
+                ("the default head unread before the write", dict(default=lambda n: False if n > 1 else None),
+                 opening.BASE_UNREAD),
+                ("a title GitHub would not take", dict(told=self.told(title="t" * 257)), port.TITLE_BYTES),
+                ("a commit that is no sha", dict(told=self.told(commit="main")), port.TOLD_WRONGLY)):
             entry, sent, _ = self.opened(**given)
             self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "refused", "key": None,
                                      "reason": code}, said)
             self.assertEqual(sent, [], said)
-        # A request told wrongly is refused by its own code, with no Effect or reads at all.
-        for told in ({k: v for k, v in self.told().items() if k != "previous"}, self.told(force=True), [self.told()]):
+        # A contract the push did not judge by changes nothing.
+        entry, _, _ = self.opened(told=self.told(judged=(contract(protected_paths=["spec/"]), CONTRACT_AT)))
+        self.assertEqual(entry["state"], "applied")
+        # A title refused is refused before any read.
+        self.assertEqual(self.opened(told=self.told(body=7))[2], {"default": [], "list": [], "workflows": []})
+        # A request told wrongly is refused by its own code, with no Effect or reads at all: its keys, an issue its
+        # work branch does not name, or no paths changed.
+        for told in ({k: v for k, v in self.told().items() if k != "previous"}, self.told(force=True), [self.told()],
+                     self.told(issue=13), self.told(issue="12"), self.told(issue=True), self.told(branch=7), self.told(branch="main"),
+                     self.told(branch="factory-work/issue-12"), self.told(paths=[]), self.told(paths="docs/written.md")):
             entry, sent, asked = self.opened(told=told)
             self.assertEqual(entry, {"id": None, "type": "open_pull_request", "state": "refused", "key": None,
                                      "reason": opening.TOLD_WRONGLY})
