@@ -4,6 +4,9 @@ T = "harness/structure.py"
 TARGETS = (T,)
 P = 'tests.test_harness.Structure.test_the_parser_refuses_each_text_that_could_crash_it_before_ast_parse_sees_it'
 SHOWN = 'tests.test_harness.Structure.test_a_change_is_shown_where_it_is_defined_with_the_files_that_call_it_and_the_tests_that_reach_it'
+WHOLE = 'tests.test_harness.Structure.test_the_marks_count_normalizes_one_character_at_a_time_never_the_whole_text'
+SPACING = 'tests.test_harness.Structure.test_a_spacing_mark_is_counted_as_a_mark_by_its_combining_class_alone'
+NONSPACING = 'tests.test_harness.Structure.test_a_nonspacing_mark_of_class_zero_is_never_counted_and_ends_a_run'
 METHOD = 'tests.test_harness.Structure.test_a_method_is_called_by_its_name_from_a_file_that_names_its_class_or_from_its_own'
 REMOVAL = 'tests.test_harness.Structure.test_a_removal_touches_the_line_before_it_and_a_hunk_header_alone_touches_nothing'
 NOTHING = 'tests.test_harness.Structure.test_a_change_to_no_python_or_a_file_removed_is_shown_nothing'
@@ -322,4 +325,16 @@ MUTANTS = [
      '                tokens += len(token.string)\n                if not token.string.isascii() and _marked(token.string):\n'
      '                    raise Unparsed("too many marks")\n'
      '                tokens += len(token.string) * token.string.count("{") // FIELD_SCAN\n', (MARKED,)),
+    ("the marks count normalizes the whole text at once", T, 'for char in text:\n        for part in unicodedata.normalize("NFKD", char):',
+     'for char in [text]:\n        for part in unicodedata.normalize("NFKD", char):', (WHOLE,)),
+    ("a spacing mark is never counted as a mark", T, 'unicodedata.combining(part) else 0',
+     'unicodedata.combining(part) and unicodedata.category(part) == "Mn" else 0', (SPACING,)),
+    ("a nonspacing mark of class zero is counted as a mark", T, 'unicodedata.combining(part) else 0',
+     'unicodedata.combining(part) or unicodedata.category(part) == "Mn" else 0', (NONSPACING,)),
+    ("a 3.9 f-string is normalized whole before its marks are counted", T, '_marked(token.string)',
+     '_marked(unicodedata.normalize("NFKD", token.string))', (MARKED,)),
+    ("any spacing mark is counted as a mark", T, 'unicodedata.combining(part) else 0',
+     'unicodedata.combining(part) or unicodedata.category(part) == "Mc" else 0', (SPACING,)),
+    ("a nonspacing mark of class zero is counted inside a run", T, 'unicodedata.combining(part) else 0',
+     'unicodedata.combining(part) or unicodedata.category(part) == "Mn" and run else 0', (NONSPACING,)),
 ]

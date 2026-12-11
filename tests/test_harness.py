@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import unittest
 import unittest.mock
 import zlib
@@ -3901,6 +3902,27 @@ class Structure(unittest.TestCase):
             with self.assertRaises(structure.Unparsed) as refused:
                 parsed("f'" + "{x}" * 32 + mark * 33 + "'", most)
             self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 146))
+        with unittest.mock.patch.object(structure.unicodedata, "normalize", wraps=unicodedata.normalize) as normalize:
+            self.assertEqual(parsed("f'{a" + run + mark * 16 + "}'")[0], "parsed")
+        self.assertEqual({len(call.args[1]) for call in normalize.call_args_list}, {1})
+
+    def test_the_marks_count_normalizes_one_character_at_a_time_never_the_whole_text(self):
+        text = ("a" + "\u0301" * structure.MARKS + "\u00e9") * 3     # the precomposed letter is two parts, one call
+        with unittest.mock.patch.object(structure.unicodedata, "normalize", wraps=unicodedata.normalize) as normalize:
+            self.assertFalse(structure._marked(text))
+        self.assertTrue(normalize.called)
+        self.assertEqual({len(call.args[1]) for call in normalize.call_args_list}, {1})
+
+    def test_a_spacing_mark_is_counted_as_a_mark_by_its_combining_class_alone(self):
+        self.assertEqual([(unicodedata.category(c), unicodedata.combining(c)) for c in "\u302e\u093e"], [("Mc", 224), ("Mc", 0)])
+        self.assertFalse(structure._marked("a" + "\u302e" * structure.MARKS))
+        self.assertTrue(structure._marked("a" + "\u302e" * (structure.MARKS + 1)))
+        self.assertFalse(structure._marked("a" + "\u093e" * 1000))
+
+    def test_a_nonspacing_mark_of_class_zero_is_never_counted_and_ends_a_run(self):
+        self.assertEqual((unicodedata.category("\u034f"), unicodedata.combining("\u034f")), ("Mn", 0))
+        self.assertFalse(structure._marked("a" + "\u034f" * 1000))
+        self.assertFalse(structure._marked("a" + "\u0301" * structure.MARKS + "\u034f" + "\u0301"))
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
