@@ -5,8 +5,8 @@
 
 RESULT is the folder the Result was downloaded into, by the artifact id `run` reported; OUT a new folder. The Result is
 taken by the digest `run` reported, `RUN_DIGEST`, and held to `result/1`: a Result of other bytes, or one that is no
-Result, fails the job, so `apply` writes nothing. An Intent that pushes nothing, as the review Intent, has no code of its
-own to check: its `checks` are `not_run`, never `passed` (L-54). The checks for code come with the fix Intent. OUT holds
+Result, fails the job, so `apply` writes nothing. The job runs none of the item's code, so its `checks` are `not_run`,
+never `passed` (L-54); the item's own required checks are its verdict (decision 0219). OUT holds
 `verdict.json`, `verdict/1`: the Run, its Release, the digest and the checks, and no field of the Result. The job's Release is named
 first, from the one Release tag on the commit it checked out (`steps.release`), and a Result of another is refused."""
 from __future__ import annotations

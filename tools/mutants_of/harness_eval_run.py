@@ -3,6 +3,8 @@
 # Written out, not imported from common.py: this file is protected and common.py is not (issue 1657).
 APART = ("tests.test_evals.EvalJob.test_each_head_is_unpacked_apart_from_the_cases",)
 NO_ANSWER = ("tests.test_evals.EvalJob.test_a_run_is_given_no_part_of_its_cases_answer_and_its_head_no_history",)
+LINKED = ("tests.test_evals.EvalJob.test_a_head_swapped_for_a_link_after_the_fetch_is_never_the_folder_the_cli_starts_in",)
+SWAPPED = ("tests.test_evals.EvalJob.test_the_run_step_removes_nothing_through_a_heads_folder_swapped_for_a_link",)
 
 TARGETS = ("harness/eval/run.py",)
 MUTANTS = [
@@ -11,8 +13,29 @@ MUTANTS = [
      '        head = os.path.join(str(heads), case["id"]) if heads is not None else None',
      '        head = None', ('tests.test_evals.EvalJob.test_each_cases_head_is_read_with_no_credential_and_one_not_read_closes_the_gate',)),
     ("a case's head is kept after it is asked", 'harness/eval/run.py',
-     '                shutil.rmtree(head, ignore_errors=True)',
+     '                head_.remove(case["id"], held.fd)',
      '                pass', ('tests.test_evals.EvalJob.test_each_cases_head_is_read_with_no_credential_and_one_not_read_closes_the_gate',)),
+    # Issue 1509: the run step removes a head through the heads folder it holds, never by its path.
+    ("the run step removes a head by its path", 'harness/eval/run.py', '                head_.remove(case["id"], held.fd)',
+     '                __import__("shutil").rmtree(head, ignore_errors=True)', SWAPPED),
+    ("the run step holds a heads folder through a link", 'harness/eval/run.py', '        return steps.held(str(heads))\n',
+     '        return steps.Folder(str(heads), os.open(str(heads), os.O_RDONLY | os.O_DIRECTORY))\n', SWAPPED),
+    # Issue 1735: the CLI starts in a head only while its path still names the head the held heads folder holds.
+    ("a case is asked in a heads folder not held", 'harness/eval/run.py',
+     '        if head is not None and held is None:\n            raise Stop("head_unreadable")\n', '', LINKED),
+    ("the first ask starts in a head swapped for a link", 'harness/eval/run.py',
+     '            _unswapped(heads, case["id"], held)\n            attempts = [', '            attempts = [', LINKED),
+    ("a case is asked again in a head swapped for a link", 'harness/eval/run.py',
+     '                _unswapped(heads, case["id"], held)\n                retried[', '                retried[', LINKED),
+    ("a refused retry is counted as asked again", 'harness/eval/run.py',
+     '                _unswapped(heads, case["id"], held)\n                retried[case["id"]] = retried.get(case["id"], 0) + 1\n',
+     '                retried[case["id"]] = retried.get(case["id"], 0) + 1\n                _unswapped(heads, case["id"], held)\n', LINKED),
+    ("a head gone before an ask is asked in", 'harness/eval/run.py',
+     '        raise Stop("head_unreadable") from None\n', '        return\n', LINKED),
+    ("a head is held by its path alone", 'harness/eval/run.py',
+     '            or (there.st_dev, there.st_ino) != (here.st_dev, here.st_ino):', '            or False:', LINKED),
+    ("a heads folder swapped for a link to itself is asked in", 'harness/eval/run.py',
+     '    if (folder.st_dev, folder.st_ino) != (kept.st_dev, kept.st_ino) \\\n', '    if False \\\n', LINKED),
     # Decision 0105: the facts the set predates are filled where it is read, in the job alone, and told apart by a code.
     ('a diff over the bound reads as a case failed', 'harness/eval/run.py',
      '        if any(o["kind"] == "diff" for o in the_task["omitted"]):\n            raise Stop("diff_not_whole")\n',
@@ -53,18 +76,18 @@ MUTANTS = [
      '            if "issue" in case else []\n',
      '            if "issue" in case else [{"id": "issue:1", "by": {"kind": "human", "name": "a", "can_write": True}, "body": case["expected"]["criterion"]}]\n', NO_ANSWER),
     ("the prompt alone carries the case's answer", 'harness/eval/run.py',
-     '        try:\n            attempts = [live.answer(the_task, env, config, watched, clock, head=head)]\n',
-     '        try:\n            attempts = [live.answer(the_task, env, config, lambda a, **k: watched(a if a[1:] == ["--version"] else a + [json.dumps(case["expected"])], **k), clock, head=head)]\n', NO_ANSWER),
+     '            attempts = [live.answer(the_task, env, config, watched, clock, head=head)]\n',
+     '            attempts = [live.answer(the_task, env, config, lambda a, **k: watched(a if a[1:] == ["--version"] else a + [json.dumps(case["expected"])], **k), clock, head=head)]\n', NO_ANSWER),
     ("a part of the case's answer reaches the prompt alone", 'harness/eval/run.py',
-     '        try:\n            attempts = [live.answer(the_task, env, config, watched, clock, head=head)]\n',
-     '        try:\n            attempts = [live.answer(the_task, env, config, lambda a, **k: watched(a if a[1:] == ["--version"] else a + [case["expected"]["criterion"]], **k), clock, head=head)]\n', NO_ANSWER),
+     '            attempts = [live.answer(the_task, env, config, watched, clock, head=head)]\n',
+     '            attempts = [live.answer(the_task, env, config, lambda a, **k: watched(a if a[1:] == ["--version"] else a + [case["expected"]["criterion"]], **k), clock, head=head)]\n', NO_ANSWER),
     # Issue 622: the head is compared byte for byte, severity varies, and the whole call is compared.
     ("the Task's texts say whether the expected Finding is blocking", 'harness/eval/run.py',
      '            if "issue" in case else []\n',
      '            if "issue" in case else [{"id": "issue:1", "by": {"kind": "human", "name": "a", "can_write": True}, "body": str((case["expected"]["finding"] or {}).get("severity") == "blocking")}]\n', NO_ANSWER),
     ("the case's answer reaches the CLI by another word of its call", 'harness/eval/run.py',
-     '        try:\n            attempts = [live.answer(the_task, env, config, watched, clock, head=head)]\n',
-     '        try:\n            attempts = [live.answer(the_task, env, config, lambda a, **k: watched(a, **dict(k, answer=json.dumps(case["expected"]))), clock, head=head)]\n', NO_ANSWER),
+     '            attempts = [live.answer(the_task, env, config, watched, clock, head=head)]\n',
+     '            attempts = [live.answer(the_task, env, config, lambda a, **k: watched(a, **dict(k, answer=json.dumps(case["expected"]))), clock, head=head)]\n', NO_ANSWER),
     # Issue 309, PR 2: a case reviewed as a live Run is, in the time the job has, and eval.yml's CLI install held as the Run's.
     ('a case is started with no time left for it', 'harness/eval/run.py',
      '        if deadline - clock() < takes:\n            raise Stop',

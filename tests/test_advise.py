@@ -37,15 +37,16 @@ def said(*findings) -> str:
     return json.dumps({"schema": "advice-answer/1", "findings": list(findings)})
 
 
-def response(state: str = "completed", text: str = None, status: int = 200, headers: dict = None, model: str = None) -> dict:
+def response(state: str = "completed", text: str = None, status: int = 200, headers: dict = None, model: str = None,
+             ident: str = "resp_1") -> dict:
     model = config()["readers"]["astra"]["model"] if model is None else model
-    body = {"id": "resp_1", "status": state, "model": model, "usage": {"input_tokens": 1000, "output_tokens": 500},
+    body = {"id": ident, "status": state, "model": model, "usage": {"input_tokens": 1000, "output_tokens": 500},
             "output": [{"type": "message", "content": [{"type": "output_text", "text": said(FOUND) if text is None else text}]}]}
     return {"status": status, "headers": headers or {}, "body": body}
 
 
 def completion(text: str = None) -> dict:
-    body = {"model": config()["readers"]["kimi"]["model"], "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
+    body = {"id": "chatcmpl-1", "model": config()["readers"]["kimi"]["model"], "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
             "choices": [{"finish_reason": "stop", "message": {"content": said() if text is None else text}}]}
     return {"status": 200, "headers": {}, "body": body}
 
@@ -55,19 +56,30 @@ KEYED = dict(FIRST, ADVISORY_AZURE_KEY="k" * 32)
 LIMITED = {"status": 429, "headers": {"retry-after": "20"}, "body": {"error": {"code": "rate_limit_exceeded"}}}
 
 
+def gone(ident: str) -> dict:
+    return {"status": 200, "headers": {}, "body": {"id": ident, "object": "response", "deleted": True}}
+
+
 class Azure:
     """A stand-in for `azure.Live`: it keeps how it was made and what it was sent, and answers in turn, or as a
-    function of the request. `during` is called at each send."""
+    function of the request. `during` is called at each send. A delete is kept apart, in `removed`."""
 
-    def __init__(self, answers, during=None):
+    def __init__(self, answers, during=None, deletes=()):
         self.answers, self.made, self.sent = answers if callable(answers) else list(answers), [], []
-        self.during = during
+        self.during, self.deletes, self.removed = during, list(deletes), []
 
     def __call__(self, host, key, seconds):
         self.made.append((host, key, seconds))
         return self
 
     def send(self, request: dict) -> dict:
+        if request["act"] == "delete":      # its Live's wait, the count sent before it; its answer from `deletes`
+            self.removed.append((request, self.made.pop(), len(self.sent)))
+            answer = self.deletes.pop(0) if self.deletes else gone(request["id"])
+            answer = answer(request) if callable(answer) else answer
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
         self.sent.append(request)
         if self.during:
             self.during()
@@ -133,14 +145,14 @@ def cost_in(base: pathlib.Path) -> dict:
 
 
 def advised(answers, env=None, first: bool = False, readers=None, mid: bool = False, clock=None, noise=None,
-            **made) -> tuple:
+            deletes=(), **made) -> tuple:
     """`({lens: Result}, the stand-in, the clock)` of one run of the step, each Result held to advice/1 and its digest.
     With `first`, `harness.unasked` runs before it, as in the workflow; with `mid`, the cost file is read at each send."""
     with tempfile.TemporaryDirectory() as where:
         base = pathlib.Path(where)
         folder(base, **made)
         clock = Clock() if clock is None else clock
-        stand_in = Azure(answers, (lambda: stand_in.seen.append(cost_in(base))) if mid else None)
+        stand_in = Azure(answers, (lambda: stand_in.seen.append(cost_in(base))) if mid else None, deletes)
         stand_in.seen = []
         if first:
             attempt = {name: said for name, said in (KEYED if env is None else env).items() if name == ATTEMPT}
@@ -277,6 +289,12 @@ class Advise(unittest.TestCase):
             results, azure_, _ = advised([], env=env)
             self.assertEqual(codes(results), {"astra": ("failed", "no_key", 0, 0), "kimi": ("failed", "no_key", 0, 0)}, env)
             self.assertEqual(azure_.made, [])
+        # Azure's key is never sent to a Bedrock host; that reader is no_key and the Azure reader is still asked.
+        results, azure_, _ = advised([response()], readers=lambda changed: changed["readers"]["kimi"].update(
+            host="bedrock-runtime.us-west-2.amazonaws.com"))
+        self.assertEqual((codes(results)["kimi"], [made[0] for made in azure_.made]),
+                         (("failed", "no_key", 0, 0), [config()["readers"]["astra"]["host"]] * len(azure_.made)))
+        self.assertEqual(codes(results)["astra"][0], "completed")
         # A prompt of exactly the characters a reader takes is asked, and one character more is not.
         limit = config()["readers"]["astra"]["prompt_characters"]
         _, azure_, _ = advised([response(), completion()], diff=b"")
@@ -295,6 +313,53 @@ class Advise(unittest.TestCase):
         for made in ({"change": {"class": "dependency"}}, {"intent": "fix-findings"}, {"run": "r_01JA7X"}):
             results, azure_, _ = advised([], **made)
             self.assertEqual((results, azure_.made), ({}, []), made)
+
+    def test_each_familys_key_goes_to_its_own_host_alone(self):
+        bedrock = "bedrock-runtime.us-west-2.amazonaws.com"
+
+        def moved(changed: dict) -> None:
+            changed["readers"]["kimi"]["host"] = bedrock
+        azure_key, bedrock_key = "a" * 32, "b" * 32
+        # With both secrets, each reader is reached at its host under its own family's key, and never the other's.
+        results, azure_, _ = advised([response(), completion()], readers=moved,
+                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+        self.assertEqual(codes(results), BOTH)
+        self.assertEqual({(host, key) for host, key, _ in azure_.made},
+                         {(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)})
+        # With both set and both readers on Azure, each is given Azure's key alone.
+        _, azure_, _ = advised([response(), completion()],
+                               env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+        self.assertEqual({key for _, key, _ in azure_.made}, {azure_key})
+        # With Bedrock's alone, the Azure reader is no_key, even with a prompt too large for it, asks nothing and costs
+        # nought; the Bedrock reader is counted before it is asked, and is asked with the diff.
+
+        def alone(changed: dict) -> None:
+            moved(changed)
+            changed["readers"]["astra"]["prompt_characters"] = 1
+        results, azure_, _ = advised([completion()], readers=alone, env=dict(FIRST, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                     mid=True)
+        self.assertEqual((codes(results)["astra"], codes(results)["kimi"][0]), (("failed", "no_key", 0, 0), "completed"))
+        self.assertEqual([(seen["asks"], seen["cost_usd"]) for seen in azure_.seen], [(2, None)])
+        self.assertIn("diff --git a/x b/x", azure_.sent[0]["body"]["messages"][1]["content"])
+        self.assertEqual([made[:2] for made in azure_.made], [(bedrock, bedrock_key)])
+        self.assertEqual(spent(azure_), (1, results["kimi"]["usage"]["cost_usd"]))
+        # A second check refuses a key named for another family than the host's, or for none.
+        reader = dict(config()["readers"]["kimi"], host=bedrock)
+        for key in (("azure", azure_key), ("", bedrock_key), bedrock_key):
+            self.assertEqual(advise.refusal(reader, ("a", "b"), None, key), "no_key", key)
+        self.assertEqual(advise.refusal(dict(reader, host="example.com"), ("a", "b"), None, ("", azure_key)), "no_key")
+        self.assertEqual(advise.key_of({"host": "example.com"}, dict(KEYED, ADVISORY_BEDROCK_KEY=bedrock_key)), ("", ""))
+        self.assertIsNone(advise.refusal(reader, ("a", "b"), None, ("bedrock", bedrock_key)))
+        # A host of no family is given no key at all, whatever secrets are set.
+        results, azure_, _ = advised([response()], env=dict(KEYED, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                     readers=lambda changed: changed["readers"]["kimi"].update(host="example.com"))
+        self.assertEqual((codes(results)["kimi"], {made[0] for made in azure_.made}),
+                         (("failed", "no_key", 0, 0), {config()["readers"]["astra"]["host"]}))
+        # A secret no reader's family takes reads no diff: no code is made for a prompt.
+        made = []
+        results, _, _ = advised([], env=dict(FIRST, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                noise=lambda n: made.append(n) or b"0" * n)
+        self.assertEqual((codes(results), made), ({lens: ("failed", "no_key", 0, 0) for lens in ("astra", "kimi")}, []))
 
     def test_a_task_file_is_read_through_no_link_and_never_whole(self):
         # A link at the diff or the rules asks no reader, and nothing it points to is sent (issue 1590).
@@ -425,7 +490,7 @@ class Advise(unittest.TestCase):
         def slow(changed: dict) -> None:
             changed["readers"]["astra"]["seconds"] = 900
         results, azure_, clock = advised([LIMITED, response(), completion()], readers=slow)
-        turn = advise.WHOLE - config()["readers"]["kimi"]["share"]
+        turn = advise.WHOLE - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT
         self.assertEqual((codes(results)["astra"], [made[2] for made in azure_.made[:2]]),
                          (("completed", None, 1, 2), [turn, turn - 20]))
         # A wait that outlasts the turn asks nothing more: the rate limit is the Result.
@@ -445,13 +510,13 @@ class Advise(unittest.TestCase):
         # A response not ended when its reader's turn is spent, where only the next reader's share is left of the step,
         # is cancelled, and is that reader's own Result, `timed_out`; the next reader is still asked (trial P-78).
         kimi = config()["readers"]["kimi"]["share"]
-        polls = (advise.WHOLE - kimi) // advise.POLL - 1      # astra, asked first, has the step but kimi's share
+        polls = (advise.WHOLE - kimi - advise.DELETE_WAIT) // advise.POLL - 1      # astra has the step but kimi's share
         results, azure_, clock = advised([response("queued", "")] + [response("in_progress", "")] * polls
                                          + [response("cancelled", ""), completion()])
         self.assertEqual(codes(results), {"astra": ("incomplete", "timed_out", 0, 1), "kimi": ("completed", None, 0, 1)})
         self.assertEqual(azure_.sent[-2], azure.cancel("resp_1"))
         self.assertLessEqual(clock.now, advise.WHOLE)
-        turn = advise.WHOLE - kimi - advise.POLL     # astra's last read, the last that left it POLL of its turn
+        turn = advise.WHOLE - kimi - advise.DELETE_WAIT - advise.POLL     # astra's last read, the last that left it POLL of its turn
         self.assertEqual((results["astra"]["usage"]["seconds"], results["astra"]["usage"]["cost_usd"]), (turn, None))
         # Each request after the first, a read or the cancel, waits only what is left of its reader's turn when it is
         # sent: astra's last read and its cancel, sent POLL before its turn ends, wait POLL.
@@ -599,6 +664,77 @@ class Advise(unittest.TestCase):
         for state in ("failed", "cancelled", "incomplete"):
             _, azure_, _ = advised([response(state, ""), completion()])
             self.assertEqual([sent["act"] for sent in azure_.sent], ["create", "chat"], state)
+
+    def test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted(self):  # 1051
+        # Whatever its end, a response created is deleted once, by its own id, after all else sent for it, on its own
+        # Live that waits DELETE_WAIT, past the turn if need be; a cancelled one is never read again.
+        refused = response("incomplete", "", ident="resp_9")
+        refused["body"]["incomplete_details"] = {"reason": "content_filter"}
+        unread = [response("queued", "", ident="resp_9"), azure.Unanswered("down"), response("cancelled", "")]
+        polls = (advise.WHOLE - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT) // advise.POLL - 1
+        spent_ = [response("queued", "", ident="resp_9")] + [response("in_progress", "")] * polls + [DOWN]
+        for name, answers, acts, want in (
+                ("completed", [response(ident="resp_9")], ["create"], ("completed", None, 1, 1)),
+                ("incomplete", [response("incomplete", "", ident="resp_9")], ["create"], ("incomplete", "cut_short", 0, 1)),
+                ("refused", [refused], ["create"], ("incomplete", "refused", 0, 1)),
+                ("failed", [response("failed", "", ident="resp_9")], ["create"], ("failed", "transport", 0, 1)),
+                ("cancelled", [response("cancelled", "", ident="resp_9")], ["create"], ("failed", "transport", 0, 1)),
+                ("unanswered", unread, ["create", "read", "cancel"], ("failed", "transport", 0, 1)),
+                ("timed out", spent_, ["create"] + ["read"] * polls + ["cancel"], ("incomplete", "timed_out", 0, 1))):
+            results, azure_, _ = advised(answers + [completion()])
+            self.assertEqual(codes(results), {"astra": want, "kimi": ("completed", None, 0, 1)}, name)
+            self.assertEqual([sent["act"] for sent in azure_.sent], acts + ["chat"], name)
+            self.assertEqual(azure_.removed, [(azure.delete("resp_9"), azure_.made[0][:2] + (advise.DELETE_WAIT,), len(acts))], name)
+            self.assertEqual([r["usage"]["undeleted"] for r in results.values()], [0, 0], name)
+        self.assertEqual(advise.DELETE_WAIT, 10)
+        # The delete's wait is not the read's: astra's seconds stop where it begins, and its turn ends that much before
+        # kimi's share, so the delete spends none of it. A chat reader before a share keeps its whole turn.
+        clock = Clock()
+        results, _, _ = advised([response(ident="resp_9"), completion()], clock=clock,
+                                deletes=[lambda request: clock.sleep(advise.DELETE_WAIT) or gone(request["id"])])
+        self.assertEqual((results["astra"]["usage"]["seconds"], clock.now), (0, advise.DELETE_WAIT))
+        clock = Clock()     # and so where a read raises
+        results, _, _ = advised([response("queued", "", ident="resp_9"), RuntimeError("no"), response("cancelled", ""),
+                                 completion()], clock=clock,
+                                deletes=[lambda request: clock.sleep(advise.DELETE_WAIT) or gone(request["id"])])
+        self.assertEqual((codes(results)["astra"], results["astra"]["usage"]["seconds"], clock.now),
+                         (("failed", "transport", 0, 1), advise.POLL, advise.POLL + advise.DELETE_WAIT))
+        results, azure_, _ = advised([completion(), response()],
+                                     readers=lambda changed: changed["advisory"].reverse())
+        self.assertEqual((codes(results), azure_.made[0][2]), (BOTH, advise.WHOLE - config()["readers"]["astra"]["share"]))
+        # None for a chat reader, a create not answered 200, or a reader refused before anything is sent. A 4xx stored
+        # nothing; a 5xx may have, so it is counted.
+        for create, left in ((dict(DOWN, status=400), 0), (DOWN, 1), (dict(DOWN, status="400"), 1),
+                             (dict(response(), body="cut"), 1)):
+            results, azure_, _ = advised([create, completion()])
+            self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"]), ([], left), create)
+        results, azure_, _ = advised([], env=FIRST)
+        self.assertEqual((azure_.sent, azure_.removed, [r["usage"]["undeleted"] for r in results.values()]), ([], [], [0, 0]))
+        # A delete not confirmed, a 404 among them, is counted and logged; it changes nothing else.
+        held, kept, _ = advised([response(ident="resp_9"), completion()])
+        for answer in ({"status": 404, "headers": {}, "body": {"error": {"code": "not_found"}}}, DOWN,
+                       dict(gone("resp_9"), body={"id": "resp_9", "object": "response", "deleted": False}),
+                       gone("resp_1"), dict(gone("resp_9"), body=["resp_9"]), azure.Unanswered("down"), RuntimeError("no"),
+                       dict(gone("resp_9"), status=404), dict(gone("resp_9"), body={"id": "resp_9", "deleted": 1})):
+            with mock.patch("sys.stderr", io.StringIO()) as said_:
+                results, azure_, _ = advised([response(ident="resp_9"), completion()], deletes=[answer])
+            self.assertEqual((results["astra"]["usage"]["undeleted"], len(azure_.removed)), (1, 1), answer)
+            self.assertEqual(said_.getvalue(), "harness.advise: astra undeleted 1\n", answer)
+            for field in ("status", "reason", "findings"):
+                self.assertEqual(results["astra"][field], held["astra"][field], answer)
+            self.assertEqual(dict(results["astra"]["usage"], undeleted=0), held["astra"]["usage"], answer)
+            self.assertEqual((results["kimi"], spent(azure_)), (held["kimi"], spent(kept)), answer)
+        # A create never answered has no id to delete: it is counted, never sent a delete.
+        with mock.patch("sys.stderr", io.StringIO()) as said_:
+            results, azure_, _ = advised([azure.Unanswered("down"), completion()])
+        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"], said_.getvalue()),
+                         ([], 1, "harness.advise: astra undeleted 1\n"))
+        # A rate limit's refusal clears its own create alone, never the one sent after it.
+        results, _, _ = advised([LIMITED, response(ident="resp_9"), completion()], deletes=[DOWN])
+        self.assertEqual((codes(results)["astra"][3], results["astra"]["usage"]["undeleted"]), (2, 1))
+        with mock.patch.object(sys, "stderr", Unwritable()):        # its log line, unwritten, loses no Result
+            results, _, _ = advised([azure.Unanswered("down"), completion()])
+        self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 1), "kimi": ("completed", None, 0, 1)})
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}
@@ -748,6 +884,21 @@ class Advise(unittest.TestCase):
                 self.assertEqual(left, {"advice-cost.json": {"asks": 9}, "advice-cost.json.new": {"asks": 7}})
                 self.assertEqual((os.listdir(moved), json.loads(pathlib.Path(moved, "advice-cost.json").read_text())),
                                  (["advice-cost.json"], {"asks": 1}))
+
+        # Issue 1730: a folder above a standing OUT swapped for a link after the check is never followed.
+        with tempfile.TemporaryDirectory() as where:
+            for at in ("stage", "sibling"):
+                os.makedirs(os.path.join(where, at, "advice"))
+                pathlib.Path(where, at, "advice", "advice-cost.json").write_text('{"asks": 0, "cost_usd": 0}')
+            checked = steps.inside
+
+            def swapped(base, path):
+                real = checked(base, path)
+                os.rename(os.path.join(where, "stage"), os.path.join(where, "moved"))
+                os.symlink(os.path.join(where, "sibling"), os.path.join(where, "stage"))
+                return real
+            with mock.patch.object(steps, "inside", swapped), self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                advise.folder_of(where, "stage/advice")
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
@@ -932,6 +1083,62 @@ class Advise(unittest.TestCase):
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                 advise.job("task", "task", KEYED, base=base, transport=stand_in)
             self.assertEqual(stand_in.made, [])
+
+    def test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete(self):  # issue 934
+        # The last reader's cancel is sent with a second at least, and its delete waits DELETE_WAIT, past WHOLE.
+        lines = (ROOT / ".github" / "workflows" / "run-jobs.yml").read_text().split("\n")
+        at = lines.index("        id: advise")
+        limit = next(int(line.split(":")[1]) for line in lines[at:] if line.strip().startswith("timeout-minutes:"))
+        self.assertGreater(60 * limit, advise.WHOLE + 1 + advise.DELETE_WAIT)
+
+    def test_the_step_hands_on_each_results_digest_as_its_output(self):  # issue 934
+        # The output `digests` is each Result's digest by its Lens, one line of JSON: apply holds each Result to it, since
+        # it left the job by its outputs, not with the folder the Engine's step could write.
+        here, job = os.getcwd(), advise.job
+        self.addCleanup(os.chdir, here)
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            os.chdir(where)
+            clock, stand_in = Clock(), Azure([response(), completion()])
+            output = base / "output"
+            with mock.patch.object(advise, "job", lambda t, o, e: job(t, o, e, base=base, transport=stand_in,
+                                                                       clock=clock, sleep=clock.sleep)), \
+                    mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(advise.main(["task", "advice"], dict(KEYED, GITHUB_OUTPUT=str(output))), 0)
+            said = output.read_text()
+            self.assertEqual(said.count("\n"), 1)
+            self.assertTrue(said.startswith("digests=") and said.endswith("\n"), said)
+            digests = json.loads(said[len("digests="):])
+            self.assertEqual(digests, {lens: (base / "advice" / ("advice.%s.sha256" % lens)).read_text().strip()
+                                       for lens in ("astra", "kimi")})
+            for lens, digest in digests.items():
+                data = (base / "advice" / ("advice.%s.json" % lens)).read_bytes()
+                self.assertEqual(digest, "sha256:" + hashlib.sha256(data).hexdigest())
+        # None written is an empty map; a step stopped writes no output, and the job reads none; nor is an output
+        # written where the step has none, nor does one that cannot be written fail the job.
+        with tempfile.TemporaryDirectory() as where:
+            output = pathlib.Path(where) / "output"
+            with mock.patch.object(advise, "job", return_value=[]):
+                self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
+            self.assertEqual(output.read_text(), "digests={}\n")
+            output.write_text("before=1\n")
+            one = [("kimi", "sha256:" + "a" * 64)]
+            with mock.patch.object(advise, "job", return_value=one), mock.patch.object(sys, "stdout", Unwritable()):
+                self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
+            self.assertEqual(output.read_text(), "before=1\ndigests={\"kimi\":\"sha256:%s\"}\n" % ("a" * 64))
+            output.unlink()
+            with mock.patch.object(advise, "job", side_effect=steps.Stop("out_exists")), \
+                    mock.patch.object(sys, "stderr", io.StringIO()):
+                self.assertEqual(advise.main(["task", "advice"], {"GITHUB_OUTPUT": str(output)}), 0)
+            self.assertFalse(output.exists())
+            for env in ({}, {"GITHUB_OUTPUT": ""}, {"GITHUB_OUTPUT": where}):
+                with mock.patch.object(advise, "job", return_value=[("astra", "sha256:" + "a" * 64)]), \
+                        mock.patch.object(sys, "stderr", io.StringIO()) as said, \
+                        mock.patch.object(sys, "stdout", io.StringIO()):
+                    self.assertEqual(advise.main(["task", "advice"], env), 0)
+                self.assertEqual(said.getvalue() == "", env != {"GITHUB_OUTPUT": where}, env)
+            self.assertEqual(os.listdir(where), [])
 
 
 class Unwritable:

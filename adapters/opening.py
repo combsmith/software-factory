@@ -5,9 +5,9 @@ only what `allowed` lets through.
 
 - `refusal(title, body)`: None, or the code why GitHub would not take them: `TITLE_BYTES` for a title whose UTF-8 is
   over 256 bytes, `BODY_BYTES` for a body whose UTF-8 is over 65,536. GitHub's bound is 256 characters and 65,536;
-  no trial grounds the unit it counts in (decision 0238), and bytes are never fewer than characters, so a draft this
-  lets through is within the bound whatever the unit. `apply` asks this before any token is minted. A title or a body
-  that is no text is `UNREADABLE`, as is a lone surrogate, which no UTF-8 can carry.
+  no trial grounds its unit (decision 0238), and bytes are never fewer than characters, so a draft this lets through
+  is within it either way. `apply` asks this before any token is minted. A title or a body that is no text is
+  `UNREADABLE`, as is a lone surrogate, which no UTF-8 can carry.
 - `allowed(repo, branch, base, title, body)`: `(permits, patterns)` for `adapters/effects.py`'s `Allowed`: the list
   of the pull requests from `branch`, the one opening, a draft of exactly that title, body, head and base, and the read
   of one by its number; nothing for any of them told wrongly. The base is the default branch's name as GitHub gave it.
@@ -20,8 +20,8 @@ only what `allowed` lets through.
   read whole, `pulls_unreadable`: it is whole only with no next page and each entry saying who opened it, a person
   or an App, from where; two by `login` from the branch, `opened_twice`; a write GitHub did not answer or did not
   take, `write_unanswered` or `write_refused`; a write taken whose read-back fails, a 401 or a 403 on it among them,
-  is `sent`, and nothing is claimed for it. One told wrongly sends nothing, `TOLD_WRONGLY`; a pull request is the
-  App's only as a `Bot`.
+  is `sent`, with its number for `close`, claiming nothing. One told wrongly sends nothing, `TOLD_WRONGLY`; a pull
+  request is the App's only as a `Bot`.
 
 Limits: the read-back holds the head, not the text, which `allowed` held as it was sent; a login or a repo is
 compared in the case given, so one GitHub reads back in another case claims nothing; a rate limit's 403 is
@@ -70,9 +70,13 @@ def _base(base) -> bool:
         and not base.endswith(("/", ".", ".lock"))
 
 
-def _told(repo, branch, base) -> bool:
+def _from(repo, branch) -> bool:
     return type(repo) is str and REPO.fullmatch(repo) is not None and repo.split("/")[1] not in (".", "..") \
-        and type(branch) is str and WORK.fullmatch(branch) is not None and _base(base)
+        and type(branch) is str and WORK.fullmatch(branch) is not None
+
+
+def _told(repo, branch, base) -> bool:
+    return _from(repo, branch) and _base(base)
 
 
 def _pulls(repo: str) -> str:
@@ -162,7 +166,7 @@ def write(sender, repo, branch, base, commit, title, body, login) -> dict:
         return _open(sender, repo, branch, base, commit, title, body, login, posted)
     except _Refused:
         # A draft GitHub took is no refusal: it stands, and nothing is claimed for it.
-        return _back("sent") if posted else _back("refused", reason="token_refused")
+        return _back("sent", posted[0]) if posted else _back("refused", reason="token_refused")
 
 
 def _open(sender, repo, branch, base, commit, title, body, login, posted) -> dict:
@@ -183,19 +187,70 @@ def _open(sender, repo, branch, base, commit, title, body, login, posted) -> dic
             "title": title, "body": body, "head": branch, "base": base, "draft": True}))
         made = _body(answer, 201)
         if answer is not None and answer.get("status") == 201:
-            posted.append(True)
             made = made if isinstance(made, dict) else {}
+            posted.append(_number(made.get("number")))
         if not isinstance(made, dict):
             status = answer.get("status") if answer is not None else None
             return _back("failed", reason="write_unanswered" if type(status) is not int or status >= 500
                          else "write_refused")
-    number = made.get("number")
-    back = _body(_sent(sender, request("GET", "%s/%d" % (_pulls(repo), number))), 200) \
-        if type(number) is int and number > 0 else None
+    number = _number(made.get("number"))
+    back = _body(_sent(sender, request("GET", "%s/%d" % (_pulls(repo), number))), 200) if number else None
     base_read = back.get("base") if isinstance(back, dict) else None
     if not (_ours(back, repo, branch, login) and type(back.get("number")) is int and back["number"] == number
             and back["head"].get("sha") == commit and isinstance(base_read, dict)
             and base_read.get("ref") == base and back.get("state") == "open"
             and (state == "already_applied" or back.get("draft") is True)):
-        return _back("sent")
+        return _back("sent", number if posted else None)
     return _back(state, number, branch)
+
+
+def _number(value):
+    """A pull request's number as GitHub gave it, or None for anything else."""
+    return value if type(value) is int and 0 < value < 10 ** 19 else None
+
+
+def closing(repo, branch, number) -> tuple:
+    """`(permits, patterns)` for `Allowed`: the read of pull request `number` of `repo` and its one edit to closed;
+    nothing for any told wrongly. Whose it is, `close` alone holds."""
+    if not _from(repo, branch) or _number(number) is None:
+        return {}, []
+    one = "%s/%d" % (_pulls(repo), number)
+
+    def nothing(body) -> bool:
+        return body is None
+
+    def closed(sent) -> bool:
+        return sent == {"state": "closed"}
+
+    return {("GET", one): nothing, ("PATCH", one): closed}, []
+
+
+def close(sender, repo, branch, number, login) -> dict:
+    """What closing draft `number` did, read back, `{state, number, reason}`: `closed`, `already_closed`, or a code.
+    Only one `login` opened from `branch` of `repo` itself is closed; any other is `pull_not_ours`, and nothing is sent."""
+    if not _from(repo, branch) or _number(number) is None or type(login) is not str or not login:
+        return {"state": "refused", "number": None, "reason": TOLD_WRONGLY}
+    one, patched = "%s/%d" % (_pulls(repo), number), []
+    try:
+        pull = _body(_sent(sender, request("GET", one)), 200)
+        if not (_ours(pull, repo, branch, login) and _number(pull.get("number")) == number
+                and pull.get("draft") is True and pull.get("merged") is False
+                and pull.get("state") in ("open", "closed")):
+            return {"state": "failed", "number": number, "reason": "pull_not_ours"}
+        if pull["state"] == "closed":
+            return {"state": "already_closed", "number": number, "reason": None}
+        answer = _sent(sender, request("PATCH", one, body={"state": "closed"}))
+        if answer is None or answer.get("status") != 200:
+            status = answer.get("status") if answer is not None else None
+            return {"state": "failed", "number": number,
+                    "reason": "write_unanswered" if type(status) is not int or status >= 500 else "write_refused"}
+        patched.append(True)
+        shut = _body(_sent(sender, request("GET", one)), 200)
+    except _Refused:
+        # An edit GitHub took is no refusal: it stands, and nothing is claimed for it.
+        return {"state": "sent" if patched else "refused", "number": number,
+                "reason": None if patched else "token_refused"}
+    if not (_ours(shut, repo, branch, login) and _number(shut.get("number")) == number
+            and shut.get("state") == "closed"):
+        return {"state": "sent", "number": number, "reason": None}
+    return {"state": "closed", "number": number, "reason": None}

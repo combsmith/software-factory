@@ -91,6 +91,21 @@ class Matching(unittest.TestCase):
             # A write whose key cannot be read is matched to nothing, whatever was recorded on its item.
             self.assertEqual(kinds(check(seen(dict(write, key=None)), recorded([done]))), [(write["by"], write["kind"])])
 
+    def test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded(self):  # decision 0224
+        write = wrote("pr-review", "check_run", "CR_a")
+        for code in ("shown", "token_not_revoked"):
+            done = dict(applied(), advisory=[{"lens": "kimi", "code": "advice_missing"},
+                                             {"lens": "astra", "code": code, "key": "CR_a"}])
+            found = check(seen(write), recorded([done]))
+            self.assertEqual((found["unmatched"], found["short"]), ([], False), code)
+        # A Lens shown under another key, recorded with none, a key beside a code of no check run read back, or a
+        # record of no advisory part, matches nothing.
+        for advisory in ([{"lens": "astra", "code": "shown", "key": "CR_b"}], [{"lens": "astra", "code": "not_written"}],
+                         [{"lens": "astra", "code": "token_not_revoked"}],
+                         [{"lens": "astra", "code": "not_written", "key": "CR_a"}], None):
+            done = applied() if advisory is None else dict(applied(), advisory=advisory)
+            self.assertEqual(kinds(check(seen(write), recorded([done]))), [("pr-review", "check_run")], advisory)
+
     def test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded(self):  # issue 389
         # No Role resolves a thread: the queue App does, as the Kernel's act, which the pass records as a write. Its
         # resolution is matched to that write by the thread's id; one the pass did not record, recorded on another
@@ -2084,9 +2099,10 @@ class Carried(unittest.TestCase):
         # One that leaves again is stamped anew, once (Muse).
         anew = reconcile.carried(before, self.effects(), seen(), self.NEXT, gone_issues=[41])
         self.assertEqual(anew["left_issues"], [{"number": 41, "at": self.NEXT}])
-        # Two owed and two left in one pass are each carried, and read back (Astra).
-        two = reconcile.carried([], self.effects(), seen(), self.NOW, unread_issues=[10, 9], gone_issues=[42, 41])
-        self.assertEqual((two["owed_issues"], two["left_issues"]), ([9, 10], [{"number": 41, "at": self.NOW}, {"number": 42, "at": self.NOW}]))
+        # Two owed and two left in one pass are each carried, and read back (Astra); the owed once each, in the order the
+        # pass owed them, which is the order the next reads them in (issue 997).
+        two = reconcile.carried([], self.effects(), seen(), self.NOW, unread_issues=[10, 9, 10], gone_issues=[42, 41])
+        self.assertEqual((two["owed_issues"], two["left_issues"]), ([10, 9], [{"number": 41, "at": self.NOW}, {"number": 42, "at": self.NOW}]))
         self.assertEqual(reconcile.left_issues([{"now": self.NOW, "pull_requests": [], "reconciled": two}]), [41, 42])
         # Another that leaves keeps the first one's stamp beside its own (Astra).
         other = reconcile.carried(before, self.effects(), seen(), self.NEXT, gone_issues=[42])
@@ -2111,6 +2127,63 @@ class Carried(unittest.TestCase):
         bare = [{"now": self.NOW, "pull_requests": [], "reconciled": reconcile.carried([], self.effects(), seen(), self.NOW)}]
         self.assertEqual((reconcile.owed_issues(bare), reconcile.left_issues(bare), reconcile.left_issues(bare, SINCE)),
                          ([], [], []))
+
+    def test_the_open_issues_waiting_are_carried_with_their_stamps_whatever_the_window(self):  # issue 1739
+        waiting = [{"number": 7, "at": "2026-10-01T00:00:00Z"}, {"number": 6, "at": self.NOW}]
+        held = reconcile.carried([], self.effects(), seen(), self.NOW, waiting=waiting)
+        self.assertEqual(held["waiting_issues"], waiting)
+        before = [{"now": self.NOW, "pull_requests": [], "reconciled": held}]
+        self.assertEqual(reconcile.waiting_issues(before), waiting)
+        # Short only while a stamp is older than the window's start; one exactly at it is whole.
+        self.assertEqual((reconcile.aged(waiting, "2026-10-01T00:00:00Z"), reconcile.aged(waiting, "2026-10-01T00:00:01Z")),
+                         (False, True))
+        self.assertFalse(reconcile.aged([], "2026-10-01T00:00:00Z"))  # none waits: whole (Astra)
+        # A stamp on no real date is aged, though as text it would read as inside the window (issue 1802).
+        self.assertTrue(reconcile.aged([{"number": 7, "at": "2026-09-31T00:00:00Z"}], "2026-09-30T00:00:00Z"))
+        # Real dates on both sides do not hide it (Astra, Muse, Carbon).
+        self.assertTrue(reconcile.aged([{"number": 6, "at": "2026-09-30T00:00:00Z"}, {"number": 7, "at": "2026-09-31T00:00:00Z"},
+                                        {"number": 8, "at": "2026-09-30T00:00:00Z"}], "2026-09-30T00:00:00Z"))
+        # The next pass carries what it hands, not what the record before held: its own alone, or none.
+        later = [{"number": 8, "at": self.NEXT}]
+        self.assertEqual(reconcile.carried(before, self.effects(), seen(), self.NEXT, waiting=later)["waiting_issues"], later)
+        after = reconcile.carried(before, self.effects(), seen(), self.NEXT)
+        self.assertNotIn("waiting_issues", after)
+        self.assertEqual(reconcile.waiting_issues([]), [])
+        # The last record is read, not the first (Astra).
+        self.assertEqual(reconcile.waiting_issues(before + [{"now": self.NEXT, "pull_requests": [], "reconciled": after}]), [])
+        # An issue handed twice is carried once, at its oldest stamp, in the place it was first handed.
+        twice = [{"number": 7, "at": self.NEXT}, {"number": 6, "at": self.NEXT}, {"number": 7, "at": self.NOW}]
+        self.assertEqual(reconcile.carried([], self.effects(), seen(), self.NEXT, waiting=twice)["waiting_issues"],
+                         [{"number": 7, "at": self.NOW}, {"number": 6, "at": self.NEXT}])
+
+    def test_a_waiting_issues_unmatched_writes_are_carried_from_the_last_record_alone(self):  # issue 1752
+        home, url = ITEM["repo"], "https://github.com/%s/issues/%d" % (ITEM["repo"], 6)
+        named = lambda write="comment", key="IC_1", alert="write_unmatched", item=url: {
+            "alert": alert, "by": "pr-review", "write": write, "item": item, "key": key}
+        last = [named(), named("label", None), named(alert="issue_waiting_long"), named("dispatch", self.RUN),
+                named("rerun", self.RUN), named(item=url.replace("/6", "/5"))]
+        carried = lambda waiting, *records: reconcile.unmatched_waiting(list(records), waiting, home)
+        issue = {"repo": home, "type": "issue", "number": 6}
+        self.assertEqual(carried([6], {"reconciliation": [named("label", "old")]}, {"reconciliation": last}), [
+            {"by": "pr-review", "kind": "comment", "item": issue, "key": "IC_1"},
+            {"by": "pr-review", "kind": "label", "item": issue, "key": None}])
+        # Read whole while 5 still waits: 6 carries nothing, nor does 5 from an older record.
+        self.assertEqual(carried([5], {"reconciliation": last}, {"reconciliation": last[:2]}), [])
+        self.assertEqual((carried([6]), carried([6], {"reconciliation": None})), ([], []))
+
+    def test_only_a_waiting_issue_stamped_before_the_window_is_named_and_none_from_an_unread_window(self):  # issue 1811
+        waiting = [{"number": 7, "at": "2026-10-10T23:59:59Z"}, {"number": 6, "at": SINCE}]
+        named = {"alert": "issue_waiting_long", "by": None, "write": "other",
+                 "item": "https://github.com/%s/issues/7" % ITEM["repo"], "key": "2026-10-10T23:59:59Z"}
+        self.assertEqual(reconcile.waiting_long(waiting, seen(), ITEM["repo"]), [named])
+        # Each one is named, with its own stamp.
+        self.assertEqual(reconcile.waiting_long(waiting + [{"number": 8, "at": "2026-10-10T23:59:58Z"}], seen(), ITEM["repo"]),
+                         [named, dict(named, item="https://github.com/%s/issues/8" % ITEM["repo"], key="2026-10-10T23:59:58Z")])
+        # With no window read, no stamp can be told aged: the pass is short already, and names none.
+        # In both lists, an issue is named once, by its stamp from before the window wherever that stamp stands.
+        self.assertEqual(reconcile.waiting_long([{"number": 7, "at": SINCE}] + waiting + waiting, seen(), ITEM["repo"]), [named])
+        self.assertEqual(reconcile.waiting_long(waiting, None, ITEM["repo"]), [])
+        self.assertEqual(reconcile.waiting_long(waiting, dict(seen(), whole="yes"), ITEM["repo"]), [])
 
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
         read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed")),

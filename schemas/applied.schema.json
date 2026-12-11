@@ -117,6 +117,49 @@
           }
         }
       }
+    },
+    "advisory": {
+      "description": "What apply took of each advisory Lens's Result, in the order harness.json lists the Lenses: shown as its check run, or why not (decision 0224); held is an earlier Release's. Only a review-change Run's record whose job downloaded the advisory Results has it; none was read without it",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lens",
+          "code"
+        ],
+        "properties": {
+          "lens": {
+            "type": "string",
+            "pattern": "^[a-z]{1,31}$"
+          },
+          "code": {
+            "enum": [
+              "held",
+              "advice_missing",
+              "advice_digest_differs",
+              "advice_invalid",
+              "advice_not_the_runs",
+              "advice_not_the_lens",
+              "advice_not_the_content",
+              "shown",
+              "item_not_read",
+              "superseded",
+              "out_of_time",
+              "token_not_minted",
+              "not_written",
+              "not_read_back",
+              "token_not_revoked"
+            ]
+          },
+          "key": {
+            "description": "The node id of the check run that shows the Result, as read back: with shown always, with token_not_revoked when it was read back, and with no other code",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_=:-]{1,100}$"
+          }
+        }
+      }
     }
   }
 }

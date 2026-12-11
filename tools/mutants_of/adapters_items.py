@@ -66,4 +66,7 @@ MUTANTS = [
      'return numbers, whole', S3_LIST + S3_LINKED),
     ("only the first tracking issue's number is left out of the listing", 'adapters/items.py',
      'if number not in apart]', 'if number not in apart[:1]]', S3_LIST),
+    ("an item's creation is not handed", 'adapters/items.py',
+     '                created[number] = node.get("createdAt")\n', '                created[number] = None\n',
+     ("tests.test_adapters.Items.test_each_listed_items_creation_is_handed_by_its_number",)),
 ]

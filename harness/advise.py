@@ -4,9 +4,9 @@
 
 TASK is what `harness.read` wrote; OUT what `harness.unasked` made, or one this step makes. For a review of a change
 that is no dependency's, it asks each reader `config/harness.json` configures, in `advisory`'s order, once, and again
-only after an unbilled rate limit's wait. It reads the diff and the Run's files, nothing from GitHub, and holds one
-secret, `ADVISORY_AZURE_KEY`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader that can be
-asked; one whose settings build no `advice/1` is not asked.
+only after an unbilled rate limit's wait. It reads the diff and the Run's files, not GitHub, and holds one secret
+per host family, named in `KEYS`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader
+whose settings build one; any other is not asked.
 
 `advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19): two
 asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, null where one
@@ -24,7 +24,7 @@ Time. The readers share WHOLE seconds, one after another: a reader's turn ends w
 reader to be asked is left, and the last runs to the end (trial P-78); an unreadable share is none. Each request waits
 the reader's `seconds`, or the rest of its turn if less. A reader whose turn is spent unasked is sent nothing:
 `timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`)
-and bounds one socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. No workflow runs it yet.
+and bounds one socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. run-jobs.yml runs it.
 
 A reader gets `roles/pr-review/advisory-reader.md` as instructions, the rules and diff as data inside per-Run code
 markers (issue 1591), no tool.
@@ -42,12 +42,18 @@ from adapters import advice, azure
 from harness import shared, steps, task, unasked
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-KEY = "ADVISORY_AZURE_KEY"
+# A reader is given its host family's secret alone (decision 1771).
+KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY"}
 REVIEWING = "review-change"
 INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
-# tools/check_examples.py holds the readers' shares to. The workflow that runs the step is to give it a limit past it.
+# tools/check_examples.py holds the readers' shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
 WHOLE = 1440
+# A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
+# for the last, which run-jobs.yml's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
+DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
+# What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises.
+UNSTORED, DELETED = "stored nothing", "deleted"
 POLL = 10               # seconds between two reads of a response still running
 LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
 RUNNING = ("queued", "in_progress")
@@ -118,14 +124,24 @@ def lasted(began: float, clock) -> float:
     return round(clock() - began, 1)
 
 
+def read_end(ended: list, clock):
+    """A clock that stops where the delete began, if it has: the delete's time is not the read's."""
+    return lambda: ended[0] if ended else clock()
+
+
 def asks_of(sent: list) -> int:
     """The asks among what was sent, each counted when sent, since a request not answered may still be billed."""
     return min(2, sum(act in ("create", "chat") for act in sent))
 
 
-def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tuple:
+def undeleted_of(sent: list) -> int:
+    """The creates of the Responses API among what was sent not known deleted: one never answered may have stored."""
+    return min(2, sent.count("create") - sent.count(UNSTORED) - sent.count(DELETED))
+
+
+def asked(send, reader: dict, request: dict, until: float, clock, sleep, remove=lambda ident: None) -> tuple:
     """`(answer, asks)` for one reader: the request sent once, and once more after the wait a rate limit names; a
-    response of the Responses API read until it has ended, and cancelled wherever this leaves it not known to have."""
+    response of the Responses API read until it has ended, cancelled where not known to have, then `remove`d."""
     asks, answer = 0, None
     while True:
         asks += 1
@@ -156,19 +172,29 @@ def asked(send, reader: dict, request: dict, until: float, clock, sleep) -> tupl
                 send(azure.cancel(ident))
             except Exception:       # NOSONAR best effort: what a cancel answers, or that it does not, changes nothing
                 pass
+        remove(ident)
     return answer, asks
 
 
 def refusal(reader: dict, prompt, barred, key):
-    """The code a reader is refused by before anything is sent, or None. `barred` is the code the step bars every
-    reader by, `rerun` or `budget`, or None."""
+    """The code a reader is refused by before anything is sent, or None. `barred` bars every reader: `rerun`,
+    `budget` or None."""
     if barred is not None:
         return barred
+    family, secret = key if type(key) is tuple and len(key) == 2 else ("", "")
+    if not isinstance(secret, str) or not secret or not family or family != azure.family(reader["host"]):
+        return "no_key"     # a second check that the key is the host's family's
     if len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]:
         return "too_large"
-    if not isinstance(key, str) or not key:
-        return "no_key"
     return None
+
+
+def key_of(reader, env: dict) -> tuple:
+    """`(family, secret)` of the reader's host; the secret "" where there is none."""
+    family = azure.family(reader.get("host") if isinstance(reader, dict) else None)
+    name = KEYS.get(family)
+    key = env.get(name) if name else None
+    return family, key if isinstance(key, str) else ""
 
 
 def due(reader, prompt, barred, key) -> bool:
@@ -179,8 +205,9 @@ def due(reader, prompt, barred, key) -> bool:
 
 
 def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent: list, transport, clock,
-        sleep) -> dict:
-    """One reader's Result. `sent` is given each request's act as it is sent, for the caller that must count them."""
+        sleep, ended: list) -> dict:
+    """One reader's Result. `sent` is given each request's act as it is sent, and `ended` where its delete began, for
+    the caller that must count them."""
     began = clock()
     why = refusal(reader, prompt, barred, key)
     if why is not None:
@@ -190,18 +217,36 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         # Under the second a wait is given at least, its turn is spent: an ask would bill past it (issue 1592).
         return advice.unasked(told, "timed_out", 0, 0, shared.SCHEMAS)
 
+    secret = key[1]
+
     def limited():
         """A transport that waits the reader's `seconds`, or what is left of its turn where that is less."""
-        return transport(reader["host"], key, min(reader["seconds"], max(1, int(until - clock()))))
-    live = [transport(reader["host"], key, min(reader["seconds"], int(left)))]     # the left the floor was held to
+        return transport(reader["host"], secret, min(reader["seconds"], max(1, int(until - clock()))))
+    live = [transport(reader["host"], secret, min(reader["seconds"], int(left)))]     # the left the floor was held to
 
     def send(request: dict) -> dict:
         if sent:
             live[0] = limited()     # a later request waits only what is left of its turn, never the whole of its seconds
         sent.append(request["act"])
-        return live[0].send(request)
-    answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep)
-    return advice.read(told, answer, asks, lasted(began, clock), shared.SCHEMAS)
+        answer = live[0].send(request)
+        status = answer.get("status")
+        if request["act"] == "create" and type(status) is int and 400 <= status < 500:     # a 5xx may have stored it
+            sent.append(UNSTORED)
+        return answer
+
+    def remove(ident) -> None:
+        ended.append(clock())
+        try:
+            gone = transport(reader["host"], secret, DELETE_WAIT).send(azure.delete(ident))
+            body = gone.get("body")
+            if gone.get("status") == 200 and isinstance(body, dict) and body.get("deleted") is True \
+                    and body.get("id") == ident:
+                sent.append(DELETED)
+        except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status
+            pass
+    answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
+    return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS,
+                       undeleted_of(sent))
 
 
 def bytes_in(folder: steps.Folder, name: str, most: int) -> bytes:
@@ -276,13 +321,13 @@ def unasked_in(folder: steps.Folder) -> bool:
 def folder_of(base, out: str) -> steps.Folder:
     """OUT: the folder `harness.unasked` made, or a new one, held by its descriptor (issue 1409); Stop `out_exists`
     for a link in its path, a file, or a folder holding anything but the first step's file saying no ask."""
-    real = steps.inside(base, out)
-    path = os.path.join(os.path.realpath(str(base)), out)
+    real, root = steps.inside(base, out), os.path.realpath(str(base))
+    path = os.path.join(root, out)
     if real != path:    # a link in its path, or a name not plain, such as "advice/"
         raise steps.Stop("out_exists")
     if not os.path.lexists(path):
         return steps.new_folder(base, out)
-    folder = steps.held(path)
+    folder = steps.standing(root, real)
     # What an earlier start of the step left may have asked: no yes is asked on twice (the Factory Builder, 2026-12-02).
     if os.listdir(folder.fd) != [unasked.COST] or not unasked_in(folder):
         raise steps.Stop("out_exists")
@@ -346,35 +391,43 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
 
         # The yes grants the Run's first attempt alone (the Solution Architect, 2026-11-28).
         barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
-        key = env.get(KEY)
+        keys = {lens: key_of(readers[lens], env) for lens in names}
         bounds = [readers[lens].get("prompt_characters") for lens in names if isinstance(readers[lens], dict)]
         most = max([bound for bound in bounds if type(bound) is int and bound > 0], default=0)
         prompt = ""     # refused whatever the diff says, so it is not read
-        if barred is None and isinstance(key, str) and key:
+        if barred is None and any(secret for _, secret in keys.values()):
             try:
                 prompt = prompt_of(root, folder, most, noise(16).hex())
             except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
                 prompt = None
         tolds = {lens: told_of(lens) for lens in names}
-        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, key)]
+        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
         for n, lens in enumerate(names):
-            sent, told, began = [], tolds[lens], clock()
+            sent, ended, told, began = [], [], tolds[lens], clock()
             if told is None:
                 continue
             ledger.append([sent, None])
             try:
                 reader = readers[lens]
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
-                result = one(reader, told, prompt, barred, key, turn, sent, transport, clock, sleep)
+                # A delete is not to spend a later reader's share: the turn before one keeps the delete's wait.
+                turn -= DELETE_WAIT if turn < until and reader.get("api") == "responses" else 0
+                result = one(reader, told, prompt, barred, keys[lens], turn, sent, transport, clock, sleep, ended)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
-                    result = advice.unasked(told, "transport", asks_of(sent), lasted(began, clock), shared.SCHEMAS)
+                    result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),
+                                            shared.SCHEMAS, undeleted_of(sent))
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     continue
             ledger[-1][1] = result["usage"]
+            try:
+                if result["usage"]["undeleted"]:
+                    print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
+            except Exception:       # NOSONAR a stderr that cannot be written loses no Result
+                pass
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
             begun = []
@@ -404,10 +457,21 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     return written
 
 
+def hand_on(env: dict, written: list) -> None:
+    """Each Result's digest by its Lens as the step's output `digests`, one line of JSON, where the step has outputs:
+    a Result is then held to a digest that left the job by its outputs, not by the folder (issue 934)."""
+    output = env.get("GITHUB_OUTPUT")
+    if isinstance(output, str) and output:
+        with open(output, "a", encoding="utf-8") as f:
+            f.write("digests=%s\n" % json.dumps(dict(written), separators=(",", ":"), sort_keys=True))
+
+
 def main(argv: list, env: dict) -> int:
     argv = argv or ["task", "advice"]
     try:
-        for lens, digest in job(argv[0], argv[1], env):
+        written = job(argv[0], argv[1], env)
+        hand_on(env, written)
+        for lens, digest in written:
             print("advice.%s.json %s" % (lens, digest))
     except Exception as err:    # NOSONAR the step never fails its job: the review runs without the reader (decision 0224)
         try:

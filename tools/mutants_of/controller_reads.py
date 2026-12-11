@@ -2,6 +2,7 @@
 
 F849_ALERTS = ("tests.test_controller.Issues.test_an_issue_left_unread_by_the_budget_raises_its_own_alert_and_no_other",)
 F849_UNLISTED = ("tests.test_controller.Issues.test_an_issue_list_read_short_raises_its_own_alert_and_no_other",)
+STAMPED = ("tests.test_controller.Entry.test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable",)
 TARGETS = ("controller/reads.py",)
 MUTANTS = [
     # Asked once the issues are listed, as a pass that read their Runs would: `listed` exists only after the records are read.
@@ -48,8 +49,28 @@ MUTANTS = [
      '    if problems:\n',
      '    if False:\n', ('tests.test_controller.Record.test_a_record_that_cannot_validate_is_refused_and_nothing_is_dispatched',)),
     ('a pass record that is not one is read', 'controller/reads.py',
-     '    if not isinstance(previous, list) or any(errors(r, "pass") for r in previous):\n',
+     '    if not isinstance(previous, list) or any(errors(r, "pass") or stamped_late(r) for r in previous):\n',
      '    if not isinstance(previous, list):\n', ('tests.test_controller.Chain.test_passes_since_restarts_only_after_a_gap_of_the_second_reading',)),
+    # Issue 1802: a record that stamps a waiting issue after its own now is no record, so its chain is unreadable.
+    ('a pass record that stamps a waiting issue late is read', 'controller/reads.py',
+     'any(errors(r, "pass") or stamped_late(r) for r in previous)', 'any(errors(r, "pass") for r in previous)', STAMPED),
+    ("a waiting issue stamped at its record's now is late", 'controller/reads.py',
+     'and stamp <= now\n', 'and stamp < now\n', STAMPED),
+    ("a waiting issue stamped on no real date is read", 'controller/reads.py',
+     '    return None not in (stamp, now) and stamp <= now\n', '    return stamp is None or now is None or stamp <= now\n', STAMPED),
+    ("a waiting issue stamped late but not first is read", 'controller/reads.py',
+     '            for at, entry in enumerate(waiting) if', '            for at, entry in enumerate(waiting[:1]) if', STAMPED),
+    ("a waiting issue stamped late but not last is read", 'controller/reads.py',
+     '            for at, entry in enumerate(waiting) if', '            for at, entry in list(enumerate(waiting))[-1:] if', STAMPED),
+    ("only the last pass record's waiting stamps are read", 'controller/reads.py',
+     'or stamped_late(r) for r in previous)', 'or (r is previous[-1] and stamped_late(r)) for r in previous)', STAMPED),
+    ("only the first pass record's waiting stamps are read", 'controller/reads.py',
+     'or stamped_late(r) for r in previous)', 'or (r is previous[0] and stamped_late(r)) for r in previous)', STAMPED),
+    ("only the first and last pass records' waiting stamps are read", 'controller/reads.py',
+     'or stamped_late(r) for r in previous)', 'or ((r is previous[0] or r is previous[-1]) and stamped_late(r)) for r in previous)',
+     STAMPED),
+    ("a record whose now is no real date bounds its stamps", 'controller/reads.py',
+     '    return None not in (stamp, now) and stamp <= now\n', '    return stamp is not None and (now is None or stamp <= now)\n', STAMPED),
     ('an unreadable copy of an item does not count as a copy', 'controller/reads.py',
      '    seen = [_named(e) for e in entries]\n',
      '    seen = [key(e["facts"]["item"]) for e in readable]\n', ('tests.test_controller.Record.test_an_item_whose_facts_are_not_facts_is_left_out_and_raises_one_alert',)),

@@ -932,6 +932,16 @@ def p43_review(**over) -> dict:
     return body
 
 
+def p73_made(req: dict, **over) -> dict:
+    """The create's 201 in trials/P-73.json, one annotation, as this App's for `req`: P-93's kept 201 has no node id
+    and no output. The name, head, `external_id`, conclusion and App are set to the request's."""
+    body = copy.deepcopy(json.loads((ROOT / "trials" / "P-73.json").read_text())["exchanges"][0]["response"]["body"])
+    body.update(name=req["name"], head_sha=req["commit"], external_id=req["external_id"], conclusion=req["conclusion"],
+                app=dict(body["app"], slug=LOGIN[: -len("[bot]")]))
+    body.update(over)
+    return body
+
+
 def ok(body, status=200) -> dict:
     return {"status": status, "headers": {}, "body": body}
 
@@ -1080,7 +1090,7 @@ class RoleWrites(unittest.TestCase):
                                    **over)
         got = ("GET", "/repos/%s/check-runs/77" % ITEM["repo"])
         hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})),
-                     (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(made(), 201)), (got, ok(made())))
+                     (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(made(), 201)))
         self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN),
                          {"state": "applied", "key": "CR_kwDOA7", "surfaces": {"n2": "CR_kwDOA7:n2"}, "reason": None})
         sent = hub.sent[1]["body"]
@@ -1091,7 +1101,7 @@ class RoleWrites(unittest.TestCase):
                                                           "message": result()["effects"]["create_check_run"][0]["annotations"][0]["body"]}])
         # This App's check run for another Run's Effect on the commit is not this one's: a new one is made.
         hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made(external_id="r_01JA7Z:e2")]})),
-                     (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(made(), 201)), (got, ok(made())))
+                     (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(made(), 201)))
         self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN)["state"], "applied")
         # One this App made for this Effect on this commit is recovered, never made twice; another App's is not it.
         other = made(app={"slug": "coderabbitai"})
@@ -1106,21 +1116,73 @@ class RoleWrites(unittest.TestCase):
             hub = GitHub(*zip([listed, ("POST", "/repos/%s/check-runs" % ITEM["repo"])], answers))
             back = effects.role_write(hub, ITEM, "create_check_run", req, LOGIN)
             self.assertEqual((back["state"], back["reason"]), want, want)
-        # What was read back is not what was asked: sent, and nothing claimed.
+        # What the create answered, or the recovered one's read by id, is not what was asked: sent, nothing claimed.
         for wrong in (made(external_id="r_01JA7Z:e2"), made(head_sha="0" * 40), made(app={"slug": "other"}),
-                      made(output={"annotations_count": 0}), made(node_id=""), made(id=78), made(name="gates"),
+                      made(output={"annotations_count": 0}), made(node_id=""), made(name="gates"),
                       made(status="in_progress"), made(conclusion="failure")):
             hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})),
-                         (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(made(), 201)), (got, ok(wrong)))
+                         (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(wrong, 201)))
             self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN)["state"], "sent", wrong)
+            hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made()]})), (got, ok(wrong)))
+            self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN)["state"], "sent", wrong)
+        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made()]})), (got, ok(made(id=78))))
+        self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN)["state"], "sent")
         many = dict(req, annotations=req["annotations"] * (effects.ANNOTATIONS + 1))
         self.assertEqual(effects.role_write(GitHub(), ITEM, "create_check_run", many, LOGIN)["reason"],
                          "too_many_annotations")
         info = dict(req, annotations=[dict(req["annotations"][0], severity="info")])
         hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})),
-                     (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(made(), 201)), (got, ok(made())))
+                     (("POST", "/repos/%s/check-runs" % ITEM["repo"]), ok(made(), 201)))
         effects.role_write(hub, ITEM, "create_check_run", info, LOGIN)
         self.assertEqual(hub.sent[1]["body"]["output"]["annotations"][0]["annotation_level"], "notice")
+
+    def test_an_advisory_check_run_is_neutral_its_lenss_own_and_read_back_like_a_roles(self):  # decision 0224
+        # An advisory Lens's Result is shown as one check run, named for the Lens and keyed by the Run and the Lens,
+        # neutral and complete, on the head, with the output `advice.shown` built; the token sends nothing else.
+        advice = effects.advice
+        output = advice.shown(json.loads((ROOT / "examples" / "advice.json").read_text()))
+        listed = ("GET", "/repos/%s/commits/%s/check-runs?check_name=advisory-astra&filter=all&per_page=100"
+                  % (ITEM["repo"], HEAD))
+        made = lambda **over: dict({"id": 78, "node_id": "CR_kwDOA8", "external_id": "%s:astra" % RUN, "head_sha": HEAD,
+                                    "name": "advisory-astra", "status": "completed", "conclusion": "neutral",
+                                    "app": {"slug": "combsmith-sf-pr-review"}, "output": {"annotations_count": 1}},
+                                   **over)
+        created = ("POST", "/repos/%s/check-runs" % ITEM["repo"])
+        hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(made(), 201)))
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN),
+                         {"state": "applied", "key": "CR_kwDOA8", "surfaces": {}, "reason": None})
+        self.assertEqual(hub.sent[1]["body"], {"name": "advisory-astra", "head_sha": HEAD, "external_id": RUN + ":astra",
+                                               "status": "completed", "conclusion": "neutral", "output": output})
+        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made()]})),
+                     (("GET", "/repos/%s/check-runs/78" % ITEM["repo"]), ok(made())))
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "already_applied")
+        for wrong in (made(output={"annotations_count": 0}), made(output={"annotations_count": True}),
+                      made(conclusion="success")):
+            hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(wrong, 201)))
+            self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "sent", wrong)
+        hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(None, 403)))
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["reason"], "token_refused")
+        # An output `shown` would not build is neither sent nor recovered: nothing is read or written.
+        for wrong in (dict(output, title="All clear"), {}, {"title": "All clear"}):
+            hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made(output={"annotations_count": 0})]})))
+            self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", wrong, LOGIN),
+                             {"state": "failed", "key": None, "surfaces": {}, "reason": "not_showable"})
+            self.assertEqual(hub.sent, [])
+        hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(made(), 201)))
+        effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)
+        # Another output `shown` would not build, conclusion, name, key or commit, is refused before it leaves.
+        permits, patterns = effects.advisory_permits(ITEM, HEAD, "astra", RUN)
+        body = dict(hub.sent[1]["body"])
+        check = permits[created]
+        self.assertTrue(check(body))
+        for over in ({"conclusion": "success"}, {"name": "advisory-kimi"}, {"external_id": RUN + ":kimi"},
+                     {"head_sha": "0" * 40}, {"status": "in_progress"}, {"details_url": "https://example.com"},
+                     {"output": dict(output, title="All clear")}, {"output": dict(output, text="more")},
+                     {"output": dict(output, annotations=[dict(output["annotations"][0], annotation_level="failure")])}):
+            self.assertFalse(check(dict(body, **over)), over)
+        self.assertEqual(sorted(permits), [listed, created])
+        self.assertEqual([path.pattern for _, path, _ in patterns],
+                         [r"/repos/%s/check-runs/[1-9][0-9]{0,18}" % re.escape(ITEM["repo"])])
 
     def test_the_role_app_is_granted_what_apply_reads_again(self):  # the Maintainer, 2026-10-22
         # Granted, and read again by trial P-39 on 2026-10-27: apply reads the item, the run records and the Pause
@@ -2019,6 +2081,82 @@ class Job(unittest.TestCase):
         self.assertEqual(shared.errors(record, "applied"), [])
         self.assertEqual(shared.errors(ended, "outcome"), [])
         return record, ended, calls
+
+    def test_a_check_run_is_made_once_a_run_keyed_by_the_run(self):  # issues 1748, 1754
+        # P-93 round 7: the list before the create held nothing, and the create was taken.
+        p93 = [e["response"] for e in json.loads((ROOT / "trials" / "P-93.json").read_text())["exchanges"]]
+        listed = ("GET", "/repos/%s/commits/%s/check-runs?check_name=factory%%20%%2F%%20pr-review&filter=all&per_page=100"
+                  % (ITEM["repo"], HEAD))
+        create = ("POST", "/repos/%s/check-runs" % ITEM["repo"])
+        self.assertEqual([(a["status"], a["body"].get("total_count")) for a in (p93[24], p93[25])], [(200, 0), (201, None)])
+        req, = [req for _, kind, req in apply.requests(the_task(), result(), HEAD, ROLE) if kind == "create_check_run"]
+
+        def writing(hub):
+            def write(kind, req):
+                if kind == "create_check_run":
+                    return effects.role_write(hub, ITEM, kind, req, LOGIN)
+                return {"state": "applied", "key": "PRR_kwDOA7",
+                        "surfaces": {c["finding"]: "PRRT_kw7" for c in req["comments"]}}
+            return write
+        answer = p73_made(req)
+        hub = GitHub((listed, copy.deepcopy(p93[24])), (create, ok(answer, 201)))
+        record, ended, calls = self.go(result(), write=writing(hub))
+        # One POST, no retry and no read by id: the create's answer is the read-back.
+        self.assertEqual(([r["method"] for r in hub.sent], hub.answers), (["GET", "POST"], []))
+        self.assertEqual([(e["id"], e["state"], e["key"]) for e in record["effects"]],
+                         [("e1", "applied", "PRR_kwDOA7"), ("e2", "applied", answer["node_id"])])
+        self.assertEqual((ended["outcome"], ended["reason"]), (None, None))
+        # A next Run's request for the same Effect is keyed by that Run, so the list holding the first one's check run
+        # finds it neither its own nor twice: it makes one of its own.
+        first = hub.sent[1]["body"]["external_id"]
+        later, = [req for _, kind, req in apply.requests(the_task(run="r_01JA7Z"), result(run="r_01JA7Z"), HEAD, ROLE)
+                  if kind == "create_check_run"]
+        self.assertEqual((first, later["external_id"]), ("%s:e2" % RUN, "r_01JA7Z:e2"))
+        held = dict(p93[28]["body"]["check_runs"][0], external_id=first, app={"slug": LOGIN[: -len("[bot]")]})
+        second = p73_made(later, id=answer["id"] + 1, node_id="CR_kwDOVFD6788AAAAfxuJeXB")
+        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [held]})), (create, ok(second, 201)))
+        self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", later, LOGIN)["key"], second["node_id"])
+        self.assertEqual([(r["method"], (r.get("body") or {}).get("external_id")) for r in hub.sent],
+                         [("GET", None), ("POST", "r_01JA7Z:e2")])
+
+    def test_a_check_run_made_is_claimed_from_the_creates_answer_when_its_read_by_id_would_be_404(self):  # issue 1754
+        # P-93 round 7: the list held nothing, the create was taken, and the read by id at once answered 404.
+        p93 = [e["response"] for e in json.loads((ROOT / "trials" / "P-93.json").read_text())["exchanges"]]
+        self.assertEqual(p93[27]["status"], 404)
+        listed = ("GET", "/repos/%s/commits/%s/check-runs?check_name=factory%%20%%2F%%20pr-review&filter=all&per_page=100"
+                  % (ITEM["repo"], HEAD))
+        create = ("POST", "/repos/%s/check-runs" % ITEM["repo"])
+        req, = [req for _, kind, req in apply.requests(the_task(), result(), HEAD, ROLE) if kind == "create_check_run"]
+        answer = p73_made(req)
+        got = ("GET", "/repos/%s/check-runs/%d" % (ITEM["repo"], answer["id"]))
+        hub = GitHub((listed, copy.deepcopy(p93[24])), (create, ok(answer, 201)), (got, copy.deepcopy(p93[27])))
+        key = answer["node_id"]
+        self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN),
+                         {"state": "applied", "key": key, "surfaces": {"n2": "%s:n2" % key}, "reason": None})
+        self.assertEqual(hub.answers, [(got, p93[27])])
+        output = answer["output"]
+        for wrong in ({"external_id": "r_01JA7Z:e2"}, {"external_id": None}, {"head_sha": "0" * 40},
+                      {"app": {"slug": "github-actions"}}, {"output": dict(output, annotations_count=0)},
+                      {"output": dict(output, annotations_count=2)}, {"node_id": ""}, {"node_id": None},
+                      {"id": str(answer["id"])}, {"name": "gates"}, {"status": "in_progress"},
+                      {"conclusion": "failure"}):
+            body = {k: v for k, v in p73_made(req, **wrong).items() if v is not None}
+            hub = GitHub((listed, copy.deepcopy(p93[24])), (create, ok(body, 201)), (got, ok(answer)))
+            self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN),
+                             {"state": "sent", "key": None, "surfaces": {}, "reason": None}, wrong)
+            self.assertEqual([r["method"] for r in hub.sent], ["GET", "POST"], wrong)
+        # Recovered from the list, nothing was made here: it is still read by its id, and a 404 claims nothing.
+        hub = GitHub((listed, ok({"total_count": 1, "check_runs": [answer]})), (got, copy.deepcopy(p93[27])))
+        self.assertEqual(effects.role_write(hub, ITEM, "create_check_run", req, LOGIN)["state"], "sent")
+        self.assertEqual([r["method"] for r in hub.sent], ["GET", "GET"])
+        # The 201 P-93 caught, with no output and no node id, claims nothing: the Run fails it, and asks nothing more.
+        hub = GitHub((listed, copy.deepcopy(p93[24])), (create, copy.deepcopy(p93[25])), (got, ok(answer)))
+        record, ended, _ = self.go(result(), write=lambda kind, req: effects.role_write(hub, ITEM, kind, req, LOGIN)
+                                   if kind == "create_check_run" else {"state": "applied", "key": "PRR_kwDOA7",
+                                   "surfaces": {c["finding"]: "PRRT_kw7" for c in req["comments"]}})
+        self.assertEqual((record["effects"][1]["state"], record["effects"][1]["reason"]), ("failed", "not_read_back"))
+        self.assertEqual((ended["outcome"], ended["reason"]), ("environment", "effect_failed"))
+        self.assertEqual([r["method"] for r in hub.sent], ["GET", "POST"])
 
     def test_a_refused_draft_mints_nothing(self):  # issue 838
         # A draft refused for its title or its text is the Role's attempt, and no token is minted or write sent for it.

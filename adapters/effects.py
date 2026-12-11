@@ -34,7 +34,7 @@ import sys
 import time
 import urllib.parse
 
-from adapters import acceptance, checks, edits, identity, pause as pause_, threads
+from adapters import acceptance, advice, checks, edits, identity, pause as pause_, threads
 from adapters.github import Live, Unanswered, request
 from controller import feed as feed_
 from controller import writes as writes_
@@ -247,6 +247,10 @@ def controller_permits(config: dict, org: str, repos: list) -> tuple:
             and isinstance(output["summary"], str) and len(output["summary"]) <= SUMMARY_MOST \
             and ("details_url" not in body or (isinstance(body["details_url"], str) and run_url.fullmatch(body["details_url"]) is not None))
 
+    def status_edited(body) -> bool:
+        return isinstance(body, dict) and isinstance(body.get("completed_at"), str) and SINCE.fullmatch(body["completed_at"]) is not None \
+            and status_written({k: v for k, v in body.items() if k != "completed_at"})
+
     def status_made(body) -> bool:
         return status_written(body, ("name", "head_sha", "external_id", "status", "conclusion", "output")) \
             and body["name"] == status_name and isinstance(body["head_sha"], str) and SHA.fullmatch(body["head_sha"]) is not None
@@ -257,7 +261,7 @@ def controller_permits(config: dict, org: str, repos: list) -> tuple:
     permits[("POST", "/repos/%s/check-runs" % home)] = status_made
     statuses = (("GET", re.compile(re.escape("/repos/%s/commits/" % home) + r"[0-9a-f]{40}/check-runs\?check_name=[^&]+&app_id=[0-9]+"
                                    r"&filter=all&per_page=100"), none),
-                ("PATCH", re.compile(re.escape("/repos/%s/check-runs/" % home) + r"[1-9][0-9]{0,18}"), status_written))
+                ("PATCH", re.compile(re.escape("/repos/%s/check-runs/" % home) + r"[1-9][0-9]{0,18}"), status_edited))
     pages = (("GET", re.compile(re.escape(pause_.listed(via) + "&page=") + r"(?:[2-9]|[1-9][0-9]{1,3})"), none),) \
         if via is not None else ()
     return permits, (("PATCH", re.compile(re.escape("/repos/%s/issues/" % home) + r"[1-9][0-9]{0,9}"), edited),) + statuses + pages
@@ -441,10 +445,10 @@ def status_output(decision: dict, record: dict, feed: dict) -> dict:
 def write_status(transport, entry: dict, record: dict, config: dict, status: dict) -> tuple:
     """`(state, key, reason, wrote)` for the status on the item: one check run by the Controller's App for each head, edited
     in place, and sent only when the Decision changed (I-17). GitHub holds the key, so a status that once failed to write is
-    not stale for ever. It never passes or fails, so it can be read as no gate; GitHub would count a neutral check as met, so
-    what keeps it from being one is that no ruleset names it. P-12: `filter=all`, since `latest` lists only the later of two,
+    not stale for ever. It is neutral and no ruleset names it, so it is no gate. P-12: `filter=all`, since `latest` lists only the later of two,
     and that later one is what GitHub shows; and GitHub answers a 200 that may not hold what was sent, so it is read back,
-    its output's title and summary whole among it.
+    its output's title and summary whole among it. P-91: an edit sends the pass's `now` as its completed time, read back;
+    a create sends none.
     `wrote` says a write was sent, whatever it answered: a write GitHub limited still counts against the bound."""
     decision, head, home = entry["decision"], entry["head"], config["home"]["repo"]
     want, name, app = status_id(decision), status["name"], status["app_id"]
@@ -470,7 +474,8 @@ def write_status(transport, entry: dict, record: dict, config: dict, status: dic
     if status.get("run_id"):
         fields["details_url"] = "https://github.com/%s/actions/runs/%s" % (home, status["run_id"])
     if target is not None:
-        answer, took = _sent(transport, request("PATCH", "/repos/%s/check-runs/%d" % (home, target["id"]), body=fields)), 200
+        answer, took = _sent(transport, request("PATCH", "/repos/%s/check-runs/%d" % (home, target["id"]),
+                                                 body=dict(fields, completed_at=record["now"]))), 200
     else:
         took = 201
         answer = _sent(transport, request("POST", "/repos/%s/check-runs" % home, body=dict(fields, name=name, head_sha=head)))
@@ -481,6 +486,7 @@ def write_status(transport, entry: dict, record: dict, config: dict, status: dic
     held = ours(back) and back.get("head_sha") == head and back.get("external_id") == want \
         and back.get("status") == "completed" and back.get("conclusion") == "neutral" \
         and (target is None or back.get("id") == target["id"]) and keyed(back) \
+        and (target is None or back.get("completed_at") == record["now"]) \
         and _body_of(back.get("output")).get("title") == output["title"] \
         and _body_of(back.get("output")).get("summary") == output["summary"]
     return ("applied", back["node_id"], None, True) if held else ("failed", None, "not_read_back", True)
@@ -633,6 +639,34 @@ def role_permits(item: dict, head: str, name: str) -> tuple:
     return permits, patterns
 
 
+def advisory_permits(item: dict, head: str, lens: str, run: str) -> tuple:
+    """`(permits, patterns)`, for `Allowed`: Lens `lens`'s one check run, neutral and complete, keyed by the Run and
+    the Lens, on `head`, its output one `advice.showable` holds, and the two reads that recover it (decision 0224)."""
+    repo, name = item["repo"], advice.CHECK % lens
+
+    def check(body) -> bool:
+        return isinstance(body, dict) and body == {"name": name, "head_sha": head, "external_id": "%s:%s" % (run, lens),
+                                                   "status": "completed", "conclusion": "neutral",
+                                                   "output": body.get("output")} and advice.showable(body["output"])
+    listed = "/repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100" % (repo, head, name)
+    return ({("POST", "/repos/%s/check-runs" % repo): check, ("GET", listed): lambda body: body is None},
+            [("GET", re.compile(r"/repos/%s/check-runs/[1-9][0-9]{0,18}" % re.escape(repo)), lambda body: body is None)])
+
+
+def advisory_write(transport, item: dict, head: str, run: str, lens: str, output: dict, login: str) -> dict:
+    """What showing Lens `lens`'s Result did, read back as `role_write` reads a Role's check run: `{state, key, ...}`,
+    through a transport that sends only what `advisory_permits` allows."""
+    if not advice.showable(output):
+        return _back("failed", None, reason="not_showable")     # nor is a check run of it recovered
+    allowed = Allowed(transport, *advisory_permits(item, head, lens, run))
+    req = {"commit": head, "name": advice.CHECK % lens, "conclusion": "neutral", "external_id": "%s:%s" % (run, lens),
+           "annotations": []}
+    try:
+        return _check(allowed, item, req, login, output)
+    except _TokenRefused:
+        return _back("refused", None, reason="token_refused")
+
+
 class _TokenRefused(Exception):
     """GitHub would not take the credential, on a read or a write: the write ends refused, and so does every later one."""
 
@@ -724,12 +758,17 @@ def _review(transport, item: dict, req: dict, login: str) -> dict:
     return _back(state, back["node_id"], {c["finding"]: th for c, th in zip(req["comments"], threads)})
 
 
-def _check(transport, item: dict, req: dict, login: str) -> dict:
-    """A check run: recovered by its `external_id`, the Effect's own, on the commit (section 3.6), else made once,
-    complete, with its annotations; read back by its id, by this App, on the commit, with as many annotations as were
-    asked. Each annotation's surface is the check run's key and the Finding's ref."""
+def _check(transport, item: dict, req: dict, login: str, output=None) -> dict:
+    """A check run: recovered by its `external_id` on the commit (section 3.6), else made once, complete, with its
+    annotations, or `output`; claimed from the create's answer, or read by id if recovered, by this App, on the commit.
+    Each annotation's surface is the check run's key and the Finding's ref."""
     if len(req["annotations"]) > ANNOTATIONS:
         return _back("failed", None, reason="too_many_annotations")
+    output = output or {
+        "title": req["name"], "summary": "%d finding(s) that do not gate" % len(req["annotations"]),
+        "annotations": [{"path": a["path"], "start_line": a["start_line"], "end_line": a["end_line"],
+                         "annotation_level": LEVEL.get(a["severity"], "notice"), "message": a["body"]}
+                        for a in req["annotations"]]}
     repo, app = item["repo"], login[: -len("[bot]")] if login.endswith("[bot]") else login
     listed = _body(_sent(transport, request("GET", "/repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100" % (
         repo, req["commit"], urllib.parse.quote(req["name"], safe="")))), 200)
@@ -744,23 +783,23 @@ def _check(transport, item: dict, req: dict, login: str) -> dict:
     if made is None:
         answer = _sent(transport, request("POST", "/repos/%s/check-runs" % repo, body={
             "name": req["name"], "head_sha": req["commit"], "external_id": req["external_id"], "status": "completed",
-            "conclusion": req["conclusion"], "output": {
-                "title": req["name"], "summary": "%d finding(s) that do not gate" % len(req["annotations"]),
-                "annotations": [{"path": a["path"], "start_line": a["start_line"], "end_line": a["end_line"],
-                                 "annotation_level": LEVEL.get(a["severity"], "notice"), "message": a["body"]}
-                                for a in req["annotations"]]}}))
-        made = _body(answer, 201)
-        if not isinstance(made, dict):
+            "conclusion": req["conclusion"], "output": output}))
+        back = _body(answer, 201)
+        if not isinstance(back, dict):
             return _fault(answer)
-    cid = made.get("id")
-    back = _body(_sent(transport, request("GET", "/repos/%s/check-runs/%d" % (repo, cid))), 200) \
-        if type(cid) is int else None
-    if not (isinstance(back, dict) and back.get("id") == cid and back.get("external_id") == req["external_id"]
+        cid = back.get("id")
+    else:
+        cid = made.get("id")
+        back = _body(_sent(transport, request("GET", "/repos/%s/check-runs/%d" % (repo, cid))), 200) \
+            if type(cid) is int else None
+    if not (isinstance(back, dict) and type(cid) is int and back.get("id") == cid
+            and back.get("external_id") == req["external_id"]
             and back.get("name") == req["name"] and back.get("status") == "completed"
             and back.get("conclusion") == req["conclusion"]
             and back.get("head_sha") == req["commit"] and isinstance(back.get("app"), dict)
             and back["app"].get("slug") == app and isinstance(back.get("output"), dict)
-            and back["output"].get("annotations_count") == len(req["annotations"])
+            and type(back["output"].get("annotations_count")) is int
+            and back["output"]["annotations_count"] == len(output["annotations"])
             and isinstance(back.get("node_id"), str) and back["node_id"]):
         return _back("sent", None)
     key = back["node_id"]

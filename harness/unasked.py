@@ -1,5 +1,5 @@
 """The step a Run is to take before any other: the Run says that no advisory reader has been asked (decision 0224; the
-Factory Builder, 2026-11-19). The workflow that runs it first is still to come.
+Factory Builder, 2026-11-19). The `run` job of run-jobs.yml runs it after the step that hands on its commit.
 
     python3 -m harness.unasked
 
@@ -18,7 +18,7 @@ not fetched among the reasons, or a folder already there, it writes nothing and 
 it counts any that left no cost. An attempt that cannot be read is never taken for the first, since a re-run would then
 say that no reader was asked for an attempt that may have asked (the Factory Builder, 2026-11-28). Limits: that holds
 inside the process; a checkout that cannot import the step, or a stdout or stderr that cannot be flushed at exit, fails
-the job, so the workflow that runs the step first is to let it fail without failing the job.
+the job: tools/check_workflows.py refuses `continue-on-error`, so no step is let fail (issue 934).
 """
 from __future__ import annotations
 

@@ -55,6 +55,21 @@ def held(path: str) -> Folder:
     return Folder(path, fd)
 
 
+def _down(root: str, above: list) -> int:
+    """The folder `above` names, opened name by name from `root`, none through a link; the caller closes it."""
+    at = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in above:
+            down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            at, up = down, at
+            os.close(up)
+        found, at = at, None
+        return found
+    finally:
+        if at is not None:      # a link or no folder on the way
+            os.close(at)
+
+
 def new_folder(base, path: str) -> Folder:
     """A folder made for this step alone, inside `base`; Stop `out_exists` if anything is there, a link among them.
     It is made and held through each folder above it from `base` down, each opened by its one name and none through
@@ -64,12 +79,12 @@ def new_folder(base, path: str) -> Folder:
     if os.path.lexists(os.path.join(root, path)):
         raise Stop("out_exists")
     *above, name = os.path.relpath(real, root).split(os.sep)
-    at, made = os.open(root, os.O_RDONLY | os.O_DIRECTORY), None
     try:
-        for part in above:
-            down = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
-            os.close(at)
-            at = down
+        at = _down(root, above)
+    except OSError:
+        raise Stop("out_exists") from None
+    made = None
+    try:
         os.mkdir(name, 0o700, dir_fd=at)
         made = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
         if os.listdir(made):
@@ -81,6 +96,25 @@ def new_folder(base, path: str) -> Folder:
     finally:
         os.close(at)
     return Folder(real, made)
+
+
+def standing(root: str, real: str) -> Folder:
+    """The folder at `real`, which `inside` gave below `root`, held name by name as `new_folder` holds one (issue
+    1730); Stop `out_exists` for a link on the way, or no folder."""
+    if not real.startswith(root.rstrip(os.sep) + os.sep) or os.path.normpath(real) != real or "\0" in real:
+        raise Stop("path_outside")
+    *above, name = os.path.relpath(real, root).split(os.sep)
+    try:
+        at = _down(root, above)
+    except OSError:
+        raise Stop("out_exists") from None
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+    except OSError:
+        raise Stop("out_exists") from None
+    finally:
+        os.close(at)
+    return Folder(real, fd)
 
 
 def write(folder: Folder, name: str, data) -> None:

@@ -35,7 +35,7 @@ QUERY = ("query OpenPullRequests($owner: String!, $name: String!, $after: String
          "    pullRequests(states: OPEN, first: %d, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {\n"
          "      totalCount\n"
          "      pageInfo { hasNextPage endCursor }\n"
-         "      nodes { number }\n"
+         "      nodes { number createdAt }\n"
          "    }\n"
          "  }\n"
          "}" % PAGE)
@@ -46,7 +46,7 @@ ISSUES = ("query OpenIssues($owner: String!, $name: String!, $after: String, $si
           "orderBy: {field: CREATED_AT, direction: ASC}) {\n"
           "      totalCount\n"
           "      pageInfo { hasNextPage endCursor }\n"
-          "      nodes { number }\n"
+          "      nodes { number createdAt }\n"
           "    }\n"
           "  }\n"
           "}" % PAGE)
@@ -62,15 +62,15 @@ def _page(answer: dict, repo: str, listed: str) -> dict:
     return found[listed]
 
 
-def open_pull_requests(transport, repo: str) -> tuple:
+def open_pull_requests(transport, repo: str, created=None) -> tuple:
     """`(numbers, whole)`: every open pull request of `repo` read, by number, in the order opened, and whether that was
     every one GitHub counts."""
     owner, name = repo.split("/")
     return _listed(repo, "pullRequests", lambda after: transport.send(request("POST", "/graphql", body={
-        "query": QUERY, "variables": {"owner": owner, "name": name, "after": after}})))
+        "query": QUERY, "variables": {"owner": owner, "name": name, "after": after}})), created)
 
 
-def open_issues(transport, repo: str, since, *, apart) -> tuple:
+def open_issues(transport, repo: str, since, *, apart, created=None) -> tuple:
     """`(numbers, whole)`: every open issue of `repo` updated at or after `since`, `issues.served_from`, by number, in
     the order opened, but those numbered in `apart`, the tracking issue's, and whether what GitHub listed was every one
     it counts; with no `since`, none, whole, and nothing asked."""
@@ -82,11 +82,11 @@ def open_issues(transport, repo: str, since, *, apart) -> tuple:
         raise Unanswered("issues.served_from is no time") from None
     owner, name = repo.split("/")
     numbers, whole = _listed(repo, "issues", lambda after: transport.send(request("POST", "/graphql", body={
-        "query": ISSUES, "variables": {"owner": owner, "name": name, "after": after, "since": asked}})))
+        "query": ISSUES, "variables": {"owner": owner, "name": name, "after": after, "since": asked}})), created)
     return [number for number in numbers if number not in apart], whole
 
 
-def _listed(repo: str, listed: str, ask) -> tuple:
+def _listed(repo: str, listed: str, ask, created=None) -> tuple:
     """The numbers on every page of one list, `listed`, each page asked by `ask` after the last one's cursor, and
     whether they were every one GitHub counts, each once."""
     numbers, count, after, whole = [], None, None, True
@@ -103,6 +103,9 @@ def _listed(repo: str, listed: str, ask) -> tuple:
             if type(number) is not int or number < 1:
                 return numbers, False
             numbers.append(number)
+            # Each item's creation, by its number, for the floor of the run list's read (issue 1742).
+            if created is not None:
+                created[number] = node.get("createdAt")
         after = info.get("endCursor")
         if not info["hasNextPage"]:
             break

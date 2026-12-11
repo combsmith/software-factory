@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "verdict/1: what the `verify` job found of one Run's Result: the digest it took the Result by, which must be the one `run` reported, and the checks it ran on the Run's code, `not_run` for an Intent that pushes nothing (#196's ruling 7, L-54); it holds no field of the Result.",
+  "title": "verdict/1: what the `verify` job found of one Run's Result: the digest it took the Result by, which must be the one `run` reported, and its checks, always `not_run`: it runs none of the item's code, whose own required checks on the pushed head are the verdict (#196's ruling 7, decision 0219, L-54); it holds no field of the Result.",
   "type": "object",
   "additionalProperties": false,
   "required": [

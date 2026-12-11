@@ -25,6 +25,7 @@ from tests import support
 from tests import test_approve as ta
 from tests import test_controller as tc
 from tests.test_adapters import Recording, a_pass, a_record, pass_stored, pass_zip, passes_listed
+from tools.jsonschema_lite import validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HOME = "combsmith/software-factory"
@@ -146,6 +147,43 @@ class Shared(unittest.TestCase):
             steps.write(deep, "x.json", {})
             self.assertEqual(os.listdir(os.path.join(d, "a", "out")), ["x.json"])
 
+    def test_a_standing_folder_is_held_through_the_folders_above_it_as_checked(self):
+        """Issue 1730: a folder above it that is a link, or none, is refused, and one swapped once held moves nothing."""
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            at = os.path.join(d, "stage", "job", "out")
+            for top in ("stage", "sibling"):
+                os.makedirs(os.path.join(d, top, "job", "out"))
+            held = steps.standing(d, at)
+            steps.write(held, "x.json", {})
+            self.assertEqual((str(held), os.listdir(at)), (at, ["x.json"]))
+            del held
+            open_before = len(os.listdir("/dev/fd"))
+            steps.standing(d, at)       # held and let go
+            down = steps._down
+
+            def swapped(root, above):
+                found = down(root, above)
+                os.rename(os.path.join(d, "stage"), os.path.join(d, "moved"))
+                os.symlink(os.path.join(d, "sibling"), os.path.join(d, "stage"))
+                return found
+            with unittest.mock.patch.object(steps, "_down", swapped):
+                steps.write(steps.standing(d, at), "y.json", {})
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "moved", "job", "out"))), ["x.json", "y.json"])
+            for there in (at, os.path.join(d, "stage"), os.path.join(d, "nothing", "out"),
+                          os.path.join(d, "moved", "job", "out", "x.json")):
+                with self.assertRaisesRegex(steps.Stop, "^out_exists$", msg=there):
+                    steps.standing(d, there)
+            os.makedirs(os.path.join(d, "two", "job", "out"))       # a folder deeper above swapped for a link
+            os.rename(os.path.join(d, "two", "job"), os.path.join(d, "two", "job-moved"))
+            os.symlink(os.path.join(d, "sibling", "job"), os.path.join(d, "two", "job"))
+            with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
+                steps.standing(d, os.path.join(d, "two", "job", "out"))
+            for there in (d, os.path.dirname(d), d + "-beside", d + "/moved/../../x", d + "/./moved", d + "/a\0b"):
+                with self.assertRaisesRegex(steps.Stop, "^path_outside$", msg=there):
+                    steps.standing(d, there)
+            self.assertEqual(os.listdir(os.path.join(d, "sibling", "job", "out")), [])
+            self.assertEqual(len(os.listdir("/dev/fd")), open_before)      # a refusal leaves no folder open
 
 class ReleaseName(unittest.TestCase):
     """The Release a step runs as, read from its own checkout's tags (the ruling on issue 196's Release name)."""
@@ -215,14 +253,14 @@ class WorkflowForm(unittest.TestCase):
         self.assertEqual(steps.given(["a", "b"], env, steps.INPUTS, ("task",)), ["a", "b"])
         self.assertEqual(steps.given([], {}, ("NAME",), ("applied", "outcome")), [None, "applied", "outcome"])
         seen = []
-        for module, folders in ((read, ["task"]), (verify, ["result", "verdict"]), (apply_step, ["result", "applied"]),
+        for module, folders in ((read, ["task"]), (verify, ["result", "verdict"]), (apply_step, ["result", "applied", "advice"]),
                                 (outcome, ["applied", "outcome", "reader-outcome"]), (approve_step, ["applied"])):
             with tempfile.TemporaryDirectory() as d:
                 with unittest.mock.patch.object(steps, "given", lambda a, e, i, f: seen.append((module, list(f))) or
                                                 (_ for _ in ()).throw(steps.Stop("seen"))):
                     ran(module.step, [], env, d)
         self.assertEqual(seen, [(m, f) for m, f in ((read, ["task"]), (verify, ["result", "verdict"]),
-                                                    (apply_step, ["result", "applied"]),
+                                                    (apply_step, ["result", "applied", "advice"]),
                                                     (outcome, ["applied", "outcome", "reader-outcome"]),
                                                     (approve_step, ["applied"]))])
 
@@ -258,7 +296,7 @@ class Reader(unittest.TestCase):
     """The reader's step, its ports stood in for: what it reads, what it holds them to, and its token."""
 
     def go(self, record=RECORD, head=HEAD, first=HEAD, change=DIFF, revoked=True, argv=None, environ=None, complete=True,
-           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=()):
+           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None):
         """`commit` is what `steps.commit()` gives, or a function that stands in for it; `tarred` what the head's
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
@@ -288,8 +326,11 @@ class Reader(unittest.TestCase):
             return "the reader's transport", revoke
         facts = support.facts(item=dict(support.ITEM, number=42), content_id=CONTENT, threads=list(threads))
         pulled = {"head": {"sha": first}, "number": 42}
+        if created is not None:
+            pulled["created_at"] = created
         listed = {"runs": list(runs), "unidentified": [], "complete": complete, "reads": [], "github_ids": {}}
         calls["recorded"], calls["listed"], calls["asked"], calls["opener"] = [], [], [], []
+        calls["pulls"] = []
         calls["opened"], calls["opened_role"] = [], []
         made = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}
 
@@ -329,7 +370,7 @@ class Reader(unittest.TestCase):
                 unittest.mock.patch.object(read.facts_, "opener_of", lambda *told: (12, "Bot")), \
                 unittest.mock.patch.object(read.applied, "opened", read_opened), \
                 unittest.mock.patch.object(read.facts_, "opener_role", lambda kernel: "dev-lead"), \
-                unittest.mock.patch.object(read.pull, "read", lambda *a: pulled), \
+                unittest.mock.patch.object(read.pull, "read", lambda *a: calls["pulls"].append(a[1:]) or pulled), \
                 unittest.mock.patch.object(read.pull, "base", lambda *a: {"head": "b" * 40}), \
                 unittest.mock.patch.object(read.pull, "change", lambda *a: change), \
                 unittest.mock.patch.object(read.texts, "issues", read_issues), \
@@ -373,11 +414,17 @@ class Reader(unittest.TestCase):
         # No job is asked: this read hands the Kernel no run record, so when a Run began is nothing to it, and jobs
         # that could not be read would refuse a Task for nothing (decision 0199).
         # The outcomes the pass record read are kept, not read again.
-        self.assertEqual(calls["listed"], [(["run.yml", "approve.yml"], reread.held(RECORD))])
+        self.assertEqual(calls["listed"], [(["run.yml", "approve.yml"], dict(reread.held(RECORD), floor=None))])
         failed = dict(tc.run(status="completed", conclusion="failure", outcome="environment"), engine_started=False)
         key = (failed["run"], failed["started_at"])
         self.assertEqual(self.go(record=dict(RECORD, runs=[failed]))[4]["listed"],
-                         [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}})])
+                         [(["run.yml", "approve.yml"], {"kept": {key: "environment"}, "engines": {key: {"engine_started": False}}, "floor": None})])
+        # The pull request read first gives its own creation less `LIFE`, the floor of the run list's read (issues 1742, 1792).
+        floored = self.go(created="2020-01-01T00:00:00Z")[4]
+        self.assertEqual((floored["listed"][0][1]["floor"], floored["pulls"]), ("2019-11-27T00:00:00Z", [(HOME, 42)] * 2))
+        self.assertIsNone(self.go(created="yesterday")[4]["listed"][0][1]["floor"])
+        # A newer one's floor stands at now less `BEHIND`, earlier than the creation.
+        self.assertLess(self.go(created="2999-01-01T00:00:00Z")[4]["listed"][0][1]["floor"], "2998")
         self.assertEqual(calls["asked"], [{"repo": HOME, "numbers": [42], "lenses": {"pr-review"}, "authority": AUTHORITY}])
         # A list read short holds them to nothing recorded, not whole: the Task is refused rather than built on it.
         self.assertEqual(self.go(complete=False)[4]["recorded"], [({}, False, [])])
@@ -736,8 +783,24 @@ class Verify(unittest.TestCase):
 NEEDS = json.dumps({"run": {"result": "success", "outputs": {}}, "verify": {"result": "success", "outputs": {}}})
 
 
+def advice_of(lens, content=CONTENT, **changed) -> bytes:
+    """An advisory Lens's Result of the admitted Run, as `advise` writes it."""
+    result = json.loads((ROOT / "examples" / "advice.json").read_text().replace("astra", lens))
+    result.update(dict(run=RUN, release=RELEASE), **changed)
+    for found in result["findings"]:
+        found["content_id"] = content
+    return (json.dumps(result) + "\n").encode()
+
+
+def files(lens, data, digest=None) -> dict:
+    # `handed.LENS` is no file: `go` hands it on as the run job's output does, in `ADVICE_DIGESTS` (issue 934).
+    said = "sha256:" + hashlib.sha256(data).hexdigest() if digest is None else digest
+    return {"advice.%s.json" % lens: data, "handed.%s" % lens: said}
+
+
 class Apply(unittest.TestCase):
-    def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None):
+    def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
+           advice=None):
         calls = {"minted": [], "revoked": 0, "job": [], "granted": []}
 
         def from_key(app, repo, wanted, key, now, connect):
@@ -748,7 +811,8 @@ class Apply(unittest.TestCase):
             def revoke():
                 calls["revoked"] += 1
                 return revoked
-            return "the read transport", revoke
+            # Each mint its own transport, the first the reads': a write through the wrong token is seen.
+            return "the read transport" if len(calls["minted"]) == 1 else "minted %d" % len(calls["minted"]), revoke
 
         def recorded(admit, result, read_, write, mint, role, config, now, held=None):
             calls["job"].append((admit, result, config))
@@ -761,6 +825,9 @@ class Apply(unittest.TestCase):
             return copy.deepcopy(record)
         env = {"RELEASE": RELEASE, "NEEDS": NEEDS, apply_step.KEY: "k", "RUN_DIGEST": "sha256:" + "0" * 64,
                "GITHUB_RUN_ID": "4242"}
+        if isinstance(advice, dict):
+            env["ADVICE_DIGESTS"] = json.dumps({n[len("handed."):]: d for n, d in advice.items() if n.startswith("handed.")})
+            advice = {n: d for n, d in advice.items() if not n.startswith("handed.")}
         env.update(environ or {})
         # The pr-review App as the Maintainer expands it for the re-read (decision 0054): every read apply names, at read.
         def granted(app, needs, names, kind):
@@ -774,11 +841,232 @@ class Apply(unittest.TestCase):
             if result is not None:
                 os.mkdir(os.path.join(d, "result"))
                 pathlib.Path(d, "result", "result.json").write_bytes(result)
-            code, printed = ran(apply_step.step, [NAME, ITEM, PASS, "result", "applied"],
+            if isinstance(advice, dict):
+                os.mkdir(os.path.join(d, "advice"))
+                for name, data in advice.items():
+                    if data is None:
+                        os.mkfifo(os.path.join(d, "advice", name))     # a file that would never end, were it waited on
+                    else:
+                        pathlib.Path(d, "advice", name).write_bytes(data)
+            folders = ["result", "applied"] + ["advice"] * (advice is not None)
+            code, printed = ran(apply_step.step, [NAME, ITEM, PASS] + folders,
                                 {k: v for k, v in env.items() if v is not None}, d)
             folder = pathlib.Path(d, "applied")
             ended = json.loads((folder / "outcome.json").read_text()) if (folder / "outcome.json").is_file() else None
+            calls["applied"] = json.loads((folder / "applied.json").read_text()) if ended is not None else None
         return code, printed, ended, calls
+
+    def test_apply_records_what_it_took_of_each_advisory_result(self):  # decision 0224
+        # Each advisory Lens's Result is taken by the digest handed on, and held to the admitted Run; the
+        # record says, for each Lens with a reader, why it was not shown: here, of an item not read again.
+        astra = advice_of("astra")
+        code, printed, ended, calls = self.go(advice=dict(files("astra", astra), **files("kimi", advice_of("kimi"))))
+        self.assertEqual((code, ended["outcome"]), (0, None), printed)
+        held = [{"lens": "astra", "code": "item_not_read"}, {"lens": "kimi", "code": "item_not_read"}]
+        self.assertEqual(calls["applied"]["advisory"], held)
+        for given, code_ in ((files("astra", astra, "sha256:" + "0" * 64), "advice_digest_differs"),
+                             ({"advice.astra.json": astra}, "advice_missing"), ({}, "advice_missing"),
+                             ({"handed.astra": files("astra", astra)["handed.astra"]}, "advice_missing"),
+                             (files("astra", advice_of("astra", content="sha256:" + "0" * 64)), "advice_not_the_content"),
+                             (files("astra", astra, 7), "advice_missing"),
+                             (files("astra", b"{not json"), "advice_invalid"),
+                             (files("astra", advice_of("astra", run="r_01JA00")), "advice_not_the_runs"),
+                             (files("astra", advice_of("kimi")), "advice_not_the_lens"),
+                             (files("astra", b" " * (apply_step.advice_.LARGEST + 1)), "advice_missing"),
+                             (dict(files("astra", astra), **{"advice.astra.json": None}), "advice_missing")):
+            code, printed, ended, calls = self.go(advice=dict(given, **files("kimi", advice_of("kimi"))))
+            self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_},
+                                                            {"lens": "kimi", "code": "item_not_read"}], code_)
+        # No folder, no field: nothing was downloaded to take; nor for a Run of an Intent no advisory Lens reads.
+        # A fault no one foresaw in one Result is that Lens's alone, and the Run's record stands.
+        held_ = apply_step.advice_.held
+        with unittest.mock.patch.object(apply_step.advice_, "held",
+                                        lambda data, *a: held_(data, *a) if b"kimi" in data else 1 / 0):
+            code, printed, ended, calls = self.go(advice=dict(files("astra", astra), **files("kimi", advice_of("kimi"))))
+        self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "advice_invalid"}, held[1]])
+        self.assertEqual((code, ended["outcome"]), (0, None), printed)
+        # Only a Lens advice/1 can name is recorded, and no more than applied/1 holds.
+        harness = json.loads((ROOT / "config" / "harness.json").read_text())
+        many = ["kimi2", "deep-seek"] + ["kimi" + "x" * n for n in range(10)]
+        harness = dict(harness, advisory=["astra"] + many, readers=dict(
+            harness["readers"], **{lens: harness["readers"]["kimi"] for lens in many}))
+        read_json = steps.read_json
+        with unittest.mock.patch.object(apply_step.steps, "read_json",
+                                        lambda root, path: harness if path.endswith("harness.json") else read_json(root, path)):
+            code, printed, ended, calls = self.go(advice=files("astra", astra))
+        self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "item_not_read"}] + [
+            {"lens": "kimi" + "x" * n, "code": "advice_missing"} for n in range(7)], printed)
+        harness = dict(harness, advisory=["kimi", "astra"])   # in the configuration's order, not the alphabet's
+        with unittest.mock.patch.object(apply_step.steps, "read_json",
+                                        lambda root, path: harness if path.endswith("harness.json") else read_json(root, path)):
+            code, printed, ended, calls = self.go(advice=files("astra", astra))
+        self.assertEqual([shown["lens"] for shown in calls["applied"]["advisory"]], ["kimi", "astra"])
+        for advice in (None, "absent"):
+            code, printed, ended, calls = self.go(advice=advice)
+            self.assertNotIn("advisory", calls["applied"], advice)
+        admitted = apply_step.apply.admitted
+        with unittest.mock.patch.object(apply_step.apply, "admitted", lambda *a: dict(admitted(*a), intent="fix-findings")):
+            code, printed, ended, calls = self.go(advice=files("astra", astra))
+        self.assertNotIn("advisory", calls["applied"])
+
+    def test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it(self):  # issue 934
+        # The Engine's step could write the folder before its upload: a Result and a digest beside it replaced together
+        # are refused, and a Result with no digest handed on is missing, whatever the folder holds.
+        astra, other = advice_of("astra"), advice_of("astra", findings=[])
+        beside = lambda data: {"advice.astra.json": data,
+                               "advice.astra.sha256": ("sha256:" + hashlib.sha256(data).hexdigest() + "\n").encode()}
+        handed = {"handed.astra": files("astra", astra)["handed.astra"]}
+        stale = dict(beside(astra), **handed, **{"advice.astra.sha256": beside(other)["advice.astra.sha256"]})
+        for folder, want in ((dict(beside(astra), **handed), "item_not_read"), (stale, "item_not_read"),
+                             (dict(beside(other), **handed), "advice_digest_differs"), (beside(astra), "advice_missing")):
+            code, printed, ended, calls = self.go(advice=folder)
+            self.assertEqual(calls["applied"]["advisory"][0], {"lens": "astra", "code": want}, printed)
+        # Only a JSON object of at most 4,096 characters is read; anything else hands on none.
+        # Nesting too deep raises RecursionError on 3.9 but parses on 3.12, so "deep" stands for it on every Python.
+        both = dict(files("astra", astra), **files("kimi", advice_of("kimi")))
+        whole = json.dumps({n[len("handed."):]: d for n, d in both.items() if n.startswith("handed.")})
+        crossed = json.dumps({"astra": json.loads(whole)["kimi"], "kimi": json.loads(whole)["astra"]})
+        nan = whole[:-1] + ', "other": NaN}'
+        loads = json.loads
+
+        def deep(said, *a, **k):
+            if said == "deep":
+                raise RecursionError("maximum recursion depth exceeded")
+            return loads(said, *a, **k)
+        for said, want in ((whole.ljust(4096), "item_not_read"), (crossed, "advice_digest_differs"), (nan, "advice_missing"),
+                           (whole.ljust(4097), "advice_missing"), ("not json", "advice_missing"),
+                           ("deep", "advice_missing"), (json.dumps([whole]), "advice_missing"), (None, "advice_missing")):
+            with unittest.mock.patch.object(apply_step.json, "loads", deep):
+                code, printed, ended, calls = self.go(advice=both, environ={"ADVICE_DIGESTS": said})
+            self.assertEqual((code, calls["applied"]["advisory"]), (0, [{"lens": "astra", "code": want},
+                                                                       {"lens": "kimi", "code": want}]), said)
+
+    def test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run(self):  # decision 0224
+        # Of the content admitted, read again, each Result held is shown through one token of the check run's write
+        # alone, revoked after, by the effects port; the record keeps each check run's key, and the outcome stands.
+        shows, content = [], [CONTENT]
+
+        def reread_item(transport, config, number, now, clock, record=None):
+            return {"content_id": content[0]}, HEAD, [], {}
+
+        def job(admit, result, read_, write, mint, role, config, now, held):
+            read_()
+            return apply_step._ended(admit["run"], admit["release"], (None, None))
+
+        def write(transport, item, head, run, lens, output, login):
+            shows.append((transport, item["number"], head, run, lens, output["title"], login))
+            return backs.pop(0) if backs else {"state": "applied", "key": "CR_" + lens}
+        both = dict(files("astra", advice_of("astra")), **files("kimi", advice_of("kimi", off_change=0)))
+        backs = []
+        with unittest.mock.patch.object(apply_step.reread, "item", reread_item), \
+                unittest.mock.patch.object(effects, "advisory_write", write):
+            code, printed, ended, calls = self.go(advice=both, a_job=job)
+            self.assertEqual((code, ended["outcome"]), (0, None), printed)
+            self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "shown", "key": "CR_astra"},
+                                                            {"lens": "kimi", "code": "shown", "key": "CR_kimi"}])
+            # The record holds each key as applied/1 does, and no key in words.
+            schema = shared.SCHEMAS["applied"]
+            self.assertEqual(validate(calls["applied"], schema, schemas=shared.SCHEMAS), [])
+            worded = copy.deepcopy(calls["applied"])
+            worded["advisory"][0]["key"] = "the check run's node id"
+            self.assertNotEqual(validate(worded, schema, schemas=shared.SCHEMAS), [])
+            # Each Lens's check run shows its own Result, as `advice.shown` builds it.
+            self.assertEqual(shows, [("minted 2", 42, HEAD, RUN, lens, "completed: 0 blocking, 1 major, 0 minor, 0 info; "
+                                      "%d off the change" % off, "combsmith-sf-pr-review[bot]")
+                                     for lens, off in (("astra", 1), ("kimi", 0))])
+            # Each code a record holds of advice is applied/1's, an earlier Release's held among them.
+            for code_ in ("held", "item_not_read", "superseded", "out_of_time", "token_not_minted", "not_written",
+                          "not_read_back", "token_not_revoked"):
+                given = dict(calls["applied"], advisory=[{"lens": "astra", "code": code_}])
+                self.assertEqual(validate(given, schema, schemas=shared.SCHEMAS), [], code_)
+            self.assertEqual((calls["granted"][-1], calls["minted"][-1][1], calls["revoked"]),
+                             ((("effect:create_check_run",), "effect"), {"checks": "read"}, 2))
+            # What the port read back is each Lens's own: sent and not read back, failed, a key no record holds.
+            for back, code_ in (({"state": "sent", "key": None}, "not_read_back"), ({"state": "failed"}, "not_written"),
+                                ({"state": "failed", "key": "CR_astra"}, "not_written"),
+                                ({"state": "applied", "key": "a key"}, "not_read_back"), (None, "not_written"),
+                                ({"state": "already_applied", "key": "CR_astra"}, "shown")):
+                backs[:] = [back]
+                code, printed, ended, calls = self.go(advice=both, a_job=job)
+                self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_, "key": "CR_astra"}
+                                                                if code_ == "shown" else {"lens": "astra", "code": code_},
+                                                                {"lens": "kimi", "code": "shown", "key": "CR_kimi"}], back)
+            # A Lens not held is not shown; a content moved, or a Run superseded, shows none.
+            shows[:] = []
+            code, printed, ended, calls = self.go(advice=files("kimi", advice_of("kimi")), a_job=job)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["advice_missing", "shown"])
+            self.assertEqual([show[4] for show in shows], ["kimi"])
+            with unittest.mock.patch.object(apply_step, "SHOWING", -1):     # none begun once the step's time is past
+                code, printed, ended, calls = self.go(advice=both, a_job=job)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["out_of_time"] * 2)
+            content[0] = "sha256:" + "0" * 64
+            code, printed, ended, calls = self.go(advice=both, a_job=job)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["superseded"] * 2)
+            content[0] = CONTENT
+
+            def moved(admit, result, read_, *rest):
+                read_()
+                return apply_step._ended(admit["run"], admit["release"], ("superseded", "head_moved"))
+            code, printed, ended, calls = self.go(advice=both, a_job=moved)
+            self.assertEqual([a["code"] for a in calls["applied"]["advisory"]], ["superseded"] * 2)
+            self.assertEqual([show[4] for show in shows], ["kimi"])     # none was written since
+            self.assertEqual(len(calls["minted"]), 1)     # the reads' token alone: none to write a check run
+
+    def test_apply_shows_advice_in_time_and_through_a_token_it_revokes(self):  # decision 0224
+        held = [{"lens": "astra", "code": "held"}, {"lens": "kimi", "code": "advice_missing"},
+                {"lens": "deep", "code": "held"}]
+        revoked, times, wrote, revokes = [True], [], [], []
+
+        def mint():
+            def revoke():
+                revokes.append(1)
+                return revoked[0]() if callable(revoked[0]) else revoked[0]
+            return "t", revoke
+
+        def write(transport, lens):
+            wrote.append(lens)
+            return {"state": "applied", "key": "CR_" + lens}
+        clock = lambda: times.pop(0) if times else 0
+        shown = apply_step.show(held, None, mint, write, clock, 10)
+        self.assertEqual(shown, [{"lens": "astra", "code": "shown", "key": "CR_astra"}, held[1],
+                                 {"lens": "deep", "code": "shown", "key": "CR_deep"}])
+        times[:], revokes[:] = [11], []
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, write, clock, 10)],
+                         ["out_of_time", "advice_missing", "out_of_time"])
+        times[:], wrote[:] = [10, 10, 11], []     # none begun once the time is past, and those shown keep their keys
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10),
+                         [{"lens": "astra", "code": "shown", "key": "CR_astra"}, held[1],
+                          {"lens": "deep", "code": "out_of_time"}])
+        self.assertEqual(wrote, ["astra"])
+        self.assertEqual(apply_step.show(held, "item_not_read", mint, write, clock, 10),
+                         [{"lens": "astra", "code": "item_not_read"}, held[1], {"lens": "deep", "code": "item_not_read"}])
+        self.assertEqual(revokes, [1])      # one token, of the show begun in time; none past the time or skipped
+
+        def refused():
+            raise apply_step.identity.Refused("key_unreadable")
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, refused, write, clock, 10)],
+                         ["token_not_minted", "advice_missing", "token_not_minted"])
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, lambda: {}["mint"], write, clock, 10)],
+                         ["token_not_minted", "advice_missing", "token_not_minted"])     # nor does a mint that raises
+        minted = []
+        self.assertEqual(apply_step.show([held[1]], None, lambda: minted.append(1), write, clock, 10), [held[1]])
+        self.assertEqual(minted, [])        # nothing held, nothing minted
+        revoked[0] = None
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10),
+                         [{"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"}, held[1],
+                          {"lens": "deep", "code": "token_not_revoked", "key": "CR_deep"}])
+        revoked[0] = lambda: {}["revoked"]      # a revocation that raises is not confirmed
+        self.assertEqual(apply_step.show(held, None, mint, write, clock, 10)[0],
+                         {"lens": "astra", "code": "token_not_revoked", "key": "CR_astra"})
+        raised = lambda transport, lens: 1 / 0 if lens == "astra" else write(transport, lens)
+        revoked[0], revokes[:] = True, []
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
+                         ["not_written", "advice_missing", "shown"])
+        self.assertEqual(revokes, [1])
+        raised = lambda transport, lens: {}["key"] if lens == "astra" else write(transport, lens)
+        self.assertEqual([a["code"] for a in apply_step.show(held, None, mint, raised, clock, 10)],
+                         ["not_written", "advice_missing", "shown"])
+        self.assertEqual(apply_step.show([held[1]], None, refused, write, clock, 10), [held[1]])
 
     def test_apply_waits_for_its_jobs(self):
         for needs, want in ((json.dumps({"run": {"result": "failure"}, "verify": {"result": "skipped"}}), "run_failed"),
@@ -1225,6 +1513,68 @@ class ControllerKey(unittest.TestCase):
 
 
 class Reread(unittest.TestCase):
+    def setUp(self):
+        # Most tests read through a stand-in transport: the item's creation is then unread, so no floor (issue 1742).
+        def unread(*a):
+            raise github.Unanswered("no creation")
+        patched = unittest.mock.patch.object(reread.pull, "read", unread)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def floor_told(self, answer, record=RECORD, asked=None):
+        """The floor the read again hands `records.runs`, its item's read answering `answer`."""
+        from controller import configuration
+        config = configuration.load(ROOT, RELEASE, "pr-review")
+        told = []
+
+        def pulled(transport, repo, number):
+            (asked if asked is not None else []).append((transport, repo, number))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with unittest.mock.patch.object(reread.pull, "read", pulled), \
+                unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: told.append(k) or tc.listed([])), \
+                unittest.mock.patch.object(reread.facts_, "snapshot", lambda *a, **k: (support.facts(), "t", HEAD)), \
+                unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
+            reread.item("t", config, 42, support.NOW, lambda: "2026-10-13T13:00:00Z", record=record)
+        return told[-1]["floor"]
+
+    def test_the_read_again_hands_its_own_items_creation_as_the_floor(self):  # issue 1742
+        asked = []
+
+        def item(answer):
+            return self.floor_told(answer, asked=asked)
+        old, new = "2026-07-01T00:00:00Z", "2026-10-10T00:00:00Z"
+        self.assertEqual(item({"number": 42, "created_at": old}), "2026-05-27T00:00:00Z")
+        self.assertEqual(asked, [("t", HOME, 42)])
+        # A newer item's floor stands at now less `BEHIND`, for the context's reads over other items' Runs.
+        self.assertEqual(item({"number": 42, "created_at": new}), "2026-08-27T13:00:00Z")
+        # A creation unread, or no time, hands no floor: the whole list is read, as before.
+        for answer in (github.Unanswered("no"), {"number": 42}, {"number": 42, "created_at": "yesterday"}, ["x"],
+                       {"number": 43, "created_at": old}):
+            self.assertIsNone(item(answer), answer)
+        # Any other fault of that read stops the act, named as the pull request's read, not the run list's (0187).
+        with self.assertRaises(KeyError) as named:
+            item(KeyError("status"))
+        self.assertEqual(named.exception.stage, "pull")
+
+    def test_the_read_again_reads_down_to_the_unnamed_runs_its_pass_counted(self):  # record 1794
+        made = {"number": 42, "created_at": "2026-10-10T00:00:00Z"}
+        unnamed = {"run": "123", "created_at": "2026-06-01T00:00:00Z", "status": "completed"}
+        record = copy.deepcopy(RECORD)
+        record["context"]["unidentified_runs"] = [dict(unnamed, run="124", created_at="2026-09-01T00:00:00Z"), unnamed,
+                                                  dict(unnamed, run="125", created_at="2026-08-01T00:00:00Z")]
+        self.assertEqual(self.floor_told(made, record), "2026-06-01T00:00:00Z")
+        self.assertIsNone(self.floor_told(made, dict(record, schema="act/1")))
+        record["context"]["unidentified_runs"] = []
+        self.assertEqual(self.floor_told(made, record), "2026-08-27T13:00:00Z")
+        # The pass's unnamed Runs unread, or one with no time, hand no floor: the whole list is read.
+        for seen in (None, "x", [unnamed, dict(unnamed, created_at=None)], ["123"]):
+            record["context"]["unidentified_runs"] = seen
+            self.assertIsNone(self.floor_told(made, record), seen)
+        self.assertIsNone(self.floor_told(made, {"context": None}))
+        self.assertIsNone(self.floor_told(made, None))
+
     def test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act(self):  # decision 0232, issue 964
         # The read again joins the issue a pull request the Factory opened was opened for, as the pass does: its state
         # and own label events by the issues port, through the read's own transport, told by the account reader the
@@ -1425,7 +1775,7 @@ class Reread(unittest.TestCase):
         # The read asks the records port when this item's Runs began, with nothing kept, and no other item's, so
         # that the act decides on its item's records as the pass does (decision 0199).
         self.assertEqual(began[0], {"began": {}, "on": {"repo": HOME, "type": "pull_request", "number": 42},
-                                    "kept": {}, "engines": {}})
+                                    "kept": {}, "engines": {}, "floor": None})
         # Asked for the Pause by name, a Pause the port could not read is raised as a read of the `pause` stage, its
         # part the port's for the first scope unreadable, the org's before the repo's (decision 0192). Not asked, as
         # apply reads it, the same Pause is the context's and nothing is raised.

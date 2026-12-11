@@ -250,12 +250,22 @@
               "number": {"type": "integer", "minimum": 1}
             }
           },
-          "code": {"enum": ["pull_moved", "facts_unanswered", "not_facts", "listed_twice", "issue_budget", "issue_list_unreadable"]}
+          "code": {"enum": ["pull_moved", "facts_unanswered", "not_facts", "listed_twice", "issue_budget", "issue_list_unreadable"]},
+          "deferred_since": {
+            "description": "On an issue left out as `issue_budget` alone, while it deferred on facts read short: when that deferral began, carried unchanged from the last record, or null where it was. The writer holds where it may appear (issue 1459). Absent, there is nothing to carry",
+            "type": ["string", "null"],
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+          },
+          "deferred_passes": {
+            "description": "Beside `deferred_since`: how many passes that read the issue deferred it so, carried unchanged, since a skip is no read (issue 1459)",
+            "type": "integer",
+            "minimum": 1
+          }
         }
       }
     },
     "reconciliation": {
-      "description": "What reconciliation found, as the view says it, each once: each write a Factory identity made that no Effect recorded, each resolution by a hand unmatched or unjudged (decision 0223), each merge read as an Override, each hand approval (decision 0241), and each issue that left read whole by its 404, 410 or 301 (decision 1145), ids and codes alone (decision 0061). Absent in a record written before reconciliation",
+      "description": "What reconciliation found, as the view says it, each once: each write a Factory identity made that no Effect recorded, each resolution by a hand unmatched or unjudged (decision 0223), each merge read as an Override, each hand approval (decision 0241), each issue that left read whole by its 404, 410 or 301 (decision 1145), and each open issue waiting from before the window (issue 1811), ids and codes alone (decision 0061). Absent in a record written before reconciliation",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -477,6 +487,20 @@
         "left_issues": {
           "description": "Each issue a pass read as left, closed since a pass served it, stamped with when one first did, kept until the window passes it, as a pull request that left is (issue 916). Absent in a record written before it, or with none; then none is kept.",
           "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["number", "at"],
+            "properties": {
+              "number": {"type": "integer", "minimum": 1},
+              "at": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"}
+            }
+          }
+        },
+        "waiting_issues": {
+          "description": "Each open issue whose writes a pass did not read whole for the issue budget, with the stamp the pass gave it when it first waited, kept until read whole or no longer served, in the order the next pass reads them: after those kept unlisted, those not begun, then those read short, so the stamp tells only the age (issue 1800); then each issue owed, open or not, with the stamp it had, or took when first owed, kept until read whole or no longer owed, taking no turn (issue 1780); a stamp older than the window keeps reconciliation short (issue 1739). A stamp is a real date never later than the record's `now`: `controller/reads.py` refuses a record holding another (issue 1802). Absent in a record written before it, or with none; then none waits.",
+          "type": "array",
+          "uniqueItems": true,
           "items": {
             "type": "object",
             "additionalProperties": false,

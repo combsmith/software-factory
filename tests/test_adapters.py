@@ -1494,11 +1494,20 @@ def slice_of(rows: list, count: int, bound=None) -> list:
     return pages
 
 
+def older_than(floor: str, count, row=None) -> dict:
+    """The one-row read of the runs created before `floor`, as the port asks it for their count, with the newest of them,
+    a second before `floor` unless named (issue 1742)."""
+    second = (datetime.datetime(2026, 12, 8) - datetime.datetime.strptime(floor, "%Y-%m-%dT%H:%M:%SZ")).total_seconds()
+    found = slice_of([] if count == 0 and row is None else [row or nth_run(0, second=int(second) + 1)], count)[0]
+    found["request"]["call"] = found["request"]["call"].replace("per_page=100", "per_page=1&created=%3C" + floor)
+    return found
+
+
 class Records(unittest.TestCase):
     def read(self, *found, **kw):
         slept = []
         # `most` is passed only when a test names it, so that a read without it takes the port's own default (issue 1579).
-        bound = {"most": kw["most"]} if "most" in kw else {}
+        bound = {k: kw[k] for k in ("most", "floor") if k in kw}
         got = records.runs(github.Replay(list(found)), canary(), "main", [WORKFLOW], kw.get("dispatcher", DISPATCHER),
                            per_page=kw.get("per_page", 10), sleep=slept.append, kept=kw.get("kept"),
                            began=kw.get("began"), engines=kw.get("engines"), advised=kw.get("advised"), day=kw.get("day"),
@@ -1667,6 +1676,31 @@ class Records(unittest.TestCase):
                            per_page=100)
         self.assertEqual((len(got["runs"]), got["complete"]), (1003, False))
 
+    def test_a_later_slice_giving_more_runs_than_it_counts_is_not_whole(self):
+        # A rule already on main, untested until now (issue 1742). The ids still number the first count, so only the slice's own count tells it gave a run it does not hold.
+        rows = [nth_run(n) for n in range(1002)]
+        got, _ = self.read(*slice_of(rows[:1000], 1002), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                           per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (1002, False))
+
+    def test_a_defective_first_slice_ends_the_read_not_whole(self):
+        # A rule already on main, untested until now (issue 1742): the clean slice after it is never asked.
+        rows = [nth_run(n) for n in range(1001)]
+        first = slice_of(rows[:1000], 1001)
+        first[1]["response"]["body"]["total_count"] = 1002
+        got, _ = self.read(*first, *slice_of(rows[999:], 2, bound=rows[999]["created_at"]), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1000, False, 10))
+
+    def test_a_run_whose_id_is_not_a_whole_number_leaves_the_list_not_whole(self):
+        # Each odd id stands in for the row's own, so no case is caught as a repeat; in the first slice or a later one.
+        for at, odd in [(at, odd) for at in (5, 1000)
+                        for odd in (lambda i: [], lambda i: {}, str, lambda i: True, float, lambda i: None)]:
+            rows = [nth_run(n) for n in range(1001)]
+            rows[at]["id"] = odd(rows[at]["id"])
+            got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                               per_page=100)
+            self.assertIs(got["complete"], False, (at, rows[at]["id"]))
+
     def test_a_full_slice_whose_oldest_creation_is_no_time_sends_no_bound_and_is_not_whole(self):
         for odd in ("2026-12-07 23:43:21", None, "2026-12-07T23:43:21.5Z"):
             rows = [nth_run(n) for n in range(records.SERVED)]
@@ -1704,6 +1738,139 @@ class Records(unittest.TestCase):
                          ("environment", "2026-11-10T19:44:48Z", True))
         self.assertEqual((got["github_ids"]["r_0001000A"], got["github_ids"]["r_0001001A"]),
                          ([failed["id"]], [running["id"]]))
+
+    def test_a_floor_below_the_list_reads_it_as_without_one_and_asks_no_count_below_it(self):  # issue 1742
+        rows = [nth_run(n) for n in range(1001)]
+        below = nth_run(5000)["created_at"]
+        got, _ = self.read(*slice_of(rows[:1000], 1001), *slice_of(rows[999:], 2, bound=rows[999]["created_at"]),
+                           older_than(below, 0), per_page=100, floor=below)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1001, True, 11))
+
+    def test_a_run_made_in_the_floors_second_is_kept_and_one_a_second_before_is_dropped(self):  # issue 1742
+        rows = [nth_run(n) for n in range(5)]
+        floor = rows[2]["created_at"]
+        got, _ = self.read(*slice_of(rows, 5), older_than(floor, 2), per_page=100, floor=floor)
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"], len(got["reads"])),
+                         ([records.named(r["name"])["run"] for r in rows[:3]], True, 2))
+
+    def test_an_opening_run_made_before_its_pull_request_is_read_and_binds_it(self):  # issue 1792
+        # Its issue is not among the open ones listed, so the floor comes from the pull request, made 29 days after the
+        # Run (a re-run keeps its creation) and 20 days before now.
+        kernel = json.loads((ROOT / "config" / "defaults.json").read_text())
+        kernel["issues"]["intents"]["open-pull-request"] = {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}
+        now, pull, other = "2026-12-08T00:00:00Z", "2026-11-18T00:00:00Z", "2026-11-19T00:00:00Z"
+        row = nth_run(1, second=49 * 24 * 60 * 60, status="completed", conclusion="success",
+                      name="sf %s#36 open-pull-request dev-lead sha256:5d0c r_0000001A" % canary())
+        got, _ = self.read(*slice_of([row], 1), per_page=100, floor=records.floor([pull, other], now))
+        self.assertEqual(([r["run"] for r in got["runs"]], got["complete"]), (["r_0000001A"], True))
+        record = dict(lens_applied("r_0000001A"), findings=[], effects=[
+            {"id": "e1", "type": "open_pull_request", "state": "applied", "key": "26", "reason": None}])
+        found = applied.opened(github.Replay(applied_stored(canary(), row["id"], record)), canary(), got,
+                               facts.opener_role(kernel))
+        self.assertEqual(found, {"named": {26: [("r_0000001A", 36)]}, "unreadable": set(), "whole": True})
+
+    def test_the_walk_ends_at_the_page_that_crosses_the_floor_in_the_first_slice_or_a_later_one(self):  # issue 1742
+        rows = [nth_run(n) for n in range(300)]
+        floor = rows[150]["created_at"]
+        got, _ = self.read(*slice_of(rows, 300)[:2], older_than(floor, 149), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (151, True, 3))
+        rows = [nth_run(n) for n in range(1500)]
+        floor = rows[1100]["created_at"]
+        later = slice_of(rows[999:], 501, bound=rows[999]["created_at"])[:2]
+        got, _ = self.read(*slice_of(rows[:1000], 1500), *later, older_than(floor, 399), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1101, True, 13))
+
+    def test_runs_kept_above_the_floor_and_counted_below_it_off_the_first_count_are_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(5)]
+        floor = rows[2]["created_at"]
+        for older in (1, 3):
+            got, _ = self.read(*slice_of(rows, 5), older_than(floor, older), per_page=100, floor=floor)
+            self.assertEqual((len(got["runs"]), got["complete"]), (3, False), older)
+
+    def test_a_count_below_the_floor_unanswered_or_no_whole_number_is_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(4)]
+        floor = rows[2]["created_at"]
+        refused = older_than(floor, 1)
+        refused["response"].update(status=502, body=None)
+        missing = older_than(floor, 1)
+        del missing["response"]["body"]["total_count"]
+        for found in [refused, missing] + [older_than(floor, odd) for odd in ("1", None, True, 1.0)]:
+            got, _ = self.read(*slice_of(rows, 4), found, per_page=100, floor=floor)
+            self.assertEqual((len(got["runs"]), got["complete"]), (3, False), found["response"])
+        got, _ = self.read(*slice_of(rows, 4), per_page=100, floor=floor)
+        self.assertIs(got["complete"], False)
+
+    def test_a_crossing_slice_not_whole_or_repeating_a_run_is_not_whole_whatever_the_count_below(self):  # issue 1742
+        rows = [nth_run(n) for n in range(300)]
+        floor = rows[150]["created_at"]
+        pages = slice_of(rows, 300)[:2]
+        pages[1]["response"]["body"]["total_count"] = 301
+        got, _ = self.read(*pages, older_than(floor, 149), per_page=100, floor=floor)
+        self.assertIs(got["complete"], False)
+        rows = [nth_run(n) for n in range(5)]
+        rows[1]["id"] = rows[0]["id"]
+        floor = rows[2]["created_at"]
+        got, _ = self.read(*slice_of(rows, 5), older_than(floor, 3), per_page=100, floor=floor)
+        self.assertIs(got["complete"], False)
+
+    def test_a_crossing_slice_giving_more_runs_than_it_counts_or_one_run_twice_is_not_whole(self):  # issue 1742
+        rows = [nth_run(0), nth_run(1)]
+        got, _ = self.read(*slice_of(rows, 1), older_than(rows[0]["created_at"], 0), per_page=100,
+                           floor=rows[0]["created_at"])
+        self.assertIs(got["complete"], False)
+        rows[1]["id"] = rows[0]["id"]
+        got, _ = self.read(*slice_of(rows, 2), older_than(rows[0]["created_at"], 1), per_page=100,
+                           floor=rows[0]["created_at"])
+        self.assertIs(got["complete"], False)
+
+    def test_a_count_below_the_floor_without_a_run_before_it_is_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(4)]
+        floor = rows[2]["created_at"]
+        for found in (older_than(floor, 1, row=rows[2]), slice_of([], 1)[0]):
+            found["request"]["call"] = older_than(floor, 1)["request"]["call"]
+            got, _ = self.read(*slice_of(rows, 4), found, per_page=100, floor=floor)
+            self.assertIs(got["complete"], False, found["response"]["body"])
+
+    def test_an_unnamed_run_below_the_floor_is_dropped_and_one_in_its_second_is_unidentified(self):  # issue 1793
+        rows = [nth_run(n) for n in range(5)]
+        floor = rows[2]["created_at"]
+        rows[3]["name"] = "p17-p22-run-records"
+        got, slept = self.read(*slice_of(rows, 5), older_than(floor, 2), per_page=100, floor=floor)
+        self.assertEqual((got["unidentified"], got["complete"], slept), ([], True, []))
+        rows[2]["name"] = "p17-p22-run-records"
+        read = slice_of(rows, 5) + [older_than(floor, 2)]
+        got, slept = self.read(*read, *copy.deepcopy(read), per_page=100, floor=floor)
+        self.assertEqual(([u["run"] for u in got["unidentified"]], got["complete"], slept),
+                         ([str(rows[2]["id"])], True, [records.WAIT]))
+
+    def test_a_page_ending_in_the_floors_second_reads_on_to_the_next(self):  # issue 1742
+        rows = [nth_run(n) for n in range(300)]
+        rows[100]["created_at"] = floor = rows[99]["created_at"]
+        got, _ = self.read(*slice_of(rows, 300)[:2], older_than(floor, 199), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"]), (101, True))
+
+    def test_a_row_whose_creation_is_no_time_at_a_floor_is_not_whole(self):  # issue 1742
+        for odd in (None, "2026-12-07", 7):
+            rows = [nth_run(n) for n in range(5)]
+            rows[3]["created_at"] = odd
+            floor = rows[2]["created_at"]
+            got, _ = self.read(*slice_of(rows, 5), older_than(floor, 2), per_page=100, floor=floor)
+            self.assertIs(got["complete"], False, odd)
+
+    def test_a_floor_that_is_no_time_reads_the_whole_list(self):  # issue 1742
+        rows = [nth_run(n) for n in range(5)]
+        for odd in ("2026-12-07", 7, "", rows[2]["created_at"] + " "):
+            got, _ = self.read(*slice_of(rows, 5), per_page=100, floor=odd)
+            self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (5, True, 1), odd)
+
+    def test_ten_slices_above_the_floor_are_not_whole(self):  # issue 1742
+        rows = [nth_run(n) for n in range(10000)]
+        pages = slice_of(rows[:1000], 10000)
+        for k in range(1, records.SLICES):
+            pages += slice_of(rows[999 * k:999 * k + 1000], 10000 - 999 * k, bound=rows[999 * k]["created_at"])
+        floor = nth_run(20000)["created_at"]
+        got, _ = self.read(*pages, older_than(floor, 0), per_page=100, floor=floor)
+        self.assertEqual((len(got["runs"]), got["complete"], len(got["reads"])), (1000 + 999 * 9, False, 100))
 
     def test_a_run_github_started_no_job_of_says_so_and_no_other_does(self):
         # Decision 0116: `startup_failure` and a first attempt `skipped` read `cancelled`, as a person's cancel does, so
@@ -5777,7 +5944,7 @@ class Heldout(unittest.TestCase):
         manifest = home_set(("c-1", self.ONE), ("c-2", self.TWO))
         home = github.Replay([home_file("c-1", self.ONE), home_file("c-2", self.TWO)])
         self.assertEqual([heldout.case(home, "o", "home", manifest["role"], e) for e in manifest["cases"]],
-                         [(self.ONE, None), (self.TWO, None)])
+                         [(self.ONE, None, None), (self.TWO, None, None)])
 
     def test_a_held_out_case_not_read_whole_says_why(self):
         entry = home_set(("c-1", self.ONE))["cases"][0]
@@ -5799,15 +5966,16 @@ class Heldout(unittest.TestCase):
                             ([home_file("c-1", self.ONE, content="not base64!")], "unanswered"),
                             ([home_file("c-1", self.ONE, size=len(self.ONE) - 1)], "unanswered"),
                             ([home_file("c-1", self.ONE, content=None)], "unanswered")):
-            self.assertEqual(read(found), (None, code), code)
+            status = 404 if found == [missing] else 500 if found == [refused] else None
+            self.assertEqual(read(found), (None, code, status), code)
         refused["response"]["body"] = "not json"
         refused["response"]["status"] = 200
-        self.assertEqual(read([refused]), (None, "unanswered"))
-        self.assertEqual(read([home_file("c-1", self.ONE, size=heldout.LARGEST)]), (None, "unanswered"))
+        self.assertEqual(read([refused]), (None, "unanswered", None))
+        self.assertEqual(read([home_file("c-1", self.ONE, size=heldout.LARGEST)]), (None, "unanswered", None))
         # GitHub's base64 holds its alphabet and line breaks alone: anything else is no answer of GitHub's.
         loose = home_file("c-1", self.ONE)
         loose["response"]["body"]["content"] = "*" + loose["response"]["body"]["content"]
-        self.assertEqual(read([loose]), (None, "unanswered"))
+        self.assertEqual(read([loose]), (None, "unanswered", None))
         # A case or a Role that could name another file, and a home that could name another repo or climb out of one,
         # are refused before anything is asked: the stand-in would answer anything, and is asked nothing.
         asked = []
@@ -5821,13 +5989,51 @@ class Heldout(unittest.TestCase):
                             (dict(entry, id="a/b"), "pr-review"), (dict(entry, id="c%2e1"), "pr-review"),
                             (dict(entry, sha256="x"), "pr-review"), ("c-1", "pr-review"), (entry, "pr-review/.."), (entry, "a/b"), (entry, "pr%2ereview"),
                             (entry, "Pr-Review"), (entry, None), (dict(entry, id=7), "pr-review")):
-            self.assertEqual(heldout.case(Anything(), "o", "home", role, which), (None, "not_this_set"), (which, role))
+            self.assertEqual(heldout.case(Anything(), "o", "home", role, which), (None, "not_this_set", None), (which, role))
         for owner, name in (("o", ".."), ("o", "."), ("o/x", "home"), ("o", "home/contents"), ("-o", "home"),
                             ("o", "home?ref=x"), ("o", "home%2fx"), (None, "home"), ("o", ""), ("o", None)):
-            self.assertEqual(heldout.case(Anything(), owner, name, "pr-review", entry), (None, "unanswered"), (owner, name))
+            self.assertEqual(heldout.case(Anything(), owner, name, "pr-review", entry), (None, "unanswered", None), (owner, name))
         self.assertEqual(asked, [])
-        self.assertEqual(heldout.case(Anything(), "o", "home", "pr-review", entry), (self.ONE, None))
+        self.assertEqual(heldout.case(Anything(), "o", "home", "pr-review", entry), (self.ONE, None, None))
         self.assertEqual(asked, ["/repos/o/home/contents/pr-review/c-1.json"])
+
+    def test_a_held_out_read_github_refused_hands_back_its_status(self):
+        # Issue 1486: a read GitHub answered other than 200, a redirect too, hands back that status beside its code; one
+        # with no status, or a 200 that is no case, hands back none.
+        entry = home_set(("c-1", self.ONE))["cases"][0]
+
+        def answered(status, body=None):
+            found = home_file("c-1", self.ONE)
+            found["response"].update(status=status, body={"message": "x"} if body is None else body)
+            return heldout.case(github.Replay([found]), "o", "home", "pr-review", entry)
+        for status, code in ((401, "unanswered"), (403, "unanswered"), (404, "not_found"), (500, "unanswered"),
+                             (201, "unanswered"), (301, "unanswered"), (307, "unanswered")):
+            self.assertEqual(answered(status), (None, code, status), status)
+        self.assertEqual(answered(200, "not json"), (None, "unanswered", None))
+        self.assertEqual(heldout.case(github.Replay([]), "o", "home", "pr-review", entry), (None, "unanswered", None))
+        self.assertEqual(heldout.case(github.Replay([home_file("c-1", self.TWO)]), "o", "home", "pr-review", entry),
+                         (None, "hash_differs", None))
+        # Only a number of HTTP's is a status, and nothing else of the answer is handed back: not a redirect's address.
+
+        class Answering:
+            def __init__(self, answer):
+                self.answer = answer
+
+            def send(self, req):
+                if isinstance(self.answer, Exception):
+                    raise self.answer
+                return self.answer
+        moved = {"status": 302, "headers": {"location": "https://github.com/o/home-moved"}, "body": "o/home-moved"}
+        for answer, said in ((moved, (None, "unanswered", 302)), (github.RedirectRefused(302), (None, "unanswered", 302)),
+                             ({"status": "401", "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             ({"status": 600, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             ({"status": 99, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             ({"status": True, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             (github.RedirectRefused(600), (None, "unanswered", None)),
+                             ({"status": 404.0, "headers": {}, "body": {}}, (None, "unanswered", None)),
+                             (github.Unanswered("o/home-moved"), (None, "unanswered", None))):
+            self.assertEqual(heldout.case(Answering(answer), "o", "home", "pr-review", entry), said, answer)
+        self.assertEqual([heldout.held(n) for n in (100, 599, 99, 600, "401", True, None)], [100, 599] + [None] * 5)
 def per_hundred(found: dict) -> dict:
     """A fixture's exchange asked as the port asks a list: a full page of a hundred, GitHub's answer kept."""
     found = copy.deepcopy(found)
@@ -5897,6 +6103,8 @@ REFUSALS = {
     ("P-4", 2): None, ("P-4", 3): None, ("P-4", 9): None,   # a trial's own writes and reads of a file
     ("P-43", 3): None,                 # a review written by the trial, which no port writes yet
     ("P-44", 3): "runs",               # a list of runs GitHub did not find
+    # A check run read by id at once after its create, 404, the write kept; Apply asks it only of one recovered (P-93).
+    ("P-93", 7): "apply", ("P-93", 27): "apply",
     ("P-52", 2): None,                 # the org's own variable, refused the Controller's token: no port asks it (issue 362)
     # The queue's writes refused an App without contents: write, which no port makes until it is granted (P-2).
     ("P-2.least", 3): None, ("P-2.least", 8): None, ("P-2.least", 13): None, ("P-2.least", 19): None,
@@ -5915,6 +6123,7 @@ REFUSALS = {
     ("P-84", 3): None, ("P-84", 4): None,
     ("P-89", 17): None,                # the trial branch read back after its deletion, 404: the trial's own check
     ("P-90", 14): None,                # the trial branch read back after its deletion, 404: the trial's own check
+    ("P-91.lag", 1): "apply",          # a check run read back by id at once after its create, 404, the write kept
 }
 # Every 404 a trial shows for a thing that does not stand, asked as that answer, never as a refusal: the work branch a
 # push reads before it is made, which the push guard reads as the branch admitted none of (P-71, issue 838).
@@ -5922,6 +6131,30 @@ ABSENCES = {("P-71", 4): "push", ("P-80", 6): "branches", ("P-80", 10): "branche
 
 
 class Contract(unittest.TestCase):
+    def test_trial_p93_shows_the_check_run_list_can_lag_a_create(self):  # issue 1748
+        # Per round, each list Apply reads after the create: how many seconds after it, its count, and what it held.
+        rounds = []
+        for e in exchanges("P-93"):
+            method, answer = e["request"]["call"].split()[0], e["response"]
+            if method == "POST":
+                self.assertEqual(answer["status"], 201)
+                made, lists = answer["body"], []
+                rounds.append(lists)
+            elif "/commits/" in e["request"]["call"]:
+                self.assertEqual(answer["status"], 200)
+                if "before the create" in e["request"]["call"]:
+                    self.assertEqual(answer["body"], {"total_count": 0, "check_runs": []})
+                else:
+                    self.assertTrue(e["request"]["call"].startswith(
+                        "GET /repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100 "
+                        % (canary(), made["head_sha"], made["name"])))
+                    held = [(r["id"], r["external_id"]) for r in answer["body"]["check_runs"]]
+                    after = e["request"]["call"].split(" s after the create answered")[0].rsplit(", ", 1)[1]
+                    lists.append((after, answer["body"]["total_count"],
+                                  {(): "none", ((made["id"], made["external_id"]),): "the run"}.get(tuple(held), held)))
+        once = [("0.0", 1, "the run")]
+        self.assertEqual(rounds, [once] * 6 + [[("0.0", 0, "none"), ("3.0", 1, "the run")]] + [once])
+
     def p38_reviews(self) -> list:
         pull = {"number": 61, "base": {"repo": {"full_name": canary()}}}
         events, _ = timeline.events(replay("P-38", 6), pull)
@@ -6835,7 +7068,7 @@ class Contract(unittest.TestCase):
         self.assertFalse(set(REFUSALS) & set(ABSENCES))
         # Each absence is asked by a port this test holds to its answer.
         self.assertEqual(set(ABSENCES.values()), {"push", "branches"})
-        self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["diff", "dispatch", "graphql", "push", "runs"])
+        self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["apply", "diff", "dispatch", "graphql", "push", "runs"])
         # The push port hands back each refusal it asks, and the absent branch's 404, as GitHub gave it.
         for name, at in (k for k, port in ABSENCES.items() if port == "push"):
             absent = exchanges(name)[at]
@@ -6860,6 +7093,23 @@ class Contract(unittest.TestCase):
         written, _ = sending.send(*found)
         self.assertEqual([(w["state"], w["reason"]) for w in written["writes"] if w["type"] in effects.DISPATCHES],
                          [("failed", "dispatch_refused"), ("sent", None), ("sent", None)])
+        # A read by id answered 404, as P-91.lag recorded for a check run just made, is asked now only of a check run
+        # recovered from the list (issue 1754): it claims nothing, never one applied.
+        from tests import test_apply
+        req = apply.requests(test_apply.the_task(), test_apply.result(), test_apply.HEAD, test_apply.ROLE)[1][2]
+        made = {"id": 77, "node_id": "CR_kwDOA7", "external_id": "%s:e2" % test_apply.RUN, "head_sha": test_apply.HEAD,
+                "name": "factory / pr-review", "status": "completed", "conclusion": "success",
+                "app": {"slug": "combsmith-sf-pr-review"}, "output": {"annotations_count": 1}}
+        repo = test_apply.ITEM["repo"]
+        for name, at in (k for k, port in REFUSALS.items() if port == "apply"):
+            lag = copy.deepcopy(exchanges(name)[at]["response"])
+            self.assertEqual((lag["status"], exchanges(name)[at]["request"]["call"].split()[0]), (404, "GET"))
+            hub = test_apply.GitHub(
+                (("GET", "/repos/%s/commits/%s/check-runs?check_name=factory%%20%%2F%%20pr-review&filter=all&per_page=100"
+                  % (repo, test_apply.HEAD)), test_apply.ok({"total_count": 1, "check_runs": [made]})),
+                (("GET", "/repos/%s/check-runs/77" % repo), test_apply.ok(lag["body"], lag["status"])))
+            self.assertEqual(effects.role_write(hub, test_apply.ITEM, "create_check_run", req, test_apply.LOGIN),
+                             {"state": "sent", "key": None, "surfaces": {}, "reason": None})
         # A GraphQL read GitHub answers 200 with errors, as P-8 recorded over its resource limits, is no answer to any
         # port that reads GraphQL, even where the data it gave beside them would read: the checks, the threads and the
         # closing references.
@@ -6875,6 +7125,67 @@ class Contract(unittest.TestCase):
             answer["response"]["body"]["errors"] = copy.deepcopy(refused)
             with self.assertRaises(github.Unanswered, msg=port):
                 read(github.Replay([answer]))
+
+    def test_trial_p92_shows_the_created_bound_keeps_its_own_second_below(self):  # issue 1737
+        # The created bound at or before T lists the run of second T, the bound after T leaves it out, and the halves
+        # sum to the whole, for T on that run's second and one second before it.
+        found = exchanges("P-92")
+        asked = [urllib.parse.urlsplit(e["request"]["call"].split()[1]) for e in found]
+        query = [dict(urllib.parse.parse_qsl(a.query)) for a in asked]
+        base = [("branch", "main"), ("event", "workflow_dispatch"), ("per_page", "100")]
+        self.assertEqual([(e["request"]["call"].split()[0], urllib.parse.parse_qsl(a.query))
+                          for e, a in zip(found, asked)],
+                         [("GET", base + ([("created", q["created"])] if q.get("created") else [])) for q in query])
+        self.assertEqual(len({a.path for a in asked}), 1)
+        self.assertTrue(asked[0].path.endswith("/actions/workflows/machine-user-approves.yml/runs"), asked[0].path)
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 5)
+        self.assertNotIn("created", query[0])
+        whole = found[0]["response"]["body"]
+        rows = whole["workflow_runs"]
+        self.assertEqual(whole["total_count"], len(rows))
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertEqual([r["created_at"] for r in rows], sorted((r["created_at"] for r in rows), reverse=True))
+        run = 40613055307
+        for low, high, bound, low_has_run in ((1, 2, "2026-10-28T01:06:56Z", True),
+                                              (3, 4, "2026-10-28T01:06:55Z", False)):
+            self.assertEqual((query[low]["created"], query[high]["created"]), ("<=" + bound, ">" + bound))
+            below, above = found[low]["response"]["body"], found[high]["response"]["body"]
+            for half, keeps in ((below, lambda at: at <= bound), (above, lambda at: at > bound)):
+                self.assertEqual(half["workflow_runs"], [r for r in rows if keeps(r["created_at"])])
+                self.assertEqual(half["total_count"], len(half["workflow_runs"]))
+            self.assertEqual(below["total_count"] + above["total_count"], whole["total_count"])
+            self.assertEqual((run in [r["id"] for r in below["workflow_runs"]],
+                              run in [r["id"] for r in above["workflow_runs"]]), (low_has_run, not low_has_run))
+        self.assertEqual([r["created_at"] for r in rows if r["id"] == run], ["2026-10-28T01:06:56Z"])
+
+    def test_trial_p91_shows_an_edit_moves_a_check_runs_completed_time(self):  # issue 890
+        self.assertEqual(self.p91_moved("P-91"), [True])
+        self.assertEqual(self.p91_moved("P-91.lag"), [False])
+
+    def p91_moved(self, name: str) -> list:
+        # For each edit that sent a later completed_at than the run read before it, whether every read that followed,
+        # up to the next edit, gave that completed_at to the second with started_at unchanged (issue 890).
+        found, before, sent, reads = [], None, None, []
+        for e in exchanges(name) + [None]:
+            method = e and e["request"]["call"].split()[0]
+            if e is None or method in ("PATCH", "POST"):
+                if sent is not None:
+                    found.append(bool(reads) and all(r and r["completed_at"] == sent and r["id"] == before["id"]
+                                                     and r["started_at"] == before["started_at"] for r in reads))
+                sent, reads = None, []
+                body = e and e["request"]["body"] or {}
+                late = before and body.get("completed_at") and (
+                    datetime.datetime.strptime(body["completed_at"], "%Y-%m-%dT%H:%M:%SZ")
+                    - datetime.datetime.strptime(before["completed_at"], "%Y-%m-%dT%H:%M:%SZ")).total_seconds() >= 10
+                if method == "PATCH" and late and e["response"]["status"] == 200:
+                    sent = body["completed_at"]
+            elif method == "GET":
+                ok = e["response"]["status"] == 200
+                if sent is not None:
+                    reads.append(e["response"]["body"] if ok else None)
+                elif ok and e["request"]["as"]["kind"] == "workflow":
+                    before = e["response"]["body"]
+        return found
 
 
 HOME = "combsmith/software-factory"
@@ -6893,9 +7204,9 @@ def a_pass(ident: int, **change) -> dict:
 
 
 def passes_listed(rows: list, total=None) -> dict:
-    """The poller's completed runs, newest first, in the answer `trials/P-17.json` recorded for a list of runs."""
+    """The poller's runs, newest first, in the answer `trials/P-17.json` recorded for a list of runs."""
     found = copy.deepcopy(exchanges("P-17")[4])
-    found["request"] = dict(found["request"], call="GET /repos/%s/actions/workflows/%s/runs?branch=main&status=completed"
+    found["request"] = dict(found["request"], call="GET /repos/%s/actions/workflows/%s/runs?branch=main"
                             "&per_page=%d" % (HOME, POLLER, passes.PAGE), headers={"Cache-Control": "no-cache"})
     found["response"]["body"] = {"total_count": len(rows) if total is None else total, "workflow_runs": rows}
     return found
@@ -7248,29 +7559,48 @@ class EffectsRecorded(unittest.TestCase):
         self.assertEqual((got["read"], got["whole"]), ([self.RUN], True))
 
 
+LATER = "2026-10-18T01:30:00Z"    # after the runs `a_pass` makes were created
+
+
+def p94_listed(at: int, *added) -> dict:
+    """A list trial P-94 recorded, its runs made the poller's on the home repo with their ids, times, states and order,
+    and its count; `added` runs, the first before its rows and the rest after, are each counted."""
+    recorded = body("P-94", at)
+    rows = [a_pass(r["id"], **{k: r[k] for k in ("status", "conclusion", "run_attempt", "created_at", "run_started_at")})
+            for r in recorded["workflow_runs"]]
+    return passes_listed([*added[:1], *rows, *added[1:]], recorded["total_count"] + len(added))
+
+
 class PassRecords(unittest.TestCase):
     OWN = 1
 
-    def read(self, *found):
-        return passes.records(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]),
-                              HOME, "main", POLLER, self.OWN)
+    def read(self, *found, running=True):
+        """The records read from `found`; with `running`, its list, naming no run of this pass, is given it first, counted."""
+        found = [copy.deepcopy(e) for f in found for e in (f if isinstance(f, list) else [f])]
+        if running:
+            listed = found[0]["response"]["body"]
+            rows = listed["workflow_runs"]
+            assert all(not isinstance(r, dict) or type(r.get("id")) is not int or r["id"] != self.OWN for r in rows)
+            listed["total_count"] += 1
+            rows.insert(0, a_pass(self.OWN, status="in_progress", conclusion=None))
+        return passes.records(github.Replay(found), HOME, "main", POLLER, self.OWN)
 
     def test_the_last_two_pass_records_are_read(self):
-        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+        last, before = a_record("2026-10-18T12:57:00Z"), a_record("2026-10-18T12:54:00Z")
         rows = [a_pass(self.OWN), a_pass(30, conclusion="cancelled"), a_pass(20, conclusion="failure"), a_pass(10),
                 a_pass(5)]
         got = self.read(passes_listed(rows), pass_stored(30, None), pass_stored(20, pass_zip(last)),
-                        pass_stored(10, pass_zip(before)))
+                        pass_stored(10, pass_zip(before)), running=False)
         self.assertEqual(got, [before, last])
         # Runs that are not passes of the poller, from the default branch, of this repo, completed, are passed over.
         others = [a_pass(40, path=".github/workflows/run.yml"), a_pass(41, head_branch="other"),
-                  a_pass(42, status="in_progress"), a_pass(43, event="push"),
+                  a_pass(42, status="queued", created_at=LATER), a_pass(43, event="push"),
                   a_pass(44, repository={"full_name": "a/fork"}), a_pass(45, head_repository={"full_name": "a/fork"}),
                   a_pass(46, repository=HOME), a_pass(47, head_repository=None)]
         got = self.read(passes_listed(others + [a_pass(10)]), pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before])
         # No pass before this one is none, and a record past its retention ends the reading.
-        self.assertEqual(self.read(passes_listed([a_pass(self.OWN)])), [])
+        self.assertEqual(self.read(passes_listed([a_pass(self.OWN)]), running=False), [])
         self.assertEqual(self.read(passes_listed([a_pass(20), a_pass(10)]), pass_stored(20, pass_zip(last), expired=True)),
                          [])
 
@@ -7278,7 +7608,7 @@ class PassRecords(unittest.TestCase):
         # A pass that succeeded uploaded its record before it wrote, so one it does not list, failed to upload or not
         # shown yet, is unread, never passed over for an older one; past its retention it ends the reading. One that ran
         # no step or was cancelled, and lists none, is passed over.
-        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+        last, before = a_record("2026-10-18T12:57:00Z"), a_record("2026-10-18T12:54:00Z")
         for first in (0, 1):
             rows = [a_pass(30), a_pass(20), a_pass(10)]
             stored_ = [pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before))]
@@ -7301,11 +7631,63 @@ class PassRecords(unittest.TestCase):
                                 pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
                 self.assertIsNone(got, (conclusion, attempt))
 
+    def test_trial_p83_shows_a_rerun_lists_none_of_its_first_attempts_record(self):  # issue 1445
+        # Asked as the records port asks, the run listed attempt 1's record after it failed, none while attempt 2 ran
+        # before its upload, and then attempt 2's alone: attempt 1's record is lost to attempt 2 (record 1446).
+        found = exchanges("P-83")
+        repo = json.loads((ROOT / "trials" / "P-83.json").read_text())["repo"]
+        run = 48084133237
+        self.assertEqual([e["response"]["status"] for e in found], [200, 200, 201] + [200] * 12)
+        lists = [i for i, e in enumerate(found) if "/artifacts?" in e["request"]["call"]]
+        self.assertEqual(lists, [0, 3, 8, 11])
+        for at in lists:
+            self.assertEqual(found[at]["request"]["call"].split()[1],
+                             "/repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100" % (repo, run, passes.NAME))
+            self.assertEqual(found[at]["request"]["headers"]["cache-control"], "no-cache")
+        listed = [body("P-83", at)["artifacts"] for at in lists]
+        self.assertEqual([[a["id"] for a in rows] for rows in listed], [[16179250612], [], [16178012813], [16178012813]])
+        self.assertEqual([body("P-83", at)["total_count"] for at in lists], [1, 0, 1, 1])
+        # As `passes.records` asks, which reads the list as GitHub may cache it: the trial asked it uncached.
+        self.assertEqual(artifacts.read(github.Replay([found[3]]), repo, run, name=passes.NAME, member=passes.MEMBER,
+                                        zipped_most=passes.PASSED, held_most=passes.HELD), (None, True))
+        during, first = body("P-83", 4), body("P-83", 5)
+        self.assertEqual((during["run_attempt"], during["status"]), (2, "in_progress"))
+        self.assertEqual((first["run_attempt"], first["status"], first["conclusion"]), (1, "completed", "failure"))
+        # The one job of attempt 2 had started before the empty list was asked, and had not uploaded after it.
+        jobs = body("P-83", 7)
+        self.assertEqual((jobs["total_count"], len(jobs["jobs"])), (1, 1))
+        job = jobs["jobs"][0]
+        self.assertEqual((job["run_id"], job["run_attempt"], job["status"]), (run, 2, "in_progress"))
+        asked = [re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1) for e in found]
+        self.assertLess(job["started_at"], asked[3])
+        self.assertLess(asked[3], asked[7])
+        self.assertEqual({s["name"]: s["status"] for s in job["steps"]}["Upload the pass record"], "pending")
+        # The workflow at the run's head: the pinned upload of `pass`, `overwrite` left at its default.
+        workflow = body("P-83", 14)
+        self.assertEqual(found[14]["request"]["call"].split()[1].split("?ref=")[1], during["head_sha"])
+        self.assertIn("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", workflow)
+        self.assertIn("name: pass\n", workflow)
+        self.assertNotIn("overwrite", workflow)
+        # Listed, it would have been told apart by time; no artifact names its attempt.
+        self.assertLess(listed[0][0]["created_at"], during["run_started_at"])
+        self.assertTrue(all("run_attempt" not in a["workflow_run"] for rows in listed for a in rows))
+
+    def test_a_reruns_attempt_reads_the_passes_before_it_never_its_first_attempts_record(self):  # issue 1368, part 2
+        # P-83: attempt 1's record is unlisted during attempt 2. The own row is a stale list (P-94 saw a running
+        # re-run left out), kept completed and started last, so it sorts first and only the own-id filter skips it.
+        last, before = a_record("2026-10-18T12:57:00Z"), a_record("2026-10-18T12:54:00Z")
+        own = a_pass(self.OWN, run_attempt=1, conclusion="failure", run_started_at=LATER)
+        for rows in ([own, a_pass(20), a_pass(10)], [a_pass(20), own, a_pass(10)]):   # P-94: a newer pass lists first
+            found = [passes_listed(rows), pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before))]
+            sent = Recording(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]))
+            self.assertEqual(passes.records(sent, HOME, "main", POLLER, self.OWN), [before, last], [r["id"] for r in rows])
+            self.assertFalse([r["path"] for r in sent.sent if "/actions/runs/%d/" % self.OWN in r["path"]])
+
     def test_a_pass_that_failed_or_timed_out_and_lists_no_record_is_unread(self):  # issue 1368
         # A pass that failed or timed out ran steps, and may have told a yes before it stopped: one that lists no record is
         # unread, never passed over (the Solution Architect, 2026-12-02). Only two later passes that record leave it
         # behind, since the read stops at two records, so it holds the records unread for those two passes alone.
-        last, before, older = (a_record("2026-10-11T12:%d:00Z" % m) for m in (57, 54, 51))
+        last, before, older = (a_record("2026-10-18T12:%d:00Z" % m) for m in (57, 54, 51))
         for conclusion in ("failure", "timed_out"):
             got = self.read(passes_listed([a_pass(30), a_pass(20, conclusion=conclusion), a_pass(10)]),
                             pass_stored(30, pass_zip(last)), pass_stored(20, None), pass_stored(10, pass_zip(before)))
@@ -7325,27 +7707,29 @@ class PassRecords(unittest.TestCase):
         self.assertEqual(got, [older, last])
 
     def test_the_last_two_records_are_found_behind_twenty_cancelled_passes(self):  # issue 1491
-        last, before = a_record("2026-10-11T12:57:00Z"), a_record("2026-10-11T12:54:00Z")
+        last, before = a_record("2026-10-18T12:57:00Z"), a_record("2026-10-18T12:54:00Z")
 
         def hundred(rows, total=None):      # the page asked of a hundred runs, written out, not read from PAGE
             listed = passes_listed(rows, total)
             listed["request"]["call"] = listed["request"]["call"].replace("per_page=%d" % passes.PAGE, "per_page=100")
             return listed
         cancelled = [a_pass(200 - i, conclusion="cancelled") for i in range(20)]
-        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=101),
+        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)]),
                         *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
                         pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before, last])
-        # The hundredth run counts: 98 cancelled passes, then the two records, while GitHub counts more.
-        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(98)]
-        got = self.read(hundred(cancelled + [a_pass(20), a_pass(10)], total=150),
+        # The hundredth run counts: this pass's own run, 97 cancelled passes, then the two records, while GitHub counts
+        # more. A full page under a larger count is not torn.
+        own = a_pass(self.OWN, status="in_progress")
+        cancelled = [a_pass(500 - i, conclusion="cancelled") for i in range(97)]
+        got = self.read(hundred([own] + cancelled + [a_pass(20), a_pass(10)], total=150),
                         *[pass_stored(r["id"], None) for r in cancelled], pass_stored(20, pass_zip(last)),
-                        pass_stored(10, pass_zip(before)))
+                        pass_stored(10, pass_zip(before)), running=False)
         self.assertEqual(got, [before, last])
         # A page that holds fewer than two records while GitHub counts more is unread, never a guess.
-        self.assertIsNone(self.read(hundred(cancelled + [a_pass(30, conclusion="cancelled"), a_pass(20)], total=150),
+        self.assertIsNone(self.read(hundred([own] + cancelled + [a_pass(30, conclusion="cancelled"), a_pass(20)], total=150),
                                     *[pass_stored(r["id"], None) for r in cancelled], pass_stored(30, None),
-                                    pass_stored(20, pass_zip(last))))
+                                    pass_stored(20, pass_zip(last)), running=False))
         # A timed-out pass that lists no record is still unread in front of them (record 1453): this page fixes the
         # cancelled passes alone.
         self.assertIsNone(self.read(hundred([a_pass(30, conclusion="timed_out")] + cancelled[:3] + [a_pass(20), a_pass(10)]),
@@ -7354,7 +7738,7 @@ class PassRecords(unittest.TestCase):
     def test_the_records_behind_a_pass_that_lists_none_are_read_for_the_cache(self):  # issue 1491, part 2
         # Behind a pass that failed, timed out or was re-run and lists no record, `records` is None. `behind` passes over
         # any pass that lists none, whatever its conclusion or attempt, and keeps the newest two, oldest first.
-        last, before, older = (a_record("2026-10-11T12:%d:00Z" % m) for m in (57, 54, 51))
+        last, before, older = (a_record("2026-10-18T12:%d:00Z" % m) for m in (57, 54, 51))
 
         def behind(*found):
             return passes.behind(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]),
@@ -7363,7 +7747,7 @@ class PassRecords(unittest.TestCase):
                 a_pass(30), a_pass(25, conclusion="cancelled"), a_pass(20), a_pass(10), a_pass(5)]
         held = [pass_stored(40, None), pass_stored(35, None), pass_stored(30, None), pass_stored(25, None),
                 pass_stored(20, pass_zip(last)), pass_stored(10, pass_zip(before)), pass_stored(5, pass_zip(older))]
-        self.assertIsNone(self.read(passes_listed(rows), *held))
+        self.assertIsNone(self.read(passes_listed(rows), *held, running=False))
         self.assertEqual(behind(passes_listed(rows), *held), [before, last])
         # A run that is not a pass of this poller, from this repo and branch, is passed over unread, whatever it holds
         # (Astra): its artifact is never asked.
@@ -7401,13 +7785,14 @@ class PassRecords(unittest.TestCase):
         self.assertEqual(behind(failed, pass_stored(20, pass_zip(last))), [])
 
     def test_unreadable_pass_records_are_none(self):
-        last = pass_zip(a_record("2026-10-11T12:57:00Z"))
+        last = pass_zip(a_record("2026-10-18T12:57:00Z"))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, last, size_in_bytes=len(last) + 1)))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, outcome_zip({}, "other.json"))))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, pass_zip(b"not json"))))
         self.assertIsNone(self.read(passes_listed([a_pass(20)], total=0), pass_stored(20, last)))
-        self.assertIsNone(self.read(passes_listed([dict(a_pass(20), id=True)])))
-        # A page read through with fewer than two found, while GitHub counts more, is not every pass.
+        other = dict(a_pass(20, path=".github/workflows/run.yml"), id="20")
+        self.assertIsNone(self.read(passes_listed([other, a_pass(10)]), pass_stored(10, last)))
+        # A page short of the count GitHub gives is not every pass.
         self.assertIsNone(self.read(passes_listed([a_pass(20)], total=passes.PAGE + 1), pass_stored(20, last)))
         unanswered = passes_listed([])
         unanswered["response"]["status"] = 502
@@ -7415,8 +7800,8 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(passes.records(github.Replay([]), HOME, "main", POLLER, self.OWN))
 
     def test_a_pass_record_alone_is_downloaded_under_a_wider_bound(self):
-        sent = Recording(github.Replay([passes_listed([a_pass(20)])]
-                                       + pass_stored(20, pass_zip(a_record("2026-10-11T12:57:00Z")))))
+        sent = Recording(github.Replay([passes_listed([a_pass(self.OWN, status="in_progress"), a_pass(20)])]
+                                       + pass_stored(20, pass_zip(a_record("2026-10-18T12:57:00Z")))))
         passes.records(sent, HOME, "main", POLLER, self.OWN)
         self.assertEqual([r.get("bound") for r in sent.sent if r.get("follow")], [github.PASSED])
         self.assertEqual(github.download("/repos/o/r/actions/artifacts/9/zip")["bound"], github.STORED)
@@ -7440,9 +7825,11 @@ class PassRecords(unittest.TestCase):
     @pending
     def test_a_pass_record_a_trial_downloaded_is_read_as_the_port_reads_it(self):
         # No trial has recorded a pass's artifact yet: the first pass that uploads one, read back by the next, records it.
-        found = [(name.stem, at) for name in sorted((ROOT / "trials").glob("P-*.json"))
-                 for at, e in enumerate(json.loads(name.read_text()).get("exchanges", []))
-                 if "artifacts?name=pass" in str((e.get("request") or {}).get("call"))]
+        # A list of the name with no download after it, as P-83's, records no artifact's bytes.
+        calls = {name.stem: [str((e.get("request") or {}).get("call")) for e in json.loads(name.read_text()).get("exchanges", [])]
+                 for name in sorted((ROOT / "trials").glob("P-*.json"))}
+        found = [(stem, at) for stem, said in calls.items() for at, call in enumerate(said)
+                 if "artifacts?name=pass" in call and any("/zip" in later.split(" (")[0] for later in said[at + 1:])]
         self.assertTrue(found)
 
     def test_a_pass_is_started_by_its_own_run(self):
@@ -7464,6 +7851,242 @@ class PassRecords(unittest.TestCase):
             self.assertEqual(sent.sent, [], bad)
         self.assertIsNone(passes.started(github.Replay([]), repo, str(ident)))
 
+    def test_trial_p94_shows_the_runs_list_keeps_a_rerun_at_its_first_place(self):  # issue 1751
+        # Asked with status=completed, as the port once asked, the list left run A out from its re-run until it
+        # completed, then gave it behind B, created after it: a re-run's created_at stays; run_started_at and updated_at move.
+        found = exchanges("P-94")
+        repo = json.loads((ROOT / "trials" / "P-94.json").read_text())["repo"]
+        a, b, workflow, branch = 48104228387, 48104317793, "p94-rerun-order.yml", "trial/p-94"
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 3 + [201] + [200] * 13)
+        self.assertEqual(found[3]["request"]["call"].split()[:2],
+                         ["POST", "/repos/%s/actions/runs/%d/rerun" % (repo, a)])
+        lists = [0, 4, 6, 10, 13, 14]
+        self.assertEqual([i for i, e in enumerate(found) if "status=completed" in e["request"]["call"].split()[1]], lists)
+        for at in lists[:-1] + [7]:
+            self.assertEqual(found[at]["request"]["headers"].get("cache-control"), "no-cache", at)
+        self.assertNotIn("cache-control", found[14]["request"]["headers"])
+        asked = [re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1) for e in found]
+        rows = {at: body("P-94", at)["workflow_runs"] for at in lists + [7]}
+        self.assertEqual([[r["id"] for r in rows[at]] for at in lists], [[b, a], [b], [b], [b], [b, a], [b, a]])
+        self.assertEqual([body("P-94", at)["total_count"] for at in lists], [2, 2, 1, 1, 2, 2])
+        self.assertEqual([(r["run_attempt"], r["status"], r["conclusion"]) for r in rows[0]], [(1, "completed", "success")] * 2)
+        self.assertEqual(rows[0][0], body("P-94", 2))
+        self.assertEqual([(r["id"], r["run_attempt"], r["status"]) for r in rows[7]],
+                         [(b, 1, "completed"), (a, 2, "in_progress")])
+        self.assertNotIn("status=", found[7]["request"]["call"].split()[1])
+        first, queued, running, after, attempt_1 = (body("P-94", at) for at in (1, 5, 8, 11, 12))
+        self.assertEqual([(r["run_attempt"], r["status"]) for r in (first, queued, running, after, attempt_1)],
+                         [(1, "completed"), (1, "queued"), (2, "in_progress"), (2, "completed"), (1, "completed")])
+        job = body("P-94", 9)
+        self.assertEqual([(j["run_id"], j["run_attempt"], j["status"]) for j in job["jobs"]], [(a, 2, "in_progress")])
+        # The list that left A out after it completed was asked after A's last update, and gave a count true to its rows.
+        self.assertLess(after["updated_at"], asked[10])
+        self.assertEqual(asked[10], asked[11])
+        last = rows[13][1]
+        self.assertEqual(rows[13], rows[14])
+        self.assertEqual(last, after)
+        self.assertEqual((last["run_attempt"], last["status"], last["conclusion"]), (2, "completed", "success"))
+        self.assertEqual({r["created_at"] for r in (first, queued, running, after, attempt_1, last)}, {first["created_at"]})
+        self.assertLess(first["run_started_at"], queued["run_started_at"])
+        self.assertEqual(queued["run_started_at"], last["run_started_at"])
+        self.assertLess(first["updated_at"], last["updated_at"])
+        self.assertEqual((attempt_1["run_started_at"], attempt_1["updated_at"]), (first["run_started_at"], first["updated_at"]))
+        # B is newer than A by created_at, id and run number, which a re-run leaves; by run_started_at or updated_at,
+        # which it moves, A's re-run would come first.
+        later = rows[13][0]
+        self.assertGreater((later["created_at"], later["id"], later["run_number"]),
+                           (last["created_at"], last["id"], last["run_number"]))
+        self.assertGreater(last["run_started_at"], later["run_started_at"])
+        self.assertGreater(last["updated_at"], later["updated_at"])
+        # The trial workflow at B's head, which differs from A's by one file outside it: a wait on a re-run alone.
+        said = body("P-94", 15)
+        self.assertTrue(found[15]["request"]["call"].split()[1].startswith(
+            "/repos/%s/contents/%s?ref=%s" % (repo, last["path"], later["head_sha"])))
+        self.assertIn("permissions: {}\n", said)
+        self.assertIn("if: github.run_attempt != '1'\n        run: sleep 150\n", said)
+        compared = body("P-94", 16)
+        self.assertTrue(found[16]["request"]["call"].split()[1].endswith(
+            "/compare/%s...%s" % (last["head_sha"], later["head_sha"])))
+        self.assertEqual([f["filename"] for f in compared["files"]], ["p94/b.txt"])
+        self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
+
+    def test_trial_p95_shows_the_unfiltered_list_keeps_a_rerun_as_it_completes(self):  # issue 1773
+        # The list records reads gave run A with its re-run's attempt at once when attempt 2 completed and at each read
+        # through the minute after, where the completed list left it out; A's artifacts list gave none once it re-ran.
+        found = exchanges("P-95")
+        repo = json.loads((ROOT / "trials" / "P-95.json").read_text())["repo"]
+        a, b = 48332819556, 48332870227
+        runs = "/repos/%s/actions/workflows/p95-rerun-completion.yml/runs?branch=trial/p-95&per_page=100" % repo
+        run = "/repos/%s/actions/runs/%d" % (repo, a)
+        art = run + "/artifacts?name=pass&per_page=100"
+        first, last = body("P-95", 2), body("P-95", 19)["workflow_runs"][0]
+        said = [("GET", runs), ("GET", art), ("GET", run), ("POST", run + "/rerun"), ("GET", run), ("GET", runs),
+                ("GET", art), ("GET", run), ("GET", runs), ("GET", runs + "&status=completed"), ("GET", art)]
+        said += [("GET", runs)] * 9 + [("GET", runs + "&status=completed"), ("GET", art), ("GET", run + "/attempts/1"),
+                                       ("GET", run + "/attempts/2"),
+                                       ("GET", "/repos/%s/contents/.github/workflows/p95-rerun-completion.yml?ref=%s"
+                                        % (repo, last["head_sha"])),
+                                       ("GET", "/repos/%s/compare/%s...%s" % (repo, first["head_sha"], last["head_sha"]))]
+        self.assertEqual([tuple(e["request"]["call"].split()[:2]) for e in found], said)
+        self.assertEqual([e["response"]["status"] for e in found], [200] * 3 + [201] + [200] * 22)
+        unfiltered, completed, artifacts = [0, 5, 8] + list(range(11, 20)), [9, 20], [1, 6, 10, 21]
+        for at in unfiltered + completed + artifacts:
+            self.assertEqual(found[at]["request"]["headers"].get("cache-control"), "no-cache", at)
+        asked = [datetime.datetime.strptime(re.search(r"\(gh api, at (\S+)\)", e["request"]["call"]).group(1),
+                                            "%Y-%m-%dT%H:%M:%SZ") for e in found]
+        rows = {at: body("P-95", at)["workflow_runs"] for at in unfiltered + completed}
+        # (1): every unfiltered list counts the rows it gives, B then A.
+        self.assertEqual({(body("P-95", at)["total_count"], len(rows[at])) for at in unfiltered}, {(2, 2)})
+        self.assertEqual([[r["id"] for r in rows[at]] for at in unfiltered], [[b, a]] * 12)
+        self.assertEqual([(r["run_attempt"], r["status"], r["conclusion"]) for r in rows[0]],
+                         [(1, "completed", "success")] * 2)
+        self.assertEqual(rows[0][1], first)
+        self.assertEqual({r["id"]: r for at in unfiltered + completed for r in rows[at]}[b], rows[0][0])
+        running = body("P-95", 4)
+        self.assertEqual((running["run_attempt"], running["status"]), (2, "in_progress"))
+        self.assertEqual((rows[5][1]["run_attempt"], rows[5][1]["status"]), (2, "in_progress"))
+        # (2): from the first read of A that gives attempt 2 completed, at each read through 60 seconds after.
+        done = body("P-95", 7)
+        self.assertEqual((done["run_attempt"], done["status"], done["conclusion"]), (2, "completed", "failure"))
+        self.assertEqual((asked[7] - datetime.datetime.strptime(done["updated_at"], "%Y-%m-%dT%H:%M:%SZ")).seconds, 3)
+        self.assertEqual([(asked[at] - asked[7]).seconds for at in [8] + list(range(11, 20))],
+                         [0, 1, 3, 5, 10, 15, 20, 30, 45, 60])
+        for at in [8] + list(range(11, 20)):
+            self.assertEqual(rows[at][1], done, at)
+        self.assertEqual(last, rows[0][0])
+        # The completed list left A out at once and a minute after.
+        self.assertEqual([(asked[at] - asked[7]).seconds for at in completed + artifacts[2:]], [0, 60, 1, 61])
+        self.assertEqual([([r["id"] for r in rows[at]], body("P-95", at)["total_count"]) for at in completed],
+                         [([b], 1)] * 2)
+        # A's artifacts list: attempt 1's before the re-run, none while attempt 2 ran, nor after it failed.
+        before = body("P-95", 1)["artifacts"]
+        self.assertEqual([(x["id"], x["name"], x["expired"], x["workflow_run"]["id"]) for x in before],
+                         [(16298612880, "pass", False, a)])
+        self.assertLess(before[0]["created_at"], running["run_started_at"])
+        self.assertEqual([body("P-95", at) for at in artifacts[1:]], [{"total_count": 0, "artifacts": []}] * 3)
+        one, two = body("P-95", 22), body("P-95", 23)
+        self.assertEqual(one, first)
+        self.assertEqual((two["run_attempt"], two["conclusion"], two["run_started_at"]),
+                         (2, "failure", running["run_started_at"]))
+        # The trial workflow at B's head: a re-run fails before the upload, which differs from A's by one file outside it.
+        workflow = body("P-95", 24)
+        self.assertIn("permissions: {}\n", workflow)
+        fail = workflow.index("if: github.run_attempt != '1'\n        run: |\n          sleep 60\n          exit 1\n")
+        upload = workflow.index("uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
+                                "        with:\n          name: pass\n")
+        self.assertLess(fail, upload)
+        self.assertEqual(workflow.count("uses: "), 1)
+        compared = body("P-95", 25)
+        self.assertEqual([f["filename"] for f in compared["files"]], ["p95/b.txt"])
+        self.assertEqual((compared["ahead_by"], compared["behind_by"]), (1, 0))
+
+    # Trial P-94's lists 0, 4 and 13 were asked with status=completed: the tests on them are rules on P-94's rows, read
+    # as the unfiltered list would give them, not replays. List 7 alone was asked as the port now asks.
+    A, B, C, D = 48104228387, 48104317793, 48104100000, 48104500000
+
+    def own(self, **change):
+        return a_pass(48104400000, status="in_progress", conclusion=None, created_at="2026-12-08T16:25:00Z",
+                      run_started_at="2026-12-08T16:25:00Z", **change)
+
+    def p94(self, *found, own=48104400000):
+        return passes.records(github.Replay([e for f in found for e in (f if isinstance(f, list) else [f])]),
+                              HOME, "main", POLLER, own)
+
+    def test_on_p94s_rows_before_the_rerun_both_records_are_read_oldest_first(self):  # issue 1764
+        first, second = a_record("2026-12-08T16:18:20Z"), a_record("2026-12-08T16:18:45Z")
+        got = self.p94(p94_listed(0, self.own()), pass_stored(self.B, pass_zip(second)), pass_stored(self.A, pass_zip(first)))
+        self.assertEqual(got, [first, second])
+
+    def test_on_p94s_rows_a_count_ahead_of_its_rows_is_refused_whatever_was_found(self):  # issue 1764
+        # One second after the re-run: a count of 2 over B alone. A third pass found beside B changes nothing.
+        older, second = a_record("2026-12-08T16:10:00Z"), a_record("2026-12-08T16:18:45Z")
+        third = a_pass(self.C, created_at="2026-12-08T16:10:00Z", run_started_at="2026-12-08T16:10:00Z")
+        self.assertIsNone(self.p94(p94_listed(4, self.own()), pass_stored(self.B, pass_zip(second))))
+        self.assertIsNone(self.p94(p94_listed(4, self.own(), third), pass_stored(self.B, pass_zip(second)),
+                                   pass_stored(self.C, pass_zip(older))))
+
+    def test_trial_p94_a_rerun_still_running_makes_the_records_unread(self):  # issue 1764
+        # Attempt 2 running, which only the unfiltered list showed; `behind` reads past it, for the cache alone.
+        second = a_record("2026-12-08T16:18:45Z")
+        self.assertIsNone(self.p94(p94_listed(7, self.own()), pass_stored(self.B, pass_zip(second))))
+        self.assertEqual(passes.behind(github.Replay([p94_listed(7, self.own())] + pass_stored(self.B, pass_zip(second))),
+                                       HOME, "main", POLLER, 48104400000), [second])
+
+    def test_on_p94s_rows_a_completed_rerun_is_the_newest_pass(self):  # issue 1764
+        # GitHub lists B first, by creation; A's attempt 2 started after B, so its record is the newest.
+        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
+        self.assertEqual(self.p94(p94_listed(13, self.own()), held), [second, rerun])
+        self.assertEqual(passes.behind(github.Replay([p94_listed(13, self.own())] + held), HOME, "main", POLLER,
+                                       48104400000), [second, rerun])
+
+    def test_on_p94s_rows_a_list_without_this_passs_own_run_is_unread(self):  # issue 1764
+        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
+        self.assertIsNone(self.p94(p94_listed(13), held))
+        # A first attempt queued after this one, itself a first attempt, is passed over; behind a re-run of this pass,
+        # or with a time that cannot be read, the records are unread.
+        queued = a_pass(self.D, status="queued", conclusion=None, created_at="2026-12-08T16:26:00Z",
+                        run_started_at="2026-12-08T16:26:00Z")
+        self.assertEqual(self.p94(p94_listed(13, self.own(), queued), held), [second, rerun])
+        self.assertEqual(self.p94(p94_listed(13, self.own(), dict(queued, status="in_progress")), held), [second, rerun])
+        self.assertIsNone(self.p94(p94_listed(13, self.own(run_attempt=2), queued), held))
+        for made in ("2026-12-08T16:25:00Z", "2026-12-08T16:24:00Z"):
+            self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, created_at=made)), held), made)
+        # A re-run created after this one is no first attempt: it may yet record.
+        self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, run_attempt=2)), held))
+        for change in ({"run_started_at": None}, {"run_started_at": "2026-12-08 16:26:00"}, {"created_at": 1},
+                       {"status": None}, {"run_attempt": 0}):
+            self.assertIsNone(self.p94(p94_listed(13, self.own(), dict(queued, **change)), held), change)
+
+    def test_trial_p94_the_records_port_asks_as_list_7_was_asked(self):  # issue 1764
+        call = exchanges("P-94")[7]["request"]
+        sent = Recording(github.Replay([]))
+        passes.records(sent, json.loads((ROOT / "trials" / "P-94.json").read_text())["repo"], "trial/p-94",
+                       "p94-rerun-order.yml", self.D)
+        self.assertEqual([(r["method"], r["path"]) for r in sent.sent], [tuple(call["call"].split()[:2])])
+        self.assertEqual((sent.sent[0]["accept"], {k.lower(): v for k, v in sent.sent[0]["headers"].items()}),
+                         (call["headers"]["accept"], {"cache-control": call["headers"]["cache-control"]}))
+
+    def test_on_p94s_rows_a_rerun_listing_an_earlier_attempts_record_is_unread(self):  # issue 1764
+        # The artifact is read by run, not attempt: A's attempt 2, failed before its upload, may list attempt 1's record.
+        first, rerun, second = (a_record("2026-12-08T16:%s" % t) for t in ("18:20Z", "21:40Z", "18:45Z"))
+        failed = p94_listed(13, self.own())
+        failed["response"]["body"]["workflow_runs"][2]["conclusion"] = "failure"
+        self.assertIsNone(self.p94(failed, pass_stored(self.A, pass_zip(first)), pass_stored(self.B, pass_zip(second))))
+        self.assertEqual(self.p94(failed, pass_stored(self.A, pass_zip(rerun)), pass_stored(self.B, pass_zip(second))),
+                         [second, rerun])
+        # A re-run's record past its retention is unread; a first attempt's ends the reading.
+        self.assertIsNone(self.p94(failed, pass_stored(self.A, pass_zip(rerun), expired=True),
+                                   pass_stored(self.B, pass_zip(second))))
+        self.assertEqual(self.p94(p94_listed(0, self.own()), pass_stored(self.B, pass_zip(second)),
+                                  pass_stored(self.A, pass_zip(first), expired=True)), [second])
+
+    def test_on_p94s_rows_a_list_naming_a_run_twice_is_unread(self):  # issue 1764
+        twice = p94_listed(13, self.own())
+        rows = twice["response"]["body"]["workflow_runs"]
+        rows.insert(1, copy.deepcopy(rows[2]))
+        twice["response"]["body"]["total_count"] += 1
+        self.assertIsNone(self.p94(twice, pass_stored(self.A, pass_zip(a_record("2026-12-08T16:21:40Z"))) * 2,
+                                   pass_stored(self.B, pass_zip(a_record("2026-12-08T16:18:45Z")))))
+
+    def test_on_p94s_rows_passes_started_together_are_ordered_by_id(self):  # issue 1764
+        newer, older = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        tied = p94_listed(13, self.own())
+        rows = tied["response"]["body"]["workflow_runs"]
+        rows[1:] = [dict(rows[2], run_attempt=1, run_started_at=rows[1]["run_started_at"]), rows[1]]
+        self.assertEqual(self.p94(tied, pass_stored(self.B, pass_zip(newer)), pass_stored(self.A, pass_zip(older))),
+                         [older, newer])
+
+    def test_on_p94s_rows_runs_past_the_page_asked_for_are_unread(self):  # issue 1764
+        at, late = "2026-12-08T16:00:00Z", 48104600000
+        filler = [a_pass(late - 9 - i, conclusion="cancelled", created_at=at, run_started_at=at) for i in range(97)]
+        rerun, second = a_record("2026-12-08T16:21:40Z"), a_record("2026-12-08T16:18:45Z")
+        held = pass_stored(self.A, pass_zip(rerun)) + pass_stored(self.B, pass_zip(second))
+        self.assertEqual(self.p94(p94_listed(13, self.own(), *filler), held), [second, rerun])
+        last = a_pass(late, created_at="2026-12-08T16:30:00Z", run_started_at="2026-12-08T16:30:00Z")
+        self.assertIsNone(self.p94(p94_listed(13, self.own(), *filler, last),
+                                   pass_stored(late, pass_zip(a_record("2026-12-08T16:31:00Z"))), held))
 
 def open_page(numbers: list, total=None, more: bool = False, after=None, cursor="Y3Vyc29y", repo=HOME) -> dict:
     """A page of open pull requests, in the answer's shape `trials/P-32.json` recorded, asked as the items port asks."""
@@ -7505,6 +8128,25 @@ class Items(unittest.TestCase):
         many = [open_page([n], total=items.PAGES, more=True, after=None if n == 1 else "c%d" % (n - 1), cursor="c%d" % n)
                 for n in range(1, items.PAGES + 1)]
         self.assertEqual(self.read(*many)[1], False)
+
+    def test_each_listed_items_creation_is_handed_by_its_number(self):  # issue 1742
+        self.assertIn("nodes { number createdAt }", items.QUERY)
+        self.assertIn("nodes { number createdAt }", items.ISSUES)
+        pulls, issues = open_page([3, 4]), open_page([4, 8])
+        pulls["response"]["body"]["data"]["repository"]["pullRequests"]["nodes"] = [
+            {"number": 3, "createdAt": "2026-10-01T00:00:00Z"}, {"number": 4}]
+        created = {}
+        self.assertEqual(items.open_pull_requests(github.Replay([pulls]), HOME, created), ([3, 4], True))
+        self.assertEqual(created, {3: "2026-10-01T00:00:00Z", 4: None})
+        issues["request"]["body"] = {"query": items.ISSUES, "variables": dict(issues["request"]["body"]["variables"],
+                                                                               since="2026-09-30T23:59:59Z")}
+        listed = issues["response"]["body"]["data"]["repository"]
+        listed["issues"] = listed.pop("pullRequests")
+        listed["issues"]["nodes"] = [{"number": 4, "createdAt": "2026-09-01T00:00:00Z"}, {"number": 8, "createdAt": "x"}]
+        created = {}
+        self.assertEqual(items.open_issues(github.Replay([issues]), HOME, "2026-10-01T00:00:00Z", apart=[8], created=created),
+                         ([4], True))
+        self.assertEqual(created, {4: "2026-09-01T00:00:00Z", 8: "x"})
 
     def test_open_issues_are_listed_from_served_from_by_the_same_pages_and_none_with_no_date(self):  # S3, decision 0218
         # Only those updated at or after `issues.served_from`, asked in this query: an issue that has not moved since
@@ -10548,7 +11190,8 @@ class Opening(unittest.TestCase):
     @staticmethod
     def pull(number=7, login=OPENER, ref=OPENED_FROM, repo=OPENED_IN, base="main", draft=True):
         return {"number": number, "state": "open", "user": {"login": login, "type": "Bot"},
-                "head": {"ref": ref, "sha": LANDED, "repo": {"full_name": repo}}, "base": {"ref": base}, "draft": draft}
+                "head": {"ref": ref, "sha": LANDED, "repo": {"full_name": repo}}, "base": {"ref": base}, "draft": draft,
+                "merged": False}
 
     def opened(self, script, title="docs: say it (#12)", body="Closes #12\n\nText.", base="main"):
         """What the port read back, through the Role's token narrowed to the opening, and what it sent."""
@@ -10619,11 +11262,12 @@ class Opening(unittest.TestCase):
                                       self.READ: {"status": 200, "body": dict(listed[-1], number=7)}})
             self.assertEqual(back, {"state": "already_applied", "number": 7, "head": OPENED_FROM, "reason": None})
             self.assertNotIn(self.OPEN, [(r["method"], r["path"]) for r in sent])
-        # A recovered draft is claimed only as its read by number says: at another head, it is not this push's.
+        # A recovered draft is claimed only as its read by number says: at another head, it is not this push's, and
+        # no number is given for closing one this call did not open (issue 838).
         back, _ = self.opened({self.LIST: {"status": 200, "body": [self.pull()]},
                                self.READ: {"status": 200, "body": dict(self.pull(), head={
                                    "ref": OPENED_FROM, "sha": "b" * 40, "repo": {"full_name": OPENED_IN}})}})
-        self.assertEqual(back["state"], "sent")
+        self.assertEqual((back["state"], back["number"]), ("sent", None))
 
     def test_an_opening_not_read_back_whole_claims_nothing_and_says_why(self):
         listed = {"status": 200, "body": []}
@@ -10662,9 +11306,129 @@ class Opening(unittest.TestCase):
                 ({self.LIST: listed, self.OPEN: made, self.READ: {"status": 404, "body": {}}}, "sent", None),
                 ({self.LIST: listed, self.OPEN: {"status": 201, "body": {"number": "7"}}}, "sent", None),
                 ({self.LIST: listed, self.OPEN: {"status": 201, "body": {"number": 0}}}, "sent", None)):
+            # A draft taken but not read back carries the number GitHub gave it, that it may be closed (issue 838).
+            number = 7 if state == "sent" and script.get(self.OPEN) is made else None
             back, _ = self.opened(script)
-            self.assertEqual((back["state"], back["number"], back["reason"]), (state, None, reason), (script, state))
+            self.assertEqual((back["state"], back["number"], back["reason"]), (state, number, reason), (script, state))
             self.assertEqual(apply.opened("e1", 12, OPENED_FROM, back)["key"], None)
+
+    def closed(self, script, number=7, branch=OPENED_FROM):
+        """What closing draft `number` read back, through the Role's token narrowed to closing it, and what it sent."""
+        scripted = self.Scripted(script)
+        sender = effects.Allowed(scripted, *opening.closing(OPENED_IN, branch, number))
+        return opening.close(sender, OPENED_IN, branch, number, OPENER), scripted.sent
+
+    def test_a_roles_token_closes_one_pull_request_by_its_number_and_reads_it_alone(self):  # issue 838
+        permits, patterns = opening.closing(OPENED_IN, OPENED_FROM, 7)
+        allowed = effects.Allowed(self.Scripted({}), permits, patterns)
+        for req, sends in ((github.request(*self.READ), True),
+                           (github.request("PATCH", self.READ[1], body={"state": "closed"}), True),
+                           (github.request("PATCH", self.READ[1], body={"state": "open"}), False),
+                           (github.request("PATCH", self.READ[1], body={"state": "closed", "title": "t"}), False),
+                           (github.request("PATCH", self.READ[1], body={"draft": False}), False),
+                           (github.request("PATCH", self.READ[1]), False),
+                           (github.request("GET", "/repos/%s/pulls/8" % OPENED_IN), False),
+                           (github.request("PATCH", "/repos/%s/pulls/8" % OPENED_IN, body={"state": "closed"}), False),
+                           (github.request("PATCH", "/repos/combsmith/other/pulls/7", body={"state": "closed"}), False),
+                           (github.request("PATCH", "/repos/%s/issues/7" % OPENED_IN, body={"state": "closed"}), False),
+                           (github.request("GET", self.READ[1], body={"state": "closed"}), False),
+                           (github.request(*self.LIST), False)):
+            try:
+                allowed.send(req)
+                sent = True
+            except github.Unanswered:
+                sent = False
+            self.assertEqual(sent, sends, (req["method"], req["path"], req["body"]))
+        # The token is bound to the number told: one for 8 reads and closes 8, never 7.
+        eight = effects.Allowed(self.Scripted({}), *opening.closing(OPENED_IN, OPENED_FROM, 8))
+        for path, sends in (("/repos/%s/pulls/8" % OPENED_IN, True), (self.READ[1], False)):
+            for req in (github.request("GET", path), github.request("PATCH", path, body={"state": "closed"})):
+                try:
+                    eight.send(req)
+                    sent = True
+                except github.Unanswered:
+                    sent = False
+                self.assertEqual(sent, sends, (req["method"], path))
+        for repo, branch, number in (("combsmith/..", OPENED_FROM, 7), (OPENED_IN, "main", 7), (OPENED_IN, None, 7),
+                                     (OPENED_IN, OPENED_FROM, 10 ** 19), (OPENED_IN, OPENED_FROM, 7.0),
+                                     (OPENED_IN, OPENED_FROM, 0), (OPENED_IN, OPENED_FROM, True),
+                                     (OPENED_IN, OPENED_FROM, "7"), (OPENED_IN, OPENED_FROM, -7)):
+            self.assertEqual(opening.closing(repo, branch, number), ({}, []), (repo, branch, number))
+            self.assertEqual(opening.close(self.Scripted({}), repo, branch, number, OPENER),
+                             {"state": "refused", "number": None, "reason": opening.TOLD_WRONGLY})
+        for login in (None, "", 7):
+            self.assertEqual(opening.close(self.Scripted({}), OPENED_IN, OPENED_FROM, 7, login)["reason"],
+                             opening.TOLD_WRONGLY)
+
+    def test_a_draft_left_sent_is_closed_only_when_its_own_and_claimed_only_when_read_back_closed(self):  # issue 838
+        shut = dict(self.pull(), state="closed")
+        edit = ("PATCH", self.READ[1])
+        back, sent = self.closed({self.READ: {"status": 200, "body": self.pull()},
+                                  edit: {"status": 200, "body": shut}})
+        # The script answers the read open both times, so the edit is not read back as closed.
+        self.assertEqual(back, {"state": "sent", "number": 7, "reason": None})
+        self.assertEqual([(r["method"], r["path"]) for r in sent], [self.READ, edit, self.READ])
+        self.assertEqual(sent[1]["body"], {"state": "closed"})
+
+        class Shuts(self.Scripted):
+            """A script whose read of the pull request answers `after` once the edit was sent."""
+            def __init__(self, script, after):
+                super().__init__(script)
+                self.after = after
+
+            def send(self, req):
+                answer = super().send(req)
+                if req["method"] == "PATCH":
+                    self.script[("GET", req["path"])] = self.after
+                return answer
+        for after, state in (({"status": 200, "body": shut}, "closed"), ({"status": 403, "body": {}}, "sent"),
+                             ({"status": 200, "body": dict(shut, state="open")}, "sent"),
+                             ({"status": 200, "body": dict(shut, number=8)}, "sent"),
+                             ({"status": 200, "body": dict(shut, number=7.0)}, "sent"),
+                             ({"status": 200, "body": dict(shut, head=dict(shut["head"], repo={"full_name": "someone/widgets"}))},
+                              "sent"),
+                             ({"status": 200, "body": dict(shut, head=dict(shut["head"], ref="factory-work/issue-12-2"))},
+                              "sent"),
+                             ({"status": 200, "body": dict(shut, user={"login": "someone", "type": "Bot"})}, "sent"),
+                             ({"status": 404, "body": {}}, "sent")):
+            shuts = Shuts({self.READ: {"status": 200, "body": self.pull()}, edit: {"status": 200, "body": shut}}, after)
+            sender = effects.Allowed(shuts, *opening.closing(OPENED_IN, OPENED_FROM, 7))
+            self.assertEqual(opening.close(sender, OPENED_IN, OPENED_FROM, 7, OPENER),
+                             {"state": state, "number": 7, "reason": None}, after)
+        # An edit answered 200 with no body was taken: it is read back, and claimed as that read says.
+        shuts = Shuts({self.READ: {"status": 200, "body": self.pull()}, edit: {"status": 200, "body": None}},
+                      {"status": 200, "body": shut})
+        sender = effects.Allowed(shuts, *opening.closing(OPENED_IN, OPENED_FROM, 7))
+        self.assertEqual(opening.close(sender, OPENED_IN, OPENED_FROM, 7, OPENER), {"state": "closed", "number": 7, "reason": None})
+        self.assertEqual(len(shuts.sent), 3)
+        # One not its own, or not read, is not closed, and nothing is sent to close it.
+        for read in ({"status": 200, "body": self.pull(login="someone")}, {"status": 200, "body": self.pull(ref="x")},
+                     {"status": 200, "body": self.pull(repo="someone/widgets")},
+                     {"status": 200, "body": self.pull(number=8)},
+                     {"status": 200, "body": dict(self.pull(), user={"login": OPENER, "type": "User"})},
+                     {"status": 200, "body": dict(self.pull(), state="merged")},
+                     # One marked ready, or merged, or numbered as no int, is no draft left to close.
+                     {"status": 200, "body": self.pull(draft=False)},
+                     {"status": 200, "body": {k: v for k, v in self.pull().items() if k != "draft"}},
+                     {"status": 200, "body": dict(self.pull(), state="closed", merged=True)},
+                     {"status": 200, "body": {k: v for k, v in self.pull().items() if k != "merged"}},
+                     {"status": 200, "body": dict(self.pull(), number=7.0)},
+                     {"status": 404, "body": {}}, {"status": 200, "body": None}, github.Unanswered("no answer")):
+            back, sent = self.closed({self.READ: read, edit: {"status": 200, "body": shut}})
+            self.assertEqual(back, {"state": "failed", "number": 7, "reason": "pull_not_ours"}, read)
+            self.assertEqual([(r["method"], r["path"]) for r in sent], [self.READ], read)
+        back, sent = self.closed({self.READ: {"status": 200, "body": shut}})
+        self.assertEqual((back, len(sent)), ({"state": "already_closed", "number": 7, "reason": None}, 1))
+        for answer, state, reason in (({"status": 422, "body": {}}, "failed", "write_refused"),
+                                      ({"status": 502, "body": None}, "failed", "write_unanswered"),
+                                      (OSError("reset"), "failed", "write_unanswered"),
+                                      ({"status": "200", "body": shut}, "failed", "write_unanswered"),
+                                      ({"status": 403, "body": {}}, "refused", "token_refused"),
+                                      ({"status": 401, "body": {}}, "refused", "token_refused")):
+            back, _ = self.closed({self.READ: {"status": 200, "body": self.pull()}, edit: answer})
+            self.assertEqual(back, {"state": state, "number": 7, "reason": reason}, answer)
+        back, _ = self.closed({self.READ: {"status": 403, "body": {}}})
+        self.assertEqual(back, {"state": "refused", "number": 7, "reason": "token_refused"})
 
     def test_a_listed_pull_request_that_says_not_whether_a_person_or_an_app_opened_it_posts_nothing(self):
         # One that does not say it is a person's or an App's may be the App's own draft: none is opened (issue 1346).

@@ -1542,6 +1542,23 @@ class Passes(unittest.TestCase):
                 self.assertEqual(run.with_structure(crowded, given, told)["omitted"],
                                  [crowded["omitted"][0], {"kind": "structure", "texts": 1, "characters": 0}, crowded["omitted"][1]])
 
+    def test_a_fault_while_making_the_structure_text_leaves_it_out_and_said(self):
+        the_task = built()
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "kernel"))
+            with open(os.path.join(d, "kernel", "decide.py"), "w") as f:
+                f.write("def decide():  return \"act\"\n")
+            for fault in (RecursionError, MemoryError, ValueError):
+                with self.subTest(fault=fault), unittest.mock.patch.object(structure, "text", side_effect=fault):
+                    cli = CLI()
+                    r = run.answer(the_task, JOB, dict(switched(structure=True), release=the_task["release"]), cli,
+                                   Clock(*[0.0] * 20), SESSION, d)
+                    self.assertEqual((r["status"], len(cli.asked())), ("completed", 1))
+                    args = cli.asked()[0]["args"]
+                    shown = json.loads(args[args.index("-p") + 1].split(engine.TASK, 1)[1])
+                    self.assertEqual((shown["texts"], shown["omitted"]),
+                                     (the_task["texts"], [{"kind": "structure", "texts": 1, "characters": 0}]))
+
     def test_a_task_is_split_at_each_changed_files_header_within_a_bound(self):
         the_task = built()
         parts = passes.split(the_task)
@@ -1865,6 +1882,63 @@ class Job(unittest.TestCase):
             finally:
                 os.chdir(here)
             self.assertFalse((where / "other").exists())
+
+    def test_a_refused_run_prints_why_and_no_text_it_read(self):  # issue 1779
+        import contextlib
+        import io
+        short = facts()
+        short["complete"] = dict(short["complete"], **{next(iter(short["complete"])): False})
+
+        def raises(err):
+            def stand_in(*args, **kwargs):
+                raise err
+            return stand_in
+        cases = (("facts read short", {"facts": short}, None,
+                  "harness.run: Refused: the facts of Run %s were read short\n" % RUN),
+                 ("a schema's complaint", {}, (run.task, "build", raises(task.Refused("task: $.x: 'OUTSIDE' is not one of"))),
+                  "harness.run: Refused: task\n"),
+                 ("a Stop's code", {}, (run.steps, "new_folder", raises(run.steps.Stop("path_outside"))),
+                  "harness.run: Stop: path_outside\n"),
+                 ("a file that is no JSON", {"facts": "OUTSIDE {"}, None, "harness.run: JSONDecodeError\n"),
+                 ("a Run id given that is no id", {"run": "r_01JA7Q OUTSIDE"}, None,
+                  "harness.run: Refused: the Run id cannot be read\n"),
+                 ("a Run id with a slash", {"run": "r_01JA7Q/OUTSIDE"}, None,
+                  "harness.run: Refused: the Run id cannot be read\n"),
+                 ("a refusal of two lines", {}, (run.task, "build", raises(task.Refused("pr-review's\nOUTSIDE"))),
+                  "harness.run: Refused\n"),
+                 ("a refusal with a carriage return", {}, (run.task, "build", raises(task.Refused("a\rOUTSIDE"))),
+                  "harness.run: Refused\n"),
+                 ("a refusal of 201 characters", {}, (run.steps, "new_folder", raises(run.steps.Stop("a" * 201))),
+                  "harness.run: Stop\n"),
+                 ("a refusal of 200 characters", {}, (run.steps, "new_folder", raises(run.steps.Stop("a" * 200))),
+                  "harness.run: Stop: %s\n" % ("a" * 200)),
+                 ("a sentence with a semicolon", {"out": True}, None,
+                  "harness.run: Refused: OUT exists; the Result is written into a new directory\n"),
+                 ("a file the job cannot write", {}, (run.steps, "new_folder", raises(OSError("OUTSIDE"))),
+                  "harness.run: OSError\n"))
+        for why, written, patched, line in cases:
+            with tempfile.TemporaryDirectory() as d:
+                where = pathlib.Path(d)
+                paths = self.files(where)
+                paths[1] = written.pop("run", paths[1])
+                if written.pop("out", False):
+                    (where / "out").mkdir()
+                for name, value in written.items():
+                    (where / ("%s.json" % name)).write_text(value if isinstance(value, str) else json.dumps(value))
+                printed, errors, here = io.StringIO(), io.StringIO(), pathlib.Path.cwd()
+                module, name, stand_in = patched or (None, None, None)
+                original = getattr(module, name) if patched else None
+                try:
+                    if patched:
+                        setattr(module, name, stand_in)
+                    os.chdir(where)
+                    with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(errors):
+                        self.assertEqual(run.main(paths, JOB), 1, why)
+                finally:
+                    os.chdir(here)
+                    if patched:
+                        setattr(module, name, original)
+                self.assertEqual((printed.getvalue(), errors.getvalue()), ("", line), why)
 
     def test_the_cli_starts_in_an_empty_directory_with_only_its_environment(self):  # decision 0004
         stand_in = ("import json, os, sys\n"
@@ -3224,7 +3298,7 @@ class Structure(unittest.TestCase):
             "a.py", 1, " class C:\n     size = 1\n-    def m(self):\n-        pass\n+def g():\n+    pass\n")))
 
     def test_a_change_to_no_python_or_a_file_removed_is_shown_nothing(self):
-        with unittest.mock.patch.object(structure, "parse", side_effect=AssertionError("parsed")):
+        with unittest.mock.patch.object(structure, "_parse", side_effect=AssertionError("parsed")):
             self.assertEqual(structure.text(self.FILES, change("README.md", 1, "+f\n")), "")
         self.assertEqual(structure.text(self.FILES, change("", 1, "-x = 1\n", old="pkg/gone.py")), "")
         self.assertEqual(structure.text(self.FILES, change("pkg/mod.py", 2, "+\n")), "")
@@ -3240,19 +3314,25 @@ class Structure(unittest.TestCase):
         files["pkg/mod.py"] = self.MOD
         self.assertIn("Left out: 2 other files too deep or too large to parse, so not searched;",
                       structure.text(files, change("pkg/mod.py", 4, "+    return 1\n")))
+        both = structure.text(dict(self.FILES, **{"pkg/deep.py": deep}),
+                              change("pkg/mod.py", 4, "+    return 1\n") + change("pkg/deep.py", 1, "+x\n"))
+        self.assertIn("Left out: changed files too deep or too large to parse: pkg/deep.py;", both)
+        self.assertNotIn("other files", both)
         # Within the bound, the same line parses.
-        structure.parse("x = (" + "-1, " * (structure.DEEPEST - 2) + ")\n")
+        structure.parse("x = (" + "-1,\n" * (structure.DEEPEST - 2) + ")\n")
 
     def test_the_parser_refuses_each_text_that_could_crash_it_before_ast_parse_sees_it(self):
-        line = "x = (" + "-1, " * (structure.DEEPEST - 2) + ")\n"       # as many operators as a line may hold
+        line = "x = (" + "-1,\n" * (structure.DEEPEST - 2) + ")\n"       # as many operators as a line may hold, on short lines
         deep = ["if x:\n    pass\n" + "elif x:\n    pass\n" * (structure.DEEPEST + 1), line.replace("(", "(-1, ", 1),
                 'x = f"{%s1%s}"\n' % ("(" * structure.DEEPEST, ")" * structure.DEEPEST), "x = (\n"]
         # What tokenize on Python 3.9 alone reads as error tokens, the last slowly; a later Python's ast.parse refuses it.
         quirks = ["x = 1\n$\n", "a" + "\u00a0" * (structure.BLANKS + 1) + "b\n"]
         with unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")):
             for text in deep + (quirks if sys.version_info < (3, 10) else []):
-                with self.assertRaises(structure.Unparsed, msg=text[:40]):
+                with self.assertRaises(structure.Unparsed, msg=text[:40]) as refused:
                     structure.parse(text)
+                if text in deep[:2]:      # the f-string is refused otherwise on 3.12
+                    self.assertEqual(str(refused.exception), "too deep", text[:40])
         for text in quirks + ["x = 1 +\n"]:
             with self.assertRaises(structure.Unparsed, msg=text[:40]):
                 structure.parse(text)
@@ -3264,6 +3344,28 @@ class Structure(unittest.TestCase):
             self.assertIsInstance(structure.parse("x = not not y\n"), structure.ast.Module)
             with self.assertRaises(structure.Unparsed):
                 structure.parse("x = not not not y\n")
+        # A number of as many characters as a later Python's ast.parse reads is parsed; one past it is refused first.
+        # Python 3.9 reads an f-string as one token: its runs of digits are held to the same bound.
+        self.assertEqual(structure.DIGITS, 4300)
+        for number in ("1" * structure.DIGITS, 'f"{%s}"' % ("1" * structure.DIGITS)):
+            self.assertIsInstance(structure.parse("x = %s\n" % number), structure.ast.Module)
+        with unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")):
+            for number in ("1" * (structure.DIGITS + 1), "1" + "_1" * (structure.DIGITS // 2), "0x" + "f" * structure.DIGITS,
+                           "1." + "5" * structure.DIGITS,
+                           'f"{%s}"' % ("1" * (structure.DIGITS + 1))):
+                with self.assertRaises(structure.Unparsed, msg=number[:40]):
+                    structure.parse("x = %s\n" % number)
+        # Python 3.12 splits an f-string into tokens; a 3.9 one is given here, at the bound and past it.
+        end = structure.tokenize.TokenInfo(structure.tokenize.ENDMARKER, "", (2, 0), (2, 0), "")
+        for number in ("1" * structure.DIGITS, "_" * (structure.DIGITS + 1), "1" * (structure.DIGITS + 1),
+                       "1" + "_1" * (structure.DIGITS // 2)):
+            fstring = structure.tokenize.TokenInfo(structure.tokenize.STRING, 'f"{%s}"' % number, (1, 0), (1, 0), "")
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", return_value=iter([fstring, end])), \
+                    unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
+                if len(number) > structure.DIGITS and number[0] == "1":
+                    self.assertRaises(structure.Unparsed, structure.parse, "x\n")
+                else:
+                    self.assertEqual(structure.parse("x\n"), "parsed")
         # As many elif as a text may hold, at a bound low enough for any Python's ast.parse to read.
         with unittest.mock.patch.object(structure, "DEEPEST", 50):
             self.assertIsInstance(structure.parse("if x:\n    pass\n" + "elif x:\n    pass\n" * 50), structure.ast.Module)
@@ -3275,7 +3377,13 @@ class Structure(unittest.TestCase):
         self.assertEqual(structure.text(files, diff), structure.HEAD + (
             "ok.py:4 g (function)\n  called from: none found\n  tests: none found\n"
             "Left out: 1 changed files of Python whose paths are not plain; "
-            "1 changed functions or classes whose names are not plain.\n"))
+            "1 changed functions or classes whose names are not plain; "
+            "3 files of Python whose paths are not plain, changed or not, so not searched.\n"))
+        self.assertIn("Left out: 1 files of Python whose paths are not plain, changed or not, so not searched.\n",
+                      structure.text({"ok.py": "def f():\n    pass\n", "odd caller.py": "from ok import f\nf()\n"},
+                                     change("ok.py", 2, "+    pass\n")))
+        self.assertEqual(structure.text(files, change("a b.py", 2, "+    pass\n")),
+                         structure.HEAD + "Left out: 1 changed files of Python whose paths are not plain.\n")
         quoted = ('+++ "b/a\\tb.py"', "+++ b/a b.py\t", '+++ "b/\\303\\251.py"')
         self.assertEqual(structure.touched("".join("diff --git x\n%s\n@@ -1 +1 @@\n+x\n" % row for row in quoted)), ({}, 3))
         names = {"a.py": "def %s():\n    pass\n\ndef %s():\n    pass\n" % ("f" * 100, "g" * 101)}
@@ -3322,7 +3430,8 @@ class Structure(unittest.TestCase):
                           structure.text(dict(files, **{"a.py": "def (:\n"}), diff))
         size = len(many) + len(files["b.py"])
         with unittest.mock.patch.multiple(structure, BYTES=size):
-            self.assertIn("Left out: 2 files past the bound of %d files or %d characters" % (structure.FILES, size),
+            self.assertIn("Left out: 2 files past the bound of %d files, %d characters or %d tokens" % (
+                structure.FILES, size, structure.TOKENS),
                           structure.text(files, diff))
             self.assertIn("called from: b.py\n", structure.text(files, diff))
         with unittest.mock.patch.multiple(structure, FILE_BYTES=len(many), NAMED=2):
@@ -3335,19 +3444,167 @@ class Structure(unittest.TestCase):
             text = structure.text({p: "x = 1\n" for p in names}, "".join(change(p, 1, "+x = 1\n") for p in names))
         self.assertIn("too large to parse: p0.py, p1.py, and 1 more.\n", text)
 
+    def test_a_file_past_a_bound_of_tokens_is_left_out_and_said(self):
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=5):
+            self.assertIsInstance(structure.parse("x = 1\n"), structure.ast.Module)     # five tokens, the last its end
+            with self.assertRaises(structure.Unparsed):
+                structure.parse("x = 12\n" * 2)
+        # Each of an f-string's fields parses into nodes, though Python 3.9 reads the whole string as one token.
+        fields = 'x = f"' + "{a}" * 40 + '"\n'
+        string = fields[4:-1]
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=len(fields) + 4 + len(string) * 40 // structure.FIELD_SCAN):
+            self.assertIsInstance(structure.parse(fields), structure.ast.Module)
+        if sys.version_info >= (3, 12):     # where it is split into tokens, each is charged once and no more
+            for most, parsed in ((126, True), (125, False)):
+                with unittest.mock.patch.multiple(structure, FILE_TOKENS=most):
+                    self.assertEqual(self._parses(fields), parsed)
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=100):
+            with self.assertRaises(structure.Unparsed):
+                structure.parse(fields)
+        # A file ast.parse refuses still spends its tokens, leaving the next file no room.
+        with unittest.mock.patch.multiple(structure, TOKENS=26):
+            shown = structure.text({"a.py": "def f():\n    pass\n", "aa.py": "x = 1 +\n", "b.py": "import a\na.f()\n"},
+                                   change("a.py", 2, "+    pass\n"))       # 11, 6 and 10 tokens
+        self.assertIn("Left out: 1 files past the bound of %d files, %d characters or 26 tokens" % (
+            structure.FILES, structure.BYTES), shown)
+        files = {"a.py": "def f():\n    pass\n", "b.py": "import a\na.f()\n", "c.py": "import a\na.f()\n"}   # 11, 10, 10
+        diff = change("a.py", 2, "+    pass\n")
+        with unittest.mock.patch.multiple(structure, TOKENS=21):
+            self.assertTrue(structure.text(files, diff).endswith("called from: b.py\n  tests: none found\nLeft out: 1 files"
+                                                                 " past the bound of %d files, %d characters or 21 tokens,"
+                                                                 " so not searched.\n" % (structure.FILES, structure.BYTES)))
+        # A file refused for the room spends the rest of it, as one that is no Python spends its 4, never said past the bound.
+        with unittest.mock.patch.multiple(structure, TOKENS=25):
+            shown = structure.text(dict(files, **{"a0.py": "def (:\n", "a1.py": "import a\na.f()\n" + "x = 1\n" * 2}), diff)
+        self.assertIn("called from: none found\n", shown)
+        self.assertIn("Left out: 3 files past the bound", shown)
+        self.assertIn("; 1 other files too deep or too large to parse", shown)
+        with unittest.mock.patch.multiple(structure, TOKENS=24):
+            self.assertIn("called from: none found\n", structure.text(dict(files, **{"a0.py": "def (:\n"}), diff))
+        with unittest.mock.patch.multiple(structure, TOKENS=20):
+            self.assertIn("Left out: 2 files past the bound", structure.text(files, diff))
+        with unittest.mock.patch.multiple(structure, TOKENS=11):
+            self.assertIn("not parsed: b.py; 1 files", structure.text(files, diff + change("b.py", 1, "+import a\n")))
+        # Within the trees' bound, a file past its own is too large to parse, never past the bound.
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=10, TOKENS=21):
+            self.assertEqual(structure.text(files, diff), structure.HEAD + (
+                "Left out: changed files too deep or too large to parse: a.py.\n"))
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=11, TOKENS=21):
+            self.assertIn("called from: b.py\n", structure.text(files, diff))
+
+    def _parses(self, text: str) -> bool:
+        try:
+            return isinstance(structure.parse(text), structure.ast.Module)
+        except structure.Unparsed:
+            return False
+
+    def test_a_python_3_9_fstring_is_charged_its_length_for_each_field(self):
+        # Python 3.12 splits an f-string into tokens; two 3.9 ones are given here, at the bound and past it.
+        body = 'f"' + "x" * 2000 + "{a}{b}" * 50 + '"'
+        charged = 4 + 2 * (len(body) + len(body) * 100 // structure.FIELD_SCAN)     # four tokens, characters, each `{`
+        self.assertEqual((structure.FIELD_SCAN, charged), (1000, 5070))
+        end = structure.tokenize.TokenInfo(structure.tokenize.ENDMARKER, "", (2, 0), (2, 0), "")
+        string = structure.tokenize.TokenInfo(structure.tokenize.STRING, body, (1, 1), (1, 1), "")
+        for most in (charged, charged - 1):
+            tokens = [structure.tokenize.TokenInfo(structure.tokenize.NAME, "x", (1, 0), (1, 1), ""), string, string, end]
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", return_value=iter(tokens)), \
+                    unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
+                if most == charged:
+                    self.assertEqual(structure._parse("x\n", most), ("parsed", charged))
+                else:
+                    self.assertRaises(structure.Unparsed, structure._parse, "x\n", most)
+
+    def test_a_tokens_line_and_an_fstrings_fields_are_charged_the_text_they_scan(self):
+        # Python 3.12's tokens, given on any version: a line of 10,000 characters, a field's five marks and an f-string, a
+        # `{` past the f-string, and a line of 100 non-ASCII characters.
+        token, op, line = structure.tokenize.TokenInfo, structure.tokenize.OP, "c" * 2000
+        tokens = [token(structure.tokenize.NAME, "a", (1, 0), (1, 1), "a" * 9999 + "\n"),     # 1 and 5 for its line
+                  token(structure.FSTRING[0], 'f"', (2, 0), (2, 2), line)]        # 1 and 1 for each line hereafter
+        # Each mark: the text not yet read, 6,000 bytes in 3,000 characters, and its line, at 8,000 a unit.
+        tokens += [token(op, mark, (2, 2), (2, 3), line) for mark in ("{", ":", "!", "!=", "}")]
+        # An f-string in a field: 1 and 1 for each token, its `{` a mark too, its `+` none.
+        tokens += [token(kind, mark, (2, 3), (2, 4), line) for kind, mark in (
+            (structure.FSTRING[0], "f'"), (op, "{"), (op, "+"), (structure.FSTRING[1], "'"))]
+        tokens += [token(structure.FSTRING[1], '"', (2, 3), (2, 4), line), token(op, "{", (3, 0), (3, 1), line),
+                   token(structure.tokenize.NAME, "a", (4, 0), (4, 1), "\u00e9" * 100),      # 1 and 3,200 // 2,000
+                   token(structure.tokenize.ENDMARKER, "", (5, 0), (5, 0), "")]
+        charged = 6 + 2 + 5 * (2 + 1) + 2 + (2 + 1) + 2 + 2 + 2 + 2 + 2 + 1
+        self.assertEqual((structure.SCAN, structure.WIDE, structure.REST, charged), (2000, 32, 8000, 39))
+        marks = ("FSTRING_START", "FSTRING_END") if sys.version_info >= (3, 12) else ()
+        self.assertEqual(structure.FSTRING, tuple(getattr(structure.tokenize, mark) for mark in marks) or (-1, -2))
+        text = "a" * 9999 + "\n" + "\u00e9" * 3000
+
+        def given(readline):
+            readline()      # its first line is read before these tokens are given
+            return iter(tokens)
+        for most in (charged, charged - 1):
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
+                    unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
+                if most == charged:
+                    self.assertEqual(structure._parse(text, most), ("parsed", charged))
+                else:
+                    self.assertRaises(structure.Unparsed, structure._parse, text, most)
+
+    def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
+        files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
+                 "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n",
+                 "bar.py": "class Bar(dict):\n    def __init__(self):\n        super().__init__()\n"}
+        self.assertEqual(structure.text(files, change("a.py", 3, "+        self.x = x\n")), structure.HEAD + (
+            "a.py:2 Foo.__init__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo\n"))
+        files["a.py"] += "\n    def __len__(self):\n        return 1\n"
+        files["tests/test_len.py"] = ("from a import Foo\n\nobj = Foo(1)\n\n\ndef test_len():\n    len(Foo(1))\n\n\n"
+                                      "def test_by_name():\n    obj.__len__()\n")
+        self.assertIn("Foo.__len__ (method)\n  called from: b.py\n  tests: tests/test_a.py::test_foo, "
+                      "tests/test_len.py::test_len, tests/test_len.py::test_by_name\n",
+                      structure.text(files, change("a.py", 6, "+        return 1\n")))
+        files["a.py"] += "\n    def __helper(self):\n        pass\n\n    def helper__(self):\n        pass\n"
+        self.assertIn("Foo.__helper (method)\n  called from: none found\n",
+                      structure.text(files, change("a.py", 9, "+        pass\n")))
+        self.assertIn("Foo.helper__ (method)\n  called from: none found\n",
+                      structure.text(files, change("a.py", 12, "+        pass\n")))
+        files["a.py"] += "\n    def size(self):\n        return self.__len__()\n"
+        self.assertIn("Foo.__len__ (method)\n  called from: a.py, b.py\n",
+                      structure.text(files, change("a.py", 6, "+        return 1\n")))
+
+    def test_a_relative_import_past_the_top_package_binds_nothing(self):
+        files = {"pkg/mod.py": "def f():\n    pass\n", "pkg/sub/far.py": "from .... import mod\n\nmod.f()\n",
+                 "pkg/sub/next.py": "from ...pkg import mod\n\nmod.f()\n", "pkg/sub/near.py": "from .. import mod\n\nmod.f()\n",
+                 "top.py": "from .pkg import mod\n\nmod.f()\n"}
+        self.assertIn("called from: pkg/sub/near.py\n", structure.text(files, change("pkg/mod.py", 2, "+    pass\n")))
+
+    def test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found(self):
+        files = {"a.py": "x = 1\n", "b.py": "def f():\n    pass\n"}
+        diff = change("a.py", 1, "+x = 1\n") + change("b.py", 2, "+    pass\n")
+        for bound in ({"FILES": 1}, {"BYTES": len(files["a.py"])}):
+            with unittest.mock.patch.multiple(structure, **bound):
+                self.assertEqual(structure.text(files, diff), structure.HEAD + (
+                    "Left out: changed files past the bound of %d files, %d characters or %d tokens, so not parsed: "
+                    "b.py.\n" % (structure.FILES, structure.BYTES, structure.TOKENS)), bound)
+        files = {"a.py": "def f():\n    pass\n", "b.py": "def g():\n    pass\n", "c.py": "x = 1\n", "d.py": "x = 1\n"}
+        diff = change("a.py", 2, "+    pass\n") + change("b.py", 2, "+    pass\n") + change("c.py", 1, "+x = 1\n")
+        with unittest.mock.patch.multiple(structure, FILES=1):
+            self.assertTrue(structure.text(files, diff).endswith(
+                "Left out: changed files past the bound of 1 files, %d characters or %d tokens, so not parsed: b.py, "
+                "c.py; 1 files past the bound of 1 files, %d characters or %d tokens, so not searched.\n"
+                % ((structure.BYTES, structure.TOKENS) * 2)))
+            self.assertTrue(structure.text({"a.py": files["a.py"], "b.py": files["b.py"]}, diff).endswith(
+                "so not parsed: b.py.\n"))
+
 
 class StructureCost(unittest.TestCase):
     """The work harness/structure.py does grows with its input's size, never with its square (issue 1677)."""
 
     def timed(self, files: dict, diff: str) -> float:
         start = time.monotonic()
-        structure.text(files, diff)
+        self.shown = structure.text(files, diff)     # held too, so a file skipped by a bound never passes for fast
         return time.monotonic() - start
 
     def test_a_long_dotted_chain_costs_no_more_than_its_length(self):
-        # Read link by link, these lines took about 20 s on the desk.
-        files = {"a.py": "def f():\n    pass\n", "b.py": "".join("x%d = a%s\n" % (i, ".a" * 9000) for i in range(6))}
+        # Read link by link, these chains took about 20 s on the desk; a link to a line keeps each line short.
+        files = {"a.py": "def f():\n    pass\n",
+                 "b.py": "".join("x%d = (a%s)\n" % (i, "\n.a" * 9000) for i in range(6)) + "from a import f\nf()\n"}
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("called from: b.py\n", self.shown)
         index = structure.index(structure.parse(files["b.py"]), "b.py")
         self.assertEqual(max(len(chain.split(".")) for chain in index["chain"]), structure.CHAIN)
 
@@ -3358,6 +3615,77 @@ class StructureCost(unittest.TestCase):
                  "tests/test_p.py": "from p import f\n" + "".join(
                      "def test_%d():\n    pass\n" % i for i in range(n)) + "f\n" * n}
         self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 3)
+        self.assertIn("tests: tests/test_p.py\n", self.shown)
+
+    def test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count(self):
+        # Each case looked up in a list of the others took about 25 s on the desk.
+        n = 64000
+        files = {"p.py": "def f():\n    pass\n",
+                 "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=structure.TOKENS):      # 768,000 tokens
+            self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
+        self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
+        self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
+
+    def test_an_fstring_of_many_fields_costs_no_more_than_its_length(self):
+        # Python 3.9 looks for each field from the string's start, and CI's 3.12.3 copies the line for each token:
+        # uncharged, these took about 10 s on the desk's 3.9 and 12 s on CI.
+        crafted = 'x = f"' + "x" * 464000 + "{a}{bc}" * 4995 + '"\n'
+        files = dict({"b%d.py" % i: crafted for i in range(6)}, **{"a.py": "def f():\n    pass\n"})
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("a.py:1 f (function)\n", self.shown)
+        # On 3.9 the first refused file spends the trees' room it was charged, so the rest are past the bound; 3.12 charges
+        # each token its line, and refuses each file within its own room.
+        past, deep = (5, 1) if sys.version_info < (3, 12) else (1, 5)
+        self.assertIn("Left out: %d files past the bound of %d files, %d characters or %d tokens, so not searched; %d other files"
+                      " too deep or too large to parse, so not searched.\n"
+                      % (past, structure.FILES, structure.BYTES, structure.TOKENS, deep), self.shown)
+
+    def test_a_long_line_or_the_fields_before_a_long_text_cost_no_more_than_the_text_they_scan(self):
+        # Uncharged, Python 3.12.3 took 13 s to read the line of tokens and 2 s the non-ASCII one, and every 3.12 about 4 s
+        # to parse the fields and 15 s the `!=` marks.
+        files = {"a.py": "def f():\n    pass\n", "b0.py": "x = [" + "a," * 200000 + "]\n",
+                 "b1.py": "f'{a}'\n" * 20000 + "#" + "c" * 3000000 + "\n",
+                 "b2.py": "a," * 240 + "#" + "\U0001F600" * 1000000 + "\n",
+                 "b3.py": ("f'{a" + "!=a" * 600 + "}'\n") * 200 + "#" + "c" * 3700000 + "\n"}
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        # Python 3.9 reads an f-string's text once, and parses it.
+        self.assertTrue(self.shown.endswith("Left out: %d other files too deep or too large to parse, so not searched.\n"
+                                            % (2 if sys.version_info < (3, 12) else 4)))
+
+    def test_a_long_number_costs_no_more_than_its_length(self):
+        # Python 3.9 turns a decimal literal into an int in time quadratic in its digits: this took about 8 s on the desk.
+        files = {"a.py": "def f():\n    pass\n", "b.py": "x = " + "1" * 1000000 + "\n",
+                 "c.py": 'x = f"{%s}"\n' % ("1" * 400000)}
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertTrue(self.shown.endswith("Left out: 2 other files too deep or too large to parse, so not searched.\n"))
+
+    def test_files_refused_in_the_token_pass_cost_no_more_than_the_trees_room(self):
+        # Each refused near its own bound, uncharged, these took about 7 s on the desk; at the real bounds, 80 s.
+        body = "a\n" * 24990 + "x = " + "1" * (structure.DIGITS + 1) + "\n"
+        files = dict({"a.py": "def f():\n    pass\n"}, **{"b%03d.py" % i: body for i in range(120)})
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=50000, TOKENS=300000):
+            self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("Left out: 114 files past the bound", self.shown)
+
+    def test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow(self):
+        # Kept whole, these trees took 360 to 540 MB on the desk, by Python's version; a tree's memory grows with its tokens.
+        crafted = "a.b\n" * 12000      # 48,001 tokens
+        files = dict({"c%02d.py" % i: crafted for i in range(40)}, **{"a.py": "def f():\n    pass\n"})
+        asked, kept, real = [], [], structure._parse
+
+        def counted(text, most):
+            asked.append(most)
+            tree, tokens = real(text, most)
+            kept.append(tokens)
+            return tree, tokens
+        with unittest.mock.patch.multiple(structure, TOKENS=200000, FILE_TOKENS=50000, _parse=counted):
+            shown = structure.text(files, change("a.py", 2, "+    pass\n"))
+        self.assertIn("a.py:1 f (function)\n", shown)
+        self.assertIn("Left out: 36 files past the bound of %d files, %d characters or 200000 tokens, so not searched"
+                      % (structure.FILES, structure.BYTES), shown)
+        self.assertEqual((len(asked), max(asked), len(kept)), (41, 50000, 5))
+        self.assertLessEqual(sum(kept), 200000)
 
 
 if __name__ == "__main__":

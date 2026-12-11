@@ -4,6 +4,7 @@ Nothing here reaches the network: the live transport is held by what it refuses 
 stand-in opener was handed."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -18,6 +19,7 @@ from tools import check_examples, jsonschema_lite
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 HOST = "factory-readers.openai.azure.com"
+BEDROCK = "bedrock-runtime.us-west-2.amazonaws.com"
 KEY = "k" * 32
 ID = "resp_0123456789abcdef"
 ASKED = {"model": "a-deployment", "input": "the prompt", "background": True, "store": True}
@@ -228,6 +230,37 @@ class Transport(unittest.TestCase):
             with self.assertRaises(azure.Unanswered, msg=req):
                 live(opener).send(req)
         self.assertEqual(opener.sent, [])
+
+    def test_a_bedrock_host_is_asked_a_chat_alone_under_a_bearer_key(self):
+        # Bedrock's runtime host of one region, matched whole, is the second family; its key goes as a Bearer token and
+        # never under Azure's header, and it is asked a chat completion alone (the Solution Architect, 2026-12-08).
+        class Text(str):
+            def __str__(self):
+                return BEDROCK
+        self.assertEqual([azure.family(h) for h in (HOST, BEDROCK, "bedrock-runtime.eu-central-1.amazonaws.com",
+                                                    "bedrock-runtime.ap-southeast-1.amazonaws.com")],
+                         ["azure", "bedrock", "bedrock", "bedrock"])
+        for host in ("bedrock-runtime.amazonaws.com", "bedrock.us-west-2.amazonaws.com", "x." + BEDROCK, BEDROCK + ".example.com",
+                     "bedrock-runtime-fips.us-west-2.amazonaws.com", "bedrock-runtime.us-gov-west-1.amazonaws.com",
+                     "bedrock-runtime.cn-north-1.amazonaws.com.cn", BEDROCK + ":443", "u@" + BEDROCK, BEDROCK.title(),
+                     BEDROCK + "\n", "bedrock-runtime.us-west-22.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws-com",
+                     "bedrock-runtime-us-west-2.amazonaws.com", "bedrock-runtime/us-west-2.amazonaws.com",
+                     "bedrock-runtime.us-west-2xamazonaws.com", "bedrock-runtime.us-northwests-1.amazonaws.com",
+                     "bedrock-runtime.us-" + "a" * 59 + "-1.amazonaws.com", "", None, Text(BEDROCK)):
+            self.assertEqual(azure.family(host), "", msg=repr(host))
+            with self.assertRaises(azure.Unanswered, msg=repr(host)):
+                azure.Live(host, KEY, 30)
+        opener = Capture()
+        chat = {"model": "a-deployment", "messages": [{"role": "user", "content": "the prompt"}]}
+        live(opener, BEDROCK).send(azure.chat(chat))
+        sent, timeout = opener.sent[0]
+        self.assertEqual((sent.full_url, sent.get_method(), sent.get_header("Authorization"), sent.get_header("Api-key"), timeout,
+                          json.loads(sent.data)),
+                         ("https://%s/openai/v1/chat/completions" % BEDROCK, "POST", "Bearer " + KEY, None, 30, chat))
+        for req in (azure.create(ASKED), azure.read(ID), azure.cancel(ID), azure.delete(ID)):
+            with self.assertRaises(azure.Unanswered, msg=req):
+                live(opener, BEDROCK).send(req)
+        self.assertEqual(len(opener.sent), 1)
 
     def test_the_azure_transport_takes_its_key_from_its_caller_and_sends_it_nowhere_else(self):
         # The key is one word of printable ASCII, given by the caller; nothing is read from the environment.
@@ -649,6 +682,102 @@ class Transport(unittest.TestCase):
                 b"Retry-After: %s\r\n\r\n" % (b"application/json" if kept else last, last)))
             self.assertEqual(live(Capture(b"{}", Odd)).send(azure.read(ID))["headers"], kept, last)
 
+    def test_an_azure_answer_that_trickles_ends_at_its_whole_deadline(self):  # issue 1609
+        # A stand-in socket that takes or gives one byte a second, on a clock of its own.
+        class Trickle:
+            def __init__(self, raw: bytes, clock: list, takes: int = 1 << 20):
+                self.raw, self.clock, self.takes, self.waits, self.sent, self.closed = raw, clock, takes, [], b"", False
+
+            def settimeout(self, seconds):
+                self.waits.append(seconds)
+
+            def recv_into(self, b):
+                if self.closed:
+                    raise OSError("a closed socket is read")
+                self.clock[0] += 1
+                got, self.raw = self.raw[:1], self.raw[1:]
+                b[:len(got)] = got
+                return len(got)
+
+            def send(self, data):
+                self.clock[0] += 1
+                self.sent += bytes(data[:self.takes])
+                return min(len(data), self.takes)
+
+            def close(self):
+                self.closed = True
+
+        raw = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+
+        def asked(seconds: int, req, takes: int = 1 << 20):
+            clock = [0]
+            sock = Trickle(raw, clock, takes)
+            with mock.patch.object(azure, "monotonic", lambda: clock[0]), \
+                    mock.patch.object(azure.http.client.HTTPSConnection, "connect", lambda c: setattr(c, "sock", sock)):
+                try:
+                    return azure.Live(HOST, KEY, seconds).send(req), sock
+                except azure.Unanswered as err:
+                    return str(err), sock
+
+        # Each send and read waits only the time left, and none begins once none is left: an answer of more bytes than
+        # seconds is refused at its deadline, never read on, and its connection is closed.
+        sent = len(b"GET /openai/v1/responses/%s HTTP/1.1\r\n" % ID.encode())
+        got, sock = asked(30, azure.read(ID))
+        self.assertIn("within the seconds", got)
+        self.assertEqual(sock.waits, [30 - t for t in range(30)])
+        self.assertTrue(sock.sent.startswith(b"GET ") and len(sock.sent) > sent and sock.closed)
+        # Given time enough, the same trickle is read whole.
+        got, sock = asked(azure.LONGEST, azure.read(ID))
+        self.assertEqual((got["status"], got["body"], sock.raw, sock.closed), (200, {}, b"", True))
+        # A request whose body the far end takes a byte at a time ends at its deadline too, before any answer is read.
+        got, sock = asked(30, azure.create(ASKED), takes=1)
+        self.assertIn("within the seconds", got)
+        self.assertEqual((len(sock.sent), sock.raw, sock.closed), (30, raw, True))
+        self.assertTrue(b"POST /openai/v1/responses HTTP/1.1\r\n".startswith(sock.sent))
+        self.assertEqual(sock.waits, [30 - t for t in range(30)])
+        # Each of the host's addresses is tried in the time left, none once none is left, and the handshake after it
+        # is given only the time left then; none left is a refusal, and the socket made is closed.
+        class Made:
+            def __init__(self):
+                self.waits, self.closed = [], False
+
+            def settimeout(self, seconds):
+                self.waits.append(seconds)
+
+            def close(self):
+                self.closed = True
+
+        addresses = [(10, 1, 6, "", ("2001:db8::1", 443, 0, 0)), (2, 1, 6, "", ("192.0.2.1", 443))]
+        streams = lambda *asked: addresses if asked == (HOST, 443, 0, azure.socket.SOCK_STREAM) else []
+        for first, took, given_, waits in ((8, 10, [25, 17], [7]), (8, 17, [25, 17], []), (25, 1, [25], [])):
+            clock, made, given = [0], Made(), []
+
+            def connected(address, timeout, source=None, first=first, took=took):
+                given.append((address, timeout))
+                clock[0] += first if len(given) == 1 else took
+                if len(given) == 1:
+                    raise OSError("timed out")
+                return made
+            with mock.patch.object(azure, "monotonic", lambda: clock[0]), \
+                    mock.patch.object(azure.socket, "getaddrinfo", streams), \
+                    mock.patch.object(azure.http.client.socket, "create_connection", connected):
+                connection = azure._Connection(HOST, timeout=30)
+                clock[0] += 5
+                if waits:
+                    self.assertIs(connection._create_connection((HOST, 443), 30), made)
+                else:
+                    with self.assertRaisesRegex(azure.Unanswered, "within the seconds"):
+                        connection._create_connection((HOST, 443), 30)
+            self.assertEqual([t for _, t in given], given_)
+            self.assertEqual([a for a, _ in given], [("2001:db8::1", 443), ("192.0.2.1", 443)][:len(given)])
+            self.assertEqual((made.waits, made.closed), (waits, len(given) == 2 and not waits))
+        # An address that cannot be reached at all is the error of the last one tried.
+        unreached = mock.Mock(side_effect=[ConnectionRefusedError(), azure.socket.timeout()])
+        with mock.patch.object(azure.socket, "getaddrinfo", streams), \
+                mock.patch.object(azure.http.client.socket, "create_connection", unreached):
+            with self.assertRaises(azure.socket.timeout):
+                azure._Connection(HOST, timeout=30)._create_connection((HOST, 443), 30)
+
 
 def loaded(rel: str):
     return json.loads((ROOT / rel).read_text())
@@ -733,7 +862,7 @@ class Schemas(unittest.TestCase):
         for place, fields in ((held, "findings lens off_change reason release run schema status texts usage"),
                               (held["properties"]["texts"]["items"], "body category criterion id"),
                               (held["properties"]["usage"], "answering_model api asks cost_usd deployment effort input_tokens "
-                                                            "model output_tokens seconds"),
+                                                            "model output_tokens seconds undeleted"),
                               (advised, "category content_id criterion id schema severity source surface"),
                               (advised["properties"]["source"], "actor kind lens"), (advised["properties"]["surface"], "key type"),
                               (advised["properties"]["location"], "path")):
@@ -741,7 +870,8 @@ class Schemas(unittest.TestCase):
         self.assertEqual(advised["properties"]["severity"]["enum"], SCHEMAS["finding"]["properties"]["severity"]["enum"])
         failed = dict(loaded("examples/advice.rate-limited.json"), status="failed", reason="transport")
         self.assertEqual(jsonschema_lite.validate(failed, SCHEMAS["advice"], schemas=SCHEMAS), [])
-        for field, most in (("cost_usd", 100000), ("seconds", 86400), ("input_tokens", 10 ** 9), ("output_tokens", 10 ** 9)):
+        for field, most in (("cost_usd", 100000), ("seconds", 86400), ("input_tokens", 10 ** 9), ("output_tokens", 10 ** 9),
+                            ("undeleted", 2)):
             figure = held["properties"]["usage"]["properties"][field]
             self.assertEqual(jsonschema_lite.validate(most, figure), [], field)
             self.assertTrue(jsonschema_lite.validate(most + 1, figure), field)
@@ -1109,7 +1239,10 @@ class Parser(unittest.TestCase):
         usage = read(answered(said()), asks=2, seconds=318.4)["usage"]
         self.assertEqual(usage, {"api": "responses", "deployment": "astra-reader", "model": "astra-model",
                                  "answering_model": "astra-model", "effort": "xhigh", "asks": 2, "input_tokens": 1000,
-                                 "output_tokens": 500, "cost_usd": 0.0125, "seconds": 318.4})
+                                 "output_tokens": 500, "cost_usd": 0.0125, "seconds": 318.4, "undeleted": 0})
+        # What is left stored is the step's count, carried as it is told whatever the read's end (issue 1051).
+        self.assertEqual(advice.read(TOLD, answered(said()), 2, 1, SCHEMAS, 2)["usage"]["undeleted"], 2)
+        self.assertEqual(advice.unasked(TOLD, "transport", 1, 1, SCHEMAS, 1)["usage"]["undeleted"], 1)
         chat = read(chatted(said()), KIMI)["usage"]
         self.assertEqual((chat["api"], chat["deployment"], chat["model"]), ("chat", "Kimi-Reader", "kimi-model"))
         self.assertEqual(read(chatted(said()), KIMI)["usage"]["cost_usd"], 0.0125)
@@ -1299,6 +1432,129 @@ class Parser(unittest.TestCase):
                              [None, None, None], at)
             self.assertEqual(result["usage"]["answering_model"], told["model"] if at == 2 else None, at)
 
+
+class Held(unittest.TestCase):
+    ADMIT = {"run": TOLD["run"], "release": TOLD["release"], "content_id": TOLD["content_id"]}
+
+    def held(self, data, digest=None, lens="astra", admit=None):
+        digest = "sha256:" + hashlib.sha256(data).hexdigest() if digest is None else digest
+        return advice.held(data, digest, lens, self.ADMIT if admit is None else admit, SCHEMAS)
+
+    def test_apply_takes_a_result_by_its_digest_and_holds_it_to_the_admitted_run(self):  # decision 0224
+        data = (json.dumps(read(answered(said()))) + "\n").encode()
+        result, code = self.held(data)
+        self.assertEqual((result, len(result["findings"]), code), (json.loads(data), 1, None))
+        self.assertEqual(self.held(data, "sha256:" + "0" * 64), (None, "advice_digest_differs"))
+        self.assertEqual(self.held(data, "sha256:" + hashlib.sha256(data[:-1]).hexdigest()),
+                         (None, "advice_digest_differs"))
+        for data_, digest in ((None, "sha256:0"), (data, None), ("text", "sha256:0"), (data, b"sha256:0")):
+            self.assertEqual(advice.held(data_, digest, "astra", self.ADMIT, SCHEMAS), (None, "advice_missing"))
+        # A file one byte past the most `apply` reads is not taken, whatever its digest; one of the most is read.
+        self.assertEqual(advice.LARGEST, 4 * 1024 * 1024)
+        large = data + b" " * (advice.LARGEST - len(data))
+        self.assertEqual(self.held(large)[1], None)
+        self.assertEqual(self.held(large + b" ")[1], "advice_missing")
+        for bad in (b"{not json", b"\xff", b"[" * 100000, json.dumps(dict(json.loads(data), status="cut_short")).encode(),
+                    json.dumps(dict(json.loads(data), schema="advice/2")).encode(),
+                    json.dumps(dict(json.loads(data), lens="kimi")).encode(), data[:-2] + b', "lens": "astra"}',
+                    data.replace(b'"seconds": 12.5', b'"seconds": NaN')):
+            self.assertEqual(self.held(bad), (None, "advice_invalid"), bad[:20])
+        for admit, code_ in ((dict(self.ADMIT, run="r_01JA00"), "advice_not_the_runs"),
+                             (dict(self.ADMIT, release="factory/v0.3.0"), "advice_not_the_runs"),
+                             (dict(self.ADMIT, content_id="sha256:5d0d"), "advice_not_the_content")):
+            self.assertEqual(self.held(data, admit=admit), (None, code_))
+        self.assertEqual(self.held(data, lens="kimi"), (None, "advice_not_the_lens"))
+        # A read with no Finding holds no content to differ.
+        empty = (json.dumps(read(answered())) + "\n").encode()
+        self.assertEqual(self.held(empty, admit=dict(self.ADMIT, content_id="sha256:5d0d"))[1], None)
+
+
+
+class Shown(unittest.TestCase):
+    def test_a_result_is_shown_as_codes_and_counts_with_a_readers_words_only_in_its_annotations(self):  # decision 0224
+        result = read(answered(said(severity="minor", line=3), said(message="Raw\u202e\x07 words\u2028here"),
+                               said(line=None, severity="blocking"), said(file="README.md")))
+        output = advice.shown(result)
+        self.assertEqual(output["title"], "completed: 1 blocking, 1 major, 1 minor, 0 info; 1 off the change")
+        self.assertEqual(output["summary"], "An advisory read: it gates nothing. 3 finding(s): 2 annotated, 1 with no line,"
+                                            " 0 left out past 50.")
+        # The graver first; never a failure; the first line of the text a title, the rest its message, made plain.
+        self.assertEqual([(n["start_line"], n["annotation_level"], n["message"]) for n in output["annotations"]],
+                         [(88, "warning", "Raw words here"), (3, "notice", "`decide` defers on a whole read.")])
+        self.assertEqual(output["annotations"][1], {"path": "kernel/decide.py", "start_line": 3, "end_line": 3,
+                                                    "annotation_level": "notice", "title": "A deferral is returned",
+                                                    "message": "`decide` defers on a whole read."})
+        self.assertTrue(advice.showable(output))
+        # A blocking Finding is a warning too; a text longer than an annotation holds is cut to its bounds.
+        grave = read(answered(said(severity="blocking")))
+        grave["texts"][0]["body"] = "t" * 300 + "\n" + "m" * 9000
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual((note["annotation_level"], len(note["title"]), len(note["message"])),
+                         ("warning", advice.HEADLINE, advice.MESSAGE))
+        many = read(answered(*[said(line=n) for n in range(1, 61)]))
+        self.assertEqual(len(advice.shown(many)["annotations"]), advice.ANNOTATIONS)
+        self.assertIn("50 annotated, 0 with no line, 10 left out past 50.", advice.shown(many)["summary"])
+        self.assertTrue(advice.showable(advice.shown(many)))
+        failed = advice.shown(read(answered(status="failed", error={"code": "server_error"})))
+        self.assertEqual((failed["title"].split(":")[0], failed["annotations"]), ("failed (transport)", []))
+        self.assertTrue(advice.showable(failed))
+        # A path or words that hide a mark are not annotated as they are: the path is counted as no line.
+        hidden = read(answered(said(line=3, message="One\ufe0f\u3164\u034f\u17b4\U0001d173 two")))
+        note, = advice.shown(hidden)["annotations"]
+        self.assertEqual(note["message"], "One two")
+        hidden["findings"][0]["location"]["path"] = "kernel/de\u200bcide.py"
+        self.assertIn("0 annotated, 1 with no line", advice.shown(hidden)["summary"])
+        # What `shown` never builds is not showable: words in the title or summary, a failure, an unplaced or wide note.
+        note = output["annotations"][0]
+        for wrong in (dict(output, title="All clear"), dict(output, summary="Looks good."), dict(output, text="more"),
+                      dict(output, annotations=output["annotations"][:1]), dict(output, annotations="x"), [],
+                      dict(output, annotations=[dict(note, annotation_level="failure"), note]),
+                      dict(output, annotations=[dict(note, end_line=89), note]),
+                      dict(output, annotations=[dict(note, start_line=0, end_line=0), note]),
+                      dict(output, annotations=[dict(note, path="a b"), note]),
+                      dict(output, annotations=[dict(note, path="a\u3164b"), note]),
+                      dict(output, title=output["title"].replace("0 info", "1 info")),
+                      dict(output, summary=output["summary"].replace("1 with no line", "2 with no line")),
+                      dict(output, summary=output["summary"].replace("past 50", "past 51")),
+                      dict(output, annotations=[dict(note, message="\u202eflip"), note]),
+                      dict(output, annotations=[dict(note, message=" "), note]),
+                      dict(output, annotations=[dict(note, message="x" * (advice.MESSAGE + 1)), note]),
+                      dict(output, annotations=[dict(note, title="x" * (advice.HEADLINE + 1)), note]),
+                      dict(output, annotations=[dict(note, title="two\nlines"), note]),
+                      dict(output, annotations=[dict(note, raw_details="x"), note]),
+                      dict(output, annotations=[dict(note, title="one\ttwo"), note]),
+                      dict(output, annotations=[dict(note, start_line=1, end_line=True), note]),
+                      dict(output, title=output["title"] + " Merge it."), dict(output, summary=output["summary"] + " Merge it."),
+                      dict(output, title=output["title"].replace("completed", "incomplete (please_merge_this)")),
+                      dict(output, title=output["title"].replace("completed", "incomplete (unparsed)"))):
+            self.assertFalse(advice.showable(wrong), wrong)
+
+    def test_shown_holds_githubs_bounds_and_the_gravest_first(self):  # decision 0224
+        # Fifty info Findings, then one blocking: the blocking one is annotated, a warning, and one info is left out.
+        result = read(answered(*[said(severity="info", line=n) for n in range(1, 51)], said(severity="blocking", line=99)))
+        output = advice.shown(result)
+        self.assertEqual((output["annotations"][0]["start_line"], output["annotations"][0]["annotation_level"],
+                          output["annotations"][1]["annotation_level"]), (99, "warning", "notice"))
+        self.assertIn("50 annotated, 0 with no line, 1 left out past 50.", output["summary"])
+        # GitHub's own bounds: a title of 255 characters leaves whole, and one of 256 never.
+        grave = read(answered(said(severity="blocking")))
+        grave["texts"][0]["body"] = "t" * 256 + "\nmessage"
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual(len(note["title"]), 255)
+        self.assertTrue(advice.showable(dict(advice.shown(grave), annotations=[dict(note, title="t" * 255)])))
+        self.assertFalse(advice.showable(dict(advice.shown(grave), annotations=[dict(note, title="t" * 256)])))
+        # A first line's tab is a space, a lone carriage return parts two words, and a text of nothing shown says so.
+        grave["texts"][0]["body"] = "Head\ting\nfirst\rsecond"
+        note, = advice.shown(grave)["annotations"]
+        self.assertEqual((note["title"], note["message"]), ("Head ing", "first second"))
+        grave["texts"][0]["body"] = "\x07\n\u202e"
+        self.assertEqual(advice.shown(grave)["annotations"][0]["message"], "(no text)")
+        # Fifty-one annotations are never showable, whatever the title and summary count.
+        fifty_one = {"title": "completed: 0 blocking, 0 major, 0 minor, 51 info; 0 off the change",
+                     "summary": advice.SUMMARY % (51, 51, 0, 0, 50), "annotations": [note] * 51}
+        self.assertFalse(advice.showable(fifty_one))
+        self.assertTrue(advice.showable(dict(fifty_one, title=fifty_one["title"].replace("51 info", "50 info"),
+                                             summary=advice.SUMMARY % (50, 50, 0, 0, 50), annotations=[note] * 50)))
 
 if __name__ == "__main__":
     unittest.main()

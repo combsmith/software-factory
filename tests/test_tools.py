@@ -426,6 +426,12 @@ class Examples(unittest.TestCase):
         self.assertTrue(caught(check_examples.run(clone({"examples/finding-outcome.wrong.json": wrong})), said))
         self.assertEqual([p for p in check_examples.run() if "finding-outcome" in p], [])
 
+    def test_a_pass_record_that_stamps_a_waiting_issue_after_its_own_time_is_caught(self):  # issue 1802
+        wrong = (ROOT / "examples" / "invalid" / "pass.a-waiting-issue-stamped-after-its-records-time.json").read_text()
+        said = "pass.wrong.json: $.reconciled.waiting_issues[0].at: no time at or before the record's now"
+        self.assertTrue(caught(check_examples.run(clone({"examples/pass.wrong.json": wrong})), said))
+        self.assertEqual([p for p in check_examples.run() if "pass." in p], [])
+
     def test_the_facts_hold_no_score(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])
 
@@ -3583,6 +3589,22 @@ class Repo(unittest.TestCase):
             odd = dict(harness, advisory=["coderabbit", name], readers={name: block})
             self.assertTrue(caught(check_examples._readers(odd), "has a name advice/1 cannot hold"), name)
         self.assertEqual(check_examples._readers(dict(harness, advisory=["a" * 31], readers={"a" * 31: block})), [])
+        # A reader's host is Azure's or Bedrock's runtime host of one region; Bedrock is asked a chat alone (the
+        # Solution Architect, 2026-12-08), which adapters/azure.py holds too.
+        bedrock = dict(block, host="bedrock-runtime.us-west-2.amazonaws.com", api="chat")
+        for host in (bedrock["host"], "bedrock-runtime.eu-central-1.amazonaws.com"):
+            odd = dict(named, readers={"astra": dict(bedrock, host=host)})
+            self.assertEqual((validate(odd, schema), check_examples._readers(odd)), ([], []), host)
+        # An Azure resource that happens to be named so is Azure's, asked either API.
+        azure_named = dict(block, host="bedrock-runtime.openai.azure.com", api="responses")
+        self.assertEqual(check_examples._readers(dict(named, readers={"astra": azure_named})), [])
+        self.assertTrue(caught(check_examples._readers(dict(named, readers={"astra": dict(bedrock, api="responses")})),
+                               "the reader astra is on Bedrock, which is asked a chat alone"))
+        for host in ("x.bedrock-runtime.us-west-2.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.example.com",
+                     "bedrock-runtime.us-gov-west-1.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.cn",
+                     "bedrock-runtime-us-west-2.amazonaws.com", "bedrock-runtime.us-west-2xamazonaws.com",
+                     "bedrock-runtime.us-west-2.amazonaws-com", "bedrock-runtime.us-northwests-1.amazonaws.com"):
+            self.assertTrue(validate(dict(named, readers={"astra": dict(bedrock, host=host)}), schema), host)
         # A reader is a second family: one of the Engine's own family, by its model or its deployment, is refused, its
         # family named anywhere in either.
         for pin in ("model", "deployment"):
@@ -6262,6 +6284,11 @@ class Workflows(unittest.TestCase):
         self.assertEqual(check_workflows.run_jobs_problems(good), [])
         model = "          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n"
         reader = "          READER_APP_KEY: ${{ secrets.READER_APP_KEY }}\n"
+        advisory = "          ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}\n"
+        bedrock = "          ADVISORY_BEDROCK_KEY: ${{ secrets.ADVISORY_BEDROCK_KEY }}\n"
+        cost = good[good.index("      - name: Upload what the readers cost"):good.index("      - name: Run the Engine\n")]
+        advice = good[good.index("      - name: Upload each reader's Result"):good.index("      - name: Run the Engine\n")]
+        engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
             "the reader's key beside the model": good.replace(model, model + reader),
@@ -6291,12 +6318,37 @@ class Workflows(unittest.TestCase):
                                                                                  "          ref: ${{ job.workflow_sha }}\n", 1),
             "the first job on the tag again": good.replace("          ref: ${{ job.workflow_sha }}\n",
                                                            "          ref: factory/v0-next\n", 1),
-            "a later job with no tags": good.replace("          fetch-tags: true\n", "", 1),
+            "a later job with no tags": "".join(good.rsplit("          fetch-tags: true\n", 1)),
             "no commit handed on": good.replace("        run: python3 -m harness.steps\n", ""),
             "verify on an environment": good.replace("    needs: run\n    runs-on: ubuntu-24.04\n",
                                                      "    needs: run\n    runs-on: ubuntu-24.04\n    environment: factory-run\n"),
             "the model's step handed a tool list": good.replace("          CLAUDE_CLI: /usr/local/bin/claude\n",
                                                                 "          CLAUDE_CLI: /usr/local/bin/claude\n          TOOLS: Bash\n"),
+            # The advise step (issue 934): the advisory key alone, in its own step, its output handed on, its cost always up.
+            "the advisory key beside the model": good.replace(model, model + advisory),
+            "the model beside the advisory key": good.replace(advisory, advisory + model),
+            "the reader's key beside the advisory key": good.replace(advisory, advisory + reader),
+            "the Bedrock key beside the model": good.replace(model, model + bedrock),
+            "the model beside the Bedrock key": good.replace(bedrock, bedrock + model),
+            "the advise step without the Bedrock key": good.replace(bedrock, ""),
+            "the Bedrock key moved to the model's step": good.replace(bedrock, "").replace(model, model + bedrock),
+            "the model's API key beside the Bedrock key": good.replace(
+                bedrock, bedrock + "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"),
+            "the advisory key in apply": good.replace("          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n",
+                                                      "          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n" + advisory),
+            "no advise step": good.replace("        run: python3 -m harness.advise\n", ""),
+            "the advise step past the model's": good.replace("        timeout-minutes: 28\n", "        timeout-minutes: 40\n"),
+            "no digests handed on": good.replace("      advice_digests: ${{ steps.advise.outputs.digests }}\n", ""),
+            "no digests handed to apply": good.replace("          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}\n", ""),
+            "advice taken where there is none": good.replace("      - if: always() && needs.run.outputs.advice != ''\n", "      - if: always()\n"),
+            "no first step saying none was asked": good.replace("        run: python3 -m harness.unasked\n", ""),
+            "the first job with no tags": good.replace("          fetch-tags: true\n", "", 1),
+            "a cost a failure leaves behind": good.replace("      - name: Upload what the readers cost, which the Controller's pass reads\n        if: always()\n",
+                                                           "      - name: Upload what the readers cost, which the Controller's pass reads\n"),
+            "a cost the Engine can rewrite": good.replace(cost + engine, engine + cost),
+            "advice the Engine can rewrite or add to": good.replace(advice + engine, engine + advice),
+            "the job's old limit": good.replace("    timeout-minutes: 64\n    environment: factory-run\n",
+                                                "    timeout-minutes: 33\n    environment: factory-run\n"),
         }
         for why, text in broken.items():
             self.assertNotEqual(text, good, why)
@@ -6388,16 +6440,16 @@ class Workflows(unittest.TestCase):
         keys = {(): {"name", "on", "permissions", "jobs"},
                 ("job",): {"env", "environment", "if", "needs", "outputs", "permissions", "runs-on", "steps", "timeout-minutes"},
                 ("step",): {"env", "id", "if", "name", "run", "timeout-minutes", "uses", "with"},
-                ("env",): {"ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
+                ("env",): {"ADVISORY_AZURE_KEY", "ADVISORY_BEDROCK_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
                            "GH_TOKEN", "ITEM", "NAME",
-                           "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "APPROVER_TOKEN",
+                           "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
                            "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY"},
                 "actions/checkout": {"ref", "fetch-tags", "persist-credentials"},
                 "actions/upload-artifact": {"name", "path", "if-no-files-found"},
                 "actions/download-artifact": {"artifact-ids", "path"}}
         fixed = {"runs-on": "ubuntu-24.04", "CLAUDE_CLI": "/usr/local/bin/claude", "commit": "${{ steps.commit.outputs.commit }}"}
         paths = {"result/", "result", "task/outcome.json", "verdict/", "reader-outcome", "applied/applied.json",
-                 "outcome/outcome.json"}
+                 "outcome/outcome.json", "advice/advice-cost.json", "advice/advice.*", "advice"}
         shapes = {"CLI_VERSION": r"[0-9]+\.[0-9]+\.[0-9]+", "CLI_CHECKSUM": r"[0-9a-f]{64}"}
         debs = " ".join("'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://%s/ubuntu %s main'" % (host, suite)
                         for host in ("azure.archive.ubuntu.com", "mirrors.edge.kernel.org")
@@ -6498,8 +6550,8 @@ class Workflows(unittest.TestCase):
                 ("the item handed on as the commit", good.replace("      commit: ${{ steps.commit.outputs.commit }}\n",
                                                                   "      commit: ${{ inputs.item }}\n")),
                 ("the commit handed on by another step", good.replace("        id: commit\n", "        id: other\n")),
-                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 33\n",
-                                                     "    runs-on: self-hosted\n    timeout-minutes: 33\n")),
+                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 64\n",
+                                                     "    runs-on: self-hosted\n    timeout-minutes: 64\n")),
                 ("the Result uploaded from the harness", good.replace("          path: result/\n", "          path: harness/\n")),
                 ("the Result downloaded into the Release's folder", good.replace(
                     "          artifact-ids: ${{ needs.run.outputs.artifact }}\n          path: result\n      - name: Verify the Result\n",
@@ -6588,7 +6640,8 @@ class Workflows(unittest.TestCase):
             self.assertTrue(caught(check_workflows.approve_job_problems(text), "the approving act's one job"), why)
 
     def test_a_key_and_its_environment_are_named_by_their_one_file(self):  # decision 0035
-        named = {"READER_APP_KEY": "run-jobs.yml", "factory-apply": "run-jobs.yml", "PR_REVIEW_APP_KEY": "run-jobs.yml",
+        named = {"READER_APP_KEY": "run-jobs.yml", "ADVISORY_AZURE_KEY": "run-jobs.yml", "ADVISORY_BEDROCK_KEY": "run-jobs.yml",
+                 "factory-apply": "run-jobs.yml", "PR_REVIEW_APP_KEY": "run-jobs.yml",
                  "factory-run": "run-jobs.yml", "APPROVER_TOKEN": "approve-job.yml", "factory-approve": "approve-job.yml",
                  "CONTROLLER_APP_KEY": "pass.yml", "factory-poller": "pass.yml"}
         for key, owner in named.items():
@@ -7679,6 +7732,18 @@ class Context(unittest.TestCase):
         # A table's pipes and a dash alone are no words: 2 + 8 + 289 and the Why's one make 300.
         self.assertEqual(self.budgeted(decision="| a | b |\n|---|---|\n" + "| w — | w |\n" * 4 + "w " * 289), [])
         self.assertEqual(self.budgeted(decision="w " * 301, before=1), [])
+
+    def test_a_replaced_record_keeps_the_larger_budget(self):
+        # Issue 1780: a record whose Status opens "replaced by" keeps 450 words, so a long record can be replaced.
+        replaced = "Status: replaced by `docs/decisions/0001-x.md`."
+        self.assertEqual(self.budgeted(replaced, decision="w " * 400, why="w " * 50), [])
+        self.assertTrue(caught(self.budgeted(replaced, decision="w " * 401, why="w " * 50), "are 451 words, and the most is 450"))
+        for near in ("Status: replaced `docs/decisions/0001-x.md`.",
+                     "Status: accepted. Later replaced by `docs/decisions/0001-x.md`.",
+                     "Status: accepted.\n\nStatus: replaced by `docs/decisions/0001-x.md`.",
+                     "Status: replaced by\n\n`docs/decisions/0001-x.md`.",
+                     "Status: replaced by docs/decisions/0001-x.md."):
+            self.assertTrue(caught(self.budgeted(near, decision="w " * 300), "are 301 words, and the most is 300"), near)
 
     def test_a_new_records_one_heading_of_its_depth_is_its_title(self):
         # Issue 1174: a heading of one # after the title would end the section above it unread, and its words would be

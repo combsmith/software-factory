@@ -7,4 +7,17 @@ MUTANTS = [
      '              "push_commits",\n              "open_pull_request",\n              "submit_review",\n',
      '              "push_commits",\n              "submit_review",\n',
      ('tests.test_approve.Records.test_an_approval_is_an_effect_apply_records_and_no_result_may_ask_for',)),
+    # Decision 0224: an advisory Result apply took is shown, and recorded with its check run's key.
+    ('applied/1 records no advice shown', 'schemas/applied.schema.json',
+     '              "shown",\n', '',
+     ('tests.test_steps.Apply.test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run',)),
+    ("applied/1 holds an advisory key in words", 'schemas/applied.schema.json',
+     '"pattern": "^[A-Za-z0-9_=:-]{1,100}$"', '"pattern": "^.{1,100}$"',
+     ('tests.test_steps.Apply.test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run',)),
+    ("applied/1 reads no earlier Release's held advice", 'schemas/applied.schema.json',
+     '              "held",\n', '', ('tests.test_steps.Apply.test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run',)),
+    ('applied/1 records no advisory mint refused', 'schemas/applied.schema.json',
+     '              "token_not_minted",\n', '', ('tests.test_steps.Apply.test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run',)),
+    ('applied/1 records no advisory revocation unconfirmed', 'schemas/applied.schema.json',
+     '"not_read_back",\n              "token_not_revoked"\n', '"not_read_back"\n', ('tests.test_steps.Apply.test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run',)),
 ]

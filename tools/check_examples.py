@@ -355,6 +355,9 @@ def _readers(harness) -> list:
         elif any("claude" in str(harness["readers"][name].get(pin, "")).casefold() for pin in ("model", "deployment")):
             # A second family's read is never the Engine's own family's (decision 0224).
             out.append("harness: the reader %s is of the Engine's own family; an advisory Lens reads with a second family" % name)
+        elif str(harness["readers"][name].get("host")).endswith(".amazonaws.com") and harness["readers"][name].get("api") != "chat":
+            # adapters/azure.py asks a Bedrock host a chat completion alone (the Solution Architect, 2026-12-08).
+            out.append("harness: the reader %s is on Bedrock, which is asked a chat alone; set its api to chat" % name)
     # The worst case one read is counted at is no less than what one Run may cost by the readers' own caps and prices:
     # each reader's largest prompt at a token a byte, which is the most a prompt of that many bytes can be and what the
     # step that asks holds a prompt to (`prompt_characters` bounds its bytes of UTF-8), and its whole output cap. A
@@ -413,6 +416,12 @@ def _advice_unsuited(result: dict) -> list:
     texts agree, as adapters/advice.py's parser builds them (issue 1175)."""
     from adapters import advice
     return advice.unsuited(result)
+
+
+def _stamped_late(record: dict) -> list:
+    """What no schema here can say of a pass record: a waiting issue stamped after its `now` (issue 1802)."""
+    from controller import reads
+    return reads.stamped_late(record)
 
 
 def _outcome_unsuited(line: dict) -> list:
@@ -498,6 +507,7 @@ def run(root: pathlib.Path = ROOT) -> list:
         errors = errors or (_reason_unsuited(value) if kind == "result" else [])
         errors = errors or (_advice_unsuited(value) if kind == "advice" else [])
         errors = errors or (_outcome_unsuited(value) if kind == "finding-outcome" else [])
+        errors = errors or (_stamped_late(value) if kind == "pass" else [])
         errors = errors or (_held(value) if kind == "eval-set" else [])
         errors = errors or (_unprotected(value) if kind == "consumer" else [])
         for err in errors:
@@ -533,6 +543,8 @@ def run(root: pathlib.Path = ROOT) -> list:
             errors = _advice_unsuited(value)
         if kind == "finding-outcome" and not errors:
             errors = _outcome_unsuited(value)
+        if kind == "pass" and not errors:
+            errors = _stamped_late(value)
         if kind == "config" and not errors:
             # A Role named to open pull requests before open_pull_request has its writer (issue 808), and then before
             # the issues port reads the work branch's head (issue 1059), is tools/check_authority.py's to refuse: the

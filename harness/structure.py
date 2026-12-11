@@ -18,6 +18,10 @@ import tokenize
 FILES = 5000                # files read at most: this repo's head holds about 400 of Python
 FILE_BYTES = 4 * 1024 * 1024    # the most characters one file read may hold: this repo's largest is under 2 MiB
 BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as harness/head.py unpacks at most
+# The most tokens one file, and all trees kept, may hold (issue 1725). Lines of `lambda:a` peaked near 1.6 GB on Python
+# 3.12, the worst found, `a.b` at 1.1 GB. This repo's head holds 1.9 million.
+FILE_TOKENS = 500000
+TOKENS = 3000000
 SYMBOLS = 30                # what the change touches, shown at most
 NAMED = 10                  # callers, and tests, named for each at most
 CHARS = 12000               # the text's length at most
@@ -27,6 +31,21 @@ DEEPEST = 10000
 FLAT = (")", "]", "}", ",")
 INNER = re.compile(r"[^\w\s'\")\]},]|%s" % "|".join(keyword.kwlist))
 BLANKS = 16
+# Python 3.9's ast.parse seeks each f-string field from the string's start: an f-string is charged its length times
+# each `{` over this too (issue 1840). A unit of that charge took 0.2 microseconds on 3.9; a token, 0.5.
+FIELD_SCAN = 1000
+# The most characters a number, or an f-string's run of digits, may hold. Python 3.9 before 3.9.14 reads a decimal
+# integer in time quadratic in its digits; 3.9.14 on refuses one past 4,300, as this does any number (issue 1745).
+DIGITS = 4300
+RUN = re.compile("[0-9][0-9_]*")     # each run matched once: linear
+# CI's Python 3.12.3 decodes each token's line anew (CPython gh-119118): a token is charged its line, over this many
+# characters, each non-ASCII one as WIDE, since it took up to 25 times as long (issue 1843).
+SCAN = 2000
+WIDE = 32
+# Python 3.12's ast.parse reads the rest of the text at each top-level mark that starts with a brace, colon or `!` in an
+# f-string's field, `!=` too: each is charged its own line and the lines after, in bytes, over this many.
+REST = 8000
+FSTRING = (getattr(tokenize, "FSTRING_START", -1), getattr(tokenize, "FSTRING_END", -2))     # Python 3.12 on
 # A path or a name the text shows: the head's author wrote it, so it is held to plain characters and a length.
 PATH = re.compile(r"(?=.{1,200}$)(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.py")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
@@ -41,14 +60,37 @@ HEAD = ("What this change touches in Python, read from the head by ast and never
 
 class Unparsed(SyntaxError):
     """A text ast.parse is never given, since it could crash the process, or that is no Python."""
+    tokens = 0      # counted before the token pass or ast.parse refused it, so the trees' room pays for it
 
 
 def parse(text: str) -> ast.Module:
-    """`ast.parse(text)` once the text is within tools/walk.py's bounds. Raises Unparsed."""
-    count, elifs, blanks = 0, 0, 0
-    lines = io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n")).readline
+    """`ast.parse(text)` once the text is within tools/walk.py's bounds and FILE_TOKENS. Raises Unparsed."""
+    return _parse(text, FILE_TOKENS)[0]
+
+
+def _bytes(text: str) -> int:
+    return len(text.encode("utf-8", "surrogatepass"))
+
+
+def _parse(text: str, most: int) -> tuple:
+    """(the tree, its tokens) of a text of at most `most` tokens. Raises Unparsed."""
+    count, elifs, blanks, tokens, depth, line, own, width = 0, 0, 0, 0, 0, None, 0, 0
+    flat = text.replace("\r\n", "\n").replace("\r", "\n")
+    source, rest = io.StringIO(flat), [_bytes(flat)]
+
+    def readline() -> str:
+        read = source.readline()
+        rest[0] -= _bytes(read)
+        return read
     try:
-        for token in tokenize.generate_tokens(lines):
+        for token in tokenize.generate_tokens(readline):
+            if (token.start[0], len(token.line)) != line:      # each line measured once
+                line, own = (token.start[0], len(token.line)), _bytes(token.line)
+                width = len(token.line) * (1 if token.line.isascii() else WIDE)
+            tokens += 1 + width // SCAN
+            depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])
+            if depth and token.type == tokenize.OP and token.string[:1] in ("{", "}", ":", "!"):
+                tokens += (rest[0] + own) // REST     # the lines not yet read, and its own
             blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()
             blanks = blanks + 1 if blank else 0
             if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \
@@ -61,14 +103,28 @@ def parse(text: str) -> ast.Module:
                 count += 1
                 elifs += token.string == "elif"
             elif token.type == tokenize.STRING and "f" in token.string[:token.string.find(token.string[-1])].lower():
+                # Before Python 3.12 an f-string is one token, however many fields it parses into: each character counts.
+                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN
+                if tokens > most:   # before the scans below, which need not read a text already refused
+                    raise Unparsed("too many tokens")
                 count += sum(1 for _ in INNER.finditer(token.string))
+                # Digits in its plain text or a format spec are refused too: safe, since none is that long.
+                if any(run.end() - run.start() > DIGITS for run in RUN.finditer(token.string)):
+                    raise Unparsed("too long a number")
+            elif token.type == tokenize.NUMBER and len(token.string) > DIGITS:
+                raise Unparsed("too long a number")
+            if tokens > most:
+                raise Unparsed("too many tokens")
             if count > DEEPEST or elifs > DEEPEST:
                 raise Unparsed("too deep")
-        return ast.parse(text)
-    except Unparsed:
+        return ast.parse(text), tokens
+    except Unparsed as err:
+        err.tokens = tokens
         raise
     except (SyntaxError, ValueError, RecursionError, MemoryError, tokenize.TokenError) as err:
-        raise Unparsed(type(err).__name__) from None
+        unparsed = Unparsed(type(err).__name__)
+        unparsed.tokens = tokens
+        raise unparsed from None
 
 
 def touched(diff: str, replaced: dict = None) -> tuple:
@@ -135,6 +191,9 @@ def imports(tree: ast.AST, package: str) -> dict:
             base = node.module or ""
             if node.level:
                 parts = package.split(".") if package else []
+                # Python refuses an import past the top package; sliced, it would bind a name in a package above.
+                if node.level > len(parts):
+                    continue
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
             for alias in node.names:
@@ -243,6 +302,7 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
     """([each file but tests that calls `name`, defined in `rel` over the lines `span`], [each test that reaches it, as
     path::case, or a path alone where no one case does], [each such case not plain]), from `trees` and `indexes`."""
     top, _, attr = name.partition(".")
+    dunder = attr.startswith("__") and attr.endswith("__")
     module, callers, tests, odd = module_of(rel), [], [], []
     for path in sorted(trees):
         own = path == rel
@@ -253,6 +313,8 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
 
         # A method is used where its name is, beside its class's, or alone in the file that defines it.
         def uses(window, named=named, called=called, own=own):
+            if dunder:      # called by its class's syntax, Foo(1) or len(x), or by its name in a file naming its class
+                return _within(named, window) or _within(called, window) and (own or _within(named, (1, float("inf"))))
             return _within(called, window) and (own or _within(named, window)) if attr else _within(named, window)
         if not uses((1, float("inf"))):
             continue
@@ -261,7 +323,8 @@ def reach(trees: dict, indexes: dict, rel: str, name: str, span: tuple) -> tuple
             continue
         cases = _cases(trees[path], uses)
         plain = [case for case in cases if NAME.fullmatch(case)]
-        odd.extend(path + "::" + case for case in cases if case not in plain)
+        shown = set(plain)
+        odd.extend(path + "::" + case for case in cases if case not in shown)
         tests.extend([path + "::" + case for case in plain] + ([path] if len(plain) < len(cases) or not cases else []))
     return callers, tests, odd
 
@@ -283,36 +346,51 @@ def text(files: dict, diff: str) -> str:
     if absent:
         left.append("%d changed files of Python the head's files lack" % absent)
     order = sorted(lines) + sorted(p for p in files if p not in lines)
-    trees, unread, size, past = {}, [], 0, 0
+    trees, unread, size, past, hidden, spent = {}, [], 0, [], 0, 0
     for path in order:
         body = files.get(path)
-        if not isinstance(body, str) or not PATH.fullmatch(path):
+        if not isinstance(body, str):
+            continue
+        if not PATH.fullmatch(path):
+            hidden += path.endswith(".py")
             continue
         if len(trees) + len(unread) >= FILES:
-            past += 1
+            past.append(path)
         elif len(body) > FILE_BYTES:
             unread.append(path)
         elif size + len(body) > BYTES:
-            past += 1
+            past.append(path)
         else:
             size += len(body)
+            room = min(FILE_TOKENS, TOKENS - spent)
             try:
-                trees[path] = parse(body)
-            except Unparsed:
-                unread.append(path)
+                trees[path], tokens = _parse(body, room)
+                spent += tokens
+            except Unparsed as err:
+                spent += err.tokens
+                # Refused for the trees' room alone: past the bound.
+                (past if str(err) == "too many tokens" and room < FILE_TOKENS else unread).append(path)
     for path, runs in replaced.items():
         if path in trees:
             _placed(trees[path], lines[path], runs)
     touched_unread = [p for p in unread if p in lines]
     if touched_unread:
         left.append("changed files too deep or too large to parse: " + _named(touched_unread))
+    # A changed file past the bounds is said whether or not anything was found, so its changes are never lost unsaid.
+    touched_past = [p for p in past if p in lines]
+    if touched_past:
+        left.append("changed files past the bound of %d files, %d characters or %d tokens, so not parsed: %s" % (
+            FILES, BYTES, TOKENS, _named(touched_past)))
     found = [(path, sym) for path in sorted(lines) if path in trees for sym in symbols(trees[path], lines[path])]
     named = [(path, sym) for path, sym in found if all(NAME.fullmatch(part) for part in sym[0].split("."))]
     if len(named) < len(found):
         left.append("%d changed functions or classes whose names are not plain" % (len(found) - len(named)))
     # Unsearched files matter only where something was searched for.
-    if past and named:
-        left.append("%d files past the bound of %d files or %d characters, so not searched" % (past, FILES, BYTES))
+    if len(past) > len(touched_past) and named:
+        left.append("%d files past the bound of %d files, %d characters or %d tokens, so not searched" % (
+            len(past) - len(touched_past), FILES, BYTES, TOKENS))
+    if hidden and named:    # the changed ones among them too, since the diff's count of those may not match
+        left.append("%d files of Python whose paths are not plain, changed or not, so not searched" % hidden)
     if len(unread) > len(touched_unread) and named:
         left.append("%d other files too deep or too large to parse, so not searched" % (len(unread) - len(touched_unread)))
     if len(named) > SYMBOLS:

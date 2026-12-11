@@ -64,7 +64,7 @@ RECORD_NUMBER = re.compile(r"^([0-9]{4,})-")
 BUDGET_FROM = 1166
 STATUS_WORDS = 40
 REASONS_WORDS = 300     # the Decision and the Why together
-REPLACING_WORDS = 450   # the same, for a record whose Status replaces others
+REPLACING_WORDS = 450   # the same, for a record whose Status replaces others or was replaced
 CELL_WORDS = 40         # a cell of a Decision table
 DECISION_ROWS = 8       # the rows of the Decision's tables together
 BEHAVIOUR_WORDS = 30    # a Boundary row's first cell
@@ -434,9 +434,9 @@ def _words(text: str) -> int:
 def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
     """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants, or, if `ruled`, names no ruler:
     nothing where it is neither. The Status is all that comes before the first section, its lines joined, and it
-    replaces only as its first paragraph says, which is the Status tools/check_decisions.py reads. A section given
-    twice is counted whole, and a heading of one # after the title, which would end a section unread, is refused
-    (issue 1174). The first section is found, and the lines told, as `_sections` and tools/check_decisions.py find and
+    replaces, or was replaced, only as its first paragraph says, which is the Status tools/check_decisions.py reads
+    (issue 1780). A section given twice is counted whole, and a heading of one # after the title, which would end a
+    section unread, is refused (issue 1174). Sections are told as `_sections` and tools/check_decisions.py
     tell them: a fenced line opens none."""
     lines, fenced, cut = text.splitlines(), False, None
     for at, line in enumerate(lines):
@@ -460,7 +460,7 @@ def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
     if ruled and not REPLACED_BY.match(first) and not RULER.search(TOKEN.sub(" ", first)):
         problems.append("%s: the Status names neither the Maintainer nor the Solution Architect, and from record %d on "
                         "it names who ruled" % (where, RULED_FROM))
-    most = REPLACING_WORDS if REPLACING.match(first) else REASONS_WORDS
+    most = REPLACING_WORDS if REPLACING.match(first) or REPLACED_BY.match(first) else REASONS_WORDS
     reasons = _words(parts["Decision"]) + _words(parts["Why"])
     if reasons > most:
         problems.append("%s: the Decision and the Why are %d words, and the most is %d" % (where, reasons, most))

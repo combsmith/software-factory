@@ -93,6 +93,15 @@ def _hour_on(now: str) -> str:
         return "9999-12-31T23:59:59Z"
 
 
+def records_before(previous, started):
+    """The records before this pass, or None, unread, for a re-run or an attempt not read: GitHub lists no record of a
+    re-run's first attempt, which may have read and written (trial P-83, decision 1446)."""
+    attempt = started.get("attempt") if isinstance(started, dict) else None
+    if type(attempt) is not int or attempt != 1:
+        return None
+    return previous
+
+
 def started_by(started, accounts: dict) -> str:
     """What started the pass, read from its run and never from anything a dispatch carries (decision 0043).
 
@@ -101,7 +110,7 @@ def started_by(started, accounts: dict) -> str:
     `relay` from the relay's account, `public` from anyone else. An account the configuration holds as null is no one's.
     """
     started = started if isinstance(started, dict) else {}
-    if started.get("attempt") != 1 or isinstance(started.get("attempt"), bool):
+    if type(started.get("attempt")) is not int or started.get("attempt") != 1:
         return "dispatch"
     event = started.get("event")
     if event == SCHEDULE:
@@ -180,9 +189,9 @@ def automatic_causes(runs: list, now: str, rule: dict) -> list:
 
 
 def never_started(runs: list, now: str, rule: dict) -> bool:
-    """Whether Runs that never ran have stood on different items since any Run last succeeded, by the pause's own counts
-    and with no window. The pause lapses each hour while the cause goes on, and a lasting cause runs each item to a Hold
-    that then dispatches nothing more, so the name outlasts the pause until a Run shows the cause is gone (decision 0116). A Run said to start after
+    """Whether Runs that never ran have stood on different items since any Run last succeeded, by the pause's counts
+    and with no window but the read's floor (decision 1786). The pause lapses each hour, but a lasting cause runs each item to a Hold
+    that dispatches nothing more, so the name outlasts the pause until a Run shows the cause is gone (decision 0116). A Run said to start after
     the pass counts for neither side, as the pause reads it: GitHub's clock is not the runner's."""
     done = sorted((r for r in runs if r["status"] == "completed" and seconds(now, r["started_at"]) is not None
                    and seconds(now, r["started_at"]) >= 0), key=lambda r: r["started_at"])
@@ -318,14 +327,17 @@ DEFERRING = ("facts_incomplete", "facts_incomplete_lasting")
 
 
 def last_entries(before: list) -> tuple:
-    """`(entries, when)`: the last record's entries, a pull request's or an issue's, by their item's page, each a list,
-    and when that pass ran; none and None with no record before. Built once a pass, for `deferral` (issue 1313)."""
+    """`(entries, when, skipped)`: the last record's entries and its `issue_budget` left-out entries, each by page as a
+    list, and when that pass ran. Built once a pass, for `deferral` (issues 1313 and 1459)."""
     if not before:
-        return {}, None
-    entries = {}
+        return {}, None, {}
+    entries, skipped = {}, {}
     for e in before[-1]["pull_requests"] + before[-1]["issues"]:
         entries.setdefault(key(e["facts"]["item"]), []).append(e)
-    return entries, before[-1]["now"]
+    for e in before[-1].get("left_out") or []:
+        if e["code"] == reads_.BUDGET and e["item"] is not None and e["item"]["type"] == "issue":
+            skipped.setdefault(key(e["item"]), []).append(e)
+    return entries, before[-1]["now"], skipped
 
 
 def deferral(entry: dict, last: tuple, read: bool, now: str) -> dict:
@@ -337,14 +349,36 @@ def deferral(entry: dict, last: tuple, read: bool, now: str) -> dict:
     facts."""
     if not read:
         return {"deferred_since": None, "deferred_passes": 1}
-    entries, when = last
+    found = last_deferral(entry, last)
+    if found is None:
+        return {"deferred_since": now, "deferred_passes": 1}
+    return {"deferred_since": found[0], "deferred_passes": found[1] + 1}
+
+
+def last_deferral(entry: dict, last: tuple):
+    """`(since, count)` from the item's one entry in the last record, while it deferred so unmoved; with no entry, from
+    its one carrying `issue_budget` entry (issue 1459); else None."""
+    entries, when, skipped = last
     found = entries.get(key(entry["facts"]["item"]), [])
     if (len(found) == 1 and unmoved(entry, found[0], when)
             and found[0]["decision"]["outcome"] == t.DEFER and found[0]["decision"]["reason"] in DEFERRING):
         count = found[0]["facts"].get("deferred_passes")
         if type(count) is int:
-            return {"deferred_since": found[0]["facts"].get("deferred_since"), "deferred_passes": count + 1}
-    return {"deferred_since": now, "deferred_passes": 1}
+            return found[0]["facts"].get("deferred_since"), count
+    held = [] if found else skipped.get(key(entry["facts"]["item"]), [])
+    if len(held) == 1 and type(held[0].get("deferred_passes")) is int:
+        return held[0].get("deferred_since"), held[0]["deferred_passes"]
+    return None
+
+
+def left_entry(found, code: str, last: tuple) -> dict:
+    """An entry of `left_out`: an issue the budget skips keeps its deferral unchanged, as a skip is no read (issue 1459)."""
+    entry = {"item": reads_.item(found), "code": code}
+    held = last_deferral({"facts": {"item": entry["item"]}}, last) \
+        if code == reads_.BUDGET and entry["item"] is not None and entry["item"]["type"] == "issue" else None
+    if held is not None:
+        entry.update(deferred_since=held[0], deferred_passes=held[1])
+    return entry
 
 
 def unmoved(entry: dict, before: dict, when: str) -> bool:
@@ -546,6 +580,9 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
         + [i["number"] for i in map(reads_.item, also) if i is not None and i["type"] == "issue"]
     found = reconcile_.reconcile(reads.get("seen"), reads.get("effects"), runs if listed and whole else None, before,
                                  rules["accounts"])
+    # An issue still waiting keeps the unmatched writes the last record named on it, until it is read whole (issue 1752).
+    found["unmatched"] += reconcile_.unmatched_waiting(
+        before, [e["number"] for e in reads.get("waiting_issues") or ()], config["controller"]["home"]["repo"])
     # Read open, decided or left out: one reopened keeps what was carried (decision 0241).
     opened = [key(i) for i in [e["facts"]["item"] for e in pulls] + [reads_.item(i) for i in left_out] if i is not None]
     record = {"schema": "pass/1", "pass": pass_id, "release": config["release"], "now": now,
@@ -553,12 +590,19 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
               "reads": (copy.deepcopy(records["reads"]) if listed else [])
               + [dict(r, read="facts") if isinstance(r, dict) else r for r in reads.get("facts_reads") or []],
               "pull_requests": pull_requests, "issues": issues_,
-              "left_out": [{"item": reads_.item(i), "code": code} for i, code in zip(left_out, why)],
+              "left_out": [left_entry(i, code, last) for i, code in zip(left_out, why)],
               "reconciliation": reconcile_.entries(found),
               "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),
                                                reads.get("gone") or (), reads.get("unread_issues") or (),
                                                reads.get("gone_issues") or (), served, found["hand"], found["taken"],
-                                               opened, config["controller"]["home"]["repo"])}
+                                               opened, config["controller"]["home"]["repo"],
+                                               reads.get("waiting_issues") or ())}
+    # Each issue waiting from before the window, now or in the record before, is named beside the short alert it
+    # raises (issue 1811); never the tracking issue (1780).
+    record["reconciliation"] += reconcile_.waiting_long(
+        record["reconciled"].get("waiting_issues", []) + [e for e in reconcile_.waiting_issues(before) if e[
+            "number"] not in (reads.get("tracking_issues") or ())], reads.get("seen"),
+        config["controller"]["home"]["repo"])
     carry = sorted([{"run": rid, "told_at": at} for rid, at in unlisted.items()]
                    + [{"run": e["run"], "told_at": now} for e in record["pull_requests"] if e.get("advisory_ask") is True],
                    key=lambda e: e["run"])
@@ -569,6 +613,10 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     if until is not None:
         record["advisory_doubt_until"] = until
     checked(record, "pass")
+    # The next pass would refuse a late or unparseable waiting stamp in this record, so refuse it now (issue 1805).
+    late = reads_.stamped_late(record)
+    if late:
+        raise Refused("pass/1: %s" % "; ".join(late))
     entries = record["pull_requests"] + record["issues"]
     ids = [record["pass"]] + [e["run"] for e in entries if e["run"] is not None]
     if len(set(ids)) != len(ids):

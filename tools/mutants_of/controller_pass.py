@@ -11,10 +11,21 @@ F849_BUDGET = ("tests.test_controller.Entry.test_the_issue_reads_stop_at_the_pas
 F849_UNLISTED = ("tests.test_controller.Issues.test_an_issue_list_read_short_raises_its_own_alert_and_no_other",)
 LASTED = ("tests.test_controller.Record.test_the_records_carry_how_long_a_deferral_on_facts_read_short_has_lasted",)
 LASTED_ISSUE = ("tests.test_controller.Record.test_the_records_carry_how_long_an_issues_deferral_on_facts_read_short_has_lasted",)
+SKIPPED = ("tests.test_controller.Record.test_an_issue_the_budget_skips_keeps_its_deferral_and_reaches_its_bound",)
 HAND_PASS = ('tests.test_controller.Record.test_a_hand_approval_merged_between_passes_stays_information',)
 GITHUB_WAIT = ("tests.test_controller.Context.test_a_github_limit_defers_a_pushing_roles_runs_in_its_installation_until_its_reset",)
+RERUN = ("tests.test_controller.Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read",)
 TARGETS = ("controller/pass_.py",)
 MUTANTS = [
+    # A pass that is its own re-run reads the records before it as unread (issue 1750).
+    ("a re-run's pass reads the records before it", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n        return None\n", "    if False:\n        return None\n", RERUN),
+    ("a bool attempt reads the records before it", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n", "    if not isinstance(attempt, int) or attempt != 1:\n", RERUN),
+    ("a float attempt reads the records before it", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n", "    if type(attempt) not in (int, float) or attempt != 1:\n", RERUN),
+    ("a re-run with no record before it reads them as none", "controller/pass_.py",
+     "    if type(attempt) is not int or attempt != 1:\n        return None\n", "    if previous and (type(attempt) is not int or attempt != 1):\n        return None\n", RERUN),
     # A Run GitHub limited holds its Role's Runs in its installation until the reset, clamped (decision 1269).
     ("GitHub's reset is not held to the most wait", "controller/pass_.py",
      "min(max(reset, least), most)", "max(reset, least)", GITHUB_WAIT),
@@ -122,7 +133,7 @@ MUTANTS = [
      '    record["successor"] = False\n', ('tests.test_effects',)),
     # No mutant drops FITS_ITEM from carried(): written/1 holds an item's repo to the pass record's own alphabet (issue
     # 913), so no write it admits has an item too wide to carry, and the guard is left for a schema that widens again.
-    ('the pass record carries nothing', 'controller/pass_.py', '              "reconciliation": reconcile_.entries(found),\n              "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),\n                                               reads.get("gone") or (), reads.get("unread_issues") or (),\n                                               reads.get("gone_issues") or (), served, found["hand"], found["taken"],\n                                               opened, config["controller"]["home"]["repo"])}\n', '              "reconciliation": reconcile_.entries(found)}\n', WIRE_ENTRY),
+    ('the pass record carries nothing', 'controller/pass_.py', '              "reconciliation": reconcile_.entries(found),\n              "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),\n                                               reads.get("gone") or (), reads.get("unread_issues") or (),\n                                               reads.get("gone_issues") or (), served, found["hand"], found["taken"],\n                                               opened, config["controller"]["home"]["repo"],\n                                               reads.get("waiting_issues") or ())}\n', '              "reconciliation": reconcile_.entries(found)}\n', WIRE_ENTRY),
     ('the pass record owes nothing', 'controller/pass_.py', ', now, reads.get("unread") or (),', ', now, (),', WIRE_ENTRY),
     # The Controller's pass, issue 193's first pull request: one mutant to a rule of controller/, or more.
     ('the pass reads the Kernel past its two entry points', 'controller/pass_.py',
@@ -150,6 +161,10 @@ MUTANTS = [
     ('a pass record that does not validate is kept', 'controller/pass_.py',
      '    checked(record, "pass")\n',
      '', ('tests.test_controller.Record.test_a_record_that_cannot_validate_is_refused_and_nothing_is_dispatched',)),
+    # Issue 1805: the outgoing record is held to the stamp check the next pass reads it with.
+    ("a pass record with a late or unreal waiting stamp is kept", 'controller/pass_.py',
+     '    if late:\n        raise Refused(', '    if False:\n        raise Refused(',
+     ('tests.test_controller.Record.test_a_record_that_cannot_validate_is_refused_and_nothing_is_dispatched',)),
     ('a mint that gives an id twice is let through', 'controller/pass_.py',
      '    if len(set(ids)) != len(ids):\n',
      '    if False:\n', ('tests.test_controller.Record.test_a_record_that_cannot_validate_is_refused_and_nothing_is_dispatched',)),
@@ -234,8 +249,16 @@ MUTANTS = [
      '    done = _acts(before[-1]) if before else set()\n',
      '    done = set()\n', ('tests.test_controller.Chain.test_a_successor_starts_only_for_an_item_due_at_the_end',)),
     ('a re-run keeps its event', 'controller/pass_.py',
-     '    if started.get("attempt") != 1 or isinstance(started.get("attempt"), bool):\n',
+     '    if type(started.get("attempt")) is not int or started.get("attempt") != 1:\n',
      '    if False:\n', ('tests.test_controller.Chain.test_started_by_is_read_from_the_run_and_an_account_by_its_type_and_id',)),
+    ('a float attempt keeps its event', 'controller/pass_.py',
+     '    if type(started.get("attempt")) is not int or started.get("attempt") != 1:\n',
+     '    if type(started.get("attempt")) not in (int, float) or started.get("attempt") != 1:\n',
+     ('tests.test_controller.Chain.test_started_by_is_read_from_the_run_and_an_account_by_its_type_and_id',)),
+    ('a bool attempt keeps its event', 'controller/pass_.py',
+     '    if type(started.get("attempt")) is not int or started.get("attempt") != 1:\n',
+     '    if not isinstance(started.get("attempt"), int) or started.get("attempt") != 1:\n',
+     ('tests.test_controller.Chain.test_started_by_is_read_from_the_run_and_an_account_by_its_type_and_id',)),
     ('an account is told by its id alone', 'controller/pass_.py',
      '(account["id"], account["type"]) == who',
      'account["id"] == who[0]', ('tests.test_controller.Chain.test_started_by_is_read_from_the_run_and_an_account_by_its_type_and_id',)),
@@ -329,7 +352,7 @@ MUTANTS = [
      'for e in held if e["code"] == reads_.MOVED and e["item"] is not None}', 'for e in held if e["code"] == reads_.MOVED}',
      ('tests.test_controller.Record.test_a_pull_request_that_moved_while_read_is_deferred_once_with_no_alert',)),
     ("the record keeps an item that names none", 'controller/pass_.py',
-     '"left_out": [{"item": reads_.item(i), "code": code}', '"left_out": [{"item": i, "code": code}', ('tests.test_controller.Record.test_a_pull_request_that_moved_while_read_is_deferred_once_with_no_alert',)),
+     'entry = {"item": reads_.item(found), "code": code}', 'entry = {"item": found, "code": code}', ('tests.test_controller.Record.test_a_pull_request_that_moved_while_read_is_deferred_once_with_no_alert',)),
     # Issue 305: each stored credential's age read, and one alert near its limit (L-37).
     ('the pass reads no credentials', 'controller/pass_.py',
      'due, names_due = credentials_.due(config.get("credentials"), now)', 'due, names_due = False, []', ('tests.test_controller.Feed.test_a_credential_near_its_limit_raises_one_alert',)),
@@ -392,7 +415,7 @@ MUTANTS = [
     ('a pass with no window read reads none open', 'controller/pass_.py',
      '  opened, config["controller"]', '  opened if reads.get("seen") is not None else (), config["controller"]', HAND_PASS),
     ('the pass hands its carry no home', 'controller/pass_.py',
-     'opened, config["controller"]["home"]["repo"])}', 'opened)}', HAND_PASS),
+     'opened, config["controller"]["home"]["repo"],\n', 'opened, None,\n', HAND_PASS),
     ('one left out is not read as open', 'controller/pass_.py',
      ' + [reads_.item(i) for i in left_out] if', ' if', HAND_PASS),
     ('one decided is not read as open', 'controller/pass_.py',
@@ -541,9 +564,8 @@ MUTANTS = [
      '        if type(rid) is str and seconds(now, at) is not None and seconds(now, at) >= 0:',
      '        if seconds(now, at) is not None and seconds(now, at) >= 0:', ('tests.test_controller.Record.test_a_review_told_yes_a_pass_before_counts_until_its_run_is_listed',)),
     # Issue 1313: the records carry since when, and for how many passes, a pull request has deferred on facts read short.
-    ("a deferral's count is not carried", 'controller/pass_.py', '"deferred_passes": count + 1}', '"deferred_passes": 1}', LASTED),
-    ("a deferral's start is not carried", 'controller/pass_.py', '{"deferred_since": found[0]["facts"].get("deferred_since"), ',
-     '{"deferred_since": now, ', LASTED),
+    ("a deferral's count is not carried", 'controller/pass_.py', '"deferred_passes": found[1] + 1}', '"deferred_passes": 1}', LASTED),
+    ("a deferral's start is not carried", 'controller/pass_.py', '{"deferred_since": found[0], ', '{"deferred_since": now, ', LASTED),
     ("a new head carries the deferral", 'controller/pass_.py', ' and before.get("read_head") == head', '', LASTED),
     ("a push after the last pass carries the deferral", 'controller/pass_.py',
      '\n            and not (moment(pushed) is not None and pushed != entry["facts"].get("read_at") and pushed > when))\n',
@@ -578,6 +600,27 @@ MUTANTS = [
     # Issue 1313: an issue's entry carries them too, with no head and no push to start them again.
     ("an issue is given no deferral", 'controller/pass_.py', '    for entry in pulls + issues:\n        entry["facts"].update(deferral(',
      '    for entry in pulls:\n        entry["facts"].update(deferral(', LASTED_ISSUE),
+    # Issue 1459: an issue the budget skips keeps its deferral on its left-out entry, unchanged.
+    ("a budget's left-out entry is not read", 'controller/pass_.py',
+     'held = [] if found else skipped.get(key(entry["facts"]["item"]), [])', 'held = []', SKIPPED),
+    ("a budget skip counts as a pass", 'controller/pass_.py', 'deferred_passes=held[1])', 'deferred_passes=held[1] + 1)', SKIPPED),
+    ("any left-out entry carries a deferral", 'controller/pass_.py',
+     'if code == reads_.BUDGET and entry["item"] is not None and', 'if entry["item"] is not None and', SKIPPED),
+    ("a budget skip of an issue not deferring carries a count", 'controller/pass_.py',
+     '    if held is not None:\n        entry.update(deferred_since=held[0], deferred_passes=held[1])\n',
+     '    if code == reads_.BUDGET:\n        entry.update(deferred_since=(held or [None])[0], deferred_passes=(held or [0, 1])[1])\n',
+     SKIPPED),
+    ("a budget entry is read beside the issue's own entry", 'controller/pass_.py',
+     'held = [] if found else skipped.get(', 'held = skipped.get(', SKIPPED),
+    ("a pull request reads a budget entry", 'controller/pass_.py',
+     ' and e["item"] is not None and e["item"]["type"] == "issue":\n            skipped', ' and e["item"] is not None:\n            skipped',
+     SKIPPED),
+    ("a budget entry listed twice is carried", 'controller/pass_.py', 'if len(held) == 1 and type(', 'if held and type(', SKIPPED),
+    ("a budget entry's count that is no integer is carried", 'controller/pass_.py',
+     ' and type(held[0].get("deferred_passes")) is int:', ' and held[0].get("deferred_passes") is not None:', SKIPPED),
+    ("a budget entry of another code is read", 'controller/pass_.py',
+     '        if e["code"] == reads_.BUDGET and e["item"] is not None and e["item"]["type"] == "issue":',
+     '        if e["item"] is not None and e["item"]["type"] == "issue":', SKIPPED),
     ("an issue's last entry is not read", 'controller/pass_.py', 'for e in before[-1]["pull_requests"] + before[-1]["issues"]:',
      'for e in before[-1]["pull_requests"]:', LASTED_ISSUE),
     ("an issue moves as a pull request does", 'controller/pass_.py',
@@ -588,4 +631,25 @@ MUTANTS = [
      LASTED_ISSUE),
     ("an issue's last entry is read only beside no pull request", 'controller/pass_.py',
      'before[-1]["pull_requests"] + before[-1]["issues"]:', 'before[-1]["pull_requests"] or before[-1]["issues"]:', LASTED_ISSUE),
+    ("the pass carries no issue waiting", 'controller/pass_.py',
+     '                                               reads.get("waiting_issues") or ())}', '                                               ())}',
+     ("tests.test_controller.Issues.test_the_pass_carries_the_issues_its_reads_owe_and_read_as_left",)),
+    ("the pass names no waiting issue past the window", 'controller/pass_.py',
+     'record["reconciliation"] += reconcile_.waiting_long(', 'record["reconciliation"] += [] and reconcile_.waiting_long(',
+     ("tests.test_controller.Entry.test_a_short_pass_names_each_waiting_issue_stamped_before_the_window",)),
+    ("only this pass's waits are named, not the record before's", 'controller/pass_.py',
+     'record["reconciled"].get("waiting_issues", []) + [e for e in reconcile_.waiting_issues(before) if e[\n',
+     'record["reconciled"].get("waiting_issues", []) + [e for e in [] if e[\n',
+     ("tests.test_controller.Entry.test_a_short_pass_names_each_waiting_issue_stamped_before_the_window",)),
+    ("only the record before's waits are named, not this pass's", 'controller/pass_.py',
+     'record["reconciled"].get("waiting_issues", []) + [e for e in', '[e for e in',
+     ("tests.test_controller.Entry.test_a_short_pass_names_each_waiting_issue_stamped_before_the_window",)),
+    ("the tracking issue's stamp from the record before is named", 'controller/pass_.py',
+     '"number"] not in (reads.get("tracking_issues") or ())]', '"number"] not in ()]', ("tests.test_controller.Entry.test_an_issue_that_left_is_read_with_its_close_and_one_read_short_is_owed",)),
+    ("a waiting issue's unmatched writes are not carried", 'controller/pass_.py',
+     'found["unmatched"] += reconcile_.unmatched_waiting(', 'found["unmatched"] += [] and reconcile_.unmatched_waiting(',
+     ("tests.test_controller.Entry.test_a_waiting_issue_keeps_its_unmatched_write_alert_until_it_is_read_whole",)),
+    ("the record before's waits keep their alerts, not this pass's", 'controller/pass_.py',
+     '[e["number"] for e in reads.get("waiting_issues") or ()]', '[e["number"] for e in reconcile_.waiting_issues(before)]',
+     ("tests.test_controller.Entry.test_a_waiting_issue_keeps_its_unmatched_write_alert_until_it_is_read_whole",)),
 ]
