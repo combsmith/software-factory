@@ -18,7 +18,28 @@ TOKEN = 'tests.test_harness.Structure.test_a_file_past_a_bound_of_tokens_is_left
 MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow'
 DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
 FIELDS = 'tests.test_harness.Structure.test_a_python_3_9_fstring_is_charged_its_length_for_each_field'
+LINES = 'tests.test_harness.Structure.test_a_tokens_line_and_an_fstrings_fields_are_charged_the_text_they_scan'
 MUTANTS = [
+    ("a token's line costs nothing", T, 'tokens += 1 + width // SCAN', 'tokens += 1', (LINES,)),
+    ("a token's line is charged at half its scan", T, 'SCAN = 2000\n', 'SCAN = 4000\n', (LINES,)),
+    ("a non-ASCII line is charged at half its width", T, 'WIDE = 32\n', 'WIDE = 16\n', (LINES,)),
+    ("a non-ASCII line is charged as ASCII", T, '(1 if token.line.isascii() else WIDE)', '1', (LINES,)),
+    ("a field's text is charged at half its scan", T, 'REST = 8000\n', 'REST = 16000\n', (LINES,)),
+    ("a field's marks cost nothing beyond a token", T, 'if depth and token.type == tokenize.OP', 'if False and token.type == tokenize.OP',
+     (LINES,)),
+    ("a field's marks in an inner f-string cost nothing beyond a token", T, 'if depth and token.type', 'if depth == 1 and token.type',
+     (LINES,)),
+    ("every operator in a field is charged as a mark", T, ' and token.string[:1] in ("{", "}", ":", "!")', '', (LINES,)),
+    ("an f-string never starts", T, 'depth += (token.type == FSTRING[0]) -', 'depth += 0 -', (LINES,)),
+    ("an f-string never ends", T, ' - (token.type == FSTRING[1])', '', (LINES,)),
+    ("a field's text is counted in characters", T, '[_bytes(flat)]', '[len(flat)]', (LINES,)),
+    ("a field's text is charged from the text's start", T, 'rest[0] -= _bytes(read)', 'rest[0] -= 0', (LINES,)),
+    ("a field's own line is not charged", T, '(rest[0] + own) // REST', 'rest[0] // REST', (LINES,)),
+    ("a field's `!=` costs nothing", T, 'token.string[:1] in', 'token.string in', (LINES,)),
+    ("a format spec's colon costs nothing", T, 'in ("{", "}", ":", "!")', 'in ("{", "}", "!")', (LINES,)),
+    ("a field's opening brace costs nothing", T, 'in ("{", "}", ":", "!")', 'in ("}", ":", "!")', (LINES,)),
+    ("a field's closing brace costs nothing", T, 'in ("{", "}", ":", "!")', 'in ("{", ":", "!")', (LINES,)),
+    ("a field's conversion costs nothing", T, 'in ("{", "}", ":", "!")', 'in ("{", "}", ":")', (LINES,)),
     ("a 3.9 f-string's fields cost nothing beyond its characters", T,
      ' + len(token.string) * token.string.count("{") // FIELD_SCAN\n', '\n', (FIELDS,)),
     ("a 3.9 f-string's fields are charged at half their scan", T, 'FIELD_SCAN = 1000\n', 'FIELD_SCAN = 2000\n', (FIELDS,)),
