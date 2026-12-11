@@ -22,6 +22,8 @@ BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as h
 # The most tokens one file, and all trees kept, may hold (issue 1725). Lines of `lambda:a` peaked near 1.6 GB on Python
 # 3.12, the worst found, `a.b` at 1.1 GB. This repo's head holds 2.3 million.
 FILE_TOKENS = 500000
+# A token took about 2 microseconds to parse on Python 3.9, 1 on the Harness's 3.12. A whole text at this many,
+# parsed then searched, took up to 13 s on 3.9, 7 s on 3.12 (issue 1868).
 TOKENS = 3000000
 SYMBOLS = 30                # what the change touches, shown at most
 NAMED = 10                  # callers, and tests, named for each at most
@@ -33,14 +35,14 @@ FLAT = (")", "]", "}", ",")
 INNER = re.compile(r"[^\w\s'\")\]},]|%s" % "|".join(keyword.kwlist))
 BLANKS = 16
 # Python 3.9's ast.parse seeks each f-string field from the string's start: an f-string is charged its length times
-# each `{` over this too (issue 1840). A unit of that charge took 0.2 microseconds on 3.9; a token, 0.5.
+# each `{` over this too (issue 1840). A unit of that charge took 0.2 microseconds on 3.9; a token, 2.
 FIELD_SCAN = 1000
 # The most characters a number, or an f-string's run of digits, may hold. Python 3.9 before 3.9.14 reads a decimal
 # integer in time quadratic in its digits; 3.9.14 on refuses one past 4,300, as this does any number (issue 1745).
 DIGITS = 4300
 RUN = re.compile("[0-9][0-9_]*")     # each run matched once: linear
 # Python 3.9 tries a number's digits against several patterns in turn: a number is charged a token for each this many
-# characters too (issue 1842). A digit took 0.1 microseconds there, and a token about 1.
+# characters too (issue 1842). A digit took 0.1 microseconds there, and a token about 2.
 FIGURES = 4
 # Python 3.9 reads a line's indentation a character at a time, at 0.09 microseconds each: a line is charged a token for
 # each this many characters of leading space, tab or form feed too, however deep.
