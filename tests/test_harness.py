@@ -3835,7 +3835,8 @@ class Structure(unittest.TestCase):
                          (4, 16, 32, (structure.tokenize.NEWLINE, structure.tokenize.NL)))
         for text, charged in (("x = 123\n", 5), ("x = 1234\n", 6), ("x = 12345678\n", 7), ('x = """\n\n\n"""\n', 8),
                               ("x = (\\\n\\\n1)\n", 9), ("x\n\n# c\n", 6), ("x", 3), ("if 1:\n" + " " * 16 + "x\n", 10),
-                              ("if 1:\n" + " " * 15 + "x\n", 9), ("\t" * 16 + "\n", 3), ("\f" * 32 + "x\n", 6),
+                              ("if 1:\n" + " " * 15 + "x\n", 9), ("\t" * 16 + "\n", 3), ("\t" + " " * 15 + "\n", 3),
+                              ("\f" * 32 + "x\n", 6),
                               ("x = 1_23\n", 6), ("a" * 1999 + "\n", 67), ("#" * 1998 + "\n", 65), ("#" * 2000 + "\n", 67),
                               ("x = 0xABCD\n", 6), ("x = .1234\n", 6), ("x = (\n" + " " * 15 + "\n1)\n", 9),
                               ("#" * 30 + "\n", 3), ("#" * 31 + "\n", 4)):
@@ -3845,10 +3846,10 @@ class Structure(unittest.TestCase):
         with self.assertRaises(structure.Unparsed) as refused:     # its digits charged before it is refused
             structure._parse("x = " + "1" * (structure.DIGITS + 1) + "\n", 10 ** 6)
         self.assertEqual((str(refused.exception), refused.exception.tokens), ("too long a number", 1219))
-        text, t = "x = 0" + "_1" * 8 + "\n", structure.tokenize     # 3.9's tokens: `0` a number, `_1_1` a name
+        text, t = "x = 0_12" + "_1" * 6 + "\n", structure.tokenize     # 3.9's tokens: `0` a number, `_12_1` a name
         made = [t.TokenInfo(kind, string, (row, start), (row, end), text if row == 1 else "") for kind, string, row, start, end
-                in ((t.NAME, "x", 1, 0, 1), (t.OP, "=", 1, 2, 3), (t.NUMBER, "0", 1, 4, 5), (t.NAME, "_1" * 8, 1, 5, 21),
-                    (t.NEWLINE, "\n", 1, 21, 22), (t.ENDMARKER, "", 2, 0, 0))]
+                in ((t.NAME, "x", 1, 0, 1), (t.OP, "=", 1, 2, 3), (t.NUMBER, "0", 1, 4, 5), (t.NAME, "_12" + "_1" * 6, 1, 5, 20),
+                    (t.NEWLINE, "\n", 1, 20, 21), (t.ENDMARKER, "", 2, 0, 0))]
 
         def given(readline):
             while readline():
@@ -3884,6 +3885,11 @@ class Structure(unittest.TestCase):
                     self.assertRaises(structure.Unparsed) as refused:
                 structure._parse(text, most)
             self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, charged))
+        # Allowed one blank, refused at the second, each charged its run first: 5, 7 and 5.
+        with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
+                unittest.mock.patch.object(structure, "BLANKS", 1), self.assertRaises(structure.Unparsed) as refused:
+            structure._parse(text, 100)
+        self.assertEqual((str(refused.exception), refused.exception.tokens), ("no Python", 17))
 
     def test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused(self):
         # 3.9's tokens are given on any Python, since 3.12 makes the fields tokens of their own.
