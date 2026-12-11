@@ -3867,7 +3867,7 @@ class Structure(unittest.TestCase):
 
     def test_each_errortoken_is_charged_the_run_of_blanks_it_starts(self):
         # 3.9's tokens, given on any Python: 3.12 makes no ERRORTOKEN of a blank or a `?`.
-        t, text = structure.tokenize, "x = (1 \t\f ?)\n"
+        t, text = structure.tokenize, "x = (1 \t\f ?)" + "#" * 9 + "\n"
         made = [t.TokenInfo(kind, string, (1, start), (1, start + len(string)), text) for kind, string, start in (
             (t.NAME, "x", 0), (t.OP, "=", 2), (t.OP, "(", 4), (t.NUMBER, "1", 5), (t.ERRORTOKEN, " ", 6),
             (t.ERRORTOKEN, "\t", 7), (t.ERRORTOKEN, "\f", 8), (t.ERRORTOKEN, " ", 9), (t.ERRORTOKEN, "?", 10))]
@@ -3876,8 +3876,9 @@ class Structure(unittest.TestCase):
             while readline():
                 pass
             return iter(made)
-        # The line and its 4 tokens, then each ERRORTOKEN and the blanks from it: 19, then 20.
-        for most, reason, charged in ((18, "too many tokens", 19), (19, "no Python", 20)):
+        # The line and its 4 tokens, then each ERRORTOKEN, and a blank one the blanks from it and a token for each 8
+        # characters from it to the line's end, 16 at the first: 24, then 25.
+        for most, reason, charged in ((23, "too many tokens", 24), (24, "no Python", 25)):
             with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
                     unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")), \
                     self.assertRaises(structure.Unparsed) as refused:
@@ -4075,6 +4076,13 @@ class StructureCost(unittest.TestCase):
         # Uncharged, each file took about 7 s on the desk's Python 3.9.
         shapes = ["x = (\n" + " " * 1000000 + "?\n)\n", "x = 1" + "\t" * 1000000 + "?\n"]
         files = dict({"a.py": "def f():\n    pass\n"}, **{"b%02d.py" % i: shapes[i % 2] for i in range(12)})
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("a.py:1 f (function)\n", self.shown)
+
+    def test_blanks_before_a_quote_left_open_cost_no_more_than_the_trees_room(self):
+        # Python 3.9 scans the rest of the line again from each blank: charged its run alone, each took 0.5 s.
+        shapes = ["x =" + " " * 16 + "'" + "a" * 1000000 + "\n", "x =" + " " * 16 + '"' + "\\a" * 500000 + "\n"]
+        files = dict({"a.py": "def f():\n    pass\n"}, **{"b%02d.py" % i: shapes[i % 2] for i in range(24)})
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("a.py:1 f (function)\n", self.shown)
 
