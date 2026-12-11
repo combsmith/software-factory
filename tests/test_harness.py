@@ -3738,7 +3738,7 @@ class Structure(unittest.TestCase):
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=len(fields) + 4 + len(string) * 40 // structure.FIELD_SCAN):
             self.assertIsInstance(structure.parse(fields), structure.ast.Module)
         if sys.version_info >= (3, 12):     # where it is split into tokens, each is charged once and no more
-            for most, parsed in ((126, True), (125, False)):
+            for most, parsed in ((130, True), (129, False)):
                 with unittest.mock.patch.multiple(structure, FILE_TOKENS=most):
                     self.assertEqual(self._parses(fields), parsed)
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=100):
@@ -3811,8 +3811,8 @@ class Structure(unittest.TestCase):
         tokens += [token(structure.FSTRING[1], '"', (2, 3), (2, 4), line), token(op, "{", (3, 0), (3, 1), line),
                    token(structure.tokenize.NAME, "a", (4, 0), (4, 1), "\u00e9" * 100),      # 1 and 3,200 // 2,000
                    token(structure.tokenize.ENDMARKER, "", (5, 0), (5, 0), "")]
-        charged = 6 + 2 + 5 * (2 + 1) + 2 + (2 + 1) + 2 + 2 + 2 + 2 + 2 + 1 + 1     # and the line read
-        self.assertEqual((structure.SCAN, structure.WIDE, structure.REST, charged), (2000, 32, 8000, 40))
+        charged = 6 + 2 + 5 * (2 + 1) + 2 + (2 + 1) + 2 + 2 + 2 + 2 + 2 + 1 + 1 + 10000 // 32     # and the line read
+        self.assertEqual((structure.SCAN, structure.WIDE, structure.REST, charged), (2000, 32, 8000, 352))
         marks = ("FSTRING_START", "FSTRING_END") if sys.version_info >= (3, 12) else ()
         self.assertEqual(structure.FSTRING, tuple(getattr(structure.tokenize, mark) for mark in marks) or (-1, -2))
         text = "a" * 9999 + "\n" + "\u00e9" * 3000
@@ -3829,20 +3829,22 @@ class Structure(unittest.TestCase):
                     self.assertRaises(structure.Unparsed, structure._parse, text, most)
 
     def test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens(self):
-        # A line is charged once, its NEWLINE or NL token not, so a line inside a string costs as one with a token; a
-        # number a token more for each FIGURES characters, and a line for each INDENT of indentation.
-        self.assertEqual((structure.FIGURES, structure.INDENT, structure.ENDS),
-                         (4, 16, (structure.tokenize.NEWLINE, structure.tokenize.NL)))
+        # A line is charged once, its NEWLINE or NL token not, so a line in a string costs as one with a token; a
+        # number more for each FIGURES characters, a line for each INDENT of indentation and LINE characters.
+        self.assertEqual((structure.FIGURES, structure.INDENT, structure.LINE, structure.ENDS),
+                         (4, 16, 32, (structure.tokenize.NEWLINE, structure.tokenize.NL)))
         for text, charged in (("x = 123\n", 5), ("x = 1234\n", 6), ("x = 12345678\n", 7), ('x = """\n\n\n"""\n', 8),
                               ("x = (\\\n\\\n1)\n", 9), ("x\n\n# c\n", 6), ("x", 3), ("if 1:\n" + " " * 16 + "x\n", 10),
-                              ("if 1:\n" + " " * 15 + "x\n", 9), ("\t" * 16 + "\n", 3), ("\f" * 32 + "x\n", 5),
-                              ("x = 1_23\n", 6), ("a" * 1999 + "\n", 5), ("#" * 1998 + "\n", 3), ("#" * 2000 + "\n", 5)):
+                              ("if 1:\n" + " " * 15 + "x\n", 9), ("\t" * 16 + "\n", 3), ("\f" * 32 + "x\n", 6),
+                              ("x = 1_23\n", 6), ("a" * 1999 + "\n", 67), ("#" * 1998 + "\n", 65), ("#" * 2000 + "\n", 67),
+                              ("x = 0xABCD\n", 6), ("x = .1234\n", 6), ("x = (\n" + " " * 15 + "\n1)\n", 9),
+                              ("#" * 30 + "\n", 3), ("#" * 31 + "\n", 4)):
             self.assertEqual(structure._parse(text, charged)[1], charged, msg=text)
             with self.assertRaises(structure.Unparsed, msg=text):
                 structure._parse(text, charged - 1)
         with self.assertRaises(structure.Unparsed) as refused:     # its digits charged before it is refused
             structure._parse("x = " + "1" * (structure.DIGITS + 1) + "\n", 10 ** 6)
-        self.assertEqual((str(refused.exception), refused.exception.tokens), ("too long a number", 1085))
+        self.assertEqual((str(refused.exception), refused.exception.tokens), ("too long a number", 1219))
         text, t = "x = 0" + "_1" * 8 + "\n", structure.tokenize     # 3.9's tokens: `0` a number, `_1_1` a name
         made = [t.TokenInfo(kind, string, (row, start), (row, end), text if row == 1 else "") for kind, string, row, start, end
                 in ((t.NAME, "x", 1, 0, 1), (t.OP, "=", 1, 2, 3), (t.NUMBER, "0", 1, 4, 5), (t.NAME, "_1" * 8, 1, 5, 21),
@@ -3858,10 +3860,29 @@ class Structure(unittest.TestCase):
             self.assertRaises(structure.Unparsed, structure._parse, text, 9)
         # A string or a statement left open is read to its end before any token: refused as soon as its lines pass.
         with unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")):
-            for text in ('x = """\n' + "\n" * 100, "x = (\n" + "\\\n" * 100):
+            for text in ('x = """\n' + "\n" * 100, "x = (\n" + "\\\n" * 100, 'x = """\n' + "a" * 319 + "\n"):
                 with self.assertRaises(structure.Unparsed, msg=text[:8]) as refused:
                     structure._parse(text, 10)
-                self.assertEqual((str(refused.exception), refused.exception.tokens), ("too many tokens", 11))
+                self.assertEqual((str(refused.exception), refused.exception.tokens), ("too many tokens", 14 if "a" in text else 11))
+
+    def test_each_errortoken_is_charged_the_run_of_blanks_it_starts(self):
+        # 3.9's tokens, given on any Python: 3.12 makes no ERRORTOKEN of a blank or a `?`.
+        t, text = structure.tokenize, "x = (1 \t\f ?)\n"
+        made = [t.TokenInfo(kind, string, (1, start), (1, start + len(string)), text) for kind, string, start in (
+            (t.NAME, "x", 0), (t.OP, "=", 2), (t.OP, "(", 4), (t.NUMBER, "1", 5), (t.ERRORTOKEN, " ", 6),
+            (t.ERRORTOKEN, "\t", 7), (t.ERRORTOKEN, "\f", 8), (t.ERRORTOKEN, " ", 9), (t.ERRORTOKEN, "?", 10))]
+
+        def given(readline):
+            while readline():
+                pass
+            return iter(made)
+        # The line and its 4 tokens, then each ERRORTOKEN and the blanks from it: 19, then 20.
+        for most, reason, charged in ((18, "too many tokens", 19), (19, "no Python", 20)):
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
+                    unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")), \
+                    self.assertRaises(structure.Unparsed) as refused:
+                structure._parse(text, most)
+            self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, charged))
 
     def test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused(self):
         # 3.9's tokens are given on any Python, since 3.12 makes the fields tokens of their own.
@@ -3894,14 +3915,14 @@ class Structure(unittest.TestCase):
                 parsed(string)
             self.assertEqual(str(refused.exception), "too many marks")
             self.assertGreater(refused.exception.tokens, len(string))     # its charge is paid before the refusal
-        for most, reason in ((39, "too many tokens"), (40, "too many marks")):
+        for most, reason in ((40, "too many tokens"), (41, "too many marks")):
             with self.assertRaises(structure.Unparsed) as refused:
                 parsed("F'" + mark * 33 + "'", most)
-            self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 40))
-        for most, reason in ((145, "too many tokens"), (146, "too many marks")):     # its fields' charge too
+            self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 41))
+        for most, reason in ((149, "too many tokens"), (150, "too many marks")):     # its fields' charge too
             with self.assertRaises(structure.Unparsed) as refused:
                 parsed("f'" + "{x}" * 32 + mark * 33 + "'", most)
-            self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 146))
+            self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 150))
         with unittest.mock.patch.object(structure.unicodedata, "normalize", wraps=unicodedata.normalize) as normalize:
             self.assertEqual(parsed("f'{a" + run + mark * 16 + "}'")[0], "parsed")
         self.assertEqual({len(call.args[1]) for call in normalize.call_args_list}, {1})
@@ -4049,6 +4070,13 @@ class StructureCost(unittest.TestCase):
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=50000, TOKENS=300000):
             self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("Left out: 10 files past the bound", self.shown)
+
+    def test_blanks_before_a_token_python_3_9_cannot_read_cost_no_more_than_the_trees_room(self):
+        # Uncharged, each file took about 7 s on the desk's Python 3.9.
+        shapes = ["x = (\n" + " " * 1000000 + "?\n)\n", "x = 1" + "\t" * 1000000 + "?\n"]
+        files = dict({"a.py": "def f():\n    pass\n"}, **{"b%02d.py" % i: shapes[i % 2] for i in range(12)})
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("a.py:1 f (function)\n", self.shown)
 
     def test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length(self):
         # NFKC sorts marks out of order in time quadratic in their run: on the desk's Python 3.9 the f-strings took

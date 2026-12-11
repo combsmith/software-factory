@@ -26,6 +26,8 @@ READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_nu
 UNMADE = 'tests.test_harness.StructureCost.test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room'
 MARKED = 'tests.test_harness.Structure.test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused'
 NFKC = 'tests.test_harness.StructureCost.test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length'
+ERRORS = 'tests.test_harness.Structure.test_each_errortoken_is_charged_the_run_of_blanks_it_starts'
+BLANKED = 'tests.test_harness.StructureCost.test_blanks_before_a_token_python_3_9_cannot_read_cost_no_more_than_the_trees_room'
 MUTANTS = [
     ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
      (LINES,)),
@@ -278,10 +280,18 @@ MUTANTS = [
     ("a line read costs nothing", T, '        tokens += (read != "") + (len(read)', '        tokens += 0 + (len(read)',
      (READ, UNMADE)),
     ("the end of the text is charged as a line", T, 'tokens += (read != "") + (len(read)', 'tokens += 1 + (len(read)', (READ,)),
-    ("a line's indentation costs nothing", T, ' + (len(read) - len(read.lstrip(" \\t\\f"))) // INDENT\n', '\n',
+    ("a line's indentation costs nothing", T, ' + (len(read) - len(read.lstrip(" \\t\\f"))) // INDENT + ', ' + ',
      (READ, UNMADE)),
     ("a line's tabs and form feeds cost nothing", T, 'read.lstrip(" \\t\\f")', 'read.lstrip(" ")', (READ,)),
     ("a line's indentation is charged at half its scan", T, 'INDENT = 16\n', 'INDENT = 32\n', (READ,)),
+    ("a line's newline is charged as indentation", T, 'read.lstrip(" \\t\\f")', 'read.lstrip()', (READ,)),
+    ("a line's length costs nothing", T, ' + len(read) // LINE\n', '\n', (READ, LINES)),
+    ("a line's length is charged at half its scan", T, 'LINE = 32\n', 'LINE = 64\n', (READ,)),
+    ("an ERRORTOKEN's run of blanks costs nothing", T,
+     '                tokens += BLANK.match(token.line, token.start[1]).end() - token.start[1]\n',
+     '                pass\n', (ERRORS, BLANKED)),
+    ("an ERRORTOKEN is charged a token, not the run of blanks it starts", T,
+     'BLANK.match(token.line, token.start[1]).end() - token.start[1]', '1', (ERRORS, BLANKED)),
     ("a string left open is read to its end before its lines are refused", T, '        if tokens > most:   # here,',
      '        if False:   # here,', (READ,)),
     ("a NEWLINE or NL token is charged beside its line", T, 'tokens += (token.type not in ENDS) + width', 'tokens += 1 + width',

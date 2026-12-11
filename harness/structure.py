@@ -46,6 +46,12 @@ FIGURES = 4
 # each this many characters of leading space, tab or form feed too, however deep.
 INDENT = 16
 ENDS = (tokenize.NEWLINE, tokenize.NL)
+# Python 3.9 scans a line inside a string for its end, up to 0.06 microseconds a character, making no token: each
+# line is charged a token for each this many characters too (issue 1861).
+LINE = 32
+# Python 3.9 seeks a token at each blank of a run before a character it cannot read, 0.4 microseconds a blank: an
+# ERRORTOKEN is charged a token for each blank of the run it starts.
+BLANK = re.compile("[ \t\f]*")
 # CI's Python 3.12.3 decodes each token's line anew (CPython gh-119118): a token is charged its line, over this many
 # characters, each non-ASCII one as WIDE, since it took up to 25 times as long (issue 1843).
 SCAN = 2000
@@ -95,7 +101,7 @@ def _parse(text: str, most: int) -> tuple:
         rest[0] -= _bytes(read)
         # Each line read is charged as a token, and its NEWLINE or NL token is not: Python 3.9 takes as long to
         # read a line inside a string, or one a backslash continues, though neither makes a token (issue 1842).
-        tokens += (read != "") + (len(read) - len(read.lstrip(" \t\f"))) // INDENT
+        tokens += (read != "") + (len(read) - len(read.lstrip(" \t\f"))) // INDENT + len(read) // LINE
         if tokens > most:   # here, since a string or a statement left open reads to the end before any token
             raise Unparsed("too many tokens")
         return read
@@ -108,6 +114,8 @@ def _parse(text: str, most: int) -> tuple:
             depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])
             if depth and token.type == tokenize.OP and token.string[:1] in ("{", "}", ":", "!"):
                 tokens += (rest[0] + own) // REST     # the lines not yet read, and its own
+            if token.type == tokenize.ERRORTOKEN:
+                tokens += BLANK.match(token.line, token.start[1]).end() - token.start[1]
             blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()
             blanks = blanks + 1 if blank else 0
             if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \
