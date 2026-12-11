@@ -122,4 +122,10 @@ MUTANTS = [
     ("a recovery drops the renamed paths", OPEN_DRAFT_PY, 'previous=changed[1]), None)', 'previous=[]), None)', RECOVERS),
     ("the comparison is of the commit with itself", OPEN_DRAFT_PY,
      'base.beyond(reader, repo, default, commit)', 'base.beyond(reader, repo, commit, commit)', RECOVERS),
+    ("a recovery in another repo is read", OPEN_DRAFT_PY,
+     '    why = judged.consumer(repo, _home()["repo"])\n    if why is not None:\n        return None, why\n    shas, whole', '    shas, whole', UNRECOVERED),
+    ("a branch moved on is opened", OPEN_DRAFT_PY,
+     '    why = base.stands_at(reader, repo, told["branch"], commit)\n    if why is not None:\n        return None, why\n', '', UNRECOVERED),
+    ("a branch read at another commit", OPEN_DRAFT_PY, 'base.stands_at(reader, repo, told["branch"], commit)', 'base.stands_at(reader, repo, told["branch"], None)', RECOVERS),
+    ("only a comparison not one beyond is refused", OPEN_DRAFT_PY, '    return (None, why) if why is not None else', '    return (None, why) if why == base.NOT_ONE else', UNRECOVERED),
 ]

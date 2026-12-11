@@ -122,11 +122,17 @@ def recovered(reader, told, runs, role) -> tuple:
     if type(told) is not dict or set(told) != keys or _wrong(dict(told, paths=["-"], previous=[])):
         return None, TOLD_WRONGLY
     repo, commit = told["repo"], told["commit"]
+    why = judged.consumer(repo, _home()["repo"])
+    if why is not None:
+        return None, why
     shas, whole = applied.landed(reader, repo, runs, role, told["issue"], told["branch"])
     if not whole:
         return None, PUSHES_UNREAD
     if commit not in shas:
         return None, NOT_PUSHED
+    why = base.stands_at(reader, repo, told["branch"], commit)
+    if why is not None:
+        return None, why
     default = issues.default_head(reader, repo)
     if default is None:
         return None, BASE_UNREAD

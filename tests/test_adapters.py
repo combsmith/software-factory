@@ -11584,9 +11584,14 @@ class Beyond(unittest.TestCase):
         changed = (["docs/x.md", "docs/y.md"], ["docs/old.md"])
         self.assertEqual(self.beyond(self.compared()), (changed, None))
         # Whatever has landed on the default branch since its parent: none, as here, or any.
-        self.assertEqual(self.beyond(self.compared(status="ahead", behind_by=0)), (changed, None))
-        copied = [{"filename": "b.md", "status": "copied", "previous_filename": "a.md"}, {"filename": "c.md", "status": "added"}]
-        self.assertEqual(self.beyond(self.compared(files=copied)), ((["b.md", "c.md"], ["a.md"]), None))
+        direct = self.compared(status="ahead", behind_by=0, merge_base_commit={"sha": self.DEFAULT},
+                               commits=[{"sha": self.COMMIT, "parents": [{"sha": self.DEFAULT}]}])
+        self.assertEqual(self.beyond(direct), (changed, None))
+        copied = [{"filename": "b.md", "status": "copied", "previous_filename": "a.md"}, {"filename": "c.md", "status": "added"},
+                  {"filename": "d.md", "status": "renamed", "previous_filename": ".github/x.yml"},
+                  {"filename": "e.md", "status": "removed"}]
+        self.assertEqual(self.beyond(self.compared(files=copied)),
+                         ((["b.md", "c.md", "d.md", "e.md"], ["a.md", ".github/x.yml"]), None))
         # A list one short of what a comparison may cut is read whole.
         many = [{"filename": "f%d" % n, "status": "added"} for n in range(299)]
         self.assertEqual(self.beyond(self.compared(files=many))[0], (["f%d" % n for n in range(299)], []))
@@ -11600,17 +11605,21 @@ class Beyond(unittest.TestCase):
                      {"commits": [dict(one, parents=[])]}, {"commits": [dict(one, parents=[self.PARENT])]},
                      {"commits": [dict(one, parents=[{"sha": "C" * 40}])], "merge_base_commit": {"sha": "C" * 40}},
                      {"commits": [dict(one, parents=[{}])], "merge_base_commit": {}}, {"merge_base_commit": {"sha": "e" * 40}},
-                     {"merge_base_commit": self.PARENT}):
+                     {"merge_base_commit": self.PARENT}, {"status": "ahead", "behind_by": 0}):
             self.assertEqual(self.beyond(self.compared(**said)), (None, base.NOT_ONE), said)
 
     def test_a_comparison_or_its_files_that_cannot_be_read_opens_nothing(self):
         for body, status in ((self.compared(), 404), (self.compared(), 206), ([self.compared()], 200)):
             self.assertEqual(self.beyond(body, status), (None, base.ONE_UNREAD), status)
+        nothing = unittest.mock.Mock(send=lambda asked: None)
+        self.assertEqual(base.beyond(nothing, "o/r", self.DEFAULT, self.COMMIT), (None, base.ONE_UNREAD))
         self.assertEqual(base.beyond(github.Replay([]), "o/r", self.DEFAULT, self.COMMIT), (None, base.ONE_UNREAD))
         moved = {"filename": "b.md", "status": "renamed", "previous_filename": "a.md"}
         for files in ([], None, {"docs/x.md": "modified"}, [{"filename": "f%d" % n, "status": "added"} for n in range(300)],
                       ["docs/x.md"], [{"status": "added"}], [{"filename": "", "status": "added"}],
                       [{"filename": "x", "status": "moved"}], [dict(moved, previous_filename=None)],
+                      [{"filename": 7, "status": "added"}], [dict(moved, previous_filename=7)],
+                      [{"filename": "x", "status": ["added"]}],
                       [dict(moved, previous_filename="")], [{"filename": "x", "status": "modified", "previous_filename": "w"}],
                       [{"filename": "x", "status": "added"}, {"filename": "x", "status": "modified"}]):
             self.assertEqual(self.beyond(self.compared(files=files)), (None, base.ONE_UNREAD), files)
@@ -11619,6 +11628,30 @@ class Beyond(unittest.TestCase):
                                       ("o/r", self.DEFAULT, "A" * 40), ("o/r", None, self.COMMIT)):
             kept = Base.Kept()
             self.assertEqual(base.beyond(kept, repo, default, commit), (None, base.ONE_UNREAD), (repo, default, commit))
+            self.assertEqual(kept.sent, [])
+
+    def test_the_work_branch_stands_at_the_commit_another_or_none(self):
+        branch, path = "factory-work/issue-12-1", "/repos/o/r/git/ref/heads/factory-work/issue-12-1"
+
+        def stands(body, status=200):
+            exchange = rest_answer(path, body)
+            exchange["response"]["status"] = status
+            return base.stands_at(github.Replay([exchange]), "o/r", branch, self.COMMIT)
+        ref = {"ref": "refs/heads/" + branch, "object": {"type": "commit", "sha": self.COMMIT}}
+        self.assertIsNone(stands(ref))
+        self.assertEqual(stands(dict(ref, object={"type": "commit", "sha": "b" * 40})), base.ELSEWHERE)
+        self.assertEqual(stands({"message": "Not Found"}, 404), base.ELSEWHERE)
+        for body, status in ((ref, 500), ([ref], 200), (dict(ref, ref="refs/heads/main"), 200),
+                             (dict(ref, object={"type": "tag", "sha": self.COMMIT}), 200),
+                             (dict(ref, object={"type": "commit", "sha": "A" * 40}), 200), (dict(ref, object=None), 200)):
+            self.assertEqual(stands(body, status), base.ONE_UNREAD, (body, status))
+        self.assertEqual(base.stands_at(github.Replay([]), "o/r", branch, self.COMMIT), base.ONE_UNREAD)
+        nothing = unittest.mock.Mock(send=lambda asked: None)
+        self.assertEqual(base.stands_at(nothing, "o/r", branch, self.COMMIT), base.ONE_UNREAD)
+        for repo, named, commit in (("o", branch, self.COMMIT), ("o/r", "main", self.COMMIT), ("o/r", None, self.COMMIT),
+                                    ("o/r", branch + "/x", self.COMMIT), ("o/r", branch, "a" * 39)):
+            kept = Base.Kept()
+            self.assertEqual(base.stands_at(kept, repo, named, commit), base.ONE_UNREAD, (repo, named, commit))
             self.assertEqual(kept.sent, [])
 
 

@@ -27,6 +27,7 @@ from __future__ import annotations
 import re
 
 from adapters import issues
+from adapters.branches import BRANCH
 from adapters.github import Unanswered, request
 from adapters.pull import COMPARED, MOVED, STATUSES
 
@@ -39,6 +40,7 @@ REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]
 AHEAD, BEHIND, APART = "ahead", "behind", "diverged"    # GitHub's words for a head after, before or beside the base
 ONE_UNREAD = "opening_branch_unread"    # the work's commit could not be compared with the default branch's head
 NOT_ONE = "opening_branch_not_one"      # or it is not one commit, of one parent, beyond it
+ELSEWHERE = "opening_branch_elsewhere"  # or the work branch stands at another commit, or at none
 
 
 def _sha(said) -> bool:
@@ -85,12 +87,15 @@ def on_default(transport, repo, admitted) -> tuple:
 def _changed(rows):
     """`(paths, previous)` of a comparison's files, or None for a list that is empty, could be cut, or holds a row
     `adapters/pull.py`'s `changed_paths` would not read."""
+    # A comparison lists at most COMPARED files and counts them nowhere: a shorter list is read as whole, on GitHub's
+    # word alone, as `adapters/pull.py`'s cap is.
     if type(rows) is not list or not 0 < len(rows) < COMPARED:
         return None
     paths, previous = [], []
     for row in rows:
         row = row if isinstance(row, dict) else {}
         name, status, before = row.get("filename"), row.get("status"), row.get("previous_filename")
+        status = status if type(status) is str else None
         moved = status in MOVED
         if not (type(name) is str and name) or status not in STATUSES \
                 or (moved and not (type(before) is str and before)) or (not moved and before is not None):
@@ -118,8 +123,30 @@ def beyond(transport, repo, default, commit) -> tuple:
     top = commits[0] if type(commits) is list and len(commits) == 1 and isinstance(commits[0], dict) else {}
     parents = top.get("parents") if type(top.get("parents")) is list else []
     parent = parents[0].get("sha") if len(parents) == 1 and isinstance(parents[0], dict) else None
+    if body.get("status") == AHEAD and parent != default:
+        return None, NOT_ONE
     if body.get("status") not in (AHEAD, APART) or type(body.get("ahead_by")) is not int or body["ahead_by"] != 1 \
             or top.get("sha") != commit or not _sha(parent) or not isinstance(base, dict) or base.get("sha") != parent:
         return None, NOT_ONE
     changed = _changed(body.get("files"))
     return (changed, None) if changed is not None else (None, ONE_UNREAD)
+
+
+def stands_at(transport, repo, branch, commit):
+    """None where the work branch's head, read by its ref, is `commit`; `ELSEWHERE` where it is another commit or no
+    branch stands; `ONE_UNREAD` where it cannot be read (decision 0239)."""
+    if not (_repo(repo) and type(branch) is str and BRANCH.fullmatch(branch) and _sha(commit)):
+        return ONE_UNREAD
+    try:
+        answer = transport.send(request("GET", "/repos/%s/git/ref/heads/%s" % (repo, branch)))
+    except Unanswered:
+        return ONE_UNREAD
+    if not isinstance(answer, dict) or answer.get("status") not in (200, 404):
+        return ONE_UNREAD
+    if answer["status"] == 404:
+        return ELSEWHERE
+    ref = answer.get("body") if isinstance(answer.get("body"), dict) else {}
+    head = ref.get("object") if isinstance(ref.get("object"), dict) else {}
+    if ref.get("ref") != "refs/heads/" + branch or head.get("type") != "commit" or not _sha(head.get("sha")):
+        return ONE_UNREAD
+    return None if head["sha"] == commit else ELSEWHERE
