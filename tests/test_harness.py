@@ -3528,8 +3528,8 @@ class Structure(unittest.TestCase):
         tokens += [token(structure.FSTRING[1], '"', (2, 3), (2, 4), line), token(op, "{", (3, 0), (3, 1), line),
                    token(structure.tokenize.NAME, "a", (4, 0), (4, 1), "\u00e9" * 100),      # 1 and 3,200 // 2,000
                    token(structure.tokenize.ENDMARKER, "", (5, 0), (5, 0), "")]
-        charged = 6 + 2 + 5 * (2 + 1) + 2 + (2 + 1) + 2 + 2 + 2 + 2 + 2 + 1
-        self.assertEqual((structure.SCAN, structure.WIDE, structure.REST, charged), (2000, 32, 8000, 39))
+        charged = 6 + 2 + 5 * (2 + 1) + 2 + (2 + 1) + 2 + 2 + 2 + 2 + 2 + 1 + 1     # and the line read
+        self.assertEqual((structure.SCAN, structure.WIDE, structure.REST, charged), (2000, 32, 8000, 40))
         marks = ("FSTRING_START", "FSTRING_END") if sys.version_info >= (3, 12) else ()
         self.assertEqual(structure.FSTRING, tuple(getattr(structure.tokenize, mark) for mark in marks) or (-1, -2))
         text = "a" * 9999 + "\n" + "\u00e9" * 3000
@@ -3544,6 +3544,22 @@ class Structure(unittest.TestCase):
                     self.assertEqual(structure._parse(text, most), ("parsed", charged))
                 else:
                     self.assertRaises(structure.Unparsed, structure._parse, text, most)
+
+    def test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens(self):
+        # A line is charged once, its NEWLINE or NL token not, so a line inside a string or continued costs as one with
+        # a token; a number costs a token more for each FIGURES characters.
+        self.assertEqual((structure.FIGURES, structure.ENDS), (4, (structure.tokenize.NEWLINE, structure.tokenize.NL)))
+        for text, charged in (("x = 123\n", 5), ("x = 1234\n", 6), ("x = 12345678\n", 7), ('x = """\n\n\n"""\n', 8),
+                              ("x = (\\\n\\\n1)\n", 9), ("x\n\n# c\n", 6), ("x", 3)):
+            self.assertEqual(structure._parse(text, charged)[1], charged, msg=text)
+            with self.assertRaises(structure.Unparsed, msg=text):
+                structure._parse(text, charged - 1)
+        # A string or a statement left open is read to its end before any token: refused as soon as its lines pass.
+        with unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")):
+            for text in ('x = """\n' + "\n" * 100, "x = (\n" + "\\\n" * 100):
+                with self.assertRaises(structure.Unparsed, msg=text[:8]) as refused:
+                    structure._parse(text, 10)
+                self.assertEqual((str(refused.exception), refused.exception.tokens), ("too many tokens", 11))
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
@@ -3660,9 +3676,18 @@ class StructureCost(unittest.TestCase):
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertTrue(self.shown.endswith("Left out: 2 other files too deep or too large to parse, so not searched.\n"))
 
+    def test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room(self):
+        # Uncharged, these took about 17 s on the desk's Python 3.9 at any bound of tokens, and up to 28 s each alone.
+        shapes = ["x = [\n" + ("1" * 640 + ",\n") * 6500 + "]\n", 'x = """' + "\n" * 4000000 + '"""\n',
+                  "x = (\n" + "\\\n" * 2000000 + ")\n"]
+        files = dict({"a.py": "def f():\n    pass\n"}, **{"b%02d.py" % i: shapes[i % 3] for i in range(15)})
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=50000, TOKENS=300000):
+            self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("Left out: 10 files past the bound", self.shown)
+
     def test_files_refused_in_the_token_pass_cost_no_more_than_the_trees_room(self):
         # Each refused near its own bound, uncharged, these took about 7 s on the desk; at the real bounds, 80 s.
-        body = "a\n" * 24990 + "x = " + "1" * (structure.DIGITS + 1) + "\n"
+        body = "a\n" * 24400 + "x = " + "1" * (structure.DIGITS + 1) + "\n"
         files = dict({"a.py": "def f():\n    pass\n"}, **{"b%03d.py" % i: body for i in range(120)})
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=50000, TOKENS=300000):
             self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)

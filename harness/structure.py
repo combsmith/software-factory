@@ -38,6 +38,10 @@ FIELD_SCAN = 1000
 # integer in time quadratic in its digits; 3.9.14 on refuses one past 4,300, as this does any number (issue 1745).
 DIGITS = 4300
 RUN = re.compile("[0-9][0-9_]*")     # each run matched once: linear
+# Python 3.9 tries a number's digits against several patterns in turn: a number is charged a token for each this many
+# characters too (issue 1842). A digit took 0.1 microseconds there; a number of three, 1.1, as a token does.
+FIGURES = 4
+ENDS = (tokenize.NEWLINE, tokenize.NL)
 # CI's Python 3.12.3 decodes each token's line anew (CPython gh-119118): a token is charged its line, over this many
 # characters, each non-ASCII one as WIDE, since it took up to 25 times as long (issue 1843).
 SCAN = 2000
@@ -79,15 +83,21 @@ def _parse(text: str, most: int) -> tuple:
     source, rest = io.StringIO(flat), [_bytes(flat)]
 
     def readline() -> str:
+        nonlocal tokens
         read = source.readline()
         rest[0] -= _bytes(read)
+        # Each line read is charged as a token, and its NEWLINE or NL token is not: Python 3.9 takes as long to
+        # read a line inside a string, or one a backslash continues, though neither makes a token (issue 1842).
+        tokens += read != ""
+        if tokens > most:   # here, since a string or a statement left open reads to the end before any token
+            raise Unparsed("too many tokens")
         return read
     try:
         for token in tokenize.generate_tokens(readline):
             if (token.start[0], len(token.line)) != line:      # each line measured once
                 line, own = (token.start[0], len(token.line)), _bytes(token.line)
                 width = len(token.line) * (1 if token.line.isascii() else WIDE)
-            tokens += 1 + width // SCAN
+            tokens += (token.type not in ENDS) + width // SCAN
             depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])
             if depth and token.type == tokenize.OP and token.string[:1] in ("{", "}", ":", "!"):
                 tokens += (rest[0] + own) // REST     # the lines not yet read, and its own
@@ -111,8 +121,10 @@ def _parse(text: str, most: int) -> tuple:
                 # Digits in its plain text or a format spec are refused too: safe, since none is that long.
                 if any(run.end() - run.start() > DIGITS for run in RUN.finditer(token.string)):
                     raise Unparsed("too long a number")
-            elif token.type == tokenize.NUMBER and len(token.string) > DIGITS:
-                raise Unparsed("too long a number")
+            elif token.type == tokenize.NUMBER:
+                tokens += len(token.string) // FIGURES
+                if len(token.string) > DIGITS:
+                    raise Unparsed("too long a number")
             if tokens > most:
                 raise Unparsed("too many tokens")
             if count > DEEPEST or elifs > DEEPEST:

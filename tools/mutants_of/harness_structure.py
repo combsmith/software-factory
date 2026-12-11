@@ -19,8 +19,11 @@ MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_p
 DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
 FIELDS = 'tests.test_harness.Structure.test_a_python_3_9_fstring_is_charged_its_length_for_each_field'
 LINES = 'tests.test_harness.Structure.test_a_tokens_line_and_an_fstrings_fields_are_charged_the_text_they_scan'
+READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens'
+UNMADE = 'tests.test_harness.StructureCost.test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room'
 MUTANTS = [
-    ("a token's line costs nothing", T, 'tokens += 1 + width // SCAN', 'tokens += 1', (LINES,)),
+    ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
+     (LINES,)),
     ("a token's line is charged at half its scan", T, 'SCAN = 2000\n', 'SCAN = 4000\n', (LINES,)),
     ("a non-ASCII line is charged at half its width", T, 'WIDE = 32\n', 'WIDE = 16\n', (LINES,)),
     ("a non-ASCII line is charged as ASCII", T, '(1 if token.line.isascii() else WIDE)', '1', (LINES,)),
@@ -245,9 +248,9 @@ MUTANTS = [
     ("a file past its own bound of tokens is said past the trees' bound", T,
      ' and room < FILE_TOKENS else', ' else', (TOKEN,)),
     ('a number of any length is parsed', T,
-     '            elif token.type == tokenize.NUMBER and len(token.string) > DIGITS:\n', '            elif False:\n', (P,)),
+     '                if len(token.string) > DIGITS:\n', '                if False:\n', (P,)),
     ('a number of exactly the bound of characters is refused', T,
-     'and len(token.string) > DIGITS:', 'and len(token.string) >= DIGITS:', (P,)),
+     'if len(token.string) > DIGITS:', 'if len(token.string) >= DIGITS:', (P,)),
     ('a run of digits of any length in an f-string is parsed', T,
      '                if any(run.end() - run.start() > DIGITS for run in RUN.finditer(token.string)):\n', '                if False:\n',
      (P,)),
@@ -267,4 +270,14 @@ MUTANTS = [
      'room = min(FILE_TOKENS, TOKENS - spent)', 'room = TOKENS - spent', (TOKEN,)),
     ('a file that is no Python, at a low room, is said past the bound', T,
      'past if str(err) == "too many tokens" and room', 'past if room', (TOKEN,)),
+    ("a line read costs nothing", T, '        tokens += read != ""\n', '        tokens += 0\n', (READ, UNMADE)),
+    ("the end of the text is charged as a line", T, 'tokens += read != ""', 'tokens += 1', (READ,)),
+    ("a string left open is read to its end before its lines are refused", T, '        if tokens > most:   # here,',
+     '        if False:   # here,', (READ,)),
+    ("a NEWLINE or NL token is charged beside its line", T, 'tokens += (token.type not in ENDS) + width', 'tokens += 1 + width',
+     (READ, TOKEN)),
+    ("an NL token is charged beside its line", T, 'ENDS = (tokenize.NEWLINE, tokenize.NL)', 'ENDS = (tokenize.NEWLINE,)', (READ,)),
+    ("a number's digits cost nothing beyond a token", T, '                tokens += len(token.string) // FIGURES\n',
+     '                pass\n', (READ, UNMADE)),
+    ("a number's digits are charged at half their scan", T, 'FIGURES = 4\n', 'FIGURES = 8\n', (READ,)),
 ]
