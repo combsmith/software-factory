@@ -2026,7 +2026,7 @@ class SeenPort(unittest.TestCase):
         self.assertIs(seen_.identities(ACCOUNTS)[1], True)
         answered = json.loads((ROOT / "trials" / "P-39.accounts.json").read_text())["exchanges"]
         self.assertEqual([{k: e["response"]["body"][k] for k in ("login", "id", "type")} for e in answered],
-                         [ACCOUNTS["controller"], ACCOUNTS["roles"]["pr-review"]])
+                         [ACCOUNTS["controller"], ACCOUNTS["roles"]["pr-review"], ACCOUNTS["roles"]["qa-lead"]])
         # Two identities of one account cannot be told apart: neither is known (issue 328).
         twice = dict(KNOWN, roles={"pr-review": dict(KNOWN["controller"])})
         self.assertEqual(seen_.identities(twice), ({(281750570, "User"): "approver"}, False))

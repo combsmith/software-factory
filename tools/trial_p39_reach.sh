@@ -5,9 +5,9 @@
 #   --keep-raw, given first, keeps the raw answers in a private scratch directory and says where; delete it once read.
 #
 # The Maintainer runs it at his own terminal, from anywhere; no session runs it, since it mints a credential.
-# OUT is a directory that does not exist yet, outside this repo. Each APP is controller, pr-review, reader, queue or
-# release, the Apps whose reach is to be read, each once; only those keys are needed. Each KEY is the path of that App's
-# private key file, which only openssl reads. Needs curl, openssl and python3; no gh login is used.
+# OUT is a directory that does not exist yet, outside this repo. Each APP is controller, pr-review, reader, queue,
+# release or qa-lead, the Apps whose reach is to be read, each once; only those keys are needed. Each KEY is the path of
+# that App's private key file, which only openssl reads. Needs curl, openssl and python3; no gh login is used.
 #
 # For each App, in the order given: sign a JWT with the App's key; mint a token for the
 # installation P-39 found (trials/P-39.grants.json), narrowed to metadata: read; read GET /installation/repositories
@@ -82,8 +82,8 @@ named=" "
 for pair in "$@"; do
     app=${pair%%=*} key=${pair#*=}
     case "$app" in
-        controller|pr-review|reader|queue|release) ;;
-        *) echo "trial_p39_reach: $app is no App this reads; give APP=KEY, of controller, pr-review, reader, queue or release" >&2
+        controller|pr-review|reader|queue|release|qa-lead) ;;
+        *) echo "trial_p39_reach: $app is no App this reads; give APP=KEY, of controller, pr-review, reader, queue, release or qa-lead" >&2
            exit 2 ;;
     esac
     case "$named" in *" $app "*)
@@ -182,7 +182,7 @@ import json
 fixture = json.load(open("trials/P-39.grants.json"))
 read = [e for e in fixture["exchanges"] if e["request"]["call"] == "GET /orgs/combsmith/installations"]
 found = {i["app_slug"]: i for i in read[0]["response"]["body"]["installations"]}
-for app in ("controller", "pr-review", "reader", "queue", "release"):
+for app in ("controller", "pr-review", "reader", "queue", "release", "qa-lead"):
     installation = found["combsmith-sf-" + app]
     print(app, installation["app_slug"], installation["app_id"], installation["id"])
 ')
