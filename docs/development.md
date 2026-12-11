@@ -84,6 +84,11 @@ depends on them.
   merges, and the fix's pull request closes it.** The scorecard counts such a fix as an escaped
   defect only by that label and that closing reference (`docs/architecture/software-factory-design.md`,
   section 8.7); a fix without them is not seen.
+- **Write a comment, a check's message and a review Finding in short active sentences:** about 25
+  words at most, the condition before its consequence, the actor named, and a list for a run of data.
+  In a pull request, an issue or a record, cut what tells the reader nothing: a run-up, a closing
+  line, praise, a sentence about the document itself. Reason codes and the caps of
+  `tools/check_prose.py` stay as they are.
 
 ## Writing a decision record
 
