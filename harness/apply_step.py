@@ -4,14 +4,14 @@
     python3 -m harness.apply_step NAME ITEM PASS RESULT OUT [ADVICE]
 
 NAME, ITEM and PASS are the Run's three inputs, RESULT the folder its Result was downloaded into, OUT a new folder,
-ADVICE the advisory Lenses' Results. The job runs whether `run` and `verify` succeeded or not, so that a Run always
-leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is read with a key, nothing is minted and
-nothing is written, and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with the pr-review App's key,
+ADVICE the advisory Lenses' Results. The job runs whether `run` and `verify` succeeded or not, so a Run always
+leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is read with a key, minted or written,
+and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with the pr-review App's key,
 `PR_REVIEW_APP_KEY`, it mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
 to the Decision of the Run the run-name names and to the digest `run` reported, `RUN_DIGEST`, and hands `apply` the
 item read again through that token (`harness/reread.py`), with its diff read again at the head the facts were read at,
-and a mint of the write token its Effects need. Both tokens are
-revoked before the step ends. OUT holds `applied.json` and `outcome.json`, which the job's last step uploads."""
+and a mint of the write token its Effects need, and a third to show advice. Each is revoked before the step ends.
+OUT holds `applied.json` and `outcome.json`, which the job's last step uploads."""
 from __future__ import annotations
 
 import json
@@ -33,6 +33,9 @@ REVIEWING = "review-change"   # the one Intent whose Run the advisory Lenses rea
 LENS = re.compile(r"[a-z]{1,31}")   # a Lens advice/1 can name: no other has a Result
 LENSES = 8      # the most applied/1 records
 REGULAR = (0o170000, 0o100000)  # a mode's file type, and a regular file's, as `stat.S_ISREG` reads them
+# The seconds of the step after which no advisory check run is begun: one more, three reads of 20 s and the
+# revocation still end inside the step's four minutes, so the records are written (decision 0224).
+SHOWING = 120
 
 
 def _ended(run: str, release: str, why: tuple) -> tuple:
@@ -103,9 +106,9 @@ def _bytes(base, path: str, most: int):
         return None
 
 
-def advised(base, folder: str, admit: dict, lenses: list, schemas: dict):
+def advised(base, folder: str, admit: dict, lenses: list, schemas: dict, kept=None):
     """`[{lens, code}]`: each Lens's Result in `folder` `held`, by the digest `advise` wrote beside it, or why not; None
-    with no such folder (decision 0224)."""
+    with no such folder (decision 0224). Each Result held is put in `kept` by its Lens."""
     try:
         if not os.path.isdir(steps.inside(base, folder)):
             return None
@@ -120,11 +123,53 @@ def advised(base, folder: str, admit: dict, lenses: list, schemas: dict):
         except UnicodeDecodeError:
             digest = None
         try:
-            code = advice_.held(data, digest, lens, admit, schemas)[1] or "held"
+            taken, code = advice_.held(data, digest, lens, admit, schemas)
         except Exception:   # NOSONAR whatever one Result raises is that Lens's alone, and the Run's record stands
-            code = "advice_invalid"
-        shown.append({"lens": lens, "code": code})
+            taken, code = None, "advice_invalid"
+        if taken is not None and kept is not None:
+            kept[lens] = taken
+        shown.append({"lens": lens, "code": code or "held"})
     return shown
+
+
+def _read_back(write, transport, lens: str) -> dict:
+    """`{code, key}` of one Lens's check run, `shown` only with a key read back that a record can hold, or why not."""
+    try:
+        back = write(transport, lens)
+    except Exception:   # NOSONAR whatever one show raises is that Lens's alone, and the Run's record stands
+        return {"code": "not_written"}
+    back = back if isinstance(back, dict) else {}
+    key = back.get("key")
+    if back.get("state") in ("applied", "already_applied") and isinstance(key, str) and effects.STATUS_KEY.fullmatch(key):
+        return {"code": "shown", "key": key}
+    return {"code": "not_read_back" if back.get("state") in ("sent", "applied", "already_applied") else "not_written"}
+
+
+def show(advisory: list, why, mint, write, clock, ends) -> list:
+    """`advisory` again, each Result held shown through a third token, `mint()`, by `write(transport, lens)`: `shown`
+    with its key, or why not (`why`, if given). None is begun past `ends`. An unconfirmed revocation is each Lens's,
+    `token_not_revoked`, keys kept (decision 0224)."""
+    held = [a["lens"] for a in advisory if a["code"] == "held"]
+    if held and why is None and clock() > ends:
+        why = "out_of_time"
+    if held and why is None:
+        try:
+            transport, revoke = mint()
+        except Exception:   # NOSONAR a token not minted, whatever the reason, is the Lenses' alone
+            why = "token_not_minted"
+    done = {lens: {"code": why} for lens in held if why}
+    if held and why is None:
+        try:
+            for lens in held:
+                done[lens] = {"code": "out_of_time"} if clock() > ends else _read_back(write, transport, lens)
+        finally:
+            try:
+                revoked = revoke()
+            except Exception:   # NOSONAR a revocation that raised was not confirmed
+                revoked = False
+        if revoked is not True:
+            done = {lens: dict(d, code="token_not_revoked") for lens, d in done.items()}
+    return [dict(a, **done.get(a["lens"], {})) for a in advisory]
 
 
 def written(argv: list, environ: dict, base, clock, connect) -> tuple:
@@ -221,8 +266,21 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 readers = harness.get("readers", {})
                 lenses = list(dict.fromkeys(lens for lens in harness["advisory"]
                                             if lens in readers and LENS.fullmatch(lens)))[:LENSES]
-                shown = advised(base, argv[5], admit, lenses, shared.SCHEMAS)
+                kept = {}
+                shown = advised(base, argv[5], admit, lenses, shared.SCHEMAS, kept)
                 if shown is not None:
+                    # Shown only on the content admitted, read again, of a Run not superseded (decision 0224).
+                    why = "item_not_read" if "item" not in held else "superseded" \
+                        if held["item"][0]["content_id"] != admit["content_id"] or done[1]["outcome"] == "superseded" \
+                        else None
+                    login = config["app"]["name"] + "[bot]"
+                    # The third token could write the gating check run too: it reaches GitHub only inside
+                    # advisory_write's allowlist, and goes nowhere else.
+                    shown = show(shown, why, lambda: mint(identity.permissions(config["app"], config["needs"],
+                                                                               ["create_check_run"])),
+                                 lambda transport, lens: effects.advisory_write(
+                                     transport, admit["item"], held["item"][1], admit["run"], lens,
+                                     advice_.shown(kept[lens]), login), clock, now + SHOWING)
                     done = (dict(done[0], advisory=shown), done[1])
     finally:
         revoked = revoke()

@@ -91,6 +91,21 @@ class Matching(unittest.TestCase):
             # A write whose key cannot be read is matched to nothing, whatever was recorded on its item.
             self.assertEqual(kinds(check(seen(dict(write, key=None)), recorded([done]))), [(write["by"], write["kind"])])
 
+    def test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded(self):  # decision 0224
+        write = wrote("pr-review", "check_run", "CR_a")
+        for code in ("shown", "token_not_revoked"):
+            done = dict(applied(), advisory=[{"lens": "kimi", "code": "advice_missing"},
+                                             {"lens": "astra", "code": code, "key": "CR_a"}])
+            found = check(seen(write), recorded([done]))
+            self.assertEqual((found["unmatched"], found["short"]), ([], False), code)
+        # A Lens shown under another key, recorded with none, a key beside a code of no check run read back, or a
+        # record of no advisory part, matches nothing.
+        for advisory in ([{"lens": "astra", "code": "shown", "key": "CR_b"}], [{"lens": "astra", "code": "not_written"}],
+                         [{"lens": "astra", "code": "token_not_revoked"}],
+                         [{"lens": "astra", "code": "not_written", "key": "CR_a"}], None):
+            done = applied() if advisory is None else dict(applied(), advisory=advisory)
+            self.assertEqual(kinds(check(seen(write), recorded([done]))), [("pr-review", "check_run")], advisory)
+
     def test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded(self):  # issue 389
         # No Role resolves a thread: the queue App does, as the Kernel's act, which the pass records as a write. Its
         # resolution is matched to that write by the thread's id; one the pass did not record, recorded on another

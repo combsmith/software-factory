@@ -81,7 +81,8 @@
   "advisory": [
     {
       "lens": "astra",
-      "code": "held"
+      "code": "shown",
+      "key": "CR_example"
     },
     {
       "lens": "kimi",
