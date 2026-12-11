@@ -3319,8 +3319,7 @@ class Opening(unittest.TestCase):
                  opening.BASE_MOVED),
                 ("the default head unread before the write", dict(default=lambda n: False if n > 1 else None),
                  opening.BASE_UNREAD),
-                ("a title GitHub would not take", dict(told=self.told(title="t" * 257)), port.TITLE_BYTES),
-                ("a commit that is no sha", dict(told=self.told(commit="main")), port.TOLD_WRONGLY)):
+                ("a title GitHub would not take", dict(told=self.told(title="t" * 257)), port.TITLE_BYTES)):
             entry, sent, _ = self.opened(**given)
             self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "refused", "key": None,
                                      "reason": code}, said)
@@ -3330,11 +3329,13 @@ class Opening(unittest.TestCase):
         self.assertEqual(entry["state"], "applied")
         # A title refused is refused before any read.
         self.assertEqual(self.opened(told=self.told(body=7))[2], {"default": [], "list": [], "workflows": []})
-        # A request told wrongly is refused by its own code, with no Effect or reads at all: its keys, an issue its
-        # work branch does not name, or no paths changed.
+        # A request told wrongly is refused by its own code, with no Effect or reads at all: its keys, no Effect's id,
+        # an issue its work branch does not name, a commit that is no sha, or no paths changed.
         for told in ({k: v for k, v in self.told().items() if k != "previous"}, self.told(force=True), [self.told()],
-                     self.told(issue=13), self.told(issue="12"), self.told(issue=True), self.told(branch=7), self.told(branch="main"),
-                     self.told(branch="factory-work/issue-12"), self.told(paths=[]), self.told(paths="docs/written.md")):
+                     self.told(effect=None), self.told(effect=""), self.told(issue=13), self.told(issue="12"),
+                     self.told(issue=True), self.told(branch=7), self.told(branch="main"),
+                     self.told(branch="factory-work/issue-12"), self.told(commit="main"), self.told(commit=["a" * 40]),
+                     self.told(commit="A" * 40), self.told(paths=[]), self.told(paths="docs/written.md")):
             entry, sent, asked = self.opened(told=told)
             self.assertEqual(entry, {"id": None, "type": "open_pull_request", "state": "refused", "key": None,
                                      "reason": opening.TOLD_WRONGLY})
@@ -3364,6 +3365,10 @@ class Opening(unittest.TestCase):
                 unittest.mock.patch.object(port, "close", lambda sender, *rest: given.setdefault("close", sender) and {
                     "state": "closed"}):
             self.assertEqual(self.opened()[0]["reason"], opening.CLOSED)
+        # One sent with no number read back is never closed: there is nothing this call knows it made.
+        with unittest.mock.patch.object(port, "write", lambda *given: {"state": "sent"}), \
+                unittest.mock.patch.object(port, "close", lambda *given: self.fail("closed")):
+            self.assertEqual(self.opened()[0]["reason"], "not_read_back")
         for which, req in (("write", github.request("PATCH", Port.READ[1], body={"state": "closed"})),
                            ("close", github.request("POST", Port.OPEN[1], body={"title": "t"})),
                            ("close", github.request("PATCH", Port.READ[1].replace("/7", "/8"), body={"state": "closed"}))):
@@ -3383,6 +3388,10 @@ class Opening(unittest.TestCase):
         self.assertEqual(opening.text(Text().opening("docs: close the glossary"), 838), ("opening_closes", None))
         with unittest.mock.patch.object(opening.draft, "draft", lambda made, issue: (None, ("t" * 257, "b"))):
             self.assertEqual(opening.text(Text.GOOD, 838), (port.TITLE_BYTES, None))
+
+    def test_the_home_is_the_factorys_own_as_the_controller_names_it(self):
+        from harness import open_draft as opening
+        self.assertEqual(opening._home(), {"repo": "combsmith/software-factory", "branch": "main"})
 
     def test_nothing_calls_the_opening_until_apply_dispatches_it(self):
         # The dispatch lands in part 4 (the Solution Architect, 2026-12-10): until it does, no module but the tests

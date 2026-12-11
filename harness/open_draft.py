@@ -45,12 +45,14 @@ def text(opening, issue) -> tuple:
 
 
 def _wrong(told) -> bool:
-    """Whether `told` is not an opening's: its keys, an issue its work branch names, and the paths its push changed."""
+    """Whether `told` is not an opening's: its keys, its Effect's id, an issue its work branch names, the work's
+    commit, and the paths its push changed."""
     if type(told) is not dict or set(told) != set(TOLD):
         return True
     shaped = apply.WORK_BRANCH.fullmatch(told["branch"]) if isinstance(told["branch"], str) else None
-    paths = told["paths"]
-    return type(told["issue"]) is not int or not shaped or shaped.group(1) != str(told["issue"]) \
+    paths, commit = told["paths"], told["commit"]
+    return type(told["effect"]) is not str or not told["effect"] or type(told["issue"]) is not int or not shaped \
+        or shaped.group(1) != str(told["issue"]) or type(commit) is not str or not port.SHA.fullmatch(commit) \
         or type(paths) is not list or not paths
 
 
