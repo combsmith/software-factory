@@ -5,6 +5,8 @@ OPENS = ('tests.test_harness.Opening.test_a_draft_is_opened_through_every_check_
 REFUSES = ('tests.test_harness.Opening.test_each_check_refuses_before_anything_is_sent',)
 CLOSES = ('tests.test_harness.Opening.test_a_draft_not_read_back_as_the_pushs_is_closed_and_never_claimed',)
 TEXT = ('tests.test_harness.Opening.test_the_text_is_the_drafts_held_to_githubs_bounds_before_any_token',)
+RECOVERS = ('tests.test_harness.Opening.test_an_opening_that_pushes_nothing_opens_from_the_commit_an_earlier_run_pushed',)
+UNRECOVERED = ('tests.test_harness.Opening.test_an_opening_that_pushes_nothing_is_refused_before_any_token',)
 OPEN_DRAFT_PY = 'harness/open_draft.py'
 
 TARGETS = (OPEN_DRAFT_PY,)
@@ -46,7 +48,7 @@ MUTANTS = [
     ("an opening of no paths goes on", OPEN_DRAFT_PY,
      '        or type(paths) is not list or not paths\n', '        or type(paths) is not list\n', REFUSES),
     ("a default head unread goes on", OPEN_DRAFT_PY,
-     '    if default is None:\n        return None, BASE_UNREAD\n', '', REFUSES),
+     '    if default is None:\n        return None, BASE_UNREAD\n    heads, lists', '    heads, lists', REFUSES),
     ("the opening reads the list at the commit alone", OPEN_DRAFT_PY,
      '    heads, lists = tuple(dict.fromkeys((default, told["commit"]))), []\n',
      '    heads, lists = (told["commit"],), []\n', REFUSES),
@@ -100,4 +102,30 @@ MUTANTS = [
     ("the close is sent by the token whole", OPEN_DRAFT_PY,
      'port.close(effects.Allowed(sender, *port.closing(repo, branch, back["number"])), repo, branch,',
      'port.close(sender, repo, branch,', CLOSES),
+    # An opening that pushes nothing opens from the commit an earlier opening Run pushed (decisions 0238, 0239).
+    ("a recovery told with its paths goes on", OPEN_DRAFT_PY,
+     '    if type(told) is not dict or set(told) != keys or _wrong(', '    if type(told) is not dict or _wrong(', UNRECOVERED),
+    ("a recovery told wrongly goes on", OPEN_DRAFT_PY,
+     ' or _wrong(dict(told, paths=["-"], previous=[])):', ':', UNRECOVERED),
+    ("pushes not read whole vouch for the commit", OPEN_DRAFT_PY,
+     '    if not whole:\n        return None, PUSHES_UNREAD\n', '', UNRECOVERED),
+    ("a commit no earlier Run pushed is opened", OPEN_DRAFT_PY,
+     '    if commit not in shas:\n        return None, NOT_PUSHED\n', '', UNRECOVERED),
+    ("the pushes are read on another branch", OPEN_DRAFT_PY,
+     'told["issue"], told["branch"])', 'told["issue"], None)', RECOVERS),
+    ("the pushes are read by every Run", OPEN_DRAFT_PY,
+     'applied.landed(reader, repo, runs, role,', 'applied.landed(reader, repo, None, role,', RECOVERS),
+    ("a recovery with no default head goes on", OPEN_DRAFT_PY,
+     '    if default is None:\n        return None, BASE_UNREAD\n    changed', '    changed', UNRECOVERED),
+    ("a commit not one beyond the default head is opened", OPEN_DRAFT_PY,
+     '    return (None, why) if why is not None else (dict(', '    return (None, None) if why is not None else (dict(', UNRECOVERED),
+    ("a recovery drops the renamed paths", OPEN_DRAFT_PY, 'previous=changed[1]), None)', 'previous=[]), None)', RECOVERS),
+    ("the comparison is of the commit with itself", OPEN_DRAFT_PY,
+     'base.beyond(reader, repo, default, commit)', 'base.beyond(reader, repo, commit, commit)', RECOVERS),
+    ("a recovery in another repo is read", OPEN_DRAFT_PY,
+     '    why = judged.consumer(repo, _home()["repo"])\n    if why is not None:\n        return None, why\n    shas, whole', '    shas, whole', UNRECOVERED),
+    ("a branch moved on is opened", OPEN_DRAFT_PY,
+     '    why = base.stands_at(reader, repo, told["branch"], commit)\n    if why is not None:\n        return None, why\n', '', UNRECOVERED),
+    ("a branch read at another commit", OPEN_DRAFT_PY, 'base.stands_at(reader, repo, told["branch"], commit)', 'base.stands_at(reader, repo, told["branch"], None)', RECOVERS),
+    ("only a comparison not one beyond is refused", OPEN_DRAFT_PY, '    return (None, why) if why is not None else', '    return (None, why) if why == base.NOT_ONE else', UNRECOVERED),
 ]

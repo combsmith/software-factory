@@ -3389,6 +3389,71 @@ class Opening(unittest.TestCase):
         entry, got, _ = self.opened(script=script)
         self.assertEqual((entry["state"], entry["reason"], got), ("failed", "not_read_back", [Port.LIST, Port.READ]))
 
+    def recovered(self, told=None, landed=None, default=None, beyond=None, stands=None, home=None):
+        """`recovered`'s answer, and what it read: the pushes recorded, the branch's head, the default head and the
+        comparison."""
+        from harness import open_draft as opening
+        from tests.test_adapters import LANDED
+        asked = []
+
+        def pushes(transport, repo, runs, role, number, branch):
+            asked.append(("landed", transport, repo, runs, role, number, branch))
+            return ({LANDED}, True) if landed is None else landed
+
+        def default_head(transport, repo):
+            asked.append(("default", transport, repo))
+            return self.DEFAULT if default is None else default or None
+
+        def compared(transport, repo, head, commit):
+            asked.append(("beyond", transport, repo, head, commit))
+            return ((["docs/written.md"], ["docs/was.md"]), None) if beyond is None else beyond
+
+        def at(transport, repo, branch, commit):
+            asked.append(("stands", transport, repo, branch, commit))
+            return stands
+        given = told if told is not None else {k: v for k, v in self.told().items() if k not in ("paths", "previous")}
+        with unittest.mock.patch.object(opening.applied, "landed", pushes), \
+                unittest.mock.patch.object(opening.issues, "default_head", default_head), \
+                unittest.mock.patch.object(opening.base, "beyond", compared), \
+                unittest.mock.patch.object(opening.base, "stands_at", at), \
+                unittest.mock.patch.object(opening, "_home", lambda: home or self.HOME):
+            return opening.recovered("the read token", given, "the runs", "qa-lead"), asked
+
+    def test_an_opening_that_pushes_nothing_opens_from_the_commit_an_earlier_run_pushed(self):
+        from tests.test_adapters import LANDED, OPENED_FROM, OPENED_IN
+        (told, why), asked = self.recovered()
+        self.assertEqual((told, why), (self.told(previous=["docs/was.md"]), None))
+        # The pushes recorded for this issue's branch, by the runs given; the branch's head; the default head; the
+        # comparison.
+        self.assertEqual(asked, [("landed", "the read token", OPENED_IN, "the runs", "qa-lead", 12, OPENED_FROM),
+                                 ("stands", "the read token", OPENED_IN, OPENED_FROM, LANDED),
+                                 ("default", "the read token", OPENED_IN),
+                                 ("beyond", "the read token", OPENED_IN, self.DEFAULT, LANDED)])
+        # What it gives is a request `open_draft` opens a draft from.
+        self.assertEqual(self.opened(told=told)[0]["state"], "applied")
+
+    def test_an_opening_that_pushes_nothing_is_refused_before_any_token(self):
+        from guards import judged
+        from harness import open_draft as opening
+        from tests.test_adapters import LANDED
+        for said, given, code, reads in (
+                ("another repo", dict(home={"repo": "combsmith/software-factory", "branch": "main"}), judged.CONSUMER, 0),
+                ("pushes not read whole", dict(landed=({LANDED}, False)), opening.PUSHES_UNREAD, 1),
+                ("no push of the commit", dict(landed=({"b" * 40}, True)), opening.NOT_PUSHED, 1),
+                ("no push at all", dict(landed=(set(), True)), opening.NOT_PUSHED, 1),
+                ("the branch moved on", dict(stands="opening_branch_elsewhere"), "opening_branch_elsewhere", 2),
+                ("the branch unread", dict(stands="opening_branch_unread"), "opening_branch_unread", 2),
+                ("no default head", dict(default=False), opening.BASE_UNREAD, 3),
+                ("not one commit beyond", dict(beyond=(None, "opening_branch_not_one")), "opening_branch_not_one", 4),
+                ("the comparison unread", dict(beyond=(None, "opening_branch_unread")), "opening_branch_unread", 4)):
+            (told, why), asked = self.recovered(**given)
+            self.assertEqual((told, why, len(asked)), (None, code, reads), said)
+        # A request told wrongly reads nothing: one that names its paths, lacks a key, or is no opening's.
+        whole = {k: v for k, v in self.told().items() if k not in ("paths", "previous")}
+        for told in (self.told(), {k: v for k, v in whole.items() if k != "login"}, dict(whole, commit="main"),
+                     dict(whole, issue=13), [whole]):
+            self.assertEqual(self.recovered(told=told), ((None, opening.TOLD_WRONGLY), []), told)
+
     def test_the_text_is_the_drafts_held_to_githubs_bounds_before_any_token(self):
         from adapters import opening as port
         from harness import draft, open_draft as opening

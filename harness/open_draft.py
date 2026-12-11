@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import pathlib
 
-from adapters import effects, issues, rules
+from adapters import applied, base, effects, issues, rules
 from adapters import opening as port
 from guards import judged, workflows
 from harness import apply, draft
@@ -28,6 +28,8 @@ BASE_UNREAD = "opening_base_unread"     # the default branch's head could not be
 BASE_MOVED = "opening_base_moved"       # or it moved between the checks and the write
 CLOSED = "opening_closed"               # a draft not read back as the push's was closed
 NOT_CLOSED = "opening_not_closed"       # and its close was not read back
+PUSHES_UNREAD = "opening_pushes_unread"  # the earlier opening Runs' pushes could not be read whole
+NOT_PUSHED = "opening_not_pushed"       # or none of them recorded pushing the work's commit to its branch
 
 
 def _home() -> dict:
@@ -109,3 +111,30 @@ def open_draft(reader, sender, told) -> dict:
                           back["number"], told["login"])
         back = {"state": "failed", "reason": CLOSED if shut["state"] in ("closed", "already_closed") else NOT_CLOSED}
     return apply.opened(told["effect"], told["issue"], branch, back)
+
+
+def recovered(reader, told, runs, role) -> tuple:
+    """`(told, None)` for an opening that pushes nothing (decisions 0238, 0239): `told` with the paths its commit
+    changed, where an earlier opening Run (not this one) pushed it to the branch, one commit beyond the
+    default head; else `(None, code)`."""
+    # It only reads, so the dispatch asks it before any token is minted; `open_draft` then reads the lists at both heads.
+    keys = set(TOLD) - {"paths", "previous"}
+    if type(told) is not dict or set(told) != keys or _wrong(dict(told, paths=["-"], previous=[])):
+        return None, TOLD_WRONGLY
+    repo, commit = told["repo"], told["commit"]
+    why = judged.consumer(repo, _home()["repo"])
+    if why is not None:
+        return None, why
+    shas, whole = applied.landed(reader, repo, runs, role, told["issue"], told["branch"])
+    if not whole:
+        return None, PUSHES_UNREAD
+    if commit not in shas:
+        return None, NOT_PUSHED
+    why = base.stands_at(reader, repo, told["branch"], commit)
+    if why is not None:
+        return None, why
+    default = issues.default_head(reader, repo)
+    if default is None:
+        return None, BASE_UNREAD
+    changed, why = base.beyond(reader, repo, default, commit)
+    return (None, why) if why is not None else (dict(told, paths=changed[0], previous=changed[1]), None)
