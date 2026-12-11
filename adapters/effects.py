@@ -25,6 +25,7 @@ token the transport cannot take, still leaves `written.json`, every write in it 
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -639,26 +640,27 @@ def role_permits(item: dict, head: str, name: str) -> tuple:
     return permits, patterns
 
 
-def advisory_permits(item: dict, head: str, lens: str, run: str) -> tuple:
+def advisory_permits(item: dict, head: str, lens: str, run: str, output: dict) -> tuple:
     """`(permits, patterns)`, for `Allowed`: Lens `lens`'s one check run, neutral and complete, keyed by the Run and
-    the Lens, on `head`, its output one `advice.showable` holds, and the two reads that recover it (decision 0224)."""
-    repo, name = item["repo"], advice.CHECK % lens
+    the Lens, on `head`, its output `output` alone, if `advice.showable` holds it, and the two reads that recover it."""
+    repo, name, expected = item["repo"], advice.CHECK % lens, copy.deepcopy(output)
 
     def check(body) -> bool:
-        return isinstance(body, dict) and body == {"name": name, "head_sha": head, "external_id": "%s:%s" % (run, lens),
-                                                   "status": "completed", "conclusion": "neutral",
-                                                   "output": body.get("output")} and advice.showable(body["output"])
+        return isinstance(body, dict) and advice.showable(expected) \
+            and body == {"name": name, "head_sha": head, "external_id": "%s:%s" % (run, lens), "status": "completed",
+                         "conclusion": "neutral", "output": expected} and advice.showable(body["output"])
     listed = "/repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100" % (repo, head, name)
     return ({("POST", "/repos/%s/check-runs" % repo): check, ("GET", listed): lambda body: body is None},
             [("GET", re.compile(r"/repos/%s/check-runs/[1-9][0-9]{0,18}" % re.escape(repo)), lambda body: body is None)])
 
 
-def advisory_write(transport, item: dict, head: str, run: str, lens: str, output: dict, login: str) -> dict:
-    """What showing Lens `lens`'s Result did, read back as `role_write` reads a Role's check run: `{state, key, ...}`,
-    through a transport that sends only what `advisory_permits` allows."""
+def advisory_write(transport, item: dict, head: str, run: str, lens: str, result: dict, login: str) -> dict:
+    """What showing Lens `lens`'s held Result did, read back as `role_write` reads a Role's check run: `{state, key,
+    ...}`, through a transport that sends only the output `advice.shown` builds of it."""
+    output = advice.shown(result)
     if not advice.showable(output):
         return _back("failed", None, reason="not_showable")     # nor is a check run of it recovered
-    allowed = Allowed(transport, *advisory_permits(item, head, lens, run))
+    allowed = Allowed(transport, *advisory_permits(item, head, lens, run, output))
     req = {"commit": head, "name": advice.CHECK % lens, "conclusion": "neutral", "external_id": "%s:%s" % (run, lens),
            "annotations": []}
     try:

@@ -289,8 +289,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                     shown = show(shown, why, lambda: mint(identity.permissions(config["app"], config["needs"],
                                                                                ["create_check_run"])),
                                  lambda transport, lens: effects.advisory_write(
-                                     transport, admit["item"], held["item"][1], admit["run"], lens,
-                                     advice_.shown(kept[lens]), login), clock, now + SHOWING)
+                                     transport, admit["item"], held["item"][1], admit["run"], lens, kept[lens],
+                                     login), clock, now + SHOWING)
                     done = (dict(done[0], advisory=shown), done[1])
     finally:
         revoked = revoke()

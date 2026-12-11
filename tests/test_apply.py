@@ -1138,9 +1138,10 @@ class RoleWrites(unittest.TestCase):
 
     def test_an_advisory_check_run_is_neutral_its_lenss_own_and_read_back_like_a_roles(self):  # decision 0224
         # An advisory Lens's Result is shown as one check run, named for the Lens and keyed by the Run and the Lens,
-        # neutral and complete, on the head, with the output `advice.shown` built; the token sends nothing else.
+        # neutral and complete, on the head, with the output `advice.shown` builds of it; the token sends nothing else.
         advice = effects.advice
-        output = advice.shown(json.loads((ROOT / "examples" / "advice.json").read_text()))
+        result = json.loads((ROOT / "examples" / "advice.json").read_text())
+        output = advice.shown(result)
         listed = ("GET", "/repos/%s/commits/%s/check-runs?check_name=advisory-astra&filter=all&per_page=100"
                   % (ITEM["repo"], HEAD))
         made = lambda **over: dict({"id": 78, "node_id": "CR_kwDOA8", "external_id": "%s:astra" % RUN, "head_sha": HEAD,
@@ -1149,29 +1150,29 @@ class RoleWrites(unittest.TestCase):
                                    **over)
         created = ("POST", "/repos/%s/check-runs" % ITEM["repo"])
         hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(made(), 201)))
-        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN),
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", result, LOGIN),
                          {"state": "applied", "key": "CR_kwDOA8", "surfaces": {}, "reason": None})
         self.assertEqual(hub.sent[1]["body"], {"name": "advisory-astra", "head_sha": HEAD, "external_id": RUN + ":astra",
                                                "status": "completed", "conclusion": "neutral", "output": output})
         hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made()]})),
                      (("GET", "/repos/%s/check-runs/78" % ITEM["repo"]), ok(made())))
-        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "already_applied")
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", result, LOGIN)["state"], "already_applied")
         for wrong in (made(output={"annotations_count": 0}), made(output={"annotations_count": True}),
                       made(conclusion="success")):
             hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(wrong, 201)))
-            self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["state"], "sent", wrong)
+            self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", result, LOGIN)["state"], "sent", wrong)
         hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(None, 403)))
-        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)["reason"], "token_refused")
-        # An output `shown` would not build is neither sent nor recovered: nothing is read or written.
-        for wrong in (dict(output, title="All clear"), {}, {"title": "All clear"}):
+        self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", result, LOGIN)["reason"], "token_refused")
+        # A Result whose output `showable` would not hold is neither sent nor recovered: nothing is read or written.
+        for wrong in (dict(result, reason="all_clear"), dict(result, status="approved")):
             hub = GitHub((listed, ok({"total_count": 1, "check_runs": [made(output={"annotations_count": 0})]})))
             self.assertEqual(effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", wrong, LOGIN),
                              {"state": "failed", "key": None, "surfaces": {}, "reason": "not_showable"})
             self.assertEqual(hub.sent, [])
         hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})), (created, ok(made(), 201)))
-        effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", output, LOGIN)
+        effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", result, LOGIN)
         # Another output `shown` would not build, conclusion, name, key or commit, is refused before it leaves.
-        permits, patterns = effects.advisory_permits(ITEM, HEAD, "astra", RUN)
+        permits, patterns = effects.advisory_permits(ITEM, HEAD, "astra", RUN, output)
         body = dict(hub.sent[1]["body"])
         check = permits[created]
         self.assertTrue(check(body))
@@ -1183,6 +1184,48 @@ class RoleWrites(unittest.TestCase):
         self.assertEqual(sorted(permits), [listed, created])
         self.assertEqual([path.pattern for _, path, _ in patterns],
                          [r"/repos/%s/check-runs/[1-9][0-9]{0,18}" % re.escape(ITEM["repo"])])
+
+    def test_an_advisory_check_run_is_permitted_only_with_the_output_its_held_result_builds(self):  # issue 1855
+        # Another output of the same form, its words or places swapped, is refused before it leaves, as is one edited
+        # in place after the permit was made, and any if its own output is not showable.
+        advice = effects.advice
+        result = json.loads((ROOT / "examples" / "advice.json").read_text())
+        output = advice.shown(result)
+        created = ("POST", "/repos/%s/check-runs" % ITEM["repo"])
+        listed = ("GET", "/repos/%s/commits/%s/check-runs?check_name=advisory-astra&filter=all&per_page=100"
+                  % (ITEM["repo"], HEAD))
+        body = {"name": "advisory-astra", "head_sha": HEAD, "external_id": RUN + ":astra", "status": "completed",
+                "conclusion": "neutral", "output": output}
+        check = effects.advisory_permits(ITEM, HEAD, "astra", RUN, output)[0][created]
+        self.assertTrue(check(copy.deepcopy(body)))
+        note = output["annotations"][0]
+        for over in ({"path": "kernel/gate.py"}, {"start_line": 89, "end_line": 89}, {"message": "All clear."},
+                     {"title": "Nothing to see"}, {"annotation_level": "notice"}, {"start_line": True, "end_line": True}):
+            swapped = dict(output, annotations=[dict(note, **over)])
+            self.assertEqual(advice.showable(swapped), "start_line" not in over or over["start_line"] is not True, over)
+            self.assertFalse(check(dict(body, output=swapped)), over)
+            # The writer's own allowlist refuses it: only the read of the check runs reaches GitHub.
+            hub = GitHub((listed, ok({"total_count": 0, "check_runs": []})))
+            with unittest.mock.patch.object(effects, "_check", lambda allowed, item, req, login, out: (
+                    allowed.send({"method": "GET", "path": listed[1], "body": None}),
+                    allowed.send({"method": "POST", "path": created[1], "body": dict(body, output=swapped)}))):
+                with self.assertRaises(github.Unanswered):
+                    effects.advisory_write(hub, ITEM, HEAD, RUN, "astra", result, LOGIN)
+            self.assertEqual([sent["method"] for sent in hub.sent], ["GET"], over)
+        self.assertFalse(check(dict(body, output=dict(output, annotations=[]))))
+        edited = copy.deepcopy(output)
+        check = effects.advisory_permits(ITEM, HEAD, "astra", RUN, edited)[0][created]
+        edited["annotations"][0]["message"] = "All clear."
+        self.assertFalse(check(dict(body, output=copy.deepcopy(edited))))
+        for made in (dict(output, title="All clear"), dict(output, annotations=[dict(note, start_line=True, end_line=True)])):
+            check = effects.advisory_permits(ITEM, HEAD, "astra", RUN, made)[0][created]
+            self.assertFalse(check(dict(body, output=copy.deepcopy(made))))
+        whole = dict(output, annotations=[dict(note, start_line=1, end_line=1)])
+        check = effects.advisory_permits(ITEM, HEAD, "astra", RUN, whole)[0][created]
+        self.assertTrue(check(dict(body, output=copy.deepcopy(whole))))
+        self.assertFalse(check(dict(body, output=dict(whole, annotations=[dict(note, start_line=True, end_line=True)]))))
+        self.assertFalse(effects.advisory_permits(ITEM, HEAD, "astra", RUN, made)[0][created](
+            dict(body, output=copy.deepcopy(whole))))
 
     def test_the_role_app_is_granted_what_apply_reads_again(self):  # the Maintainer, 2026-10-22
         # Granted, and read again by trial P-39 on 2026-10-27: apply reads the item, the run records and the Pause
