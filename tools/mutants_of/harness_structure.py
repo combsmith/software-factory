@@ -282,12 +282,20 @@ MUTANTS = [
     ("a NEWLINE or NL token is charged beside its line", T, 'tokens += (token.type not in ENDS) + width', 'tokens += 1 + width',
      (READ, TOKEN)),
     ("an NL token is charged beside its line", T, 'ENDS = (tokenize.NEWLINE, tokenize.NL)', 'ENDS = (tokenize.NEWLINE,)', (READ,)),
-    ("a number's digits cost nothing beyond a token", T, '                tokens += len(token.string) // FIGURES\n',
+    ("a number's digits cost nothing beyond a token", T,
+     '                tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES\n',
      '                pass\n', (READ, UNMADE)),
+    ("a number is charged its own characters, not the run it starts", T,
+     'tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES',
+     'tokens += len(token.string) // FIGURES', (READ, UNMADE)),
     ("a number's digits are charged at half their scan", T, 'FIGURES = 4\n', 'FIGURES = 8\n', (READ,)),
+    ("a NEWLINE or NL token is not charged its line", T, 'tokens += (token.type not in ENDS) + width // SCAN',
+     'tokens += (token.type not in ENDS) + (token.type not in ENDS) * width // SCAN', (READ,)),
+    ("a number's underscores cost nothing", T, 'max(len(token.string), run.end() - token.start[1] if run else 0)',
+     'max(len(token.string.replace("_", "")), len(run.group().replace("_", "")) if run else 0)', (READ,)),
     ("a number too long is refused before its digits are charged", T,
-     '                tokens += len(token.string) // FIGURES\n                if len(token.string) > DIGITS:\n'
-     '                    raise Unparsed("too long a number")\n',
+     '                tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES\n'
+     '                if len(token.string) > DIGITS:\n                    raise Unparsed("too long a number")\n',
      '                if len(token.string) > DIGITS:\n                    raise Unparsed("too long a number")\n'
-     '                tokens += len(token.string) // FIGURES\n', (READ,)),
+     '                tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES\n', (READ,)),
 ]

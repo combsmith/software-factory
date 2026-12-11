@@ -124,8 +124,9 @@ def _parse(text: str, most: int) -> tuple:
                 # Digits in its plain text or a format spec are refused too: safe, since none is that long.
                 if any(run.end() - run.start() > DIGITS for run in RUN.finditer(token.string)):
                     raise Unparsed("too long a number")
-            elif token.type == tokenize.NUMBER:
-                tokens += len(token.string) // FIGURES
+            elif token.type == tokenize.NUMBER:     # by the run it starts: 3.9 scans all of `0_1_1`, makes `0` the number
+                run = RUN.match(token.line, token.start[1])
+                tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES
                 if len(token.string) > DIGITS:
                     raise Unparsed("too long a number")
             if tokens > most:
