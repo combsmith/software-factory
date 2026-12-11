@@ -953,8 +953,8 @@ class Apply(unittest.TestCase):
             read_()
             return apply_step._ended(admit["run"], admit["release"], (None, None))
 
-        def write(transport, item, head, run, lens, output, login):
-            shows.append((transport, item["number"], head, run, lens, output["title"], login))
+        def write(transport, item, head, run, lens, result, login):
+            shows.append((transport, item["number"], head, run, lens, effects.advice.shown(result)["title"], login))
             return backs.pop(0) if backs else {"state": "applied", "key": "CR_" + lens}
         both = dict(files("astra", advice_of("astra")), **files("kimi", advice_of("kimi", off_change=0)))
         backs = []
