@@ -41,6 +41,7 @@ CALLERS = {
     "harness/apply_step.py": {"adapters.effects:_review", "adapters.effects:_check", "adapters.effects:_comment"},
     "harness/approve.py": {"adapters.effects:approve"},
     "harness/approve_step.py": {"adapters.effects:approve"},
+    "harness/open_draft.py": {"adapters.opening:_open", "adapters.opening:close"},
     "harness/push.py": {"adapters.push:make_blob", "adapters.push:make_tree", "adapters.push:make_commit",
                         "adapters.push:make_branch", "adapters.push:move_branch"},
     "harness/queue.py": {"adapters.queue:enqueue", "adapters.queue:dequeue", "adapters.queue:resolve"},

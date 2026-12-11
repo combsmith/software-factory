@@ -1,0 +1,67 @@
+"""The mutants of `harness/open_draft.py`: tools/mutants.py runs them."""
+
+# An opening Run's draft after its push (issue 838; the Solution Architect's ruling of 2026-12-10).
+OPENS = ('tests.test_harness.Opening.test_a_draft_is_opened_through_every_check_and_recorded_by_its_number',)
+REFUSES = ('tests.test_harness.Opening.test_each_check_refuses_before_anything_is_sent',)
+CLOSES = ('tests.test_harness.Opening.test_a_draft_not_read_back_as_the_pushs_is_closed_and_never_claimed',)
+TEXT = ('tests.test_harness.Opening.test_the_text_is_the_drafts_held_to_githubs_bounds_before_any_token',)
+OPEN_DRAFT_PY = 'harness/open_draft.py'
+
+TARGETS = (OPEN_DRAFT_PY,)
+MUTANTS = [
+    ("the model's text is not held to the guard", OPEN_DRAFT_PY,
+     '    if why is not None:\n        return why, None\n    why = port.refusal(*made)\n',
+     '    why = port.refusal(*made)\n', TEXT),
+    ("a draft GitHub would not take is written", OPEN_DRAFT_PY,
+     '    why = port.refusal(*made)\n', '    why = None\n', TEXT),
+    ("an opening told in part goes on", OPEN_DRAFT_PY,
+     '    if type(told) is not dict or set(told) != set(TOLD):\n', '    if type(told) is not dict:\n', REFUSES),
+    ("an opening in another repo is opened", OPEN_DRAFT_PY,
+     '    why = judged.consumer(repo, home["repo"])\n', '    why = None\n', REFUSES),
+    ("a default head unread goes on", OPEN_DRAFT_PY,
+     '    if default is None:\n        return BASE_UNREAD\n', '    if default is None:\n        default = told["commit"]\n',
+     REFUSES),
+    ("the opening reads the list at the commit alone", OPEN_DRAFT_PY,
+     '    heads, lists = tuple(dict.fromkeys((default, told["commit"]))), []\n',
+     '    heads, lists = (told["commit"],), []\n', REFUSES),
+    ("the opening reads the list at the default head alone", OPEN_DRAFT_PY,
+     '    heads, lists = tuple(dict.fromkeys((default, told["commit"]))), []\n',
+     '    heads, lists = (default,), []\n', REFUSES),
+    ("each head is read twice where they are one", OPEN_DRAFT_PY,
+     '    heads, lists = tuple(dict.fromkeys((default, told["commit"]))), []\n',
+     '    heads, lists = (default, told["commit"]), []\n', OPENS),
+    ("a list unread goes on", OPEN_DRAFT_PY,
+     '        if why is not None:\n            return why\n        lists.append(said)\n',
+     '        lists.append(said or [])\n', REFUSES),
+    ("the commit's list is not asked", OPEN_DRAFT_PY,
+     'sorted(set(lists[0] + lists[-1]))', 'sorted(set(lists[0]))', REFUSES),
+    ("the default head's list is not asked", OPEN_DRAFT_PY,
+     'sorted(set(lists[0] + lists[-1]))', 'sorted(set(lists[-1]))', REFUSES),
+    ("a path on the list is opened", OPEN_DRAFT_PY,
+     '    why = apply.push_refusal(told["paths"], told["previous"], sorted(set(lists[0] + lists[-1])))\n',
+     '    why = None\n', REFUSES),
+    ("a rename's source is not asked", OPEN_DRAFT_PY,
+     'apply.push_refusal(told["paths"], told["previous"],', 'apply.push_refusal(told["paths"], [],', REFUSES),
+    ("the workflows are held to the commit's list", OPEN_DRAFT_PY,
+     'workflows.refusal_at(files, lists[0],', 'workflows.refusal_at(files, lists[-1],', OPENS),
+    ("a workflow's refusal lets the opening go on", OPEN_DRAFT_PY,
+     '        why = why or workflows.refusal_at(files, lists[0], home["branch"], home["repo"])\n',
+     '        why = why\n', REFUSES),
+    ("workflows unread go on", OPEN_DRAFT_PY,
+     '        why = why or workflows.refusal_at(', '        why = workflows.refusal_at(files or {}, ', REFUSES),
+    ("a refusal is written", OPEN_DRAFT_PY,
+     '    why = _checked(reader, told, home)\n', '    why = None\n', REFUSES),
+    ("a draft not read back is left open", OPEN_DRAFT_PY,
+     '    if back.get("state") == "sent" and back.get("number") is not None:\n', '    if False:\n', CLOSES),
+    ("a close not read back is claimed closed", OPEN_DRAFT_PY,
+     'CLOSED if shut["state"] in ("closed", "already_closed") else NOT_CLOSED',
+     'CLOSED', CLOSES),
+    ("a draft closed already is claimed not closed", OPEN_DRAFT_PY,
+     'shut["state"] in ("closed", "already_closed")', 'shut["state"] == "closed"', CLOSES),
+    ("the draft is written by the token whole", OPEN_DRAFT_PY,
+     '    back = port.write(effects.Allowed(sender, *port.allowed(repo, branch, home["branch"], told["title"], told["body"])),\n',
+     '    back = port.write(sender,\n', CLOSES),
+    ("the close is sent by the token whole", OPEN_DRAFT_PY,
+     'port.close(effects.Allowed(sender, *port.closing(repo, branch, back["number"])), repo, branch,',
+     'port.close(sender, repo, branch,', CLOSES),
+]
