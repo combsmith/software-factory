@@ -78,6 +78,14 @@ RAW = {
     "adapters.timeline._content": {"contents": R},                     # a commit's content, compared with its base
     "adapters.timeline._paged": {"issues": R, "pull_requests": R},     # the timeline, and the reviews
     "harness.head.fetch": {"contents": R}, "harness.head.tree": {"contents": R},
+    # A push's git objects, read and made; where its branch and commit stand; the draft it opens (issue 838).
+    "adapters.push.make_blob": {"contents": W}, "adapters.push.make_commit": {"contents": W},
+    "adapters.push.make_tree": {"contents": W}, "adapters.push.read_blob": {"contents": R},
+    "adapters.push.read_branch": {"contents": R}, "adapters.push.read_commit": {"contents": R},
+    "adapters.push.read_tree": {"contents": R}, "adapters.rules.workflows_at": {"contents": R},
+    "adapters.base.beyond": {"contents": R}, "adapters.base.on_default": {"contents": R},
+    "adapters.base.stands_at": {"contents": R},
+    "adapters.opening._open": {"pull_requests": W}, "adapters.opening.close": {"pull_requests": W},
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -146,6 +154,10 @@ SITES = {
     "adapters.timeline._paged": 1,
     "harness.head.fetch": 1,
     "harness.head.tree": 1,
+    "adapters.push.make_blob": 1, "adapters.push.make_commit": 1, "adapters.push.make_tree": 1,
+    "adapters.push.read_blob": 1, "adapters.push.read_branch": 1, "adapters.push.read_commit": 1,
+    "adapters.push.read_tree": 1, "adapters.rules.workflows_at": 1, "adapters.base.beyond": 1,
+    "adapters.base.on_default": 1, "adapters.base.stands_at": 1, "adapters.opening._open": 3, "adapters.opening.close": 3,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
@@ -306,7 +318,8 @@ STEPS = {
     "apply's read again": (("harness.apply_step", "written"),
                            lambda: identity.granted(APPS["apps"]["pr-review"], APPS["needs"], apply.READS, "read"),
                            dict.fromkeys(("adapters.effects._check", "adapters.effects._comment", "adapters.effects._review",
-                                          "adapters.effects._threads"),
+                                          "adapters.effects._threads", "adapters.opening._open", "adapters.opening.close",
+                                          "adapters.push.make_blob", "adapters.push.make_tree", "adapters.push.make_commit"),
                                          "each Effect's own token, minted from that Effect's need (harness/apply.py)")),
     "the queue App's act": (("harness.queue_step", "written"),
                             lambda: dict(identity.granted(APPS["apps"]["queue"], APPS["needs"], queue_step.READS, "read"),

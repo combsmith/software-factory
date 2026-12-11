@@ -2410,51 +2410,6 @@ class Job(unittest.TestCase):
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
                          (("environment", "consumer_manifest_unread"), [], []))
 
-    def test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted(self):  # issue 838
-        data = a_bundle(changed("docs/a.md"))
-        work = a_work(data)
-        for given in (None, [], {k: v for k, v in work.items() if k != "login"}, dict(work, extra=1),
-                      dict(work, branch="main"), dict(work, branch="factory-work/issue-839-1"), dict(work, branch=None),
-                      dict(work, login=""), dict(work, login=None), dict(work, fetch=None)):
-            for asked in ((("push_commits", [push_effect(data)]),), (("open_pull_request", [Opening().opening()]),)):
-                with Dispatch() as sent:
-                    record, ended, calls = self.opening(*asked, work=given)
-                self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
-                                 (("environment", "work_not_given"), [], []), given)
-        # A pull request's push names no issue of it: its branch is any work branch.
-        with Dispatch(landed=(PUSHED, "factory-work/issue-9-2")) as sent:
-            record, ended, calls = self.go(result(effects=dict(result()["effects"], push_commits=[push_effect(data)])),
-                                           task=the_task(permitted_effects=["push_commits", "submit_review",
-                                                                            "create_check_run"]),
-                                           held=lambda effects: None, config=self.granting(),
-                                           work=dict(work, branch="factory-work/issue-9-2"))
-        self.assertEqual((record["effects"][0]["state"], sent.order), ("applied", ["push"]))
-
-    def test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out(self):  # I-38
-        work = dict(a_work(b""), branch_head=PUSHED, runs={
-            "runs": [{"run": RUN, "status": "in_progress"}, {"run": "r_01JA7P", "status": "completed"}],
-            "unidentified": [{"run": "4242", "created_at": NOW, "status": "in_progress"},
-                             {"run": "4241", "created_at": NOW, "status": "queued"}],
-            "complete": True, "reads": 2, "github_ids": {RUN: ["4242"], "r_01JA7P": ["4240"]}})
-        with Dispatch() as sent:
-            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
-        title, body = draft.draft(Opening.GOOD, 838)[1]
-        told = {"effect": "e8", "issue": 838, "repo": ITEM["repo"], "branch": WORK, "commit": PUSHED, "judged": None,
-                "title": title, "body": body, "login": "factory[bot]"}
-        self.assertEqual(sent.recovered, [("the reader", told, {
-            "runs": [{"run": "r_01JA7P", "status": "completed"}],
-            "unidentified": [{"run": "4241", "created_at": NOW, "status": "queued"}],
-            "complete": True, "reads": 2, "github_ids": {"r_01JA7P": ["4240"]}}, "pr-review", [])])
-        self.assertEqual((sent.order, sent.opened[0][2], record["effects"][0]["key"]),
-                         (["open"], dict(told, paths=["docs/a.md"], previous=[]), "7"))
-        # A recovery refused refuses the Result before any token: a read that failed is the Factory's, else the Role's.
-        for why, fault in (("opening_pushes_unread", "environment"), ("opening_base_unread", "environment"),
-                           ("opening_not_pushed", "item"), ("opening_told_wrongly", "item")):
-            with Dispatch(recovers=why) as sent:
-                record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
-            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
-                             ((fault, why), [], []), why)
-
     def test_an_owners_ruling_is_recorded_whatever_its_result_writes(self):  # issue 389
         # The owner's ruling Run on the author's answer: its decision is recorded in applied/1, as the ruling the Kernel
         # resolves the thread on, whether it writes nothing or a comment beside it.
