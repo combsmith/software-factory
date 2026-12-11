@@ -2401,6 +2401,11 @@ class Job(unittest.TestCase):
                 record, ended, calls = self.opening(("push_commits", [effect]), work=work)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order), (why, [], []), why)
             self.assertEqual(record["effects"][0]["state"], "refused", why)
+        # A push to a repo not the Factory's own is refused before its bundle is taken (the 11-28 ruling).
+        with Dispatch() as sent, unittest.mock.patch("harness.push._home", lambda: {"repo": "o/other"}):
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+        self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
+                         (("environment", "consumer_manifest_unread"), [], []))
 
     def test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted(self):  # issue 838
         data = a_bundle(changed("docs/a.md"))
@@ -2412,7 +2417,7 @@ class Job(unittest.TestCase):
                 with Dispatch() as sent:
                     record, ended, calls = self.opening(*asked, work=given)
                 self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
-                                 (("environment", "opening_not_given"), [], []), given)
+                                 (("environment", "work_not_given"), [], []), given)
         # A pull request's push names no issue of it: its branch is any work branch.
         with Dispatch(landed=(PUSHED, "factory-work/issue-9-2")) as sent:
             record, ended, calls = self.go(result(effects=dict(result()["effects"], push_commits=[push_effect(data)])),

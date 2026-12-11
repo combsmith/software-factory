@@ -37,6 +37,7 @@ from adapters import github, identity
 from adapters import push as sending
 from adapters.applied import LANDED, OPENED, PUSHED
 from adapters.rules import UNREADABLE as LIST_UNREADABLE
+from guards import judged
 from harness import bundle, engine, open_draft, shared
 from harness import push as pushing
 from harness import task as task_
@@ -81,10 +82,10 @@ CODE = re.compile(r"[a-z_]+")
 # The longest path a posted Finding may name (decision 0145).
 PATH_LONGEST = 4096
 # `job`'s `work`, what a push and an opening are given (issue 838), and `fetch`, if given; with none, either is
-# refused, `opening_not_given`, and an opening after a push that did not land, `push_not_applied`.
+# refused, `work_not_given`, and an opening after a push that did not land, `push_not_applied`.
 WORK = ("reader", "branch", "branch_head", "login", "judged", "runs")
 MESSAGE = "%s: the work of run %s for issue #%d"
-NOT_GIVEN = "opening_not_given"     # a push or an opening with no work given
+NOT_GIVEN = "work_not_given"     # a push or an opening with no work given
 NOT_APPLIED = "push_not_applied"    # an opening after a push that did not land
 
 
@@ -247,6 +248,9 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         return None, ("environment", NOT_GIVEN)
     told, branch, paths = {}, work["branch"], None
     for push in pushes:
+        why = judged.consumer(item["repo"], pushing._home()["repo"])
+        if why is not None:
+            return None, ("environment", why)
         data, why = _fetched(push["bundle"], work.get("fetch", bundle.fetch_bundle))
         if why is not None:
             return None, why
@@ -258,7 +262,10 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
                         "message": MESSAGE % (role["name"], admit["run"], issue), "patch": data,
                         "judged": work["judged"]}
     for opening in openings:
-        title, body = open_draft.text(opening, item["number"])[1]
+        why, made = open_draft.text(opening, item["number"])
+        if why is not None:
+            return None, ("item", why)
+        title, body = made
         said = {"effect": opening["id"], "issue": item["number"], "repo": item["repo"], "branch": branch,
                 "commit": None, "judged": work["judged"], "title": title, "body": body, "login": work["login"]}
         if paths is not None:
@@ -690,10 +697,10 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
         if pushed is not None:
             record = applied(admit, result, [], role, refused=pushed[1])
             return record, outcome(admit, record, pushed)
-    told, why = _dispatch(admit, result, head, work, role, config["github_run"])
-    if why is not None:
-        record = applied(admit, result, [], role, refused=why[1])
-        return record, outcome(admit, record, why)
+    told, refused = _dispatch(admit, result, head, work, role, config["github_run"])
+    if refused is not None:
+        record = applied(admit, result, [], role, refused=refused[1])
+        return record, outcome(admit, record, refused)
     # When the Run began: its record's start, or, while it is listed before its name, its run's creation (decision
     # 0036). Neither read, a comment on the item cannot be recovered, and is refused as unreadable.
     since = next((r["started_at"] for r in runs if r["run"] == admit["run"]), None)
