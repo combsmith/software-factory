@@ -11592,6 +11592,7 @@ class Beyond(unittest.TestCase):
                   {"filename": "e.md", "status": "removed"}]
         self.assertEqual(self.beyond(self.compared(files=copied)),
                          ((["b.md", "c.md", "d.md", "e.md"], ["a.md", ".github/x.yml"]), None))
+        self.assertEqual(self.beyond(self.compared(files=self.FILES[:1])), ((["docs/x.md"], []), None))
         # A list one short of what a comparison may cut is read whole.
         many = [{"filename": "f%d" % n, "status": "added"} for n in range(299)]
         self.assertEqual(self.beyond(self.compared(files=many))[0], (["f%d" % n for n in range(299)], []))
@@ -11605,7 +11606,8 @@ class Beyond(unittest.TestCase):
                      {"commits": [dict(one, parents=[])]}, {"commits": [dict(one, parents=[self.PARENT])]},
                      {"commits": [dict(one, parents=[{"sha": "C" * 40}])], "merge_base_commit": {"sha": "C" * 40}},
                      {"commits": [dict(one, parents=[{}])], "merge_base_commit": {}}, {"merge_base_commit": {"sha": "e" * 40}},
-                     {"merge_base_commit": self.PARENT}, {"status": "ahead", "behind_by": 0}):
+                     {"merge_base_commit": self.PARENT}, {"status": "ahead", "behind_by": 0}, {"commits": None},
+                     {"commits": [dict(one, parents=1)]}):
             self.assertEqual(self.beyond(self.compared(**said)), (None, base.NOT_ONE), said)
 
     def test_a_comparison_or_its_files_that_cannot_be_read_opens_nothing(self):
