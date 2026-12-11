@@ -21,6 +21,8 @@ FIELDS = 'tests.test_harness.Structure.test_a_python_3_9_fstring_is_charged_its_
 LINES = 'tests.test_harness.Structure.test_a_tokens_line_and_an_fstrings_fields_are_charged_the_text_they_scan'
 READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens'
 UNMADE = 'tests.test_harness.StructureCost.test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room'
+MARKED = 'tests.test_harness.Structure.test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused'
+NFKC = 'tests.test_harness.StructureCost.test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length'
 MUTANTS = [
     ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
      (LINES,)),
@@ -298,4 +300,26 @@ MUTANTS = [
      '                if len(token.string) > DIGITS:\n                    raise Unparsed("too long a number")\n',
      '                if len(token.string) > DIGITS:\n                    raise Unparsed("too long a number")\n'
      '                tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES\n', (READ,)),
+    ("a 3.9 f-string of any run of combining marks is parsed", T,
+     '                if not token.string.isascii() and _marked(token.string):\n', '                if False:\n', (MARKED, NFKC)),
+    ("a run of combining marks is bounded at twice its count", T, 'MARKS = 32\n', 'MARKS = 64\n', (MARKED,)),
+    ("a run of exactly the bound of combining marks is refused", T, '            if run > MARKS:\n', '            if run >= MARKS:\n',
+     (MARKED,)),
+    ("combining marks are counted across the letters between them", T,
+     'run = run + 1 if unicodedata.combining(part) else 0', 'run = run + (unicodedata.combining(part) > 0)', (MARKED,)),
+    ("any character is counted as a combining mark", T, 'run = run + 1 if unicodedata.combining(part) else 0', 'run = run + 1',
+     (MARKED,)),
+    ("a 3.9 f-string's marks are refused before its charge is paid", T,
+     '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n',
+     '                if not token.string.isascii() and _marked(token.string):\n                    raise Unparsed("too many marks")\n'
+     '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n', (MARKED,)),
+    ("a letter that splits into marks is counted as none", T, 'for part in unicodedata.normalize("NFKD", char):',
+     'for part in char:', (MARKED, NFKC)),
+    ("a precomposed letter is counted as one character", T, 'for part in unicodedata.normalize("NFKD", char):',
+     'for part in unicodedata.normalize("NFKC", char):', (MARKED,)),
+    ("a 3.9 f-string's marks are refused before its fields are charged", T,
+     '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n',
+     '                tokens += len(token.string)\n                if not token.string.isascii() and _marked(token.string):\n'
+     '                    raise Unparsed("too many marks")\n'
+     '                tokens += len(token.string) * token.string.count("{") // FIELD_SCAN\n', (MARKED,)),
 ]
