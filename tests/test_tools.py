@@ -12141,6 +12141,20 @@ else:
                 self.assertIn(why, ran.stderr)
                 self.assertFalse((self.folder / "calls").exists() or self.out.exists())
 
+    def test_the_qa_lead_apps_reach_is_read_for_the_installation_p39_found(self):
+        # The qa-lead Role's App (issue 1852) is read like any other, under its own slug and id.
+        (self.folder / "qa-lead").write_text("not a key\n")
+        code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}},
+                                                  args=["qa-lead=%s" % (self.folder / "qa-lead")])
+        self.assertEqual(code, 0, told)
+        grants = json.loads((ROOT / "trials" / "P-39.grants.json").read_text())
+        listed = [e for e in grants["exchanges"] if e["request"]["call"] == "GET /orgs/combsmith/installations"][0]
+        found = [i for i in listed["response"]["body"]["installations"] if i["app_slug"] == "combsmith-sf-qa-lead"][0]
+        self.assertIn("/app/installations/%d/access_tokens" % found["id"], calls[0]["url"])
+        asked = json.loads((self.out / "requests.json").read_text())
+        self.assertEqual([(a["n"], a["app"], a["as"], a["app_id"]) for a in asked],
+                         [(1, "qa-lead", "combsmith-sf-qa-lead", 6161036)])
+
     def test_each_token_minted_is_revoked_and_out_holds_no_credential(self):
         code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}})
         self.assertEqual(code, 0, told)
