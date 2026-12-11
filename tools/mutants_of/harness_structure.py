@@ -315,4 +315,11 @@ MUTANTS = [
      '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n', (MARKED,)),
     ("a letter that splits into marks is counted as none", T, 'for part in unicodedata.normalize("NFKD", char):',
      'for part in char:', (MARKED, NFKC)),
+    ("a precomposed letter is counted as one character", T, 'for part in unicodedata.normalize("NFKD", char):',
+     'for part in unicodedata.normalize("NFKC", char):', (MARKED,)),
+    ("a 3.9 f-string's marks are refused before its fields are charged", T,
+     '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n',
+     '                tokens += len(token.string)\n                if not token.string.isascii() and _marked(token.string):\n'
+     '                    raise Unparsed("too many marks")\n'
+     '                tokens += len(token.string) * token.string.count("{") // FIELD_SCAN\n', (MARKED,)),
 ]

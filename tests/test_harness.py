@@ -3603,8 +3603,10 @@ class Structure(unittest.TestCase):
                        "'" + run + mark * 17 + "'", "'{a" + run * 3 + "}'"):
             self.assertEqual(parsed(string)[0], "parsed", msg=len(string))
         self.assertEqual(parsed("f'{a" + "\u0f73" * 16 + "}'")[0], "parsed")
+        self.assertEqual(parsed("f'{\u00e9" + mark * 31 + "}'")[0], "parsed")
         for string in ("f'{a" + run + mark * 17 + "}'", "F'" + mark * 33 + "'", "rf'b" + run * 3 + "'",
-                       "f'{a" + "\u0f73" * 16 + "\uff9e}'", "f'{a" + (run * 2 + "\uff9e") * 50 + "}'"):
+                       "f'{a" + "\u0f73" * 16 + "\uff9e}'", "f'{a" + (run * 2 + "\uff9e") * 50 + "}'",
+                       "f'{\u00e9" + mark * 32 + "}'"):
             with self.assertRaises(structure.Unparsed, msg=string[:4]) as refused:
                 parsed(string)
             self.assertEqual(str(refused.exception), "too many marks")
@@ -3613,6 +3615,10 @@ class Structure(unittest.TestCase):
             with self.assertRaises(structure.Unparsed) as refused:
                 parsed("F'" + mark * 33 + "'", most)
             self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 40))
+        for most, reason in ((145, "too many tokens"), (146, "too many marks")):     # its fields' charge too
+            with self.assertRaises(structure.Unparsed) as refused:
+                parsed("f'" + "{x}" * 32 + mark * 33 + "'", most)
+            self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 146))
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
