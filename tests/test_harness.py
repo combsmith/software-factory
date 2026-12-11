@@ -3170,10 +3170,10 @@ class Push(unittest.TestCase):
             self.assertEqual(got, (None, code), said)
             self.assertEqual(live.asked, sent, said)
 
-    def test_nothing_calls_the_push_until_apply_dispatches_it(self):
-        # The dispatch, wiring only, lands last (the Solution Architect, 2026-11-28): until it does, no module but the
-        # tests imports the push, so no push leaves by it.
-        self.assertEqual(importers("harness.push"), [])
+    def test_nothing_but_apply_calls_the_push(self):
+        # The dispatch, wiring only (the Solution Architect, 2026-11-28 and 2026-12-10): no module but `apply`'s, and
+        # the tests, imports the push, so no push leaves by any other path.
+        self.assertEqual(importers("harness.push"), ["harness/apply.py"])
 
 
 def importers(dotted: str) -> list:
@@ -3467,10 +3467,10 @@ class Opening(unittest.TestCase):
         from harness import open_draft as opening
         self.assertEqual(opening._home(), {"repo": "combsmith/software-factory", "branch": "main"})
 
-    def test_nothing_calls_the_opening_until_apply_dispatches_it(self):
-        # The dispatch lands in part 4 (the Solution Architect, 2026-12-10): until it does, no module but the tests
-        # imports the opening, so no draft is opened by it.
-        self.assertEqual(importers("harness.open_draft"), [])
+    def test_nothing_but_apply_calls_the_opening(self):
+        # The dispatch, part 4 (the Solution Architect, 2026-12-10): no module but `apply`'s, and the tests, imports
+        # the opening, so no draft is opened by any other path.
+        self.assertEqual(importers("harness.open_draft"), ["harness/apply.py"])
 
 
 def change(path: str, start: int, rows: str, old: str = None, count: str = "") -> str:
