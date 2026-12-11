@@ -22,6 +22,8 @@ ADVISE_FILES = ("tests.test_advise.Advise.test_a_task_file_is_read_through_no_li
 ADVISE_FORGED = ("tests.test_advise.Advise.test_a_diff_that_forges_the_markers_cannot_end_the_data",)
 ADVISE_DELETE = ("tests.test_advise.Advise."
                  "test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted",)
+ADVISE_STEP_LIMIT = ("tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete",)
+ADVISE_OUTPUT = ("tests.test_advise.Advise.test_the_step_hands_on_each_results_digest_as_its_output",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -468,4 +470,21 @@ MUTANTS = [
      'turn < until and reader.get("api") == "responses"', 'turn < until', ADVISE_DELETE),
     ("the last reader's turn keeps a delete's wait", 'harness/advise.py',
      'turn < until and reader.get("api")', 'reader.get("api")', ADVISE_TURN),
+    # Issue 934: the step's limit in run-jobs.yml outlasts the share and the last reader's cancel and delete.
+    ("the delete waits past the step's limit", 'harness/advise.py', 'DELETE_WAIT = 10 ', 'DELETE_WAIT = 300 ', ADVISE_STEP_LIMIT),
+    # Issue 934: the step hands on each Result's digest by its Lens as its output, for apply to hold the Result to.
+    ("the step's output names no Result", 'harness/advise.py',
+     'json.dumps(dict(written), separators', 'json.dumps({}, separators', ADVISE_OUTPUT),
+    ("the step's output is under another name", 'harness/advise.py',
+     'f.write("digests=%s\\n" %', 'f.write("digest=%s\\n" %', ADVISE_OUTPUT),
+    ("the step's output is not written", 'harness/advise.py',
+     '        hand_on(env, written)\n', '', ADVISE_OUTPUT),
+    ("the step's output waits on its log", 'harness/advise.py',
+     '        hand_on(env, written)\n        for lens, digest in written:\n            print("advice.%s.json %s" % (lens, digest))\n',
+     '        for lens, digest in written:\n            print("advice.%s.json %s" % (lens, digest))\n        hand_on(env, written)\n',
+     ADVISE_OUTPUT),
+    ("the step's output is opened where the step has none", 'harness/advise.py',
+     '    if isinstance(output, str) and output:\n', '    if True:\n', ADVISE_OUTPUT),
+    ("the step's output replaces what the job wrote before", 'harness/advise.py',
+     'with open(output, "a", encoding="utf-8") as f:', 'with open(output, "w", encoding="utf-8") as f:', ADVISE_OUTPUT),
 ]

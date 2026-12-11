@@ -338,6 +338,8 @@ jobs:
 # The CLI's sha256 for linux-x64 by version, each as the vendor's release manifest for that version gives it: a pin with
 # no entry here is refused, so that a pull request that moves the pin moves the checksum.
 CLI_CHECKSUMS = {"2.1.306": "520bc6c1f40af466bd03a278b5ae1af1a2938bc7de5b9e5cb15526da20d71cfe"}
+# `run` also asks the advisory readers, the advise step alone holding their key, and hands on each Result's digest
+# (decision 0224, issue 934); `unasked`, first, says none was asked, from the tags `run` fetches.
 RUN_JOBS_FILE = """name: sf-run-jobs
 on:
   workflow_call:
@@ -355,7 +357,7 @@ permissions: {}
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 33
+    timeout-minutes: 64
     environment: factory-run
     permissions:
       contents: read
@@ -365,15 +367,23 @@ jobs:
       engine: ${{ steps.engine.outcome }}
       artifact: ${{ steps.result.outputs.artifact-id }}
       reader: ${{ steps.reader.outputs.artifact-id }}
+      advice: ${{ steps.advice.outputs.artifact-id }}
+      advice_digests: ${{ steps.advise.outputs.digests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ job.workflow_sha }}
+          fetch-tags: true
           persist-credentials: false
       - name: Hand on the commit it checked out, which every later job checks out
         id: commit
         timeout-minutes: 1
         run: python3 -m harness.steps
+      - name: Say that no advisory reader has been asked, before anything can stop the Run
+        env:
+          NAME: ${{ inputs.name }}
+        timeout-minutes: 1
+        run: python3 -m harness.unasked
       - name: Install the CLI at the Engine's pin
         env:
           CLI_VERSION: "%(version)s"
@@ -397,6 +407,26 @@ jobs:
           READER_APP_KEY: ${{ secrets.READER_APP_KEY }}
         timeout-minutes: 6
         run: python3 -m harness.read
+      - name: Ask the advisory readers, which exits 0 whatever a reader does
+        id: advise
+        env:
+          ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}
+        timeout-minutes: 28
+        run: python3 -m harness.advise
+      - name: Upload what the readers cost, which the Controller's pass reads
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: advice-cost
+          path: advice/advice-cost.json
+          if-no-files-found: ignore
+      - name: Upload each reader's Result, before the Engine can rewrite it
+        id: advice
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: advice
+          path: advice/advice.*
+          if-no-files-found: ignore
       - name: Run the Engine
         id: engine
         env:
@@ -667,7 +697,7 @@ jobs:
 # Each key and the environment it lives in, by the one file that may name them (decision 0035): no other workflow names
 # either, so no other job, and no job a fork's code could reach, holds the key.
 KEYED = {PASS_WORKFLOW: re.compile(r"factory-poller|CONTROLLER_APP_KEY", re.I),      # GitHub's names of these
-         RUN_JOBS: re.compile(r"factory-run|factory-apply|READER_APP_KEY|PR_REVIEW_APP_KEY", re.I),     # ignore case
+         RUN_JOBS: re.compile(r"factory-run|factory-apply|READER_APP_KEY|PR_REVIEW_APP_KEY|ADVISORY_AZURE_KEY", re.I),  # ignore case
          APPROVE_JOB: re.compile(r"factory-approve|APPROVER_TOKEN", re.I),
          QUEUE_JOB: re.compile(r"factory-queue|QUEUE_APP_KEY", re.I)}
 # The id GitHub gives the App GitHub Actions: it reports every job in every workflow of the repo.
