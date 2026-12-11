@@ -39,8 +39,11 @@ FIELD_SCAN = 1000
 DIGITS = 4300
 RUN = re.compile("[0-9][0-9_]*")     # each run matched once: linear
 # Python 3.9 tries a number's digits against several patterns in turn: a number is charged a token for each this many
-# characters too (issue 1842). A digit took 0.1 microseconds there; a number of three, 1.1, as a token does.
+# characters too (issue 1842). A digit took 0.1 microseconds there, and a token about 1.
 FIGURES = 4
+# Python 3.9 reads a line's indentation a character at a time, at 0.09 microseconds each: a line is charged a token for
+# each this many characters of leading space, tab or form feed too, however deep.
+INDENT = 16
 ENDS = (tokenize.NEWLINE, tokenize.NL)
 # CI's Python 3.12.3 decodes each token's line anew (CPython gh-119118): a token is charged its line, over this many
 # characters, each non-ASCII one as WIDE, since it took up to 25 times as long (issue 1843).
@@ -88,7 +91,7 @@ def _parse(text: str, most: int) -> tuple:
         rest[0] -= _bytes(read)
         # Each line read is charged as a token, and its NEWLINE or NL token is not: Python 3.9 takes as long to
         # read a line inside a string, or one a backslash continues, though neither makes a token (issue 1842).
-        tokens += read != ""
+        tokens += (read != "") + (len(read) - len(read.lstrip(" \t\f"))) // INDENT
         if tokens > most:   # here, since a string or a statement left open reads to the end before any token
             raise Unparsed("too many tokens")
         return read

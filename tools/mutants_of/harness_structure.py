@@ -270,8 +270,13 @@ MUTANTS = [
      'room = min(FILE_TOKENS, TOKENS - spent)', 'room = TOKENS - spent', (TOKEN,)),
     ('a file that is no Python, at a low room, is said past the bound', T,
      'past if str(err) == "too many tokens" and room', 'past if room', (TOKEN,)),
-    ("a line read costs nothing", T, '        tokens += read != ""\n', '        tokens += 0\n', (READ, UNMADE)),
-    ("the end of the text is charged as a line", T, 'tokens += read != ""', 'tokens += 1', (READ,)),
+    ("a line read costs nothing", T, '        tokens += (read != "") + (len(read)', '        tokens += 0 + (len(read)',
+     (READ, UNMADE)),
+    ("the end of the text is charged as a line", T, 'tokens += (read != "") + (len(read)', 'tokens += 1 + (len(read)', (READ,)),
+    ("a line's indentation costs nothing", T, ' + (len(read) - len(read.lstrip(" \\t\\f"))) // INDENT\n', '\n',
+     (READ, UNMADE)),
+    ("a line's tabs and form feeds cost nothing", T, 'read.lstrip(" \\t\\f")', 'read.lstrip(" ")', (READ,)),
+    ("a line's indentation is charged at half its scan", T, 'INDENT = 16\n', 'INDENT = 32\n', (READ,)),
     ("a string left open is read to its end before its lines are refused", T, '        if tokens > most:   # here,',
      '        if False:   # here,', (READ,)),
     ("a NEWLINE or NL token is charged beside its line", T, 'tokens += (token.type not in ENDS) + width', 'tokens += 1 + width',
@@ -280,4 +285,9 @@ MUTANTS = [
     ("a number's digits cost nothing beyond a token", T, '                tokens += len(token.string) // FIGURES\n',
      '                pass\n', (READ, UNMADE)),
     ("a number's digits are charged at half their scan", T, 'FIGURES = 4\n', 'FIGURES = 8\n', (READ,)),
+    ("a number too long is refused before its digits are charged", T,
+     '                tokens += len(token.string) // FIGURES\n                if len(token.string) > DIGITS:\n'
+     '                    raise Unparsed("too long a number")\n',
+     '                if len(token.string) > DIGITS:\n                    raise Unparsed("too long a number")\n'
+     '                tokens += len(token.string) // FIGURES\n', (READ,)),
 ]
