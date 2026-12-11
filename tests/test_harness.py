@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import unittest
 import unittest.mock
 import zlib
@@ -3901,6 +3902,22 @@ class Structure(unittest.TestCase):
             with self.assertRaises(structure.Unparsed) as refused:
                 parsed("f'" + "{x}" * 32 + mark * 33 + "'", most)
             self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 146))
+
+    def test_the_marks_count_never_normalizes_a_whole_run_only_one_character_at_a_time(self):
+        text = ("a" + "́" * structure.MARKS + "é") * 3
+        with unittest.mock.patch.object(structure.unicodedata, "normalize", wraps=unicodedata.normalize) as normalize:
+            self.assertFalse(structure._marked(text))
+        self.assertEqual([call.args for call in normalize.call_args_list], [("NFKD", char) for char in text])
+
+    def test_a_spacing_mark_of_a_combining_class_is_counted_as_a_mark(self):
+        self.assertEqual((unicodedata.category("〮"), unicodedata.combining("〮")), ("Mc", 224))
+        self.assertFalse(structure._marked("a" + "〮" * structure.MARKS))
+        self.assertTrue(structure._marked("a" + "〮" * (structure.MARKS + 1)))
+
+    def test_a_nonspacing_mark_of_class_zero_is_never_counted_as_a_mark(self):
+        self.assertEqual((unicodedata.category("͏"), unicodedata.combining("͏")), ("Mn", 0))
+        self.assertFalse(structure._marked("a" + "͏" * 1000))
+        self.assertTrue(structure._marked("a" + "͏" + "́" * (structure.MARKS + 1)))
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
