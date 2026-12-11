@@ -3329,8 +3329,10 @@ class Structure(unittest.TestCase):
         quirks = ["x = 1\n$\n", "a" + "\u00a0" * (structure.BLANKS + 1) + "b\n"]
         with unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")):
             for text in deep + (quirks if sys.version_info < (3, 10) else []):
-                with self.assertRaises(structure.Unparsed, msg=text[:40]):
+                with self.assertRaises(structure.Unparsed, msg=text[:40]) as refused:
                     structure.parse(text)
+                if text in deep[:2]:      # the f-string is refused otherwise on 3.12
+                    self.assertEqual(str(refused.exception), "too deep", text[:40])
         for text in quirks + ["x = 1 +\n"]:
             with self.assertRaises(structure.Unparsed, msg=text[:40]):
                 structure.parse(text)
@@ -3513,16 +3515,24 @@ class Structure(unittest.TestCase):
                     self.assertRaises(structure.Unparsed, structure._parse, "x\n", most)
 
     def test_a_tokens_line_and_an_fstrings_fields_are_charged_the_text_they_scan(self):
-        # Python 3.12's tokens, given on any version: a line of 10,000 characters, then a field's four marks, then a `{`.
+        # Python 3.12's tokens, given on any version: a line of 10,000 characters, a field's five marks and an f-string, a
+        # `{` past the f-string, and a line of 100 non-ASCII characters.
         token, op, line = structure.tokenize.TokenInfo, structure.tokenize.OP, "c" * 2000
         tokens = [token(structure.tokenize.NAME, "a", (1, 0), (1, 1), "a" * 9999 + "\n"),     # 1 and 5 for its line
                   token(structure.FSTRING[0], 'f"', (2, 0), (2, 2), line)]        # 1 and 1 for each line hereafter
-        # Each mark: the text not yet read, 6,000 characters, and its line, at 8,000 a unit.
-        tokens += [token(op, mark, (2, 2), (2, 3), line) for mark in ("{", ":", "!", "}")]
+        # Each mark: the text not yet read, 6,000 bytes in 3,000 characters, and its line, at 8,000 a unit.
+        tokens += [token(op, mark, (2, 2), (2, 3), line) for mark in ("{", ":", "!", "!=", "}")]
+        # An f-string in a field: 1 and 1 for each token, its `{` a mark too, its `+` none.
+        tokens += [token(kind, mark, (2, 3), (2, 4), line) for kind, mark in (
+            (structure.FSTRING[0], "f'"), (op, "{"), (op, "+"), (structure.FSTRING[1], "'"))]
         tokens += [token(structure.FSTRING[1], '"', (2, 3), (2, 4), line), token(op, "{", (3, 0), (3, 1), line),
-                   token(structure.tokenize.ENDMARKER, "", (4, 0), (4, 0), "")]
-        charged = 6 + 2 + 4 * (2 + 1) + 2 + 2 + 1
-        self.assertEqual((structure.SCAN, structure.REST, charged), (2000, 8000, 25))
+                   token(structure.tokenize.NAME, "a", (4, 0), (4, 1), "\u00e9" * 100),      # 1 and 3,200 // 2,000
+                   token(structure.tokenize.ENDMARKER, "", (5, 0), (5, 0), "")]
+        charged = 6 + 2 + 5 * (2 + 1) + 2 + (2 + 1) + 2 + 2 + 2 + 2 + 2 + 1
+        self.assertEqual((structure.SCAN, structure.WIDE, structure.REST, charged), (2000, 32, 8000, 39))
+        marks = ("FSTRING_START", "FSTRING_END") if sys.version_info >= (3, 12) else ()
+        self.assertEqual(structure.FSTRING, tuple(getattr(structure.tokenize, mark) for mark in marks) or (-1, -2))
+        text = "a" * 9999 + "\n" + "\u00e9" * 3000
 
         def given(readline):
             readline()      # its first line is read before these tokens are given
@@ -3531,9 +3541,9 @@ class Structure(unittest.TestCase):
             with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
                     unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
                 if most == charged:
-                    self.assertEqual(structure._parse("a" * 9999 + "\n" + "b" * 6000, most), ("parsed", charged))
+                    self.assertEqual(structure._parse(text, most), ("parsed", charged))
                 else:
-                    self.assertRaises(structure.Unparsed, structure._parse, "a" * 9999 + "\n" + "b" * 6000, most)
+                    self.assertRaises(structure.Unparsed, structure._parse, text, most)
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
@@ -3632,13 +3642,16 @@ class StructureCost(unittest.TestCase):
                       % (past, structure.FILES, structure.BYTES, structure.TOKENS, deep), self.shown)
 
     def test_a_long_line_or_the_fields_before_a_long_text_cost_no_more_than_the_text_they_scan(self):
-        # Uncharged, Python 3.12.3 took 13 s to read the line of tokens, and every 3.12 about 4 s to parse the fields.
+        # Uncharged, Python 3.12.3 took 13 s to read the line of tokens and 2 s the non-ASCII one, and every 3.12 about 4 s
+        # to parse the fields and 15 s the `!=` marks.
         files = {"a.py": "def f():\n    pass\n", "b0.py": "x = [" + "a," * 200000 + "]\n",
-                 "b1.py": "f'{a}'\n" * 20000 + "#" + "c" * 3000000 + "\n"}
+                 "b1.py": "f'{a}'\n" * 20000 + "#" + "c" * 3000000 + "\n",
+                 "b2.py": "a," * 240 + "#" + "\U0001F600" * 1000000 + "\n",
+                 "b3.py": ("f'{a" + "!=a" * 600 + "}'\n") * 200 + "#" + "c" * 3700000 + "\n"}
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
-        # Python 3.9 reads the fields' text once, and parses it.
+        # Python 3.9 reads an f-string's text once, and parses it.
         self.assertTrue(self.shown.endswith("Left out: %d other files too deep or too large to parse, so not searched.\n"
-                                            % (1 if sys.version_info < (3, 12) else 2)))
+                                            % (2 if sys.version_info < (3, 12) else 4)))
 
     def test_a_long_number_costs_no_more_than_its_length(self):
         # Python 3.9 turns a decimal literal into an int in time quadratic in its digits: this took about 8 s on the desk.
