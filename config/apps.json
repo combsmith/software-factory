@@ -521,7 +521,7 @@
         "issues": {
           "level": "read",
           "needs": [
-            "read:task.issue_texts"
+            "read:facts.acceptance"
           ]
         },
         "metadata": {
