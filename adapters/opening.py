@@ -200,18 +200,18 @@ def _open(sender, repo, branch, base, commit, title, body, login, posted) -> dic
             and back["head"].get("sha") == commit and isinstance(base_read, dict)
             and base_read.get("ref") == base and back.get("state") == "open"
             and (state == "already_applied" or back.get("draft") is True)):
-        return _back("sent", number)
+        return _back("sent", number if posted else None)
     return _back(state, number, branch)
 
 
 def _number(value):
     """A pull request's number as GitHub gave it, or None for anything else."""
-    return value if type(value) is int and value > 0 else None
+    return value if type(value) is int and 0 < value < 10 ** 19 else None
 
 
 def closing(repo, branch, number) -> tuple:
     """`(permits, patterns)` for `Allowed`: the read of pull request `number` of `repo` and its one edit to closed;
-    nothing for any told wrongly."""
+    nothing for any told wrongly. Whose it is, `close` alone holds."""
     if not _from(repo, branch) or _number(number) is None:
         return {}, []
     one = "%s/%d" % (_pulls(repo), number)
@@ -233,13 +233,14 @@ def close(sender, repo, branch, number, login) -> dict:
     one, patched = "%s/%d" % (_pulls(repo), number), []
     try:
         pull = _body(_sent(sender, request("GET", one)), 200)
-        if not (_ours(pull, repo, branch, login) and pull.get("number") == number
+        if not (_ours(pull, repo, branch, login) and _number(pull.get("number")) == number
+                and pull.get("draft") is True and pull.get("merged") is False
                 and pull.get("state") in ("open", "closed")):
             return {"state": "failed", "number": number, "reason": "pull_not_ours"}
         if pull["state"] == "closed":
             return {"state": "already_closed", "number": number, "reason": None}
         answer = _sent(sender, request("PATCH", one, body={"state": "closed"}))
-        if _body(answer, 200) is None:
+        if answer is None or answer.get("status") != 200:
             status = answer.get("status") if answer is not None else None
             return {"state": "failed", "number": number,
                     "reason": "write_unanswered" if type(status) is not int or status >= 500 else "write_refused"}
@@ -249,6 +250,7 @@ def close(sender, repo, branch, number, login) -> dict:
         # An edit GitHub took is no refusal: it stands, and nothing is claimed for it.
         return {"state": "sent" if patched else "refused", "number": number,
                 "reason": None if patched else "token_refused"}
-    if not (_ours(shut, repo, branch, login) and shut.get("number") == number and shut.get("state") == "closed"):
+    if not (_ours(shut, repo, branch, login) and _number(shut.get("number")) == number
+            and shut.get("state") == "closed"):
         return {"state": "sent", "number": number, "reason": None}
     return {"state": "closed", "number": number, "reason": None}
