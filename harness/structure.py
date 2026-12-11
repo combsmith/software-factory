@@ -38,6 +38,13 @@ FIELD_SCAN = 1000
 # integer in time quadratic in its digits; 3.9.14 on refuses one past 4,300, as this does any number (issue 1745).
 DIGITS = 4300
 RUN = re.compile("[0-9][0-9_]*")     # each run matched once: linear
+# CI's Python 3.12.3 copies each token's line anew (CPython gh-119118): a token is charged its line, over this many
+# characters (issue 1843). A unit took at most 0.25 microseconds there.
+SCAN = 2000
+# Python 3.12's ast.parse reads the rest of the text at each brace, colon or `!` of an f-string's field: each is charged
+# the text after it, over this many.
+REST = 8000
+FSTRING = (getattr(tokenize, "FSTRING_START", -1), getattr(tokenize, "FSTRING_END", -2))     # Python 3.12 on
 # A path or a name the text shows: the head's author wrote it, so it is held to plain characters and a length.
 PATH = re.compile(r"(?=.{1,200}$)(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.py")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
@@ -62,11 +69,15 @@ def parse(text: str) -> ast.Module:
 
 def _parse(text: str, most: int) -> tuple:
     """(the tree, its tokens) of a text of at most `most` tokens. Raises Unparsed."""
-    count, elifs, blanks, tokens = 0, 0, 0, 0
-    lines = io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n")).readline
+    count, elifs, blanks, tokens, depth = 0, 0, 0, 0, 0
+    source = io.StringIO(text.replace("\r\n", "\n").replace("\r", "\n"))
+    size = len(source.getvalue())
     try:
-        for token in tokenize.generate_tokens(lines):
-            tokens += 1
+        for token in tokenize.generate_tokens(source.readline):
+            tokens += 1 + len(token.line) // SCAN
+            depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])
+            if depth and token.type == tokenize.OP and token.string in ("{", "}", ":", "!"):
+                tokens += (size - source.tell() + len(token.line)) // REST     # the lines not yet read, and its own
             blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()
             blanks = blanks + 1 if blank else 0
             if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \
