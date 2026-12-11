@@ -87,6 +87,9 @@ WORK = ("reader", "branch", "branch_head", "login", "judged", "runs")
 MESSAGE = "%s: the work of run %s for issue #%d"
 NOT_GIVEN = "work_not_given"     # a push or an opening with no work given
 NOT_APPLIED = "push_not_applied"    # an opening after a push that did not land
+# The fault of a push's code, as `adapters/push.py`'s `WHOSE` names whose it is (decisions 1222, 1224, 1269).
+FAULT = {sending.ROLE: "item", sending.PERSON: "person", sending.PORT: "environment", sending.SUPERSEDED: "superseded",
+         sending.GITHUB: "github_capacity"}
 
 
 def push_refusal(paths, previous_paths, protected_list):
@@ -751,7 +754,9 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     # A token GitHub did not confirm revoked may still write: the Run is the Factory's to look at.
     if revoked is not True:
         return record, outcome(admit, record, ("environment", "token_not_revoked"))
-    return record, outcome(admit, record)
+    # A push refused on a code `WHOSE` names ends as that code's owner's, a person's never as another fault.
+    code = next((back["reason"] for _, k, back in written if k == PUSHED and back.get("reason") in sending.WHOSE), None)
+    return record, outcome(admit, record, (FAULT[sending.WHOSE[code]], code) if code is not None else None)
 
 
 def _ended(admit: dict, why: tuple) -> dict:
