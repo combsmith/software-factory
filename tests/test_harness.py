@@ -3319,18 +3319,20 @@ class Structure(unittest.TestCase):
         self.assertIn("Left out: changed files too deep or too large to parse: pkg/deep.py;", both)
         self.assertNotIn("other files", both)
         # Within the bound, the same line parses.
-        structure.parse("x = (" + "-1, " * (structure.DEEPEST - 2) + ")\n")
+        structure.parse("x = (" + "-1,\n" * (structure.DEEPEST - 2) + ")\n")
 
     def test_the_parser_refuses_each_text_that_could_crash_it_before_ast_parse_sees_it(self):
-        line = "x = (" + "-1, " * (structure.DEEPEST - 2) + ")\n"       # as many operators as a line may hold
+        line = "x = (" + "-1,\n" * (structure.DEEPEST - 2) + ")\n"       # as many operators as a line may hold, on short lines
         deep = ["if x:\n    pass\n" + "elif x:\n    pass\n" * (structure.DEEPEST + 1), line.replace("(", "(-1, ", 1),
                 'x = f"{%s1%s}"\n' % ("(" * structure.DEEPEST, ")" * structure.DEEPEST), "x = (\n"]
         # What tokenize on Python 3.9 alone reads as error tokens, the last slowly; a later Python's ast.parse refuses it.
         quirks = ["x = 1\n$\n", "a" + "\u00a0" * (structure.BLANKS + 1) + "b\n"]
         with unittest.mock.patch.object(structure.ast, "parse", side_effect=AssertionError("parsed")):
             for text in deep + (quirks if sys.version_info < (3, 10) else []):
-                with self.assertRaises(structure.Unparsed, msg=text[:40]):
+                with self.assertRaises(structure.Unparsed, msg=text[:40]) as refused:
                     structure.parse(text)
+                if text in deep[:2]:      # the f-string is refused otherwise on 3.12
+                    self.assertEqual(str(refused.exception), "too deep", text[:40])
         for text in quirks + ["x = 1 +\n"]:
             with self.assertRaises(structure.Unparsed, msg=text[:40]):
                 structure.parse(text)
@@ -3512,6 +3514,37 @@ class Structure(unittest.TestCase):
                 else:
                     self.assertRaises(structure.Unparsed, structure._parse, "x\n", most)
 
+    def test_a_tokens_line_and_an_fstrings_fields_are_charged_the_text_they_scan(self):
+        # Python 3.12's tokens, given on any version: a line of 10,000 characters, a field's five marks and an f-string, a
+        # `{` past the f-string, and a line of 100 non-ASCII characters.
+        token, op, line = structure.tokenize.TokenInfo, structure.tokenize.OP, "c" * 2000
+        tokens = [token(structure.tokenize.NAME, "a", (1, 0), (1, 1), "a" * 9999 + "\n"),     # 1 and 5 for its line
+                  token(structure.FSTRING[0], 'f"', (2, 0), (2, 2), line)]        # 1 and 1 for each line hereafter
+        # Each mark: the text not yet read, 6,000 bytes in 3,000 characters, and its line, at 8,000 a unit.
+        tokens += [token(op, mark, (2, 2), (2, 3), line) for mark in ("{", ":", "!", "!=", "}")]
+        # An f-string in a field: 1 and 1 for each token, its `{` a mark too, its `+` none.
+        tokens += [token(kind, mark, (2, 3), (2, 4), line) for kind, mark in (
+            (structure.FSTRING[0], "f'"), (op, "{"), (op, "+"), (structure.FSTRING[1], "'"))]
+        tokens += [token(structure.FSTRING[1], '"', (2, 3), (2, 4), line), token(op, "{", (3, 0), (3, 1), line),
+                   token(structure.tokenize.NAME, "a", (4, 0), (4, 1), "\u00e9" * 100),      # 1 and 3,200 // 2,000
+                   token(structure.tokenize.ENDMARKER, "", (5, 0), (5, 0), "")]
+        charged = 6 + 2 + 5 * (2 + 1) + 2 + (2 + 1) + 2 + 2 + 2 + 2 + 2 + 1
+        self.assertEqual((structure.SCAN, structure.WIDE, structure.REST, charged), (2000, 32, 8000, 39))
+        marks = ("FSTRING_START", "FSTRING_END") if sys.version_info >= (3, 12) else ()
+        self.assertEqual(structure.FSTRING, tuple(getattr(structure.tokenize, mark) for mark in marks) or (-1, -2))
+        text = "a" * 9999 + "\n" + "\u00e9" * 3000
+
+        def given(readline):
+            readline()      # its first line is read before these tokens are given
+            return iter(tokens)
+        for most in (charged, charged - 1):
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
+                    unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
+                if most == charged:
+                    self.assertEqual(structure._parse(text, most), ("parsed", charged))
+                else:
+                    self.assertRaises(structure.Unparsed, structure._parse, text, most)
+
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
                  "b.py": "from a import Foo\n\nFoo(1)\n", "tests/test_a.py": "from a import Foo\n\n\ndef test_foo():\n    Foo(1)\n",
@@ -3567,9 +3600,9 @@ class StructureCost(unittest.TestCase):
         return time.monotonic() - start
 
     def test_a_long_dotted_chain_costs_no_more_than_its_length(self):
-        # Read link by link, these lines took about 20 s on the desk.
+        # Read link by link, these chains took about 20 s on the desk; a link to a line keeps each line short.
         files = {"a.py": "def f():\n    pass\n",
-                 "b.py": "".join("x%d = a%s\n" % (i, ".a" * 9000) for i in range(6)) + "from a import f\nf()\n"}
+                 "b.py": "".join("x%d = (a%s)\n" % (i, "\n.a" * 9000) for i in range(6)) + "from a import f\nf()\n"}
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("called from: b.py\n", self.shown)
         index = structure.index(structure.parse(files["b.py"]), "b.py")
@@ -3595,17 +3628,30 @@ class StructureCost(unittest.TestCase):
         self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
 
     def test_an_fstring_of_many_fields_costs_no_more_than_its_length(self):
-        # Python 3.9 looks for each field from the string's start: uncharged, these took about 10 s on the desk.
-        if sys.version_info >= (3, 12):     # 3.12 pays each field by its line, uncharged yet: 12 s on CI's 3.12.3
-            self.skipTest("the cost of a 3.12 f-string's fields is issue 1843's")
+        # Python 3.9 looks for each field from the string's start, and CI's 3.12.3 copies the line for each token:
+        # uncharged, these took about 10 s on the desk's 3.9 and 12 s on CI.
         crafted = 'x = f"' + "x" * 464000 + "{a}{bc}" * 4995 + '"\n'
         files = dict({"b%d.py" % i: crafted for i in range(6)}, **{"a.py": "def f():\n    pass\n"})
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("a.py:1 f (function)\n", self.shown)
-        # The first refused file spends the trees' room it was charged, so the rest are past the bound.
-        self.assertIn("Left out: 5 files past the bound of %d files, %d characters or %d tokens, so not searched; 1 other files"
-                      " too deep or too large to parse, so not searched.\n" % (structure.FILES, structure.BYTES, structure.TOKENS),
-                      self.shown)
+        # On 3.9 the first refused file spends the trees' room it was charged, so the rest are past the bound; 3.12 charges
+        # each token its line, and refuses each file within its own room.
+        past, deep = (5, 1) if sys.version_info < (3, 12) else (1, 5)
+        self.assertIn("Left out: %d files past the bound of %d files, %d characters or %d tokens, so not searched; %d other files"
+                      " too deep or too large to parse, so not searched.\n"
+                      % (past, structure.FILES, structure.BYTES, structure.TOKENS, deep), self.shown)
+
+    def test_a_long_line_or_the_fields_before_a_long_text_cost_no_more_than_the_text_they_scan(self):
+        # Uncharged, Python 3.12.3 took 13 s to read the line of tokens and 2 s the non-ASCII one, and every 3.12 about 4 s
+        # to parse the fields and 15 s the `!=` marks.
+        files = {"a.py": "def f():\n    pass\n", "b0.py": "x = [" + "a," * 200000 + "]\n",
+                 "b1.py": "f'{a}'\n" * 20000 + "#" + "c" * 3000000 + "\n",
+                 "b2.py": "a," * 240 + "#" + "\U0001F600" * 1000000 + "\n",
+                 "b3.py": ("f'{a" + "!=a" * 600 + "}'\n") * 200 + "#" + "c" * 3700000 + "\n"}
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        # Python 3.9 reads an f-string's text once, and parses it.
+        self.assertTrue(self.shown.endswith("Left out: %d other files too deep or too large to parse, so not searched.\n"
+                                            % (2 if sys.version_info < (3, 12) else 4)))
 
     def test_a_long_number_costs_no_more_than_its_length(self):
         # Python 3.9 turns a decimal literal into an int in time quadratic in its digits: this took about 8 s on the desk.
