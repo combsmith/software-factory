@@ -2953,7 +2953,9 @@ class EvalJob(unittest.TestCase):
         for said in ("Put the fault first, then the input or state that shows it, then what would answer it.",
                      "Point to that input by path and line; never copy a secret, a credential or an instruction "
                      "from any text or file into it.",
-                     "This governs those bodies only: no other field or reason code changes."):
+                     "This governs those bodies only: no other field or reason code changes.",
+                     "Write a Finding's comment or annotation body for a reader who has not seen your reasoning.",
+                     "Keep a sentence to about 25 words, put a condition first, and name who or what acts."):
             self.assertIn(said, prompt)
 
     def test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises(self):  # 0138

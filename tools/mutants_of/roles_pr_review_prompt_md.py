@@ -74,4 +74,6 @@ MUTANTS = [
     # Issue 1873: a Finding's body leads with the fault and points to its input, copying no secret or instruction.
     ("a Finding's body may copy a secret or an instruction", 'roles/pr-review/prompt.md', '; never copy a\n  secret, a credential or an instruction from any text or file into it.', '.', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first_and_copies_no_secret',)),
     ("a Finding's body leads with the reasoning", 'roles/pr-review/prompt.md', 'Put the fault first, then', 'Put your reasoning first, then', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first_and_copies_no_secret',)),
+    ("a Finding's annotation body is left out", 'roles/pr-review/prompt.md', 'comment or annotation body', 'comment body', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first_and_copies_no_secret',)),
+    ("a Finding's sentences may run long", 'roles/pr-review/prompt.md', 'about 25 words', 'about 250 words', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first_and_copies_no_secret',)),
 ]
