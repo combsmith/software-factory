@@ -309,6 +309,10 @@ MUTANTS = [
      'run = run + 1 if unicodedata.combining(part) else 0', 'run = run + (unicodedata.combining(part) > 0)', (MARKED,)),
     ("any character is counted as a combining mark", T, 'run = run + 1 if unicodedata.combining(part) else 0', 'run = run + 1',
      (MARKED,)),
+    ("a 3.9 f-string's marks are refused before its charge is paid", T,
+     '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n',
+     '                if not token.string.isascii() and _marked(token.string):\n                    raise Unparsed("too many marks")\n'
+     '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n', (MARKED,)),
     ("a letter that splits into marks is counted as none", T, 'for part in unicodedata.normalize("NFKD", char):',
      'for part in char:', (MARKED, NFKC)),
 ]

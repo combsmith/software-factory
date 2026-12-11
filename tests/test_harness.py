@@ -3585,7 +3585,7 @@ class Structure(unittest.TestCase):
         t, mark, run = structure.tokenize, "\u0316", "\u0301" * (structure.MARKS // 2)
         self.assertEqual(structure.MARKS, 32)
 
-        def parsed(string: str) -> tuple:
+        def parsed(string: str, most: int = 10 ** 6) -> tuple:
             text = "x = " + string + "\n"
             made = [t.TokenInfo(kind, value, (row, start), (row, end), text if row == 1 else "")
                     for kind, value, row, start, end in ((t.NAME, "x", 1, 0, 1), (t.OP, "=", 1, 2, 3),
@@ -3598,7 +3598,7 @@ class Structure(unittest.TestCase):
                 return iter(made)
             with unittest.mock.patch.object(structure.tokenize, "generate_tokens", side_effect=given), \
                     unittest.mock.patch.object(structure.ast, "parse", return_value="parsed"):
-                return structure._parse(text, 10 ** 6)
+                return structure._parse(text, most)
         for string in ("f'{a" + run + mark * 16 + "}'", "f'{a" + (run + mark * 16 + "b") * 50 + "}'",
                        "'" + run + mark * 17 + "'", "'{a" + run * 3 + "}'"):
             self.assertEqual(parsed(string)[0], "parsed", msg=len(string))
@@ -3608,6 +3608,11 @@ class Structure(unittest.TestCase):
             with self.assertRaises(structure.Unparsed, msg=string[:4]) as refused:
                 parsed(string)
             self.assertEqual(str(refused.exception), "too many marks")
+            self.assertGreater(refused.exception.tokens, len(string))     # its charge is paid before the refusal
+        for most, reason in ((39, "too many tokens"), (40, "too many marks")):
+            with self.assertRaises(structure.Unparsed) as refused:
+                parsed("F'" + mark * 33 + "'", most)
+            self.assertEqual((str(refused.exception), refused.exception.tokens), (reason, 40))
 
     def test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it(self):
         files = {"a.py": "class Foo:\n    def __init__(self, x):\n        self.x = x\n",
