@@ -28,6 +28,7 @@ import re
 
 from adapters import issues
 from adapters.github import Unanswered, request
+from adapters.pull import COMPARED, MOVED, STATUSES
 
 HEAD = "head"                   # the admitted sha is the default branch's head
 ANCESTOR = "ancestor"           # it is an ancestor of that head
@@ -36,6 +37,8 @@ GOES_ON = (HEAD, ANCESTOR)      # the two cases a push goes on in; nothing else 
 SHA = re.compile(r"[0-9a-f]{40}")
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}")
 AHEAD, BEHIND, APART = "ahead", "behind", "diverged"    # GitHub's words for a head after, before or beside the base
+ONE_UNREAD = "opening_branch_unread"    # the work's commit could not be compared with the default branch's head
+NOT_ONE = "opening_branch_not_one"      # or it is not one commit, of one parent, beyond it
 
 
 def _sha(said) -> bool:
@@ -77,3 +80,46 @@ def on_default(transport, repo, admitted) -> tuple:
             and counts == (True, True):
         return NEITHER, head
     return None, head
+
+
+def _changed(rows):
+    """`(paths, previous)` of a comparison's files, or None for a list that is empty, could be cut, or holds a row
+    `adapters/pull.py`'s `changed_paths` would not read."""
+    if type(rows) is not list or not 0 < len(rows) < COMPARED:
+        return None
+    paths, previous = [], []
+    for row in rows:
+        row = row if isinstance(row, dict) else {}
+        name, status, before = row.get("filename"), row.get("status"), row.get("previous_filename")
+        moved = status in MOVED
+        if not (type(name) is str and name) or status not in STATUSES \
+                or (moved and not (type(before) is str and before)) or (not moved and before is not None):
+            return None
+        paths.append(name)
+        if moved:
+            previous.append(before)
+    return (paths, previous) if len(set(paths)) == len(paths) else None
+
+
+def beyond(transport, repo, default, commit) -> tuple:
+    """`((paths, previous), None)`: the files `commit` changes from its parent, and where its renames and copies were,
+    where GitHub says it is one commit, of one parent, beyond `default` (decision 0239); else `(None, NOT_ONE)`, or
+    `(None, ONE_UNREAD)`."""
+    if not (_repo(repo) and _sha(default) and _sha(commit)):
+        return None, ONE_UNREAD
+    try:
+        answer = transport.send(request("GET", "/repos/%s/compare/%s...%s" % (repo, default, commit)))
+    except Unanswered:
+        return None, ONE_UNREAD
+    if not isinstance(answer, dict) or answer.get("status") != 200 or not isinstance(answer.get("body"), dict):
+        return None, ONE_UNREAD
+    body = answer["body"]
+    commits, base = body.get("commits"), body.get("merge_base_commit")
+    top = commits[0] if type(commits) is list and len(commits) == 1 and isinstance(commits[0], dict) else {}
+    parents = top.get("parents") if type(top.get("parents")) is list else []
+    parent = parents[0].get("sha") if len(parents) == 1 and isinstance(parents[0], dict) else None
+    if body.get("status") not in (AHEAD, APART) or type(body.get("ahead_by")) is not int or body["ahead_by"] != 1 \
+            or top.get("sha") != commit or not _sha(parent) or not isinstance(base, dict) or base.get("sha") != parent:
+        return None, NOT_ONE
+    changed = _changed(body.get("files"))
+    return (changed, None) if changed is not None else (None, ONE_UNREAD)

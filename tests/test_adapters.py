@@ -11562,6 +11562,66 @@ class Base(unittest.TestCase):
             self.assertEqual(kept.sent, [], (repo, admitted))
 
 
+class Beyond(unittest.TestCase):
+    """What an opening that pushes nothing opens from: the work's commit, one commit beyond the default branch, and the
+    files it changes from its parent (decision 0239)."""
+    DEFAULT, COMMIT, PARENT = "d" * 40, "a" * 40, "c" * 40
+    COMPARE = "/repos/o/r/compare/%s...%s" % ("d" * 40, "a" * 40)
+    FILES = [{"filename": "docs/x.md", "status": "modified"},
+             {"filename": "docs/y.md", "status": "renamed", "previous_filename": "docs/old.md"}]
+
+    def compared(self, **over) -> dict:
+        """GitHub's comparison of the default head with a commit one beyond it, as default and three behind it."""
+        return dict({"status": "diverged", "ahead_by": 1, "behind_by": 3, "merge_base_commit": {"sha": self.PARENT},
+                     "commits": [{"sha": self.COMMIT, "parents": [{"sha": self.PARENT}]}], "files": self.FILES}, **over)
+
+    def beyond(self, body, status=200):
+        exchange = rest_answer(self.COMPARE, body)
+        exchange["response"]["status"] = status
+        return base.beyond(github.Replay([exchange]), "o/r", self.DEFAULT, self.COMMIT)
+
+    def test_a_commit_one_beyond_the_default_head_gives_the_files_it_changed(self):
+        changed = (["docs/x.md", "docs/y.md"], ["docs/old.md"])
+        self.assertEqual(self.beyond(self.compared()), (changed, None))
+        # Whatever has landed on the default branch since its parent: none, as here, or any.
+        self.assertEqual(self.beyond(self.compared(status="ahead", behind_by=0)), (changed, None))
+        copied = [{"filename": "b.md", "status": "copied", "previous_filename": "a.md"}, {"filename": "c.md", "status": "added"}]
+        self.assertEqual(self.beyond(self.compared(files=copied)), ((["b.md", "c.md"], ["a.md"]), None))
+        # A list one short of what a comparison may cut is read whole.
+        many = [{"filename": "f%d" % n, "status": "added"} for n in range(299)]
+        self.assertEqual(self.beyond(self.compared(files=many))[0], (["f%d" % n for n in range(299)], []))
+
+    def test_a_commit_not_one_beyond_the_default_head_is_refused(self):
+        one = self.compared()["commits"][0]
+        for said in ({"ahead_by": 2}, {"ahead_by": 0}, {"ahead_by": True}, {"ahead_by": "1"}, {"status": "behind"},
+                     {"status": "identical"}, {"status": "Ahead"}, {"commits": []}, {"commits": [one, one]},
+                     {"commits": [dict(one, sha="b" * 40)]}, {"commits": [one["sha"]]},
+                     {"commits": [dict(one, parents=[{"sha": self.PARENT}, {"sha": "e" * 40}])]},
+                     {"commits": [dict(one, parents=[])]}, {"commits": [dict(one, parents=[self.PARENT])]},
+                     {"commits": [dict(one, parents=[{"sha": "C" * 40}])], "merge_base_commit": {"sha": "C" * 40}},
+                     {"commits": [dict(one, parents=[{}])], "merge_base_commit": {}}, {"merge_base_commit": {"sha": "e" * 40}},
+                     {"merge_base_commit": self.PARENT}):
+            self.assertEqual(self.beyond(self.compared(**said)), (None, base.NOT_ONE), said)
+
+    def test_a_comparison_or_its_files_that_cannot_be_read_opens_nothing(self):
+        for body, status in ((self.compared(), 404), (self.compared(), 206), ([self.compared()], 200)):
+            self.assertEqual(self.beyond(body, status), (None, base.ONE_UNREAD), status)
+        self.assertEqual(base.beyond(github.Replay([]), "o/r", self.DEFAULT, self.COMMIT), (None, base.ONE_UNREAD))
+        moved = {"filename": "b.md", "status": "renamed", "previous_filename": "a.md"}
+        for files in ([], None, {"docs/x.md": "modified"}, [{"filename": "f%d" % n, "status": "added"} for n in range(300)],
+                      ["docs/x.md"], [{"status": "added"}], [{"filename": "", "status": "added"}],
+                      [{"filename": "x", "status": "moved"}], [dict(moved, previous_filename=None)],
+                      [dict(moved, previous_filename="")], [{"filename": "x", "status": "modified", "previous_filename": "w"}],
+                      [{"filename": "x", "status": "added"}, {"filename": "x", "status": "modified"}]):
+            self.assertEqual(self.beyond(self.compared(files=files)), (None, base.ONE_UNREAD), files)
+        # A repo or a sha told wrongly asks nothing at all.
+        for repo, default, commit in (("o", self.DEFAULT, self.COMMIT), ("o/r", "d" * 39, self.COMMIT),
+                                      ("o/r", self.DEFAULT, "A" * 40), ("o/r", None, self.COMMIT)):
+            kept = Base.Kept()
+            self.assertEqual(base.beyond(kept, repo, default, commit), (None, base.ONE_UNREAD), (repo, default, commit))
+            self.assertEqual(kept.sent, [])
+
+
 def places_answer(nodes: list, total=None, after=None, cursor=None, number: int = 26, more=None) -> dict:
     """An exchange of the outcome job's threads query: `nodes` as GitHub gives them, a page of `total`."""
     page = {"hasNextPage": cursor is not None, "endCursor": cursor}

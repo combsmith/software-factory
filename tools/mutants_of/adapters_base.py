@@ -4,6 +4,9 @@
 BASE_CASES = ('tests.test_adapters.Base.test_the_admitted_sha_is_the_head_an_ancestor_of_it_or_neither',)
 BASE_UNREAD = ('tests.test_adapters.Base.test_a_comparison_that_cannot_be_read_is_none_of_the_three',)
 BASE_TOLD = ('tests.test_adapters.Base.test_a_head_or_a_sha_that_cannot_be_read_is_none_of_the_three_and_nothing_is_compared',)
+ONE = ('tests.test_adapters.Beyond.test_a_commit_one_beyond_the_default_head_gives_the_files_it_changed',)
+NOT_ONE = ('tests.test_adapters.Beyond.test_a_commit_not_one_beyond_the_default_head_is_refused',)
+ONE_UNREAD = ('tests.test_adapters.Beyond.test_a_comparison_or_its_files_that_cannot_be_read_opens_nothing',)
 BASE_PY = 'adapters/base.py'
 
 TARGETS = (BASE_PY,)
@@ -38,4 +41,28 @@ MUTANTS = [
     ("a repo of another kind is read", BASE_PY, 'return type(said) is str and REPO.fullmatch', 'return isinstance(said, str) and REPO.fullmatch', BASE_TOLD),
     ("a repo of a parent's name is read", BASE_PY, ' and said.split("/")[1] not in (".", "..")', '', BASE_TOLD),
     ("a repo named for its own folder is read", BASE_PY, 'not in (".", "..")', 'not in ("..",)', BASE_TOLD),
+    # An opening that pushes nothing: its commit one beyond the default head, and the files it changes (decision 0239).
+    ("a commit compared the other way round is read", BASE_PY, '% (repo, default, commit)))', '% (repo, commit, default)))', ONE),
+    ("a comparison behind the default head is one beyond", BASE_PY, 'not in (AHEAD, APART)', 'not in (AHEAD, APART, BEHIND)', NOT_ONE),
+    ("a comparison of a commit diverged is refused", BASE_PY, 'not in (AHEAD, APART)', 'not in (AHEAD,)', ONE),
+    ("a count of a bool is one", BASE_PY, 'type(body.get("ahead_by")) is not int or ', '', NOT_ONE),
+    ("a count of two is one", BASE_PY, 'or body["ahead_by"] != 1', 'or body["ahead_by"] > 2', NOT_ONE),
+    ("two commits are read as one", BASE_PY, 'and len(commits) == 1 and isinstance(commits[0], dict)', 'and isinstance(commits[0], dict)', NOT_ONE),
+    ("a comparison of another commit is the work's", BASE_PY, '            or top.get("sha") != commit or', '            or', NOT_ONE),
+    ("a merge is one commit", BASE_PY, 'if len(parents) == 1 and isinstance(parents[0], dict)', 'if parents and isinstance(parents[0], dict)', NOT_ONE),
+    ("a parent not the merge base is read", BASE_PY, ' or not isinstance(base, dict) or base.get("sha") != parent:', ' or not isinstance(base, dict):', NOT_ONE),
+    ("a parent of no sha is read", BASE_PY, ' or not _sha(parent) or', ' or', NOT_ONE),
+    ("a comparison of another status than 200 is one", BASE_PY, ' or answer.get("status") != 200 or not', ' or not', ONE_UNREAD),
+    ("a comparison of no body is one", BASE_PY, ' or not isinstance(answer.get("body"), dict):', ':', ONE_UNREAD),
+    ("a comparison not answered is one", BASE_PY, '    except Unanswered:\n        return None, ONE_UNREAD\n', '    except Unanswered:\n        return (["x"], []), None\n', ONE_UNREAD),
+    ("a sha told wrongly is compared", BASE_PY, 'if not (_repo(repo) and _sha(default) and _sha(commit)):', 'if not _repo(repo):', ONE_UNREAD),
+    ("a list a comparison may have cut is whole", BASE_PY, 'not 0 < len(rows) < COMPARED', 'not 0 < len(rows) <= COMPARED', ONE_UNREAD),
+    ("an empty list is a change", BASE_PY, 'not 0 < len(rows) < COMPARED', 'not len(rows) < COMPARED', ONE_UNREAD),
+    ("a row of no name is read", BASE_PY, '        if not (type(name) is str and name) or status', '        if status', ONE_UNREAD),
+    ("a row of an unknown status is read", BASE_PY, ' or status not in STATUSES', '', ONE_UNREAD),
+    ("a move with no old name is read", BASE_PY, '(moved and not (type(before) is str and before)) or ', '', ONE_UNREAD),
+    ("an old name on no move is read", BASE_PY, ' or (not moved and before is not None):', ':', ONE_UNREAD),
+    ("a renamed path's old name is dropped", BASE_PY, '        if moved:\n            previous.append(before)\n', '', ONE),
+    ("a path listed twice is read", BASE_PY, 'if len(set(paths)) == len(paths) else None', 'if paths else None', ONE_UNREAD),
+    ("files that cannot be read are refused as not one", BASE_PY, '(changed, None) if changed is not None else (None, ONE_UNREAD)', '(changed, None) if changed is not None else (None, NOT_ONE)', ONE_UNREAD),
 ]
