@@ -3206,10 +3206,11 @@ class Opening(unittest.TestCase):
     class Sequenced:
         """Answers each request by method and path, from a list in turn; keeps what was sent."""
         def __init__(self, script):
-            self.script, self.sent = {k: list(v) for k, v in script.items()}, []
+            self.script, self.sent, self.bodies = {k: list(v) for k, v in script.items()}, [], []
 
         def send(self, req):
             self.sent.append((req["method"], req["path"]))
+            self.bodies.append(req.get("body"))
             left = self.script.get((req["method"], req["path"]))
             return left.pop(0) if left else None
 
@@ -3233,9 +3234,11 @@ class Opening(unittest.TestCase):
         from harness import open_draft as opening
         from tests.test_apply import own_list
         asked = {"default": [], "list": [], "workflows": []}
+        self.reads = []
 
         def default_head(transport, repo):
             asked["default"].append((transport, repo))
+            self.reads.append(("default", len(asked["list"]), len(asked["workflows"])))
             said = default(len(asked["default"])) if callable(default) else default
             return self.DEFAULT if said is None else said or None
 
@@ -3254,6 +3257,7 @@ class Opening(unittest.TestCase):
                 unittest.mock.patch.object(rules, "listed_at", listed_at), \
                 unittest.mock.patch.object(rules, "workflows_at", workflows_at):
             entry = opening.open_draft("the read token", live, self.told() if told is None else told)
+        self.bodies = live.bodies
         return entry, live.sent, asked
 
     def test_a_draft_is_opened_through_every_check_and_recorded_by_its_number(self):
@@ -3265,6 +3269,11 @@ class Opening(unittest.TestCase):
         # The default head is read again right before the write.
         self.assertEqual(asked, {"default": [("the read token", OPENED_IN)] * 2, "list": [(OPENED_IN, self.DEFAULT),
                          (OPENED_IN, LANDED)], "workflows": [(OPENED_IN, self.DEFAULT), (OPENED_IN, LANDED)]})
+        # The first before any list or workflow is read, the second after both are, so none is read at a stale base.
+        self.assertEqual(self.reads, [("default", 0, 0), ("default", 2, 2)])
+        # The draft written is the one told: its title and body as they are.
+        made = self.bodies[sent.index(Port.OPEN)]
+        self.assertEqual((made["title"], made["body"], made["draft"]), ("docs: say it (#12)", "Closes #12\n\nText.", True))
         # Where the work's commit is the default branch's head, each is read there once.
         _, _, asked = self.opened(default=LANDED)
         self.assertEqual((asked["list"], asked["workflows"]), ([(OPENED_IN, LANDED)], [(OPENED_IN, LANDED)]))

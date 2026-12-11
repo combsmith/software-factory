@@ -16,6 +16,17 @@ MUTANTS = [
      '    why = port.refusal(*made)\n', '    why = None\n', TEXT),
     ("an opening told in part goes on", OPEN_DRAFT_PY,
      '    if type(told) is not dict or set(told) != set(TOLD):\n', '    if type(told) is not dict:\n', REFUSES),
+    ("an opening told as no dict is read as one", OPEN_DRAFT_PY,
+     '    if type(told) is not dict or set(told) != set(TOLD):\n', '    if set(told) != set(TOLD):\n', REFUSES),
+    ("an opening of paths told as no list goes on", OPEN_DRAFT_PY,
+     '        or type(paths) is not list or not paths\n', '        or not paths\n', REFUSES),
+    ("the default head is read again before the checks", OPEN_DRAFT_PY,
+     '    default, why = (None, why) if why is not None else _checked(reader, told, home)\n'
+     '    again = issues.default_head(reader, repo) if why is None else default\n',
+     '    again = issues.default_head(reader, repo)\n'
+     '    default, why = (None, why) if why is not None else _checked(reader, told, home)\n', OPENS),
+    ("the draft is written with its title for its body", OPEN_DRAFT_PY,
+     'told["commit"], told["title"], told["body"], told["login"])', 'told["commit"], told["title"], told["title"], told["login"])', OPENS),
     ("an opening in another repo is opened", OPEN_DRAFT_PY,
      '    why = judged.consumer(repo, home["repo"])\n', '    why = None\n', REFUSES),
     ("an issue its work branch does not name is opened", OPEN_DRAFT_PY,
