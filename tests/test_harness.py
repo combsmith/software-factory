@@ -3604,7 +3604,7 @@ class Structure(unittest.TestCase):
             self.assertEqual(parsed(string)[0], "parsed", msg=len(string))
         self.assertEqual(parsed("f'{a" + "\u0f73" * 16 + "}'")[0], "parsed")
         for string in ("f'{a" + run + mark * 17 + "}'", "F'" + mark * 33 + "'", "rf'b" + run * 3 + "'",
-                       "f'{a" + "\u0f73" * 16 + "\uff9e}'"):
+                       "f'{a" + "\u0f73" * 16 + "\uff9e}'", "f'{a" + (run * 2 + "\uff9e") * 50 + "}'"):
             with self.assertRaises(structure.Unparsed, msg=string[:4]) as refused:
                 parsed(string)
             self.assertEqual(str(refused.exception), "too many marks")
