@@ -7,6 +7,10 @@ OPENING_ONCE = ('tests.test_adapters.Opening.test_a_draft_is_opened_once_and_cla
 OPENING_RECOVERED = ('tests.test_adapters.Opening.test_a_draft_its_app_already_opened_from_the_branch_is_recovered_and_none_is_opened',)
 OPENING_BACK = ('tests.test_adapters.Opening.test_an_opening_not_read_back_whole_claims_nothing_and_says_why',)
 OPENING_KIND = ('tests.test_adapters.Opening.test_a_listed_pull_request_that_says_not_whether_a_person_or_an_app_opened_it_posts_nothing',)
+OPENING_NUMBER = ('tests.test_adapters.Opening.test_an_opening_not_read_back_whole_claims_nothing_and_says_why',
+                  'tests.test_adapters.Opening.test_a_draft_its_app_already_opened_from_the_branch_is_recovered_and_none_is_opened')
+CLOSING_TOKEN = ('tests.test_adapters.Opening.test_a_roles_token_closes_one_pull_request_by_its_number_and_reads_it_alone',)
+CLOSING = ('tests.test_adapters.Opening.test_a_draft_left_sent_is_closed_only_when_its_own_and_claimed_only_when_read_back_closed',)
 OPENING_TOLD = ('tests.test_adapters.Opening.test_an_opening_told_wrongly_sends_nothing',)
 OPENING_PY = 'adapters/opening.py'
 
@@ -29,7 +33,7 @@ MUTANTS = [
     ("a list entry whose author is neither a person nor an App is read", OPENING_PY, ' and user.get("type") in ("User", "Bot") \\\n', ' \\\n', OPENING_KIND),
     ("a list entry a person opened is passed over", OPENING_PY, 'user.get("type") in ("User", "Bot")', 'user.get("type") in ("Bot",)', OPENING_KIND),
     ("a draft read back at another head is claimed", OPENING_PY, '            and back["head"].get("sha") == commit', '            and True', OPENING_RECOVERED + OPENING_BACK),
-    ("a 403 after the draft was taken is a refusal", OPENING_PY, 'return _back("sent") if posted else', 'return', OPENING_BACK),
+    ("a 403 after the draft was taken is a refusal", OPENING_PY, 'return _back("sent", posted[0]) if posted else', 'return', OPENING_BACK),
     ("a 201 with no body is a refused write", OPENING_PY, '            made = made if isinstance(made, dict) else {}', '            pass', OPENING_BACK),
     ("a draft may name more than its title, body, branches and draft", OPENING_PY, 'set(sent) == {"title", "body", "head", "base", "draft"}', 'set(sent) >= {"title", "body", "head", "base", "draft"}', OPENING_TOKEN),
     ("a draft past GitHub's bounds is permitted", OPENING_PY, 'if not _told(repo, branch, base) or refusal(title, body) is not None:\n        return {}, []', 'if not _told(repo, branch, base):\n        return {}, []', OPENING_TOKEN),
@@ -55,4 +59,20 @@ MUTANTS = [
     ("a new opening read back ready is claimed", OPENING_PY, '(state == "already_applied" or back.get("draft") is True)', 'True', OPENING_BACK),
     ("a 403 does not end the opening refused", OPENING_PY, 'in (401, 403)', 'in (401,)', OPENING_BACK),
     ("an opening told wrongly is sent", OPENING_PY, 'if not _told(repo, branch, base) or refusal(title, body) is not None or type(login) is not str or not login \\\n            or type(commit) is not str or SHA.fullmatch(commit) is None:', 'if False:', OPENING_TOLD),
+    # The close (issue 838, decision 0238): a draft `write` left sent carries its number, and is closed only when the
+    # App's own from the branch, through a token narrowed to its read and its one edit to closed, and read back.
+    ("a draft left sent carries no number", OPENING_PY, '        return _back("sent", number)\n', '        return _back("sent")\n', OPENING_NUMBER),
+    ("a draft refused its read-back carries no number", OPENING_PY, '            posted.append(_number(made.get("number")))', '            posted.append(None)', OPENING_NUMBER),
+    ("a number of 0 is a pull request's", OPENING_PY, 'return value if type(value) is int and value > 0 else None', 'return value if type(value) is int else None', OPENING_NUMBER + CLOSING_TOKEN),
+    ("a close may edit more than the state", OPENING_PY, "return sent == {\"state\": \"closed\"}", "return isinstance(sent, dict) and sent.get(\"state\") == \"closed\"", CLOSING_TOKEN),
+    ("a close may be told any branch", OPENING_PY, 'if not _from(repo, branch) or _number(number) is None:\n        return {}, []', 'if _number(number) is None:\n        return {}, []', CLOSING_TOKEN),
+    ("a close told wrongly is sent", OPENING_PY, 'if not _from(repo, branch) or _number(number) is None or type(login) is not str or not login:', 'if False:', CLOSING_TOKEN),
+    ("a pull request another opened is closed", OPENING_PY, 'if not (_ours(pull, repo, branch, login) and pull.get("number") == number', 'if not (pull.get("number") == number', CLOSING),
+    ("a pull request of another number is closed", OPENING_PY, ' and pull.get("number") == number\n', '\n', CLOSING),
+    ("a pull request neither open nor closed is closed", OPENING_PY, ' and pull.get("state") in ("open", "closed")', '', CLOSING),
+    ("a closed pull request is closed again", OPENING_PY, 'if pull["state"] == "closed":', 'if False:', CLOSING),
+    ("an edit GitHub did not take is claimed", OPENING_PY, 'if _body(answer, 200) is None:', 'if False:', CLOSING),
+    ("a 403 after the edit was taken is a refusal", OPENING_PY, '"sent" if patched else "refused"', '"refused"', CLOSING),
+    ("a close is claimed without its read-back", OPENING_PY, 'shut.get("state") == "closed"):', 'True):', CLOSING),
+    ("a close read back on another is claimed", OPENING_PY, 'if not (_ours(shut, repo, branch, login) and shut.get("number") == number and ', 'if not (', CLOSING),
 ]

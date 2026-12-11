@@ -11265,7 +11265,7 @@ class Opening(unittest.TestCase):
         back, _ = self.opened({self.LIST: {"status": 200, "body": [self.pull()]},
                                self.READ: {"status": 200, "body": dict(self.pull(), head={
                                    "ref": OPENED_FROM, "sha": "b" * 40, "repo": {"full_name": OPENED_IN}})}})
-        self.assertEqual(back["state"], "sent")
+        self.assertEqual((back["state"], back["number"]), ("sent", 7))
 
     def test_an_opening_not_read_back_whole_claims_nothing_and_says_why(self):
         listed = {"status": 200, "body": []}
@@ -11304,9 +11304,100 @@ class Opening(unittest.TestCase):
                 ({self.LIST: listed, self.OPEN: made, self.READ: {"status": 404, "body": {}}}, "sent", None),
                 ({self.LIST: listed, self.OPEN: {"status": 201, "body": {"number": "7"}}}, "sent", None),
                 ({self.LIST: listed, self.OPEN: {"status": 201, "body": {"number": 0}}}, "sent", None)):
+            # A draft taken but not read back carries the number GitHub gave it, that it may be closed (issue 838).
+            number = 7 if state == "sent" and script.get(self.OPEN) is made else None
             back, _ = self.opened(script)
-            self.assertEqual((back["state"], back["number"], back["reason"]), (state, None, reason), (script, state))
+            self.assertEqual((back["state"], back["number"], back["reason"]), (state, number, reason), (script, state))
             self.assertEqual(apply.opened("e1", 12, OPENED_FROM, back)["key"], None)
+
+    def closed(self, script, number=7, branch=OPENED_FROM):
+        """What closing draft `number` read back, through the Role's token narrowed to closing it, and what it sent."""
+        scripted = self.Scripted(script)
+        sender = effects.Allowed(scripted, *opening.closing(OPENED_IN, branch, number))
+        return opening.close(sender, OPENED_IN, branch, number, OPENER), scripted.sent
+
+    def test_a_roles_token_closes_one_pull_request_by_its_number_and_reads_it_alone(self):  # issue 838
+        permits, patterns = opening.closing(OPENED_IN, OPENED_FROM, 7)
+        allowed = effects.Allowed(self.Scripted({}), permits, patterns)
+        for req, sends in ((github.request(*self.READ), True),
+                           (github.request("PATCH", self.READ[1], body={"state": "closed"}), True),
+                           (github.request("PATCH", self.READ[1], body={"state": "open"}), False),
+                           (github.request("PATCH", self.READ[1], body={"state": "closed", "title": "t"}), False),
+                           (github.request("PATCH", self.READ[1], body={"draft": False}), False),
+                           (github.request("PATCH", self.READ[1]), False),
+                           (github.request("GET", "/repos/%s/pulls/8" % OPENED_IN), False),
+                           (github.request("PATCH", "/repos/%s/pulls/8" % OPENED_IN, body={"state": "closed"}), False),
+                           (github.request("PATCH", "/repos/combsmith/other/pulls/7", body={"state": "closed"}), False),
+                           (github.request("PATCH", "/repos/%s/issues/7" % OPENED_IN, body={"state": "closed"}), False),
+                           (github.request(*self.LIST), False)):
+            try:
+                allowed.send(req)
+                sent = True
+            except github.Unanswered:
+                sent = False
+            self.assertEqual(sent, sends, (req["method"], req["path"], req["body"]))
+        for repo, branch, number in (("combsmith/..", OPENED_FROM, 7), (OPENED_IN, "main", 7), (OPENED_IN, None, 7),
+                                     (OPENED_IN, OPENED_FROM, 0), (OPENED_IN, OPENED_FROM, True),
+                                     (OPENED_IN, OPENED_FROM, "7"), (OPENED_IN, OPENED_FROM, -7)):
+            self.assertEqual(opening.closing(repo, branch, number), ({}, []), (repo, branch, number))
+            self.assertEqual(opening.close(self.Scripted({}), repo, branch, number, OPENER),
+                             {"state": "refused", "number": None, "reason": opening.TOLD_WRONGLY})
+        for login in (None, "", 7):
+            self.assertEqual(opening.close(self.Scripted({}), OPENED_IN, OPENED_FROM, 7, login)["reason"],
+                             opening.TOLD_WRONGLY)
+
+    def test_a_draft_left_sent_is_closed_only_when_its_own_and_claimed_only_when_read_back_closed(self):  # issue 838
+        shut = dict(self.pull(), state="closed")
+        edit = ("PATCH", self.READ[1])
+        back, sent = self.closed({self.READ: {"status": 200, "body": self.pull()},
+                                  edit: {"status": 200, "body": shut}})
+        # The script answers the read open both times, so the edit is not read back as closed.
+        self.assertEqual(back, {"state": "sent", "number": 7, "reason": None})
+        self.assertEqual([(r["method"], r["path"]) for r in sent], [self.READ, edit, self.READ])
+        self.assertEqual(sent[1]["body"], {"state": "closed"})
+
+        class Shuts(self.Scripted):
+            """A script whose read of the pull request answers `after` once the edit was sent."""
+            def __init__(self, script, after):
+                super().__init__(script)
+                self.after = after
+
+            def send(self, req):
+                answer = super().send(req)
+                if req["method"] == "PATCH":
+                    self.script[("GET", req["path"])] = self.after
+                return answer
+        for after, state in (({"status": 200, "body": shut}, "closed"), ({"status": 403, "body": {}}, "sent"),
+                             ({"status": 200, "body": dict(shut, state="open")}, "sent"),
+                             ({"status": 200, "body": dict(shut, number=8)}, "sent"),
+                             ({"status": 200, "body": dict(shut, user={"login": "someone", "type": "Bot"})}, "sent"),
+                             ({"status": 404, "body": {}}, "sent")):
+            shuts = Shuts({self.READ: {"status": 200, "body": self.pull()}, edit: {"status": 200, "body": shut}}, after)
+            sender = effects.Allowed(shuts, *opening.closing(OPENED_IN, OPENED_FROM, 7))
+            self.assertEqual(opening.close(sender, OPENED_IN, OPENED_FROM, 7, OPENER),
+                             {"state": state, "number": 7, "reason": None}, after)
+        # One not its own, or not read, is not closed, and nothing is sent to close it.
+        for read in ({"status": 200, "body": self.pull(login="someone")}, {"status": 200, "body": self.pull(ref="x")},
+                     {"status": 200, "body": self.pull(repo="someone/widgets")},
+                     {"status": 200, "body": self.pull(number=8)},
+                     {"status": 200, "body": dict(self.pull(), user={"login": OPENER, "type": "User"})},
+                     {"status": 200, "body": dict(self.pull(), state="merged")},
+                     {"status": 404, "body": {}}, {"status": 200, "body": None}, github.Unanswered("no answer")):
+            back, sent = self.closed({self.READ: read, edit: {"status": 200, "body": shut}})
+            self.assertEqual(back, {"state": "failed", "number": 7, "reason": "pull_not_ours"}, read)
+            self.assertEqual([(r["method"], r["path"]) for r in sent], [self.READ], read)
+        back, sent = self.closed({self.READ: {"status": 200, "body": shut}})
+        self.assertEqual((back, len(sent)), ({"state": "already_closed", "number": 7, "reason": None}, 1))
+        for answer, state, reason in (({"status": 422, "body": {}}, "failed", "write_refused"),
+                                      ({"status": 502, "body": None}, "failed", "write_unanswered"),
+                                      (OSError("reset"), "failed", "write_unanswered"),
+                                      ({"status": "200", "body": shut}, "failed", "write_unanswered"),
+                                      ({"status": 403, "body": {}}, "refused", "token_refused"),
+                                      ({"status": 401, "body": {}}, "refused", "token_refused")):
+            back, _ = self.closed({self.READ: {"status": 200, "body": self.pull()}, edit: answer})
+            self.assertEqual(back, {"state": state, "number": 7, "reason": reason}, answer)
+        back, _ = self.closed({self.READ: {"status": 403, "body": {}}})
+        self.assertEqual(back, {"state": "refused", "number": 7, "reason": "token_refused"})
 
     def test_a_listed_pull_request_that_says_not_whether_a_person_or_an_app_opened_it_posts_nothing(self):
         # One that does not say it is a person's or an App's may be the App's own draft: none is opened (issue 1346).
