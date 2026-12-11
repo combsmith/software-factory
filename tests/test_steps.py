@@ -793,8 +793,9 @@ def advice_of(lens, content=CONTENT, **changed) -> bytes:
 
 
 def files(lens, data, digest=None) -> dict:
-    said = "sha256:" + hashlib.sha256(data).hexdigest() + "\n" if digest is None else digest
-    return {"advice.%s.json" % lens: data, "advice.%s.sha256" % lens: said.encode()}
+    # `handed.LENS` is no file: `go` hands it on as the run job's output does, in `ADVICE_DIGESTS` (issue 934).
+    said = "sha256:" + hashlib.sha256(data).hexdigest() if digest is None else digest
+    return {"advice.%s.json" % lens: data, "handed.%s" % lens: said}
 
 
 class Apply(unittest.TestCase):
@@ -824,6 +825,9 @@ class Apply(unittest.TestCase):
             return copy.deepcopy(record)
         env = {"RELEASE": RELEASE, "NEEDS": NEEDS, apply_step.KEY: "k", "RUN_DIGEST": "sha256:" + "0" * 64,
                "GITHUB_RUN_ID": "4242"}
+        if isinstance(advice, dict):
+            env["ADVICE_DIGESTS"] = json.dumps({n[len("handed."):]: d for n, d in advice.items() if n.startswith("handed.")})
+            advice = {n: d for n, d in advice.items() if not n.startswith("handed.")}
         env.update(environ or {})
         # The pr-review App as the Maintainer expands it for the re-read (decision 0054): every read apply names, at read.
         def granted(app, needs, names, kind):
@@ -853,7 +857,7 @@ class Apply(unittest.TestCase):
         return code, printed, ended, calls
 
     def test_apply_records_what_it_took_of_each_advisory_result(self):  # decision 0224
-        # Each advisory Lens's Result is taken by the digest `advise` wrote beside it, and held to the admitted Run; the
+        # Each advisory Lens's Result is taken by the digest handed on, and held to the admitted Run; the
         # record says, for each Lens with a reader, why it was not shown: here, of an item not read again.
         astra = advice_of("astra")
         code, printed, ended, calls = self.go(advice=dict(files("astra", astra), **files("kimi", advice_of("kimi"))))
@@ -862,15 +866,14 @@ class Apply(unittest.TestCase):
         self.assertEqual(calls["applied"]["advisory"], held)
         for given, code_ in ((files("astra", astra, "sha256:" + "0" * 64), "advice_digest_differs"),
                              ({"advice.astra.json": astra}, "advice_missing"), ({}, "advice_missing"),
-                             ({"advice.astra.sha256": files("astra", astra)["advice.astra.sha256"]}, "advice_missing"),
+                             ({"handed.astra": files("astra", astra)["handed.astra"]}, "advice_missing"),
                              (files("astra", advice_of("astra", content="sha256:" + "0" * 64)), "advice_not_the_content"),
-                             (files("astra", astra, "\xff"), "advice_missing"),
+                             (files("astra", astra, 7), "advice_missing"),
                              (files("astra", b"{not json"), "advice_invalid"),
                              (files("astra", advice_of("astra", run="r_01JA00")), "advice_not_the_runs"),
                              (files("astra", advice_of("kimi")), "advice_not_the_lens"),
                              (files("astra", b" " * (apply_step.advice_.LARGEST + 1)), "advice_missing"),
-                             (dict(files("astra", astra), **{"advice.astra.json": None}), "advice_missing"),
-                             (dict(files("astra", astra), **{"advice.astra.sha256": None}), "advice_missing")):
+                             (dict(files("astra", astra), **{"advice.astra.json": None}), "advice_missing")):
             code, printed, ended, calls = self.go(advice=dict(given, **files("kimi", advice_of("kimi"))))
             self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_},
                                                             {"lens": "kimi", "code": "item_not_read"}], code_)
@@ -905,6 +908,38 @@ class Apply(unittest.TestCase):
         with unittest.mock.patch.object(apply_step.apply, "admitted", lambda *a: dict(admitted(*a), intent="fix-findings")):
             code, printed, ended, calls = self.go(advice=files("astra", astra))
         self.assertNotIn("advisory", calls["applied"])
+
+    def test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it(self):  # issue 934
+        # The Engine's step could write the folder before its upload: a Result and a digest beside it replaced together
+        # are refused, and a Result with no digest handed on is missing, whatever the folder holds.
+        astra, other = advice_of("astra"), advice_of("astra", findings=[])
+        beside = lambda data: {"advice.astra.json": data,
+                               "advice.astra.sha256": ("sha256:" + hashlib.sha256(data).hexdigest() + "\n").encode()}
+        handed = {"handed.astra": files("astra", astra)["handed.astra"]}
+        stale = dict(beside(astra), **handed, **{"advice.astra.sha256": beside(other)["advice.astra.sha256"]})
+        for folder, want in ((dict(beside(astra), **handed), "item_not_read"), (stale, "item_not_read"),
+                             (dict(beside(other), **handed), "advice_digest_differs"), (beside(astra), "advice_missing")):
+            code, printed, ended, calls = self.go(advice=folder)
+            self.assertEqual(calls["applied"]["advisory"][0], {"lens": "astra", "code": want}, printed)
+        # Only a JSON object of at most 4,096 characters is read; anything else hands on none.
+        # Nesting too deep raises RecursionError on 3.9 but parses on 3.12, so "deep" stands for it on every Python.
+        both = dict(files("astra", astra), **files("kimi", advice_of("kimi")))
+        whole = json.dumps({n[len("handed."):]: d for n, d in both.items() if n.startswith("handed.")})
+        crossed = json.dumps({"astra": json.loads(whole)["kimi"], "kimi": json.loads(whole)["astra"]})
+        nan = whole[:-1] + ', "other": NaN}'
+        loads = json.loads
+
+        def deep(said, *a, **k):
+            if said == "deep":
+                raise RecursionError("maximum recursion depth exceeded")
+            return loads(said, *a, **k)
+        for said, want in ((whole.ljust(4096), "item_not_read"), (crossed, "advice_digest_differs"), (nan, "advice_missing"),
+                           (whole.ljust(4097), "advice_missing"), ("not json", "advice_missing"),
+                           ("deep", "advice_missing"), (json.dumps([whole]), "advice_missing"), (None, "advice_missing")):
+            with unittest.mock.patch.object(apply_step.json, "loads", deep):
+                code, printed, ended, calls = self.go(advice=both, environ={"ADVICE_DIGESTS": said})
+            self.assertEqual((code, calls["applied"]["advisory"]), (0, [{"lens": "astra", "code": want},
+                                                                       {"lens": "kimi", "code": want}]), said)
 
     def test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run(self):  # decision 0224
         # Of the content admitted, read again, each Result held is shown through one token of the check run's write

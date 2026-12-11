@@ -504,6 +504,11 @@ jobs:
         with:
           artifact-ids: ${{ needs.run.outputs.reader }}
           path: reader-outcome
+      - if: always() && needs.run.outputs.advice != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.run.outputs.advice }}
+          path: advice
       - name: Apply the Result
         if: always()
         env:
@@ -511,6 +516,7 @@ jobs:
           ITEM: ${{ inputs.item }}
           PASS: ${{ inputs.pass }}
           RUN_DIGEST: ${{ needs.run.outputs.digest }}
+          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}
           PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}
         timeout-minutes: 4
         run: python3 -m harness.apply_step
