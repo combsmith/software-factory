@@ -53,8 +53,8 @@ WIDE = 32
 # Python 3.12's ast.parse reads the rest of the text at each top-level mark that starts with a brace, colon or `!` in an
 # f-string's field, `!=` too: each is charged its own line and the lines after, in bytes, over this many.
 REST = 8000
-# Python 3.9's NFKC sorts a run of combining marks in a name in time quadratic in it, and an f-string reaches ast.parse
-# whole: one holding a longer run is refused (issue 1841). A name's marks are tokens, charged by WIDE.
+# Python 3.9's NFKC sorts a run of combining marks in a name in quadratic time; an f-string reaches ast.parse whole,
+# so one holding a longer run, even in plain text, is refused (issue 1841). Names are held by WIDE.
 MARKS = 32
 FSTRING = (getattr(tokenize, "FSTRING_START", -1), getattr(tokenize, "FSTRING_END", -2))     # Python 3.12 on
 # A path or a name the text shows: the head's author wrote it, so it is held to plain characters and a length.
@@ -152,9 +152,10 @@ def _parse(text: str, most: int) -> tuple:
 def _marked(text: str) -> bool:
     run = 0
     for char in text:
-        run = run + 1 if unicodedata.combining(char) else 0
-        if run > MARKS:
-            return True
+        for part in unicodedata.normalize("NFKD", char):      # U+0F73, of class 0, is two marks
+            run = run + 1 if unicodedata.combining(part) else 0
+            if run > MARKS:
+                return True
     return False
 
 

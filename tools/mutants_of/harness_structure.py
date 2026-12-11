@@ -22,7 +22,7 @@ LINES = 'tests.test_harness.Structure.test_a_tokens_line_and_an_fstrings_fields_
 READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens'
 UNMADE = 'tests.test_harness.StructureCost.test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room'
 MARKED = 'tests.test_harness.Structure.test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused'
-NFKC = 'tests.test_harness.StructureCost.test_names_of_combining_marks_cost_no_more_than_their_length'
+NFKC = 'tests.test_harness.StructureCost.test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length'
 MUTANTS = [
     ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
      (LINES,)),
@@ -303,10 +303,12 @@ MUTANTS = [
     ("a 3.9 f-string of any run of combining marks is parsed", T,
      '                if not token.string.isascii() and _marked(token.string):\n', '                if False:\n', (MARKED, NFKC)),
     ("a run of combining marks is bounded at twice its count", T, 'MARKS = 32\n', 'MARKS = 64\n', (MARKED,)),
-    ("a run of exactly the bound of combining marks is refused", T, '        if run > MARKS:\n', '        if run >= MARKS:\n',
+    ("a run of exactly the bound of combining marks is refused", T, '            if run > MARKS:\n', '            if run >= MARKS:\n',
      (MARKED,)),
     ("combining marks are counted across the letters between them", T,
-     'run = run + 1 if unicodedata.combining(char) else 0', 'run = run + (unicodedata.combining(char) > 0)', (MARKED,)),
-    ("any character is counted as a combining mark", T, 'run = run + 1 if unicodedata.combining(char) else 0', 'run = run + 1',
+     'run = run + 1 if unicodedata.combining(part) else 0', 'run = run + (unicodedata.combining(part) > 0)', (MARKED,)),
+    ("any character is counted as a combining mark", T, 'run = run + 1 if unicodedata.combining(part) else 0', 'run = run + 1',
      (MARKED,)),
+    ("a letter that splits into marks is counted as none", T, 'for part in unicodedata.normalize("NFKD", char):',
+     'for part in char:', (MARKED, NFKC)),
 ]

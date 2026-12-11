@@ -3602,7 +3602,9 @@ class Structure(unittest.TestCase):
         for string in ("f'{a" + run + mark * 16 + "}'", "f'{a" + (run + mark * 16 + "b") * 50 + "}'",
                        "'" + run + mark * 17 + "'", "'{a" + run * 3 + "}'"):
             self.assertEqual(parsed(string)[0], "parsed", msg=len(string))
-        for string in ("f'{a" + run + mark * 17 + "}'", "F'" + mark * 33 + "'", "rf'b" + run * 3 + "'"):
+        self.assertEqual(parsed("f'{a" + "\u0f73" * 16 + "}'")[0], "parsed")
+        for string in ("f'{a" + run + mark * 17 + "}'", "F'" + mark * 33 + "'", "rf'b" + run * 3 + "'",
+                       "f'{a" + "\u0f73" * 16 + "\uff9e}'"):
             with self.assertRaises(structure.Unparsed, msg=string[:4]) as refused:
                 parsed(string)
             self.assertEqual(str(refused.exception), "too many marks")
@@ -3733,16 +3735,17 @@ class StructureCost(unittest.TestCase):
             self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("Left out: 10 files past the bound", self.shown)
 
-    def test_names_of_combining_marks_cost_no_more_than_their_length(self):
+    def test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length(self):
         # NFKC sorts marks out of order in time quadratic in their run: on the desk's Python 3.9 the f-strings took
         # about 27 s unrefused. A name is held by its line's charge (issue 1843); one file took 105 s before.
         marks = "\u0301" * 4500 + "\u0316" * 4500
-        shapes = [("f'{a" + marks + "}'\n") * 53, "a" + marks * 50 + " = 1\n",
+        shapes = [("f'{a" + marks + "}'\n") * 53, ("f'{a" + "\u0f73" * 9000 + "}'\n") * 53, "a" + marks * 50 + " = 1\n",
                   ("a" + marks[4475:4525] + " = 1\n") * 9000, ("a" + marks[4000:5000] + " = 1\n") * 29]
         self.assertTrue(all(len(shape) < structure.FILE_BYTES for shape in shapes))
-        files = dict({"a.py": "def f():\n    pass\n"}, **{"b%d.py" % i: shapes[max(0, i - 5)] for i in range(9)})
+        files = dict({"a.py": "def f():\n    pass\n"}, **{"b%d.py" % i: shapes[(0, 0, 0, 1, 1, 1, 2, 3, 4)[i]] for i in range(9)})
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("called from" if sys.version_info >= (3, 12) else "Left out: 7 other files too deep", self.shown)
+        self.assertEqual("Left out" in self.shown, sys.version_info < (3, 12))
 
     def test_files_refused_in_the_token_pass_cost_no_more_than_the_trees_room(self):
         # Each refused near its own bound, uncharged, these took about 7 s on the desk; at the real bounds, 80 s.
