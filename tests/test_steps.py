@@ -955,12 +955,15 @@ class Apply(unittest.TestCase):
 
         def write(transport, item, head, run, lens, result, login):
             shows.append((transport, item["number"], head, run, lens, effects.advice.shown(result)["title"], login))
+            handed.append((lens, result))
             return backs.pop(0) if backs else {"state": "applied", "key": "CR_" + lens}
         both = dict(files("astra", advice_of("astra")), **files("kimi", advice_of("kimi", off_change=0)))
-        backs = []
+        backs, handed = [], []
         with unittest.mock.patch.object(apply_step.reread, "item", reread_item), \
                 unittest.mock.patch.object(effects, "advisory_write", write):
             code, printed, ended, calls = self.go(advice=both, a_job=job)
+            # Each is handed the whole Result held, never an output built of it.
+            self.assertEqual(handed, [(lens, json.loads(both["advice.%s.json" % lens])) for lens in ("astra", "kimi")])
             self.assertEqual((code, ended["outcome"]), (0, None), printed)
             self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": "shown", "key": "CR_astra"},
                                                             {"lens": "kimi", "code": "shown", "key": "CR_kimi"}])

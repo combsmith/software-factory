@@ -25,6 +25,7 @@ token the transport cannot take, still leaves `written.json`, every write in it 
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -642,12 +643,12 @@ def role_permits(item: dict, head: str, name: str) -> tuple:
 def advisory_permits(item: dict, head: str, lens: str, run: str, output: dict) -> tuple:
     """`(permits, patterns)`, for `Allowed`: Lens `lens`'s one check run, neutral and complete, keyed by the Run and
     the Lens, on `head`, its output `output` alone, if `advice.showable` holds it, and the two reads that recover it."""
-    repo, name = item["repo"], advice.CHECK % lens
+    repo, name, expected = item["repo"], advice.CHECK % lens, copy.deepcopy(output)
 
     def check(body) -> bool:
-        return isinstance(body, dict) and body == {"name": name, "head_sha": head, "external_id": "%s:%s" % (run, lens),
-                                                   "status": "completed", "conclusion": "neutral",
-                                                   "output": output} and advice.showable(body["output"])
+        return isinstance(body, dict) and advice.showable(expected) \
+            and body == {"name": name, "head_sha": head, "external_id": "%s:%s" % (run, lens), "status": "completed",
+                         "conclusion": "neutral", "output": expected} and advice.showable(body["output"])
     listed = "/repos/%s/commits/%s/check-runs?check_name=%s&filter=all&per_page=100" % (repo, head, name)
     return ({("POST", "/repos/%s/check-runs" % repo): check, ("GET", listed): lambda body: body is None},
             [("GET", re.compile(r"/repos/%s/check-runs/[1-9][0-9]{0,18}" % re.escape(repo)), lambda body: body is None)])
