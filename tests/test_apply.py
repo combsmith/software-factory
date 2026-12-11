@@ -2351,6 +2351,12 @@ class Job(unittest.TestCase):
         self.assertEqual([(e["type"], e["state"], e["key"], e.get("branch")) for e in record["effects"]][:2],
                          [("push_commits", "applied", PUSHED, WORK), ("open_pull_request", "applied", "7", None)])
         self.assertEqual((calls["mint"][0]["pull_requests"], sent.recovered), ("write", []))
+        # Both are told the branch's head and what judges the work as the work gives them.
+        given = dict(a_work(data), branch_head="d" * 40, judged=("the contract", "acceptance.json"))
+        with Dispatch() as sent:
+            self.opening(("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]), work=given)
+        self.assertEqual((sent.pushed[0][2]["head"], sent.pushed[0][2]["judged"], sent.opened[0][2]["judged"]),
+                         ("d" * 40, given["judged"], given["judged"]))
         # A push read back on another branch than its own is not recorded as landed, and nothing opens from it.
         with Dispatch(landed=(PUSHED, "main")) as sent:
             record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
