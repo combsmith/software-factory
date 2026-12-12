@@ -196,17 +196,20 @@ def worst_of(reader: dict) -> float:
 
 
 def within(ceiling, readers: list) -> int:
-    """How many of `readers`, from the first, are asked: while their worst cases together are at most `ceiling`, to
-    the millionth. None where the ceiling is no finite number above nought, or a worst case cannot be read."""
-    if type(ceiling) not in (int, float) or not 0 < ceiling < float("inf"):
+    """How many of `readers`, from the first, fit `ceiling` together, to the millionth: none for a ceiling not above
+    nought nor within the schema's most, and none from a worst case unread or not finite and of nought or more."""
+    if type(ceiling) not in (int, float) or not 0 < ceiling <= 10000:
         return 0
     total = 0.0
     for n, reader in enumerate(readers):
         try:
-            total += worst_of(reader)
+            worst = worst_of(reader)
         except Exception:       # NOSONAR a reader whose cost cannot be bounded is past any ceiling
             return n
-        if round(total, 6) > ceiling:
+        if not 0 <= worst < float("inf"):
+            return n
+        total += worst
+        if round(total, 6) > round(ceiling, 6):
             return n
     return len(readers)
 

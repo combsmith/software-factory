@@ -347,14 +347,32 @@ class Advise(unittest.TestCase):
             harness["readers"]["kimi"]["host"] = "bedrock-runtime.us-west-2.amazonaws.com"
         results, _, _ = advised([response()], readers=keyless)
         self.assertEqual((codes(results)["kimi"], codes(results)["astra"][0]), (("failed", "no_key", 0, 0), "completed"))
+        def first_keyless(harness: dict) -> None:
+            ceiling(1.173)(harness)
+            harness["readers"]["astra"]["host"] = "bedrock-runtime.us-west-2.amazonaws.com"
+        results, _, _ = advised([completion()], readers=first_keyless)
+        self.assertEqual((codes(results)["astra"], codes(results)["kimi"][0]), (("failed", "no_key", 0, 0), "completed"))
         # With no ceiling, or one that is no figure above nought, no reader is asked.
-        for figure in (None, 0, -1, "9", True, float("nan"), float("inf")):
+        for figure in (None, 0, -1, "9", True, 10001, float("nan"), float("inf")):
             results, azure_, _ = advised([], readers=ceiling(figure))
             self.assertEqual((codes(results), azure_.made), ({"astra": refused, "kimi": refused}, []), figure)
         # A reader whose worst case cannot be read is past any ceiling, and so is each after it.
         block = config()["readers"]["astra"]
         self.assertEqual([advise.within(9, readers) for readers in ([block, {}], [{}, block], [block, block])], [1, 0, 1])
         self.assertEqual(advise.within(9.56, [block, block]), 2)
+        for price in (float("nan"), -10.0, float("inf")):
+            bad = dict(block, usd_per_million={"input": price, "output": price})
+            self.assertEqual(advise.within(9, [bad, block]), 0, price)
+
+        def priced(characters, tokens, price=1.0):
+            return dict(block, prompt_characters=characters, output_tokens=tokens,
+                        usd_per_million={"input": price, "output": price})
+        # Both sides are compared to the millionth: 0.1 and 0.2 fit 0.3, and $0.132001 is past $0.132.
+        self.assertEqual(advise.within(0.3, [priced(100000, 0), priced(200000, 0)]), 2)
+        self.assertEqual([advise.within(figure, [priced(100001, 32000)]) for figure in (0.132, 0.132001)], [0, 1])
+        self.assertEqual(advise.within(0.75000275, [dict(priced(40001, 32000), usd_per_million={"input": 2.75,
+                                                                                                "output": 20.0})]), 1)
+        self.assertEqual(advise.within(True, [priced(1, 1)]), 0)
 
     def test_each_familys_key_goes_to_its_own_host_alone(self):
         bedrock = "bedrock-runtime.us-west-2.amazonaws.com"
