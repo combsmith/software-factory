@@ -471,7 +471,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
 
 def _cases(parsed: dict) -> tuple:
     """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, and {(path, name): its bases
-    found}. A name a module defines twice is read as its last class. As in tools/reach_run.py."""
+    found}. A name defined twice is its last class. #1895 makes this fix in tools/reach_run.py; share it then."""
     classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
