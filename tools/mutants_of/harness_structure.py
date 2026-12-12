@@ -18,6 +18,7 @@ JOINED = 'tests.test_harness.StructureCost.test_a_long_module_name_is_never_join
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
+REBOUND = 'tests.test_harness.Structure.test_a_name_rebound_by_a_later_import_drops_each_dotted_import_bound_under_it'
 TOKEN = 'tests.test_harness.Structure.test_a_file_past_a_bound_of_tokens_is_left_out_and_said'
 MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow'
 DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
@@ -200,7 +201,7 @@ MUTANTS = [
     ('an async function is never touched', T,
      '        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):\n', '        if not isinstance(node, (ast.FunctionDef, ast.ClassDef)):\n', (METHOD,)),
     ('a module imported under another name is missed', T,
-     '                bound[alias.asname or alias.name] = alias.name\n', '                bound[alias.name] = alias.name\n', (SHOWN,)),
+     '                name = alias.asname or alias.name\n', '                name = alias.name\n', (SHOWN,)),
     ('a change to no Python still reads the head', T,
      '    if not lines and not unsafe:\n        return ""\n', '', (NOTHING,)),
     ('a changed file the head lacks is not said to be', T, '    if absent:\n', '    if False:\n', (NOTHING,)),
@@ -378,4 +379,35 @@ MUTANTS = [
      'bound.pop(alias.asname or alias.name, None)', 'bound.pop(alias.asname, None)', (JOINED,)),
     ("a relative import is measured by its whole package, not the one it climbs to", T,
      'if len(base) > MODULE:', 'if len(package) + len(node.module or "") + 1 > MODULE:', (JOINED,)),
+    ("a dotted import is kept under a name rebound later", T, '                del bound[chain]\n', '                pass\n',
+     (REBOUND,)),
+    ("a dotted import is dropped under a name its own module rebinds", T, '        if not own:\n', '        if True:\n',
+     (REBOUND,)),
+    ("a dotted import is dropped under a name bound before it", T, 'if None not in places and later > max(places):',
+     'if None not in places:', (REBOUND,)),
+    ("a dotted import in a function counts from the top of the file", T, 'if id(node) in scope else None for',
+     'if id(node) in scope else (0, 0) for', (REBOUND,)),
+    ("a dotted import counts from its first binding", T, 'later > max(places)', 'later > min(places)', (REBOUND,)),
+    ("an import as its own name rebinds it to something else", T, 'alias.asname in (None, alias.name))',
+     'alias.asname is None)', (REBOUND,)),
+    ("a from-import never rebinds a dotted import's first name", T,
+     '                if where is not None:\n                    tops[alias.asname or alias.name] = ((where, at), False)\n',
+     '                pass\n', (REBOUND,)),
+    ("an import inside a block or a function rebinds as the file's last statement", T,
+     'where = body.get(id(node))', 'where = body.get(id(node), len(body))', (REBOUND,)),
+    ("a dotted import inside a function is searched for in the file's own scope", T,
+     'elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):\n                stack',
+     'elif not isinstance(node, (ast.AsyncFunctionDef, ast.ClassDef)):\n                stack', (REBOUND,)),
+    ("a dotted import inside a class is searched for in the file's own scope", T,
+     'elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):\n                stack',
+     'elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):\n                stack', (REBOUND,)),
+    ("a dotted import inside a block is never dropped", T, '                stack.extend(ast.iter_child_nodes(node))\n',
+     '                pass\n', (REBOUND,)),
+    ("each import is placed at the file's first statement", T, '                found[id(node)] = at\n',
+     '                found[id(node)] = 0\n', (REBOUND,)),
+    ("a dotted import is dropped under the chain it extends", T, 'chain[:chain.index(".")]', 'chain[:chain.rindex(".")]',
+     (REBOUND,)),
+    ("a dotted import leaves its first name as before", T, 'tops[name.split(".", 1)[0]]', 'tops[name]', (REBOUND,)),
+    ("the names of one import share a place", T, 'tops[name.split(".", 1)[0]] = ((where, at),',
+     'tops[name.split(".", 1)[0]] = ((where, 0),', (REBOUND,)),
 ]

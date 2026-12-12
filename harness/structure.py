@@ -229,11 +229,18 @@ def module_of(rel: str) -> str:
 def imports(tree: ast.AST, package: str) -> dict:
     """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a file
     of the dotted `package`, as tools/untested.py reads them; an import from a module past MODULE binds nothing."""
-    bound = {}
+    bound, chains, tops = {}, {}, {}
+    body = {id(node): at for at, node in enumerate(getattr(tree, "body", ()))}
     for node in ast.walk(tree):
+        where = body.get(id(node))
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                bound[alias.asname or alias.name] = alias.name
+            for at, alias in enumerate(node.names):
+                name = alias.asname or alias.name
+                bound[name] = alias.name
+                if "." in name:
+                    chains.setdefault(name, []).append((node, at))
+                if where is not None:
+                    tops[name.split(".", 1)[0]] = ((where, at), alias.asname in (None, alias.name))
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:
@@ -243,13 +250,40 @@ def imports(tree: ast.AST, package: str) -> dict:
                     continue
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
+            for at, alias in enumerate(node.names):
+                if where is not None:
+                    tops[alias.asname or alias.name] = ((where, at), False)
             if len(base) > MODULE:
                 for alias in node.names:    # it still rebinds each name, to nothing searched for
                     bound.pop(alias.asname or alias.name, None)
                 continue
             for alias in node.names:
                 bound[alias.asname or alias.name] = base + "." + alias.name
+    # A chain's first name bound later by a statement of the file's own, to anything but its own module, drops the chain;
+    # a chain bound in a function or a class is kept.
+    scope = None
+    for chain, nodes in chains.items():
+        later, own = tops.get(chain[:chain.index(".")], ((-1,), True))
+        if not own:
+            scope = _scope(tree) if scope is None else scope
+            places = [(scope[id(node)], at) if id(node) in scope else None for node, at in nodes]
+            if None not in places and later > max(places):
+                del bound[chain]
     return bound
+
+
+def _scope(tree: ast.AST) -> dict:
+    """{each import outside a function or a class of `tree`, by its id: the index of the file's statement holding it}."""
+    found = {}
+    for at, top in enumerate(getattr(tree, "body", ())):
+        stack = [top]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                found[id(node)] = at
+            elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                stack.extend(ast.iter_child_nodes(node))
+    return found
 
 
 def _chain(node) -> str:
