@@ -57,6 +57,7 @@ CHECKS = [
     ("writes", "check_writes", "run"),
     ("context", "check_context", "run"),
     ("decision records", "check_decisions", "run"),
+    ("mutant texts", "check_decisions", "stale"),
     ("prose", "check_prose", "run"),
     ("gate sets", "check_gate_sets", "run"),
 ]

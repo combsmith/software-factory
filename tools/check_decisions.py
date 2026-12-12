@@ -19,9 +19,9 @@ compare. With no `.git` at all the tree is an export, which has no history, and 
 skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI cannot skip it.
 
 A row's mutant is judged here only where a file of data in `tools/mutants_of/` holds it, read through ast (issue 1388).
-Every file there is data, and tools/mutants.py reads them so, never importing one; its own lists are empty. A row that
-names a mutant no file of data holds is judged by `later` in tools/decisions_later.py, which only the tests import,
-since its child runs code a push can change.
+Every file there is data, and tools/mutants.py reads them so, never importing one; its own lists are empty, so a row
+naming a mutant no file of data holds is not held (issue 1887). `stale` finds a mutant whose text is not once in its
+target.
 """
 from __future__ import annotations
 
@@ -473,16 +473,27 @@ def _bytes(path: pathlib.Path) -> bytes:
 
 
 def conforming(root: pathlib.Path = ROOT) -> tuple:
-    """({description: (file, tests)} of the mutants in the files of tools/mutants_of/, why any file is not data, or
+    """({description: (file, tests)} of `_data_mutants`, its problems and which two share a description)."""
+    mutants, problems = _data_mutants(root)
+    held = {}
+    for name, mutant in mutants:
+        if mutant[0] in held:
+            problems.append('tools/mutants_of/%s: mutant "%s" shares its description with another' % (name, mutant[0]))
+        held[mutant[0]] = (mutant[1], mutant[4])
+    return held, problems
+
+
+def _data_mutants(root: pathlib.Path) -> tuple:
+    """([(file name, mutant)] of the files of tools/mutants_of/, why any file is not data or
     __init__.py holds more than its docstring). Only a file at the folder's top, named as AREA reads one, is read: those
     the runner loads, and __init__.py. A tree with no such folder has no file to hold."""
-    folder, held, problems = root / "tools" / "mutants_of", {}, []
+    folder, mutants, problems = root / "tools" / "mutants_of", [], []
     if not folder.is_dir():
-        return held, problems
+        return mutants, problems
     try:
         found = {p.name: p for p in walk.files(root, "tools/mutants_of") if p.parent == folder and AREA.fullmatch(p.name)}
     except OSError as err:
-        return held, ["tools/mutants_of/ cannot be read (%s), so no file of it is data" % type(err).__name__]
+        return mutants, ["tools/mutants_of/ cannot be read (%s), so no file of it is data" % type(err).__name__]
     common = {}
     if "common.py" in found:
         try:
@@ -509,11 +520,35 @@ def conforming(root: pathlib.Path = ROOT) -> tuple:
             problems.append("tools/mutants_of/%s: is not data: %s; write it as data, or keep it as it was (issue 1388)"
                             % (name, why))
             continue
-        for mutant in names["MUTANTS"]:
-            if mutant[0] in held:
-                problems.append('tools/mutants_of/%s: mutant "%s" shares its description with another' % (name, mutant[0]))
-            held[mutant[0]] = (mutant[1], mutant[4])
-    return held, problems
+        mutants += [(name, mutant) for mutant in names["MUTANTS"]]
+    return mutants, problems
+
+
+def stale(root: pathlib.Path = ROOT, environ=os.environ) -> list:
+    """Why a mutant of tools/mutants_of/ is STALE: its text is not once in its target (issue 1887). A copy the mutants
+    break (MUTATING) is not read."""
+    if environ.get("MUTATING"):
+        return []
+    texts, problems = {}, []
+    for name, mutant in _data_mutants(root)[0]:
+        rel, old = mutant[1], mutant[2]
+        if rel not in texts:
+            texts[rel] = _target(root, rel)
+        if texts[rel] is None or texts[rel].count(old) != 1:
+            problems.append('tools/mutants_of/%s: mutant "%s" is stale: its text is not found once in %s; update it to '
+                            'the code as it now reads' % (name, mutant[0], rel))
+    return problems
+
+
+def _target(root: pathlib.Path, rel: str):
+    """The UTF-8 text of `rel`, a plain path in the tree and no link, or None."""
+    if rel != os.path.normpath(rel) or rel.startswith(("/", "../")):
+        return None
+    try:
+        path = root / rel
+        return None if path.is_symlink() or not path.is_file() else path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 def _is_test(killer: str, module: str, name: str) -> bool:
@@ -542,8 +577,8 @@ def _path(name: str) -> str:
 
 def _named_mutant(rel: str, at: int, row: tuple, root: pathlib.Path, mutants: dict, held: dict = None) -> list:
     """Why the row at boundary `at` does not name the mutant its test kills, or [] (issue 590). With `held` None, as
-    `run` judges: `mutants` are those of the files of data, and one none of them holds is left to `later`. Otherwise
-    `mutants` are all the runner runs, and only one `held` lacks is judged, the row as a whole being `run`'s."""
+    `run` judges: `mutants` are those of the files of data, all the runner runs, so one none holds is not held (issue
+    1887). Otherwise `mutants` are all the runner runs, and only one `held` lacks is judged, the row being `run`'s."""
     where, cell = "%s, boundary %d" % (rel, at), row[1]
     if _exempt(cell, root):
         return []
@@ -558,8 +593,8 @@ def _named_mutant(rel: str, at: int, row: tuple, root: pathlib.Path, mutants: di
     names = {_path(t.partition("::")[0]) for t in _tokens(" ".join(row[0]) + " " + cell)}
     problems = []
     for name in named:
-        if (name not in mutants) if held is None else (name in held):
-            continue        # `run` leaves it to `later`, and `later` what `run` judged
+        if held is not None and name in held:
+            continue        # `later` leaves what `run` judged
         if name not in mutants:
             problems.append('%s: names mutant "%s", which tools/mutants.py does not hold' % (where, name))
             continue

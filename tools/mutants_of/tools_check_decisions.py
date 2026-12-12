@@ -5,6 +5,7 @@ from tools.mutants_of.common import MAIN_ROWS, NAMED_MUTANTS
 AS_DATA = ("tests.test_tools.Decisions.test_a_file_of_mutants_is_data",)
 PHASED = ("tests.test_tools.Decisions.test_run_judges_the_mutants_of_data_and_later_the_rest",)
 READS_AS = ("tests.test_tools.Decisions.test_each_file_of_data_reads_as_the_runner_imports_it",)
+STALE = ("tests.test_tools.Decisions.test_a_mutant_whose_text_is_not_once_in_its_target_is_stale",)
 SHALLOW = ("tests.test_tools.Decisions.test_a_file_too_deep_for_ast_parse_is_refused_before_it_is_parsed",)
 
 TARGETS = ("tools/check_decisions.py",)
@@ -187,7 +188,7 @@ MUTANTS = [
     ('a test of a mutant need not be text', 'tools/check_decisions.py',
      ' and isinstance(m[4], tuple)\n        and all(isinstance(test, str) for test in m[4]) for m in mutants)', ' and isinstance(m[4], tuple) for m in mutants)', AS_DATA),
     ('two files of data may share a description', 'tools/check_decisions.py',
-     '            if mutant[0] in held:\n', '            if False:\n', AS_DATA),
+     '        if mutant[0] in held:\n', '        if False:\n', AS_DATA),
     ('a file of mutants need not be data', 'tools/check_decisions.py',
      '        if why:\n            problems.append("tools/mutants_of/%s: is not data', '        if False:\n            problems.append("tools/mutants_of/%s: is not data', AS_DATA),
     ('the check says nothing of the files of mutants', 'tools/check_decisions.py',
@@ -263,10 +264,11 @@ MUTANTS = [
     ('% takes its values in turn from the last', 'tools/check_decisions.py',
      '    return text.value % tuple(values)\n', '    return text.value % tuple(reversed(values))\n', READS_AS),
     # Issue 1388: run judges the mutants of data, and later, from the tests, the rest.
-    ('run judges a mutant no file of data holds', 'tools/check_decisions.py',
-     '        if (name not in mutants) if held is None else (name in held):\n', '        if held is not None and name in held:\n', PHASED),
+    # Issue 1887: the runner runs the files of data alone, so run says a row's mutant none of them holds is not held.
+    ('run leaves to later a mutant no file of data holds', 'tools/check_decisions.py',
+     '        if held is not None and name in held:\n', '        if (name not in mutants) if held is None else (name in held):\n', PHASED),
     ('later judges again what run judged', 'tools/check_decisions.py',
-     '        if (name not in mutants) if held is None else (name in held):\n', '        if (name not in mutants) if held is None else False:\n', PHASED),
+     '        if held is not None and name in held:\n', '        if held is not None and False:\n', PHASED),
     ("later says a row's own faults again", 'tools/check_decisions.py',
      "        return [] if held is not None else [\n            '%s: a new or changed row names no mutant", "        return [\n            '%s: a new or changed row names no mutant", PHASED),
     ('later reads the child for a row run judged', 'tools/check_decisions.py',
@@ -274,7 +276,7 @@ MUTANTS = [
     ('run judges as later does', 'tools/check_decisions.py',
      '        problems += _mutants_named(root, before, texts, held)\n', '        problems += _mutants_named(root, before, texts, held, listed=lambda root: held)\n', PHASED),
     ('a phase stops at the first name it leaves', 'tools/check_decisions.py',
-     '            continue        # `run` leaves it to `later`, and `later` what `run` judged\n', '            break        # `run` leaves it to `later`, and `later` what `run` judged\n', PHASED),
+     '            continue        # `later` leaves what `run` judged\n', '            break        # `later` leaves what `run` judged\n', PHASED),
     ('later says a row with no test again', 'tools/check_decisions.py',
      '        return [] if held is not None else ["%s: names no test', '        return [] if held is None else ["%s: names no test', PHASED),
     ('later reads the child for a waiting row', 'tools/check_decisions.py',
@@ -304,4 +306,23 @@ MUTANTS = [
      '    if not codings <= {"utf-8", "utf8", "utf-8-sig"}:', '    if False:', SHALLOW),
     ('an f-string is read as one token', 'tools/check_decisions.py',
      '                raise NotData("line %d: JoinedStr is not data" % token.start[0])\n', '                pass\n', SHALLOW),
+    # Issue 1887: make checks says which mutant of a file of data is STALE, before the shards run it.
+    ('a copy the mutants run in is read for stale texts', 'tools/check_decisions.py',
+     '    if environ.get("MUTATING"):\n        return []\n    texts, problems', '    if False:\n        return []\n    texts, problems', STALE),
+    ('a text found twice is not stale', 'tools/check_decisions.py',
+     'texts[rel].count(old) != 1', 'texts[rel].count(old) < 1', STALE),
+    ('a text not found is not stale', 'tools/check_decisions.py',
+     'texts[rel].count(old) != 1', 'texts[rel].count(old) > 1', STALE),
+    ('a target that cannot be read is not stale', 'tools/check_decisions.py',
+     'if texts[rel] is None or texts[rel].count', 'if texts[rel] is not None and texts[rel].count', STALE),
+    ('a target not named plainly is read', 'tools/check_decisions.py',
+     '    if rel != os.path.normpath(rel) or rel.startswith', '    if rel.startswith', STALE),
+    ('a target named by an absolute path is read', 'tools/check_decisions.py',
+     'rel.startswith(("/", "../"))', 'rel.startswith("../")', STALE),
+    ('a target outside the tree is read', 'tools/check_decisions.py',
+     'rel.startswith(("/", "../"))', 'rel.startswith("/")', STALE),
+    ('a target that is a link is read', 'tools/check_decisions.py',
+     'None if path.is_symlink() or not path.is_file() else', 'None if not path.is_file() else', STALE),
+    ('a target not UTF-8 stops the check', 'tools/check_decisions.py',
+     '    except (OSError, UnicodeDecodeError):\n        return None\n', '    except OSError:\n        return None\n', STALE),
 ]
