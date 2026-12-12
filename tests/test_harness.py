@@ -3990,7 +3990,10 @@ class Structure(unittest.TestCase):
         self.assertEqual(imports("import pkg.sub\nfrom L import o as pkg\ndef r():\n    global other\n"), {"pkg": "L.o"})
         self.assertEqual(imports("import pkg.sub\nfrom L import o as pkg\npkg.sub.f()\ndef g():\n    return pkg.x\n"),
                          {"pkg": "L.o"})
-        kept = {"from L import obj as pkg\nimport pkg.sub\n", "import pkg.sub\nimport pkg\n",
+        self.assertEqual(imports("import a.sub, b.sub\nimport x as a, y as b\n"), {"a": "x", "b": "y"})
+        self.assertEqual(imports("import pkg.sub\nimport other as pkg\nimport pkgx.y\nglob = '*.py'\n"),
+                         {"pkg": "other", "pkgx.y": "pkgx.y"})
+        kept = {"from L import obj as pkg\nimport pkg.sub\n", "import pkg.sub\nimport pkg\n", "import pkg.sub\nimport pkg\nimport other as pkg\n",
                 "import pkg.sub\nimport pkg as pkg\n", "import pkg.sub\nfrom L import o as pkg\nimport pkg.other\n",
                 "import pkg.sub\nfrom L import pk, sub\n", "import pkg.sub\ndef g():\n    import os as pkg\n",
                 "if X:\n    from L import o as pkg\nimport pkg.sub\n", "import pkg.sub\nclass C:\n    import os as pkg\n",
@@ -4016,7 +4019,7 @@ class Structure(unittest.TestCase):
                 "import pkg.sub\nfrom x import pkg\nfrom h import *\npkg.sub.f()\n",
                 "import pkg.sub\nfrom L import o as pkg\nfrom h import *\n", "from h import *\nimport pkg.sub\nimport x as pkg\n"}
         kept |= {"import pkg.sub\nfrom L import o as pkg\n" + text for text in (
-            "pkg = 1\n", "def pkg():\n    pass\n", "def r():\n    global pkg\n", "class C:\n    import pkg\n", "try:\n    pass\nexcept E as pkg:\n    pass\n",
+            "pkg = 1\n", "def pkg():\n    pass\n", "def r():\n    global pkg\n", "def r():\n    global other, pkg\n", "class C:\n    import pkg\n", "try:\n    pass\nexcept E as pkg:\n    pass\n",
             "globals().update(pkg=m)\n", "setattr(m, \"pkg\", v)\n", 'vars()["pkg"] = v\n')}
         for text in kept:
             self.assertEqual(imports(text).get("pkg.sub"), "pkg.sub", text)
@@ -4080,6 +4083,19 @@ class StructureCost(unittest.TestCase):
         self.assertIsNone(structure.PATH.fullmatch("a" * (structure.MODULE + 1) + ".py"))
         longest = "a" * structure.MODULE
         self.assertEqual(structure.imports(structure.parse("from %s import b\n" % longest), ""), {"b": longest + ".b"})
+
+    @support.wall_clock
+    def test_many_rebound_names_cost_no_more_than_their_count(self):
+        # Each name's dotted imports checked against the whole file took about 64 s on the desk.
+        k = 4000
+        rebound = "".join("import a%d.b\n" % i for i in range(k)) + "".join("import x as a%d\n" % i for i in range(k))
+        for text, left in ((rebound, {"a%d" % i: "x" for i in range(k)}),
+                           ("".join("import a%d.b\n" % i for i in range(k)), {"a%d.b" % i: "a%d.b" % i for i in range(k)}),
+                           ("import " + ", ".join("a%d.b" % i for i in range(k)) + "\n", {"a%d.b" % i: "a%d.b" % i for i in range(k)})):
+            tree = structure.parse(text)
+            start = time.monotonic()
+            self.assertEqual(structure.imports(tree, "p"), left)
+            self.assertLess(time.monotonic() - start, 3)
 
     def test_many_test_cases_each_cost_no_more_than_their_own_lines(self):
         # Each case searching every use took about 10 s on the desk.
