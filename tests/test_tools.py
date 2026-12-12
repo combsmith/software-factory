@@ -8696,10 +8696,11 @@ class Decisions(unittest.TestCase):
                                  ("../check_x.py", "a = 1\n", unread), ("..", "a = 1\n", unread),
                                  (".git/check_x.py", "a = 1\n", unread)):
             with self.subTest(rel=rel, text=text):
-                root = tree({"tools/mutants_of/x.py": data % rel, "tools/check_x.py": text, ".git/check_x.py": text})
+                root = tree({"tools/mutants_of/x.py": data % rel, "tools/check_x.py": text,
+                             **({rel: text} if rel.startswith(".git/") else {})})
                 self.assertEqual(check_decisions.stale(root, environ={}), [stale % rel] if stale else [])
-        # A target named by an absolute path, even one into the tree, or that is a link or under one, a folder, not
-        # UTF-8 or past the bound, is not read, so its mutants are stale.
+        # A target named by an absolute path, even one into the tree, or that is a link or under one, in another working
+        # tree, a folder, not UTF-8 or past the bound, is not read, so its mutants are stale.
         root = tree({"tools/real.py": "a = 1\n", "outside/check_x.py": "a = 1\n"})
         whole = str(root / "tools/real.py")
         (root / "tools/mutants_of").mkdir()
@@ -8711,6 +8712,11 @@ class Decisions(unittest.TestCase):
         (root / "tools/l").symlink_to(root / "outside")        # a folder of the tree that is a link to one outside it
         (root / "tools/mutants_of/x.py").write_text(data % "tools/l/check_x.py")
         self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/l/check_x.py"])
+        (root / "outside/.git").write_text("gitdir: elsewhere\n")     # another working tree, which walk.copy leaves out
+        (root / "tools/mutants_of/x.py").write_text(data % "outside/check_x.py")
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "outside/check_x.py"])
+        (root / "outside/.git").unlink()
+        self.assertEqual(check_decisions.stale(root, environ={}), [])
         (root / "tools/mutants_of/x.py").write_text(data % "tools/check_x.py")
         (root / "tools/check_x.py").symlink_to(root / "tools/real.py")
         self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])

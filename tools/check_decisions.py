@@ -545,8 +545,8 @@ def stale(root: pathlib.Path = ROOT, environ=os.environ) -> list:
 
 
 def _target(root: pathlib.Path, rel: str):
-    """The UTF-8 text of `rel`, a plain path in the tree, outside .git, through no link and of at most TARGET_BYTES,
-    or None."""
+    """The UTF-8 text of `rel`, a plain path in the tree, outside .git and any other working tree, through no link and
+    of at most TARGET_BYTES, or None."""
     parts = rel.split("/")
     if set(parts) & {"", ".", ".."} or parts[0] == ".git":       # not plain, from the root, out of the tree, or in .git
         return None
@@ -554,6 +554,8 @@ def _target(root: pathlib.Path, rel: str):
         path = root / rel
         if any(root.joinpath(*parts[:at]).is_symlink() for at in range(1, len(parts) + 1)) or not path.is_file():
             return None
+        if any(walk.elsewhere(root.joinpath(*parts[:at])) for at in range(1, len(parts))):
+            return None         # another working tree, which the copy the mutants run in leaves out
         return None if path.stat().st_size > TARGET_BYTES else path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None
