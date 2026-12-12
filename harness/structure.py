@@ -229,7 +229,7 @@ def module_of(rel: str) -> str:
 def imports(tree: ast.AST, package: str) -> dict:
     """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a file
     of the dotted `package`, as tools/untested.py reads them; an import from a module past MODULE binds nothing."""
-    bound, chains, tops = {}, {}, {}
+    bound, chains, tops, star = {}, {}, {}, False
     body = {id(node): at for at, node in enumerate(getattr(tree, "body", ()))}
     for node in ast.walk(tree):
         where = body.get(id(node))
@@ -242,6 +242,7 @@ def imports(tree: ast.AST, package: str) -> dict:
                 if where is not None:
                     tops[name.split(".", 1)[0]] = (where, alias.asname in (None, alias.name))
         elif isinstance(node, ast.ImportFrom):
+            star = star or any(alias.name == "*" for alias in node.names)
             base = node.module or ""
             if node.level:
                 parts = package.split(".") if package else []
@@ -259,13 +260,13 @@ def imports(tree: ast.AST, package: str) -> dict:
                 continue
             for alias in node.names:
                 bound[alias.asname or alias.name] = base + "." + alias.name
-    # A chain's first name bound later by a statement of the file's own, to anything but its module, drops the chain;
-    # a chain bound in a function or a class, its first name held before or restored after, is kept.
+    # A chain's first name rebound later by a top statement, not to its module, drops it;
+    # one bound in a function or a class, its first name held before or restored after or by a star import, is kept.
     scope = None
     for chain, nodes in chains.items():
         first = chain[:chain.index(".")]
         later, own = tops.get(first, (-1, True))
-        if not own:
+        if not own and not star:
             scope = _scope(tree) if scope is None else scope
             found, read, restored = scope
             if all(id(node) in found for node in nodes) and read.get(first, later) >= later >= restored[first]:
