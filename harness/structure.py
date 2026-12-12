@@ -228,21 +228,14 @@ def module_of(rel: str) -> str:
 
 def imports(tree: ast.AST, package: str) -> dict:
     """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a file
-    of the dotted `package`, as tools/untested.py reads them; an import from a module past MODULE binds nothing."""
-    bound, chains, tops, star = {}, {}, {}, False
-    body = {id(node): at for at, node in enumerate(getattr(tree, "body", ()))}
+    of the dotted `package`, as tools/untested.py reads them, but none from past MODULE
+    or dropped by `_rebound`."""
+    bound = {}
     for node in ast.walk(tree):
-        where = body.get(id(node))
         if isinstance(node, ast.Import):
             for alias in node.names:
-                name = alias.asname or alias.name
-                bound[name] = alias.name
-                if "." in name:
-                    chains.setdefault(name, []).append(node)
-                if where is not None:
-                    tops[name.split(".", 1)[0]] = (where, alias.asname in (None, alias.name))
+                bound[alias.asname or alias.name] = alias.name
         elif isinstance(node, ast.ImportFrom):
-            star = star or any(alias.name == "*" for alias in node.names)
             base = node.module or ""
             if node.level:
                 parts = package.split(".") if package else []
@@ -251,49 +244,40 @@ def imports(tree: ast.AST, package: str) -> dict:
                     continue
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
-            for alias in node.names:    # past the climb check: an import past the top binds nothing
-                if where is not None:
-                    tops[alias.asname or alias.name] = (where, False)
             if len(base) > MODULE:
                 for alias in node.names:    # it still rebinds each name, to nothing searched for
                     bound.pop(alias.asname or alias.name, None)
                 continue
             for alias in node.names:
                 bound[alias.asname or alias.name] = base + "." + alias.name
-    # A chain's first name rebound later by a top statement, not to its module, drops it;
-    # one bound in a function or a class, its first name held before or restored after or by a star import, is kept.
-    scope = None
-    for chain, nodes in chains.items():
-        first = chain[:chain.index(".")]
-        later, own = tops.get(first, (-1, True))
-        if not own and not star:
-            scope = _scope(tree) if scope is None else scope
-            found, read, restored = scope
-            if all(id(node) in found for node in nodes) and read.get(first, later) >= later >= restored[first]:
-                del bound[chain]
+    for first in {name.split(".", 1)[0] for name in bound if "." in name}:
+        if _rebound(tree, first):
+            for name in [name for name in bound if name.startswith(first + ".")]:
+                del bound[name]
     return bound
 
 
-def _scope(tree: ast.AST) -> tuple:
-    """The ids of the imports outside a function or a class of `tree`, {each name `tree` holds: the index of the
-    first statement holding it} and {each name one of those binds to its own module: the last}."""
-    found, read, restored = set(), {}, {}
-    for at, top in enumerate(getattr(tree, "body", ())):
-        stack = [(top, False)]
-        while stack:
-            node, inner = stack.pop()
-            if isinstance(node, ast.Name):
-                read.setdefault(node.id, at)
-            elif isinstance(node, ast.Global):     # a function may rebind it when called, at any statement
-                read.update(dict.fromkeys(node.names, -1))
-            elif isinstance(node, (ast.Import, ast.ImportFrom)) and not inner:
-                found.add(id(node))
-                for alias in node.names if isinstance(node, ast.Import) else ():
-                    if alias.asname in (None, alias.name):
-                        restored[alias.name.split(".", 1)[0]] = at
-            inner = inner or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-            stack.extend((child, inner) for child in ast.iter_child_nodes(node))
-    return found, read, restored
+def _rebound(tree: ast.AST, first: str) -> bool:
+    """Whether `tree` names `first` only by top dotted imports, one rebinding, then reads."""
+    body, chains, rebinds = getattr(tree, "body", ()), [], []
+    for at, top in enumerate(body):
+        for alias in top.names if isinstance(top, (ast.Import, ast.ImportFrom)) else ():
+            if alias.asname == first and alias.name != first:
+                rebinds.append((at, alias))
+            elif isinstance(top, ast.Import) and alias.asname is None and alias.name.startswith(first + "."):
+                chains.append((at, alias))
+    if len(rebinds) != 1 or any(at >= rebinds[0][0] for at, _ in chains):
+        return False
+    known = {id(alias) for _, alias in chains + rebinds}
+    for at, top in enumerate(body):
+        for node in ast.walk(top):
+            if id(node) in known or isinstance(node, ast.Name) and type(node.ctx) is ast.Load and at > rebinds[0][0]:
+                continue
+            for _, value in ast.iter_fields(node):
+                if any(isinstance(text, str) and text.split(".", 1)[0] in (first, "*")
+                       for text in (value if isinstance(value, list) else [value])):
+                    return False
+    return True
 
 
 def _chain(node) -> str:
