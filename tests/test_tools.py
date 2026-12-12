@@ -8011,6 +8011,10 @@ RECORD_MUTANTS = ('MUTANTS = [\n'
                   '    ("one thing undone another way", "./tools/check_x.py", "a", "b", ("tests.test_x.T.test_y",)),\n'
                   '    ("a test undone through a parent", "tools/../tests/test_x.py", "a", "b", ("tests.test_x.T.test_y",)),\n'
                   ']\n')
+# The same mutants as a file of data, which `run` reads; since issue 1388 the runner's own lists are empty (issue 1887).
+DATA_X = "tools/mutants_of/tools_check_x.py"
+RECORD_DATA = '"""The mutants the records name."""\n\nTARGETS = ("tools/check_x.py",)\n' + RECORD_MUTANTS
+NO_DATA = '"""None."""\n\nTARGETS = ()\nMUTANTS = []\n'
 # The tests the records above may name: two that run and one marked @pending.
 RECORD_TESTS = ("class T:\n    def test_y(self):\n        pass\n\n    def test_z(self):\n        pass\n\n"
                 "    @pending\n    def test_later(self):\n        pass\n\n\n"
@@ -8025,7 +8029,8 @@ EDITED = "title, Decision or Why changed"
 
 def history(files: dict = None) -> pathlib.Path:
     """A repo whose main, on origin, holds decision 0001 and `files`; the working tree is main, unchanged."""
-    root = tree(dict({FIRST: RECORD, "tools/mutants.py": RECORD_MUTANTS, "tests/test_x.py": RECORD_TESTS}, **(files or {})))
+    root = tree(dict({FIRST: RECORD, "tools/mutants.py": RECORD_MUTANTS, DATA_X: RECORD_DATA, "tests/test_x.py": RECORD_TESTS},
+                     **(files or {})))
     git(root, "init", "-q", "-b", "main")
     committed(root, "main")
     return root
@@ -8298,12 +8303,15 @@ class Decisions(unittest.TestCase):
                               (RECORD_MUTANTS.replace("]\n", '    ("one thing is undone", "tools/check_x.py", "c", "d", '
                                                               '("tests.test_x.T.test_y",)),\n]\n'), "share a description")):
             with self.subTest(words):
-                self.assertTrue(refused({"tools/mutants.py": broken}, words))
-        # They are read again once the file holds other mutants, in the same tree.
-        root = edited(history(), {FIRST: row(x + '`tests/test_x.py::test_z`, mutant: "another thing is undone"')})
-        self.assertEqual(judged(root), [])
+                self.assertTrue(refused({"tools/mutants.py": broken, DATA_X: NO_DATA}, words))
+        # They are read again once the file holds other mutants, in the same tree; with no file of data, later reads
+        # them, and run says the row's mutant is not held (issue 1887).
+        root = edited(history(), {FIRST: row(x + '`tests/test_x.py::test_z`, mutant: "another thing is undone"'),
+                                  DATA_X: NO_DATA})
+        self.assertEqual(decisions_later.later(root), [])
+        self.assertTrue(caught(check_decisions.run(root), 'mutant "another thing is undone", which tools/mutants.py'))
         (root / "tools/mutants.py").write_text(RECORD_MUTANTS.replace('"another thing is undone"', '"another thing is unseen"'))
-        self.assertTrue(caught(judged(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
+        self.assertTrue(caught(decisions_later.later(root), 'mutant "another thing is undone", which tools/mutants.py'))
         # They are not read where no row needs them.
         plain = RECORD.replace(ONE_ROW, "| One thing | `tests/test_x.py` |")
         self.assertEqual(judged(edited(history({FIRST: plain}), {
@@ -8327,15 +8335,15 @@ class Decisions(unittest.TestCase):
         # to it alone is read again, in the same tree.
         x = '| One thing | `tools/check_x.py`, `tests/test_x.py::test_z`, mutant: "another thing is undone" |'
         listed = RECORD_MUTANTS
-        root = edited(history(), {FIRST: RECORD.replace(ONE_ROW, x), "tools/mutants_of/X.py": listed,
+        root = edited(history(), {FIRST: RECORD.replace(ONE_ROW, x), "tools/mutants_of/X.py": listed, DATA_X: NO_DATA,
                                   "tools/mutants.py": "from tools.mutants_of.X import MUTANTS\n"})
-        self.assertEqual(judged(root), [])
+        self.assertEqual(decisions_later.later(root), [])
         # The child is isolated: a file at the top named as one of Python's modules is not imported in its place.
         (root / "json.py").write_text("raise SystemExit(5)\n")
         (root / "tools/mutants.py").write_text("from tools.mutants_of.X import MUTANTS\n\n")
-        self.assertEqual(judged(root), [])
+        self.assertEqual(decisions_later.later(root), [])
         (root / "tools/mutants_of/X.py").write_text(listed.replace('"another thing is undone"', '"another thing is unseen"'))
-        self.assertTrue(caught(judged(root), 'mutant "another thing is undone", which tools/mutants.py does not hold'))
+        self.assertTrue(caught(decisions_later.later(root), 'mutant "another thing is undone", which tools/mutants.py'))
 
     # A file of mutants as data, and the common.py it imports from (issue 1388).
     COMMON = '"""Shared."""\n\nT = ("tests.test_x.T.test_y",)\nV = ("tests.test_x.T.test_v",)\n'
@@ -8647,7 +8655,7 @@ class Decisions(unittest.TestCase):
             self.assertEqual(decisions_later.later(root), [])
             # A row that names no test is run's to say, and a waiting row's mutant is read by neither.
             (root / FIRST).write_text(plain + '| Another thing | `tools/check_x.py`, mutant: "x is undone" |\n'
-                                      + '| A third thing | waiting on `roles/x.py`, mutant: "one thing is undone" |\n')
+                                      + '| A third thing | waiting on `roles/x.py`, mutant: "a thing still to come" |\n')
             self.assertTrue(caught(check_decisions.run(root), "boundary 2: names no test for its mutant"))
             self.assertEqual(decisions_later.later(root), [])
         # A row of a data mutant and a runner's mutant is judged in both, whichever comes first.
@@ -8656,18 +8664,82 @@ class Decisions(unittest.TestCase):
                       'mutant: "another thing is undone", mutant: "x is undone"'):
             with self.subTest(names):
                 mixed = edited(history({FIRST: plain}), {"tools/mutants_of/x.py": data.replace("test_y", "test_z"),
-                                                         "tools/mutants.py": both, FIRST: plain + (
+                                                         DATA_X: NO_DATA, "tools/mutants.py": both, FIRST: plain + (
                     "| Another thing | `tools/check_x.py`, `tests/test_x.py::test_y`, %s |\n" % names)})
                 self.assertTrue(caught(check_decisions.run(mixed), 'mutant "x is undone" lists a test this row does not name'))
+                self.assertTrue(caught(check_decisions.run(mixed), 'names mutant "another thing is undone", which'))
                 self.assertTrue(caught(decisions_later.later(mixed), 'names mutant "another thing is undone", which'))
-        # One the runner alone holds is later's, read from the child, and run says nothing of it.
-        gone = edited(history(), {"tools/mutants.py": RECORD_MUTANTS.replace('"one thing is undone"', '"one thing, once"')})
+        # One the runner alone holds is not held: the runner runs the files of data, so run says so without the child
+        # (issue 1887), and later, which reads the child, says so once the runner drops it too.
+        alone = edited(history(), {DATA_X: NO_DATA})
         with mock.patch.object(decisions_later, "_listed", side_effect=AssertionError("run started the child")):
-            self.assertEqual(check_decisions.run(gone), [])
+            self.assertTrue(caught(check_decisions.run(alone), 'names mutant "one thing is undone", which tools/mutants.py'))
+        self.assertEqual(decisions_later.later(alone), [])
+        gone = edited(alone, {"tools/mutants.py": RECORD_MUTANTS.replace('"one thing is undone"', '"one thing, once"')})
         self.assertTrue(caught(decisions_later.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
         # later needs no base: a row main holds is judged whatever the history.
         shutil.rmtree(gone / ".git")
         self.assertTrue(caught(decisions_later.later(gone), 'names mutant "one thing is undone", which tools/mutants.py'))
+
+    def test_a_mutant_whose_text_is_not_once_in_its_target_is_stale(self):  # issue 1887
+        # make checks says which mutant of a file of data the runner would find STALE, before the shards run it.
+        self.assertIn(("mutant texts", "check_decisions", "stale"), verify.CHECKS)
+        self.assertIs(verify.check(("mutant texts", "check_decisions", "stale")), check_decisions.stale)
+        data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
+                'MUTANTS = [("x is undone", "%s", "a = 1\\n", "a = 2\\n", ("tests.test_x.T.test_y",))]\n')
+        said = ('tools/mutants_of/x.py: mutant "x is undone" is stale: its text is not found once in %s; update it to the code '
+                'as it now reads')
+        unread = 'tools/mutants_of/x.py: mutant "x is undone" is stale: its target %s is not a plain UTF-8 file in the tree'
+        for rel, text, stale in (("tools/check_x.py", "a = 1\nb = 1\n", None), ("tools/check_x.py", "b = 1\n", said),
+                                 ("tools/check_x.py", "a = 1\na = 1\n", said), ("tools/check_y.py", "a = 1\n", unread),
+                                 ("./tools/check_x.py", "a = 1\n", unread), ("tools/../tools/check_x.py", "a = 1\n", unread),
+                                 ("../check_x.py", "a = 1\n", unread), ("..", "a = 1\n", unread),
+                                 (".git/check_x.py", "a = 1\n", unread)):
+            with self.subTest(rel=rel, text=text):
+                root = tree({"tools/mutants_of/x.py": data % rel, "tools/check_x.py": text,
+                             **({rel: text} if rel.startswith(".git/") else {})})
+                self.assertEqual(check_decisions.stale(root, environ={}), [stale % rel] if stale else [])
+        # A target named by an absolute path, even one into the tree, or that is a link or under one, in another working
+        # tree, a folder, not UTF-8 or past the bound, is not read, so its mutants are stale.
+        root = tree({"tools/real.py": "a = 1\n", "outside/check_x.py": "a = 1\n"})
+        whole = str(root / "tools/real.py")
+        (root / "tools/mutants_of").mkdir()
+        (root / "tools/mutants_of/x.py").write_text(data % whole)
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % whole])
+        (root / "tools/tools/mutants_of").mkdir(parents=True)      # a tree in tools/, whose parent holds the text
+        (root / "tools/tools/mutants_of/x.py").write_text(data % "../tools/real.py")
+        self.assertEqual(check_decisions.stale(root / "tools", environ={}), [unread % "../tools/real.py"])
+        (root / "tools/l").symlink_to(root / "outside")        # a folder of the tree that is a link to one outside it
+        (root / "tools/mutants_of/x.py").write_text(data % "tools/l/check_x.py")
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/l/check_x.py"])
+        (root / "outside/.git").write_text("gitdir: elsewhere\n")     # another working tree, which walk.copy leaves out
+        (root / "tools/mutants_of/x.py").write_text(data % "outside/check_x.py")
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "outside/check_x.py"])
+        (root / "outside/.git").unlink()
+        self.assertEqual(check_decisions.stale(root, environ={}), [])
+        (root / "tools/mutants_of/x.py").write_text(data % "tools/check_x.py")
+        (root / "tools/check_x.py").symlink_to(root / "tools/real.py")
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
+        (root / "tools/check_x.py").unlink()
+        (root / "tools/check_x.py").mkdir()
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
+        (root / "tools/check_x.py").rmdir()
+        (root / "tools/check_x.py").write_bytes(b"a = 1\n\xff\n")
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
+        (root / "tools/check_x.py").write_text("a = 1\n")
+        with mock.patch.object(check_decisions, "TARGET_BYTES", 6):
+            self.assertEqual(check_decisions.stale(root, environ={}), [])
+        with mock.patch.object(check_decisions, "TARGET_BYTES", 5):
+            self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
+        # Each mutant of a target is judged, and the copy the mutants run in, broken on purpose, is not read.
+        two = (data % "tools/check_x.py").replace("]\n", ', ("x is undone again", "tools/check_x.py", "b", "c", ())]\n')
+        root = tree({"tools/mutants_of/x.py": two, "tools/check_x.py": "a = 1\n"})
+        self.assertEqual(check_decisions.stale(root, environ={}),
+                         [(said % "tools/check_x.py").replace("x is undone", "x is undone again")])
+        self.assertEqual(check_decisions.stale(root, environ={"MUTATING": "1"}), [])
+        # A file that is not data is run's to say, and no file of data holds nothing stale.
+        self.assertEqual(check_decisions.stale(tree({"tools/mutants_of/x.py": "MUTANTS = 1\n"}), environ={}), [])
+        self.assertEqual(check_decisions.stale(tree({"tools/check_x.py": ""}), environ={}), [])
 
     def test_each_row_on_main_names_a_mutant_the_runner_holds(self):  # issue 1388
         # make checks judges only the mutants of data; the rest, those the runner's own lists hold, are
@@ -8688,7 +8760,7 @@ class Decisions(unittest.TestCase):
             self.assertEqual(judged(history(files)), [], files)
             for gone in ("one thing is undone", "two tests undo it", "another thing is undone"):
                 with self.subTest(gone=gone, files=sorted(files)):
-                    root = edited(history(files), {"tools/mutants.py": RECORD_MUTANTS.replace('"%s"' % gone, '"%s, once"' % gone)})
+                    root = edited(history(files), {DATA_X: RECORD_DATA.replace('"%s"' % gone, '"%s, once"' % gone)})
                     self.assertTrue(caught(judged(root), '%s, boundary 1: names mutant "%s", which tools/mutants.py '
                                                                        'does not hold' % (FIRST, gone)))
 
@@ -8757,7 +8829,7 @@ class Decisions(unittest.TestCase):
                         RECORD_MUTANTS.replace('"b", ("tests.test_x.T.test_y",)),\n    ("another',
                                                '"b", ("tests.test_x.T.test_z",)),\n    ("another')):
             with self.subTest(mutants):
-                self.assertTrue(refused({"tools/mutants.py": mutants}, "0001-one-thing.md, boundary 1: "))
+                self.assertTrue(refused({DATA_X: RECORD_DATA.replace(RECORD_MUTANTS, mutants)}, "0001-one-thing.md, boundary 1: "))
         # verify counts the rows that could name a mutant and name none.
         third = plain.replace("# 0001. One thing", "# 0003. Three things")
         waits = plain + "| Another thing | waiting on `roles/x.py` |\n"
@@ -16540,10 +16612,10 @@ class Verify(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "[]", done.stderr)
 
     def test_the_checks_that_run_no_role_code_answer_first(self):  # issue 1377
-        # A check runs first when its whole import closure is on the protected list: today the ten below.
+        # A check runs first when its whole import closure is on the protected list: today the eleven below.
         self.assertEqual([e[0] for e in verify.phase_one(verify.CHECKS)], ["lifecycle", "apps", "kernel purity", "guards purity",
                                                                          "repo", "workflows", "writes", "context",
-                                                                         "decision records", "prose"])
+                                                                         "decision records", "mutant texts", "prose"])
         entry = ("repo", "check_repo", "run")
         with tempfile.TemporaryDirectory() as where:
             root = pathlib.Path(where)
@@ -17248,6 +17320,9 @@ class Verify(unittest.TestCase):
             for name in ("check_writes", "check_context", "check_decisions", "check_prose", "check_repo"):  # 1615
                 check = root / "tools" / (name + ".py")
                 check.write_text(check.read_text().replace("\ndef run(", "\ndef run_as_written(") + "\n\ndef run():\n    return []\n")
+            # The mutants of the tests taken out above are stale in this copy (issue 1887).
+            decisions = root / "tools" / "check_decisions.py"
+            decisions.write_text(decisions.read_text() + "\n\ndef stale():\n    return []\n")
             env = {k: v for k, v in os.environ.items()
                    if k not in ("MAKEFLAGS", "MFLAGS", "MAKEFILES", "GNUMAKEFLAGS", "CHECKS_SHARD", "CHECKS_SHARDS")}
             cls.poisoned_run = (subprocess.run(["make", "-s", "verify", "PY=" + sys.executable], cwd=root, env=env,

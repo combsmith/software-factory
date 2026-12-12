@@ -22,6 +22,9 @@ CLOSED = ("tests.test_tools.Verify.test_a_protected_check_whose_closure_leaves_t
 OUTSIDE = ("tests.test_tools.Verify.test_the_runners_closure_fails_on_an_import_from_outside_tools_at_the_top_of_a_file",)
 BESIDE = ("tests.test_tools.Verify.test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase",)
 
+# Issue 1887: make checks runs the check of mutant texts.
+STALE = ("tests.test_tools.Decisions.test_a_mutant_whose_text_is_not_once_in_its_target_is_stale",)
+
 TARGETS = ("tools/verify.py",)
 MUTANTS = [
     ("a check that ends its process without its answer passes", "tools/verify.py",
@@ -352,4 +355,6 @@ MUTANTS = [
      "(ast.FunctionDef, ast.AsyncFunctionDef))]", "(ast.FunctionDef,))]", OUTSIDE),
     ("an import in a class's body is not followed", "tools/verify.py",
      "(ast.FunctionDef, ast.AsyncFunctionDef))]", "(ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]", OUTSIDE),
+    ("make checks leaves the mutant texts unread", "tools/verify.py",
+     '    ("mutant texts", "check_decisions", "stale"),\n', '', STALE),
 ]
