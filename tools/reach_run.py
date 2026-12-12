@@ -37,8 +37,10 @@ WORKERS = 4             # runs at once, a hosted runner's cores
 SECONDS = 300           # for the export
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
 UNITTEST = "import os, sys\nsys.path.append(os.getcwd())\nimport unittest\nunittest.main(module=None)\n"
-# The files the job hands a step: the head's tests are given none of them.
-STEP_FILES = ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE")
+# The only names of the environment the head's tests are given, beside AS_THE_SHARDS and a TMPDIR of their own.
+PASSED = ("PATH", "HOME", "LANG", "LC_ALL")
+OUTPUT_BYTES = 1 << 20  # what is read of a run's output
+HEX = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 SAFE = re.compile(r"(?!\.\.?(/|$))[A-Za-z0-9._-]+(/(?!\.\.?(/|$))[A-Za-z0-9._-]+)*")
 DOTTED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
 HUNK = re.compile(r"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@", re.M)
@@ -65,6 +67,7 @@ def imports(tree: ast.AST, rel: str) -> dict:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 bound[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
+                bound.setdefault(alias.name, alias.name)    # `import a.b` reaches a.b, not a alone
         elif isinstance(node, ast.ImportFrom):
             parts = package.split(".") if package else []
             if node.level > len(parts):
@@ -137,6 +140,14 @@ def _reaches(node: ast.AST, names: set, modules: set, data: tuple) -> bool:
     return False
 
 
+def _defines(node) -> set:
+    """The names a statement at the top of a module binds as a def, a class or an assignment."""
+    if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+        return {node.name}
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+    return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
+
+
 def _is_case(node) -> bool:
     return isinstance(node, ast.ClassDef) and any(
         isinstance(item, ast.FunctionDef) and item.name.startswith("test") for item in node.body)
@@ -162,7 +173,7 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
     trees, tests = {}, {}
     for path in walk.files(tree):
         rel = path.relative_to(tree).as_posix()
-        if path.suffix != ".py":
+        if path.suffix != ".py" or path.is_symlink():
             continue
         test = rel.startswith("tests/") and path.name.startswith("test")
         try:
@@ -195,8 +206,8 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         helpers = set()
         grown = True
         while grown:    # a helper at the top that reaches a change carries it to whatever calls the helper
-            more = {node.name for node in parsed.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                    and not _is_case(node) and node.name not in helpers and _reaches(node, names | helpers, modules, data)}
+            more = {name for node in parsed.body if not _is_case(node) and _defines(node) - helpers
+                    and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
             grown, helpers = bool(more), helpers | more
         then += [dotted + "." + node.name for node in classes if dotted + "." + node.name not in first
                  and _reaches(node, names | helpers, modules, data)]
@@ -206,9 +217,11 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
 def changes(root: pathlib.Path, base: str, head: str) -> tuple:
     """(each path the change touches, either side's, {path: the head's lines touched}) between the merge base of
     `base` and `head`, and `head`."""
-    since = check_decisions._git(root, "merge-base", base, head).strip()
-    named = check_decisions._git(root, "diff", "--no-renames", "--name-only", "-z", since, head).split("\0")
-    diff = check_decisions._git(root, "diff", "--no-renames", "--no-ext-diff", "-U0", since, head)
+    since = check_decisions._git(root, "merge-base", "--end-of-options", base, head).strip()
+    named = check_decisions._git(root, "diff", "--no-renames", "--name-only", "-z", "--end-of-options", since,
+                                 head).split("\0")
+    diff = check_decisions._git(root, "diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/",
+                                "--dst-prefix=b/", "-U0", "--end-of-options", since, head)
     return tuple(sorted(rel for rel in named if rel)), touched(diff)
 
 
@@ -216,7 +229,7 @@ def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
     """Write the tree of `head` to `to`, as an archive of it gives it, through the records' check's own reads."""
     archive = to.parent / "head.tar"
     to.mkdir()
-    check_decisions._git(root, "archive", "--format=tar", "-o", str(archive), head)
+    check_decisions._git(root, "archive", "--format=tar", "-o", str(archive), "--end-of-options", head)
     try:
         untar = subprocess.run(["tar", "-x", "--no-same-owner", "--no-same-permissions", "-C", str(to), "-f",
                                 str(archive)], capture_output=True, timeout=SECONDS)
@@ -229,19 +242,31 @@ def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
 
 
 def run_one(tree: pathlib.Path, test: str, seconds: float) -> tuple:
-    """(exit status, output) of unittest on `test` in `tree`, the status None where it was cut at `seconds`."""
-    env = {k: v for k, v in os.environ.items() if k not in STEP_FILES}
-    env.update(AS_THE_SHARDS)
-    with subprocess.Popen([sys.executable, "-I", "-S", "-B", "-c", UNITTEST, "-q", test], cwd=str(tree), env=env,
-                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          start_new_session=True) as child:
+    """(exit status, output) of unittest on `test` in `tree`, the status None where it was cut at `seconds`. Output goes
+    to a file, so a process that leaves the session cannot hold the run open; the session is killed after."""
+    scratch = pathlib.Path(tempfile.mkdtemp(prefix="run-", dir=str(tree.parent)))
+    try:
+        (scratch / "tmp").mkdir()
+        env = {k: os.environ[k] for k in PASSED if k in os.environ}
+        env.update(AS_THE_SHARDS, TMPDIR=str(scratch / "tmp"))
+        with open(str(scratch / "out"), "wb") as out:
+            child = subprocess.Popen([sys.executable, "-I", "-S", "-B", "-c", UNITTEST, "-q", test], cwd=str(tree),
+                                     env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                     start_new_session=True)
         try:
-            out, _ = child.communicate(timeout=seconds)
-            return child.returncode, out.decode("utf-8", "replace")
+            status = child.wait(timeout=seconds)
         except subprocess.TimeoutExpired:
-            os.killpg(child.pid, signal.SIGKILL)    # its children go too
-            child.communicate()
-            return None, ""
+            status = None
+        try:
+            os.killpg(child.pid, signal.SIGKILL)    # whatever it left running in its session
+        except OSError:
+            pass
+        child.wait()
+        with open(str(scratch / "out"), "rb") as out:
+            said = out.read(OUTPUT_BYTES).decode("utf-8", "replace")
+        return status, "" if status is None else said
+    finally:
+        shutil.rmtree(str(scratch), ignore_errors=True)
 
 
 def _where(tree: pathlib.Path, test: str) -> tuple:
@@ -250,8 +275,11 @@ def _where(tree: pathlib.Path, test: str) -> tuple:
     parts = test.split(".")
     for end in range(len(parts), 0, -1):
         rel = "/".join(parts[:end]) + ".py"
-        if (tree / rel).is_file():
-            break
+        try:
+            if rel.startswith("tests/") and (tree / rel).is_file() and not (tree / rel).is_symlink():
+                break
+        except OSError:     # a name the head's output gave that no file can have
+            continue
     else:
         return None, 0
     try:
@@ -311,7 +339,7 @@ def report(found: dict, seconds: float) -> tuple:
     log = ["::warning file=%s,line=%d::%s" % (f["path"], f["line"], f["code"]) for f in findings]
     summary = ["## reach early: tests (advisory)", "", SILENCE, ""]
     if found.get("unread"):
-        summary += ["Not selected, so nothing was run: %s" % ", ".join(found["unread"])]
+        summary += ["Unread: %s" % ", ".join(found["unread"])]
     else:
         summary += ["Ran %d of %d selected in %d s." % (len(found["ran"]), found["selected"], seconds), ""]
         summary += ["| Code | Path | Line |", "|---|---|---|"] + [
@@ -335,10 +363,10 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, clock=time.monotonic, on
         return 0
     work, found = None, None
     try:
-        if event and not (base and head):
-            raise NotSelected("no BASE_SHA or HEAD_SHA")     # a pull request's own, or nothing: never the checkout's
+        if event and not all(HEX.fullmatch(sha or "") for sha in (base, head)):
+            raise NotSelected("BASE_SHA or HEAD_SHA")     # a pull request's own commits, or nothing
         if event:
-            check_decisions._git(root, "fetch", "--no-tags", "origin", head)
+            check_decisions._git(root, "fetch", "--no-tags", "--end-of-options", "origin", head)
         base, head = (base, head) if event else ("origin/main", "HEAD")
         work = pathlib.Path(tempfile.mkdtemp(prefix="reach-run-"))
         changed, lines = changes(root, base, head)
@@ -350,6 +378,8 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, clock=time.monotonic, on
     try:
         if found is None:
             found = dict(run(work / "tree", tests, started + BUDGET, clock, one), selected=len(tests))
+    except Exception as err:    # advisory: the last line is said whatever the runs did
+        found = {"findings": [], "unread": ["not_run:%s" % type(err).__name__]}
     finally:
         if work:
             shutil.rmtree(str(work), ignore_errors=True)

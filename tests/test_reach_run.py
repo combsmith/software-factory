@@ -5,8 +5,10 @@ import io
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -50,6 +52,12 @@ def ran(environ: dict, root: pathlib.Path, **given) -> tuple:
     return code, lines, json.loads(lines[-1].partition(" ")[2])
 
 
+def alive(pid: int) -> bool:
+    """Whether `pid` runs still, other than as a zombie not yet reaped."""
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(state) and not state.startswith("Z")
+
+
 class Select(unittest.TestCase):
     def test_a_class_that_reaches_a_changed_module_at_any_remove_is_run_and_one_that_does_not_is_not(self):
         with tree({}) as at:
@@ -66,6 +74,17 @@ class Select(unittest.TestCase):
                    "tests/test_chain.py": "import unittest\n\nimport pkg.show\n" + case % ("C", "pkg.show.shown(1)")}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), ("pkg/show.py",), {}),
                              ["tests.test_chain.C", "tests.test_helper.H", "tests.test_show.Shown"])
+
+    def test_a_class_reached_through_a_name_assigned_at_the_top_or_a_dotted_import_is_run(self):
+        case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
+        with tree({"tests/test_bound.py": "import unittest\n\nfrom pkg import calc\n\nD = calc.doubled\n"
+                   "SIZE: str = open('config/size.json').read()\n" + case % ("B", "D(1)") + case % ("S", "SIZE"),
+                   "pkg/whole.py": "import pkg.calc\n", "tests/test_whole.py": "import unittest\n\nfrom pkg import whole"
+                   "\n" + case % ("W", "whole")}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}),
+                             ["tests.test_bound.B", "tests.test_show.Shown", "tests.test_whole.W"])
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("config/size.json",), {}),
+                             ["tests.test_bound.S", "tests.test_named.Read"])
 
     def test_a_class_naming_a_changed_file_of_data_is_run(self):
         with tree({"pkg/sizes.py": "PATH = 'config/size.json'\n", "tests/test_sizes.py":
@@ -84,6 +103,12 @@ class Select(unittest.TestCase):
         with tree({"tests/test_show.py": TESTS + "\n    def broken(:\n"}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_show.py",), {"tests/test_show.py": {18}}),
                              ["tests.test_show"])
+
+    def test_a_linked_module_is_not_read(self):
+        with tree({}) as at:
+            (pathlib.Path(at) / "tests" / "test_link.py").symlink_to("test_show.py")
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}), ["tests.test_show.Shown"])
+            self.assertEqual(reach_run._where(pathlib.Path(at), "tests.test_link.Shown"), (None, 0))
 
     def test_the_lines_a_hunk_touches_are_the_heads(self):
         diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+b\n@@ -9 +11,0 @@\n-c\n"
@@ -118,14 +143,46 @@ class Run(unittest.TestCase):
                              [{"code": "test_red", "path": "tests/test_show.py", "line": 6}])
             self.assertEqual([reach_run.failures(pathlib.Path(at), "tests.test_show", s, "FAIL: a (b)") for s in (0, None)],
                              [[], []])
+            # A name outside tests/, or one no file can have, is red on the module that was run.
+            for said in ("pkg.calc", "tests." + "a" * 300):
+                with self.subTest(said[:9]):
+                    self.assertEqual(reach_run.failures(pathlib.Path(at), "tests.test_show", 1, "FAIL: x (%s)" % said),
+                                     [{"code": "test_red", "path": "tests/test_show.py", "line": 1}])
 
-    def test_the_heads_tests_are_given_none_of_the_files_the_job_hands_a_step(self):
-        probe = ("import os, unittest\n\n\nclass Env(unittest.TestCase):\n    def test_env(self):\n"
-                 "        self.assertEqual([n for n in %r if n in os.environ], [])\n"
-                 "        self.assertEqual(os.environ.get('MUTATING'), '1')\n") % (reach_run.STEP_FILES,)
-        with tree({"tests/test_env.py": probe}) as at, mock.patch.dict(os.environ, {n: "x" for n in reach_run.STEP_FILES}):
+    def test_the_heads_tests_are_given_only_the_names_passed_and_a_tmpdir_of_their_own(self):
+        probe = ("import os, tempfile, unittest\n\n\nclass Env(unittest.TestCase):\n    def test_env(self):\n"
+                 "        self.assertEqual([n for n in ('GITHUB_TOKEN', 'OTHER') if n in os.environ], [])\n"
+                 "        self.assertEqual((os.environ.get('MUTATING'), os.listdir(tempfile.gettempdir())), ('1', []))\n")
+        with tree({"tests/test_env.py": probe}) as at, mock.patch.dict(os.environ, {"GITHUB_TOKEN": "x", "OTHER": "y"}):
             os.environ.pop("MUTATING", None)    # the shards' own setting, given by the tool, not by its parent
             status, output = reach_run.run_one(pathlib.Path(at), "tests.test_env", 60)
+        self.assertEqual(status, 0, output)
+
+    def test_a_process_that_leaves_the_runs_session_does_not_hold_it_open_and_one_left_in_it_is_killed(self):
+        probe = ("import subprocess, sys, unittest\n\n\nclass Away(unittest.TestCase):\n    def test_away(self):\n"
+                 "        for name, away in (('left', True), ('stayed', False)):\n"
+                 "            child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],"
+                 " start_new_session=away)\n"
+                 "            open(name, 'w').write(str(child.pid))\n")
+        with tree({"tests/test_away.py": probe}) as at:
+            began = time.monotonic()
+            try:
+                status, output = reach_run.run_one(pathlib.Path(at), "tests.test_away", 60)
+                self.assertEqual((status, time.monotonic() - began < 15), (0, True), output)
+                stayed = int((pathlib.Path(at) / "stayed").read_text())
+                for _ in range(50):
+                    if not alive(stayed):
+                        break
+                    time.sleep(0.1)
+                self.assertFalse(alive(stayed))
+            finally:
+                for name in ("left", "stayed"):
+                    if alive(int((pathlib.Path(at) / name).read_text())):
+                        os.kill(int((pathlib.Path(at) / name).read_text()), signal.SIGKILL)
+
+    def test_a_session_already_gone_still_gives_the_runs_status(self):
+        with tree({}) as at, mock.patch.object(reach_run.os, "killpg", side_effect=ProcessLookupError):
+            status, output = reach_run.run_one(pathlib.Path(at), "tests.test_show.Apart", 60)
         self.assertEqual(status, 0, output)
 
 
@@ -157,6 +214,23 @@ class Main(unittest.TestCase):
             code, lines, said = ran({"EVENT": "pull_request", "HEAD_SHA": "a" * 40}, pathlib.Path(at), one=one)
         self.assertEqual((lines[0], said["unread"]), ("not selected", ["not_selected:NotSelected"]))
         one.assert_not_called()
+
+    def test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options(self):
+        good = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 64}
+        for bad in ("-a" + "a" * 38, "a" * 39, "A" * 40, "a" * 41, ""):
+            with self.subTest(bad), mock.patch.object(reach_run.check_decisions, "_git") as called:
+                code, lines, said = ran(dict(good, HEAD_SHA=bad), pathlib.Path("."))
+                self.assertEqual((lines[0], said["unread"]), ("not selected", ["not_selected:NotSelected"]))
+                called.assert_not_called()
+        with mock.patch.object(reach_run.check_decisions, "_git", side_effect=OSError) as called:
+            ran(good, pathlib.Path("."))
+        called.assert_called_once_with(pathlib.Path("."), "fetch", "--no-tags", "--end-of-options", "origin", "b" * 64)
+
+    def test_a_run_that_fails_is_said_on_the_last_line(self):
+        with mock.patch.multiple(reach_run, changes=mock.Mock(return_value=((), {})), export=mock.Mock(),
+                                 select=mock.Mock(return_value=["tests.a"])):
+            code, lines, said = ran({}, pathlib.Path("."), one=mock.Mock(side_effect=RuntimeError))
+        self.assertEqual((code, said["unread"], said["findings"]), (0, ["not_run:RuntimeError"], []))
 
     def test_any_event_but_a_pull_request_runs_nothing(self):
         one = mock.Mock()
