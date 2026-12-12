@@ -6,6 +6,7 @@ DEEP_EDIT = ("tests.test_untested.Reverts.test_an_edit_too_deep_for_ast_parse_is
 DEEP_FILE = ("tests.test_untested.FirstTests.test_a_file_too_deep_for_ast_parse_is_left_unread",)
 PAST_TOP = ("tests.test_untested.FirstTests.test_a_relative_import_past_the_top_package_binds_nothing",)
 INHERITED = ("tests.test_untested.FirstTests.test_a_class_that_inherits_its_tests_is_named_and_a_mixin_of_tests_alone_is_not",)
+SLOW_HELD = ("tests.test_untested.FirstTests.test_a_slow_class_that_reaches_only_through_a_base_is_named_whole",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
@@ -359,18 +360,31 @@ MUTANTS = [
      "    return {key for key in classes if all(known[key])}, found\n",
      "    return {key for key in classes if known[key][0]}, found\n", INHERITED),
     ("a base in another test module is not found", "tools/untested.py",
-     "                                  else (paths.get(module), name))", "                                  else (None, name))",
-     INHERITED),
+     "found[key].append((paths.get(module), name))", "found[key].append((None, name))", INHERITED),
     ("a base not found is a TestCase", "tools/untested.py",
-     'known.get(base, (base == "unittest", False))', "known.get(base, (True, False))", INHERITED),
+     'known.get(base, (base != "" and base not in classes, False))', "known.get(base, (True, False))", INHERITED),
+    ("a base not found is no TestCase, though its class has its own test", "tools/untested.py",
+     'known.get(base, (base != "" and base not in classes, False))', 'known.get(base, (base == "unittest", False))', INHERITED),
     ("an async test method is not seen", "tools/untested.py",
      "isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))", "isinstance(item, ast.FunctionDef)", INHERITED),
     ("a class named as the base it imports is its own base", "tools/untested.py",
-     " and classes[(rel, first)].lineno < node.lineno:", ":", INHERITED),
+     " and classes[(rel, chain)].lineno < node.lineno:", ":", INHERITED),
     ("a TestCase of a module inside unittest is not one", "tools/untested.py",
      'module.split(".")[0] == "unittest"', 'module == "unittest"', INHERITED),
     ("a base that reaches a change does not carry it to its subclasses", "tools/untested.py",
      "and any(base in reaching for base in found)}", "and False}", INHERITED),
     ("a test module that reaches a change only through a base is skipped", "tools/untested.py",
      "        if name not in known and not held:\n", "        if name not in known:\n", INHERITED),
+    ("an `import a.b` does not bind a", "tools/untested.py",
+     'elif any(named.startswith(first + ".") for named in bound):', "elif False:", INHERITED),
+    ("every class of unittest is a TestCase", "tools/untested.py",
+     '"unittest" if name.endswith("TestCase") else ""', '"unittest"', INHERITED),
+    ("a base that reaches a change carries it one step alone", "tools/untested.py",
+     "grown, reaching = bool(more), reaching | more", "grown, reaching = False, reaching | more", INHERITED),
+    ("a base outside the test modules is not read", "tools/untested.py",
+     'if path.suffix == ".py":', 'if path.suffix == ".py" and path.name.startswith("test"):', INHERITED),
+    ("a slow class that reaches a change only through a base is not run", "tools/untested.py",
+     "                          or [whole])", "                          or [])", SLOW_HELD),
+    ("an async test method of a slow class is not run", "tools/untested.py",
+     "if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))", "if isinstance(method, ast.FunctionDef)", SLOW_HELD),
 ]

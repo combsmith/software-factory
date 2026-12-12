@@ -456,15 +456,17 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             if whole not in slow:
                 chosen.append(whole)
                 continue
-            chosen.extend(whole + "." + method.name for method in node.body
-                          if isinstance(method, ast.FunctionDef) and method.name.startswith("test")
-                          and _reaches(method, known.get(name, set()), modules))
+            # A slow class that reaches the module only through a base runs whole: its own methods may not reach it.
+            chosen.extend([whole + "." + method.name for method in node.body
+                           if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
+                           and method.name.startswith("test") and _reaches(method, known.get(name, set()), modules)]
+                          or [whole])
     return tuple(chosen)
 
 
 def _cases(parsed: dict) -> tuple:
-    """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, a TestCase with a test method
-    of its own or a base's; and {(path, name): its bases found} of every top class. As in tools/reach_run.py."""
+    """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, and {(path, name): its bases
+    found}. A name a module defines twice is read as its last class. As in tools/reach_run.py."""
     classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
@@ -477,17 +479,26 @@ def _cases(parsed: dict) -> tuple:
         bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], package_of(rel)))
         found[key] = []
         for base in node.bases:
-            first, _, rest = _chain(base).partition(".")
-            if not rest and (rel, first) in classes and classes[(rel, first)].lineno < node.lineno:
-                found[key].append((rel, first))
-            elif first in bound:
-                module, _, name = (bound[first] + ("." + rest if rest else "")).rpartition(".")
-                found[key].append("unittest" if module.split(".")[0] == "unittest" and name.endswith("TestCase")
-                                  else (paths.get(module), name))
+            chain = _chain(base)
+            if "." not in chain and (rel, chain) in classes and classes[(rel, chain)].lineno < node.lineno:
+                found[key].append((rel, chain))
+                continue
+            first, _, rest = chain.partition(".")
+            if first in bound:
+                dotted = bound[first] + ("." + rest if rest else "")
+            elif any(named.startswith(first + ".") for named in bound):    # `import a.b` binds a, as it is named
+                dotted = chain
+            else:
+                continue
+            module, _, name = dotted.rpartition(".")
+            if module.split(".")[0] == "unittest":
+                found[key].append("unittest" if name.endswith("TestCase") else "")
+            else:
+                found[key].append((paths.get(module), name))
         return found[key]
 
-    # (whether a class derives from a TestCase, whether it has a test method); a base not found or on a cycle has
-    # neither. A stack, not recursion, so a long chain of bases cannot fail the selection.
+    # (whether a class derives from a TestCase, whether it has a test method). An imported base not found may be a
+    # TestCase; one on a cycle, or a unittest non-TestCase, is not. A stack, so long chains cannot fail.
     for key in classes:
         stack, open_ = [key], set()
         while stack:
@@ -498,7 +509,7 @@ def _cases(parsed: dict) -> tuple:
                 open_.add(top)
                 stack += [base for base in bases(top) if base in classes and base not in known and base not in open_]
             else:
-                both = [known.get(base, (base == "unittest", False)) for base in bases(top)]
+                both = [known.get(base, (base != "" and base not in classes, False)) for base in bases(top)]
                 known[top] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
                     isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
                     for item in classes[top].body))
