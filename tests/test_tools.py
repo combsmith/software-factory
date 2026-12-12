@@ -3660,8 +3660,10 @@ class Repo(unittest.TestCase):
             self.assertEqual(not caught(found, "past the advise step's whole of 1440"), held, shares)
         self.assertEqual(check_examples._readers(dict(named, readers={"astra": dict(block, share=1440)})), [])
         # Each host family's readers are a lane of their own, so only a lane's shares are summed (decision 1885).
-        bedrock = "bedrock-runtime.us-west-2.amazonaws.com"
-        for hosts, held in (((block["host"], bedrock), True), ((block["host"], block["host"]), False), ((bedrock, bedrock), False)):
+        bedrock, east = "bedrock-runtime.us-west-2.amazonaws.com", "bedrock-runtime.us-east-1.amazonaws.com"
+        # A lane is a family's, not a host's: two regions of Bedrock are one lane.
+        for hosts, held in (((block["host"], bedrock), True), ((block["host"], block["host"]), False), ((bedrock, bedrock), False),
+                            ((bedrock, east), False)):
             readers = dict(zip(("astra", "kimi"), (dict(block, share=900, host=host, api="chat") for host in hosts)))
             self.assertEqual(not caught(check_examples._readers(dict(named, readers=readers)), "past the advise step's whole of 1440"),
                              held, hosts)

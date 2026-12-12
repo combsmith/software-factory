@@ -26,7 +26,12 @@ A vendor's rate limit is a key's, so two readers on two keys gain nothing by wai
 | Boundary | Check |
 |---|---|
 | Each family's readers are a lane, and no other lane's share is taken from a turn | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "every reader is in one lane" |
+| A lane is a family's, not a host's | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "a reader's lane is its host's, not its family's" |
 | The lanes are asked at once | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "the lanes run one after another" |
+| Each lane but the first has a worker of its own | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "the lanes but the first share one worker" |
 | A lane's raise is raised once every lane has ended | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "a lane's raise is lost" |
+| A stop while another lane asks is counted at the asks reserved | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "a stop while a lane asks is counted at the asks sent" |
 | The Results are listed in `advisory`'s order | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "the Results are written in the order their lanes end" |
+| Not in their names' order either | `tests/test_advise.py::Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own`, `harness/advise.py`; mutant: "the Results are written in their names' order" |
 | Each lane's shares fit in the step's whole | `tests/test_tools.py::test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default`, `tools/check_examples.py`; mutant: "every reader's share is summed in one lane" |
+| Two hosts of one family are one lane there too | `tests/test_tools.py::test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default`, `tools/check_examples.py`; mutant: "a lane's shares are summed by host, not family" |

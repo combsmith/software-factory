@@ -299,6 +299,9 @@ MUTANTS = [
     ("every reader's share is summed in one lane", 'tools/check_examples.py',
      'lanes.setdefault(azure.family(block.get("host")), [])', 'lanes.setdefault(None, [])',
      ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    ("a lane's shares are summed by host, not family", 'tools/check_examples.py',
+     'lanes.setdefault(azure.family(block.get("host")), [])', 'lanes.setdefault(block.get("host"), [])',
+     ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     # Decision 0224: the worst case one read is counted at, held by tools/check_examples.py (worded in 0243).
     ('the worst case may be under what a read may cost', 'tools/check_examples.py',
      '        if worst < least:\n',

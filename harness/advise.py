@@ -3,7 +3,7 @@
     python3 -m harness.advise TASK OUT
 
 TASK is what `harness.read` wrote; OUT what `harness.unasked` made, or one this step makes. For a review of a change
-that is no dependency's, it asks each reader `config/harness.json` configures, in `advisory`'s order, once, and again
+that is no dependency's, it asks each reader `config/harness.json` configures, in lanes (Time), once, and again
 only after an unbilled rate limit's wait. It reads the diff and the Run's files, not GitHub, and holds one secret
 per host family, named in `KEYS`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader
 whose settings build one; any other is not asked.
@@ -47,8 +47,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY", "google": "ADVISORY_GOOGLE_KEY"}
 REVIEWING = "review-change"
 INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
-# The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
-# tools/check_examples.py holds the readers' shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
+# The seconds each lane's readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's
+# whole that tools/check_examples.py holds each lane's shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
 WHOLE = 1440
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
 # for the last, which run-jobs.yml's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
@@ -276,8 +276,8 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
 
 
 def together(lanes: list) -> None:
-    """Runs `lanes` at once, the first in this thread, and once all have ended raises what the first to raise did: a
-    lane's readers share one key, and a rate limit is a key's, so no lane waits on another's."""
+    """Runs `lanes` at once, the first in this thread; once all have ended, raises the first lane's error, else the
+    first other's: a lane's readers share one key, and a rate limit is a key's, so none waits on another."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(lanes) - 1)) as pool:
         others = [pool.submit(lane) for lane in lanes[1:]]
         for lane in lanes[:1]:
@@ -400,6 +400,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         raise steps.Stop("run_unnamed")         # before anything is made: no folder is left for a Run with no name
     # For each reader begun: what was sent, and its usage once it has a Result; none counts its asks at no known cost.
     made, ledger, written = folder_of(base, out), [], []
+    # A stop while a lane still asks counts the asks reserved, for its asks go on (decision 1885).
+    reserved, running = [0], []
 
     def ask() -> None:
         facts = json_in(folder, "facts.json")
@@ -444,10 +446,15 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         past, asking = set(asking[held:]), asking[:held]
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
+            reserved[0] = 2 * len(asking)
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
         def lane(members: list) -> None:
-            for n, lens in enumerate(members):
-                read(lens, [readers[later] for later in members[n + 1:] if later in asking])
+            running.append(members)
+            try:
+                for n, lens in enumerate(members):
+                    read(lens, [readers[later] for later in members[n + 1:] if later in asking])
+            finally:
+                running.remove(members)
 
         def read(lens: str, later: list) -> None:
             sent, ended, told, began = [], [], tolds[lens], clock()
@@ -505,6 +512,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         # All the pass reads of the Run: the asks sent and their cost, from counted tokens and configured prices.
         replace(made, unasked.COST, cost_of(run, attempt, release, [
             usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger]))
+        if running and reserved[0]:
+            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None))
     return written
 
 

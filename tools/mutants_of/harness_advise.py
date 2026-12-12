@@ -532,4 +532,12 @@ MUTANTS = [
     ("the first lane is not run", 'harness/advise.py', 'for lane in lanes[:1]:', 'for lane in lanes[:0]:', ADVISE_LANES),
     ("the Results are written in the order their lanes end", 'harness/advise.py',
      '        written.sort(key=lambda pair: names.index(pair[0]))\n', '', ADVISE_LANES),
+    ("the Results are written in their names' order", 'harness/advise.py',
+     'written.sort(key=lambda pair: names.index(pair[0]))', 'written.sort()', ADVISE_LANES),
+    ("a reader's lane is its host's, not its family's", 'harness/advise.py',
+     'lanes.setdefault(keys[lens][0], [])', 'lanes.setdefault(readers[lens].get("host"), [])', ADVISE_LANES),
+    ("the lanes but the first share one worker", 'harness/advise.py',
+     'max_workers=max(1, len(lanes) - 1)', 'max_workers=1', ADVISE_LANES),
+    ("a stop while a lane asks is counted at the asks sent", 'harness/advise.py',
+     '        if running and reserved[0]:\n', '        if False:\n', ADVISE_LANES),
 ]

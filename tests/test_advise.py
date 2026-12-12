@@ -4,6 +4,7 @@ asked, its Result written, and the Run's cost true wherever it stops (decision 0
 Nothing here reaches the network: the transport is a stand-in that keeps what it was sent and answers from a list."""
 from __future__ import annotations
 
+import concurrent.futures
 import hashlib
 import io
 import json
@@ -12,7 +13,6 @@ import pathlib
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -175,6 +175,17 @@ def advised(answers, env=None, first: bool = False, readers=None, mid: bool = Fa
         stand_in.cost = cost_in(base)
         assert stand_in.cost["run"] == made.get("run", RUN)
         return results, stand_in, clock
+
+
+def meeting(n: int):
+    """Where `n` threads meet: the one at place i says it is there and waits, at most 5 seconds, for the rest."""
+    here = [concurrent.futures.Future() for _ in range(n)]
+
+    def at(place: int) -> None:
+        here[place].set_result(None)
+        for other in here:
+            other.result(timeout=5)
+    return at
 
 
 def one_by_one(lanes: list) -> None:
@@ -449,28 +460,40 @@ class Advise(unittest.TestCase):
         self.assertEqual((list(results), results["astra"]["usage"]["seconds"]), (["astra", "kimi"], last))
         self.assertEqual((codes(results)["kimi"], azure_.sent[0]["act"]), (("completed", None, 0, 1), "chat"))
         self.assertEqual(spent(azure_)[0], 2)       # the cost file counts the ask of each lane
-        # The lanes run at once: each reader's ask waits until the other's is sent too.
-        here = []
+        # A family's two hosts are one lane: astra's turn leaves kimi's share, on another Azure resource all the same.
+        results, _, _ = advised(running, env=env, readers=lambda changed: changed["readers"]["kimi"].update(
+            host="another-resource.services.ai.azure.com"))
+        self.assertEqual(results["astra"]["usage"]["seconds"], last - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT)
+        # The Results are in `advisory`'s order, not their names' nor their lanes' end.
+
+        def first_kimi(changed: dict) -> None:
+            moved(changed)
+            changed["advisory"] = ["coderabbit", "kimi", "astra"]
+        results, _, _ = advised(running, env=env, readers=first_kimi, apart=lambda lanes: [lane() for lane in reversed(lanes)])
+        self.assertEqual(list(results), ["kimi", "astra"])
+        # The lanes run at once: each lane's first ask waits until the other's is sent too.
+        both = meeting(2)
 
         def met(request: dict):
-            here.append(request["act"])
-            gone_by = time.monotonic() + 5
-            while len(here) < 2:
-                if time.monotonic() > gone_by:
-                    raise TimeoutError("the other lane's ask was never sent")
-                time.sleep(0.01)
+            if request["act"] in ("create", "chat"):
+                both(("create", "chat").index(request["act"]))
             return completion() if request["act"] == "chat" else response()
         results, azure_, _ = advised(met, env=env, readers=moved)
         self.assertEqual(codes(results), BOTH)
         self.assertEqual(spent(azure_), (2, round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)))
+        # Three lanes at once, each on a thread of its own: two workers and the caller's.
+        three, met_ = meeting(3), []
+        advise.together([lambda n=n: met_.append(three(n)) for n in range(3)])
+        self.assertEqual(len(met_), 3)
         # A lane that raises has it raised once every lane has ended, the first's own included.
-        ended = []
+        ended, done = [], concurrent.futures.Future()
 
         def slow() -> None:
-            time.sleep(0.2)
+            done.result(timeout=5)
             ended.append("slow")
 
         def interrupted() -> None:
+            done.set_result(None)
             raise KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):
             advise.together([interrupted, slow])
@@ -479,6 +502,32 @@ class Advise(unittest.TestCase):
             advise.together([lambda: ended.append("first"), lambda: int("x")])
         self.assertEqual(ended, ["slow", "first"])
         advise.together([])
+        # A stop the step's thread takes while another lane still asks is counted at the asks reserved, at no known
+        # cost: that lane's asks go on past the count.
+        asking, free = concurrent.futures.Future(), concurrent.futures.Future()
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+
+        def held(request: dict):
+            asking.set_result(None)
+            free.result(timeout=5)
+            return completion()
+
+        def stopped(each: list) -> None:
+            pool.submit(each[1])
+            asking.result(timeout=5)
+            raise KeyboardInterrupt
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            root, clock = release_of(base, moved), Clock()
+            try:
+                with self.assertRaises(KeyboardInterrupt):
+                    advise.job("task", "advice", env, root=root, base=base, transport=Azure(held), clock=clock,
+                               sleep=clock.sleep, apart=stopped)
+                self.assertEqual(spent(cost_in(base)), (4, None))
+            finally:
+                free.set_result(None)
+                pool.shutdown(wait=True)
 
     def test_a_task_file_is_read_through_no_link_and_never_whole(self):
         # A link at the diff or the rules asks no reader, and nothing it points to is sent (issue 1590).
