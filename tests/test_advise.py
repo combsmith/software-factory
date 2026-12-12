@@ -446,7 +446,7 @@ class Advise(unittest.TestCase):
             self.assertNotIn("diff", [name for name, _ in read])
 
     def test_a_google_quota_or_rate_limit_answer_is_rate_limited_and_holds_up_no_other_reader(self):
-        # Google's host takes its own key (decision 0000). A 429 of its quota, of any body and no short wait, is that
+        # Google's host takes its own key (decision 1884). A 429 of its quota, of any body and no short wait, is that
         # reader's `rate_limited` after one ask; every other reader is asked as before.
         google, azure_key, google_key = "generativelanguage.googleapis.com", "a" * 32, "g" * 32
         exhausted = {"code": 429, "message": "Resource has been exhausted (e.g. check quota).", "status": "RESOURCE_EXHAUSTED"}

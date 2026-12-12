@@ -3595,7 +3595,7 @@ class Repo(unittest.TestCase):
         for host in (bedrock["host"], "bedrock-runtime.eu-central-1.amazonaws.com"):
             odd = dict(named, readers={"astra": dict(bedrock, host=host)})
             self.assertEqual((validate(odd, schema), check_examples._readers(odd)), ([], []), host)
-        # So is Google's one host, matched whole, asked a chat alone too (decision 0000).
+        # So is Google's one host, matched whole, asked a chat alone too (decision 1884).
         google = dict(bedrock, host="generativelanguage.googleapis.com")
         self.assertEqual((validate(dict(named, readers={"astra": google}), schema),
                           check_examples._readers(dict(named, readers={"astra": google}))), ([], []))

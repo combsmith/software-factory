@@ -265,7 +265,7 @@ class Transport(unittest.TestCase):
 
     def test_a_google_host_is_asked_a_chat_alone_at_its_own_path_under_a_bearer_key(self):
         # Google's one host, matched whole, is the third family: its key goes as a Bearer token, never under Azure's
-        # header, and it is asked a chat completion alone, at its own path for the same API (decision 0000).
+        # header, and it is asked a chat completion alone, at its own path for the same API (decision 1884).
         self.assertEqual([azure.family(h) for h in (HOST, BEDROCK, GOOGLE)], ["azure", "bedrock", "google"])
         for host in ("googleapis.com", "x." + GOOGLE, GOOGLE + ".example.com", "generativelanguage-googleapis.com",
                      "generativelanguagexgoogleapis.com", "generativelanguage.googleapisxcom", GOOGLE + ":443",

@@ -79,7 +79,7 @@ MUTANTS = [
      '            if False:\n', AZURE_BEDROCK + AZURE_GOOGLE),
     ("an Azure host is asked a chat alone", AZURE,
      'if self._family != "azure" and path != CHAT:', 'if path != CHAT:', AZURE_ONE),
-    # Decision 0000: Google's host, its header and its path.
+    # Decision 1884: Google's host, its header and its path.
     ("a Google host is sent Azure's header", AZURE,
      '"google": ("Authorization", "Bearer " + self._key)}', '"google": ("api-key", self._key)}', AZURE_GOOGLE),
     ("a Google host is sent its key with no Bearer scheme", AZURE,

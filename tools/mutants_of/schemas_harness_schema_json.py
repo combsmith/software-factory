@@ -18,7 +18,7 @@ MUTANTS = [
      '-[0-9]\\\\.amazonaws', '-[0-9].amazonaws', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("a Bedrock region's middle in a reader's host may be of any length", 'schemas/harness.schema.json',
      '[a-z]{2}-[a-z]{4,9}-[0-9]', '[a-z]{2}-[a-z]+-[0-9]', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
-    # Decision 0000: Google's one host, matched whole.
+    # Decision 1884: Google's one host, matched whole.
     ("a Google host may be any name below googleapis", 'schemas/harness.schema.json',
      '|generativelanguage\\\\.googleapis\\\\.com)$"', '|.*\\\\.googleapis\\\\.com)$"', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("a Google host's first dot in a reader's host may be any character", 'schemas/harness.schema.json',

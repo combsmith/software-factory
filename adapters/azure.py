@@ -44,7 +44,7 @@ HOSTS = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 # Bedrock's runtime host in a commercial region's form, matched whole: no FIPS, GovCloud, port or suffix (China's end
 # .com.cn). A form, not a list: a region AWS does not serve passes and is never answered.
 BEDROCK = re.compile(r"bedrock-runtime\.[a-z]{2}-[a-z]{4,9}-[0-9]\.amazonaws\.com")
-# Google's host, whole (decision 0000).
+# Google's host, whole (decision 1884).
 GOOGLE = re.compile(r"generativelanguage\.googleapis\.com")
 # A host's family picks the header its key goes under, never a field of the configuration (the Solution Architect).
 FAMILIES = (("azure", HOSTS), ("bedrock", BEDROCK), ("google", GOOGLE))
