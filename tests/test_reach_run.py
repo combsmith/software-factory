@@ -5,6 +5,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import tempfile
@@ -16,6 +17,8 @@ from tools import reach_run
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
            GIT_COMMITTER_EMAIL="t@example.invalid", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
+BASE = "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}"
 CALC = "def doubled(x):\n    return x * 2\n"
 SHOW = "from pkg import calc\n\n\ndef shown(x):\n    return str(calc.doubled(x))\n"
 TESTS = ("import unittest\n\nfrom pkg import show\n\n\nclass Shown(unittest.TestCase):\n    def test_two(self):\n"
@@ -253,6 +256,26 @@ class Main(unittest.TestCase):
         code, lines, said = ran({"EVENT": "merge_group"}, pathlib.Path("."), one=one)
         self.assertEqual((code, said), (0, {"unread": ["not_a_pull_request"]}))
         one.assert_not_called()
+
+
+class Job(unittest.TestCase):
+    def test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it(self):
+        body = re.sub(r"(?m)^#.*\n", "", (WORKFLOWS / "reach.yml").read_text())
+        jobs = dict(zip(*[iter(re.split(r"(?m)^  (\w+):\n", body.split("\njobs:\n")[1])[1:])] * 2))
+        self.assertEqual(sorted(jobs), ["early", "run"])
+        for name, tool in (("early", "reach_early"), ("run", "reach_run")):
+            with self.subTest(name):
+                steps = jobs[name].split("\n      - ")
+                self.assertEqual(len(steps), 3)
+                self.assertTrue(steps[1].endswith("persist-credentials: false\n          fetch-depth: 0\n"
+                                                  "          ref: %s" % BASE))
+                self.assertTrue(steps[2].startswith("run: python3 -m tools.%s\n" % tool))
+        for absent in ("needs", "secrets", "token", "write", "concurrency", "cache"):
+            self.assertNotIn(absent, body)
+        self.assertIn("    timeout-minutes: 10\n", jobs["run"])
+        self.assertIn("        timeout-minutes: 8\n", jobs["run"])
+        self.assertIn("    needs:\n      - checks\n      - commits\n      - mutants\n    if: always()\n",
+                      (WORKFLOWS / "verify.yml").read_text())
 
 
 if __name__ == "__main__":
