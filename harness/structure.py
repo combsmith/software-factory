@@ -228,7 +228,8 @@ def module_of(rel: str) -> str:
 
 def imports(tree: ast.AST, package: str) -> dict:
     """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a file
-    of the dotted `package`, as tools/untested.py reads them; an import from a module past MODULE binds nothing."""
+    of the dotted `package`, as tools/untested.py reads them, but none from past MODULE
+    or dropped by `_rebound`."""
     bound = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -249,7 +250,35 @@ def imports(tree: ast.AST, package: str) -> dict:
                 continue
             for alias in node.names:
                 bound[alias.asname or alias.name] = base + "." + alias.name
+    rebound = _rebound(tree, {name.split(".", 1)[0] for name in bound if "." in name})
+    for name in [name for name in bound if "." in name and name.split(".", 1)[0] in rebound]:
+        del bound[name]
     return bound
+
+
+def _rebound(tree: ast.AST, firsts: set) -> set:
+    """Those of `firsts` `tree` names only by top dotted imports, one rebinding, then reads."""
+    body, chains, rebinds = getattr(tree, "body", ()), {}, {}
+    for at, top in enumerate(body):
+        for alias in top.names if isinstance(top, (ast.Import, ast.ImportFrom)) else ():
+            if alias.asname in firsts and alias.name != alias.asname:
+                rebinds.setdefault(alias.asname, []).append((at, alias))
+            elif isinstance(top, ast.Import) and alias.asname is None and "." in alias.name:
+                chains.setdefault(alias.name.split(".", 1)[0], []).append((at, alias))
+    later = {first: places[0][0] for first, places in rebinds.items()
+             if len(places) == 1 and all(at < places[0][0] for at, _ in chains.get(first, ()))}
+    known = {id(alias): first for first, places in [*chains.items(), *rebinds.items()] for _, alias in places}
+    for at, top in enumerate(body if later else ()):
+        for node in ast.walk(top):
+            read = isinstance(node, ast.Name) and type(node.ctx) is ast.Load
+            for _, value in ast.iter_fields(node):
+                for first in [text.split(".", 1)[0] for text in (value if isinstance(value, list) else [value])
+                              if isinstance(text, str)]:
+                    if first == "*" and isinstance(node, ast.alias):
+                        return set()
+                    if known.get(id(node)) != first and not (read and at > later.get(first, at)):
+                        later.pop(first, None)
+    return set(later)
 
 
 def _chain(node) -> str:

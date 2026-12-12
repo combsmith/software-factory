@@ -3979,6 +3979,58 @@ class Structure(unittest.TestCase):
                  "top.py": "from .pkg import mod\n\nmod.f()\n"}
         self.assertIn("called from: pkg/sub/near.py\n", structure.text(files, change("pkg/mod.py", 2, "+    pass\n")))
 
+    def test_a_name_rebound_by_a_later_import_drops_each_dotted_import_bound_under_it(self):
+        def imports(text):
+            return structure.imports(structure.parse(text), "p")
+        self.assertEqual(imports("import pkg.sub\nfrom L import obj as pkg\n"), {"pkg": "L.obj"})
+        self.assertEqual(imports("import pkg.sub.deep, pkg.x, pkgx.y\nimport other as pkg\n"),
+                         {"pkg": "other", "pkgx.y": "pkgx.y"})
+        self.assertEqual(imports("import pkg.sub\nimport pkg.sub as pkg\n"), {"pkg": "pkg.sub"})
+        self.assertEqual(imports("import pkg.sub\nfrom %s import o as pkg\n" % ("z" * 201)), {})
+        self.assertEqual(imports("import pkg.sub\nfrom L import o as pkg\ndef r():\n    global other\n"), {"pkg": "L.o"})
+        self.assertEqual(imports("import pkg.sub\nfrom L import o as pkg\npkg.sub.f()\ndef g():\n    return pkg.x\n"),
+                         {"pkg": "L.o"})
+        self.assertEqual(imports("import a.sub, b.sub\nimport x as a, y as b\n"), {"a": "x", "b": "y"})
+        self.assertEqual(imports("import a.sub, b.sub\nimport a.extra as b\nimport x as a\n"),
+                         {"a.sub": "a.sub", "a": "x", "b": "a.extra"})
+        self.assertEqual(imports("import pkg.sub\nimport other as pkg\nimport pkgx.y\nglob = '*.py'\n"),
+                         {"pkg": "other", "pkgx.y": "pkgx.y"})
+        kept = {"from L import obj as pkg\nimport pkg.sub\n", "import pkg.sub\nimport pkg\n", "import pkg.sub\nimport pkg\nimport other as pkg\n",
+                "import pkg.sub\nimport pkg as pkg\n", "import pkg.sub\nfrom L import o as pkg\nimport pkg.other\n",
+                "import pkg.sub\nfrom L import pk, sub\n", "import pkg.sub\ndef g():\n    import os as pkg\n",
+                "if X:\n    from L import o as pkg\nimport pkg.sub\n", "import pkg.sub\nclass C:\n    import os as pkg\n",
+                "try:\n    import pkg.sub\nexcept ImportError:\n    import other as pkg\n",
+                "try:\n    import pkg.sub\nexcept ImportError:\n    pass\nfrom L import o as pkg\n",
+                "def g():\n    import pkg.sub\nimport pkg.sub\nimport other as pkg\n",
+                "class C:\n    import pkg.sub\nimport other as pkg\n",
+                "import other as pkg\nimport pkg.sub\nimport other as pkg\n",
+                "import pkg.sub\nimport other as pkg\nfrom L import o as pkg\n",
+                "import pkg.sub, other as pkg\n", "import pkg.sub\nimport pkg.x, other as pkg\n",
+                "import pkg.sub\nimport pkg.x as y\nfrom L import o as pkg\n",
+                "import pkg.sub\nfrom . import pkg\n", "import pkg.sub\nfrom %s import pkg\n" % ("z" * 201),
+                "import pkg.sub\nx = other.pkg\nfrom L import o as pkg\npkg.sub\n",
+                "import pkg.sub\nfrom x import pkg\nfrom h import y\npkg.sub.f()\n",
+                "import pkg.sub\nfrom L import o as pkg\nif X:\n    from L import pkg\n",
+                "import pkg.sub\nfrom L import o as pkg\nif X:\n    import pkg.x as y\n",
+                "import pkg.sub\nfrom L import o as pkg\ndef g():\n    import pkg.x\n    pkg.sub.f()\n",
+                "import pkg.sub\nfrom L import o as pkg\nimport_module(\"pkg.sub\")\n",
+                "import pkg.sub\nx = pkg.sub.f()\nfrom L import o as pkg\npkg.sub.g()\n",
+                "import pkg.sub\n@pkg.sub.d\ndef g():\n    pass\nfrom L import o as pkg\n",
+                "import pkg.sub\ndef g():\n    return pkg.sub.f()\ng()\nfrom L import o as pkg\n",
+                "import pkg.sub\nfrom L import o as pkg\ndef r():\n    global pkg\n    import pkg.x\nr()\npkg.sub.f()\n",
+                "import pkg.sub\nfrom x import pkg\nfrom h import *\npkg.sub.f()\n",
+                "import pkg.sub\nfrom L import o as pkg\nfrom h import *\n", "import pkg.sub\nimport other as pkg\nif True:\n    from h import *\n",
+                "from h import *\nimport pkg.sub\nimport x as pkg\n"}
+        kept |= {"import pkg.sub\nfrom L import o as pkg\n" + text for text in (
+            "pkg = 1\n", "def pkg():\n    pass\n", "def r():\n    global pkg\n", "def r():\n    global other, pkg\n", "class C:\n    import pkg\n", "try:\n    pass\nexcept E as pkg:\n    pass\n",
+            "globals().update(pkg=m)\n", "setattr(m, \"pkg\", v)\n", 'vars()["pkg"] = v\n')}
+        for text in kept:
+            self.assertEqual(imports(text).get("pkg.sub"), "pkg.sub", text)
+        files = {"pkg/sub.py": "def f():\n    pass\n", "a.py": "import pkg.sub\nfrom L import obj as pkg\n\npkg.sub.f()\n",
+                 "b.py": "from L import obj as pkg\nimport pkg.sub\n\npkg.sub.f()\n",
+                 "c.py": "import pkg.sub\n\npkg.sub.f()\nfrom L import obj as pkg\n"}
+        self.assertIn("called from: b.py, c.py\n", structure.text(files, change("pkg/sub.py", 2, "+    pass\n")))
+
     def test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found(self):
         files = {"a.py": "x = 1\n", "b.py": "def f():\n    pass\n"}
         diff = change("a.py", 1, "+x = 1\n") + change("b.py", 2, "+    pass\n")
@@ -4034,6 +4086,19 @@ class StructureCost(unittest.TestCase):
         self.assertIsNone(structure.PATH.fullmatch("a" * (structure.MODULE + 1) + ".py"))
         longest = "a" * structure.MODULE
         self.assertEqual(structure.imports(structure.parse("from %s import b\n" % longest), ""), {"b": longest + ".b"})
+
+    @support.wall_clock
+    def test_many_rebound_names_cost_no_more_than_their_count(self):
+        # Each name's dotted imports checked against the whole file took about 64 s on the desk.
+        k = 4000
+        rebound = "".join("import a%d.b\n" % i for i in range(k)) + "".join("import x as a%d\n" % i for i in range(k))
+        for text, left in ((rebound, {"a%d" % i: "x" for i in range(k)}),
+                           ("".join("import a%d.b\n" % i for i in range(k)), {"a%d.b" % i: "a%d.b" % i for i in range(k)}),
+                           ("import " + ", ".join("a%d.b" % i for i in range(k)) + "\n", {"a%d.b" % i: "a%d.b" % i for i in range(k)})):
+            tree = structure.parse(text)
+            start = time.monotonic()
+            self.assertEqual(structure.imports(tree, "p"), left)
+            self.assertLess(time.monotonic() - start, 3)
 
     def test_many_test_cases_each_cost_no_more_than_their_own_lines(self):
         # Each case searching every use took about 10 s on the desk.

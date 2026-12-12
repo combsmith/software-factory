@@ -18,6 +18,7 @@ JOINED = 'tests.test_harness.StructureCost.test_a_long_module_name_is_never_join
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
+REBOUND = 'tests.test_harness.Structure.test_a_name_rebound_by_a_later_import_drops_each_dotted_import_bound_under_it'
 TOKEN = 'tests.test_harness.Structure.test_a_file_past_a_bound_of_tokens_is_left_out_and_said'
 MEMORY = 'tests.test_harness.StructureCost.test_a_head_built_to_exhaust_memory_parses_no_more_tokens_than_the_bounds_allow'
 DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_class_is_or_by_its_name_beside_it'
@@ -378,4 +379,33 @@ MUTANTS = [
      'bound.pop(alias.asname or alias.name, None)', 'bound.pop(alias.asname, None)', (JOINED,)),
     ("a relative import is measured by its whole package, not the one it climbs to", T,
      'if len(base) > MODULE:', 'if len(package) + len(node.module or "") + 1 > MODULE:', (JOINED,)),
+    ("a dotted import is kept under a name rebound later", T, '        del bound[name]\n', '        pass\n', (REBOUND,)),
+    ("a rebinding drops the dotted imports of every name with the same start", T, 'name.split(".", 1)[0] in rebound]',
+     'any(name.startswith(first) for first in rebound)]', (REBOUND,)),
+    ("an import anywhere is no mention", T, 'known.get(id(node)) != first and', 'not isinstance(node, ast.alias) and', (REBOUND,)),
+    ("a dotted import under another name is a dotted import of the name", T,
+     'isinstance(top, ast.Import) and alias.asname is None and ', 'isinstance(top, ast.Import) and ', (REBOUND,)),
+    ("an import of the name itself is a dotted import of it", T, 'alias.asname is None and "." in alias.name:',
+     'alias.asname is None:', (REBOUND,)),
+    ("two rebindings drop the dotted imports", T, 'if len(places) == 1 and', 'if len(places) >= 1 and', (REBOUND,)),
+    ("a rebinding before a dotted import drops it", T, ' and all(at < places[0][0] for at, _ in chains.get(first, ()))}',
+     '}', (REBOUND,)),
+    ("a rebinding in a dotted import's own statement drops it", T, 'all(at < places', 'all(at <= places', (REBOUND,)),
+    ("an import as its own name rebinds it", T, 'if alias.asname in firsts and alias.name != alias.asname:',
+     'if alias.asname in firsts:', (REBOUND,)),
+    ("a read before the rebinding is no mention", T, 'not (read and at > later.get(first, at))', 'not read', (REBOUND,)),
+    ("an assignment to the name is no mention", T, 'read = isinstance(node, ast.Name) and type(node.ctx) is ast.Load',
+     'read = isinstance(node, ast.Name)', (REBOUND,)),
+    ("the imports of the name and its rebinding are mentions", T, 'known.get(id(node)) != first and ', '', (REBOUND,)),
+    ("a rebinding's source is not a mention of another name", T, 'known.get(id(node)) != first and', 'id(node) not in known and',
+     (REBOUND,)),
+    ("only a top-level star import counts", T, 'if first == "*" and isinstance(node, ast.alias):',
+     'if first == "*" and isinstance(top, ast.ImportFrom):', (REBOUND,)),
+    ("a star import is no mention", T, 'if first == "*" and isinstance(node, ast.alias):', 'if False:', (REBOUND,)),
+    ("a string starting with a star is a star import", T, 'if first == "*" and isinstance(node, ast.alias):', 'if first == "*":',
+     (REBOUND,)),
+    ("a dotted mention of the name is no mention", T, '[text.split(".", 1)[0] for text', '[text for text', (REBOUND,)),
+    ("a list of names is never read", T, '(value if isinstance(value, list) else [value])', '[value]', (REBOUND,)),
+    ("no mention keeps a dotted import", T, '                        later.pop(first, None)\n', '                        pass\n',
+     (REBOUND,)),
 ]
