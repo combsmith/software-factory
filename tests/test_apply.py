@@ -1345,11 +1345,11 @@ class Opening(unittest.TestCase):
     BODY = ("## Why\n\nThe glossary's first line is a sentence, but ends with no stop.\n\n## What changed\n\n"
             "The line now ends with a stop.\n\n## What to look at\n\nThe glossary's first line.\n\n"
             "## Record and protected edits\n\nNone: nothing else in the file changes.")
-    GOOD = {"id": "e2", "title": {"body": "docs: end the glossary's first line with a stop"}, "body": BODY}
+    GOOD = {"id": "e8", "title": {"body": "docs: end the glossary's first line with a stop"}, "body": BODY}
     ISSUE = dict(support.ITEM, type="issue", number=838)
 
     def opening(self, title=None, body=None) -> dict:
-        return {"id": "e2", "title": {"body": self.GOOD["title"]["body"] if title is None else title},
+        return {"id": "e8", "title": {"body": self.GOOD["title"]["body"] if title is None else title},
                 "body": self.GOOD["body"] if body is None else body}
 
     def test_a_drafts_title_ends_with_its_issue_and_is_refused_on_any_problem_of_the_titles_rule(self):
@@ -1740,6 +1740,55 @@ def a_bundle(*sections) -> bytes:
     return "".join(sections).encode()
 
 
+WORK = "factory-work/issue-838-1"
+PUSHED = "c" * 40
+
+
+def a_work(data: bytes) -> dict:
+    """What `job` gives a push and an opening: its fetch hands `data` over."""
+    return {"reader": "the reader", "branch": WORK, "branch_head": None, "login": "factory[bot]", "judged": None,
+            "runs": {"runs": [], "unidentified": [], "complete": True, "reads": 0, "github_ids": {}},
+            "fetch": lambda artifact, digest: data if (artifact, digest) == ("bundle", push_effect(data)["bundle"][
+                "digest"]) else b""}
+
+
+class Dispatch:
+    """`harness/push.py`'s push, `harness/open_draft.py`'s opening and its recovery, each recorded as `job` called it,
+    and when: each is tested whole in its own module (tests/test_harness.py)."""
+
+    def __init__(self, landed=(PUSHED, WORK), why=None, recovers=None):
+        self.landed, self.why, self.recovers = landed, why, recovers
+        self.order, self.pushed, self.opened, self.recovered = [], [], [], []
+
+    def __enter__(self):
+        def push(reader, sender, told):
+            self.order.append("push")
+            self.pushed.append((reader, sender, told))
+            return self.landed, self.why
+
+        def open_draft(reader, sender, told):
+            self.order.append("open")
+            self.opened.append((reader, sender, told))
+            return apply.opened(told["effect"], told["issue"], told["branch"],
+                                {"state": "applied", "number": 7, "head": told["branch"]})
+
+        def recovered(reader, told, runs, role):
+            self.recovered.append((reader, told, runs, role, list(self.order)))
+            return (None, self.recovers) if self.recovers else (dict(told, paths=["docs/a.md"], previous=[]), None)
+        self.patches = [unittest.mock.patch.object(apply.pushing, "push", push),
+                        unittest.mock.patch.object(apply.open_draft, "open_draft", open_draft),
+                        unittest.mock.patch.object(apply.open_draft, "recovered", recovered),
+                        unittest.mock.patch.object(apply.sending, "transport",
+                                                   lambda live, repo, branch: ("sender", live, repo, branch))]
+        for patch in self.patches:
+            patch.start()
+        return self
+
+    def __exit__(self, *raised):
+        for patch in self.patches:
+            patch.stop()
+
+
 def push_effect(data: bytes) -> dict:
     return {"id": "e9", "bundle": {"artifact": "bundle", "digest": "sha256:" + hashlib.sha256(data).hexdigest()}}
 
@@ -2078,7 +2127,7 @@ class Job(unittest.TestCase):
         self.assertEqual((ended["outcome"], ended["reason"]), ("item", "finding_not_in_hunk"))
 
     def go(self, res, refusing=False, write=None, mint_refuses=None, task=None, records=None, context=None,
-           revoked=True, config=None, facts=None, change=RAW, held=None):
+           revoked=True, config=None, facts=None, change=RAW, held=None, work=None):
         calls = {"mint": [], "revoke": 0, "written": [], "diff": 0}
         given = facts
 
@@ -2120,7 +2169,7 @@ class Job(unittest.TestCase):
             return {"state": "applied", "key": "PRR_kwDOA7", "surfaces": surfaces}
         with unittest.mock.patch.object(apply.task_, "diff_of", diff_of):
             record, ended = apply.job(task or the_task(), res, read, wrote, mint, ROLE, config or self.CONFIG, NOW,
-                                      held=held)
+                                      held=held, work=work)
         self.assertEqual(shared.errors(record, "applied"), [])
         self.assertEqual(shared.errors(ended, "outcome"), [])
         return record, ended, calls
@@ -2209,6 +2258,12 @@ class Job(unittest.TestCase):
             record, ended, calls = self.go(res, task=task)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], calls["written"]),
                              (("item", code), [], []), title)
+        # And a draft over GitHub's bounds in bytes, which `adapters/opening.py` counts, is refused alike (0238).
+        res = result(effects=dict(result()["effects"], open_pull_request=[Opening().opening()]))
+        with unittest.mock.patch.object(apply.open_draft.port, "refusal", lambda title, body: "opening_title_bytes"):
+            record, ended, calls = self.go(res, task=task)
+        self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], calls["written"]),
+                         (("item", "opening_title_bytes"), [], []))
 
     def test_a_push_is_held_before_anything_is_minted_and_its_refusal_recorded(self):  # issue 139
         data = a_bundle(changed("docs/a.md"))
@@ -2232,16 +2287,19 @@ class Job(unittest.TestCase):
         # A Result that asks for a push, and no hold given, is refused, the Factory's: no push lands unheld.
         record, ended, calls = self.go(res, task=task)
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"]), (("environment", "push_not_held"), []))
-        # Held and let through, the push is written first, on the commit the Decision admitted, by a token minted after.
-        app = copy.deepcopy(APPS["apps"]["pr-review"])
-        app["permissions"]["contents"] = {"level": "write", "needs": app["permissions"]["contents"]["needs"] + ["effect:push_commits"]}
-        needs = dict(APPS["needs"], **{"effect:push_commits": {"permission": "contents", "level": "write"}})
-        record, ended, calls = self.go(res, task=task, held=holding(None), config=dict(self.CONFIG, app=app, needs=needs))
-        self.assertEqual([kind for _, kind, _ in calls["written"]], ["push_commits", "submit_review", "create_check_run"])
-        self.assertEqual(calls["written"][0][2], {"commit": HEAD, "bundle": push_effect(data)["bundle"]})
+        # Held and let through, the push is sent first, by `harness/push.py` on the work branch, on top of the commit the
+        # Decision admitted, by a token minted after; the Effects after it are written.
+        with Dispatch() as sent:
+            record, ended, calls = self.go(res, task=task, held=holding(None), config=self.granting(), work=a_work(data))
+        self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
+        self.assertEqual(sent.pushed, [("the reader", ("sender", "a transport with the token", ITEM["repo"], WORK), {
+            "repo": ITEM["repo"], "branch": WORK, "parent": HEAD, "head": None,
+            "message": "pr-review: the work of run %s for issue #838" % RUN, "patch": data, "judged": None})])
+        self.assertEqual(record["effects"][0], {"id": "e9", "type": "push_commits", "state": "applied", "key": PUSHED,
+                                                "reason": None, "branch": WORK})
         self.assertEqual(calls["mint"][0]["contents"], "write")
         # Without a grant for it, the token is never minted wider than the Effects: the push waits on its write.
-        record, ended, calls = self.go(res, task=task, held=holding(None))
+        record, ended, calls = self.go(res, task=task, held=holding(None), work=a_work(data))
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"]), (("environment", "effect_not_grantable"), []))
         # Held after every other check: a Result refused for itself is never held, nor is one that pushes nothing.
         seen.clear()
@@ -2256,6 +2314,101 @@ class Job(unittest.TestCase):
         # Nor may a Role the Task does not permit to push ask for one.
         record, ended, calls = self.go(res, held=holding(None))
         self.assertEqual((ended["outcome"], ended["reason"], seen), ("item", "effect_not_permitted", []))
+
+    def granting(self) -> dict:
+        """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
+        app = copy.deepcopy(APPS["apps"]["pr-review"])
+        app["permissions"]["contents"] = {"level": "write",
+                                          "needs": app["permissions"]["contents"]["needs"] + ["effect:push_commits"]}
+        app["permissions"]["pull_requests"]["needs"] = app["permissions"]["pull_requests"]["needs"] + [
+            "effect:open_pull_request"]
+        needs = dict(APPS["needs"], **{"effect:push_commits": {"permission": "contents", "level": "write"},
+                                       "effect:open_pull_request": {"permission": "pull_requests", "level": "write"}})
+        return dict(self.CONFIG, app=app, needs=needs)
+
+    def opening(self, *effects, **over):
+        """An issue's Run that pushes `data` and opens its draft, or opens it alone, run through `job`."""
+        task = the_task(item=Opening.ISSUE, permitted_effects=["push_commits", "open_pull_request", "submit_review",
+                                                               "create_check_run"])
+        res = result(effects=dict(result()["effects"], **dict(effects)))
+        return self.go(res, task=task, config=self.granting(), **dict({"held": lambda effects: None}, **over))
+
+    def test_a_push_and_its_opening_are_sent_in_order_from_the_commit_it_landed(self):  # issues 838, 342
+        data = a_bundle(changed("docs/a.md"), moved("docs/b.md", "docs/c.md"))
+        with Dispatch() as sent:
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                ("open_pull_request", [Opening().opening()]), work=a_work(data))
+        self.assertEqual(sent.order, ["push", "open"])
+        self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
+        # The opening is told the commit the push landed and the paths its patch changed, the draft as `apply` made
+        # it, and the work's login, never the Result's.
+        title, body = draft.draft(Opening.GOOD, 838)[1]
+        self.assertEqual(sent.opened, [("the reader", "a transport with the token", {
+            "effect": "e8", "issue": 838, "repo": ITEM["repo"], "branch": WORK, "commit": PUSHED, "judged": None,
+            "title": title, "body": body, "login": "factory[bot]", "paths": ["docs/a.md", "docs/c.md"],
+            "previous": ["docs/b.md"]})])
+        # Its record holds both, the push by its commit and branch, the opening by its pull request (issue 342).
+        self.assertEqual([(e["type"], e["state"], e["key"], e.get("branch")) for e in record["effects"]][:2],
+                         [("push_commits", "applied", PUSHED, WORK), ("open_pull_request", "applied", "7", None)])
+        self.assertEqual((calls["mint"][0]["pull_requests"], sent.recovered), ("write", []))
+        # A push read back on another branch than its own is not recorded as landed, and nothing opens from it.
+        with Dispatch(landed=(PUSHED, "main")) as sent:
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                ("open_pull_request", [Opening().opening()]), work=a_work(data))
+        self.assertEqual([(e["state"], e["reason"]) for e in record["effects"]][:2],
+                         [("failed", "not_read_back"), ("refused", "push_not_applied")])
+        self.assertEqual(sent.order, ["push"])
+
+    def test_a_push_not_applied_leaves_the_opening_refused_and_never_sent(self):  # issue 838
+        data = a_bundle(changed("docs/a.md"))
+        for landed, why, state in ((None, "push_base_moved", "refused"), (None, None, "failed"),
+                                   (("", WORK), None, "failed"), ((None, WORK), None, "failed")):
+            with Dispatch(landed=landed, why=why) as sent:
+                record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                    ("open_pull_request", [Opening().opening()]), work=a_work(data))
+            self.assertEqual([(e["type"], e["state"], e["reason"]) for e in record["effects"]][:2],
+                             [("push_commits", state, why or "not_read_back"),
+                              ("open_pull_request", "refused", "push_not_applied")], why)
+            self.assertEqual((sent.order, ended["outcome"], ended["reason"]),
+                             (["push"], "environment", "effect_failed"), why)
+            self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
+
+    def test_the_bundle_is_taken_again_by_its_digest_before_anything_is_minted(self):  # issues 838, 314
+        data = a_bundle(changed("docs/a.md"))
+        bad = b"diff --git no patch\n"
+        bad_effect = push_effect(bad)
+
+        def raising(err):
+            def fetch(artifact, digest):
+                raise err
+            return fetch
+        # Until a Run hands a bundle over (issue 314), the default fetch takes none: the Factory's.
+        cases = ((dict(a_work(data)), push_effect(data), ("environment", "bundle_unfetched")),
+                 (dict(a_work(data), fetch=raising(bundle.Unfetched("x"))), push_effect(data),
+                  ("environment", "bundle_unfetched")),
+                 (dict(a_work(data), fetch=raising(github.Unanswered("x"))), push_effect(data),
+                  ("environment", "bundle_unfetched")),
+                 (dict(a_work(data), fetch=raising(OSError("x"))), push_effect(data),
+                  ("environment", "bundle_unfetched")),
+                 (dict(a_work(data), fetch=raising(bundle.NotHandedOver("x"))), push_effect(data),
+                  ("item", "bundle_not_handed_over")),
+                 (dict(a_work(data), fetch=lambda a, d: data + b" "), push_effect(data),
+                  ("item", "bundle_digest_differs")),
+                 (dict(a_work(data), fetch=lambda a, d: data.decode()), push_effect(data),
+                  ("item", "bundle_digest_differs")),
+                 (dict(a_work(bad)), bad_effect, ("item", "bundle_unreadable")))
+        del cases[0][0]["fetch"]
+        for work, effect, why in cases:
+            with Dispatch() as sent:
+                record, ended, calls = self.opening(("push_commits", [effect]), work=work)
+            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order), (why, [], []), why)
+            self.assertEqual(record["effects"][0]["state"], "refused", why)
+        # A push to a repo not the Factory's own is refused before its bundle is taken (the 11-28 ruling).
+        with Dispatch() as sent, unittest.mock.patch("harness.push._home", lambda: {"repo": "o/other"}):
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data),
+                                                held=lambda effects: ("environment", "bundle_unfetched"))
+        self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
+                         (("environment", "consumer_manifest_unread"), [], []))
 
     def test_an_owners_ruling_is_recorded_whatever_its_result_writes(self):  # issue 389
         # The owner's ruling Run on the author's answer: its decision is recorded in applied/1, as the ruling the Kernel

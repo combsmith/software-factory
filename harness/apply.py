@@ -34,10 +34,12 @@ import json
 import re
 
 from adapters import github, identity
-from adapters.applied import OPENED
+from adapters import push as sending
+from adapters.applied import LANDED, OPENED, PUSHED
 from adapters.rules import UNREADABLE as LIST_UNREADABLE
-from harness import engine, shared
-from harness import draft as draft_
+from guards import judged
+from harness import bundle, engine, open_draft, shared
+from harness import push as pushing
 from harness import task as task_
 from kernel import derive, gate
 from kernel import terms as t
@@ -45,9 +47,10 @@ from kernel.coverage import covered
 from kernel.decide import decide
 from tools.hooks import protected
 
-# The order `apply` writes in: effect/1's, one list for each type (section 3.6), a push first. No Role resolves a
-# thread: the Lens rules, and resolving is the Kernel's act, which the queue App carries out (issue 389).
-ORDER = ("push_commits", "submit_review", "create_check_run", "comment")
+# The order `apply` writes in: effect/1's, one list for each type (section 3.6), a push first, the opening next
+# (decision 0238). No Role resolves a thread: the Lens rules, and resolving is the Kernel's act, which the queue App
+# carries out (issue 389).
+ORDER = ("push_commits", "open_pull_request", "submit_review", "create_check_run", "comment")
 # The halves of a Disposition, and the kind of Role that may make each (section 3.8).
 PROPOSES = "author"
 DECIDES = "owner"
@@ -78,6 +81,12 @@ WORK_BRANCH = re.compile(t.WORK_BRANCH)
 CODE = re.compile(r"[a-z_]+")
 # The longest path a posted Finding may name (decision 0145).
 PATH_LONGEST = 4096
+# `job`'s `work`, what a push and an opening are given (issue 838), and `fetch`, if given; with none, either is
+# refused, `work_not_given`, and an opening after a push that did not land, `push_not_applied`.
+WORK = ("reader", "branch", "branch_head", "login", "judged", "runs")
+MESSAGE = "%s: the work of run %s for issue #%d"
+NOT_GIVEN = "work_not_given"     # a push or an opening with no work given
+NOT_APPLIED = "push_not_applied"    # an opening after a push that did not land
 
 
 def push_refusal(paths, previous_paths, protected_list):
@@ -113,7 +122,7 @@ def opened(effect_id: str, issue: int, branch: str, back) -> dict:
     zero, and only for one read back on `branch`, the work branch the Run was admitted to open, which names `issue`,
     the issue the Run serves: one on another branch, or another issue's, is not the one this Run opened, and recording
     it would bind it to this Run's issue. A refusal or a failure keeps its reason where that is a code; anything less is
-    `failed`, `not_read_back`. No Effect opens one yet: slice 2's push Effect, with the opening Run, calls this."""
+    `failed`, `not_read_back`. `harness/open_draft.py` gives it for the opening `job` dispatches."""
     back = back if isinstance(back, dict) else {}
     state, number, reason = back.get("state"), back.get("number"), back.get("reason")
     shaped = WORK_BRANCH.fullmatch(branch) if isinstance(branch, str) else None
@@ -193,6 +202,99 @@ def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict
     return None
 
 
+def _given(work, item: dict) -> bool:
+    """Whether `work` is `WORK`, its branch, on an issue's Run, that issue's."""
+    if type(work) is not dict or not set(WORK) <= set(work) <= set(WORK) | {"fetch"}:
+        return False
+    shaped = WORK_BRANCH.fullmatch(work["branch"]) if isinstance(work["branch"], str) else None
+    return bool(shaped) and isinstance(work["login"], str) and bool(work["login"]) \
+        and callable(work.get("fetch", bundle.fetch_bundle)) \
+        and (item["type"] != "issue" or shaped.group(1) == str(item["number"]))
+
+
+def _fetched(said: dict, fetch) -> tuple:
+    """The bundle taken by its digest, or `(None, (fault, code))` as `harness/bundle.py`'s `held` gives them."""
+    try:
+        data = fetch(said["artifact"], said["digest"])
+    except bundle.NotHandedOver:
+        return None, ("item", "bundle_not_handed_over")
+    except (bundle.Unfetched, github.Unanswered, OSError):
+        return None, ("environment", "bundle_unfetched")
+    if not isinstance(data, bytes) or said["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():
+        return None, ("item", "bundle_digest_differs")
+    return data, None
+
+
+def _others(runs, run: str, github_run):
+    """`runs` without this Run (I-38): its record, GitHub ids and nameless listing; any other shape passes as read."""
+    if type(runs) is not dict:
+        return runs
+    out = dict(runs)
+    if isinstance(runs.get("runs"), list):
+        out["runs"] = [r for r in runs["runs"] if not (isinstance(r, dict) and r.get("run") == run)]
+    if isinstance(runs.get("unidentified"), list):
+        out["unidentified"] = [u for u in runs["unidentified"] if not _this_run(u, github_run)]
+    if isinstance(runs.get("github_ids"), dict):
+        out["github_ids"] = {k: v for k, v in runs["github_ids"].items() if k != run}
+    return out
+
+
+def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run) -> tuple:
+    """`(told, None)`, what the push and the opening are told, or `(None, (fault, code))`, before any token is minted."""
+    pushes, openings = result["effects"].get(PUSHED) or (), result["effects"].get(OPENED) or ()
+    if not pushes and not openings:
+        return {}, None
+    item = admit["item"]
+    if not _given(work, item):
+        return None, ("environment", NOT_GIVEN)
+    told, branch, paths = {}, work["branch"], None
+    for push in pushes:
+        data, why = _fetched(push["bundle"], work.get("fetch", bundle.fetch_bundle))
+        if why is not None:
+            return None, why
+        paths = bundle.names(data)
+        if paths is None:
+            return None, ("item", "bundle_unreadable")
+        issue = int(WORK_BRANCH.fullmatch(branch).group(1))
+        told[PUSHED] = {"repo": item["repo"], "branch": branch, "parent": head, "head": work["branch_head"],
+                        "message": MESSAGE % (role["name"], admit["run"], issue), "patch": data,
+                        "judged": work["judged"]}
+    for opening in openings:
+        why, made = open_draft.text(opening, item["number"])
+        if why is not None:
+            return None, ("item", why)
+        title, body = made
+        said = {"effect": opening["id"], "issue": item["number"], "repo": item["repo"], "branch": branch,
+                "commit": None, "judged": work["judged"], "title": title, "body": body, "login": work["login"]}
+        if paths is not None:
+            told[OPENED] = dict(said, paths=list(paths[0]), previous=list(paths[1]))
+            continue
+        said, why = open_draft.recovered(work["reader"], dict(said, commit=work["branch_head"]),
+                                         _others(work["runs"], admit["run"], github_run), role["name"])
+        if why is not None:
+            return None, ("environment" if why.endswith("_unread") else "item", why)
+        told[OPENED] = said
+    return told, None
+
+
+def _sent(work: dict, transport, kind: str, req: dict, written: list, write) -> dict:
+    """One Effect's read-back: a push by `harness/push.py`, an opening by `harness/open_draft.py`, others by `write`."""
+    if kind == PUSHED:
+        sender = sending.transport(transport, req["repo"], req["branch"])
+        landed, why = pushing.push(work["reader"], sender, req) if sender is not None else (None, "push_not_sent")
+        if why is not None:
+            return {"state": "refused", "reason": why}
+        # Only a commit on the branch it was told has landed.
+        return {"state": "applied", "key": landed[0], "branch": landed[1]} if landed and landed[1] == req["branch"] \
+            and isinstance(landed[0], str) and sending.SHA.fullmatch(landed[0]) else {}
+    if kind == OPENED:
+        if req["commit"] is None:
+            req = dict(req, commit=next(back["key"] for _, k, back in written if k == PUSHED))
+        entry = open_draft.open_draft(work["reader"], transport, req)
+        return {"state": entry["state"], "key": entry["key"], "reason": entry["reason"]}
+    return write(transport, kind, req)
+
+
 def _effects(task: dict, result: dict, facts: dict, advisory):
     effects = result["effects"]
     if any(kind not in task["permitted_effects"] for kind in effects if effects[kind]):
@@ -204,7 +306,7 @@ def _effects(task: dict, result: dict, facts: dict, advisory):
     # closing line, before any token is minted: a refused draft is the Role's attempt. Only an issue's Run opens one.
     for opening in effects.get("open_pull_request", ()):
         item = task["item"]
-        why = draft_.draft(opening, item["number"])[0] if item["type"] == "issue" else "opening_not_on_issue"
+        why = open_draft.text(opening, item["number"])[0] if item["type"] == "issue" else "opening_not_on_issue"
         if why:
             return why
     # A review is recovered as this App's one on this commit (section 3.6): a second would be read back as the first.
@@ -418,15 +520,15 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
 NO_COMMENT = "This review raises no new finding that gates."
 
 
-def requests(task: dict, result: dict, head: str, role: dict, since: str = None) -> list:
+def requests(task: dict, result: dict, head: str, role: dict, since: str = None, told=None) -> list:
     """`(effect id, type, request)` for each Effect, in the order written. What each request carries beyond the
     Result's own words is `apply`'s: the commit, the event, the check run's name and conclusion and its key, and for a
     comment, which has no key, when the Run began and its place among the Run's comments, by which it is recovered."""
     raised = {f["ref"]: f for f in result["findings"]}
     out = []
-    # A push lands on top of the commit the Decision admitted; the branch is the item's, never the Result's.
-    for push in result["effects"].get("push_commits", ()):
-        out.append((push["id"], "push_commits", {"commit": head, "bundle": dict(push["bundle"])}))
+    # A push lands on the admitted commit, the opening after it; the branch is the work's.
+    for kind in (PUSHED, OPENED):
+        out += [(e["id"], kind, told[kind]) for e in result["effects"].get(kind, ())]
     for review in result["effects"].get("submit_review", ()):
         out.append((review["id"], "submit_review", {
             "commit": head, "event": "COMMENT",
@@ -471,9 +573,13 @@ def applied(task: dict, result: dict, written: list, role: dict, refused=None, r
     for effect_id, kind, back in written:
         state, key, surfaces = back.get("state"), back.get("key"), back.get("surfaces") or {}
         refs = [ref for e, _, ref in posts(result["effects"]) if e == effect_id]
+        # A push is recorded with its branch, which `landed` reads.
+        branch = back.get("branch") if kind == PUSHED else None
         if state in ("applied", "already_applied") and isinstance(key, str) and key and all(
-                _surface(kind, key, ref, surfaces.get(ref)) for ref in refs):
-            effects.append({"id": effect_id, "type": kind, "state": state, "key": key, "reason": None})
+                _surface(kind, key, ref, surfaces.get(ref)) for ref in refs) \
+                and (kind != PUSHED or isinstance(branch, str) and WORK_BRANCH.fullmatch(branch)):
+            effects.append(dict({"id": effect_id, "type": kind, "state": state, "key": key, "reason": None},
+                                **({"branch": branch} if kind == PUSHED else {})))
             for ref in refs:
                 findings.append(_finding(task, role, raised[ref], kind, key, surfaces[ref]))
         elif state in ("failed", "refused") and back.get("reason"):
@@ -545,7 +651,7 @@ def taken(data: bytes, digest: str):
     return result if not shared.errors(result, "result") else None
 
 
-def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: str, held=None) -> tuple:
+def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: str, held=None, work=None) -> tuple:
     """`(applied/1, outcome/1)` for one Result. `read()` is the item read again, `(facts, head, runs, context, diff)`,
     `diff()` its diff's bytes, read only for a completed Result that posts a Finding and that every check needing no diff
     let through, from which the Task's diff is built again as the Run was given it (decisions 0146 and 0148);
@@ -583,19 +689,26 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     if off is not None:
         record = applied(admit, result, [], role, refused=off)
         return record, outcome(admit, record, ("item", off))
-    # A push is held to the base's list before any token is minted: refused, nothing is written (issue 139).
+    # A push is held to the base's list before any token is minted: refused, nothing is written (issue 139); one to a
+    # repo not the Factory's own, before its bundle is taken (the 11-28 ruling).
     if result["status"] == "completed" and result["effects"].get("push_commits"):
-        pushed = held(result["effects"]) if held is not None else ("environment", "push_not_held")
+        why = judged.consumer(admit["item"]["repo"], pushing._home()["repo"])
+        pushed = ("environment", why) if why is not None else held(result["effects"]) if held is not None \
+            else ("environment", "push_not_held")
         if pushed is not None:
             record = applied(admit, result, [], role, refused=pushed[1])
             return record, outcome(admit, record, pushed)
+    told, refused = _dispatch(admit, result, head, work, role, config["github_run"])
+    if refused is not None:
+        record = applied(admit, result, [], role, refused=refused[1])
+        return record, outcome(admit, record, refused)
     # When the Run began: its record's start, or, while it is listed before its name, its run's creation (decision
     # 0036). Neither read, a comment on the item cannot be recovered, and is refused as unreadable.
     since = next((r["started_at"] for r in runs if r["run"] == admit["run"]), None)
     if since is None and isinstance(context.get("unidentified_runs"), list):
         since = next((u["created_at"] for u in context["unidentified_runs"] if _this_run(u, config["github_run"])),
                      None)
-    asked = requests(admit, result, head, role, since)
+    asked = requests(admit, result, head, role, since, told)
     ruled = rulings(result, facts)
     # A comment on the item is recovered by when the Run began: not read, nothing is minted and nothing written.
     if since is None and any(kind == "comment" and req["on"] == "item" for _, kind, req in asked):
@@ -613,6 +726,10 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     written = []
     try:
         for effect_id, kind, req in asked:
+            # A draft opens from the commit the push landed: a push that did not leaves the opening refused, unsent.
+            if kind == OPENED and any(k == PUSHED and back.get("state") not in LANDED for _, k, back in written):
+                written.append((effect_id, kind, {"state": "refused", "reason": NOT_APPLIED}))
+                continue
             # A credential GitHub would not take ends every later write on it.
             if any(back.get("reason") == "token_refused" for _, _, back in written):
                 written.append((effect_id, kind, {"state": "refused", "reason": "token_refused"}))
@@ -624,7 +741,7 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
                 written.append((effect_id, kind, {"state": "failed", "reason": "earlier_comment_unwritten"}))
                 continue
             try:
-                written.append((effect_id, kind, write(transport, kind, req)))
+                written.append((effect_id, kind, _sent(work, transport, kind, req, written, write)))
             except (github.Unanswered, OSError, ValueError, KeyError, TypeError):
                 # A write that raised is a failed Effect, never a claim.
                 written.append((effect_id, kind, {"state": "failed", "reason": "effect_raised"}))
