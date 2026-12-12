@@ -154,34 +154,42 @@ def _cases(parsed: dict) -> set:
     classes = {(rel, node.name): node for rel, tree in parsed.items() if tree is not None
                for node in tree.body if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
-    known, read = {}, {}
+    known, read, found = {}, {}, {}
 
-    def bases(rel: str, node: ast.ClassDef) -> list:
+    def bases(key) -> list:
+        if key in found:
+            return found[key]
+        rel, node = key[0], classes[key]
         bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], rel))
-        found = []
+        found[key] = []
         for base in node.bases:
             first, _, rest = _chain(base).partition(".")
-            if not rest and (rel, first) in classes:
-                found.append((rel, first))
+            if not rest and (rel, first) in classes and classes[(rel, first)].lineno < node.lineno:
+                found[key].append((rel, first))
             elif first in bound:
                 module, _, name = (bound[first] + ("." + rest if rest else "")).rpartition(".")
-                found.append("unittest" if module == "unittest" and name.endswith("TestCase") else (paths.get(module), name))
-        return found
+                found[key].append("unittest" if module.split(".")[0] == "unittest" and name.endswith("TestCase")
+                                  else (paths.get(module), name))
+        return found[key]
 
-    def kind(key) -> tuple:
-        """(whether `key` derives from a TestCase, whether it has a test method); a base not found has neither."""
-        if key == "unittest":
-            return True, False
-        if key not in classes or key in known:
-            return known.get(key, (False, False))
-        known[key] = (False, False)     # a cycle of bases ends here
-        node = classes[key]
-        both = [kind(base) for base in bases(key[0], node)]
-        known[key] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
-            isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test") for item in node.body))
-        return known[key]
-
-    return {key for key in classes if all(kind(key))}
+    # (whether a class derives from a TestCase, whether it has a test method); a base not found or on a cycle has
+    # neither. A stack, not recursion, so a long chain of bases cannot fail the selection.
+    for key in classes:
+        stack, open_ = [key], set()
+        while stack:
+            top = stack[-1]
+            if top in known:
+                stack.pop()
+            elif top not in open_:
+                open_.add(top)
+                stack += [base for base in bases(top) if base in classes and base not in known and base not in open_]
+            else:
+                both = [known.get(base, (base == "unittest", False)) for base in bases(top)]
+                known[top] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
+                    isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
+                    for item in classes[top].body))
+                stack.pop()
+    return {key for key in classes if all(known[key])}
 
 
 def touched(diff: str) -> dict:
@@ -226,6 +234,7 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             continue
         classes = [node for node in (parsed.body if parsed else ()) if isinstance(node, ast.ClassDef)
                    and (rel, node.name) in cases]
+        edits = set()
         if rel in changed:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
@@ -233,12 +242,13 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
                                                    if at <= len((tree / rel).read_text().splitlines())):
                 first.append(dotted)
                 continue
+            edits = {node.name for node, span in spans if span & edited}
             first += [dotted + "." + node.name for node, span in spans if span & edited]
         if parsed is None:
             continue
         bound = imports(parsed, rel)
         names = {name for name, named in bound.items() if any(p in modules for p in _prefixes(named))}
-        helpers = set()
+        helpers = set(edits)    # an edited class carries its edit to each class here that names it, as a subclass does
         grown = True
         while grown:    # a helper or a base at the top that reaches a change carries it to whatever names it
             more = {name for node in parsed.body if _defines(node) - helpers
