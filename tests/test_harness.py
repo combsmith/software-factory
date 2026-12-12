@@ -4015,6 +4015,26 @@ class StructureCost(unittest.TestCase):
         index = structure.index(structure.parse(files["b.py"]), "b.py")
         self.assertEqual(max(len(chain.split(".")) for chain in index["chain"]), structure.CHAIN)
 
+    def test_a_long_module_name_is_never_joined_to_each_name_imported_from_it(self):
+        # Joined to each name, such a file took 6.6 s on the desk, and distinct names held a copy each.
+        names = "(\n" + ("b," * 999 + "\n") * 150 + ")\n"
+        files = {"a.py": "def f():\n    pass\n", "b.py": "from " + "a" * 3700000 + " import " + names + "from a import f\nf()\n"}
+        self.assertLess(len(files["b.py"]), structure.FILE_BYTES)
+        self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
+        self.assertIn("called from: b.py\n", self.shown)
+        tree = structure.parse("from %s import %s\n" % ("a" * 100000, ", ".join("b%d" % i for i in range(200))))
+        self.assertEqual(structure.imports(tree, ""), {})
+        shadowed = "from a import f\nfrom %s import g as f\n" % ("z" * 201)
+        self.assertEqual(structure.imports(structure.parse(shadowed), ""), {})
+        kept = "from a import keep, f, g\nfrom %s import f, x as g\n" % ("z" * 201)
+        self.assertEqual(structure.imports(structure.parse(kept), ""), {"keep": "a.keep"})
+        climbed = structure.parse("from ..%s import b\n" % ("m" * 20))
+        self.assertEqual(structure.imports(climbed, "p." + "q" * 180), {"b": "p." + "m" * 20 + ".b"})
+        self.assertEqual(structure.imports(structure.parse("from .%s import b\n" % ("m" * 20)), "p" * 190), {})
+        self.assertIsNone(structure.PATH.fullmatch("a" * (structure.MODULE + 1) + ".py"))
+        longest = "a" * structure.MODULE
+        self.assertEqual(structure.imports(structure.parse("from %s import b\n" % longest), ""), {"b": longest + ".b"})
+
     def test_many_test_cases_each_cost_no_more_than_their_own_lines(self):
         # Each case searching every use took about 10 s on the desk.
         n = 16000
