@@ -20,7 +20,7 @@ ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid"
 CALC = "def doubled(x):\n    return x * 2\n"
 SHOW = "from pkg import calc\n\n\ndef shown(x):\n    return str(calc.doubled(x))\n"
 TESTS = ("import unittest\n\nfrom pkg import show\n\n\nclass Shown(unittest.TestCase):\n    def test_two(self):\n"
-         "        self.assertEqual(show.shown(1), '2')\n\n\nclass Apart(unittest.TestCase):\n    def test_one(self):\n"
+         "        self.assertEqual(show.shown(1), '2')\n\n\nclass Within(unittest.TestCase):\n    def test_one(self):\n"
          "        self.assertEqual(1, 1)\n")
 NAMED = ("import json\nimport unittest\n\n\nclass Read(unittest.TestCase):\n    def test_read(self):\n"
          "        json.loads(open('config/size.json').read())\n")
@@ -49,7 +49,8 @@ def ran(environ: dict, root: pathlib.Path, **given) -> tuple:
     with redirect_stdout(out):
         code = reach_run.main(environ, root, **given)
     lines = out.getvalue().splitlines()
-    return code, lines, json.loads(lines[-1].partition(" ")[2])
+    tag, _, body = lines[-1].partition(" ")
+    return code, lines, json.loads(body) if tag == "reach/1" else None
 
 
 def alive(pid: int) -> bool:
@@ -98,7 +99,7 @@ class Select(unittest.TestCase):
         with tree({}) as at:
             changed = ("pkg/calc.py", "tests/test_show.py")
             self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_show.py": {13}}),
-                             ["tests.test_show.Apart", "tests.test_show.Shown"])
+                             ["tests.test_show.Within", "tests.test_show.Shown"])
             self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_show.py": {3}}),
                              ["tests.test_show"])
         with tree({"tests/test_show.py": TESTS + "\n    def broken(:\n"}) as at:
@@ -140,7 +141,7 @@ class Run(unittest.TestCase):
     def test_a_failed_test_is_red_on_the_line_that_defines_it(self):
         with tree({}) as at:
             out = ("======\nFAIL: test_two (tests.test_show.Shown.test_two)\n------\n"
-                   "======\nERROR: test_one (tests.test_show.Apart)\n------\n")
+                   "======\nERROR: test_one (tests.test_show.Within)\n------\n")
             self.assertEqual(reach_run.failures(pathlib.Path(at), "tests.test_show", 1, out),
                              [{"code": "test_red", "path": "tests/test_show.py", "line": 7},
                               {"code": "test_red", "path": "tests/test_show.py", "line": 12}])
@@ -197,7 +198,7 @@ class Run(unittest.TestCase):
 
     def test_a_session_already_gone_still_gives_the_runs_status(self):
         with tree({}) as at, mock.patch.object(reach_run.os, "killpg", side_effect=ProcessLookupError):
-            status, output = reach_run.run_one(pathlib.Path(at), "tests.test_show.Apart", 60)
+            status, output = reach_run.run_one(pathlib.Path(at), "tests.test_show.Within", 60)
         self.assertEqual(status, 0, output)
 
 
