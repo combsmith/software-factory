@@ -445,6 +445,42 @@ class Advise(unittest.TestCase):
             self.assertEqual((codes(results), azure_.sent), ({"astra": code, "kimi": code}, []), made)
             self.assertNotIn("diff", [name for name, _ in read])
 
+    def test_a_google_quota_or_rate_limit_answer_is_rate_limited_and_holds_up_no_other_reader(self):
+        # Google's host takes its own key (decision 1893). A 429 of its quota, of any body and no short wait, is that
+        # reader's `rate_limited` after one ask; every other reader is asked as before.
+        google, azure_key, google_key = "generativelanguage.googleapis.com", "a" * 32, "g" * 32
+        exhausted = {"code": 429, "message": "Resource has been exhausted (e.g. check quota).", "status": "RESOURCE_EXHAUSTED"}
+        env = dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY=google_key)
+        for order in (["coderabbit", "astra", "kimi"], ["coderabbit", "kimi", "astra"]):
+            def moved(changed: dict, order=order) -> None:
+                changed["readers"]["kimi"]["host"] = google
+                changed["advisory"] = order
+            for quota in ({"status": 429, "headers": {}, "body": [{"error": exhausted}]},
+                          {"status": 429, "headers": {"retry-after": "3600"}, "body": {"error": exhausted}},
+                          {"status": 429, "headers": {}, "body": "quota exceeded"}):
+                answers = [response(), quota] if order[1] == "astra" else [quota, response()]
+                results, azure_, clock = advised(answers, readers=moved, env=env)
+                self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("incomplete", "rate_limited", 0, 1)},
+                                 (order, quota))
+                self.assertEqual(({made[:2] for made in azure_.made}, clock.slept, spent(azure_)[0]),
+                                 ({(config()["readers"]["astra"]["host"], azure_key), (google, google_key)}, [], 2))
+        # With Google's key alone, the Azure reader is no_key and the Google reader is asked under its own.
+        results, azure_, _ = advised([completion()], readers=lambda changed: changed["readers"]["kimi"].update(host=google),
+                                     env=dict(FIRST, ADVISORY_GOOGLE_KEY=google_key))
+        self.assertEqual((codes(results)["astra"], codes(results)["kimi"][0], [made[:2] for made in azure_.made]),
+                         (("failed", "no_key", 0, 0), "completed", [(google, google_key)]))
+        # With Google's key empty and Bedrock's set, the Google reader is no_key: no other family's key is sent there.
+        results, azure_, _ = advised([response()], readers=lambda changed: changed["readers"]["kimi"].update(host=google),
+                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY="", ADVISORY_BEDROCK_KEY="b" * 32))
+        self.assertEqual((codes(results)["kimi"], [made[:2] for made in azure_.made]),
+                         (("failed", "no_key", 0, 0), [(config()["readers"]["astra"]["host"], azure_key)]))
+        # With all three keys set, a Bedrock reader is asked under Bedrock's: Google's key never goes to AWS.
+        bedrock, bedrock_key = "bedrock-runtime.us-west-2.amazonaws.com", "c" * 32
+        results, azure_, _ = advised([response(), completion()], readers=lambda changed: changed["readers"]["kimi"].update(host=bedrock),
+                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY=google_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+        self.assertEqual((codes(results)["kimi"][0], [made[:2] for made in azure_.made]),
+                         ("completed", [(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)]))
+
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.
         results, azure_, clock = advised([LIMITED, response(), LIMITED, LIMITED])

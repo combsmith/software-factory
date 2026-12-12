@@ -3595,11 +3595,21 @@ class Repo(unittest.TestCase):
         for host in (bedrock["host"], "bedrock-runtime.eu-central-1.amazonaws.com"):
             odd = dict(named, readers={"astra": dict(bedrock, host=host)})
             self.assertEqual((validate(odd, schema), check_examples._readers(odd)), ([], []), host)
+        # So is Google's one host, matched whole, asked a chat alone too (decision 1893).
+        google = dict(bedrock, host="generativelanguage.googleapis.com")
+        self.assertEqual((validate(dict(named, readers={"astra": google}), schema),
+                          check_examples._readers(dict(named, readers={"astra": google}))), ([], []))
         # An Azure resource that happens to be named so is Azure's, asked either API.
-        azure_named = dict(block, host="bedrock-runtime.openai.azure.com", api="responses")
-        self.assertEqual(check_examples._readers(dict(named, readers={"astra": azure_named})), [])
-        self.assertTrue(caught(check_examples._readers(dict(named, readers={"astra": dict(bedrock, api="responses")})),
-                               "the reader astra is on Bedrock, which is asked a chat alone"))
+        for host in ("bedrock-runtime.openai.azure.com", "generativelanguage.openai.azure.com"):
+            azure_named = dict(block, host=host, api="responses")
+            self.assertEqual(check_examples._readers(dict(named, readers={"astra": azure_named})), [], host)
+        for odd in (bedrock, google):
+            self.assertTrue(caught(check_examples._readers(dict(named, readers={"astra": dict(odd, api="responses")})),
+                                   "the reader astra is on Bedrock or Google, which are asked a chat alone"), odd["host"])
+        for host in ("x.generativelanguage.googleapis.com", "generativelanguage.googleapis.com.example.com",
+                     "generativelanguage-googleapis.com", "generativelanguage.googleapisxcom", "generativelanguagexgoogleapis.com",
+                     "generativelanguage.googleapis.com:443", "googleapis.com", "aiplatform.googleapis.com"):
+            self.assertTrue(validate(dict(named, readers={"astra": dict(google, host=host)}), schema), host)
         for host in ("x.bedrock-runtime.us-west-2.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.example.com",
                      "bedrock-runtime.us-gov-west-1.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.cn",
                      "bedrock-runtime-us-west-2.amazonaws.com", "bedrock-runtime.us-west-2xamazonaws.com",
@@ -6286,6 +6296,7 @@ class Workflows(unittest.TestCase):
         reader = "          READER_APP_KEY: ${{ secrets.READER_APP_KEY }}\n"
         advisory = "          ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}\n"
         bedrock = "          ADVISORY_BEDROCK_KEY: ${{ secrets.ADVISORY_BEDROCK_KEY }}\n"
+        google = "          ADVISORY_GOOGLE_KEY: ${{ secrets.ADVISORY_GOOGLE_KEY }}\n"
         cost = good[good.index("      - name: Upload what the readers cost"):good.index("      - name: Run the Engine\n")]
         advice = good[good.index("      - name: Upload each reader's Result"):good.index("      - name: Run the Engine\n")]
         engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
@@ -6334,6 +6345,11 @@ class Workflows(unittest.TestCase):
             "the Bedrock key moved to the model's step": good.replace(bedrock, "").replace(model, model + bedrock),
             "the model's API key beside the Bedrock key": good.replace(
                 bedrock, bedrock + "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"),
+            "the Google key beside the model": good.replace(model, model + google),
+            "the advise step without the Google key": good.replace(google, ""),
+            "the Google key moved to the model's step": good.replace(google, "").replace(model, model + google),
+            "the model's API key beside the Google key": good.replace(
+                google, google + "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"),
             "the advisory key in apply": good.replace("          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n",
                                                       "          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n" + advisory),
             "no advise step": good.replace("        run: python3 -m harness.advise\n", ""),
@@ -6440,7 +6456,7 @@ class Workflows(unittest.TestCase):
         keys = {(): {"name", "on", "permissions", "jobs"},
                 ("job",): {"env", "environment", "if", "needs", "outputs", "permissions", "runs-on", "steps", "timeout-minutes"},
                 ("step",): {"env", "id", "if", "name", "run", "timeout-minutes", "uses", "with"},
-                ("env",): {"ADVISORY_AZURE_KEY", "ADVISORY_BEDROCK_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
+                ("env",): {"ADVISORY_AZURE_KEY", "ADVISORY_BEDROCK_KEY", "ADVISORY_GOOGLE_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
                            "GH_TOKEN", "ITEM", "NAME",
                            "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
                            "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY"},
@@ -6641,7 +6657,7 @@ class Workflows(unittest.TestCase):
 
     def test_a_key_and_its_environment_are_named_by_their_one_file(self):  # decision 0035
         named = {"READER_APP_KEY": "run-jobs.yml", "ADVISORY_AZURE_KEY": "run-jobs.yml", "ADVISORY_BEDROCK_KEY": "run-jobs.yml",
-                 "factory-apply": "run-jobs.yml", "PR_REVIEW_APP_KEY": "run-jobs.yml",
+                 "ADVISORY_GOOGLE_KEY": "run-jobs.yml", "factory-apply": "run-jobs.yml", "PR_REVIEW_APP_KEY": "run-jobs.yml",
                  "factory-run": "run-jobs.yml", "APPROVER_TOKEN": "approve-job.yml", "factory-approve": "approve-job.yml",
                  "CONTROLLER_APP_KEY": "pass.yml", "factory-poller": "pass.yml"}
         for key, owner in named.items():

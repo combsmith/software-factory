@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 HOST = "factory-readers.openai.azure.com"
 BEDROCK = "bedrock-runtime.us-west-2.amazonaws.com"
+GOOGLE = "generativelanguage.googleapis.com"
 KEY = "k" * 32
 ID = "resp_0123456789abcdef"
 ASKED = {"model": "a-deployment", "input": "the prompt", "background": True, "store": True}
@@ -261,6 +262,53 @@ class Transport(unittest.TestCase):
             with self.assertRaises(azure.Unanswered, msg=req):
                 live(opener, BEDROCK).send(req)
         self.assertEqual(len(opener.sent), 1)
+
+    def test_a_google_host_is_asked_a_chat_alone_at_its_own_path_under_a_bearer_key(self):
+        # Google's one host, matched whole, is the third family: its key goes as a Bearer token, never under Azure's
+        # header, and it is asked a chat completion alone, at its own path for the same API (decision 1893).
+        self.assertEqual([azure.family(h) for h in (HOST, BEDROCK, GOOGLE)], ["azure", "bedrock", "google"])
+        for host in ("googleapis.com", "x." + GOOGLE, GOOGLE + ".example.com", "generativelanguage-googleapis.com",
+                     "generativelanguagexgoogleapis.com", "generativelanguage.googleapisxcom", GOOGLE + ":443",
+                     "u@" + GOOGLE, GOOGLE.upper(), GOOGLE + "\n", "aiplatform.googleapis.com"):
+            self.assertEqual(azure.family(host), "", msg=repr(host))
+            with self.assertRaises(azure.Unanswered, msg=repr(host)):
+                azure.Live(host, KEY, 30)
+        opener = Capture()
+        chat = {"model": "a-model", "messages": [{"role": "user", "content": "the prompt"}]}
+        live(opener, GOOGLE).send(azure.chat(chat))
+        sent, timeout = opener.sent[0]
+        self.assertEqual((sent.full_url, sent.get_method(), sent.get_header("Authorization"), sent.get_header("Api-key"), timeout,
+                          json.loads(sent.data)),
+                         ("https://%s/v1beta/openai/chat/completions" % GOOGLE, "POST", "Bearer " + KEY, None, 30, chat))
+        for req in (azure.create(ASKED), azure.read(ID), azure.cancel(ID), azure.delete(ID)):
+            with self.assertRaises(azure.Unanswered, msg=req):
+                live(opener, GOOGLE).send(req)
+        self.assertEqual(len(opener.sent), 1)
+        # Its path is Google's alone: an Azure or Bedrock host is sent the chat at Azure's.
+        for host in (HOST, BEDROCK):
+            live(opener, host).send(azure.chat(chat))
+            self.assertEqual(opener.sent[-1][0].full_url, "https://%s/openai/v1/chat/completions" % host)
+
+    def test_a_google_host_is_sent_its_highest_effort_for_max_and_every_other_effort_unchanged(self):
+        # Google's chat takes `xhigh` at most and documents no `max`; Azure and Bedrock are sent `max` as given.
+        class Odd(str):         # text of another class, whose comparison would run the caller's code
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                raise LookupError("compared")
+        opener = Capture()
+        for host, given, sent in ((GOOGLE, "max", "xhigh"), (GOOGLE, "xhigh", "xhigh"), (GOOGLE, "high", "high"),
+                                  (HOST, "max", "max"), (BEDROCK, "max", "max"), (GOOGLE, Odd("max"), "max")):
+            chat = {"model": "a-model", "messages": [{"role": "user", "content": "the prompt"}],
+                    "max_completion_tokens": 16, "reasoning_effort": given}
+            want = dict(chat, reasoning_effort=sent)
+            live(opener, host).send(azure.chat(chat))
+            self.assertEqual(json.loads(opener.sent[-1][0].data), want, msg=(host, given))
+            self.assertIs(chat["reasoning_effort"], given)
+        # A key of another class is refused by the walk before the effort is looked up, so its comparison never runs.
+        with self.assertRaises(azure.Unanswered):
+            live(opener, GOOGLE).send(azure.chat({"model": "a-model", Odd("reasoning_effort"): "max"}))
+        self.assertEqual(len(opener.sent), 6)
 
     def test_the_azure_transport_takes_its_key_from_its_caller_and_sends_it_nowhere_else(self):
         # The key is one word of printable ASCII, given by the caller; nothing is read from the environment.

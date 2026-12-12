@@ -43,7 +43,7 @@ from harness import shared, steps, task, unasked
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # A reader is given its host family's secret alone (decision 1771).
-KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY"}
+KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY", "google": "ADVISORY_GOOGLE_KEY"}
 REVIEWING = "review-change"
 INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that

@@ -4,6 +4,7 @@ TARGETS = ("harness/advise.py",)
 ADVISE_EACH = ("tests.test_advise.Advise.test_each_reader_configured_is_asked_once_with_no_tool_and_its_result_written",)
 ADVISE_PROMPT = ("tests.test_advise.Advise.test_the_rules_and_the_diff_follow_the_instruction_as_data",)
 ADVISE_NOTASKED = ("tests.test_advise.Advise.test_a_reader_is_not_asked_without_the_days_yes_a_key_or_a_prompt_that_fits",)
+ADVISE_GOOGLE = ("tests.test_advise.Advise.test_a_google_quota_or_rate_limit_answer_is_rate_limited_and_holds_up_no_other_reader",)
 ADVISE_KEYS = ("tests.test_advise.Advise.test_each_familys_key_goes_to_its_own_host_alone",)
 ADVISE_RUNNING = ("tests.test_advise.Advise.test_a_response_still_running_when_its_readers_share_is_spent_is_cancelled",)
 ADVISE_UNSAID = ("tests.test_advise.Advise.test_a_run_that_asks_no_longer_says_that_no_reader_was_asked",)
@@ -57,6 +58,13 @@ MUTANTS = [
      'name = KEYS.get(family)', 'name = next(iter(KEYS.values()))', ADVISE_KEYS),
     ("Bedrock's key is read under Azure's name", 'harness/advise.py',
      '"bedrock": "ADVISORY_BEDROCK_KEY"', '"bedrock": "ADVISORY_AZURE_KEY"', ADVISE_KEYS),
+    # Decision 1893: Google's host is a third family, under a key of its own.
+    ("Google's key is read under Azure's name", 'harness/advise.py',
+     '"google": "ADVISORY_GOOGLE_KEY"', '"google": "ADVISORY_AZURE_KEY"', ADVISE_GOOGLE),
+    ("a Bedrock reader is given the Google key", 'harness/advise.py',
+     '"bedrock": "ADVISORY_BEDROCK_KEY"', '"bedrock": "ADVISORY_GOOGLE_KEY"', ADVISE_GOOGLE),
+    ("a Google reader is given no key", 'harness/advise.py',
+     ', "google": "ADVISORY_GOOGLE_KEY"}', '}', ADVISE_GOOGLE),
     ("a key named for another family than its host's is sent", 'harness/advise.py',
      ' or family != azure.family(reader["host"]):\n', ':\n', ADVISE_KEYS),
     ("a reader without its key is refused as too large", 'harness/advise.py',

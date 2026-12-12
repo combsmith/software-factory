@@ -4,10 +4,11 @@
 names no method and no path: the transport alone writes those, so a caller cannot ask for another, and no request of
 this file's is one `adapters/github.py` would send. An answer is `{status, headers, body}`.
 
-`Live` sends HTTPS to the one host its caller names, held to the forms Azure or Bedrock serves
-a model's API under, on its own port; Bedrock is asked a chat alone. It sends two APIs' paths alone: Responses, to
-create, read, cancel and delete a response, and Chat Completions, to create one. It takes its key from its caller,
-never the environment, and sends it under its host family's header, Azure's `api-key` or a Bearer, to that host alone:
+`Live` sends HTTPS to the one host its caller names, held to the forms Azure, Bedrock or Google serves
+a model's API under, on its own port; Bedrock and Google take a chat alone. It sends two
+APIs' paths: Responses, to create, read, cancel and delete a response, and Chat Completions, to create one. It
+takes its key from its caller, never the environment, and sends it under its family's header, Azure's `api-key`
+or a Bearer, to that host alone:
 it follows no redirect, refused before its Location is read, and uses no proxy. A request has its caller's limit in
 seconds as one deadline, from connecting to the answer's last byte; only finding the host's address is bounded by the
 calling step's limit. Every answer is bounded in size and refused past the bound or of other than the length it said,
@@ -43,10 +44,14 @@ HOSTS = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 # Bedrock's runtime host in a commercial region's form, matched whole: no FIPS, GovCloud, port or suffix (China's end
 # .com.cn). A form, not a list: a region AWS does not serve passes and is never answered.
 BEDROCK = re.compile(r"bedrock-runtime\.[a-z]{2}-[a-z]{4,9}-[0-9]\.amazonaws\.com")
+# Google's host, whole (decision 1893).
+GOOGLE = re.compile(r"generativelanguage\.googleapis\.com")
 # A host's family picks the header its key goes under, never a field of the configuration (the Solution Architect).
-FAMILIES = (("azure", HOSTS), ("bedrock", BEDROCK))
+FAMILIES = (("azure", HOSTS), ("bedrock", BEDROCK), ("google", GOOGLE))
 RESPONSES = "/openai/v1/responses"
 CHAT = "/openai/v1/chat/completions"
+# CHAT's API at Google's path.
+GOOGLE_CHAT = "/v1beta/openai/chat/completions"
 # A response's id as a path's one segment: no slash, dot, percent or query, so it names no other path.
 IDENT = re.compile(r"[A-Za-z0-9_-]{1,200}")
 LARGEST = 4 * 1024 * 1024       # bytes an answer may hold; one larger is refused, never cut short silently
@@ -425,7 +430,7 @@ class Live:
 
     def __init__(self, host: str, key: str, seconds: int):
         if not family(host):
-            raise Unanswered("the reader's host is one of Azure's or Bedrock's, for a model's API, as the configuration names it")
+            raise Unanswered("the reader's host is one of Azure's, Bedrock's or Google's, for a model's API, as the configuration names it")
         if type(key) is not str or not key or not key.isascii() or any(not c.isprintable() or c == " " for c in key):
             raise Unanswered("a key is one word, given by the caller")
         if type(seconds) is not int or not 1 <= seconds <= LONGEST:
@@ -441,14 +446,21 @@ class Live:
 
     def send(self, req: dict) -> dict:
         # A family with no header here sends no key.
-        name, value = {"azure": ("api-key", self._key), "bedrock": ("Authorization", "Bearer " + self._key)}[self._family]
+        name, value = {"azure": ("api-key", self._key), "bedrock": ("Authorization", "Bearer " + self._key),
+                       "google": ("Authorization", "Bearer " + self._key)}[self._family]
         headers = {name: value, "Accept": "application/json", "User-Agent": "software-factory"}
         try:
             verb, path, body = wire(req)
-            if self._family == "bedrock" and path != CHAT:
+            if self._family != "azure" and path != CHAT:
                 raise Unanswered("the reader's host is asked a chat completion alone")
+            if self._family == "google":
+                path = GOOGLE_CHAT
             data = None
+            # Google's chat documents no `max` effort; its highest is `xhigh` (its OpenAI compatibility page). Only
+            # plain text is compared, after the walk, so no value of the caller's runs code here.
             _named(body, [WALK])
+            if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":
+                body = dict(body, reasoning_effort="xhigh")
             if body is not None:
                 data, headers["Content-Type"] = json.dumps(body, allow_nan=False).encode(), "application/json"
             sent = urllib.request.Request("https://%s%s" % (self._host, path), data=data, headers=headers, method=verb)

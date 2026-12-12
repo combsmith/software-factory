@@ -8,6 +8,8 @@ AZURE_FRAMED = ("tests.test_advisory.Transport.test_the_azure_transport_reads_on
 AZURE = "adapters/azure.py"
 AZURE_TRICKLE = ("tests.test_advisory.Transport.test_an_azure_answer_that_trickles_ends_at_its_whole_deadline",)
 AZURE_BEDROCK = ("tests.test_advisory.Transport.test_a_bedrock_host_is_asked_a_chat_alone_under_a_bearer_key",)
+AZURE_GOOGLE = ("tests.test_advisory.Transport.test_a_google_host_is_asked_a_chat_alone_at_its_own_path_under_a_bearer_key",)
+AZURE_GOOGLE_EFFORT = ("tests.test_advisory.Transport.test_a_google_host_is_sent_its_highest_effort_for_max_and_every_other_effort_unchanged",)
 AZURE_ASKS = ("tests.test_advisory.Transport.test_the_azure_transport_asks_four_requests_and_no_other",)
 
 TARGETS = ("adapters/azure.py",)
@@ -62,7 +64,7 @@ MUTANTS = [
     ("a host that only ends as one of the families' forms is taken", AZURE,
      'if form.fullmatch(host):', 'if form.search(host):', AZURE_ONE + AZURE_BEDROCK),
     ("a Bedrock host is sent Azure's header", AZURE,
-     '"bedrock": ("Authorization", "Bearer " + self._key)}', '"bedrock": ("api-key", self._key)}', AZURE_BEDROCK),
+     '"bedrock": ("Authorization", "Bearer " + self._key),', '"bedrock": ("api-key", self._key),', AZURE_BEDROCK),
     ("an Azure host is sent a Bearer key", AZURE,
      '{"azure": ("api-key", self._key),', '{"azure": ("Authorization", "Bearer " + self._key),', AZURE_ONE),
     ("a Bedrock host's first dot may be any character", AZURE,
@@ -72,10 +74,49 @@ MUTANTS = [
     ("a Bedrock region's middle may be of any length", AZURE,
      '[a-z]{2}-[a-z]{4,9}-[0-9]', '[a-z]{2}-[a-z]+-[0-9]', AZURE_BEDROCK),
     ("a Bedrock host is sent its key with no Bearer scheme", AZURE,
-     '("Authorization", "Bearer " + self._key)', '("Authorization", self._key)', AZURE_BEDROCK),
+     '"bedrock": ("Authorization", "Bearer " + self._key)', '"bedrock": ("Authorization", self._key)', AZURE_BEDROCK),
     ("a Bedrock host is asked a response", AZURE,
-     '            if self._family == "bedrock" and path != CHAT:\n',
+     '            if self._family != "azure" and path != CHAT:\n',
      '            if False:\n', AZURE_BEDROCK),
+    ("an Azure host is asked a chat alone", AZURE,
+     'if self._family != "azure" and path != CHAT:', 'if path != CHAT:', AZURE_ONE),
+    # Decision 1893: Google's host, its header and its path.
+    ("a Google host is sent Azure's header", AZURE,
+     '"google": ("Authorization", "Bearer " + self._key)}', '"google": ("api-key", self._key)}', AZURE_GOOGLE),
+    ("a Google host is sent its key with no Bearer scheme", AZURE,
+     '"google": ("Authorization", "Bearer " + self._key)}', '"google": ("Authorization", self._key)}', AZURE_GOOGLE),
+    ("a Google host is sent Azure's chat path", AZURE,
+     '            if self._family == "google":\n                path = GOOGLE_CHAT\n', '', AZURE_GOOGLE),
+    ("every host is sent Google's chat path", AZURE,
+     '            if self._family == "google":\n', '            if path == CHAT:\n', AZURE_GOOGLE),
+    ("a Google host's first dot may be any character", AZURE,
+     'r"generativelanguage\\.googleapis', 'r"generativelanguage.googleapis', AZURE_GOOGLE),
+    ("a Google host's last dot may be any character", AZURE,
+     'googleapis\\.com")', 'googleapis.com")', AZURE_GOOGLE),
+    ("a Google host is asked a response", AZURE,
+     '            if self._family != "azure" and path != CHAT:\n',
+     '            if self._family == "bedrock" and path != CHAT:\n', AZURE_GOOGLE),
+    ("a Google host is sent max as its effort", AZURE,
+     '            if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":\n'
+     '                body = dict(body, reasoning_effort="xhigh")\n', '', AZURE_GOOGLE_EFFORT),
+    ("a Google host is sent high for max", AZURE,
+     'dict(body, reasoning_effort="xhigh")', 'dict(body, reasoning_effort="high")', AZURE_GOOGLE_EFFORT),
+    ("a Google host is sent xhigh for every effort", AZURE,
+     ' and body["reasoning_effort"] == "max":', ':', AZURE_GOOGLE_EFFORT),
+    ("every host is sent xhigh for max", AZURE,
+     'if path == GOOGLE_CHAT and type(', 'if type(', AZURE_GOOGLE_EFFORT),
+    # Written out from moved_after: the walk moved down to just after Google's effort is looked up.
+    ("a Google effort is looked up before the walk", AZURE,
+     '            _named(body, [WALK])\n'
+     '            if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":\n'
+     '                body = dict(body, reasoning_effort="xhigh")\n',
+     '            if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":\n'
+     '                body = dict(body, reasoning_effort="xhigh")\n'
+     '            _named(body, [WALK])\n', AZURE_GOOGLE_EFFORT),
+    ("an effort of another class than text is compared", AZURE,
+     'type(body.get("reasoning_effort")) is str and ', '', AZURE_GOOGLE_EFFORT),
+    ("Google's host is no family", AZURE,
+     ', ("google", GOOGLE))', ')', AZURE_GOOGLE),
     ('the Azure request goes over plain HTTP', AZURE,
      'urllib.request.Request("https://%s%s" % (self._host',
      'urllib.request.Request("http://%s%s" % (self._host', AZURE_ONE),

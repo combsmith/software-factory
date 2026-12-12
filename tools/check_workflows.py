@@ -412,6 +412,7 @@ jobs:
         env:
           ADVISORY_AZURE_KEY: ${{ secrets.ADVISORY_AZURE_KEY }}
           ADVISORY_BEDROCK_KEY: ${{ secrets.ADVISORY_BEDROCK_KEY }}
+          ADVISORY_GOOGLE_KEY: ${{ secrets.ADVISORY_GOOGLE_KEY }}
         timeout-minutes: 28
         run: python3 -m harness.advise
       - name: Upload what the readers cost, which the Controller's pass reads
@@ -705,7 +706,7 @@ jobs:
 # either, so no other job, and no job a fork's code could reach, holds the key.
 KEYED = {PASS_WORKFLOW: re.compile(r"factory-poller|CONTROLLER_APP_KEY", re.I),      # GitHub's names of these
          RUN_JOBS: re.compile(r"factory-run|factory-apply|READER_APP_KEY|PR_REVIEW_APP_KEY|ADVISORY_AZURE_KEY"
-                              r"|ADVISORY_BEDROCK_KEY", re.I),  # ignore case
+                              r"|ADVISORY_BEDROCK_KEY|ADVISORY_GOOGLE_KEY", re.I),  # ignore case
          APPROVE_JOB: re.compile(r"factory-approve|APPROVER_TOKEN", re.I),
          QUEUE_JOB: re.compile(r"factory-queue|QUEUE_APP_KEY", re.I)}
 # The id GitHub gives the App GitHub Actions: it reports every job in every workflow of the repo.
