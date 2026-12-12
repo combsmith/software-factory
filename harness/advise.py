@@ -495,7 +495,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 return
             written.append((lens, digest))
         lanes = {}
-        for lens in names:      # one lane a host family, in the order of each family's first reader, decision 0000
+        for lens in names:      # one lane a host family, in the order of each family's first reader, decision 1885
             lanes.setdefault(keys[lens][0], []).append(lens)
         apart([lambda members=members: lane(members) for members in lanes.values()])
         written.sort(key=lambda pair: names.index(pair[0]))

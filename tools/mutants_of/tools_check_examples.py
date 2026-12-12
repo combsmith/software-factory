@@ -295,7 +295,7 @@ MUTANTS = [
      '        if False:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("readers' shares as long as the step's whole are refused", 'tools/check_examples.py',
      'and sum(shares) > STEP_SECONDS:', 'and sum(shares) >= STEP_SECONDS:', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
-    # Decision 0000: a lane's shares fit in the advise step's whole, each host family's apart.
+    # Decision 1885: a lane's shares fit in the advise step's whole, each host family's apart.
     ("every reader's share is summed in one lane", 'tools/check_examples.py',
      'lanes.setdefault(azure.family(block.get("host")), [])', 'lanes.setdefault(None, [])',
      ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),

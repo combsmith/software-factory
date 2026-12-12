@@ -523,7 +523,7 @@ MUTANTS = [
      'if type(ceiling) not in (int, float) or', 'if not isinstance(ceiling, (int, float)) or', ADVISE_CEILING),
     ("a reader not to be asked spends the ceiling", 'harness/advise.py',
      '[readers[lens] for lens in asking])', '[readers[lens] for lens in names])', ADVISE_CEILING),
-    # Decision 0000: the readers are asked in one lane a host family, the lanes at once.
+    # Decision 1885: the readers are asked in one lane a host family, the lanes at once.
     ("the lanes run one after another", 'harness/advise.py',
      'noise=os.urandom, apart=together)', 'noise=os.urandom, apart=lambda lanes: [lane() for lane in lanes])', ADVISE_LANES),
     ("every reader is in one lane", 'harness/advise.py',

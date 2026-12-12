@@ -1,4 +1,4 @@
-# 0000. Advisory readers are asked in lanes by key
+# 1885. Advisory readers are asked in lanes by key
 
 Status: accepted. 2026-12-12, the Solution Architect, issue 1749. Amends the time of decision 0224's Where it runs row, and the `share` of decision 0243's Configuration row: a reader's turn leaves the shares of the readers after it in its own lane.
 

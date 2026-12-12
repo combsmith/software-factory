@@ -364,7 +364,7 @@ def _readers(harness) -> list:
     # step that asks holds a prompt to (`prompt_characters` bounds its bytes of UTF-8), and its whole output cap. A
     # figure under it would count a read whose cost is not known at less than it may have spent (decision 0224, Spend).
     # Each reader's turn runs until only the shares of the readers after it in its host family's lane are left of the
-    # advise step's whole, so a lane's shares fit in it, or a reader before them has no turn (decisions 0243, 0000).
+    # advise step's whole, so a lane's shares fit in it, or a reader before them has no turn (decisions 0243, 1885).
     from adapters import azure
     lanes = {}
     for block in harness.get("readers", {}).values():
