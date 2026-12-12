@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 from tools import reach_early
 from tools.check_decisions import Unreadable
@@ -66,6 +67,9 @@ class Stale(unittest.TestCase):
             # Found once: quiet. Not found: named on the line of the file that holds it.
             self.assertEqual(reach_early.stale(pathlib.Path(at), listed),
                              [{"code": "stale_mutant", "path": OWNER, "line": 5}])
+            # A name quoted the other way, with a quote inside, is found on its own line too.
+            self.assertEqual(reach_early._line("y = 1\nx = ('it\\'s here', 2)\n", "it's here"), 2)
+            self.assertEqual(reach_early._line("y = 'caf'\nx = (\"a caf\u00e9\", 2)\n", "a caf\u00e9"), 2)
         for calc in ("def doubled(x):\n    return x * 2 + x * 2\n", None):    # twice, and a target gone
             with self.subTest(calc), head({TARGET: calc}) as at:
                 found = reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at)))
@@ -76,6 +80,30 @@ class Stale(unittest.TestCase):
             with self.subTest(runner), head({"tools/mutants.py": runner}) as at:
                 with self.assertRaisesRegex(Unreadable, "^mutants_unreadable:no_list$"):
                     reach_early.listed(pathlib.Path(at))
+        # A path the head gives that is not plain, or that leaves the tree, is read as nothing and never named.
+        with head({"tools/mutants.py": RUNNER.replace(repr(OWNER), repr(OWNER + "\n::error::x"))}) as at:
+            self.assertEqual(reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at))), [])
+        with head({}) as at:
+            outside = pathlib.Path(at) / "pkg" / "out.py"
+            outside.symlink_to("/etc/hosts")
+            for rel in ("pkg/out.py", "/etc/hosts", "pkg/../../x", TARGET + ",line=1"):
+                self.assertIsNone(reach_early._read(pathlib.Path(at), rel), rel)
+            self.assertEqual(reach_early._read(pathlib.Path(at), TARGET), CALC)
+            (pathlib.Path(at) / ".github").mkdir()
+            (pathlib.Path(at) / ".github" / "x.yml").write_text("on: push\n")
+            self.assertEqual(reach_early._read(pathlib.Path(at), ".github/x.yml"), "on: push\n")
+            for rel in ("./x", "pkg/./calc.py", "..", "a/.."):
+                self.assertIsNone(reach_early.SAFE.fullmatch(rel), rel)
+        # Every group is read, and the child is given none of this process's environment.
+        second = ('import os\nGROUPS = [("tools/mutants_of/a.py", []), (os.environ.get("REACH_T", %r), [\n'
+                  '    ("a doubled value is halved", %r, "x / 2", "x * 2", ())])]\n') % (OWNER, TARGET)
+        with head({"tools/mutants.py": second}) as at, mock.patch.dict(os.environ, {"REACH_T": "leaked"}):
+            found = reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at)))
+            self.assertEqual(found, [{"code": "stale_mutant", "path": OWNER, "line": 5}])
+        # A target that cannot be read is stale, even for a mutant whose text is empty; an empty file is read.
+        with head({TARGET: ""}) as at:
+            self.assertEqual(reach_early.stale(pathlib.Path(at), [[OWNER, "zz-a", TARGET, ""], [OWNER, "zz-b", "gone.py", ""]]),
+                             [{"code": "stale_mutant", "path": OWNER, "line": 1}])
         # What the runner prints before its list is not read.
         with head({"tools/mutants.py": 'print("noise")\n' + RUNNER}) as at:
             self.assertEqual(len(reach_early.listed(pathlib.Path(at))), 2)
@@ -86,16 +114,26 @@ class Unheld(unittest.TestCase):
         said = [REL + ', boundary 2: names mutant "gone", which tools/mutants.py does not hold',
                 REL + ', boundary 2: another fault of the same row', REL + ", boundary 9: past the table"]
         with head({REL: RECORD}) as at:
-            self.assertEqual(reach_early.unheld(pathlib.Path(at), lambda root: said), [
-                {"code": "row_unheld", "path": REL, "line": 18}, {"code": "row_unheld", "path": REL, "line": 1}])
+            self.assertEqual(reach_early.unheld(pathlib.Path(at), lambda root: said), ([
+                {"code": "row_unheld", "path": REL, "line": 18}, {"code": "row_unheld", "path": REL, "line": 1}], []))
             self.assertEqual(reach_early._row_line(RECORD, 1), 17)
             self.assertEqual(reach_early._row_line("# no table\n", 1), 1)
-            # A runner later could not read judges no row, so none is named.
-            told = [REL + ", boundary 1: mutants_unreadable" + reach_early.UNLISTED]
-            with self.assertRaisesRegex(Unreadable, "^rows_unreadable$"):
-                reach_early.unheld(pathlib.Path(at), lambda root: told)
+            # A record whose name is not plain is never named.
+            self.assertEqual(reach_early.unheld(pathlib.Path(at), lambda root: [
+                "docs/decisions/0001-a`|b.md, boundary 2: x"]), ([], []))
+            # A fenced table under Boundaries is not the table its rows are counted in.
+            fenced = RECORD.replace("## Boundaries\n\n", "## Boundaries\n\n```\n| A | B |\n|---|---|\n| x | y |\n```\n\n")
+            self.assertEqual(reach_early._row_line(fenced, 1), 23)
+            # A runner later could not read judges no further row: that is said, and the rows judged before it named.
+            told = [REL + ", boundary 2: x", REL + ", boundary 1: mutants_unreadable" + reach_early.UNLISTED]
+            self.assertEqual(reach_early.unheld(pathlib.Path(at), lambda root: told),
+                             ([{"code": "row_unheld", "path": REL, "line": 18}], ["rows_unreadable"]))
             # The real later, on a record whose mutant the runner lacks.
-            self.assertEqual(reach_early.unheld(pathlib.Path(at)), [{"code": "row_unheld", "path": REL, "line": 18}])
+            self.assertEqual(reach_early.unheld(pathlib.Path(at)),
+                             ([{"code": "row_unheld", "path": REL, "line": 18}], []))
+        # The real later, on a runner it cannot read, judges no row: that is said, not named as a row.
+        with head({REL: RECORD, "tools/mutants.py": "raise SystemExit(3)\n"}) as at:
+            self.assertEqual(reach_early.unheld(pathlib.Path(at)), ([], ["rows_unreadable"]))
 
     def test_a_part_that_cannot_be_read_is_named_and_the_other_judged_all_the_same(self):
         def unreadable(root):
@@ -107,6 +145,14 @@ class Unheld(unittest.TestCase):
             found = reach_early.check(pathlib.Path(at), later=unreadable)
             self.assertEqual(found, {"findings": [{"code": "stale_mutant", "path": OWNER, "line": 5}],
                                      "unread": ["rows_unreadable"]})
+
+            def broken(root):
+                raise OSError("x")
+            found = reach_early.check(pathlib.Path(at), read=broken, later=broken)
+            self.assertEqual(found, {"findings": [], "unread": ["mutants_unreadable:OSError", "rows_unreadable"]})
+            found = reach_early.check(pathlib.Path(at), later=lambda root: [REL + ", boundary 2: x", "y" + reach_early.UNLISTED])
+            self.assertEqual(found["unread"], ["rows_unreadable"])
+            self.assertEqual(len(found["findings"]), 2)
 
 
 class Report(unittest.TestCase):
@@ -154,6 +200,19 @@ class Main(unittest.TestCase):
             # A head that cannot be exported is named, and the job stays green.
             code, lines, said = ran({"EVENT": "pull_request", "HEAD_SHA": "0" * 40}, root)
             self.assertEqual((code, said["findings"], said["unread"]), (0, [], ["head_unreadable:Unreadable"]))
+            # A pull request with no head named is not read at the checkout's HEAD.
+            code, lines, said = ran({"EVENT": "pull_request"}, root)
+            self.assertEqual((code, said["findings"], said["unread"]), (0, [], ["head_unreadable:Unreadable"]))
+            # Nor does a full disk turn the job red.
+            with mock.patch.object(reach_early.tempfile, "mkdtemp", side_effect=OSError(28, "full")):
+                code, lines, said = ran({"EVENT": "pull_request", "HEAD_SHA": sha}, root)
+            self.assertEqual((code, said["unread"]), (0, ["head_unreadable:OSError"]))
+            # A head holding a file the archive's own name is read whole.
+            (root / "head.tar").write_text("x * 2\n")
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "tar")
+            code, lines, said = ran({"EVENT": "pull_request", "HEAD_SHA": git(root, "rev-parse", "HEAD").strip()}, root)
+            self.assertEqual((said["unread"], said["counts"]["stale_mutant"]), ([], 1))
 
     def test_any_event_but_a_pull_request_reads_nothing(self):
         out = io.StringIO()

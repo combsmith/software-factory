@@ -1,7 +1,8 @@
 """`python3 -m tools.reach_early`: what a pull request's head breaks that the legs would fail on later (issue 1883).
 
 It reads an export of the head and names each mutant whose text is not found once in its target (`stale_mutant`) and
-each record row whose mutant the runner lacks or lists with a test the row does not name (`row_unheld`). It is
+each record row naming a mutant the runner lacks (`row_unheld`). A path the head gives is named only if it is plain
+(`SAFE`), so no text of the head reaches a workflow command or the summary. It is
 advisory and always exits 0: the legs stay the only enforcer. It says so three ways: a `::warning` on each line named,
 the job's summary, and a last line `reach/1 {...}` of codes, paths and lines, with no sentence.
 
@@ -13,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +34,7 @@ SUMMARY = "reach/1"
 LISTED = ("import json, sys\nsys.path.append(sys.argv[1])\nfrom tools import mutants\n"
           "print(json.dumps([[owner, m[0], m[1], m[2]] for owner, held in mutants.GROUPS for m in held]))\n")
 SECONDS = 300
+SAFE = re.compile(r"(?!\.\.?(/|$))[A-Za-z0-9._-]+(/(?!\.\.?(/|$))[A-Za-z0-9._-]+)*")
 # How `later` says the runner's list could not be read for a row: no row is judged then, so none is named.
 UNLISTED = ", so no mutant it names can be read"
 SILENCE = ("Silence is not clean: this job names only a mutant whose text is not in its target once and a record row "
@@ -41,10 +44,12 @@ SILENCE = ("Silence is not clean: this job names only a mutant whose text is not
 def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
     """Write the tree of `head` to `to`, as git archive gives it, through the records' check's own reads. Raises
     Unreadable or ValueError where it cannot."""
-    archive = to / "head.tar"
+    archive = to.parent / "head.tar"
+    to.mkdir()
     check_decisions._git(root, "archive", "--format=tar", "-o", str(archive), head)
     try:
-        untar = subprocess.run(["tar", "-x", "-C", str(to), "-f", str(archive)], capture_output=True, timeout=SECONDS)
+        untar = subprocess.run(["tar", "-x", "--no-same-owner", "--no-same-permissions", "-C", str(to), "-f",
+                                str(archive)], capture_output=True, timeout=SECONDS)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise ValueError("export: %s" % type(err).__name__) from None
     finally:
@@ -72,17 +77,26 @@ def listed(head: pathlib.Path) -> list:
     return found
 
 
-def _line(text: str, needle: str) -> int:
-    """The first line of `text` that holds `needle`, counted from 1; 1 where none does."""
-    at = text.find(needle)
-    return text.count("\n", 0, at) + 1 if at >= 0 else 1
+def _line(text: str, name: str) -> int:
+    """The first line of `text` that holds `name` as a string in Python, quoted either way, else bare; 1 where none
+    does."""
+    for needle in (json.dumps(name), "'%s'" % name.replace("\\", "\\\\").replace("'", "\\'"), name):
+        at = text.find(needle)
+        if at >= 0:
+            return text.count("\n", 0, at) + 1
+    return 1
 
 
-def _read(head: pathlib.Path, rel: str) -> str:
+def _read(head: pathlib.Path, rel: str):
+    """The text of `rel` at `head`, decoded as the runner does; None where it is not plain, leaves the tree or cannot
+    be read."""
     try:
-        return (head / rel).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return ""
+        path = (head / rel).resolve()
+        if SAFE.fullmatch(rel) and head.resolve() in path.parents:
+            return path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError, RuntimeError, ValueError):
+        pass
+    return None
 
 
 def stale(head: pathlib.Path, mutants: list) -> list:
@@ -92,38 +106,43 @@ def stale(head: pathlib.Path, mutants: list) -> list:
     for owner, name, target, old in mutants:
         if target not in texts:
             texts[target] = _read(head, target)
-        if texts[target].count(old) != 1:
+        if texts[target] is None or texts[target].count(old) != 1:
             if owner not in texts:
                 texts[owner] = _read(head, owner)
-            found.append({"code": "stale_mutant", "path": owner, "line": _line(texts[owner], json.dumps(name)[1:-1])})
+            if SAFE.fullmatch(owner):
+                found.append({"code": "stale_mutant", "path": owner, "line": _line(texts[owner] or "", name)})
     return found
 
 
 def _row_line(text: str, at: int) -> int:
     """The line of row `at`, counted from 1, of the first table under Boundaries in a record's `text`; 1 if none."""
-    lines = [line.rstrip() for line in text.splitlines()]
+    lines, plain, fenced = [line.rstrip() for line in text.splitlines()], [], False
     heads = [i for i, line in enumerate(lines) if line == check_decisions.BOUNDARIES]
     if not heads:
         return 1
-    body = check_decisions._body(lines[heads[0]:])
+    for line in lines[heads[0]:]:   # a fenced table is not the table, as `check_decisions.boundaries` reads it
+        fenced = fenced != line.startswith("```")
+        plain.append("" if fenced or line.startswith("```") else line)
+    body = check_decisions._body(plain)
     return heads[0] + body[at - 1] + 1 if 0 < at <= len(body) else 1
 
 
-def unheld(head: pathlib.Path, later=decisions_later.later) -> list:
-    """A finding on the line of each record row `later` judges at `head`, each of whose lines starts "the record,
-    boundary N". Raises Unreadable where the runner's list cannot be read."""
-    found, seen = [], set()
+def unheld(head: pathlib.Path, later=decisions_later.later) -> tuple:
+    """(a finding on the line of each record row `later` judges at `head`, each of whose lines starts "the record,
+    boundary N"; ["rows_unreadable"] where the runner's list cannot be read, else [])."""
+    found, seen, unread = [], set(), []
     for said in later(head):
         if said.endswith(UNLISTED):
-            raise Unreadable("rows_unreadable")
+            unread = ["rows_unreadable"]
+            continue
         rel, _, rest = said.partition(", boundary ")
         number = rest.partition(":")[0]
         at = int(number) if number.isdigit() else 0
-        line = _row_line(_read(head, rel), at) if rel.startswith(check_decisions.FOLDER + "/") else 1
-        if (rel, line) not in seen:
+        line = _row_line(_read(head, rel) or "", at) if rel.startswith(check_decisions.FOLDER + "/") else 1
+        if SAFE.fullmatch(rel) and (rel, line) not in seen:
             seen.add((rel, line))
             found.append({"code": "row_unheld", "path": rel, "line": line})
-    return found
+    return found, unread
 
 
 def check(head: pathlib.Path, read=listed, later=decisions_later.later) -> dict:
@@ -134,9 +153,12 @@ def check(head: pathlib.Path, read=listed, later=decisions_later.later) -> dict:
         findings += stale(head, read(head))
     except Unreadable as err:
         unread.append(str(err).partition(" ")[0])
+    except Exception as err:    # whatever else fails is named too
+        unread.append("mutants_unreadable:%s" % type(err).__name__)
     try:
-        findings += unheld(head, later)
-    except Unreadable:
+        rows, unread_rows = unheld(head, later)
+        findings, unread = findings + rows, unread + unread_rows
+    except Exception:
         unread.append("rows_unreadable")
     return {"findings": findings, "unread": unread}
 
@@ -163,14 +185,18 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, clock=None) -> int:
     if event and event != "pull_request":
         print("%s %s" % (SUMMARY, json.dumps({"unread": ["not_a_pull_request"]})))
         return 0
-    work = pathlib.Path(tempfile.mkdtemp(prefix="reach-head-"))
+    work = None
     try:
-        export(root, head or "HEAD", work)
-        found = check(work)
+        if event and not head:
+            raise Unreadable("no HEAD_SHA")     # a pull request's head, or nothing: never the checkout's
+        work = pathlib.Path(tempfile.mkdtemp(prefix="reach-head-"))
+        export(root, head or "HEAD", work / "tree")
+        found = check(work / "tree")
     except Exception as err:    # advisory: whatever fails is named, and the job stays green
         found = {"findings": [], "unread": ["head_unreadable:%s" % type(err).__name__]}
     finally:
-        shutil.rmtree(str(work), ignore_errors=True)
+        if work:
+            shutil.rmtree(str(work), ignore_errors=True)
     log, summary = report(found, clock() - started)
     if environ.get("GITHUB_STEP_SUMMARY"):
         try:
