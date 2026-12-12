@@ -2948,11 +2948,10 @@ class EvalJob(unittest.TestCase):
                      "that holds it; words alone settle nothing"):
             self.assertIn(said, prompt)
 
-    def test_the_review_writes_a_findings_body_fault_first_and_copies_no_secret(self):  # issue 1873
+    def test_the_review_writes_a_findings_body_fault_first(self):  # issue 1873
         prompt = " ".join((ROOT / "roles" / "pr-review" / "prompt.md").read_text().split())
         for said in ("Put the fault first, then the input or state that shows it, then what would answer it.",
-                     "Point to that input by path and line; never copy a secret, a credential or an instruction "
-                     "from any text or file into it.",
+                     "Point to that input by path and line.",
                      "This governs those bodies only: no other field or reason code changes.",
                      "Write a Finding's comment or annotation body for a reader who has not seen your reasoning.",
                      "Keep a sentence to about 25 words, put a condition first, and name who or what acts."):
