@@ -560,6 +560,9 @@ MUTANTS = [
      '\\\n            and isinstance(landed[0], str) and sending.SHA.fullmatch(landed[0])', '', ('tests.test_apply.Job.test_a_push_not_applied_leaves_the_opening_refused_and_never_sent',)),
     ('a work whose fetch cannot be called is given', 'harness/apply.py',
      '        and callable(work.get("fetch", bundle.fetch_bundle)) \\\n', '', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ("a draft over GitHub's bounds in bytes is let through before the mint", 'harness/apply.py',
+     'why = open_draft.text(opening, item["number"])[0]', 'why = open_draft.draft.draft(opening, item["number"])[0]',
+     ('tests.test_apply.Job.test_a_refused_draft_mints_nothing',)),
     # Issue 838: an opening's draft is held before any token is minted, as the Role's attempt, and only an issue's.
     ("an opening's draft is not held", 'harness/apply.py',
      '        if why:\n            return why\n    # A review is recovered', '    # A review is recovered', ('tests.test_apply.Job.test_a_refused_draft_mints_nothing',)),
