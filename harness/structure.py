@@ -22,7 +22,7 @@ BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as h
 # The most tokens one file, and all trees kept, may hold (issue 1725). Lines of `lambda:a` peaked near 1.6 GB on Python
 # 3.12, the worst found, `a.b` at 1.1 GB. This repo's head holds 2.3 million.
 FILE_TOKENS = 500000
-# A token took about 2 microseconds to parse on Python 3.9, 1 on the Harness's 3.12. A whole text at this many,
+# A token took 2 to 3 microseconds to parse on Python 3.9, 1 on the Harness's 3.12. Ordinary code at this many,
 # parsed then searched, took up to 13 s on 3.9, 7 s on 3.12 (issue 1868).
 TOKENS = 3000000
 SYMBOLS = 30                # what the change touches, shown at most
