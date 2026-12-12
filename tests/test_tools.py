@@ -3608,7 +3608,7 @@ class Repo(unittest.TestCase):
                                    "the reader astra is on Bedrock or Google, which are asked a chat alone"), odd["host"])
         for host in ("x.generativelanguage.googleapis.com", "generativelanguage.googleapis.com.example.com",
                      "generativelanguage-googleapis.com", "generativelanguage.googleapisxcom", "generativelanguagexgoogleapis.com",
-                     "generativelanguage.googleapis.com:443", "googleapis.com"):
+                     "generativelanguage.googleapis.com:443", "googleapis.com", "aiplatform.googleapis.com"):
             self.assertTrue(validate(dict(named, readers={"astra": dict(google, host=host)}), schema), host)
         for host in ("x.bedrock-runtime.us-west-2.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.example.com",
                      "bedrock-runtime.us-gov-west-1.amazonaws.com", "bedrock-runtime.us-west-2.amazonaws.com.cn",
