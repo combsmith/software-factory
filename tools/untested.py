@@ -410,52 +410,100 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
     for a file in tools/ or a module holding a class WHOLE_TOO_LONG names, each class of it that reaches one, and each
     method of such a class that does. The slow modules are left to the whole suite, as a mutant leaves them."""
     modules = reached(root, rel)
-    chosen = []
+    parsed = {}
     for path in walk.files(root, "tests"):
-        name = path.relative_to(root).as_posix()
-        if not (path.name.startswith("test") and path.suffix == ".py"):
-            continue
-        dotted = module_of(name)
-        if dotted.rsplit(".", 1)[-1] in SLOW:
-            continue
-        try:
-            tree = walk.parse(path.read_text())
-        except (SyntaxError, ValueError, OSError):
-            continue
+        if path.suffix == ".py":
+            try:
+                parsed[path.relative_to(root).as_posix()] = walk.parse(path.read_text())
+            except (SyntaxError, ValueError, OSError):
+                continue
+    cases, bases = _cases(parsed)
+    reaching, known = set(), {}
+    for name, tree in parsed.items():
         names = {bound for bound, named in imports(tree, package_of(name)).items()
                  if not bound.startswith("from ") and any(p in modules for p in _prefixes(named))}
         if not names and not _reaches(tree, set(), modules):
             continue
+        # A helper at the top that reaches the module carries it to whatever calls the helper or derives from it.
+        helpers, grown = set(), True
+        while grown:
+            more = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                    and (name, node.name) not in cases and node.name not in helpers
+                    and _reaches(node, names | helpers, modules)}
+            grown, helpers = bool(more), helpers | more
+        known[name] = names | helpers
+        reaching |= {(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
+                     and _reaches(node, known[name], modules)}
+    grown = True
+    while grown:    # a base that reaches the module carries it to its subclasses
+        more = {key for key, found in bases.items() if key not in reaching and any(base in reaching for base in found)}
+        grown, reaching = bool(more), reaching | more
+    chosen = []
+    for name, tree in parsed.items():
+        dotted = module_of(name)
+        if not pathlib.PurePosixPath(name).name.startswith("test") or dotted.rsplit(".", 1)[-1] in SLOW:
+            continue
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+        held = [node for node in classes if (name, node.name) in cases and (name, node.name) in reaching]
+        if name not in known and not held:
+            continue
         slow = {dotted + "." + node.name for node in classes} & set(mutants.WHOLE_TOO_LONG)
         if not rel.startswith("tools/") and not slow:
             chosen.append(dotted)
             continue
-        # A helper at the top that reaches the module carries it to whatever calls the helper.
-        helpers = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                   and not _is_case(node) and _reaches(node, names, modules)}
-        grown = True
-        while grown:
-            more = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                    and not _is_case(node) and node.name not in helpers and _reaches(node, names | helpers, modules)}
-            grown, helpers = bool(more), helpers | more
-        for node in classes:
-            if not _is_case(node) or not _reaches(node, names | helpers, modules):
-                continue
+        for node in held:
             whole = dotted + "." + node.name
             if whole not in slow:
                 chosen.append(whole)
                 continue
             chosen.extend(whole + "." + method.name for method in node.body
                           if isinstance(method, ast.FunctionDef) and method.name.startswith("test")
-                          and _reaches(method, names | helpers, modules))
+                          and _reaches(method, known.get(name, set()), modules))
     return tuple(chosen)
 
 
-def _is_case(node) -> bool:
-    """Whether `node` is a class with a test method: a TestCase, as far as its text says."""
-    return isinstance(node, ast.ClassDef) and any(isinstance(item, ast.FunctionDef) and item.name.startswith("test")
-                                                  for item in node.body)
+def _cases(parsed: dict) -> tuple:
+    """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, a TestCase with a test method
+    of its own or a base's; and {(path, name): its bases found} of every top class. As in tools/reach_run.py."""
+    classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
+               if isinstance(node, ast.ClassDef)}
+    paths = {module_of(rel): rel for rel in parsed}
+    known, read, found = {}, {}, {}
+
+    def bases(key) -> list:
+        if key in found:
+            return found[key]
+        rel, node = key[0], classes[key]
+        bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], package_of(rel)))
+        found[key] = []
+        for base in node.bases:
+            first, _, rest = _chain(base).partition(".")
+            if not rest and (rel, first) in classes and classes[(rel, first)].lineno < node.lineno:
+                found[key].append((rel, first))
+            elif first in bound:
+                module, _, name = (bound[first] + ("." + rest if rest else "")).rpartition(".")
+                found[key].append("unittest" if module.split(".")[0] == "unittest" and name.endswith("TestCase")
+                                  else (paths.get(module), name))
+        return found[key]
+
+    # (whether a class derives from a TestCase, whether it has a test method); a base not found or on a cycle has
+    # neither. A stack, not recursion, so a long chain of bases cannot fail the selection.
+    for key in classes:
+        stack, open_ = [key], set()
+        while stack:
+            top = stack[-1]
+            if top in known:
+                stack.pop()
+            elif top not in open_:
+                open_.add(top)
+                stack += [base for base in bases(top) if base in classes and base not in known and base not in open_]
+            else:
+                both = [known.get(base, (base == "unittest", False)) for base in bases(top)]
+                known[top] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
+                    isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
+                    for item in classes[top].body))
+                stack.pop()
+    return {key for key in classes if all(known[key])}, found
 
 
 def crashed(output: str) -> str:

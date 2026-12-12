@@ -493,6 +493,22 @@ class FirstTests(unittest.TestCase):
         self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),
                          ("tests.test_other.Reads", "tests.test_tools.Workflows.test_a", "tests.test_tools.Other"))
 
+    def test_a_class_that_inherits_its_tests_is_named_and_a_mixin_of_tests_alone_is_not(self):  # issue 1896
+        case = "\n\nclass %s:\n    %sdef test_it(self):\n        check_x.run()\n"
+        tree(self.root, {
+            "tests/test_base.py": "import unittest\nfrom unittest import IsolatedAsyncioTestCase, TestCase\n"
+                                  "from unittest.case import TestCase as Plain\n\nfrom tools import check_x\n"
+                                  + case % ("Mixin", "") + "\n\nclass Mixed(Mixin, unittest.TestCase):\n    pass\n"
+                                  + case % ("Base(unittest.TestCase)", "") + "\n\nclass Child(Base):\n    pass\n"
+                                  "\n\nclass Bare(unittest.TestCase):\n    PATH = check_x\n" + case % ("Odd(check_x.Thing)", "")
+                                  + case % ("Waits(IsolatedAsyncioTestCase)", "async ") + case % ("Deep(Plain)", "")
+                                  + case % ("TestCase(TestCase)", ""),
+            "tests/test_far.py": "from tests import test_base\n\n\nclass Far(test_base.Base):\n    pass\n"})
+        self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),
+                         ("tests.test_base.Mixed", "tests.test_base.Base", "tests.test_base.Child", "tests.test_base.Waits",
+                          "tests.test_base.Deep", "tests.test_base.TestCase", "tests.test_far.Far", "tests.test_other.Reads",
+                          "tests.test_tools.Workflows.test_a", "tests.test_tools.Other"))
+
     def test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones(self):
         self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide",))
 
