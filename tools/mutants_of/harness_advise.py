@@ -61,6 +61,8 @@ MUTANTS = [
     # Decision 1884: Google's host is a third family, under a key of its own.
     ("Google's key is read under Azure's name", 'harness/advise.py',
      '"google": "ADVISORY_GOOGLE_KEY"', '"google": "ADVISORY_AZURE_KEY"', ADVISE_GOOGLE),
+    ("a Bedrock reader is given the Google key", 'harness/advise.py',
+     '"bedrock": "ADVISORY_BEDROCK_KEY"', '"bedrock": "ADVISORY_GOOGLE_KEY"', ADVISE_GOOGLE),
     ("a Google reader is given no key", 'harness/advise.py',
      ', "google": "ADVISORY_GOOGLE_KEY"}', '}', ADVISE_GOOGLE),
     ("a key named for another family than its host's is sent", 'harness/advise.py',

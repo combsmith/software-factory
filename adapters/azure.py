@@ -455,11 +455,12 @@ class Live:
                 raise Unanswered("the reader's host is asked a chat completion alone")
             if self._family == "google":
                 path = GOOGLE_CHAT
-                # Google's chat documents no `max` effort; its highest is `xhigh` (its OpenAI compatibility page).
-                if body.get("reasoning_effort") == "max":
-                    body = dict(body, reasoning_effort="xhigh")
             data = None
             _named(body, [WALK])
+            # Google's chat documents no `max` effort; its highest is `xhigh` (its OpenAI compatibility page). Only
+            # plain text is compared, after the walk, so no value of the caller's runs code here.
+            if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":
+                body = dict(body, reasoning_effort="xhigh")
             if body is not None:
                 data, headers["Content-Type"] = json.dumps(body, allow_nan=False).encode(), "application/json"
             sent = urllib.request.Request("https://%s%s" % (self._host, path), data=data, headers=headers, method=verb)

@@ -474,6 +474,12 @@ class Advise(unittest.TestCase):
                                      env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY="", ADVISORY_BEDROCK_KEY="b" * 32))
         self.assertEqual((codes(results)["kimi"], [made[:2] for made in azure_.made]),
                          (("failed", "no_key", 0, 0), [(config()["readers"]["astra"]["host"], azure_key)]))
+        # With all three keys set, a Bedrock reader is asked under Bedrock's: Google's key never goes to AWS.
+        bedrock, bedrock_key = "bedrock-runtime.us-west-2.amazonaws.com", "c" * 32
+        results, azure_, _ = advised([response(), completion()], readers=lambda changed: changed["readers"]["kimi"].update(host=bedrock),
+                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY=google_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+        self.assertEqual((codes(results)["kimi"][0], [made[:2] for made in azure_.made]),
+                         ("completed", [(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)]))
 
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.

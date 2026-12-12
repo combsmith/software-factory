@@ -291,13 +291,19 @@ class Transport(unittest.TestCase):
 
     def test_a_google_host_is_sent_its_highest_effort_for_max_and_every_other_effort_unchanged(self):
         # Google's chat takes `xhigh` at most and documents no `max`; Azure and Bedrock are sent `max` as given.
+        class Odd(str):         # text of another class, whose comparison would run the caller's code
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                raise LookupError("compared")
         opener = Capture()
         for host, given, sent in ((GOOGLE, "max", "xhigh"), (GOOGLE, "xhigh", "xhigh"), (GOOGLE, "high", "high"),
-                                  (HOST, "max", "max"), (BEDROCK, "max", "max")):
-            chat = {"model": "a-model", "messages": [{"role": "user", "content": "the prompt"}], "reasoning_effort": given}
+                                  (HOST, "max", "max"), (BEDROCK, "max", "max"), (GOOGLE, Odd("max"), "max")):
+            chat = {"model": "a-model", "messages": [{"role": "user", "content": "the prompt"}],
+                    "max_completion_tokens": 16, "reasoning_effort": given}
             live(opener, host).send(azure.chat(chat))
             self.assertEqual(json.loads(opener.sent[-1][0].data), dict(chat, reasoning_effort=sent), msg=(host, given))
-            self.assertEqual(chat["reasoning_effort"], given)
+            self.assertIs(chat["reasoning_effort"], given)
 
     def test_the_azure_transport_takes_its_key_from_its_caller_and_sends_it_nowhere_else(self):
         # The key is one word of printable ASCII, given by the caller; nothing is read from the environment.
