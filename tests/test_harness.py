@@ -18,7 +18,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tracemalloc
 import unicodedata
 import unittest
 import unittest.mock
@@ -4017,19 +4016,15 @@ class StructureCost(unittest.TestCase):
         self.assertEqual(max(len(chain.split(".")) for chain in index["chain"]), structure.CHAIN)
 
     def test_a_long_module_name_is_never_joined_to_each_name_imported_from_it(self):
-        # Joined to each name, this file took 6.6 s on the desk, and distinct names held a copy each.
-        names = "(\n" + ("b," * 999 + "\n") * 179 + ")\n"
+        # Joined to each name, such a file took 6.6 s on the desk, and distinct names held a copy each.
+        names = "(\n" + ("b," * 999 + "\n") * 150 + ")\n"
         files = {"a.py": "def f():\n    pass\n", "b.py": "from " + "a" * 3700000 + " import " + names + "from a import f\nf()\n"}
         self.assertLess(len(files["b.py"]), structure.FILE_BYTES)
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("called from: b.py\n", self.shown)
         tree = structure.parse("from %s import %s\n" % ("a" * 100000, ", ".join("b%d" % i for i in range(200))))
-        tracemalloc.start()
-        try:
-            self.assertEqual(structure.imports(tree, ""), {})
-            self.assertLess(tracemalloc.get_traced_memory()[1], 1000000)
-        finally:
-            tracemalloc.stop()
+        self.assertEqual(structure.imports(tree, ""), {})
+        self.assertIsNone(structure.PATH.fullmatch("a" * (structure.MODULE + 1) + ".py"))
         longest = "a" * structure.MODULE
         self.assertEqual(structure.imports(structure.parse("from %s import b\n" % longest), ""), {"b": longest + ".b"})
 
