@@ -372,4 +372,10 @@ MUTANTS = [
     ("an import from a module as long as a path allows binds nothing", T, 'if len(base) > MODULE:', 'if len(base) >= MODULE:',
      (JOINED,)),
     ("a module's name is joined to each name however long", T, 'MODULE = 200\n', 'MODULE = 100000\n', (JOINED,)),
+    ("a skipped import forgets every name bound before it", T,
+     '                    bound.pop(alias.asname or alias.name, None)\n', '                    bound.clear()\n', (JOINED,)),
+    ("a skipped import unbinds only the names it renames", T,
+     'bound.pop(alias.asname or alias.name, None)', 'bound.pop(alias.asname, None)', (JOINED,)),
+    ("a relative import is measured by its whole package, not the one it climbs to", T,
+     'if len(base) > MODULE:', 'if len(package) + len(node.module or "") + 1 > MODULE:', (JOINED,)),
 ]

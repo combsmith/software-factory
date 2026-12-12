@@ -4026,6 +4026,10 @@ class StructureCost(unittest.TestCase):
         self.assertEqual(structure.imports(tree, ""), {})
         shadowed = "from a import f\nfrom %s import g as f\n" % ("z" * 201)
         self.assertEqual(structure.imports(structure.parse(shadowed), ""), {})
+        kept = "from a import keep, f, g\nfrom %s import f, x as g\n" % ("z" * 201)
+        self.assertEqual(structure.imports(structure.parse(kept), ""), {"keep": "a.keep"})
+        climbed = structure.parse("from ..%s import b\n" % ("m" * 20))
+        self.assertEqual(structure.imports(climbed, "p." + "q" * 180), {"b": "p." + "m" * 20 + ".b"})
         self.assertEqual(structure.imports(structure.parse("from .%s import b\n" % ("m" * 20)), "p" * 190), {})
         self.assertIsNone(structure.PATH.fullmatch("a" * (structure.MODULE + 1) + ".py"))
         longest = "a" * structure.MODULE
