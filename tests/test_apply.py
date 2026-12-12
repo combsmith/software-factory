@@ -2260,7 +2260,9 @@ class Job(unittest.TestCase):
                              (("item", code), [], []), title)
         # And a draft over GitHub's bounds in bytes, which `adapters/opening.py` counts, is refused alike (0238).
         res = result(effects=dict(result()["effects"], open_pull_request=[Opening().opening()]))
-        with unittest.mock.patch.object(apply.open_draft.port, "refusal", lambda title, body: "opening_title_bytes"):
+        made = draft.draft(Opening.GOOD, 838)[1]
+        with unittest.mock.patch.object(apply.open_draft.port, "refusal",
+                                        lambda title, body: "opening_title_bytes" if (title, body) == made else None):
             record, ended, calls = self.go(res, task=task)
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], calls["written"]),
                          (("item", "opening_title_bytes"), [], []))
@@ -2350,7 +2352,14 @@ class Job(unittest.TestCase):
         # Its record holds both, the push by its commit and branch, the opening by its pull request (issue 342).
         self.assertEqual([(e["type"], e["state"], e["key"], e.get("branch")) for e in record["effects"]][:2],
                          [("push_commits", "applied", PUSHED, WORK), ("open_pull_request", "applied", "7", None)])
-        self.assertEqual((calls["mint"][0]["pull_requests"], sent.recovered), ("write", []))
+        self.assertEqual((calls["mint"][0]["pull_requests"], calls["mint"][0]["contents"], sent.recovered),
+                         ("write", "write", []))
+        # Both are told the branch's head and what judges the work as the work gives them.
+        given = dict(a_work(data), branch_head="d" * 40, judged=("the contract", "acceptance.json"))
+        with Dispatch() as sent:
+            self.opening(("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]), work=given)
+        self.assertEqual((sent.pushed[0][2]["head"], sent.pushed[0][2]["judged"], sent.opened[0][2]["judged"]),
+                         ("d" * 40, given["judged"], given["judged"]))
         # A push read back on another branch than its own is not recorded as landed, and nothing opens from it.
         with Dispatch(landed=(PUSHED, "main")) as sent:
             record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
@@ -2361,16 +2370,23 @@ class Job(unittest.TestCase):
 
     def test_a_push_not_applied_leaves_the_opening_refused_and_never_sent(self):  # issue 838
         data = a_bundle(changed("docs/a.md"))
-        for landed, why, state in ((None, "push_base_moved", "refused"), (None, None, "failed"),
-                                   (("", WORK), None, "failed"), ((None, WORK), None, "failed")):
+        for landed, why, state, fault in ((None, "push_base_moved", "refused", "environment"),
+                                          (None, None, "failed", "environment"), (("", WORK), None, "failed", "environment"),
+                                          ((None, WORK), None, "failed", "environment"),
+                                          (None, "push_tree_unreadable", "refused", "person"),
+                                          (None, "patch_does_not_apply", "refused", "item"),
+                                          (None, "push_branch_moved", "refused", "superseded"),
+                                          (None, "push_rate_limited", "refused", "github_capacity"),
+                                          (None, "push_tree_unfetched", "refused", "environment")):
             with Dispatch(landed=landed, why=why) as sent:
                 record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
                                                     ("open_pull_request", [Opening().opening()]), work=a_work(data))
             self.assertEqual([(e["type"], e["state"], e["reason"]) for e in record["effects"]][:2],
                              [("push_commits", state, why or "not_read_back"),
                               ("open_pull_request", "refused", "push_not_applied")], why)
-            self.assertEqual((sent.order, ended["outcome"], ended["reason"]),
-                             (["push"], "environment", "effect_failed"), why)
+            # A code `adapters/push.py` names ends as its owner's, and keeps the code (decisions 1222, 1224).
+            code = why if why in apply.sending.WHOSE else "effect_failed"
+            self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["push"], fault, code), why)
             self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
 
     def test_the_bundle_is_taken_again_by_its_digest_before_anything_is_minted(self):  # issues 838, 314
@@ -2405,10 +2421,65 @@ class Job(unittest.TestCase):
             self.assertEqual(record["effects"][0]["state"], "refused", why)
         # A push to a repo not the Factory's own is refused before its bundle is taken (the 11-28 ruling).
         with Dispatch() as sent, unittest.mock.patch("harness.push._home", lambda: {"repo": "o/other"}):
-            record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data),
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                work=dict(a_work(data), fetch=raising(bundle.Unfetched("x"))),
                                                 held=lambda effects: ("environment", "bundle_unfetched"))
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
                          (("environment", "consumer_manifest_unread"), [], []))
+
+    def test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted(self):  # issue 838
+        data = a_bundle(changed("docs/a.md"))
+        work = a_work(data)
+        for given in (None, [], {k: v for k, v in work.items() if k != "login"}, dict(work, extra=1),
+                      dict(work, branch="main"), dict(work, branch="factory-work/issue-839-1"), dict(work, branch=None),
+                      dict(work, login=""), dict(work, login=None), dict(work, fetch=None)):
+            for asked in ((("push_commits", [push_effect(data)]),), (("open_pull_request", [Opening().opening()]),)):
+                with Dispatch() as sent:
+                    record, ended, calls = self.opening(*asked, work=given)
+                self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
+                                 (("environment", "work_not_given"), [], []), given)
+        # A pull request's push names no issue of it: its branch is any work branch.
+        with Dispatch(landed=(PUSHED, "factory-work/issue-9-2")) as sent:
+            record, ended, calls = self.go(result(effects=dict(result()["effects"], push_commits=[push_effect(data)])),
+                                           task=the_task(permitted_effects=["push_commits", "submit_review",
+                                                                            "create_check_run"]),
+                                           held=lambda effects: None, config=self.granting(),
+                                           work=dict(work, branch="factory-work/issue-9-2"))
+        self.assertEqual((record["effects"][0]["state"], sent.order), ("applied", ["push"]))
+        # And a branch not a work branch is refused it, before anything is minted.
+        with Dispatch() as sent:
+            record, ended, calls = self.go(result(effects=dict(result()["effects"], push_commits=[push_effect(data)])),
+                                           task=the_task(permitted_effects=["push_commits", "submit_review",
+                                                                            "create_check_run"]),
+                                           held=lambda effects: None, config=self.granting(),
+                                           work=dict(work, branch="main"))
+        self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
+                         (("environment", "work_not_given"), [], []))
+
+    def test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out(self):  # I-38
+        work = dict(a_work(b""), branch_head=PUSHED, runs={
+            "runs": [{"run": RUN, "status": "in_progress"}, {"run": "r_01JA7P", "status": "completed"}],
+            "unidentified": [{"run": "4242", "created_at": NOW, "status": "in_progress"},
+                             {"run": "4241", "created_at": NOW, "status": "queued"}],
+            "complete": True, "reads": 2, "github_ids": {RUN: ["4242"], "r_01JA7P": ["4240"]}})
+        with Dispatch() as sent:
+            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+        title, body = draft.draft(Opening.GOOD, 838)[1]
+        told = {"effect": "e8", "issue": 838, "repo": ITEM["repo"], "branch": WORK, "commit": PUSHED, "judged": None,
+                "title": title, "body": body, "login": "factory[bot]"}
+        self.assertEqual(sent.recovered, [("the reader", told, {
+            "runs": [{"run": "r_01JA7P", "status": "completed"}],
+            "unidentified": [{"run": "4241", "created_at": NOW, "status": "queued"}],
+            "complete": True, "reads": 2, "github_ids": {"r_01JA7P": ["4240"]}}, "pr-review", [])])
+        self.assertEqual((sent.order, sent.opened[0][2], record["effects"][0]["key"]),
+                         (["open"], dict(told, paths=["docs/a.md"], previous=[]), "7"))
+        # A recovery refused refuses the Result before any token: a read that failed is the Factory's, else the Role's.
+        for why, fault in (("opening_pushes_unread", "environment"), ("opening_base_unread", "environment"),
+                           ("opening_not_pushed", "item"), ("opening_told_wrongly", "item")):
+            with Dispatch(recovers=why) as sent:
+                record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
+                             ((fault, why), [], []), why)
 
     def test_an_owners_ruling_is_recorded_whatever_its_result_writes(self):  # issue 389
         # The owner's ruling Run on the author's answer: its decision is recorded in applied/1, as the ruling the Kernel
