@@ -314,6 +314,48 @@ class Advise(unittest.TestCase):
             results, azure_, _ = advised([], **made)
             self.assertEqual((results, azure_.made), ({}, []), made)
 
+    def test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling(self):
+        astra, kimi = (advise.worst_of(config()["readers"][lens]) for lens in ("astra", "kimi"))
+        self.assertEqual((astra, kimi), (4.78, 1.173))      # each prompt's bound at a token a byte, and its output cap
+
+        def ceiling(figure, order=("coderabbit", "astra", "kimi")):
+            def changed(harness: dict) -> None:
+                harness.update(advisory=list(order))
+                if figure is None:
+                    del harness["advisory_ceiling_usd_per_run"]
+                else:
+                    harness["advisory_ceiling_usd_per_run"] = figure
+            return changed
+        refused = ("incomplete", "budget", 0, 0)
+        # Both together exactly at the ceiling are asked; a millionth under it, the second is refused and never counted.
+        results, azure_, _ = advised([response(), completion()], readers=ceiling(5.953), mid=True)
+        self.assertEqual(codes(results), BOTH)
+        results, azure_, _ = advised([response()], readers=ceiling(5.952999), mid=True)
+        self.assertEqual((codes(results)["astra"][0], codes(results)["kimi"]), ("completed", refused))
+        self.assertEqual(([sent["act"] for sent in azure_.sent], [seen["asks"] for seen in azure_.seen]), (["create"], [2]))
+        self.assertEqual(spent(azure_), (1, results["astra"]["usage"]["cost_usd"]))
+        # In `advisory`'s order: the first past the ceiling, and each after it, is refused, even one that would fit.
+        results, azure_, _ = advised([completion()], readers=ceiling(5, ("coderabbit", "kimi", "astra")))
+        self.assertEqual((codes(results)["kimi"][0], codes(results)["astra"]), ("completed", refused))
+        results, azure_, _ = advised([response()], readers=ceiling(4.78))
+        self.assertEqual((codes(results)["astra"][0], codes(results)["kimi"]), ("completed", refused))
+        results, azure_, _ = advised([], readers=ceiling(4.779999))
+        self.assertEqual((codes(results), azure_.made, spent(azure_)), ({"astra": refused, "kimi": refused}, [], (0, 0)))
+        # A reader not to be asked, here one with no key, spends none of the ceiling.
+        def keyless(harness: dict) -> None:
+            ceiling(4.78, ("coderabbit", "kimi", "astra"))(harness)
+            harness["readers"]["kimi"]["host"] = "bedrock-runtime.us-west-2.amazonaws.com"
+        results, _, _ = advised([response()], readers=keyless)
+        self.assertEqual((codes(results)["kimi"], codes(results)["astra"][0]), (("failed", "no_key", 0, 0), "completed"))
+        # With no ceiling, or one that is no figure above nought, no reader is asked.
+        for figure in (None, 0, -1, "9", True, float("nan"), float("inf")):
+            results, azure_, _ = advised([], readers=ceiling(figure))
+            self.assertEqual((codes(results), azure_.made), ({"astra": refused, "kimi": refused}, []), figure)
+        # A reader whose worst case cannot be read is past any ceiling, and so is each after it.
+        block = config()["readers"]["astra"]
+        self.assertEqual([advise.within(9, readers) for readers in ([block, {}], [{}, block], [block, block])], [1, 0, 1])
+        self.assertEqual(advise.within(9.56, [block, block]), 2)
+
     def test_each_familys_key_goes_to_its_own_host_alone(self):
         bedrock = "bedrock-runtime.us-west-2.amazonaws.com"
 

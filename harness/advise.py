@@ -189,6 +189,28 @@ def refusal(reader: dict, prompt, barred, key):
     return None
 
 
+def worst_of(reader: dict) -> float:
+    """The most one ask of a reader may cost: its prompt's bound at a token a byte, and its whole output cap."""
+    prices = reader["usd_per_million"]
+    return (reader["prompt_characters"] * prices["input"] + reader["output_tokens"] * prices["output"]) / 1000000
+
+
+def within(ceiling, readers: list) -> int:
+    """How many of `readers`, from the first, are asked: while their worst cases together are at most `ceiling`, to
+    the millionth. None where the ceiling is no finite number above nought, or a worst case cannot be read."""
+    if type(ceiling) not in (int, float) or not 0 < ceiling < float("inf"):
+        return 0
+    total = 0.0
+    for n, reader in enumerate(readers):
+        try:
+            total += worst_of(reader)
+        except Exception:       # NOSONAR a reader whose cost cannot be bounded is past any ceiling
+            return n
+        if round(total, 6) > ceiling:
+            return n
+    return len(readers)
+
+
 def key_of(reader, env: dict) -> tuple:
     """`(family, secret)` of the reader's host; the secret "" where there is none."""
     family = azure.family(reader.get("host") if isinstance(reader, dict) else None)
@@ -402,6 +424,9 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 prompt = None
         tolds = {lens: told_of(lens) for lens in names}
         asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
+        held = within(config.get("advisory_ceiling_usd_per_run"), [readers[lens] for lens in asking])
+        # A reader past the Run's ceiling is refused as the day's would refuse it, and asks nothing (decision 0000).
+        past, asking = set(asking[held:]), asking[:held]
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
@@ -415,7 +440,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
                 # A delete is not to spend a later reader's share: the turn before one keeps the delete's wait.
                 turn -= DELETE_WAIT if turn < until and reader.get("api") == "responses" else 0
-                result = one(reader, told, prompt, barred, keys[lens], turn, sent, transport, clock, sleep, ended)
+                result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
+                             transport, clock, sleep, ended)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),

@@ -289,6 +289,12 @@
       "minimum": 0.01,
       "maximum": 10000
     },
+    "advisory_ceiling_usd_per_run": {
+      "description": "The most a Run's readers may cost together, each counted at its worst case: they are asked in advisory's order while the sum stays within it, and the rest are refused, budget. With none, no reader is asked.",
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 10000
+    },
     "advisory_worst_case_usd": {
       "type": "number",
       "minimum": 0.01,

@@ -24,6 +24,7 @@ ADVISE_DELETE = ("tests.test_advise.Advise."
                  "test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted",)
 ADVISE_STEP_LIMIT = ("tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete",)
 ADVISE_OUTPUT = ("tests.test_advise.Advise.test_the_step_hands_on_each_results_digest_as_its_output",)
+ADVISE_CEILING = ("tests.test_advise.Advise.test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -487,4 +488,20 @@ MUTANTS = [
      '    if isinstance(output, str) and output:\n', '    if True:\n', ADVISE_OUTPUT),
     ("the step's output replaces what the job wrote before", 'harness/advise.py',
      'with open(output, "a", encoding="utf-8") as f:', 'with open(output, "w", encoding="utf-8") as f:', ADVISE_OUTPUT),
+    # Decision 0000: a Run's readers are asked in order while their worst cases fit the Run's own ceiling.
+    ("a reader past the Run's ceiling is asked", 'harness/advise.py',
+     '"budget" if lens in past else barred', 'barred', ADVISE_CEILING),
+    ("a Run's readers may cost exactly their ceiling and no reader is asked", 'harness/advise.py',
+     'if round(total, 6) > ceiling:', 'if round(total, 6) >= ceiling:', ADVISE_CEILING),
+    ("with no ceiling every reader is asked", 'harness/advise.py',
+     'or not 0 < ceiling < float("inf"):\n        return 0\n', 'or not 0 < ceiling < float("inf"):\n        return len(readers)\n',
+     ADVISE_CEILING),
+    ("a ceiling of any size above nought holds no reader", 'harness/advise.py',
+     'not 0 < ceiling < float("inf")', 'not 0 < ceiling', ADVISE_CEILING),
+    ("a reader's worst case leaves out its prompt", 'harness/advise.py',
+     '(reader["prompt_characters"] * prices["input"] + reader', '(reader', ADVISE_CEILING),
+    ("a reader whose worst case cannot be read is under any ceiling", 'harness/advise.py',
+     'past any ceiling\n            return n\n', 'past any ceiling\n            continue\n', ADVISE_CEILING),
+    ("a reader the ceiling refuses is still counted two asks", 'harness/advise.py',
+     'past, asking = set(asking[held:]), asking[:held]', 'past = set(asking[held:])', ADVISE_CEILING),
 ]
