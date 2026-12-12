@@ -1,10 +1,11 @@
 """`python3 -m tools.reach_early`: what a pull request's head breaks that the legs would fail on later (issue 1883).
 
 It reads an export of the head and names each mutant whose text is not found once in its target (`stale_mutant`) and
-each record row naming a mutant the runner lacks (`row_unheld`). A path the head gives is named only if it is plain
-(`SAFE`), so no text of the head reaches a workflow command or the summary. It is
-advisory and always exits 0: the legs stay the only enforcer. It says so three ways: a `::warning` on each line named,
-the job's summary, and a last line `reach/1 {...}` of codes, paths and lines, with no sentence.
+each record row naming a mutant the runner lacks (`row_unheld`), and each file of mutants the runner cannot read
+(`mutants_unread`), for which it runs none. A path the head gives is named only if it is plain
+(`SAFE`), so no text of the head reaches a workflow command or the summary. Advisory,
+it always exits 0. It speaks three ways: a `::warning` on each line named, the job's summary, and a last line
+`reach/1 {...}` of codes, paths and lines.
 
 On a pull request it reads HEAD_SHA, as `tools/untested.py` does; with no event, HEAD, at a desk. It names only what
 it reads, so its silence is never "clean".
@@ -29,16 +30,17 @@ from tools import check_decisions, decisions_later     # noqa: E402
 from tools.check_decisions import Unreadable    # noqa: E402
 
 SUMMARY = "reach/1"
-# A child that imports the head's runner prints each mutant, by the file that holds it; the runner is never imported
-# here (tools/check_writes.py). The tree is last on the child's path, so it shadows none of Python's own modules.
+# A child imports the head's runner, never this process (tools/check_writes.py), with the tree last on its path. It
+# prints each mutant by its file, and each file in UNREAD (none before issue 1388), named ahead of ": ".
 LISTED = ("import json, sys\nsys.path.append(sys.argv[1])\nfrom tools import mutants\n"
-          "print(json.dumps([[owner, m[0], m[1], m[2]] for owner, held in mutants.GROUPS for m in held]))\n")
+          "print(json.dumps([[[owner, m[0], m[1], m[2]] for owner, held in mutants.GROUPS for m in held],\n"
+          "                  [why.partition(': ')[0] for why in getattr(mutants, 'UNREAD', [])]]))\n")
 SECONDS = 300
 SAFE = re.compile(r"(?!\.\.?(/|$))[A-Za-z0-9._-]+(/(?!\.\.?(/|$))[A-Za-z0-9._-]+)*")
 # How `later` says the runner's list could not be read for a row: no row is judged then, so none is named.
 UNLISTED = ", so no mutant it names can be read"
-SILENCE = ("Silence is not clean: this job names only a mutant whose text is not in its target once and a record row "
-           "the runner's mutants do not hold. The required checks still run every check and test.")
+SILENCE = ("Silence is not clean: this job names only a mutant whose text is not in its target once, a record row "
+           "the runner's mutants do not hold and a file of mutants the runner cannot read. The required checks still run every check and test.")
 
 
 def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
@@ -58,9 +60,9 @@ def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
         raise ValueError("export: tar %s" % untar.returncode)
 
 
-def listed(head: pathlib.Path) -> list:
-    """[[the file that holds it, description, target, the text it finds]] of each mutant the head's runner holds, read
-    by a child from an empty folder of bytecode. Raises Unreadable where the child prints no such list."""
+def listed(head: pathlib.Path) -> tuple:
+    """([[its file, description, target, text]] of each mutant the head's runner holds, [each file of mutants it
+    cannot read]), as a child prints them from an empty folder of bytecode; Unreadable where it prints none."""
     head, cache = head.resolve(), tempfile.mkdtemp(prefix="reach-bytecode-")
     try:
         done = subprocess.run([sys.executable, "-I", "-S", "-B", "-X", "pycache_prefix=" + cache, "-c", LISTED, str(head)],
@@ -71,10 +73,12 @@ def listed(head: pathlib.Path) -> list:
         raise Unreadable("mutants_unreadable:%s" % type(err).__name__)
     finally:
         shutil.rmtree(cache, ignore_errors=True)
-    if not (isinstance(found, list) and found and all(
-            isinstance(m, list) and len(m) == 4 and all(isinstance(part, str) for part in m) for m in found)):
+    held, files = found if isinstance(found, list) and len(found) == 2 else (None, None)
+    if not (isinstance(held, list) and isinstance(files, list) and (held or files) and all(
+            isinstance(m, list) and len(m) == 4 and all(isinstance(part, str) for part in m) for m in held)
+            and all(isinstance(rel, str) for rel in files)):
         raise Unreadable("mutants_unreadable:no_list")
-    return found
+    return held, files
 
 
 def _line(text: str, name: str) -> int:
@@ -150,7 +154,9 @@ def check(head: pathlib.Path, read=listed, later=decisions_later.later) -> dict:
     judged all the same."""
     findings, unread = [], []
     try:
-        findings += stale(head, read(head))
+        held, files = read(head)
+        findings += [{"code": "mutants_unread", "path": rel, "line": 1} for rel in files if SAFE.fullmatch(rel)]
+        findings += stale(head, held)
     except Unreadable as err:
         unread.append(str(err).partition(" ")[0])
     except Exception as err:    # whatever else fails is named too
@@ -167,7 +173,7 @@ def report(found: dict, seconds: float) -> tuple:
     """(the log's lines, the job's summary) for `found`: a warning on each line named, and the last line SUMMARY."""
     findings = found["findings"]
     log = ["::warning file=%s,line=%d::%s" % (f["path"], f["line"], f["code"]) for f in findings]
-    counts = {code: sum(f["code"] == code for f in findings) for code in ("stale_mutant", "row_unheld")}
+    counts = {code: sum(f["code"] == code for f in findings) for code in ("stale_mutant", "mutants_unread", "row_unheld")}
     summary = ["## reach early (advisory)", "", SILENCE, ""]
     summary += ["| Code | Path | Line |", "|---|---|---|"] + [
         "| %s | `%s` | %d |" % (f["code"], f["path"], f["line"]) for f in findings] if findings else ["Nothing named."]

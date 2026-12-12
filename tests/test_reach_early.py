@@ -62,7 +62,8 @@ def ran(environ: dict, root: pathlib.Path) -> tuple:
 class Stale(unittest.TestCase):
     def test_a_mutant_whose_text_is_not_in_its_target_once_is_named_on_its_line(self):
         with head({}) as at:
-            listed = reach_early.listed(pathlib.Path(at))
+            listed, files = reach_early.listed(pathlib.Path(at))
+            self.assertEqual(files, [])
             self.assertEqual([m[1] for m in listed], ["a doubled value is tripled", "a doubled value is halved"])
             # Found once: quiet. Not found: named on the line of the file that holds it.
             self.assertEqual(reach_early.stale(pathlib.Path(at), listed),
@@ -72,7 +73,7 @@ class Stale(unittest.TestCase):
             self.assertEqual(reach_early._line("y = 'caf'\nx = (\"a caf\u00e9\", 2)\n", "a caf\u00e9"), 2)
         for calc in ("def doubled(x):\n    return x * 2 + x * 2\n", None):    # twice, and a target gone
             with self.subTest(calc), head({TARGET: calc}) as at:
-                found = reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at)))
+                found = reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at))[0])
                 self.assertEqual([(f["code"], f["line"]) for f in found], [("stale_mutant", 4), ("stale_mutant", 5)])
 
     def test_a_runner_that_prints_no_list_of_mutants_is_unreadable(self):
@@ -82,7 +83,7 @@ class Stale(unittest.TestCase):
                     reach_early.listed(pathlib.Path(at))
         # A path the head gives that is not plain, or that leaves the tree, is read as nothing and never named.
         with head({"tools/mutants.py": RUNNER.replace(repr(OWNER), repr(OWNER + "\n::error::x"))}) as at:
-            self.assertEqual(reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at))), [])
+            self.assertEqual(reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at))[0]), [])
         with head({}) as at:
             outside = pathlib.Path(at) / "pkg" / "out.py"
             outside.symlink_to("/etc/hosts")
@@ -98,15 +99,23 @@ class Stale(unittest.TestCase):
         second = ('import os\nGROUPS = [("tools/mutants_of/a.py", []), (os.environ.get("REACH_T", %r), [\n'
                   '    ("a doubled value is halved", %r, "x / 2", "x * 2", ())])]\n') % (OWNER, TARGET)
         with head({"tools/mutants.py": second}) as at, mock.patch.dict(os.environ, {"REACH_T": "leaked"}):
-            found = reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at)))
+            found = reach_early.stale(pathlib.Path(at), reach_early.listed(pathlib.Path(at))[0])
             self.assertEqual(found, [{"code": "stale_mutant", "path": OWNER, "line": 5}])
         # A target that cannot be read is stale, even for a mutant whose text is empty; an empty file is read.
         with head({TARGET: ""}) as at:
             self.assertEqual(reach_early.stale(pathlib.Path(at), [[OWNER, "zz-a", TARGET, ""], [OWNER, "zz-b", "gone.py", ""]]),
                              [{"code": "stale_mutant", "path": OWNER, "line": 1}])
+        # A file of mutants the runner cannot read is named, even with no other list; one not plain is not.
+        cannot = 'UNREAD = ["tools/mutants_of/b.py: is not data: x", "../x.py: y"]\n'
+        for runner in (RUNNER + cannot, "GROUPS = []\n" + cannot):
+            with self.subTest(runner), head({"tools/mutants.py": runner}) as at:
+                found = reach_early.check(pathlib.Path(at), later=lambda root: [])
+                self.assertEqual(found["findings"][0],
+                                 {"code": "mutants_unread", "path": "tools/mutants_of/b.py", "line": 1})
+                self.assertEqual(len(found["findings"]), 2 if runner.startswith("GROUPS = [(") else 1)
         # What the runner prints before its list is not read.
         with head({"tools/mutants.py": 'print("noise")\n' + RUNNER}) as at:
-            self.assertEqual(len(reach_early.listed(pathlib.Path(at))), 2)
+            self.assertEqual(len(reach_early.listed(pathlib.Path(at))[0]), 2)
 
 
 class Unheld(unittest.TestCase):
@@ -162,7 +171,7 @@ class Report(unittest.TestCase):
         self.assertEqual(log[0], "::warning file=%s,line=5::stale_mutant" % OWNER)
         self.assertTrue(log[-1].startswith(reach_early.SUMMARY + " "))
         self.assertEqual(json.loads(log[-1].partition(" ")[2]), {
-            "counts": {"row_unheld": 0, "stale_mutant": 1}, "findings": found["findings"],
+            "counts": {"mutants_unread": 0, "row_unheld": 0, "stale_mutant": 1}, "findings": found["findings"],
             "unread": ["rows_unreadable"], "seconds": 2.0})
         self.assertIn(reach_early.SILENCE, summary)
         self.assertIn("| stale_mutant | `%s` | 5 |" % OWNER, summary)
@@ -190,7 +199,7 @@ class Main(unittest.TestCase):
                                         root)
                 self.assertIn(reach_early.SILENCE, summary.read_text())
             self.assertEqual(code, 0)
-            self.assertEqual(said["counts"], {"row_unheld": 0, "stale_mutant": 2})
+            self.assertEqual(said["counts"], {"mutants_unread": 0, "row_unheld": 0, "stale_mutant": 2})
             self.assertEqual((said["unread"], said["seconds"]), ([], 2.5))
             self.assertEqual(lines[:-1], ["::warning file=%s,line=%d::stale_mutant" % (OWNER, n) for n in (4, 5)])
             # At a desk, with no event, HEAD is read and the summary printed ahead of the last line.
