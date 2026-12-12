@@ -26,6 +26,7 @@ ADVISE_DELETE = ("tests.test_advise.Advise."
 ADVISE_STEP_LIMIT = ("tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete",)
 ADVISE_OUTPUT = ("tests.test_advise.Advise.test_the_step_hands_on_each_results_digest_as_its_output",)
 ADVISE_CEILING = ("tests.test_advise.Advise.test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling",)
+ADVISE_LANES = ("tests.test_advise.Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -522,4 +523,13 @@ MUTANTS = [
      'if type(ceiling) not in (int, float) or', 'if not isinstance(ceiling, (int, float)) or', ADVISE_CEILING),
     ("a reader not to be asked spends the ceiling", 'harness/advise.py',
      '[readers[lens] for lens in asking])', '[readers[lens] for lens in names])', ADVISE_CEILING),
+    # Decision 0000: the readers are asked in one lane a host family, the lanes at once.
+    ("the lanes run one after another", 'harness/advise.py',
+     'noise=os.urandom, apart=together)', 'noise=os.urandom, apart=lambda lanes: [lane() for lane in lanes])', ADVISE_LANES),
+    ("every reader is in one lane", 'harness/advise.py',
+     'lanes.setdefault(keys[lens][0], [])', 'lanes.setdefault(None, [])', ADVISE_LANES),
+    ("a lane's raise is lost", 'harness/advise.py', '        other.result()\n', '        pass\n', ADVISE_LANES),
+    ("the first lane is not run", 'harness/advise.py', 'for lane in lanes[:1]:', 'for lane in lanes[:0]:', ADVISE_LANES),
+    ("the Results are written in the order their lanes end", 'harness/advise.py',
+     '        written.sort(key=lambda pair: names.index(pair[0]))\n', '', ADVISE_LANES),
 ]
