@@ -357,7 +357,7 @@ def _readers(harness) -> list:
             out.append("harness: the reader %s is of the Engine's own family; an advisory Lens reads with a second family" % name)
         elif (str(harness["readers"][name].get("host")).endswith((".amazonaws.com", ".googleapis.com"))
               and harness["readers"][name].get("api") != "chat"):
-            # adapters/azure.py asks a Bedrock or Google host a chat completion alone (decisions 1771, 1884).
+            # adapters/azure.py asks a Bedrock or Google host a chat completion alone (decisions 1771, 1893).
             out.append("harness: the reader %s is on Bedrock or Google, which are asked a chat alone; set its api to chat" % name)
     # The worst case one read is counted at is no less than what one Run may cost by the readers' own caps and prices:
     # each reader's largest prompt at a token a byte, which is the most a prompt of that many bytes can be and what the

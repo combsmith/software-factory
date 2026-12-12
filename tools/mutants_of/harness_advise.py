@@ -58,7 +58,7 @@ MUTANTS = [
      'name = KEYS.get(family)', 'name = next(iter(KEYS.values()))', ADVISE_KEYS),
     ("Bedrock's key is read under Azure's name", 'harness/advise.py',
      '"bedrock": "ADVISORY_BEDROCK_KEY"', '"bedrock": "ADVISORY_AZURE_KEY"', ADVISE_KEYS),
-    # Decision 1884: Google's host is a third family, under a key of its own.
+    # Decision 1893: Google's host is a third family, under a key of its own.
     ("Google's key is read under Azure's name", 'harness/advise.py',
      '"google": "ADVISORY_GOOGLE_KEY"', '"google": "ADVISORY_AZURE_KEY"', ADVISE_GOOGLE),
     ("a Bedrock reader is given the Google key", 'harness/advise.py',

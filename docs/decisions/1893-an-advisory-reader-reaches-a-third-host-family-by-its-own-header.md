@@ -1,4 +1,4 @@
-# 1884. An advisory reader reaches a third host family by its own header
+# 1893. An advisory reader reaches a third host family by its own header
 
 Status: accepted. 2026-12-12, the Solution Architect, on the Maintainer's word of that day; issue 1882, part of issue 1749. Extends `docs/decisions/1771-an-advisory-reader-reaches-azure-or-bedrock-each-by-its-own-header.md`.
 

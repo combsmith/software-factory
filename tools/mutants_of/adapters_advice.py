@@ -115,7 +115,7 @@ MUTANTS = [
     ('a rate limit is a fault of the transport', ADVICE,
      '"rate_limited" if status == 429 else ',
      '', ADVICE_READ),
-    # Decision 1884: a quota of Google's, a 429 of any body, is the reader's rate limit, and no other reader's.
+    # Decision 1893: a quota of Google's, a 429 of any body, is the reader's rate limit, and no other reader's.
     ("Google's quota is a fault of the transport", ADVICE,
      '"rate_limited" if status == 429 else ',
      '',
