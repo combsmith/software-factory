@@ -1,4 +1,4 @@
-# 0000. An early advisory check names what a head breaks before the legs do
+# 1894. An early advisory check names what a head breaks before the legs do
 
 Status: accepted. 2026-12-12, the Solution Architect's ruling S1. Copies record 0166's `untested` workflow part by part (0023); advisory for a month, then a ruling on keeping it.
 
@@ -8,7 +8,7 @@ A workflow of its own, `reach`, runs `tools/reach_early.py` and `tools/reach_run
 
 | What | Decided |
 |---|---|
-| Where | Two jobs, each checking out the base and running the base's tool on an export of the head in its one and last step, so nothing runs after the head's code. |
+| Where | Two jobs; each runs the base's tool on an export of the head in its last step, so nothing runs after the head's code. |
 | What it holds | `contents: read`, no secret, no token, no cache; in no job's `needs`. |
 | Merge group | It runs, as the queue rule asks, and the tools say they did not. |
 | Time | `run` starts no test past 4 minutes and cuts a run at 4 more: its step has 8 minutes and its job 10. `early` has 6 and 8. |
@@ -17,7 +17,7 @@ A workflow of its own, `reach`, runs `tools/reach_early.py` and `tools/reach_run
 | Its value | Speed and a named cause: the six legs still fail what it finds. |
 | Stop rule | If the live median lead over the first red leg is under 3 minutes, the job is dropped at the month's ruling. |
 
-Limits: silence is never "clean"; a selection that misses prints nothing. `early` reads the head from the base checkout's fetch, and says `head_unreadable` where a fork's head is not in it. Queue wait can exceed the whole gain. The lead was estimated at the desk at about 8 minutes, on four fault heads; the first two weeks' check runs give the real one.
+Limits: silence is never "clean"; a selection that misses prints nothing. `early` reads the head from the base checkout's fetch, and says `head_unreadable` where a fork's head is not in it. Queue wait may exceed the gain. The lead was estimated at the desk at about 8 minutes, on four fault heads; the first two weeks' check runs give the real one.
 
 ## Why
 
