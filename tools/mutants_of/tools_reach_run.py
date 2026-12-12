@@ -115,11 +115,24 @@ MUTANTS = [
      "      - run: python3 -m tools.reach_run\n", "      - run: python3 -m tools.reach_run\n", JOB),
     ("a step runs after the head's tests", ".github/workflows/reach.yml",
      "      - run: python3 -m tools.reach_run\n        timeout-minutes: 8\n",
-     "      - run: python3 -m tools.reach_run\n        timeout-minutes: 7\n      - run: make checks\n        timeout-minutes: 1\n",
+     "      - run: python3 -m tools.reach_run\n        timeout-minutes: 8\n      -\n        run: make checks\n",
      JOB),
     ("the head's tests are run beside a token", ".github/workflows/reach.yml",
      "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n",
      "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
-     "      WORKFLOW_TOKEN: ${{ github.token }}\n",
+     "      CONTEXT: ${{ toJSON(github) }}\n",
      JOB),
+    ("a run may be cut past the step's time", "tools/reach_run.py",
+     "RUN_SECONDS = 3 * 60    #", "RUN_SECONDS = 4 * 60    #", JOB),
+    ("the workflow's token may write", ".github/workflows/reach.yml",
+     "permissions: {}\n", "permissions: write-all\n", JOB),
+    ("the head's tests are given the base as the head", ".github/workflows/reach.yml",
+     "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+     "      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}\n",
+     "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+     "      HEAD_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n",
+     JOB),
+    ("the early scan is cut before its own limit", ".github/workflows/reach.yml",
+     "      - run: python3 -m tools.reach_early\n        timeout-minutes: 6\n",
+     "      - run: python3 -m tools.reach_early\n        timeout-minutes: 1\n", JOB),
 ]
