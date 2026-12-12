@@ -210,7 +210,9 @@ def _given(work, item: dict) -> bool:
     if type(work) is not dict or not set(WORK) <= set(work) <= set(WORK) | {"fetch"}:
         return False
     shaped = WORK_BRANCH.fullmatch(work["branch"]) if isinstance(work["branch"], str) else None
-    return bool(shaped) and isinstance(work["login"], str) and bool(work["login"]) \
+    if shaped is None:
+        return False
+    return isinstance(work["login"], str) and bool(work["login"]) \
         and callable(work.get("fetch", bundle.fetch_bundle)) \
         and (item["type"] != "issue" or shaped.group(1) == str(item["number"]))
 
