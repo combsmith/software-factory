@@ -455,6 +455,9 @@ class Live:
                 raise Unanswered("the reader's host is asked a chat completion alone")
             if self._family == "google":
                 path = GOOGLE_CHAT
+                # Google's chat documents no `max` effort; its highest is `xhigh` (its OpenAI compatibility page).
+                if body.get("reasoning_effort") == "max":
+                    body = dict(body, reasoning_effort="xhigh")
             data = None
             _named(body, [WALK])
             if body is not None:

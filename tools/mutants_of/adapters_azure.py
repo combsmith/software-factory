@@ -9,6 +9,7 @@ AZURE = "adapters/azure.py"
 AZURE_TRICKLE = ("tests.test_advisory.Transport.test_an_azure_answer_that_trickles_ends_at_its_whole_deadline",)
 AZURE_BEDROCK = ("tests.test_advisory.Transport.test_a_bedrock_host_is_asked_a_chat_alone_under_a_bearer_key",)
 AZURE_GOOGLE = ("tests.test_advisory.Transport.test_a_google_host_is_asked_a_chat_alone_at_its_own_path_under_a_bearer_key",)
+AZURE_GOOGLE_EFFORT = ("tests.test_advisory.Transport.test_a_google_host_is_sent_its_highest_effort_for_max_and_every_other_effort_unchanged",)
 AZURE_ASKS = ("tests.test_advisory.Transport.test_the_azure_transport_asks_four_requests_and_no_other",)
 
 TARGETS = ("adapters/azure.py",)
@@ -95,6 +96,13 @@ MUTANTS = [
     ("a Google host is asked a response", AZURE,
      '            if self._family != "azure" and path != CHAT:\n',
      '            if self._family == "bedrock" and path != CHAT:\n', AZURE_GOOGLE),
+    ("a Google host is sent max as its effort", AZURE,
+     '                if body.get("reasoning_effort") == "max":\n                    body = dict(body, reasoning_effort="xhigh")\n',
+     '', AZURE_GOOGLE_EFFORT),
+    ("a Google host is sent high for max", AZURE,
+     'dict(body, reasoning_effort="xhigh")', 'dict(body, reasoning_effort="high")', AZURE_GOOGLE_EFFORT),
+    ("a Google host is sent xhigh for every effort", AZURE,
+     'if body.get("reasoning_effort") == "max":', 'if True:', AZURE_GOOGLE_EFFORT),
     ("Google's host is no family", AZURE,
      ', ("google", GOOGLE))', ')', AZURE_GOOGLE),
     ('the Azure request goes over plain HTTP', AZURE,

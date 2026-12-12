@@ -289,6 +289,16 @@ class Transport(unittest.TestCase):
             live(opener, host).send(azure.chat(chat))
             self.assertEqual(opener.sent[-1][0].full_url, "https://%s/openai/v1/chat/completions" % host)
 
+    def test_a_google_host_is_sent_its_highest_effort_for_max_and_every_other_effort_unchanged(self):
+        # Google's chat takes `xhigh` at most and documents no `max`; Azure and Bedrock are sent `max` as given.
+        opener = Capture()
+        for host, given, sent in ((GOOGLE, "max", "xhigh"), (GOOGLE, "xhigh", "xhigh"), (GOOGLE, "high", "high"),
+                                  (HOST, "max", "max"), (BEDROCK, "max", "max")):
+            chat = {"model": "a-model", "messages": [{"role": "user", "content": "the prompt"}], "reasoning_effort": given}
+            live(opener, host).send(azure.chat(chat))
+            self.assertEqual(json.loads(opener.sent[-1][0].data), dict(chat, reasoning_effort=sent), msg=(host, given))
+            self.assertEqual(chat["reasoning_effort"], given)
+
     def test_the_azure_transport_takes_its_key_from_its_caller_and_sends_it_nowhere_else(self):
         # The key is one word of printable ASCII, given by the caller; nothing is read from the environment.
         class Text(str):        # text of another class, which could write itself as another key
