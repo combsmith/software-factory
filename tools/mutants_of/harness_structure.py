@@ -428,4 +428,10 @@ MUTANTS = [
      'restored.setdefault(alias.name.split(".", 1)[0], at)', (REBOUND,)),
     ("a from-import restores its names", T, 'for alias in node.names if isinstance(node, ast.Import) else ():',
      'for alias in node.names:', (REBOUND,)),
+    ("a global statement never keeps a chain", T, '                read.update(dict.fromkeys(node.names, -1))\n',
+     '                pass\n', (REBOUND,)),
+    ("a global statement keeps a chain only from its own statement on", T, 'dict.fromkeys(node.names, -1)',
+     'dict.fromkeys(node.names, at)', (REBOUND,)),
+    ("a global statement keeps every chain", T, 'read.update(dict.fromkeys(node.names, -1))',
+     'read.update(dict.fromkeys(read, -1))', (REBOUND,)),
 ]

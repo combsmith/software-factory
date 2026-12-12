@@ -250,7 +250,7 @@ def imports(tree: ast.AST, package: str) -> dict:
                     continue
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
-            for alias in node.names:    # after a climb past the top: it binds nothing
+            for alias in node.names:    # past the climb check: an import past the top binds nothing
                 if where is not None:
                     tops[alias.asname or alias.name] = (where, False)
             if len(base) > MODULE:
@@ -283,6 +283,8 @@ def _scope(tree: ast.AST) -> tuple:
             node, inner = stack.pop()
             if isinstance(node, ast.Name):
                 read.setdefault(node.id, at)
+            elif isinstance(node, ast.Global):     # a function may rebind it when called, at any statement
+                read.update(dict.fromkeys(node.names, -1))
             elif isinstance(node, (ast.Import, ast.ImportFrom)) and not inner:
                 found.add(id(node))
                 for alias in node.names if isinstance(node, ast.Import) else ():

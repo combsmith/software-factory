@@ -3995,6 +3995,7 @@ class Structure(unittest.TestCase):
                          {"pkg": "L.o"})
         self.assertEqual(imports("import pkg.sub\nx = other.pkg\nfrom L import o as pkg\npkg.sub\n"), {"pkg": "L.o"})
         self.assertEqual(imports("import pkg.sub\nimport pkg.x, other as pkg\n"), {"pkg": "other"})
+        self.assertEqual(imports("import pkg.sub\nfrom L import o as pkg\ndef r():\n    global other\n"), {"pkg": "L.o"})
         self.assertEqual(imports("import pkg.sub\nfrom L import o as pkg\nif X:\n    from L import pkg\n"), {"pkg": "L.pkg"})
         self.assertEqual(imports("import pkg.sub\nfrom L import o as pkg\nif X:\n    import pkg.x as y\n"),
                          {"pkg": "L.o", "y": "pkg.x"})
@@ -4015,7 +4016,8 @@ class Structure(unittest.TestCase):
                 "import pkg.sub\nfrom L import o as pkg\ntry:\n    import pkg.other\nexcept ImportError:\n    pass\n",
                 "import pkg.sub\nfrom L import o as pkg\nwith X:\n    import pkg\n",
                 "if X:\n    import pkg.y\nimport pkg.sub\nfrom L import o as pkg\nfor x in X:\n    import pkg.x\n",
-                "import pkg.sub\nimport other as pkg, pkg.x\n"}
+                "import pkg.sub\nimport other as pkg, pkg.x\n",
+                "import pkg.sub\nfrom L import o as pkg\ndef r():\n    global pkg\n    import pkg.x\nr()\npkg.sub.f()\n"}
         for text in kept:
             self.assertEqual(imports(text).get("pkg.sub"), "pkg.sub", text)
         files = {"pkg/sub.py": "def f():\n    pass\n", "a.py": "import pkg.sub\nfrom L import obj as pkg\n\npkg.sub.f()\n",
