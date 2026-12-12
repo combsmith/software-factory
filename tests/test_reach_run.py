@@ -8,7 +8,6 @@ import pathlib
 import signal
 import subprocess
 import tempfile
-import time
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -172,16 +171,13 @@ class Run(unittest.TestCase):
                  " start_new_session=away)\n"
                  "            open(name, 'w').write(str(child.pid))\n")
         with tree({"tests/test_away.py": probe}) as at:
-            began = time.monotonic()
             try:
                 status, output = reach_run.run_one(pathlib.Path(at), "tests.test_away", 60)
-                self.assertEqual((status, time.monotonic() - began < 15), (0, True), output)
-                stayed = int((pathlib.Path(at) / "stayed").read_text())
-                for _ in range(50):
-                    if not alive(stayed):
-                        break
-                    time.sleep(0.1)
-                self.assertFalse(alive(stayed))
+                # The one that left still sleeps, so the run did not wait for it; no clock is read (a wall_clock test
+                # is skipped when mutating, and this one must kill its mutants).
+                left, stayed = (int((pathlib.Path(at) / name).read_text()) for name in ("left", "stayed"))
+                self.assertEqual((status, alive(left)), (0, True), output)
+                self.assertFalse(next((False for _ in range(200) if not alive(stayed)), True))
             finally:
                 for name in ("left", "stayed"):
                     if alive(int((pathlib.Path(at) / name).read_text())):
@@ -191,9 +187,7 @@ class Run(unittest.TestCase):
         probe = ("import os, time, unittest\n\n\nclass Slow(unittest.TestCase):\n    def test_slow(self):\n"
                  "        open('slow', 'w').write(str(os.getpid()))\n        time.sleep(30)\n")
         with tree({"tests/test_slow.py": probe}) as at:
-            began = time.monotonic()
             self.assertEqual(reach_run.run_one(pathlib.Path(at), "tests.test_slow", 2), (None, ""))
-            self.assertLess(time.monotonic() - began, 15)
             self.assertFalse(alive(int((pathlib.Path(at) / "slow").read_text())))
 
     def test_a_session_already_gone_still_gives_the_runs_status(self):
