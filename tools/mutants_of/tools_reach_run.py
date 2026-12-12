@@ -4,6 +4,7 @@ REACHED = ("tests.test_reach_run.Select.test_a_class_that_reaches_a_changed_modu
 THROUGH = ("tests.test_reach_run.Select.test_a_class_reached_through_a_helper_or_a_dotted_name_is_run",)
 BOUND = ("tests.test_reach_run.Select.test_a_class_reached_through_a_name_assigned_at_the_top_or_a_dotted_import_is_run",)
 DATA = ("tests.test_reach_run.Select.test_a_class_naming_a_changed_file_of_data_is_run",)
+INHERITED = ("tests.test_reach_run.Select.test_a_class_that_inherits_its_tests_is_run_and_a_mixin_of_tests_alone_is_not",)
 EDITED = ("tests.test_reach_run.Select.test_a_changed_test_module_runs_first_its_touched_classes_or_whole_where_a_line_outside_them_is",)
 HUNKS = ("tests.test_reach_run.Select.test_the_lines_a_hunk_touches_are_the_heads",)
 BUDGET = ("tests.test_reach_run.Run.test_no_run_begins_past_the_budget_and_what_was_not_run_is_said",)
@@ -135,4 +136,17 @@ MUTANTS = [
     ("the early scan is cut before its own limit", ".github/workflows/reach.yml",
      "      - run: python3 -m tools.reach_early\n        timeout-minutes: 6\n",
      "      - run: python3 -m tools.reach_early\n        timeout-minutes: 1\n", JOB),
+    ("a test method only a base defines is not seen", "tools/reach_run.py",
+     "any(tests for _, tests in both) or any(", "False or any(", INHERITED),
+    ("a class of test methods that is no TestCase is run", "tools/reach_run.py",
+     "    return {key for key in classes if all(kind(key))}\n", "    return {key for key in classes if kind(key)[1]}\n",
+     INHERITED),
+    ("a base in another test module is not found", "tools/reach_run.py",
+     'name.endswith("TestCase") else (paths.get(module), name))', 'name.endswith("TestCase") else (None, name))', INHERITED),
+    ("a cycle of bases is followed for ever", "tools/reach_run.py",
+     "        known[key] = (False, False)     # a cycle of bases ends here\n", "        pass\n", INHERITED),
+    ("a base that reaches a change does not carry it to its subclasses", "tools/reach_run.py",
+     "            more = {name for node in parsed.body if _defines(node) - helpers",
+     '            more = {name for node in parsed.body if (rel, getattr(node, "name", "")) not in cases and _defines(node) - helpers',
+     INHERITED),
 ]

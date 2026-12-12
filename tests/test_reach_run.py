@@ -97,6 +97,24 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), ("config/size.json",), {}),
                              ["tests.test_named.Read", "tests.test_sizes.S"])
 
+    def test_a_class_that_inherits_its_tests_is_run_and_a_mixin_of_tests_alone_is_not(self):
+        base = ("import unittest\n\nfrom pkg import show\n\n\nclass Mixin:\n    def test_shown(self):\n"
+                "        self.assertEqual(show.shown(1), '2')\n\n\nclass Mixed(Mixin, unittest.TestCase):\n    pass\n\n\n"
+                "class Base(unittest.TestCase):\n    PATH = 'config/size.json'\n\n    def test_path(self):\n"
+                "        self.assertTrue(self.PATH)\n\n\nclass Child(Base):\n    PATH = 'config/other.json'\n")
+        far = ("from unittest import TestCase\n\nfrom tests import test_base\n\n\nclass Far(test_base.Base):\n"
+               "    PATH = 'config/far.json'\n\n\nclass Own(TestCase):\n    def test_own(self):\n"
+               "        self.assertTrue('config/far.json')\n\n\nclass Loop(Back):\n    def test_loop(self):\n"
+               "        self.assertTrue('config/far.json')\n\n\nclass Back(Loop):\n    pass\n")
+        with tree({"tests/test_base.py": base, "tests/test_far.py": far}) as at:
+            for changed, run in ((("pkg/show.py",), ["tests.test_base.Mixed", "tests.test_show.Shown"]),
+                                 (("config/other.json",), ["tests.test_base.Child"]),
+                                 (("config/far.json",), ["tests.test_far.Far", "tests.test_far.Own"]),
+                                 (("config/size.json",), ["tests.test_base.Base", "tests.test_base.Child",
+                                                          "tests.test_named.Read"])):
+                with self.subTest(changed):
+                    self.assertEqual(reach_run.select(pathlib.Path(at), changed, {}), run)
+
     def test_a_changed_test_module_runs_first_its_touched_classes_or_whole_where_a_line_outside_them_is(self):
         with tree({}) as at:
             changed = ("pkg/calc.py", "tests/test_show.py")

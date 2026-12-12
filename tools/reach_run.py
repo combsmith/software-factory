@@ -148,9 +148,40 @@ def _defines(node) -> set:
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
 
 
-def _is_case(node) -> bool:
-    return isinstance(node, ast.ClassDef) and any(
-        isinstance(item, ast.FunctionDef) and item.name.startswith("test") for item in node.body)
+def _cases(parsed: dict) -> set:
+    """(path, name) of each top class of `parsed` ({path: its tree}) unittest runs: a TestCase with a test method, its
+    own or a base's, each base found in its module or one that module imports."""
+    classes = {(rel, node.name): node for rel, tree in parsed.items() if tree is not None
+               for node in tree.body if isinstance(node, ast.ClassDef)}
+    paths = {module_of(rel): rel for rel in parsed}
+    known, read = {}, {}
+
+    def bases(rel: str, node: ast.ClassDef) -> list:
+        bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], rel))
+        found = []
+        for base in node.bases:
+            first, _, rest = _chain(base).partition(".")
+            if not rest and (rel, first) in classes:
+                found.append((rel, first))
+            elif first in bound:
+                module, _, name = (bound[first] + ("." + rest if rest else "")).rpartition(".")
+                found.append("unittest" if module == "unittest" and name.endswith("TestCase") else (paths.get(module), name))
+        return found
+
+    def kind(key) -> tuple:
+        """(whether `key` derives from a TestCase, whether it has a test method); a base not found has neither."""
+        if key == "unittest":
+            return True, False
+        if key not in classes or key in known:
+            return known.get(key, (False, False))
+        known[key] = (False, False)     # a cycle of bases ends here
+        node = classes[key]
+        both = [kind(base) for base in bases(key[0], node)]
+        known[key] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
+            isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test") for item in node.body))
+        return known[key]
+
+    return {key for key in classes if all(kind(key))}
 
 
 def touched(diff: str) -> dict:
@@ -186,13 +217,15 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         elif parsed is not None:
             trees[rel] = parsed
     modules = reached(trees, changed)
+    cases = _cases(dict(trees, **tests))
     data = tuple(rel for rel in changed if not rel.endswith(".py"))
     first, then = [], []
     for rel in sorted(tests):
         dotted, parsed = module_of(rel), tests[rel]
         if dotted.rpartition(".")[2] in SLOW:
             continue
-        classes = [node for node in (parsed.body if parsed else ()) if _is_case(node)]
+        classes = [node for node in (parsed.body if parsed else ()) if isinstance(node, ast.ClassDef)
+                   and (rel, node.name) in cases]
         if rel in changed:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
@@ -207,8 +240,8 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         names = {name for name, named in bound.items() if any(p in modules for p in _prefixes(named))}
         helpers = set()
         grown = True
-        while grown:    # a helper at the top that reaches a change carries it to whatever calls the helper
-            more = {name for node in parsed.body if not _is_case(node) and _defines(node) - helpers
+        while grown:    # a helper or a base at the top that reaches a change carries it to whatever names it
+            more = {name for node in parsed.body if _defines(node) - helpers
                     and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
             grown, helpers = bool(more), helpers | more
         then += [dotted + "." + node.name for node in classes if dotted + "." + node.name not in first
