@@ -26,6 +26,9 @@ READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_nu
 UNMADE = 'tests.test_harness.StructureCost.test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room'
 MARKED = 'tests.test_harness.Structure.test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused'
 NFKC = 'tests.test_harness.StructureCost.test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length'
+ERRORS = 'tests.test_harness.Structure.test_each_errortoken_is_charged_the_run_of_blanks_it_starts'
+QUOTED = 'tests.test_harness.StructureCost.test_blanks_before_a_quote_left_open_cost_no_more_than_the_trees_room'
+BLANKED = 'tests.test_harness.StructureCost.test_blanks_before_a_token_python_3_9_cannot_read_cost_no_more_than_the_trees_room'
 MUTANTS = [
     ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
      (LINES,)),
@@ -278,10 +281,32 @@ MUTANTS = [
     ("a line read costs nothing", T, '        tokens += (read != "") + (len(read)', '        tokens += 0 + (len(read)',
      (READ, UNMADE)),
     ("the end of the text is charged as a line", T, 'tokens += (read != "") + (len(read)', 'tokens += 1 + (len(read)', (READ,)),
-    ("a line's indentation costs nothing", T, ' + (len(read) - len(read.lstrip(" \\t\\f"))) // INDENT\n', '\n',
+    ("a line's indentation costs nothing", T, ' + (len(read) - len(read.lstrip(" \\t\\f"))) // INDENT + ', ' + ',
      (READ, UNMADE)),
     ("a line's tabs and form feeds cost nothing", T, 'read.lstrip(" \\t\\f")', 'read.lstrip(" ")', (READ,)),
     ("a line's indentation is charged at half its scan", T, 'INDENT = 16\n', 'INDENT = 32\n', (READ,)),
+    ("a line's newline is charged as indentation", T, 'read.lstrip(" \\t\\f")', 'read.lstrip()', (READ,)),
+    ("a line's length costs nothing", T, ' + len(read) // LINE\n', '\n', (READ, LINES)),
+    ("a line's length is charged at half its scan", T, 'LINE = 32\n', 'LINE = 64\n', (READ,)),
+    ("an ERRORTOKEN's run of blanks costs nothing", T, 'tokens += spaces + (len', 'tokens += 0 + (len', (ERRORS,)),
+    ("a blank ERRORTOKEN costs nothing beyond a token", T,
+     '                tokens += spaces + (len(token.line) - token.start[1]) // RESCAN if spaces else 0\n', '                pass\n',
+     (ERRORS, BLANKED, QUOTED)),
+    ("a run of blanks holds spaces only", T, 'BLANK = re.compile("[ \\t\\f]*")', 'BLANK = re.compile("[ ]*")', (ERRORS,)),
+    ("a blank ERRORTOKEN's rest of its line costs nothing", T, ' + (len(token.line) - token.start[1]) // RESCAN if spaces',
+     ' if spaces', (ERRORS, QUOTED)),
+    ("a blank ERRORTOKEN's rest of its line is charged from the line's start", T,
+     '(len(token.line) - token.start[1]) // RESCAN', 'len(token.line) // RESCAN', (ERRORS,)),
+    ("a blank ERRORTOKEN's rest of its line is charged at half its scan", T, 'RESCAN = 8\n', 'RESCAN = 16\n', (ERRORS,)),
+    ("any ERRORTOKEN is charged the rest of its line", T, '// RESCAN if spaces else 0', '// RESCAN', (ERRORS,)),
+    ("an ERRORTOKEN is charged a token, not the run of blanks it starts", T, 'tokens += spaces + (len', 'tokens += (spaces > 0) + (len',
+     (ERRORS,)),
+    ("a line's indentation is counted one kind of blank at a time", T, 'len(read) - len(read.lstrip(" \\t\\f"))',
+     'sum(len(read) - len(read.lstrip(c)) for c in " \\t\\f")', (READ,)),
+    ("a number's run is charged a character short", T, 'run.end() - token.start[1] if run',
+     'run.end() - token.start[1] - 1 if run', (READ,)),
+    ("a blank ERRORTOKEN is refused before its run is charged", T, '            if token.type == tokenize.ERRORTOKEN:\n                spaces = BLANK.match(token.line, token.start[1]).end() - token.start[1]\n                tokens += spaces + (len(token.line) - token.start[1]) // RESCAN if spaces else 0\n            blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()\n            blanks = blanks + 1 if blank else 0\n            if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \\\n                    and not ("a" + token.string).isidentifier():\n                raise Unparsed("no Python")\n',
+     '            blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()\n            blanks = blanks + 1 if blank else 0\n            if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \\\n                    and not ("a" + token.string).isidentifier():\n                raise Unparsed("no Python")\n            if token.type == tokenize.ERRORTOKEN:\n                spaces = BLANK.match(token.line, token.start[1]).end() - token.start[1]\n                tokens += spaces + (len(token.line) - token.start[1]) // RESCAN if spaces else 0\n', (ERRORS,)),
     ("a string left open is read to its end before its lines are refused", T, '        if tokens > most:   # here,',
      '        if False:   # here,', (READ,)),
     ("a NEWLINE or NL token is charged beside its line", T, 'tokens += (token.type not in ENDS) + width', 'tokens += 1 + width',

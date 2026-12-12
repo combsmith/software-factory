@@ -20,7 +20,7 @@ FILES = 5000                # files read at most: this repo's head holds about 4
 FILE_BYTES = 4 * 1024 * 1024    # the most characters one file read may hold: this repo's largest is under 2 MiB
 BYTES = 64 * 1024 * 1024    # the most characters all files tried may hold, as harness/head.py unpacks at most
 # The most tokens one file, and all trees kept, may hold (issue 1725). Lines of `lambda:a` peaked near 1.6 GB on Python
-# 3.12, the worst found, `a.b` at 1.1 GB. This repo's head holds 1.9 million.
+# 3.12, the worst found, `a.b` at 1.1 GB. This repo's head holds 2.3 million.
 FILE_TOKENS = 500000
 TOKENS = 3000000
 SYMBOLS = 30                # what the change touches, shown at most
@@ -46,6 +46,13 @@ FIGURES = 4
 # each this many characters of leading space, tab or form feed too, however deep.
 INDENT = 16
 ENDS = (tokenize.NEWLINE, tokenize.NL)
+# Python 3.9 scans a line inside a string for its end, up to 0.06 microseconds a character, making no token: each
+# line is charged a token for each this many characters too (issue 1861).
+LINE = 32
+# Python 3.9 seeks a token at each blank before a character it cannot read, 0.4 microseconds a blank, rescanning the
+# line's rest at 0.03 a character: an ERRORTOKEN is charged its run, and one per this many of the rest.
+BLANK = re.compile("[ \t\f]*")
+RESCAN = 8
 # CI's Python 3.12.3 decodes each token's line anew (CPython gh-119118): a token is charged its line, over this many
 # characters, each non-ASCII one as WIDE, since it took up to 25 times as long (issue 1843).
 SCAN = 2000
@@ -95,7 +102,7 @@ def _parse(text: str, most: int) -> tuple:
         rest[0] -= _bytes(read)
         # Each line read is charged as a token, and its NEWLINE or NL token is not: Python 3.9 takes as long to
         # read a line inside a string, or one a backslash continues, though neither makes a token (issue 1842).
-        tokens += (read != "") + (len(read) - len(read.lstrip(" \t\f"))) // INDENT
+        tokens += (read != "") + (len(read) - len(read.lstrip(" \t\f"))) // INDENT + len(read) // LINE
         if tokens > most:   # here, since a string or a statement left open reads to the end before any token
             raise Unparsed("too many tokens")
         return read
@@ -108,6 +115,9 @@ def _parse(text: str, most: int) -> tuple:
             depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])
             if depth and token.type == tokenize.OP and token.string[:1] in ("{", "}", ":", "!"):
                 tokens += (rest[0] + own) // REST     # the lines not yet read, and its own
+            if token.type == tokenize.ERRORTOKEN:
+                spaces = BLANK.match(token.line, token.start[1]).end() - token.start[1]
+                tokens += spaces + (len(token.line) - token.start[1]) // RESCAN if spaces else 0
             blank = token.type == tokenize.ERRORTOKEN and token.string.isspace()
             blanks = blanks + 1 if blank else 0
             if blanks > BLANKS or token.type == tokenize.ERRORTOKEN and not blank \
