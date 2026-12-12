@@ -222,6 +222,10 @@ class Main(unittest.TestCase):
             git(root, "commit", "-q", "-m", "tar")
             code, lines, said = ran({"EVENT": "pull_request", "HEAD_SHA": git(root, "rev-parse", "HEAD").strip()}, root)
             self.assertEqual((said["unread"], said["counts"]["stale_mutant"]), ([], 1))
+            with tempfile.TemporaryDirectory() as out:
+                reach_early.export(root, "HEAD", pathlib.Path(out) / "tree")
+                self.assertEqual(((pathlib.Path(out) / "tree" / "head.tar").read_text(), os.listdir(out)),
+                                 ("x * 2\n", ["tree"]))
 
     def test_any_event_but_a_pull_request_reads_nothing(self):
         out = io.StringIO()
