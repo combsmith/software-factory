@@ -3993,6 +3993,7 @@ class Structure(unittest.TestCase):
         self.assertEqual(imports("import other as pkg\nimport pkg.sub\nimport other as pkg\n"), {"pkg": "other"})
         self.assertEqual(imports("from L import o as pkg\nimport pkg.sub\nimport pkg.sub\nfrom L import o as pkg\n"),
                          {"pkg": "L.o"})
+        self.assertEqual(imports("import pkg.sub\nx = other.pkg\nfrom L import o as pkg\npkg.sub\n"), {"pkg": "L.o"})
         kept = {"from L import obj as pkg\nimport pkg.sub\n", "import pkg.sub\nimport pkg\n",
                 "import pkg.sub\nimport pkg as pkg\n", "import pkg.sub\nfrom L import o as pkg\nimport pkg.other\n",
                 "import pkg.sub\nfrom L import pk, sub\n", "import pkg.sub\ndef g():\n    import os as pkg\n",
@@ -4000,12 +4001,17 @@ class Structure(unittest.TestCase):
                 "try:\n    import pkg.sub\nexcept ImportError:\n    import other as pkg\n",
                 "def g():\n    import pkg.sub\nimport pkg.sub\nimport other as pkg\n",
                 "class C:\n    import pkg.sub\nimport other as pkg\n",
-                "import pkg.sub\nfrom L import o as pkg\ntry:\n    import pkg.sub\nexcept ImportError:\n    pass\n"}
+                "import pkg.sub\nfrom L import o as pkg\ntry:\n    import pkg.sub\nexcept ImportError:\n    pass\n",
+                "import pkg.sub\nx = pkg.sub.f()\nfrom L import o as pkg\npkg.sub.g()\n",
+                "import pkg.sub\n@pkg.sub.d\ndef g():\n    pass\nfrom L import o as pkg\n",
+                "import pkg.sub\ndef g():\n    return pkg.sub.f()\ng()\nfrom L import o as pkg\n",
+                "try:\n    import pkg.sub\n    pkg.sub.f()\nexcept ImportError:\n    pass\nfrom L import o as pkg\n"}
         for text in kept:
             self.assertEqual(imports(text).get("pkg.sub"), "pkg.sub", text)
         files = {"pkg/sub.py": "def f():\n    pass\n", "a.py": "import pkg.sub\nfrom L import obj as pkg\n\npkg.sub.f()\n",
-                 "b.py": "from L import obj as pkg\nimport pkg.sub\n\npkg.sub.f()\n"}
-        self.assertIn("called from: b.py\n", structure.text(files, change("pkg/sub.py", 2, "+    pass\n")))
+                 "b.py": "from L import obj as pkg\nimport pkg.sub\n\npkg.sub.f()\n",
+                 "c.py": "import pkg.sub\n\npkg.sub.f()\nfrom L import obj as pkg\n"}
+        self.assertIn("called from: b.py, c.py\n", structure.text(files, change("pkg/sub.py", 2, "+    pass\n")))
 
     def test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found(self):
         files = {"a.py": "x = 1\n", "b.py": "def f():\n    pass\n"}

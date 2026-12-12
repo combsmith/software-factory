@@ -259,31 +259,35 @@ def imports(tree: ast.AST, package: str) -> dict:
                 continue
             for alias in node.names:
                 bound[alias.asname or alias.name] = base + "." + alias.name
-    # A chain's first name bound later by a statement of the file's own, to anything but its own module, drops the chain;
-    # a chain bound in a function or a class is kept.
-    scope = None
+    # A chain's first name bound later by a statement of the file's own, to anything but its module, drops the chain;
+    # a chain bound in a function or a class, or whose first name an earlier statement holds, is kept.
+    scope = read = None
     for chain, nodes in chains.items():
-        later, own = tops.get(chain[:chain.index(".")], ((-1,), True))
+        first = chain[:chain.index(".")]
+        later, own = tops.get(first, ((-1,), True))
         if not own:
-            scope = _scope(tree) if scope is None else scope
+            scope, read = _scope(tree) if scope is None else (scope, read)
             places = [(scope[id(node)], at) if id(node) in scope else None for node, at in nodes]
-            if None not in places and later > max(places):
+            if None not in places and later > max(places) and read.get(first, later[0]) >= later[0]:
                 del bound[chain]
     return bound
 
 
-def _scope(tree: ast.AST) -> dict:
-    """{each import outside a function or a class of `tree`, by its id: the index of the file's statement holding it}."""
-    found = {}
+def _scope(tree: ast.AST) -> tuple:
+    """{each import outside a function or a class of `tree`, by its id: the index of the file's statement holding it},
+    and {each name `tree` holds: the index of the first statement holding it}."""
+    found, read = {}, {}
     for at, top in enumerate(getattr(tree, "body", ())):
-        stack = [top]
+        stack = [(top, False)]
         while stack:
-            node = stack.pop()
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
+            node, inner = stack.pop()
+            if isinstance(node, ast.Name):
+                read.setdefault(node.id, at)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)) and not inner:
                 found[id(node)] = at
-            elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                stack.extend(ast.iter_child_nodes(node))
-    return found
+            inner = inner or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            stack.extend((child, inner) for child in ast.iter_child_nodes(node))
+    return found, read
 
 
 def _chain(node) -> str:
