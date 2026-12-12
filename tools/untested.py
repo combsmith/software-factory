@@ -434,10 +434,15 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
         known[name] = names | helpers
         reaching |= {(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
                      and _reaches(node, known[name], modules)}
-    grown = True
-    while grown:    # a base that reaches the module carries it to its subclasses
-        more = {key for key, found in bases.items() if key not in reaching and any(base in reaching for base in found)}
-        grown, reaching = bool(more), reaching | more
+    subclasses, todo = {}, list(reaching)    # a base that reaches the module carries it to its subclasses
+    for key, found in bases.items():
+        for base in found:
+            subclasses.setdefault(base, []).append(key)
+    while todo:
+        for key in subclasses.get(todo.pop(), ()):
+            if key not in reaching:
+                reaching.add(key)
+                todo.append(key)
     chosen = []
     for name, tree in parsed.items():
         dotted = module_of(name)
