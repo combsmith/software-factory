@@ -117,9 +117,9 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run._where(pathlib.Path(at), "tests.test_link.Shown"), (None, 0))
 
     def test_the_lines_a_hunk_touches_are_the_heads(self):
-        diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n"
+        diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n@@ -15 +20 @@\n-e\n+f\n"
                 "--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
-        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12}})
+        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20}})
 
 
 class Run(unittest.TestCase):
