@@ -78,7 +78,8 @@ class Select(unittest.TestCase):
     def test_a_class_reached_through_a_name_assigned_at_the_top_or_a_dotted_import_is_run(self):
         case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
         with tree({"tests/test_bound.py": "import unittest\n\nfrom pkg import calc\n\nD = calc.doubled\n"
-                   "SIZE: str = open('config/size.json').read()\n" + case % ("B", "D(1)") + case % ("S", "SIZE"),
+                   "SIZE: str = open('config/size.json').read()\n\n\ndef twice():\n    return D(D(1))\n"
+                   + case % ("B", "twice()") + case % ("S", "SIZE"),
                    "pkg/whole.py": "import pkg.calc\n", "tests/test_whole.py": "import unittest\n\nfrom pkg import whole"
                    "\n" + case % ("W", "whole")}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}),
@@ -103,6 +104,11 @@ class Select(unittest.TestCase):
         with tree({"tests/test_show.py": TESTS + "\n    def broken(:\n"}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_show.py",), {"tests/test_show.py": {18}}),
                              ["tests.test_show"])
+        # Nor does a change with no lines read, or a module that is not UTF-8, run less than the whole module.
+        with tree({}) as at:
+            (pathlib.Path(at) / "tests" / "test_show.py").write_bytes(b"# -*- coding: latin-1 -*-\n# \xe9\n")
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_show.py", "tests/test_named.py"),
+                                              {"tests/test_show.py": {2}}), ["tests.test_named", "tests.test_show"])
 
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:
@@ -111,7 +117,7 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run._where(pathlib.Path(at), "tests.test_link.Shown"), (None, 0))
 
     def test_the_lines_a_hunk_touches_are_the_heads(self):
-        diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+b\n@@ -9 +11,0 @@\n-c\n"
+        diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n"
                 "--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
         self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12}})
 
@@ -180,6 +186,15 @@ class Run(unittest.TestCase):
                     if alive(int((pathlib.Path(at) / name).read_text())):
                         os.kill(int((pathlib.Path(at) / name).read_text()), signal.SIGKILL)
 
+    def test_a_run_past_its_time_is_cut_and_its_session_killed(self):
+        probe = ("import os, time, unittest\n\n\nclass Slow(unittest.TestCase):\n    def test_slow(self):\n"
+                 "        open('slow', 'w').write(str(os.getpid()))\n        time.sleep(30)\n")
+        with tree({"tests/test_slow.py": probe}) as at:
+            began = time.monotonic()
+            self.assertEqual(reach_run.run_one(pathlib.Path(at), "tests.test_slow", 2), (None, ""))
+            self.assertLess(time.monotonic() - began, 15)
+            self.assertFalse(alive(int((pathlib.Path(at) / "slow").read_text())))
+
     def test_a_session_already_gone_still_gives_the_runs_status(self):
         with tree({}) as at, mock.patch.object(reach_run.os, "killpg", side_effect=ProcessLookupError):
             status, output = reach_run.run_one(pathlib.Path(at), "tests.test_show.Apart", 60)
@@ -203,6 +218,12 @@ class Main(unittest.TestCase):
             self.assertEqual((said["findings"], said["selected"], said["ran"], said["not_run"], said["unread"]),
                              ([{"code": "test_red", "path": "tests/test_show.py", "line": 7}], 1, 1, [], []))
             self.assertIn("Silence is not clean", out.read_text())
+            # A pull request's own commits are read, not the checkout's; a fetch of one held asks no remote.
+            git(root, "remote", "add", "origin", str(root / "offline"))
+            base, head = git(root, "rev-parse", "HEAD~1").strip(), git(root, "rev-parse", "HEAD").strip()
+            git(root, "checkout", "-q", "--detach", base)
+            code, lines, said = ran({"EVENT": "pull_request", "BASE_SHA": base, "HEAD_SHA": head}, root)
+            self.assertEqual((lines[-2], said["unread"]), ("::warning file=tests/test_show.py,line=7::test_red", []))
 
     def test_a_selection_that_fails_says_not_selected_and_runs_nothing(self):
         with tempfile.TemporaryDirectory() as at:

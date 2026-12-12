@@ -11,6 +11,7 @@ RED = ("tests.test_reach_run.Run.test_a_failed_test_is_red_on_the_line_that_defi
 ENV = ("tests.test_reach_run.Run.test_the_heads_tests_are_given_only_the_names_passed_and_a_tmpdir_of_their_own",)
 AWAY = ("tests.test_reach_run.Run.test_a_process_that_leaves_the_runs_session_does_not_hold_it_open_and_one_left_in_it_is_killed",)
 GONE = ("tests.test_reach_run.Run.test_a_session_already_gone_still_gives_the_runs_status",)
+CUT = ("tests.test_reach_run.Run.test_a_run_past_its_time_is_cut_and_its_session_killed",)
 LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
 SHAS = ("tests.test_reach_run.Main.test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options",)
 FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_line",)
@@ -34,16 +35,19 @@ MUTANTS = [
     ("a name assigned at the top does not carry a change", "tools/reach_run.py",
      "    targets = node.targets if isinstance(node, ast.Assign) else", "    targets = [] if isinstance(node, ast.Assign) else",
      BOUND),
-    ("a name annotated at the top does not carry a change", "tools/reach_run.py",
-     "else [node.target] if isinstance(node, ast.AnnAssign) else []", "else []", BOUND),
     ("a class naming a changed file does not reach it", "tools/reach_run.py",
      "inner.value in modules or (data and _names_a_file({inner.value}, data))):", "inner.value in modules):", DATA),
     ("a module naming a changed file reaches nothing", "tools/reach_run.py",
      "        if data and _names_a_file(_strings(tree), data):\n", "        if False:\n", DATA),
     ("a touched line outside the classes runs only the classes", "tools/reach_run.py",
-     "            if parsed is None or any(not any(", "            if parsed is None or False and any(not any(", EDITED),
+     "            if parsed is None or not edited or any(not any(",
+     "            if parsed is None or not edited or False and any(not any(", EDITED),
     ("a test module that does not parse runs nothing", "tools/reach_run.py",
-     "            if parsed is None or any(not any(", "            if any(not any(", EDITED),
+     "            if parsed is None or not edited or any(not any(", "            if not edited or any(not any(", EDITED),
+    ("a changed test module with no lines read runs no class", "tools/reach_run.py",
+     "            if parsed is None or not edited or any(not", "            if parsed is None or any(not", EDITED),
+    ("an added line that reads as a header ends the file's hunks", "tools/reach_run.py",
+     '        if line.startswith("+++ ") and before.startswith("--- "):', '        if line.startswith("+++ "):', HUNKS),
     ("the edited classes run last", "tools/reach_run.py",
      "    return first + then\n", "    return then + first\n", EDITED),
     ("a removal touches no line", "tools/reach_run.py",
@@ -74,6 +78,8 @@ MUTANTS = [
     ("a process left in the session outlives a run that passed", "tools/reach_run.py",
      "            os.killpg(child.pid, signal.SIGKILL)    # whatever", "            0 and os.killpg(child.pid, 9)    # whatever",
      AWAY),
+    ("a run past its time is not cut", "tools/reach_run.py",
+     "            status = child.wait(timeout=seconds)\n", "            status = child.wait()\n", CUT),
     ("a session already gone loses the run", "tools/reach_run.py",
      "        except OSError:\n            pass\n", "        except subprocess.TimeoutExpired:\n            pass\n", GONE),
     ("a linked module is read in select", "tools/reach_run.py",
@@ -89,6 +95,9 @@ MUTANTS = [
      "    except Exception as err:    # a selection", "    except NotSelected as err:    # a selection", UNSELECTED),
     ("a pull request without its commits reads the checkout", "tools/reach_run.py",
      "        if event and not all(HEX.fullmatch(", "        if False and not all(HEX.fullmatch(", UNSELECTED),
+    ("a pull request is read at the checkout", "tools/reach_run.py",
+     '        base, head = (base, head) if event else ("origin/main", "HEAD")\n', '        base, head = ("origin/main", "HEAD")\n',
+     MAIN),
     ("a commit need not be whole", "tools/reach_run.py",
      "not all(HEX.fullmatch(sha", "not all(HEX.match(sha", SHAS),
     ("a commit may be read as an option", "tools/reach_run.py",

@@ -155,11 +155,12 @@ def _is_case(node) -> bool:
 
 def touched(diff: str) -> dict:
     """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds or stands after} for each file in it."""
-    found, rel = {}, None
+    found, rel, before = {}, None, ""
     for line in diff.splitlines():
-        if line.startswith("+++ "):
+        if line.startswith("+++ ") and before.startswith("--- "):     # a header, not an added "++" line
             rel = line[6:] if line.startswith("+++ b/") else None
             continue
+        before = line
         head = HUNK.match(line)
         if head and rel is not None:
             start, count = int(head.group(1)), int(head.group(2) if head.group(2) is not None else 1)
@@ -194,8 +195,9 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         classes = [node for node in (parsed.body if parsed else ()) if _is_case(node)]
         if rel in changed:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
-            edited, length = lines.get(rel, set()), len((tree / rel).read_text().splitlines())
-            if parsed is None or any(not any(at in span for _, span in spans) for at in edited if at <= length):
+            edited = lines.get(rel, set())
+            if parsed is None or not edited or any(not any(at in span for _, span in spans) for at in edited
+                                                   if at <= len((tree / rel).read_text().splitlines())):
                 first.append(dotted)
                 continue
             first += [dotted + "." + node.name for node, span in spans if span & edited]
