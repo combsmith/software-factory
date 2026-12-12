@@ -425,7 +425,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         tolds = {lens: told_of(lens) for lens in names}
         asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
         held = within(config.get("advisory_ceiling_usd_per_run"), [readers[lens] for lens in asking])
-        # A reader past the Run's ceiling is refused as the day's would refuse it, and asks nothing (decision 0000).
+        # A reader past the Run's ceiling is refused as the day's would refuse it, and asks nothing (decision 1881).
         past, asking = set(asking[held:]), asking[:held]
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.

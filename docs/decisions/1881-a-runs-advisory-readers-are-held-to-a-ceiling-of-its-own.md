@@ -1,4 +1,4 @@
-# 0000. A Run's advisory readers are held to a ceiling of its own
+# 1881. A Run's advisory readers are held to a ceiling of its own
 
 Status: accepted. 2026-12-12, the Solution Architect, issue 1749. Amends the Spend row of `docs/decisions/0224-a-second-model-family-reads-a-change-as-an-advisory-lens-inside-the-reviews-run-and-pr-review-adopts-only-what-it-checked.md` and of `docs/decisions/0243-an-advisory-lenss-spend-configuration-and-model-pin-are-worded-by-the-configurations-keys.md`: beside the day's ceiling, each Run has its own.
 

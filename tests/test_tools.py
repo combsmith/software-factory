@@ -3570,7 +3570,7 @@ class Repo(unittest.TestCase):
         self.assertTrue(caught(check_repo.run(tree({"config/x.json": '"gpt-' + '4o-mini"'})), "names a model"))
         self.assertFalse(caught(check_repo.run(tree({"docs/notes.md": name})), "names a model"))
 
-    def test_a_runs_ceiling_is_a_figure_beside_the_days_with_no_default(self):  # decision 0000
+    def test_a_runs_ceiling_is_a_figure_beside_the_days_with_no_default(self):  # decision 1881
         loaded = json.loads((ROOT / "config" / "harness.json").read_text())
         schema = json.loads((ROOT / "schemas" / "harness.schema.json").read_text())
         harness = {k: v for k, v in loaded.items() if k != "advisory_ceiling_usd_per_run"}

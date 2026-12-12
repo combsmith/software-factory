@@ -488,7 +488,7 @@ MUTANTS = [
      '    if isinstance(output, str) and output:\n', '    if True:\n', ADVISE_OUTPUT),
     ("the step's output replaces what the job wrote before", 'harness/advise.py',
      'with open(output, "a", encoding="utf-8") as f:', 'with open(output, "w", encoding="utf-8") as f:', ADVISE_OUTPUT),
-    # Decision 0000: a Run's readers are asked in order while their worst cases fit the Run's own ceiling.
+    # Decision 1881: a Run's readers are asked in order while their worst cases fit the Run's own ceiling.
     ("a reader past the Run's ceiling is asked", 'harness/advise.py',
      '"budget" if lens in past else barred', 'barred', ADVISE_CEILING),
     ("a Run's readers may cost exactly their ceiling and no reader is asked", 'harness/advise.py',
