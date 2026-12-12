@@ -37,6 +37,10 @@ request's head, which you may read with Read, Grep and Glob. They write nothing,
   criterion reaches is cited to none, at category `security`: never filed under another category's criterion. A Finding that cites a criterion has that criterion's `severity_if_violated` and its `category`,
   never another; one graded or labelled otherwise, or citing an id the rubric does not have, refuses the whole Result.
   A `security` Finding gates at any severity; any other gates when `blocking` or `major`.
+- Write a Finding's comment or annotation body for a reader who has not seen your reasoning. Put the fault first, then
+  the input or state that shows it, then what would answer it. Point to that input by path and line. Keep a sentence
+  to about 25 words, put a condition first, and name who or what acts. This governs those bodies only: no other field
+  or reason code changes.
 - Where the head holds `tools/check_decisions.py`, or the change removes it, a merged decision record's
   title, Decision, Why and Boundary cells are kept as written: dated history,
   superseded only by a later row or record whose check holds it.
