@@ -302,10 +302,12 @@ def failures(tree: pathlib.Path, test: str, status, output: str) -> list:
     named; none where it passed or was cut."""
     if status in (0, None):
         return []
-    found, seen = [], set()
+    found, seen, places = [], set(), {}
     for name, said in FAILED.findall(output):
         whole = said if said.endswith("." + name) or not DOTTED.fullmatch(name) else said + "." + name
-        rel, line = _where(tree, whole) if DOTTED.fullmatch(whole) else (None, 0)
+        if whole not in places:     # a failing subtest repeats its name; each module is parsed once a name
+            places[whole] = _where(tree, whole) if DOTTED.fullmatch(whole) else (None, 0)
+        rel, line = places[whole]
         rel, line = (rel, line) if rel else _where(tree, test)
         if rel and SAFE.fullmatch(rel) and (rel, line) not in seen:
             seen.add((rel, line))
