@@ -8683,36 +8683,48 @@ class Decisions(unittest.TestCase):
 
     def test_a_mutant_whose_text_is_not_once_in_its_target_is_stale(self):  # issue 1887
         # make checks says which mutant of a file of data the runner would find STALE, before the shards run it.
+        self.assertIn(("mutant texts", "check_decisions", "stale"), verify.CHECKS)
+        self.assertIs(verify.check(("mutant texts", "check_decisions", "stale")), check_decisions.stale)
         data = ('"""X."""\n\nTARGETS = ("tools/check_x.py",)\n'
                 'MUTANTS = [("x is undone", "%s", "a = 1\\n", "a = 2\\n", ("tests.test_x.T.test_y",))]\n')
         said = ('tools/mutants_of/x.py: mutant "x is undone" is stale: its text is not found once in %s; update it to the code '
                 'as it now reads')
-        for rel, text, stale in (("tools/check_x.py", "a = 1\nb = 1\n", False), ("tools/check_x.py", "b = 1\n", True),
-                                 ("tools/check_x.py", "a = 1\na = 1\n", True), ("tools/check_y.py", "a = 1\n", True),
-                                 ("./tools/check_x.py", "a = 1\n", True), ("tools/../tools/check_x.py", "a = 1\n", True),
-                                 ("../check_x.py", "a = 1\n", True), ("..", "a = 1\n", True)):
+        unread = 'tools/mutants_of/x.py: mutant "x is undone" is stale: its target %s is not a plain UTF-8 file in the tree'
+        for rel, text, stale in (("tools/check_x.py", "a = 1\nb = 1\n", None), ("tools/check_x.py", "b = 1\n", said),
+                                 ("tools/check_x.py", "a = 1\na = 1\n", said), ("tools/check_y.py", "a = 1\n", unread),
+                                 ("./tools/check_x.py", "a = 1\n", unread), ("tools/../tools/check_x.py", "a = 1\n", unread),
+                                 ("../check_x.py", "a = 1\n", unread), ("..", "a = 1\n", unread),
+                                 (".git/check_x.py", "a = 1\n", unread)):
             with self.subTest(rel=rel, text=text):
-                root = tree({"tools/mutants_of/x.py": data % rel, "tools/check_x.py": text})
-                self.assertEqual(check_decisions.stale(root, environ={}), [said % rel] if stale else [])
-        # A target named by an absolute path, even one into the tree, or that is a link, a folder or not UTF-8, is not
-        # read, so its mutants are stale.
-        root = tree({"tools/real.py": "a = 1\n"})
+                root = tree({"tools/mutants_of/x.py": data % rel, "tools/check_x.py": text, ".git/check_x.py": text})
+                self.assertEqual(check_decisions.stale(root, environ={}), [stale % rel] if stale else [])
+        # A target named by an absolute path, even one into the tree, or that is a link or under one, a folder, not
+        # UTF-8 or past the bound, is not read, so its mutants are stale.
+        root = tree({"tools/real.py": "a = 1\n", "outside/check_x.py": "a = 1\n"})
         whole = str(root / "tools/real.py")
         (root / "tools/mutants_of").mkdir()
         (root / "tools/mutants_of/x.py").write_text(data % whole)
-        self.assertEqual(check_decisions.stale(root, environ={}), [said % whole])
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % whole])
         (root / "tools/tools/mutants_of").mkdir(parents=True)      # a tree in tools/, whose parent holds the text
         (root / "tools/tools/mutants_of/x.py").write_text(data % "../tools/real.py")
-        self.assertEqual(check_decisions.stale(root / "tools", environ={}), [said % "../tools/real.py"])
+        self.assertEqual(check_decisions.stale(root / "tools", environ={}), [unread % "../tools/real.py"])
+        (root / "tools/l").symlink_to(root / "outside")        # a folder of the tree that is a link to one outside it
+        (root / "tools/mutants_of/x.py").write_text(data % "tools/l/check_x.py")
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/l/check_x.py"])
         (root / "tools/mutants_of/x.py").write_text(data % "tools/check_x.py")
         (root / "tools/check_x.py").symlink_to(root / "tools/real.py")
-        self.assertEqual(check_decisions.stale(root, environ={}), [said % "tools/check_x.py"])
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
         (root / "tools/check_x.py").unlink()
         (root / "tools/check_x.py").mkdir()
-        self.assertEqual(check_decisions.stale(root, environ={}), [said % "tools/check_x.py"])
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
         (root / "tools/check_x.py").rmdir()
         (root / "tools/check_x.py").write_bytes(b"a = 1\n\xff\n")
-        self.assertEqual(check_decisions.stale(root, environ={}), [said % "tools/check_x.py"])
+        self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
+        (root / "tools/check_x.py").write_text("a = 1\n")
+        with mock.patch.object(check_decisions, "TARGET_BYTES", 6):
+            self.assertEqual(check_decisions.stale(root, environ={}), [])
+        with mock.patch.object(check_decisions, "TARGET_BYTES", 5):
+            self.assertEqual(check_decisions.stale(root, environ={}), [unread % "tools/check_x.py"])
         # Each mutant of a target is judged, and the copy the mutants run in, broken on purpose, is not read.
         two = (data % "tools/check_x.py").replace("]\n", ', ("x is undone again", "tools/check_x.py", "b", "c", ())]\n')
         root = tree({"tools/mutants_of/x.py": two, "tools/check_x.py": "a = 1\n"})

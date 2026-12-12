@@ -20,7 +20,7 @@ skipped; `verify` says so. In GitHub Actions a missing `.git` fails, so CI canno
 
 A row's mutant is judged here only where a file of data in `tools/mutants_of/` holds it, read through ast (issue 1388).
 Every file there is data, and tools/mutants.py reads them so, never importing one; its own lists are empty, so a row
-naming a mutant no file of data holds is not held (issue 1887). `stale` finds a mutant whose text is not once in its
+naming a mutant no file of data holds is not held (issue 1887). `stale` finds a mutant whose text is not found once in its
 target.
 """
 from __future__ import annotations
@@ -233,6 +233,7 @@ AREA = re.compile(r"[a-z_][a-z0-9_]*\.py")   # a file the runner loads, at the f
 DATA_OPERATORS = 10000
 FLAT = (")", "]", "}", ",")
 DATA_BYTES = 1000000        # the most a file of mutants may hold, with the text it formats: five times the largest
+TARGET_BYTES = 8000000      # the most a mutant's target may hold: four times tests/test_tools.py, the largest
 DATA_ITEMS = 50000          # the most items one file may build, a name counted whole each time; the trials' file builds
 #                             about 39,100, so it has little room left, and a file past the bound fails closed
 
@@ -534,19 +535,26 @@ def stale(root: pathlib.Path = ROOT, environ=os.environ) -> list:
         rel, old = mutant[1], mutant[2]
         if rel not in texts:
             texts[rel] = _target(root, rel)
-        if texts[rel] is None or texts[rel].count(old) != 1:
+        if texts[rel] is None:
+            problems.append('tools/mutants_of/%s: mutant "%s" is stale: its target %s is not a plain UTF-8 file in the '
+                            'tree' % (name, mutant[0], rel))
+        elif texts[rel].count(old) != 1:
             problems.append('tools/mutants_of/%s: mutant "%s" is stale: its text is not found once in %s; update it to '
                             'the code as it now reads' % (name, mutant[0], rel))
     return problems
 
 
 def _target(root: pathlib.Path, rel: str):
-    """The UTF-8 text of `rel`, a plain path in the tree and no link, or None."""
-    if rel != os.path.normpath(rel) or rel.startswith(("/", "../")):
+    """The UTF-8 text of `rel`, a plain path in the tree, outside .git, through no link and of at most TARGET_BYTES,
+    or None."""
+    parts = rel.split("/")
+    if set(parts) & {"", ".", ".."} or parts[0] == ".git":       # not plain, from the root, out of the tree, or in .git
         return None
     try:
         path = root / rel
-        return None if path.is_symlink() or not path.is_file() else path.read_bytes().decode("utf-8")
+        if any(root.joinpath(*parts[:at]).is_symlink() for at in range(1, len(parts) + 1)) or not path.is_file():
+            return None
+        return None if path.stat().st_size > TARGET_BYTES else path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None
 

@@ -1,8 +1,8 @@
 """`later`: the rows of the decision records whose mutants no file of data holds, judged from the tests (issue 1388).
 
-`tools/check_decisions.py` judges a row's mutant only where a file of data in `tools/mutants_of/` holds it. Any other, one
-the runner's own lists would hold, can be read only by importing the runner, which runs code a push can change. That is
-done here, in a child of its own, and only the tests import this file: no check does, so a protected check starts no
+`tools/check_decisions.py` judges every row: one naming a mutant no file of data in `tools/mutants_of/` holds fails there,
+since the runner's own lists are empty (issue 1887). This reads the runner's lists all the same, by importing it, which
+runs code a push can change, so it is done here, in a child of its own, and only the tests import this file: no check does, so a protected check starts no
 process but git (`unclosed` in tools/verify.py).
 """
 from __future__ import annotations
