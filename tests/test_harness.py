@@ -4024,6 +4024,9 @@ class StructureCost(unittest.TestCase):
         self.assertIn("called from: b.py\n", self.shown)
         tree = structure.parse("from %s import %s\n" % ("a" * 100000, ", ".join("b%d" % i for i in range(200))))
         self.assertEqual(structure.imports(tree, ""), {})
+        shadowed = "from a import f\nfrom %s import g as f\n" % ("z" * 201)
+        self.assertEqual(structure.imports(structure.parse(shadowed), ""), {})
+        self.assertEqual(structure.imports(structure.parse("from .%s import b\n" % ("m" * 20)), "p" * 190), {})
         self.assertIsNone(structure.PATH.fullmatch("a" * (structure.MODULE + 1) + ".py"))
         longest = "a" * structure.MODULE
         self.assertEqual(structure.imports(structure.parse("from %s import b\n" % longest), ""), {"b": longest + ".b"})

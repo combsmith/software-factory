@@ -242,6 +242,8 @@ def imports(tree: ast.AST, package: str) -> dict:
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
             if len(base) > MODULE:
+                for alias in node.names:    # it still rebinds each name, to nothing searched for
+                    bound.pop(alias.asname or alias.name, None)
                 continue
             for alias in node.names:
                 bound[alias.asname or alias.name] = base + "." + alias.name
