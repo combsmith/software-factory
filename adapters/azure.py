@@ -456,9 +456,9 @@ class Live:
             if self._family == "google":
                 path = GOOGLE_CHAT
             data = None
-            _named(body, [WALK])
             # Google's chat documents no `max` effort; its highest is `xhigh` (its OpenAI compatibility page). Only
             # plain text is compared, after the walk, so no value of the caller's runs code here.
+            _named(body, [WALK])
             if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":
                 body = dict(body, reasoning_effort="xhigh")
             if body is not None:

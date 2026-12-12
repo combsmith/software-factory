@@ -105,6 +105,14 @@ MUTANTS = [
      ' and body["reasoning_effort"] == "max":', ':', AZURE_GOOGLE_EFFORT),
     ("every host is sent xhigh for max", AZURE,
      'if path == GOOGLE_CHAT and type(', 'if type(', AZURE_GOOGLE_EFFORT),
+    # Written out from moved_after: the walk moved down to just after Google's effort is looked up.
+    ("a Google effort is looked up before the walk", AZURE,
+     '            _named(body, [WALK])\n'
+     '            if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":\n'
+     '                body = dict(body, reasoning_effort="xhigh")\n',
+     '            if path == GOOGLE_CHAT and type(body.get("reasoning_effort")) is str and body["reasoning_effort"] == "max":\n'
+     '                body = dict(body, reasoning_effort="xhigh")\n'
+     '            _named(body, [WALK])\n', AZURE_GOOGLE_EFFORT),
     ("an effort of another class than text is compared", AZURE,
      'type(body.get("reasoning_effort")) is str and ', '', AZURE_GOOGLE_EFFORT),
     ("Google's host is no family", AZURE,

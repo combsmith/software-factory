@@ -301,9 +301,14 @@ class Transport(unittest.TestCase):
                                   (HOST, "max", "max"), (BEDROCK, "max", "max"), (GOOGLE, Odd("max"), "max")):
             chat = {"model": "a-model", "messages": [{"role": "user", "content": "the prompt"}],
                     "max_completion_tokens": 16, "reasoning_effort": given}
+            want = dict(chat, reasoning_effort=sent)
             live(opener, host).send(azure.chat(chat))
-            self.assertEqual(json.loads(opener.sent[-1][0].data), dict(chat, reasoning_effort=sent), msg=(host, given))
+            self.assertEqual(json.loads(opener.sent[-1][0].data), want, msg=(host, given))
             self.assertIs(chat["reasoning_effort"], given)
+        # A key of another class is refused by the walk before the effort is looked up, so its comparison never runs.
+        with self.assertRaises(azure.Unanswered):
+            live(opener, GOOGLE).send(azure.chat({"model": "a-model", Odd("reasoning_effort"): "max"}))
+        self.assertEqual(len(opener.sent), 6)
 
     def test_the_azure_transport_takes_its_key_from_its_caller_and_sends_it_nowhere_else(self):
         # The key is one word of printable ASCII, given by the caller; nothing is read from the environment.
