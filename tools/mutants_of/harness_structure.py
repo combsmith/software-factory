@@ -14,6 +14,7 @@ DEEP = 'tests.test_harness.Structure.test_a_changed_file_too_deep_to_parse_is_le
 PLAIN = 'tests.test_harness.Structure.test_a_path_or_a_name_that_is_not_plain_is_never_shown'
 BOUND = 'tests.test_harness.Structure.test_each_bound_leaves_out_what_is_past_it_and_says_so'
 CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_costs_no_more_than_its_length'
+JOINED = 'tests.test_harness.StructureCost.test_a_long_module_name_is_never_joined_to_each_name_imported_from_it'
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
@@ -362,4 +363,9 @@ MUTANTS = [
      'unicodedata.combining(part) or unicodedata.category(part) == "Mc" else 0', (SPACING,)),
     ("a nonspacing mark of class zero is counted inside a run", T, 'unicodedata.combining(part) else 0',
      'unicodedata.combining(part) or unicodedata.category(part) == "Mn" and run else 0', (NONSPACING,)),
+    ("a long module's name is joined to each name imported from it", T,
+     '            if len(base) > MODULE:\n                continue\n', '', (JOINED,)),
+    ("an import from a module as long as a path allows binds nothing", T, 'if len(base) > MODULE:', 'if len(base) >= MODULE:',
+     (JOINED,)),
+    ("a module's name is joined to each name however long", T, 'MODULE = 200\n', 'MODULE = 100000\n', (JOINED,)),
 ]

@@ -71,6 +71,9 @@ FILE_START = re.compile(r"(?=^diff --git )", re.M)
 NEW_PATH = re.compile(r'^\+\+\+ (?:"?b/(.*?)"?\t?|/dev/null)$', re.M)     # git quotes a path, or ends it with a tab
 HUNK = re.compile(r"@@ -\d{1,9}(?:,\d{1,9})? \+(\d{1,9})(?:,(\d{1,9}))? @@")
 CHAIN = 10      # parts of a dotted chain kept, at most, so that a long chain costs no more than a short one
+# A module named by a path PATH holds is shorter than this: an import from a longer one binds nothing searched for, so
+# it is skipped before its name is joined to each name imported (issue 1877).
+MODULE = 200
 TESTS = "tests/"
 HEAD = ("What this change touches in Python, read from the head by ast and never run; a caller is found by the names its"
         " imports bind, so one may be missed or named in error.\n")
@@ -223,7 +226,7 @@ def module_of(rel: str) -> str:
 
 def imports(tree: ast.AST, package: str) -> dict:
     """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a file
-    of the dotted `package`, as tools/untested.py reads them."""
+    of the dotted `package`, as tools/untested.py reads them; an import from a module past MODULE binds nothing."""
     bound = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -238,6 +241,8 @@ def imports(tree: ast.AST, package: str) -> dict:
                     continue
                 parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
                 base = ".".join(parts + ([node.module] if node.module else []))
+            if len(base) > MODULE:
+                continue
             for alias in node.names:
                 bound[alias.asname or alias.name] = base + "." + alias.name
     return bound
