@@ -3331,9 +3331,9 @@ class Opening(unittest.TestCase):
                  opening.BASE_MOVED),
                 ("the default head unread before the write", dict(default=lambda n: False if n > 1 else None),
                  opening.BASE_UNREAD),
-                ("a default branch the controller does not name", dict(default=("trunk", self.DEFAULT)),
+                ("a default branch the controller does not name", dict(default=("main-old", self.DEFAULT)),
                  opening.BASE_ELSEWHERE),
-                ("the default branch renamed before the write", dict(default=lambda n: ("trunk", self.DEFAULT) if n > 1
+                ("the default branch renamed before the write", dict(default=lambda n: ("main-release", self.DEFAULT) if n > 1
                                                                      else None), opening.BASE_MOVED),
                 ("a title GitHub would not take", dict(told=self.told(title="t" * 257)), port.TITLE_BYTES)):
             entry, sent, _ = self.opened(**given)
