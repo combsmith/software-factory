@@ -1,4 +1,4 @@
-"""The mutants of `tools/reach_run.py`: tools/mutants.py runs them."""
+"""The mutants of `.github/workflows/reach.yml`, `tools/reach_run.py`: tools/mutants.py runs them."""
 
 REACHED = ("tests.test_reach_run.Select.test_a_class_that_reaches_a_changed_module_at_any_remove_is_run_and_one_that_does_not_is_not",)
 THROUGH = ("tests.test_reach_run.Select.test_a_class_reached_through_a_helper_or_a_dotted_name_is_run",)
@@ -18,8 +18,9 @@ FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_l
 MAIN = ("tests.test_reach_run.Main.test_a_change_s_red_test_is_named_and_the_job_stays_green",)
 UNSELECTED = ("tests.test_reach_run.Main.test_a_selection_that_fails_says_not_selected_and_runs_nothing",)
 EVENT = ("tests.test_reach_run.Main.test_any_event_but_a_pull_request_runs_nothing",)
+JOB = ("tests.test_reach_run.Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it",)
 
-TARGETS = ("tools/reach_run.py",)
+TARGETS = (".github/workflows/reach.yml", "tools/reach_run.py",)
 MUTANTS = [
     ("a module reached at a second remove is not", "tools/reach_run.py",
      "            todo.extend(importers.get(name, ()))\n", "            pass\n", REACHED),
@@ -106,4 +107,32 @@ MUTANTS = [
      "    except Exception as err:    # advisory", "    except ImportError as err:    # advisory", FAILED),
     ("another event is read as a pull request", "tools/reach_run.py",
      '    if event and event != "pull_request":\n', "    if False:\n", EVENT),
+    ("the early job checks out the head", ".github/workflows/reach.yml",
+     "          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+     "      - run: python3 -m tools.reach_early\n", "      - run: python3 -m tools.reach_early\n", JOB),
+    ("the job that runs the head's tests checks out the head", ".github/workflows/reach.yml",
+     "          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+     "      - run: python3 -m tools.reach_run\n", "      - run: python3 -m tools.reach_run\n", JOB),
+    ("a step runs after the head's tests", ".github/workflows/reach.yml",
+     "      - run: python3 -m tools.reach_run\n        timeout-minutes: 8\n",
+     "      - run: python3 -m tools.reach_run\n        timeout-minutes: 8\n      -\n        run: make checks\n",
+     JOB),
+    ("the head's tests are run beside a token", ".github/workflows/reach.yml",
+     "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n",
+     "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+     "      CONTEXT: ${{ toJSON(github) }}\n",
+     JOB),
+    ("a run may be cut past the step's time", "tools/reach_run.py",
+     "RUN_SECONDS = 3 * 60    #", "RUN_SECONDS = 4 * 60    #", JOB),
+    ("the workflow's token may write", ".github/workflows/reach.yml",
+     "permissions: {}\n", "permissions: write-all\n", JOB),
+    ("the head's tests are given the base as the head", ".github/workflows/reach.yml",
+     "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+     "      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}\n",
+     "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+     "      HEAD_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n",
+     JOB),
+    ("the early scan is cut before its own limit", ".github/workflows/reach.yml",
+     "      - run: python3 -m tools.reach_early\n        timeout-minutes: 6\n",
+     "      - run: python3 -m tools.reach_early\n        timeout-minutes: 1\n", JOB),
 ]

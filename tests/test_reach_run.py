@@ -5,6 +5,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import tempfile
@@ -16,6 +17,8 @@ from tools import reach_run
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
            GIT_COMMITTER_EMAIL="t@example.invalid", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
+BASE = "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}"
 CALC = "def doubled(x):\n    return x * 2\n"
 SHOW = "from pkg import calc\n\n\ndef shown(x):\n    return str(calc.doubled(x))\n"
 TESTS = ("import unittest\n\nfrom pkg import show\n\n\nclass Shown(unittest.TestCase):\n    def test_two(self):\n"
@@ -253,6 +256,22 @@ class Main(unittest.TestCase):
         code, lines, said = ran({"EVENT": "merge_group"}, pathlib.Path("."), one=one)
         self.assertEqual((code, said), (0, {"unread": ["not_a_pull_request"]}))
         one.assert_not_called()
+
+
+class Job(unittest.TestCase):
+    def test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it(self):
+        body = re.sub(r"(?m)^#.*\n", "", (WORKFLOWS / "reach.yml").read_text())
+        self.assertTrue(body.startswith("name: reach\non:\n  pull_request:\n  merge_group:\npermissions: {}\njobs:\n"))
+        jobs = dict(zip(*[iter(re.split(r"(?m)^  (\w+):\n", body.split("\njobs:\n")[1])[1:])] * 2))
+        head = "      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}\n"
+        whole = ("    runs-on: ubuntu-24.04\n    timeout-minutes: %d\n    permissions:\n      contents: read\n    env:\n"
+                 "%s      EVENT: ${{ github.event_name }}\n    steps:\n"
+                 "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                 "        with:\n          persist-credentials: false\n          fetch-depth: 0\n          ref: %s\n"
+                 "      - run: python3 -m tools.%s\n        timeout-minutes: %d\n")
+        self.assertEqual(jobs, {"early": whole % (8, head, BASE, "reach_early", 6),
+                                "run": whole % (10, "      BASE_SHA: %s\n%s" % (BASE, head), BASE, "reach_run", 8)})
+        self.assertLessEqual(reach_run.BUDGET + reach_run.RUN_SECONDS, 7 * 60)    # a minute left to report
 
 
 if __name__ == "__main__":

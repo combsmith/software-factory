@@ -32,7 +32,7 @@ from tools.verify import SLOW, AS_THE_SHARDS     # noqa: E402
 
 SUMMARY = "reach/1"
 BUDGET = 4 * 60         # seconds from the start after which no new run of the tests begins
-RUN_SECONDS = 4 * 60    # one run's own limit: a run cut there is said as cut, never as red
+RUN_SECONDS = 3 * 60    # one run's own limit: a run cut there is said as cut, never as red
 WORKERS = 4             # runs at once, a hosted runner's cores
 SECONDS = 300           # for the export
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
