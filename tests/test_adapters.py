@@ -8563,11 +8563,13 @@ class Issues(unittest.TestCase):
         def asked(exchanges):
             # An answer in no shape is none, never a raise out of the port (issue 1478): a raise fails the test as
             # an assertion, with its cause kept.
-            transport = github.Replay(exchanges)
+            transport = github.Replay(copy.deepcopy(exchanges))
             try:
-                return issues.default_head(transport, "o/r")
+                got, named = issues.default_head(transport, "o/r"), issues.default_branch(github.Replay(exchanges), "o/r")
             except Exception as err:
                 raise self.failureException("default_head raised on %r" % (exchanges,)) from err
+            self.assertEqual(named, None if got is None else (named[0], got), exchanges)  # none is none, never a pair
+            return got
 
         def head(repo, ref=None, branch="main", status=200, first=200):
             exchanges = [rest_answer("/repos/o/r", repo)] + ([rest_answer("/repos/o/r/git/ref/heads/" + branch, ref)]
@@ -8584,8 +8586,8 @@ class Issues(unittest.TestCase):
         self.assertEqual(head({"default_branch": "rel/1#2"}, ref("refs/heads/rel/1#2"), "rel/1%232"), self.HEAD)
         # `default_branch` gives the branch's name beside its head, for a caller that opens on a configured branch.
         self.assertEqual(issues.default_branch(github.Replay([
-            rest_answer("/repos/o/r", {"default_branch": "rel/1#2"}),
-            rest_answer("/repos/o/r/git/ref/heads/rel/1%232", ref("refs/heads/rel/1#2"))]), "o/r"), ("rel/1#2", self.HEAD))
+            rest_answer("/repos/o/r", {"default_branch": "Rel/1#2"}),
+            rest_answer("/repos/o/r/git/ref/heads/Rel/1%232", ref("refs/heads/Rel/1#2"))]), "o/r"), ("Rel/1#2", self.HEAD))
         for repo, answer in (({}, None), ({"default_branch": ""}, None), ({"default_branch": 7}, None), (main, []),
                              (main, ref("refs/tags/main")), (main, ref("refs/heads/other")), (main, ref(kind="tag")),
                              (main, ref(sha="main")), (main, ref(sha=self.HEAD.upper())), (main, ref(sha=self.HEAD + "0")), (main, ref(sha=self.HEAD[:7])), (main, ref(sha=None)),

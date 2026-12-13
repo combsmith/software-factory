@@ -266,6 +266,10 @@ MUTANTS = [
     # The default branch's head, read once a pass and given to each issue as its base_head (decisions 0226 and 0242).
     ("the default head is read from a ref a tag could share", 'adapters/issues.py',
      'if ref.get("ref") != "refs/heads/" + branch or head', 'if head', BASE_READ),
+    ("a default head unread is given with its branch's name", 'adapters/issues.py',
+     '        return None\n    return branch, sha\n', '        return branch, None\n    return branch, sha\n', BASE_READ),
+    ("the default branch's name is given folded to lower case", 'adapters/issues.py',
+     '    return branch, sha\n', '    return branch.lower(), sha\n', BASE_READ),
     ("a ref of another branch is read as the default head", 'adapters/issues.py',
      'if ref.get("ref") != "refs/heads/" + branch or', 'if not str(ref.get("ref")).startswith("refs/heads/") or', BASE_READ),
     ("the default head need be no commit", 'adapters/issues.py',
