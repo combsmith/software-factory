@@ -31,6 +31,8 @@ from tools import check_decisions, walk     # noqa: E402
 from tools.verify import SLOW, AS_THE_SHARDS     # noqa: E402
 
 SUMMARY = "reach/1"
+# The modules of the standard library, whose classes are never a TestCase but unittest's; 3.9 names none.
+STDLIB = sys.stdlib_module_names if sys.version_info >= (3, 10) else ("abc", "collections", "contextlib", "enum", "typing")
 BUDGET = 4 * 60         # seconds from the start after which no new run of the tests begins
 RUN_SECONDS = 3 * 60    # one run's own limit: a run cut there is said as cut, never as red
 WORKERS = 4             # runs at once, a hosted runner's cores
@@ -149,10 +151,10 @@ def _defines(node) -> set:
 
 
 def _cases(parsed: dict) -> tuple:
-    """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs: a TestCase with a test method,
-    its own or a base's, each base found in its module or one it imports; and {(path, name): its bases}."""
-    classes = {(rel, node.name): node for rel, tree in parsed.items() if tree is not None
-               for node in tree.body if isinstance(node, ast.ClassDef)}
+    """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, and {(path, name): its bases
+    found}. A name defined twice is its last class. tools/untested.py shares it."""
+    classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
+               if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
     known, read, found = {}, {}, {}
 
@@ -163,19 +165,27 @@ def _cases(parsed: dict) -> tuple:
         bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], rel))
         found[key] = []
         for base in node.bases:
-            first, _, rest = _chain(base).partition(".")
-            if not rest and (rel, first) in classes and classes[(rel, first)].lineno < node.lineno:
-                found[key].append((rel, first))
-            elif first in bound:
-                module, _, name = (bound[first] + ("." + rest if rest else "")).rpartition(".")
-                if module.split(".")[0] == "unittest":
-                    found[key].append("unittest" if name.endswith("TestCase") else "")
-                else:
-                    found[key].append((paths.get(module), name))
+            chain = _chain(base)
+            if "." not in chain and (rel, chain) in classes and classes[(rel, chain)].lineno < node.lineno:
+                found[key].append((rel, chain))
+                continue
+            first, _, rest = chain.partition(".")
+            if first in bound:
+                dotted = bound[first] + ("." + rest if rest else "")
+            else:    # a name bound some other way, or a call, may be a TestCase; object is not
+                found[key].append("" if chain == "object" else (None, chain))
+                continue
+            module, _, name = dotted.rpartition(".")
+            if module.split(".")[0] == "unittest":
+                found[key].append("unittest" if name.endswith("TestCase") else "")
+            elif module.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
+                found[key].append("")
+            else:
+                found[key].append((paths.get(module), name))
         return found[key]
 
     # (whether a class derives from a TestCase, whether it has a test method). An imported base not found may be a
-    # TestCase; one on a cycle, or a unittest non-TestCase, is not. A stack, so a long chain cannot fail.
+    # TestCase; one on a cycle, or a unittest non-TestCase, is not. A stack, so long chains cannot fail.
     for key in classes:
         stack, open_ = [key], set()
         while stack:
@@ -227,7 +237,7 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         elif parsed is not None:
             trees[rel] = parsed
     modules = reached(trees, changed)
-    cases, bases = _cases(dict(trees, **tests))
+    cases, bases = _cases(dict(trees, **{rel: parsed for rel, parsed in tests.items() if parsed is not None}))
     data = tuple(rel for rel in changed if not rel.endswith(".py"))
     first, whole, reaching = [], set(), set()
     for rel in sorted(tests):
