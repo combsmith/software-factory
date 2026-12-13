@@ -148,9 +148,9 @@ def _defines(node) -> set:
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
 
 
-def _cases(parsed: dict) -> set:
-    """(path, name) of each top class of `parsed` ({path: its tree}) unittest runs: a TestCase with a test method, its
-    own or a base's, each base found in its module or one that module imports."""
+def _cases(parsed: dict) -> tuple:
+    """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs: a TestCase with a test method,
+    its own or a base's, each base found in its module or one it imports; and {(path, name): its bases}."""
     classes = {(rel, node.name): node for rel, tree in parsed.items() if tree is not None
                for node in tree.body if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
@@ -168,12 +168,14 @@ def _cases(parsed: dict) -> set:
                 found[key].append((rel, first))
             elif first in bound:
                 module, _, name = (bound[first] + ("." + rest if rest else "")).rpartition(".")
-                found[key].append("unittest" if module.split(".")[0] == "unittest" and name.endswith("TestCase")
-                                  else (paths.get(module), name))
+                if module.split(".")[0] == "unittest":
+                    found[key].append("unittest" if name.endswith("TestCase") else "")
+                else:
+                    found[key].append((paths.get(module), name))
         return found[key]
 
-    # (whether a class derives from a TestCase, whether it has a test method); a base not found or on a cycle has
-    # neither. A stack, not recursion, so a long chain of bases cannot fail the selection.
+    # (whether a class derives from a TestCase, whether it has a test method). An imported base not found may be a
+    # TestCase; one on a cycle, or a unittest non-TestCase, is not. A stack, so a long chain cannot fail.
     for key in classes:
         stack, open_ = [key], set()
         while stack:
@@ -184,12 +186,12 @@ def _cases(parsed: dict) -> set:
                 open_.add(top)
                 stack += [base for base in bases(top) if base in classes and base not in known and base not in open_]
             else:
-                both = [known.get(base, (base == "unittest", False)) for base in bases(top)]
+                both = [known.get(base, (base != "" and base not in classes, False)) for base in bases(top)]
                 known[top] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
                     isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
                     for item in classes[top].body))
                 stack.pop()
-    return {key for key in classes if all(known[key])}
+    return {key for key in classes if all(known[key])}, found
 
 
 def touched(diff: str) -> dict:
@@ -225,22 +227,22 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         elif parsed is not None:
             trees[rel] = parsed
     modules = reached(trees, changed)
-    cases = _cases(dict(trees, **tests))
+    cases, bases = _cases(dict(trees, **tests))
     data = tuple(rel for rel in changed if not rel.endswith(".py"))
-    first, then = [], []
+    first, whole, reaching = [], set(), set()
     for rel in sorted(tests):
         dotted, parsed = module_of(rel), tests[rel]
-        if dotted.rpartition(".")[2] in SLOW:
-            continue
+        slow = dotted.rpartition(".")[2] in SLOW
         classes = [node for node in (parsed.body if parsed else ()) if isinstance(node, ast.ClassDef)
                    and (rel, node.name) in cases]
         edits = set()
-        if rel in changed:
+        if rel in changed and not slow:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
             if parsed is None or not edited or any(not any(at in span for _, span in spans) for at in edited
                                                    if at <= len((tree / rel).read_text().splitlines())):
                 first.append(dotted)
+                whole.add(rel)    # a subclass elsewhere names this module, so reaches it already
                 continue
             edits = {node.name for node, span in spans if span & edited}
             first += [dotted + "." + node.name for node, span in spans if span & edited]
@@ -248,14 +250,30 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             continue
         bound = imports(parsed, rel)
         names = {name for name, named in bound.items() if any(p in modules for p in _prefixes(named))}
-        helpers = set(edits)    # an edited class carries its edit to each class here that names it, as a subclass does
-        grown = True
-        while grown:    # a helper or a base at the top that reaches a change carries it to whatever names it
-            more = {name for node in parsed.body if _defines(node) - helpers
+        helpers, grown = set(), True
+        while grown:    # a helper at the top that reaches a change carries it to whatever calls it
+            more = {name for node in parsed.body if (rel, getattr(node, "name", "")) not in cases
+                    and _defines(node) - helpers
                     and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
             grown, helpers = bool(more), helpers | more
-        then += [dotted + "." + node.name for node in classes if dotted + "." + node.name not in first
-                 and _reaches(node, names | helpers, modules, data)]
+        reaching |= {(rel, node.name) for node in parsed.body if isinstance(node, ast.ClassDef)
+                     and (node.name in edits or _reaches(node, names | helpers, modules, data))}
+    subclasses, todo = {}, list(reaching)    # a base that reaches a change carries it to its subclasses, in any module
+    for key, found in bases.items():
+        for base in found:
+            subclasses.setdefault(base, []).append(key)
+    while todo:
+        for key in subclasses.get(todo.pop(), ()):
+            if key not in reaching:
+                reaching.add(key)
+                todo.append(key)
+    then = []
+    for rel in sorted(tests):
+        dotted = module_of(rel)
+        if rel in whole or tests[rel] is None or dotted.rpartition(".")[2] in SLOW:
+            continue
+        then += [dotted + "." + node.name for node in tests[rel].body if isinstance(node, ast.ClassDef)
+                 and (rel, node.name) in cases and (rel, node.name) in reaching and dotted + "." + node.name not in first]
     return first + then
 
 
