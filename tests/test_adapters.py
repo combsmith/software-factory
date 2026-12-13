@@ -8582,6 +8582,10 @@ class Issues(unittest.TestCase):
         main = {"default_branch": "main"}
         self.assertEqual(head(main, ref()), self.HEAD)
         self.assertEqual(head({"default_branch": "rel/1#2"}, ref("refs/heads/rel/1#2"), "rel/1%232"), self.HEAD)
+        # `default_branch` gives the branch's name beside its head, for a caller that opens on a configured branch.
+        self.assertEqual(issues.default_branch(github.Replay([
+            rest_answer("/repos/o/r", {"default_branch": "rel/1#2"}),
+            rest_answer("/repos/o/r/git/ref/heads/rel/1%232", ref("refs/heads/rel/1#2"))]), "o/r"), ("rel/1#2", self.HEAD))
         for repo, answer in (({}, None), ({"default_branch": ""}, None), ({"default_branch": 7}, None), (main, []),
                              (main, ref("refs/tags/main")), (main, ref("refs/heads/other")), (main, ref(kind="tag")),
                              (main, ref(sha="main")), (main, ref(sha=self.HEAD.upper())), (main, ref(sha=self.HEAD + "0")), (main, ref(sha=self.HEAD[:7])), (main, ref(sha=None)),

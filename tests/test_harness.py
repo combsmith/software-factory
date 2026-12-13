@@ -3237,11 +3237,13 @@ class Opening(unittest.TestCase):
         asked = {"default": [], "list": [], "workflows": []}
         self.reads = []
 
-        def default_head(transport, repo):
+        def default_branch(transport, repo):
+            # `default` names the head, False none read, or a `(name, head)` pair for a branch of its own name.
             asked["default"].append((transport, repo))
             self.reads.append(("default", len(asked["list"]), len(asked["workflows"])))
             said = default(len(asked["default"])) if callable(default) else default
-            return self.DEFAULT if said is None else said or None
+            said = self.DEFAULT if said is None else said or None
+            return said if type(said) is not str else ("main", said)
 
         def listed_at(transport, repo, sha):
             self.assertEqual(transport, "the read token")
@@ -3254,7 +3256,7 @@ class Opening(unittest.TestCase):
             return files(sha) if files else ({}, None)
         live = self.Sequenced(self.script() if script is None else script)
         with unittest.mock.patch.object(opening, "_home", lambda: home or self.HOME), \
-                unittest.mock.patch.object(opening.issues, "default_head", default_head), \
+                unittest.mock.patch.object(opening.issues, "default_branch", default_branch), \
                 unittest.mock.patch.object(rules, "listed_at", listed_at), \
                 unittest.mock.patch.object(rules, "workflows_at", workflows_at):
             entry = opening.open_draft("the read token", live, self.told() if told is None else told)
@@ -3329,11 +3331,21 @@ class Opening(unittest.TestCase):
                  opening.BASE_MOVED),
                 ("the default head unread before the write", dict(default=lambda n: False if n > 1 else None),
                  opening.BASE_UNREAD),
+                ("a default branch the controller does not name", dict(default=("trunk", self.DEFAULT)),
+                 opening.BASE_ELSEWHERE),
+                ("the default branch renamed before the write", dict(default=lambda n: ("trunk", self.DEFAULT) if n > 1
+                                                                     else None), opening.BASE_MOVED),
                 ("a title GitHub would not take", dict(told=self.told(title="t" * 257)), port.TITLE_BYTES)):
             entry, sent, _ = self.opened(**given)
             self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "refused", "key": None,
                                      "reason": code}, said)
             self.assertEqual(sent, [], said)
+        # A default branch the controller does not name is refused before any list is read at its head; the one it
+        # names is the base the draft is written on.
+        from tests.test_adapters import Opening as Port
+        self.assertEqual(self.opened(default=("trunk", self.DEFAULT))[2]["list"], [])
+        _, sent, _ = self.opened(default=("trunk", self.DEFAULT), home={"repo": self.HOME["repo"], "branch": "trunk"})
+        self.assertEqual(self.bodies[sent.index(Port.OPEN)]["base"], "trunk")
         # A contract the push did not judge by changes nothing.
         entry, _, _ = self.opened(told=self.told(judged=(contract(protected_paths=["spec/"]), CONTRACT_AT)))
         self.assertEqual(entry["state"], "applied")

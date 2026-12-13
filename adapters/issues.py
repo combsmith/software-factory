@@ -212,9 +212,15 @@ def _body(answer) -> dict:
 
 
 def default_head(transport, repo: str):
-    """The commit at the head of `repo`'s default branch, or None where it cannot be read: the repo's own read names
-    the branch, and the branch's ref, never a name a tag could share, gives its head (decision 0226). Read once for each
-    repo in a pass, and handed to each issue's read as its `base_head`."""
+    """The commit at the head of `repo`'s default branch, `default_branch`'s, or None where it cannot be read. Read
+    once for each repo in a pass, and handed to each issue's read as its `base_head`."""
+    named = default_branch(transport, repo)
+    return None if named is None else named[1]
+
+
+def default_branch(transport, repo: str):
+    """`(name, head)` of `repo`'s default branch, or None where it cannot be read: the repo's own read names the
+    branch, and the branch's ref, never a name a tag could share, gives its head (decision 0226)."""
     try:
         branch = _body(transport.send(request("GET", "/repos/%s" % repo))).get("default_branch")
         if not (isinstance(branch, str) and branch):
@@ -227,7 +233,7 @@ def default_head(transport, repo: str):
     if ref.get("ref") != "refs/heads/" + branch or head.get("type") != "commit" \
             or not (isinstance(sha, str) and SHA.fullmatch(sha)):
         return None
-    return sha
+    return branch, sha
 
 
 def read(transport, repo: str, number: int, accounts: timeline.Accounts, clock=facts._utc, *, identities: dict,
