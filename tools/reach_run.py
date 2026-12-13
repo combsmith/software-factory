@@ -93,24 +93,26 @@ def _strings(tree: ast.AST) -> set:
 def _names_a_file(strings: set, paths: tuple) -> bool:
     """Whether `strings` name one of `paths`: whole, by its end, or by its last part. A Python file's last part counts
     only beside each of its folders, as `ROOT / "tools" / "x.py"`, since a name like `main.py` is common."""
+    pieces = {piece for text in strings for piece in text.split("/")}
     for rel in paths:
         folders, _, last = rel.rpartition("/")
         if any(text == rel or text.endswith("/" + rel) for text in strings) or last in strings and (
-                not rel.endswith(".py") or folders and all(part in strings for part in folders.split("/"))):
+                not rel.endswith(".py") or folders and all(part in pieces for part in folders.split("/"))):
             return True
     return False
 
 
 def reached(trees: dict, changed: tuple, tests: dict = None) -> set:
-    """The dotted names of each module of `changed`, or importing one at any remove, or naming a changed file, among
-    `trees` and `tests` ({path: its tree}). A test module carries reach by its imports alone: it names many files."""
+    """The dotted names of each module of `changed`, or importing one at any remove, or naming a changed file of data, among
+    `trees` and `tests` ({path: its tree}). A test module carries reach by its imports alone."""
     importers, found = {}, set()
     todo = [module_of(rel) for rel in changed if rel.endswith(".py")]
+    files = tuple(rel for rel in changed if not rel.endswith(".py"))    # a script is named from a test class alone
     for rel, tree in list(trees.items()) + list((tests or {}).items()):
         for named in imports(tree, rel).values():
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(rel))
-        if rel in trees and _names_a_file(_strings(tree), changed):
+        if rel in trees and _names_a_file(_strings(tree), files):
             todo.append(module_of(rel))
     while todo:
         name = todo.pop()

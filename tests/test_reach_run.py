@@ -96,9 +96,10 @@ class Select(unittest.TestCase):
     def test_a_class_naming_a_changed_file_of_data_is_run(self):
         with tree({"pkg/sizes.py": "PATH = 'config/size.json'\n", "tests/test_sizes.py":
                    "import unittest\n\nfrom pkg import sizes\n\n\nclass S(unittest.TestCase):\n"
-                   "    def test_s(self):\n        self.assertTrue(sizes.PATH)\n"}) as at:
+                   "    def test_s(self):\n        self.assertTrue(sizes.PATH)\n\n\nclass Last(unittest.TestCase):\n"
+                   "    def test_l(self):\n        self.assertTrue('size.json')\n"}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), ("config/size.json",), {}),
-                             ["tests.test_named.Read", "tests.test_sizes.S"])
+                             ["tests.test_named.Read", "tests.test_sizes.S", "tests.test_sizes.Last"])
 
     def test_a_class_that_inherits_its_tests_is_run_and_a_mixin_of_tests_alone_is_not(self):
         base = ("import unittest\n\nfrom pkg import cases, show\nfrom tests import test_far\n\n\nclass Mixin:\n    def test_shown(self):\n"
@@ -150,11 +151,18 @@ class Select(unittest.TestCase):
 
     def test_a_class_naming_a_changed_script_by_its_path_is_run_and_one_naming_only_its_last_part_is_not(self):
         case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
-        with tree({"tools/stub.py": "print(1)\n", "tests/test_script.py": "import pathlib\nimport unittest\n"
-                   + case % ("Whole", "'tools/stub.py'") + case % ("Parts", "pathlib.Path('tools') / 'stub.py'")
-                   + case % ("Last", "'stub.py'") + case % ("Other", "pathlib.Path('pkg') / 'stub.py'")}) as at:
-            self.assertEqual(reach_run.select(pathlib.Path(at), ("tools/stub.py",), {}),
-                             ["tests.test_script.Whole", "tests.test_script.Parts"])
+        path = "pathlib.Path(%s) / 'stub.py'"
+        with tree({"tools/jobs/stub.py": "print(1)\n", "pkg/runner.py": "SCRIPT = 'tools/jobs/stub.py'\n",
+                   "tests/test_runner.py": "import unittest\n\nfrom pkg import runner\n" + case % ("Runs", "runner.SCRIPT"),
+                   "tests/test_script.py": "import pathlib\nimport unittest\n"
+                   + case % ("Whole", "'tools/jobs/stub.py'") + case % ("Prefixed", "'/x/tools/jobs/stub.py'")
+                   + case % ("Parts", path % "'tools') / ('jobs'") + case % ("Grouped", path % "'tools/jobs'")
+                   + case % ("Last", "'stub.py'") + case % ("Partial", path % "'tools'")
+                   + case % ("Other", path % "'pkg/jobs'")}) as at:
+            # A module of code naming a script does not reach it: only a test class's own strings do.
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tools/jobs/stub.py",), {}),
+                             ["tests.test_script.Whole", "tests.test_script.Prefixed", "tests.test_script.Parts",
+                              "tests.test_script.Grouped"])
 
     def test_a_test_module_carries_a_change_to_the_test_modules_that_import_it(self):
         case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
