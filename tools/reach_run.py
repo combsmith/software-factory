@@ -92,7 +92,7 @@ def _strings(tree: ast.AST) -> set:
 
 def _names_a_file(strings: set, paths: tuple) -> bool:
     """Whether `strings` name one of `paths`: whole, by its end, or by its last part. A Python file's last part counts
-    only beside each folder of its path, as `ROOT / "tools" / "x.py"` names it, since a name like `main.py` is common."""
+    only beside each of its folders, as `ROOT / "tools" / "x.py"`, since a name like `main.py` is common."""
     for rel in paths:
         folders, _, last = rel.rpartition("/")
         if any(text == rel or text.endswith("/" + rel) for text in strings) or last in strings and (
@@ -102,9 +102,8 @@ def _names_a_file(strings: set, paths: tuple) -> bool:
 
 
 def reached(trees: dict, changed: tuple, tests: dict = None) -> set:
-    """The dotted names of each module of `changed` and of each module that imports one, at any remove, and of each
-    module naming a changed file, among `trees` ({path: its tree}) and the test modules `tests` ({path: its tree}). A
-    test module carries reach only by its imports: one names too many files for its names to reach whole."""
+    """The dotted names of each module of `changed`, or importing one at any remove, or naming a changed file, among
+    `trees` and `tests` ({path: its tree}). A test module carries reach by its imports alone: it names many files."""
     importers, found = {}, set()
     todo = [module_of(rel) for rel in changed if rel.endswith(".py")]
     for rel, tree in list(trees.items()) + list((tests or {}).items()):
