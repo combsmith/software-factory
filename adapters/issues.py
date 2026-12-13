@@ -212,7 +212,7 @@ def _body(answer) -> dict:
 
 
 def default_head(transport, repo: str):
-    """The commit at the head of `repo`'s default branch, `default_branch`'s, or None where it cannot be read. Read
+    """The head of `repo`'s default branch that `default_branch` reads, or None where it cannot be read. Read
     once for each repo in a pass, and handed to each issue's read as its `base_head`."""
     named = default_branch(transport, repo)
     return None if named is None else named[1]

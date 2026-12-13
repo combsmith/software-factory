@@ -5,10 +5,9 @@ nothing itself; only `apply`'s dispatch calls it, which `tests/test_harness.py` 
 which asks `guards/opening.py`, then by `adapters/opening.py`'s bounds; asked before any token is minted.
 
 `open_draft(reader, sender, told)`: `harness/apply.py`'s `opened` entry. Each check runs once all before it passed: the
-repo is the Factory's own (decision 0004); its default branch is the one `config/controller.json` names; no file changed
-is on the list at the default head or the work's commit; the workflows at both hold no command beside a secret a work
-branch can start (decision 0239). The default branch is read again, then the draft written by the Role's token narrowed
-to it; one not read back is closed.
+repo is the Factory's own (decision 0004); no file changed is on the list at the default head or the work's commit;
+the workflows at both hold no command beside a secret a work branch can start (decision 0239). The default head is
+read again, then the draft written by the Role's token narrowed to it; one not read back is closed.
 
 Limits: a file renamed or removed by the base since the work's parent is not read here.
 """
@@ -27,7 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOLD_WRONGLY = "opening_told_wrongly"
 BASE_UNREAD = "opening_base_unread"     # the default branch's head could not be read
 BASE_MOVED = "opening_base_moved"       # or it moved between the checks and the write
-BASE_ELSEWHERE = "opening_base_elsewhere"  # the default branch is not the one the draft would open on
+BASE_ELSEWHERE = "opening_base_elsewhere"  # the default branch is not the configured one
 CLOSED = "opening_closed"               # a draft not read back as the push's was closed
 NOT_CLOSED = "opening_not_closed"       # and its close was not read back
 PUSHES_UNREAD = "opening_pushes_unread"  # the earlier opening Runs' pushes could not be read whole
@@ -70,7 +69,7 @@ def _checked(reader, told, home) -> tuple:
     named = issues.default_branch(reader, repo)
     if named is None:
         return None, BASE_UNREAD
-    # The draft opens on the configured branch: checks at another branch's head would hold it to the wrong lists.
+    # The draft opens on the configured branch, so the checks must read that branch's head.
     if named[0] != home["branch"]:
         return None, BASE_ELSEWHERE
     default = named[1]
