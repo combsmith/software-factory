@@ -7,6 +7,8 @@ DATA = ("tests.test_reach_run.Select.test_a_class_naming_a_changed_file_of_data_
 INHERITED = ("tests.test_reach_run.Select.test_a_class_that_inherits_its_tests_is_run_and_a_mixin_of_tests_alone_is_not",)
 CLASSES = INHERITED + (
     "tests.test_untested.FirstTests.test_a_class_that_inherits_its_tests_is_named_and_a_mixin_of_tests_alone_is_not",)
+SCRIPT = ("tests.test_reach_run.Select.test_a_class_naming_a_changed_script_by_its_path_is_run_and_one_naming_only_its_last_part_is_not",)
+CARRIED = ("tests.test_reach_run.Select.test_a_test_module_carries_a_change_to_the_test_modules_that_import_it",)
 EDITED = ("tests.test_reach_run.Select.test_a_changed_test_module_runs_first_its_touched_classes_or_whole_where_a_line_outside_them_is",)
 HUNKS = ("tests.test_reach_run.Select.test_the_lines_a_hunk_touches_are_the_heads",)
 BUDGET = ("tests.test_reach_run.Run.test_no_run_begins_past_the_budget_and_what_was_not_run_is_said",)
@@ -41,9 +43,19 @@ MUTANTS = [
      "    targets = node.targets if isinstance(node, ast.Assign) else", "    targets = [] if isinstance(node, ast.Assign) else",
      BOUND),
     ("a class naming a changed file does not reach it", "tools/reach_run.py",
-     "inner.value in modules or (data and _names_a_file({inner.value}, data))):", "inner.value in modules):", DATA),
+     "    return bool(data) and _names_a_file(_strings(node), data)\n", "    return False\n", DATA),
     ("a module naming a changed file reaches nothing", "tools/reach_run.py",
-     "        if data and _names_a_file(_strings(tree), data):\n", "        if False:\n", DATA),
+     "        if rel in trees and _names_a_file(_strings(tree), changed):\n", "        if False:\n", DATA),
+    ("a test module naming a changed file carries it to its importers", "tools/reach_run.py",
+     "        if rel in trees and _names_a_file(", "        if _names_a_file(", CARRIED),
+    ("a test module carries no change to the test modules importing it", "tools/reach_run.py",
+     "list(trees.items()) + list((tests or {}).items())", "list(trees.items())", CARRIED),
+    ("a class naming a changed script by its path does not reach it", "tools/reach_run.py",
+     "    data = changed\n", '    data = tuple(rel for rel in changed if not rel.endswith(".py"))\n', SCRIPT),
+    ("a script's last part alone names it", "tools/reach_run.py",
+     'not rel.endswith(".py") or folders and all(', 'True or folders and all(', SCRIPT),
+    ("a script's last part names it beside any folder", "tools/reach_run.py",
+     'all(part in strings for part in folders.split("/"))', "True", SCRIPT),
     ("a touched line outside the classes runs only the classes", "tools/reach_run.py",
      "            if parsed is None or not edited or any(not any(",
      "            if parsed is None or not edited or False and any(not any(", EDITED),

@@ -119,7 +119,8 @@ class Select(unittest.TestCase):
         with tree({"tests/test_base.py": base, "tests/test_far.py": far, "pkg/cases.py": helper}) as at:
             at = pathlib.Path(at)
             # A base in another module carries a change to its subclass; a base not found may be a TestCase.
-            for changed, run in ((("pkg/show.py",), ["tests.test_base.Mixed", "tests.test_base.Used", "tests.test_far.Again",
+            for changed, run in ((("pkg/show.py",), ["tests.test_base.Mixed", "tests.test_base.Used", "tests.test_far.Far",
+                                                     "tests.test_far.Again", "tests.test_far.Further",
                                                      "tests.test_show.Shown"]),
                                  (("config/other.json",), ["tests.test_base.Child"]),
                                  (("config/far.json",), ["tests.test_far.Far", "tests.test_far.Own", "tests.test_far.Waits",
@@ -146,6 +147,29 @@ class Select(unittest.TestCase):
         parsed["tests/test_m0.py"] = ast.parse("import unittest\n\n\nclass C0(unittest.TestCase):\n"
                                                "    def test_it(self):\n        pass\n")
         self.assertEqual(len(reach_run._cases(parsed)[0]), 3001)
+
+    def test_a_class_naming_a_changed_script_by_its_path_is_run_and_one_naming_only_its_last_part_is_not(self):
+        case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
+        with tree({"tools/stub.py": "print(1)\n", "tests/test_script.py": "import pathlib\nimport unittest\n"
+                   + case % ("Whole", "'tools/stub.py'") + case % ("Parts", "pathlib.Path('tools') / 'stub.py'")
+                   + case % ("Last", "'stub.py'") + case % ("Other", "pathlib.Path('pkg') / 'stub.py'")}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tools/stub.py",), {}),
+                             ["tests.test_script.Whole", "tests.test_script.Parts"])
+
+    def test_a_test_module_carries_a_change_to_the_test_modules_that_import_it(self):
+        case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
+        with tree({"tests/test_low.py": "import unittest\n\nLOW = 1\n" + case % ("Low", "LOW"),
+                   "tests/test_mid.py": "import unittest\n\nfrom tests.test_low import LOW\n\nMID = LOW\n"
+                   + case % ("Mid", "MID"),
+                   "tests/test_top.py": "import unittest\n\nfrom tests import test_mid\n\n\nSIZE = 'config/size.json'\n"
+                   + case % ("Top", "test_mid.MID") + case % ("Apart", "SIZE"),
+                   "tests/test_far.py": "import unittest\n\nfrom tests import test_top\n"
+                   + case % ("Far", "test_top.SIZE")}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_low.py",), {"tests/test_low.py": {3}}),
+                             ["tests.test_low", "tests.test_far.Far", "tests.test_mid.Mid", "tests.test_top.Top"])
+            # A test module naming a changed file reaches its own classes only, never the modules importing it.
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("config/size.json",), {}),
+                             ["tests.test_named.Read", "tests.test_top.Apart"])
 
     def test_a_changed_test_module_runs_first_its_touched_classes_or_whole_where_a_line_outside_them_is(self):
         with tree({}) as at:
