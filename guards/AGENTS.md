@@ -37,4 +37,4 @@ A guard binds the Role that writes this repo's code. So it lives here, never in 
 | A draft's title and body, as GitHub renders them, link no issue by its syntax, mention no one, close nothing | `tests/test_guards.py::test_a_drafts_title_and_body_are_text_this_reads`, `tests/test_guards.py::test_a_draft_links_mentions_and_closes_nothing` |
 | A job's settings files and its workflow are on the base's list, word for word or under a folder | `tests/test_guards.py::Settings.test_a_jobs_settings_on_the_bases_list_pass_and_off_it_are_refused` |
 | What a job's table of keys, actions at their pins, inputs and `env:` names does not name is refused, never passed | `tests/test_guards.py::Settings.test_what_the_table_does_not_name_is_refused` |
-| A rule its workflows' read cannot see refuses a push grant | `tests/test_guards.py::Grant.test_each_rule_the_read_cannot_see_refuses_the_grant_by_its_code` |
+| An unseen rule or report refuses a push grant | `tests/test_guards.py::Grant.test_each_rule_the_read_cannot_see_refuses_the_grant_by_its_code`, `tests/test_guards.py::Grant.test_each_report_from_outside_the_workflows_refuses_the_grant_by_its_code` |

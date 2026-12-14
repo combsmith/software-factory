@@ -17,6 +17,11 @@ OTHER = "owner/gadgets"
 TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
 SCAN = "/repos/%s/code-scanning/default-setup" % REPO
 RULES = "/repos/%s/rules/branches/main?per_page=100" % REPO
+SHA = "a" * 40
+OTHER_SHA = "b" * 40
+SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
+STATUSES = "/repos/%s/commits/%s/status?per_page=100" % (REPO, SHA)
+DEPLOYMENTS = "/repos/%s/deployments?sha=%s&per_page=100" % (REPO, SHA)
 
 
 class Word(str):
@@ -62,6 +67,33 @@ def recorded_rules() -> list:
     pinned = {"type": "required_status_checks", "parameters": {"required_status_checks": [
         {"context": "verify", "integration_id": 15368}]}}
     return [dict(rule, **source) for rule in rules + [pinned]]
+
+
+def recorded(trial: str, part: str) -> dict:
+    """The first exchange of trial `trial` whose call holds `part`."""
+    found = json.loads((ROOT / "trials" / (trial + ".json")).read_text())["exchanges"]
+    return next(e for e in found if part in e["request"]["call"])
+
+
+def suite(app=15368, runs=1, sha=SHA) -> dict:
+    """A check suite as GitHub documents one, its App's id `app`."""
+    return {"id": 9, "head_branch": "main", "head_sha": sha, "status": "completed", "latest_check_runs_count": runs,
+            "app": {"id": app, "slug": "an-app"}}
+
+
+def suites(*listed) -> dict:
+    return {"total_count": len(listed), "check_suites": list(listed)}
+
+
+def statuses(*contexts, sha=SHA) -> dict:
+    return {"state": "success" if contexts else "pending", "sha": sha, "total_count": len(contexts),
+            "statuses": [{"context": context, "state": "success"} for context in contexts]}
+
+
+def deployment(app=None, sha=SHA) -> dict:
+    """A deployment as GitHub documents one, made through App `app`, or through none."""
+    return {"id": 9, "sha": sha, "ref": "main", "environment": "production",
+            "performed_via_github_app": None if app is None else {"id": app, "slug": "an-app"}}
 
 
 def recorded_scan_setup() -> dict:
@@ -175,6 +207,118 @@ class BranchRules(unittest.TestCase):
         self.assertEqual(settings.branch_rules(asked, REPO, "a" * 255), ((), None))
 
 
+class CheckSuites(unittest.TestCase):
+    def test_a_commits_check_suites_are_read_with_each_app_and_its_count_of_runs(self):
+        asked = Answers(body=suites(suite(), suite(12526, 2), suite(1, 0)), path=SUITES)
+        self.assertEqual(settings.check_suites(asked, REPO, SHA), (((15368, 1), (12526, 2), (1, 0)), None))
+        self.assertEqual(asked.asked, [("GET", SUITES)])
+        self.assertEqual(settings.check_suites(Answers(body=suites(), path=SUITES), REPO, SHA), ((), None))
+        listed = [suite(app) for app in range(1, 100)]
+        self.assertEqual(len(settings.check_suites(Answers(body=suites(*listed), path=SUITES), REPO, SHA)[0]), 99)
+
+    def test_check_suites_not_read_whole_are_unreadable(self):
+        for status, body in ((403, suites()), (404, {"message": "Not Found"}), (200, []), (200, None),
+                             (200, {"check_suites": []}), (200, {"total_count": 0}), (200, {"total_count": 1, "check_suites": []}),
+                             (200, {"total_count": 0, "check_suites": [suite()]}), (200, {"total_count": True, "check_suites": [suite()]}),
+                             (200, {"total_count": 0, "check_suites": {}}), (200, suites(*[suite(app) for app in range(1, 101)])),
+                             (200, suites(None)), (200, suites(dict(suite(), app=None))), (200, suites(dict(suite(), app=15368))),
+                             (200, suites(suite(0))), (200, suites(suite(True))), (200, suites(suite("15368"))),
+                             (200, suites(suite(15368.0))), (200, suites(suite(runs=-1))), (200, suites(suite(runs=None))),
+                             (200, suites(suite(runs=True))), (200, suites(suite(sha=OTHER_SHA))),
+                             (200, suites(suite(sha=SHA.upper()))), (200, suites(dict(suite(), head_sha=None))),
+                             (200, suites(*[suite(app) for app in range(1, 102)])), (200, suites(suite(), suite(runs=False)))):
+            got = settings.check_suites(Answers(status, body, SUITES), REPO, SHA)
+            self.assertEqual(got, (None, "check_suites_unreadable"), (status, body))
+        for sha in (Word(SHA), Equal()):
+            listed = Answers(body=suites(suite()), path=SUITES)
+            listed.body["check_suites"][0]["head_sha"] = sha
+            self.assertEqual(settings.check_suites(listed, REPO, SHA), (None, "check_suites_unreadable"), sha)
+
+    def test_the_canarys_check_suites_read_as_p42_recorded_them(self):
+        exchange = recorded("P-42", "/check-suites?per_page=100")
+        repo, sha = "/".join(exchange["request"]["call"].split("/")[2:4]), exchange["request"]["call"].split("/")[5]
+        got, code = settings.check_suites(github.Replay([exchange]), repo, sha)
+        self.assertEqual((len(got), code, got[0], got[-1]), (13, None, (1236702, 0), (57789, 1)))
+
+
+class CommitStatuses(unittest.TestCase):
+    def test_a_commits_statuses_are_counted(self):
+        for contexts in ((), ("ci/circleci",), ("a", "b", "c")):
+            asked = Answers(body=statuses(*contexts), path=STATUSES)
+            self.assertEqual(settings.status_count(asked, REPO, SHA), (len(contexts), None))
+            self.assertEqual(asked.asked, [("GET", STATUSES)])
+        many = statuses(*["c%d" % n for n in range(99)])
+        self.assertEqual(settings.status_count(Answers(body=many, path=STATUSES), REPO, SHA), (99, None))
+
+    def test_statuses_not_read_whole_are_unreadable(self):
+        for status, body in ((403, statuses()), (404, {"message": "Not Found"}), (200, []), (200, None),
+                             (200, statuses(sha=OTHER_SHA)), (200, dict(statuses(), sha=None)), (200, dict(statuses(), sha=Equal())),
+                             (200, dict(statuses(), sha=Word(SHA))), (200, dict(statuses("a"), total_count=0)),
+                             (200, dict(statuses(), statuses=None)), (200, dict(statuses("a"), statuses=["a"])),
+                             (200, statuses(*["c%d" % n for n in range(100)])), (200, statuses(*["c%d" % n for n in range(101)])),
+                             (200, dict(statuses("a"), total_count=True)), (200, dict(statuses("a", "b"), statuses=[{}, "b"])),
+                             (200, dict(statuses(), state="failure")), (200, dict(statuses(), state=None))):
+            got = settings.status_count(Answers(status, body, STATUSES), REPO, SHA)
+            self.assertEqual(got, (None, "commit_statuses_unreadable"), (status, body))
+
+    def test_the_canarys_statuses_read_as_p42_recorded_them(self):
+        # P-42 read them with GitHub's default page; the answer is the same at a page of 100.
+        exchange = recorded("P-42", "/status,")
+        repo, sha = "/".join(exchange["request"]["call"].split("/")[2:4]), exchange["request"]["call"].split("/")[5][:40]
+        asked = Answers(body=exchange["response"]["body"], path="/repos/%s/commits/%s/status?per_page=100" % (repo, sha))
+        self.assertEqual(settings.status_count(asked, repo, sha), (0, None))
+
+
+class Deployers(unittest.TestCase):
+    def test_a_commits_deployments_are_read_with_the_app_each_was_made_through(self):
+        asked = Answers(body=[deployment(), deployment(15368), deployment(1)], path=DEPLOYMENTS)
+        self.assertEqual(settings.deployers(asked, REPO, SHA), ((None, 15368, 1), None))
+        self.assertEqual(asked.asked, [("GET", DEPLOYMENTS)])
+        self.assertEqual(settings.deployers(Answers(body=[], path=DEPLOYMENTS), REPO, SHA), ((), None))
+        listed = [deployment() for _ in range(99)]
+        self.assertEqual(len(settings.deployers(Answers(body=listed, path=DEPLOYMENTS), REPO, SHA)[0]), 99)
+
+    def test_deployments_not_read_whole_are_unreadable(self):
+        no_field = deployment()
+        del no_field["performed_via_github_app"]
+        for status, body in ((403, []), (404, {"message": "Not Found"}), (200, {}), (200, None),
+                             (200, [deployment() for _ in range(100)]), (200, [None]), (200, [deployment(sha=OTHER_SHA)]),
+                             (200, [dict(deployment(), sha=Word(SHA))]), (200, [dict(deployment(), sha=Equal())]),
+                             (200, [no_field]), (200, [dict(deployment(), performed_via_github_app={})]),
+                             (200, [dict(deployment(), performed_via_github_app=15368)]), (200, [deployment(0)]),
+                             (200, [deployment(True)]), (200, [deployment("15368")]), (200, [deployment(), deployment(-1)]),
+                             (200, [deployment() for _ in range(101)])):
+            got = settings.deployers(Answers(status, body, DEPLOYMENTS), REPO, SHA)
+            self.assertEqual(got, (None, "deployments_unreadable"), (status, body))
+
+    def test_a_deployment_reads_as_p30_recorded_it(self):
+        # P-30 listed one environment's deployments; each names its commit, and here the one asked is that commit.
+        exchange = recorded("P-30", "/deployments?")
+        listed, repo = exchange["response"]["body"], "/".join(exchange["request"]["call"].split("/")[2:4])
+        sha = listed[0]["sha"]
+        asked = Answers(body=listed, path="/repos/%s/deployments?sha=%s&per_page=100" % (repo, sha))
+        self.assertEqual(settings.deployers(asked, repo, sha), ((None,), None))
+
+
+class CommitReports(unittest.TestCase):
+    def test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports(self):
+        reads = ((settings.check_suites, "check_suites_unreadable"), (settings.status_count, "commit_statuses_unreadable"),
+                 (settings.deployers, "deployments_unreadable"))
+        for repo, sha in ((None, SHA), ("owner", SHA), ("owner/..", SHA), (REPO, None), (REPO, "a" * 7), (REPO, "a" * 41),
+                          (REPO, SHA.upper()), (REPO, "g" * 40), (REPO, Word(SHA)), (REPO, SHA + "\n"), (REPO, "main")):
+            for read, code in reads:
+                asked = Answers(body=[], path=None)
+                self.assertEqual(read(asked, repo, sha), (None, code), (read, repo, sha))
+                self.assertEqual(asked.asked, [], (read, repo, sha))
+
+    def test_a_report_never_answered_is_unreadable(self):
+        for read, code in ((settings.check_suites, "check_suites_unreadable"),
+                           (settings.status_count, "commit_statuses_unreadable"), (settings.deployers, "deployments_unreadable")):
+            asked = Answers(body=[], path=None)
+            self.assertEqual(read(asked, REPO, SHA), (None, code), read)
+            self.assertEqual(len(asked.asked), 1, read)
+
+
 class Waiting(unittest.TestCase):
     """Rules that wait on reads not built yet, each expected to fail until its part lands. A stub can pass each, so the
     part that builds a rule rewrites its test to drive the rule, never only takes `@pending` off."""
@@ -205,6 +349,11 @@ class Waiting(unittest.TestCase):
                  for e in json.loads(path.read_text()).get("exchanges", [])
                  if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rules/branches/main" % canary())]
         self.assertEqual([settings.branch_rules(github.Replay([e]), canary(), "main")[1] for e in found[:1]], [None])
+
+    @pending
+    def test_an_installed_app_that_builds_the_branches_is_read_by_the_port(self):
+        # Decision 0239: an App installed on the repo that builds its branches, which needs a ruling of its own.
+        self.assertTrue(hasattr(settings, "installed_apps"))
 
     @pending
     def test_an_environments_branch_policy_is_read_by_the_port(self):

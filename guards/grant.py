@@ -1,15 +1,14 @@
-"""Whether a branch's rules let decision 0239 grant `push_commits` (issue 1901, part 2; the Solution Architect's ruling
-of 2026-12-13).
+"""Whether a branch's rules and a commit's reports let decision 0239 grant `push_commits` (issue 1901, parts 2-3; the
+Solution Architect, 2026-12-13 and 2026-12-14).
 
-0239 grants no push where anything the read of the base's workflows cannot see builds or reports on the branch. A
-required check is seen only where pinned to the Actions App. Code scanning's default setup is such a builder in its
-own right, so while it is configured the grant is refused whatever the rules (the Solution Architect, 2026-12-14).
+0239 grants no push where anything the workflows' read cannot see builds or reports on the branch. A required check is
+seen only where pinned to the Actions App. Default setup, configured, refuses whatever the rules.
 
-`refusal(rules, scan, actions)` is None, or the code of the first rule that refuses the grant: `rules` from
-`adapters/settings.py`'s `branch_rules`, `scan` its `scan_setup` word, `actions` the Actions App's id.
+`refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
+`reported(suites, statuses, deployers, own)`: one commit's reports from the port, `own` the Apps the caller admits. A
+status names no App, so any refuses; a suite with no run reported nothing. Each gives None or the first refusing code.
 
-Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off, whatever its tools;
-classic protection and evaluate-mode rulesets wait for part 4 and issue 1921.
+Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off; classic protection and evaluate-mode rulesets wait for part 4 and issue 1921.
 """
 from __future__ import annotations
 
@@ -19,6 +18,9 @@ UNPINNED = "grant_check_unpinned"       # a required check that any App or statu
 OUTSIDE = "grant_check_outside"         # a required check pinned to another App, an outside CI's
 WORKFLOWS = "grant_workflow_rule"       # a workflow required from another repo, or one the read may not see
 SCAN = "grant_scan_configured"          # default setup, configured, builds and reports on the branch
+SUITE = "grant_suite_outside"           # a check suite with a run, of an App the caller does not admit
+STATUS = "grant_status_reported"        # a status, which names no App
+DEPLOYMENT = "grant_deployment_outside" # a deployment no admitted App acted for, an App's own token's among them
 
 # The types `config/rulesets.json` and P-57 record that build and report nothing.
 INERT = ("creation", "update", "deletion", "non_fast_forward", "pull_request", "merge_queue")
@@ -29,6 +31,7 @@ SCAN_STATES = ("configured", "not-configured")
 CONFIGURED = "configured"
 RULE = ("type", "checks")
 CHECK = ("context", "app")
+SUITE_PAIR = ("app", "runs")
 
 
 def _text(said) -> bool:
@@ -65,4 +68,32 @@ def refusal(rules, scan, actions):
             return WORKFLOWS
         if kind not in INERT + (REQUIRED, SCANNING):
             return UNKNOWN
+    return None
+
+
+def _apps(own) -> bool:
+    return type(own) is tuple and bool(own) and all(type(app) is int and app > 0 for app in own)
+
+
+def _suite(suite) -> bool:
+    """Whether `suite` is an `(app_id, runs)` pair, as the port gives it."""
+    return type(suite) is tuple and len(suite) == len(SUITE_PAIR) and _apps(suite[:1]) and type(suite[1]) is int \
+        and suite[1] >= 0
+
+
+def reported(suites, statuses, deployers, own):
+    """None where only `own`'s Apps report on a commit, or the code of the first report from outside the workflows."""
+    if not (type(suites) is tuple and all(_suite(suite) for suite in suites) and type(statuses) is int and statuses >= 0
+            and type(deployers) is tuple and all(app is None or _apps((app,)) for app in deployers) and _apps(own)):
+        return UNREADABLE
+    # A suite with no run passes, though an outside App's may mean it builds pull requests' heads, until
+    # tests/test_settings.py::Waiting.test_an_installed_app_that_builds_the_branches_is_read_by_the_port holds. An
+    # Actions suite counts as the workflows', whatever made it.
+    if any(runs and app not in own for app, runs in suites):
+        return SUITE
+    if statuses:
+        return STATUS
+    # An App's own token leaves a deployment's App null (P-30), so it refuses too. A deployment's statuses are not read.
+    if any(app not in own for app in deployers):
+        return DEPLOYMENT
     return None

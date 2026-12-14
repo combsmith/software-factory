@@ -1,16 +1,16 @@
-"""A repo's settings that decision 0239's grant of `push_commits` rests on, read through the one transport with the token
-its caller holds (issue 1901). It decides nothing: whether a setting refuses the grant is a guard's.
+"""A repo's settings and a commit's reports that decision 0239's grant of `push_commits` rests on, read through the
+one transport with its caller's token (issue 1901). It decides nothing; a guard judges.
 
-- `token_default(transport, repo)`: `GET /repos/{repo}/actions/permissions/workflow`, `read` or `write`.
-- `scan_setup(transport, repo)`: `GET /repos/{repo}/code-scanning/default-setup` as P-36 recorded it, `configured` or
-  `not-configured`.
-- `branch_rules(transport, repo, branch)`: `GET /repos/{repo}/rules/branches/{branch}`, the rules active on a branch,
-  each `(type, checks)` in GitHub's order; `checks` holds a required check's `(context, integration_id or None)`.
+- `token_default(transport, repo)`: `actions/permissions/workflow`, `read` or `write`.
+- `scan_setup(transport, repo)`: `code-scanning/default-setup` as P-36 recorded it, `configured` or `not-configured`.
+- `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule as `(type, checks)` in GitHub's
+  order, a check as `(context, integration_id or None)`.
+- `check_suites`, `status_count`, `deployers(transport, repo, sha)`: a commit's suites as `(app_id, runs)`, its count
+  of status contexts, and for each deployment the App a person's token acted through, or None.
 
-Each gives `(fact, None)`; any other answer is `(None, code)`, never a guess. Its limits:
-the token's answer and the rules' keep GitHub's documented shape until a trial records them; a page of 100 rules or
-more is unreadable; a ruleset in evaluate mode is not read; classic protection, checks from outside the workflows and
-an App that builds the branches are not read yet."""
+Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
+trial recorded them; a page of 100 or more is unreadable; evaluate-mode rulesets, classic protection and an App that
+builds the branches are not read; a report not yet posted is not seen."""
 from __future__ import annotations
 
 import re
@@ -21,11 +21,15 @@ from adapters.rules import REPO
 TOKEN_UNREADABLE = "token_default_unreadable"
 SCAN_UNREADABLE = "code_scanning_unreadable"
 RULES_UNREADABLE = "branch_rules_unreadable"
+SUITES_UNREADABLE = "check_suites_unreadable"
+STATUSES_UNREADABLE = "commit_statuses_unreadable"
+DEPLOYMENTS_UNREADABLE = "deployments_unreadable"
 TOKEN_DEFAULTS = ("read", "write")
 SCAN_STATES = ("configured", "not-configured")
 REQUIRED = "required_status_checks"
-PAGE = 100          # the rules asked for at once; a page that holds as many may have been cut
+PAGE = 100          # the items asked for at once; a page that holds as many may have been cut
 BRANCH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
+SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def _field(transport, path: str, key: str, words: tuple):
@@ -104,3 +108,82 @@ def branch_rules(transport, repo, branch) -> tuple:
             return None, RULES_UNREADABLE
         rules.append((kind, checks))
     return tuple(rules), None
+
+
+def _commit(repo, sha) -> bool:
+    """Whether `repo` may be asked about the commit `sha`, named by its full id."""
+    return _askable(repo) and type(sha) is str and SHA.fullmatch(sha) is not None
+
+
+def _body(transport, path: str):
+    """The body of a 200's answer to `GET path`, or None."""
+    try:
+        got = transport.send(request("GET", path))
+    except Unanswered:
+        return None
+    return got["body"] if got["status"] == 200 else None
+
+
+def _listed(body, key: str):
+    """The list under `key` of a counted answer, where its `total_count` is its exact length and below a page; else None."""
+    if type(body) is not dict:
+        return None
+    listed, count = body.get(key), body.get("total_count")
+    if type(listed) is not list or type(count) is not int:
+        return None
+    return None if count != len(listed) or count >= PAGE else listed
+
+
+def _app(said) -> bool:
+    return type(said) is int and said > 0
+
+
+def _same(said, sha: str) -> bool:
+    """Whether `said` names `sha`; held to `str` first, so that no value's own equality runs."""
+    return type(said) is str and said == sha
+
+
+def check_suites(transport, repo, sha) -> tuple:
+    """`(suites, None)`, each App's check suite on commit `sha` as an `(app_id, runs)` pair; or `(None, code)`."""
+    body = _body(transport, "/repos/%s/commits/%s/check-suites?per_page=%d" % (repo, sha, PAGE)) if _commit(repo, sha) \
+        else None
+    listed = _listed(body, "check_suites")
+    if listed is None:
+        return None, SUITES_UNREADABLE
+    suites = []
+    for suite in listed:
+        if type(suite) is not dict or type(suite.get("app")) is not dict:
+            return None, SUITES_UNREADABLE
+        app_id, runs = suite["app"].get("id"), suite.get("latest_check_runs_count")
+        if not (_app(app_id) and _same(suite.get("head_sha"), sha) and type(runs) is int and runs >= 0):
+            return None, SUITES_UNREADABLE
+        suites.append((app_id, runs))
+    return tuple(suites), None
+
+
+def status_count(transport, repo, sha) -> tuple:
+    """`(count, None)`, the number of status contexts on commit `sha`; or `(None, code)`."""
+    body = _body(transport, "/repos/%s/commits/%s/status?per_page=%d" % (repo, sha, PAGE)) if _commit(repo, sha) else None
+    listed = _listed(body, "statuses")
+    if listed is None or not _same(body.get("sha"), sha) or not all(type(status) is dict for status in listed):
+        return None, STATUSES_UNREADABLE
+    # GitHub calls a commit with no status pending; any other state says a context reported.
+    if not listed and not _same(body.get("state"), "pending"):
+        return None, STATUSES_UNREADABLE
+    return len(listed), None
+
+
+def deployers(transport, repo, sha) -> tuple:
+    """`(apps, None)`, for each deployment of commit `sha` the App a person's token acted through, or None; else a code."""
+    body = _body(transport, "/repos/%s/deployments?sha=%s&per_page=%d" % (repo, sha, PAGE)) if _commit(repo, sha) else None
+    if not (type(body) is list and len(body) < PAGE):
+        return None, DEPLOYMENTS_UNREADABLE
+    apps = []
+    for deployment in body:
+        if type(deployment) is not dict or not _same(deployment.get("sha"), sha):
+            return None, DEPLOYMENTS_UNREADABLE
+        via = deployment.get("performed_via_github_app", False)
+        if via is not None and not (type(via) is dict and _app(via.get("id"))):
+            return None, DEPLOYMENTS_UNREADABLE
+        apps.append(None if via is None else via["id"])
+    return tuple(apps), None

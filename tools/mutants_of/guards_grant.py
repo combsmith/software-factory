@@ -6,6 +6,11 @@ REFUSES = ('tests.test_guards.Grant.test_each_rule_the_read_cannot_see_refuses_t
            'tests.test_guards.Grant.test_the_first_rule_that_refuses_gives_its_code')
 SCANNED = ('tests.test_guards.Grant.test_default_setup_configured_refuses_the_grant_whatever_the_rules',)
 SHAPE = ('tests.test_guards.Grant.test_what_is_in_no_shape_the_port_gives_is_unreadable',)
+# Part 3: a commit's reports (the Solution Architect's ruling of 2026-12-14).
+REPORTED = ('tests.test_guards.Grant.test_each_report_from_outside_the_workflows_refuses_the_grant_by_its_code',
+            'tests.test_guards.Grant.test_the_first_report_that_refuses_gives_its_code')
+NO_RUN = ('tests.test_guards.Grant.test_a_suite_with_no_run_reports_nothing',)
+REPORT_SHAPE = ('tests.test_guards.Grant.test_reports_in_no_shape_the_port_gives_are_unreadable',)
 
 TARGETS = ("guards/grant.py",)
 MUTANTS = [
@@ -47,4 +52,26 @@ MUTANTS = [
      'return type(check) is tuple and', 'return isinstance(check, tuple) and', SHAPE),
     ("an App's id of one is unreadable", 'guards/grant.py',
      'type(actions) is int and actions > 0', 'type(actions) is int and actions > 1', PASSES),
+    ("a suite of an outside App with a run is let through", 'guards/grant.py',
+     '    if any(runs and app not in own for app, runs in suites):\n        return SUITE\n', '', REPORTED),
+    ("a suite with no run refuses the grant", 'guards/grant.py',
+     'if any(runs and app not in own', 'if any(app not in own', NO_RUN),
+    ("a status is let through", 'guards/grant.py',
+     '    if statuses:\n        return STATUS\n', '', REPORTED),
+    ("a deployment through another App is let through", 'guards/grant.py',
+     'if any(app not in own for app in deployers):', 'if any(app is None for app in deployers):', REPORTED),
+    ("a deployment through no App is let through", 'guards/grant.py',
+     'if any(app not in own for app in deployers):', 'if any(app is not None and app not in own for app in deployers):',
+     REPORTED),
+    ("a suite after the first is read in any shape", 'guards/grant.py',
+     'all(_suite(suite) for suite in suites)', 'all(_suite(suite) for suite in suites[:1])', REPORT_SHAPE),
+    ("a deployment after the first is read in any shape", 'guards/grant.py',
+     'all(app is None or _apps((app,)) for app in deployers)', 'all(app is None or _apps((app,)) for app in deployers[:1])',
+     REPORT_SHAPE),
+    ("the caller may admit no App", 'guards/grant.py',
+     'return type(own) is tuple and bool(own) and', 'return type(own) is tuple and', REPORT_SHAPE),
+    ("the caller's Apps are read from a tuple's subclass", 'guards/grant.py',
+     'return type(own) is tuple and', 'return isinstance(own, tuple) and', REPORT_SHAPE),
+    ("a count of statuses of any type is read", 'guards/grant.py',
+     'type(statuses) is int and statuses >= 0', 'statuses is not None', REPORT_SHAPE),
 ]
