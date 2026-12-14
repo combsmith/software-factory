@@ -1,6 +1,6 @@
 # 0212. A push past a Lens's review asks it again while its thread gates, and a thread its later review dropped is the Kernel's to resolve
 
-Status: replaced by `docs/decisions/9856-a-lenss-thread-closes-on-an-accepted-ruling-not-on-a-reviews-silence.md`. It was the Factory Builder's rulings of 2026-11-13 on "A gating thread the reviewer opens is closed only by a person's hand: no Role answers it, no Intent rules on it and no queue App resolves it" (issue 833).
+Status: replaced by `docs/decisions/1954-a-lenss-thread-closes-on-an-accepted-ruling-not-on-a-reviews-silence.md`. It was the Factory Builder's rulings of 2026-11-13 on "A gating thread the reviewer opens is closed only by a person's hand: no Role answers it, no Intent rules on it and no queue App resolves it" (issue 833).
 
 ## Decision
 

@@ -1,4 +1,4 @@
-# 9856. A Lens's thread closes on an accepted ruling, not on a review's silence
+# 1954. A Lens's thread closes on an accepted ruling, not on a review's silence
 
 Status: accepted. Replaces `docs/decisions/0212-a-push-past-a-lenss-review-asks-it-again-while-its-thread-gates-and-a-thread-its-later-review-dropped-is-the-kernels-to-resolve.md`. 2026-12-14, the Solution Architect, issue 856 step 3, under the Factory Builder's ruling of 2026-11-14.
 

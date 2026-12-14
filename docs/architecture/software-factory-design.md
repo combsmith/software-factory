@@ -557,7 +557,7 @@ placed, only a person ends:
   (decision 0086). A thread whose Run's record is past retention has no ruling: the queue App
   closes it once a later review by its Lens has run, and until then it gates at any severity
   (decision 0125). A later review's silence closes no thread: that review is shown the Finding and
-  rules on it (decision 9856). A thread that gates nothing is closed by whoever resolves it.
+  rules on it (decision 1954). A thread that gates nothing is closed by whoever resolves it.
 - Only the approver's approval stands, and only a person ends a request for changes.
 - `label_events` carry who added and who removed each label, from the timeline. The port gives them
   as the timeline lists them, and the Kernel reads them by time. Which of two events in the same
