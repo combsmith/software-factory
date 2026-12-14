@@ -7,7 +7,7 @@ MUTANTS = [
      ', "read:records.artifacts", "read:pass.pause")', ', "read:records.artifacts")', ('tests.test_token_needs.TokenNeeds.test_each_step_mints_every_permission_its_reads_take',)),
     # Issue 1862: an issue's apply reads again, through its own Role's App, each read its code reaches.
     ("an issue's apply holds no grant for the Pause", 'harness/apply.py',
-     '"read:records.artifacts", "read:pass.pause")\nTHREAD', '"read:records.artifacts")\nTHREAD',
+     '"read:facts.content_id", "read:pass.pause", "read:records.runs"', '"read:facts.content_id", "read:records.runs"',
      ('tests.test_token_needs.TokenNeeds.test_an_issues_apply_granted_its_reads_holds_every_read_it_reaches',)),
     # Decision 0147: the model pinned by its full id, an answer kept only from it, the tier's effort, and no update.
     ("a Run another model answered is the environment's in a live Run", 'harness/apply.py',

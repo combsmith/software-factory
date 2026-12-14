@@ -305,10 +305,9 @@ def taken(leaf: str) -> dict:
 
 def role_minted(role: str, names) -> dict:
     """The read token `apply` mints from `role`'s own App, or nothing while that App cannot grant `names`."""
-    try:
-        return identity.granted(APPS["apps"][role], APPS["needs"], names, "read")
-    except (KeyError, identity.Refused):
+    if role not in APPS["apps"]:
         return {}
+    return identity.granted(APPS["apps"][role], APPS["needs"], names, "read")
 
 
 def effects_minted() -> dict:
@@ -333,8 +332,10 @@ STEPS = {
                                           "adapters.effects._threads", "adapters.opening._open", "adapters.opening.close",
                                           "adapters.push.make_blob", "adapters.push.make_tree", "adapters.push.make_commit"),
                                          "each Effect's own token, minted from that Effect's need (harness/apply.py)")),
-    # An issue's apply, entered where it is built today: the pass record, the Pause, `job`'s push and opening.
-    "an issue's apply": ((("harness.apply", "job"), ("adapters.passes", "find"), ("adapters.pause", "read")),
+    # An issue's apply, entered where it is built today: the pass record, the issue's facts, the Runs, the Pause, and
+    # `job`'s push and opening.
+    "an issue's apply": ((("harness.apply", "job"), ("adapters.passes", "find"), ("adapters.issues", "read"),
+                          ("adapters.records", "runs"), ("adapters.pause", "read")),
                          lambda: role_minted("qa-lead", apply.ISSUE_READS),
                          dict.fromkeys(("adapters.opening._open", "adapters.opening.close", "adapters.push.make_blob",
                                         "adapters.push.make_tree", "adapters.push.make_commit"),
@@ -350,19 +351,9 @@ STEPS = {
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
 }
-# What a step is owed, by the issue that holds it, while that step is not live: an issue's apply, each read, until
-# qa-lead's App is granted apply.ISSUE_READS (#1862).
-OWED = {
-    "an issue's apply": {(leaf, permission) for leaf, permissions in (
-        ("adapters.artifacts._listed", ("actions",)), ("adapters.artifacts.read", ("actions",)),
-        ("adapters.passes.find", ("actions",)), ("adapters.pause._org_value", ("actions_variables",)),
-        ("adapters.pause._value", ("actions_variables",)), ("adapters.issues.default_branch", ("contents", "metadata")),
-        ("adapters.base.beyond", ("contents",)), ("adapters.base.on_default", ("contents",)),
-        ("adapters.base.stands_at", ("contents",)), ("adapters.push.read_blob", ("contents",)),
-        ("adapters.push.read_branch", ("contents",)), ("adapters.push.read_commit", ("contents",)),
-        ("adapters.push.read_tree", ("contents",)), ("adapters.rules._file_at", ("contents",)),
-        ("adapters.rules.workflows_at", ("contents",))) for permission in permissions},
-}
+# What a step is owed, by the issue that holds it, while that step is not live: the permissions its App does not grant
+# yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
+OWED = {"an issue's apply": {"actions", "actions_variables", "checks", "contents", "issues", "metadata", "pull_requests"}}
 
 
 def short(held: dict, leaf: str) -> set:
@@ -405,15 +396,21 @@ class TokenNeeds(unittest.TestCase):
         # its level.
         for step, (entry, minted, other) in STEPS.items():
             held = minted()
-            missing = set().union(*[short(held, leaf) for leaf in walked(entry) - set(other)])
+            missing = {permission for _, permission in
+                       set().union(*[short(held, leaf) for leaf in walked(entry) - set(other)])}
             owed = OWED.get(step, set())
             self.assertEqual(sorted(missing - owed), [], step)
             # An owed gap that is closed is no longer owed: its exception is taken out with it.
             self.assertEqual(sorted(owed - missing), [], step)
+        # An owed step is not live: its App is not registered, and no step mints its reads.
+        if "an issue's apply" in OWED:
+            self.assertNotIn("qa-lead", APPS["apps"])
+            self.assertEqual([f.name for f in (ROOT / "harness").glob("*.py")
+                              if f.name != "apply.py" and "ISSUE_READS" in f.read_text()], [])
 
     def test_an_issues_apply_granted_its_reads_holds_every_read_it_reaches(self):
         # The grant the Maintainer gives qa-lead's App is apply.ISSUE_READS: each read the walk reaches is held by it,
-        # and it asks for no pull request or check read (issue 1862).
+        # at read alone (issue 1862).
         entry, _, other = STEPS["an issue's apply"]
         app = {"permissions": {}}
         for name in apply.ISSUE_READS:
@@ -421,7 +418,9 @@ class TokenNeeds(unittest.TestCase):
             app["permissions"].setdefault(need["permission"], {"level": need["level"], "needs": []})["needs"].append(name)
         held = identity.granted(app, APPS["needs"], apply.ISSUE_READS, "read")
         self.assertEqual(sorted(set().union(*[short(held, leaf) for leaf in walked(entry) - set(other)])), [])
-        self.assertEqual(sorted(held), ["actions", "actions_variables", "contents", "issues", "metadata"])
+        self.assertEqual(sorted(held), ["actions", "actions_variables", "checks", "contents", "issues", "metadata",
+                                        "pull_requests"])
+        self.assertEqual(set(held.values()), {"read"})
 
     def test_a_write_is_held_at_its_level(self):
         # A read grant is not a write's: the level is held, not the permission's name alone.
