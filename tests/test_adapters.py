@@ -6081,6 +6081,9 @@ REFUSALS = {
     # force that are no fast-forward, 422.
     ("P-71", 12): "push", ("P-71.moved", 6): "push", ("P-71.moved", 8): "push",
     ("P-12", 16): None,                # an output past GitHub's limit, 422: no port writes the status until it is built
+    # A file created where one is, twice, and content that is not base64, 422 each: no port creates a file until the
+    # view port is built (P-87, issue 1686).
+    ("P-87", 2): None, ("P-87", 3): None, ("P-87", 6): None,
     ("P-41", 26): None,                # the controller's label on 64 at issues: write and pull_requests: read, 403
     ("P-41", 27): None,                # its removal, 403 too: no port writes a label until the label act is built
     # The queue App's enqueues refused for a pull request's state, and a dequeue of one not queued; no port makes them
