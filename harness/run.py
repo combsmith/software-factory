@@ -35,6 +35,8 @@ from kernel.coverage import readable_rubric
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CLI = "CLAUDE_CLI"
+# What a review handed the advisory reads is told after its instructions, a model Lens's input (decision 0224).
+HANDED = "advisory-handed.md"
 
 
 def configuration(root: pathlib.Path = ROOT) -> dict:
@@ -156,6 +158,18 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     return digest
 
 
+def handed(root: pathlib.Path, role: str) -> str:
+    """How a review handed the advisory reads takes them, `roles/<role>/advisory-handed.md`; RubricUnreadable where it
+    cannot be read, so a review is never handed a reader's findings with no word of how to take them."""
+    try:
+        told = (root / "roles" / role / HANDED).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        raise RubricUnreadable("rubric_unreadable") from None
+    if not told.strip():
+        raise RubricUnreadable("rubric_unreadable")
+    return told
+
+
 def handed_over(result: dict) -> tuple:
     """`(result, patch)`: the Result as the job writes it, with no push's patch in it, and the bytes it hands over
     beside it, the patch's text as UTF-8, or None for a Result that pushes nothing. The job holds only that those bytes
@@ -265,6 +279,8 @@ def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.mo
             told = instructions(ROOT, the_task)
             told += checklist(ROOT, the_task["role"], the_task["intent"]) if review["checklist"] is True else ""
             told += engine.READ_FIRST if review["read_head"] is True else ""
+            # A review handed the advisory reads is told how to check them; one handed none is told nothing more.
+            told += "\n\n" + handed(ROOT, the_task["role"]) if the_task.get("advisory") else ""
         except RubricUnreadable:
             fault = "rubric_unreadable"
     if fault:
