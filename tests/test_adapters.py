@@ -640,7 +640,8 @@ class Transport(unittest.TestCase):
                                  "p50stubxss": ("pythonsecurity:S5131", "tools/trial_p50_stub.py"),
                                  "contexttest": ("shell:S7688", "tools/context_eval.sh"),
                                  "trialapptest": ("shell:S7688", "tools/trial_as_app.sh"),
-                                 "transportpath": ("pythonsecurity:S7044", "adapters/github.py")})
+                                 "transportpath": ("pythonsecurity:S7044", "adapters/github.py"),
+                                 "headsfolder": ("pythonsecurity:S8707", "tools/heads_into_home.py")})
         # Nor is the transport's file, or any other, left out of what Sonar reads: the rest of the file is these.
         self.assertEqual(said, {"sonar.projectKey": "combsmith_software-factory", "sonar.organization": "combsmith",
                                 "sonar.sources": ".", "sonar.exclusions": "**/node_modules/**,**/vendor/**,**/dist/**",
