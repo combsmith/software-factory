@@ -1,4 +1,4 @@
-# 9999. A replaced record may name a file that is gone
+# 1946. A replaced record may name a file that is gone
 
 Status: accepted. 2026-12-14, the Solution Architect's ruling on issue 1935. Extends records 0013 and 1825.
 
