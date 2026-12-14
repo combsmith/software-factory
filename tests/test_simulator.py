@@ -1603,8 +1603,11 @@ class Simulation(unittest.TestCase):
             return w.threads[0]
         for accepted in (dict(th, ruling="accepted"), dict(th, ruling="accepted", dropped=False)):
             self.assertEqual(resolving(accepted)["resolved_by"], world.QUEUE_APP)
-        # The other side: silence, a rejected ruling, and a security Finding's thread whatever its ruling.
+        # The other side: silence, a rejected ruling, a security Finding's thread whatever its ruling, and an accepted
+        # thread a person opened or one already resolved.
         for broken in (th, dict(th, ruling="rejected"), dict(th, category="security"),
+                       dict(th, ruling="accepted", opened_by=dict(th["opened_by"], kind="human")),
+                       dict(th, ruling="accepted", resolved=True),
                        dict(th, category="security", ruling="accepted"),
                        dict(th, category="security", ruling="accepted", dropped=False)):
             with self.assertRaises(world.Broken):

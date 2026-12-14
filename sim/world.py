@@ -1919,8 +1919,8 @@ class World:
     def mend(self):
         """A person with write access mends the pull request: a push for what failed, as a writer, and the Lens's threads
         answered and resolved by that person's hand, which the gate takes as closed (kernel/gate.py): each the gate does
-        not take as closed, whoever resolved it, and one the queue App resolved on no accepted ruling, which the gate
-        reads as open."""
+        not take as closed, whoever resolved it, and one the queue App resolved on no accepted ruling, even one the gate
+        reads as closed because a later review superseded it: the mend's push replaced the content that review read."""
         self.mended_at, self.mends = self.now(), self.mends + 1
         self.note("a person mends it")
         self.push(MAINTAINER["name"], writer=True)
