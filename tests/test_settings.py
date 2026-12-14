@@ -16,6 +16,7 @@ REPO = "owner/widgets"
 OTHER = "owner/gadgets"
 TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
 SCAN = "/repos/%s/code-scanning/default-setup" % REPO
+RULES = "/repos/%s/rules/branches/main?per_page=100" % REPO
 
 
 class Word(str):
@@ -42,6 +43,25 @@ class Answers:
         if req["path"] != self.path:
             raise github.Unanswered("not this path")
         return {"status": self.status, "headers": {}, "body": copy.deepcopy(self.body)}
+
+
+def recorded_ruleset() -> dict:
+    found = json.loads((ROOT / "trials" / "P-57.json").read_text())["exchanges"]
+    return next(e for e in found if "/rulesets/" in e["request"]["call"])
+
+
+def canary() -> str:
+    """The repo P-57's trial read its ruleset of."""
+    return "/".join(recorded_ruleset()["request"]["call"].split(" ")[1].split("/")[2:4])
+
+
+def recorded_rules() -> list:
+    """The rules of the canary's ruleset as P-57 read them, as GitHub lists a branch's rules, with a pinned check."""
+    rules = recorded_ruleset()["response"]["body"]["rules"]
+    source = {"ruleset_source_type": "Repository", "ruleset_source": canary(), "ruleset_id": 25328026}
+    pinned = {"type": "required_status_checks", "parameters": {"required_status_checks": [
+        {"context": "verify", "integration_id": 15368}]}}
+    return [dict(rule, **source) for rule in rules + [pinned]]
 
 
 def recorded_scan_setup() -> dict:
@@ -103,6 +123,58 @@ class ScanSetup(unittest.TestCase):
             self.assertEqual(asked.asked, [])
 
 
+class BranchRules(unittest.TestCase):
+    def test_a_branchs_rules_are_read_in_githubs_order_with_each_checks_app(self):
+        got = settings.branch_rules(Answers(body=recorded_rules(), path=RULES), REPO, "main")
+        self.assertEqual(got, ((("deletion", ()), ("non_fast_forward", ()), ("pull_request", ()), ("merge_queue", ()),
+                                ("required_status_checks", (("p2-queue-check", None),)),
+                                ("required_status_checks", (("verify", 15368),))), None))
+        body = [{"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml", "repository_id": 7}]}},
+                {"type": "required_status_checks", "parameters": {"required_status_checks": []}}, {"type": "code_scanning"},
+                {"type": "Deletion"}, {"type": "required_status_checks", "parameters": {"required_status_checks": [
+                    {"context": "verify", "integration_id": 15368}, {"context": "ci/outside", "integration_id": 7}]}}]
+        path = "/repos/%s/rules/branches/release%%2Fv1.2?per_page=100" % OTHER
+        asked = Answers(body=body, path=path)
+        self.assertEqual(settings.branch_rules(asked, OTHER, "release/v1.2"),
+                         ((("workflows", ()), ("required_status_checks", ()), ("code_scanning", ()), ("Deletion", ()),
+                           ("required_status_checks", (("verify", 15368), ("ci/outside", 7)))), None))
+        self.assertEqual(asked.asked, [("GET", path)])
+        self.assertEqual(settings.branch_rules(Answers(body=[], path=RULES), REPO, "main"), ((), None))
+
+    def test_branch_rules_not_read_whole_are_unreadable(self):
+        def required(*checks):
+            return [{"type": "required_status_checks", "parameters": {"required_status_checks": list(checks)}}]
+        for status, body in ((206, []), (403, []), (404, {"message": "Not Found"}), (200, {}), (200, None),
+                             (200, [{"type": "deletion"}] * 100), (200, [{"type": "deletion"}] * 101), (200, ["deletion"]), (200, [{}]), (200, [{"type": ""}]),
+                             (200, [{"type": None}]), (200, [{"type": Word("deletion")}]), (200, [{"type": Equal()}]),
+                             (200, [{"type": "required_status_checks"}]),
+                             (200, [{"type": "required_status_checks", "parameters": []}]),
+                             (200, [{"type": "required_status_checks", "parameters": {"required_status_checks": {}}}]),
+                             (200, required("verify")), (200, required({})), (200, required({"context": ""})),
+                             (200, required({"context": Word("verify")})), (200, required({"context": 7})),
+                             (200, required({"context": "verify", "integration_id": "15368"})),
+                             (200, required({"context": "verify", "integration_id": True})),
+                             (200, required({"context": "verify", "integration_id": 1.5})),
+                             (200, required({"context": "verify", "integration_id": 15368}, {"integration_id": 15368}))):
+            got = settings.branch_rules(Answers(status, body, RULES), REPO, "main")
+            self.assertEqual(got, (None, "branch_rules_unreadable"), (status, body))
+        self.assertEqual(settings.branch_rules(Answers(body=[{"type": "deletion"}] * 99, path=RULES), REPO, "main"),
+                         ((("deletion", ()),) * 99, None))
+        self.assertEqual(settings.branch_rules(Answers(path="/elsewhere"), REPO, "main"), (None, "branch_rules_unreadable"))
+
+    def test_a_repo_or_branch_that_names_none_is_never_asked_for_its_rules(self):
+        for repo, branch in ((None, "main"), ("owner", "main"), ("owner/..", "main"), (REPO, None), (REPO, ""),
+                             (REPO, "."), (REPO, ".."), (REPO, "a/../b"), (REPO, "a/./b"), (REPO, "a..b"), (REPO, "/main"),
+                             (REPO, "main/"), (REPO, "a//b"), (REPO, "main?x=1"), (REPO, "ma in"), (REPO, "main#x"),
+                             (REPO, "%2e%2e"), (REPO, Word("main")), (REPO, ["main"]), (REPO, "a" * 256), (REPO, "topic.lock"),
+                             (REPO, "a.lock/b")):
+            asked = Answers(body=[], path=RULES)
+            self.assertEqual(settings.branch_rules(asked, repo, branch), (None, "branch_rules_unreadable"), (repo, branch))
+            self.assertEqual(asked.asked, [])
+        asked = Answers(body=[], path="/repos/%s/rules/branches/%s?per_page=100" % (REPO, "a" * 255))
+        self.assertEqual(settings.branch_rules(asked, REPO, "a" * 255), ((), None))
+
+
 class Waiting(unittest.TestCase):
     """Rules that wait on reads not built yet, each expected to fail until its part lands. A stub can pass each, so the
     part that builds a rule rewrites its test to drive the rule, never only takes `@pending` off."""
@@ -120,6 +192,19 @@ class Waiting(unittest.TestCase):
                  for e in json.loads(path.read_text()).get("exchanges", [])
                  if str((e.get("request") or {}).get("call", "")).startswith("GET " + TOKEN.replace(REPO, home))]
         self.assertEqual([settings.token_default(github.Replay([e]), home) for e in found[:1]], [("read", None)])
+
+    @pending
+    def test_classic_protections_required_checks_are_read_by_the_port(self):
+        # Decision 0239: a required check of classic branch protection, read with `administration: read` (part 4).
+        self.assertTrue(hasattr(settings, "protected_checks"))
+
+    @pending
+    def test_the_canarys_branch_rules_read_as_a_trial_recorded_them(self):
+        # Decision 0239: the envelope of `branch_rules` is GitHub's documented one until a trial records it.
+        found = [e for path in sorted((ROOT / "trials").glob("P-*.json"))
+                 for e in json.loads(path.read_text()).get("exchanges", [])
+                 if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rules/branches/main" % canary())]
+        self.assertEqual([settings.branch_rules(github.Replay([e]), canary(), "main")[1] for e in found[:1]], [None])
 
     @pending
     def test_an_environments_branch_policy_is_read_by_the_port(self):

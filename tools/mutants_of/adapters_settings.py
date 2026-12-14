@@ -1,5 +1,9 @@
 """The mutants of `adapters/settings.py`: tools/mutants.py runs them."""
 
+RULES = ('tests.test_settings.BranchRules.test_a_branchs_rules_are_read_in_githubs_order_with_each_checks_app',)
+READ = ('tests.test_settings.BranchRules.test_branch_rules_not_read_whole_are_unreadable',)
+ASKED = ('tests.test_settings.BranchRules.test_a_repo_or_branch_that_names_none_is_never_asked_for_its_rules',)
+
 TARGETS = ("adapters/settings.py",)
 MUTANTS = [
     # Issue 1901: a repo's settings that decision 0239's push grant rests on, a fact or a code, never a guess.
@@ -39,4 +43,39 @@ MUTANTS = [
     ("a scan setup is asked of one repo alone", 'adapters/settings.py',
      '"/repos/%s/code-scanning/default-setup" % repo, "state",', '"/repos/%s/code-scanning/default-setup" % "owner/widgets", "state",',
      ('tests.test_settings.ScanSetup.test_code_scannings_default_setup_is_read_as_p36_recorded_it',)),
+    # Issue 1901, part 2: the rules active on a branch, each rule's type and a required check's App.
+    ("a page of as many rules as were asked for is read", 'adapters/settings.py',
+     ' or type(body) is not list or len(body) >= PAGE:', ' or type(body) is not list or len(body) > PAGE:', READ),
+    ("rules any success answered are read", 'adapters/settings.py',
+     'if answer["status"] != 200 or type(body) is not list', 'if answer["status"] // 100 != 2 or type(body) is not list', READ),
+    ("a branch is asked by any name", 'adapters/settings.py',
+     '    if not (_askable(repo) and _named(branch)):', '    if not _askable(repo):', ASKED),
+    ("a branch of a dot part is asked", 'adapters/settings.py',
+     ' \\\n        and "." not in branch.split("/")', '', ASKED),
+    ("a branch holding two dots is asked", 'adapters/settings.py',
+     'BRANCH.fullmatch(branch) is not None and ".." not in branch', 'BRANCH.fullmatch(branch) is not None', ASKED),
+    ("a branch of any length is asked", 'adapters/settings.py',
+     'type(branch) is str and len(branch) <= 255 and ', 'type(branch) is str and ', ASKED),
+    ("a required check's App of any type is read", 'adapters/settings.py',
+     'not (app is None or type(app) is int)', 'not (app is None or isinstance(app, int))', READ),
+    ("a required check of an empty context is read", 'adapters/settings.py',
+     'if type(context) is not str or not context or ', 'if type(context) is not str or ', READ),
+    ("a rule of an empty type is read", 'adapters/settings.py',
+     ' if type(kind) is str and kind else None', ' if type(kind) is str else None', READ),
+    ("a required check's App is dropped", 'adapters/settings.py',
+     '        checks.append((context, app))', '        checks.append((context, None))', RULES),
+    ("a required checks rule is read with no checks", 'adapters/settings.py',
+     '(_checks(rule) if kind == REQUIRED else ())', '(() if kind == REQUIRED else ())', RULES),
+    ("the rules of one branch alone are asked", 'adapters/settings.py',
+     '% (repo, branch.replace("/", "%2F"), PAGE)', '% (repo, "main", PAGE)', RULES),
+    ("a branch's slash is sent as a path's", 'adapters/settings.py',
+     'branch.replace("/", "%2F")', 'branch', RULES),
+    ("a branch of a .lock part is asked", 'adapters/settings.py',
+     ' and not any(part.endswith(".lock") for part in branch.split("/"))', '', ASKED),
+    ("a page of more rules than were asked for is read", 'adapters/settings.py',
+     'or len(body) >= PAGE:', 'or len(body) == PAGE:', READ),
+    ("a required rule's later checks are dropped", 'adapters/settings.py',
+     'checks.append(', 'checks[:1] or checks.append(', RULES),
+    ("a required check that is no object is skipped", 'adapters/settings.py',
+     'if type(check) is not dict:\n            return None', 'if type(check) is not dict:\n            continue', READ),
 ]

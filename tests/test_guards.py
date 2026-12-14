@@ -13,7 +13,7 @@ import tempfile
 import unicodedata
 import unittest
 
-from guards import judged as judging, opening, patch, push, workflows
+from guards import grant, judged as judging, opening, patch, push, workflows
 
 FILE = "100644"
 OLD = b"a\nb\nc\nd\ne\nf\ng\nh\n"
@@ -2916,6 +2916,69 @@ class Gated(unittest.TestCase):
             self.assertIsNotNone(workflows.refusal_at(alone, listed, "main", HOME), path)
             roots = {p: workflows._root(t) for p, t in alone.items()}
             self.assertFalse(workflows._gated(path, roots, listed, "main", HOME, ()), path)
+
+
+ACTIONS = 15368
+INERT = (("deletion", ()), ("non_fast_forward", ()), ("pull_request", ()), ("merge_queue", ()), ("creation", ()),
+         ("update", ()))
+
+
+def required(*checks) -> tuple:
+    return ("required_status_checks", tuple(checks))
+
+
+class Grant(unittest.TestCase):
+    """A branch's rules as `adapters/settings.py` reads them, judged for decision 0239's grant (issue 1901, part 2)."""
+
+    def test_rules_that_build_and_report_nothing_unseen_let_the_grant_stand(self):
+        for rules in ((), INERT, INERT + (required(("verify", ACTIONS), ("lint", ACTIONS)),), (required(),),
+                      (("code_scanning", ()),) + INERT):
+            self.assertIsNone(grant.refusal(rules, "not-configured", ACTIONS), rules)
+        self.assertIsNone(grant.refusal((required(("verify", 7)),), "not-configured", 7))
+        self.assertIsNone(grant.refusal((required(("verify", 1)),), "not-configured", 1))
+
+    def test_each_rule_the_read_cannot_see_refuses_the_grant_by_its_code(self):
+        for rules, scan, code in (((required(("p2-queue-check", None)),), "not-configured", "grant_check_unpinned"),
+                                  ((required(("ci/outside", 7)),), "not-configured", "grant_check_outside"),
+                                  ((required(("verify", ACTIONS), ("ci", ACTIONS + 1)),), "not-configured",
+                                   "grant_check_outside"),
+                                  ((("workflows", ()),), "not-configured", "grant_workflow_rule"),
+                                  ((("required_deployments", ()),), "not-configured", "grant_rule_unknown"),
+                                  ((("file_path_restriction", ()),), "not-configured", "grant_rule_unknown"),
+                                  ((("Deletion", ()),), "not-configured", "grant_rule_unknown"),
+                                  ((("deletion ", ()),), "not-configured", "grant_rule_unknown")):
+            self.assertEqual(grant.refusal(INERT + rules, scan, ACTIONS), code, rules)
+
+    def test_the_first_rule_that_refuses_gives_its_code(self):
+        unpinned, outside = required(("a", None)), required(("b", 7))
+        for rules, code in (((("workflows", ()), unpinned), "grant_workflow_rule"),
+                            ((unpinned, ("workflows", ())), "grant_check_unpinned"),
+                            ((outside, unpinned), "grant_check_outside"),
+                            ((required(("a", None), ("b", 7)),), "grant_check_unpinned"),
+                            ((required(("b", 7), ("a", None)),), "grant_check_outside"),
+                            ((("code_scanning", ()), ("workflows", ())), "grant_workflow_rule"),
+                            ((("x", ()), ("code_scanning", ())), "grant_rule_unknown")):
+            self.assertEqual(grant.refusal(rules, "not-configured", ACTIONS), code, rules)
+
+    def test_default_setup_configured_refuses_the_grant_whatever_the_rules(self):
+        for rules in ((), INERT, (required(),), (required(("verify", ACTIONS)),), (("code_scanning", ()),),
+                      (("workflows", ()),), (required(("ci", 7)),), (("x", ()),)):
+            self.assertEqual(grant.refusal(rules, "configured", ACTIONS), "grant_scan_configured", rules)
+
+    def test_what_is_in_no_shape_the_port_gives_is_unreadable(self):
+        for rules in (None, [], list(INERT), ((),), (("deletion",),), (("deletion", (), ()),), (("deletion", []),),
+                      (["deletion", ()],), (("", ()),), ((Text("deletion"), ()),), ((None, ()),),
+                      (("deletion", (("verify", ACTIONS),)),), (required(["verify", ACTIONS]),), (required(("verify",)),),
+                      (("required_status_checks", [("verify", ACTIONS)]),),
+                      (required(("verify", ACTIONS, 1)),), (required(("", ACTIONS)),), (required((Text("v"), ACTIONS)),),
+                      (required(("verify", True)),), (required(("verify", "15368")),), (required(("verify", 1.0)),),
+                      (Pair(("deletion", ())),), Pair(INERT), (required(Pair(("verify", ACTIONS))),),
+                      (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),)):
+            self.assertEqual(grant.refusal(rules, "not-configured", ACTIONS), "grant_unreadable", rules)
+        for scan in (None, "", "Configured", "on", Text("configured"), ["configured"]):
+            self.assertEqual(grant.refusal(INERT, scan, ACTIONS), "grant_unreadable", scan)
+        for actions in (None, 0, -1, True, "15368", 15368.0):
+            self.assertEqual(grant.refusal(INERT, "configured", actions), "grant_unreadable", actions)
 
 
 if __name__ == "__main__":
