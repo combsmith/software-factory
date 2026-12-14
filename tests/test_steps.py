@@ -460,25 +460,20 @@ class Reader(unittest.TestCase):
         self.assertEqual(json.loads(kept["texts.json"]), [
             {"id": "finding:" + fid("PRRT_kw7"), "by": LENS, "body": "What it said on PRRT_kw7."},
             {"id": "finding:" + fid("PRRT_kw14"), "by": LENS, "body": "What it said on PRRT_kw14."}, ISSUE_TEXT])
-        # A thread the Kernel reads as closed is shown no review: one its Lens's later review dropped, resolved by the
-        # queue App with no ruling, is superseded once that review succeeded on this content after the push (issue 968).
+        # A thread its Lens's later review said nothing of is open, and shown (issue 856); an arriving mark is no fact.
         dropped = support.thread("PRRT_kw15", resolved=True, ruling=None, dropped=True, at="2026-10-11T11:00:00Z")
         later = support.run(content=CONTENT, at="2026-10-11T12:30:00Z")
         later["item"] = dict(later["item"], number=42)
-        earlier = dict(support.run(content="sha256:0ld", at="2026-10-11T12:20:00Z", name="r0"), item=later["item"])
-        for runs in ([later], [earlier, later]):
-            code, printed, files, kept, calls = self.go(threads=threads + [dropped], runs=runs)
-            self.assertEqual((code, json.loads(kept["findings.json"])), (0, [fid("PRRT_kw7"), fid("PRRT_kw14")]), printed)
-            self.assertNotIn("PRRT_kw15", [key for call in calls["findings"] for key in call[4]])
-        # Marks that cannot be made are none: the facts are read as they came, and the review is shown more, never less.
+        all_three = [fid("PRRT_kw7"), fid("PRRT_kw14"), fid("PRRT_kw15")]
+        for last, runs in ((dropped, [later]), (dropped, []), (dict(dropped, superseded=True), [later])):
+            code, printed, files, kept, calls = self.go(threads=threads + [last], runs=runs)
+            self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
+            self.assertIn({"id": "finding:" + all_three[2], "by": LENS, "body": "What it said on PRRT_kw15."},
+                          json.loads(kept["texts.json"]))
+        # Marks that cannot be made are none: the facts are read as they came.
         with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
             code, printed, files, kept, calls = self.go(threads=threads + [dropped], runs=[later])
-        self.assertEqual((code, json.loads(kept["findings.json"])), (0, [fid("PRRT_kw7"), fid("PRRT_kw14"), fid("PRRT_kw15")]),
-                         printed)
-        # Without that review the Kernel reads it open, and it is shown.
-        code, printed, files, kept, calls = self.go(threads=threads + [dropped])
-        self.assertEqual((code, json.loads(kept["findings.json"])), (0, [fid("PRRT_kw7"), fid("PRRT_kw14"), fid("PRRT_kw15")]),
-                         printed)
+        self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
         # With none to show, nothing is asked of the texts port for it.
         self.assertNotIn("findings", self.go(threads=threads[1:3])[4])
         # A thread whose words are not its Lens's own, an edited comment's among them, is the item's own state, which

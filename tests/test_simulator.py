@@ -28,8 +28,8 @@ MENDED_SEED, UNMENDED_SEED, CONFIRMED_SEED = 15, 11, 31
 # its attempts held the item (test_the_seeds_serve_a_review_that_left_a_criterion_uncovered).
 HOLD_SEED, LOST_SEED, GATE_SEED, APP_SEED, LANE_SEED, ISSUE_LANE_SEED, UNCOVERED_SEED = 1, 237, 351, 57, 2, 54, 221
 # The first seed on which a Lens's review is asked again on unchanged content, the head pushed past it with the diff as
-# it was while its thread stands, and the first on which a later review of the Lens drops a thread that the queue App
-# then resolves (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
+# it was while its thread stands, and the first on which a later review of the Lens drops a thread
+# (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
 AGAIN_SEED, DROPPED_SEED = 261, 46
 # The first seed on which a push deletes the contract, past a run of forty seeds such as the mutation check's
 # (test_the_seeds_serve_items_with_an_acceptance_contract_and_without).
@@ -1561,9 +1561,9 @@ class Simulation(unittest.TestCase):
 
     def test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped(self):  # issue 855
         # A person's push now and then leaves the diff as it was, its content the same (trials/P-29.base.json); a Lens's
-        # later review now and then drops a thread, which the queue App then resolves on no accepted ruling (decision
-        # 0212); and the Lens is asked again on unchanged content, pushed past while its thread stood. Every invariant
-        # holds throughout: the check on the act takes a dropped thread as an accepted one, and I-11 allows that review.
+        # later review now and then drops a thread, which the queue App never resolves on no accepted ruling: the Kernel
+        # no longer asks it (issue 856); and the Lens is asked again on unchanged content, pushed past while its thread
+        # stood. Every invariant holds throughout, and I-11 allows that review.
         contents, dropped, resolved, again = [], False, False, False
         for seed in sorted(set(SEEDS) | {AGAIN_SEED, DROPPED_SEED}):
             w = World(seed)
@@ -1580,7 +1580,7 @@ class Simulation(unittest.TestCase):
         # Every push that left the diff as it was kept the content, on every seed.
         self.assertTrue(contents)
         self.assertEqual([c for c in contents if c[1] != c[2]], [])
-        self.assertEqual((dropped, resolved, again), (True, True, True))
+        self.assertEqual((dropped, resolved, again), (True, False, True))
 
     def test_the_queue_app_resolves_a_dropped_thread_only_as_the_kernel_may(self):  # issue 855, decision 0212
         # The world's check on the queue App's act takes a dropped thread as an accepted one only where the Kernel may
