@@ -126,11 +126,12 @@ def _body(transport, path: str):
 
 def _listed(body, key: str):
     """The list under `key` of a counted answer, where its `total_count` is its exact length and below a page; else None."""
-    listed = body.get(key) if type(body) is dict else None
-    count = body.get("total_count") if type(body) is dict else None
-    if type(listed) is not list or type(count) is not int or count != len(listed) or count >= PAGE:
+    if type(body) is not dict:
         return None
-    return listed
+    listed, count = body.get(key), body.get("total_count")
+    if type(listed) is not list or type(count) is not int:
+        return None
+    return None if count != len(listed) or count >= PAGE else listed
 
 
 def _app(said) -> bool:
