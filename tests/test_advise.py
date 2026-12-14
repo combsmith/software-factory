@@ -627,7 +627,7 @@ class Advise(unittest.TestCase):
                           {"status": 429, "headers": {"retry-after": "3600"}, "body": {"error": exhausted}},
                           {"status": 429, "headers": {}, "body": "quota exceeded"}):
                 answers = [response(), quota] if order[1] == "astra" else [quota, response()]
-                results, azure_, clock = advised(answers, readers=moved, env=env)
+                results, azure_, clock = advised(answers, readers=moved, env=env, apart=one_by_one)
                 self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("incomplete", "rate_limited", 0, 1)},
                                  (order, quota))
                 self.assertEqual(({made[:2] for made in azure_.made}, clock.slept, spent(azure_)[0]),
@@ -645,7 +645,8 @@ class Advise(unittest.TestCase):
         # With all three keys set, a Bedrock reader is asked under Bedrock's: Google's key never goes to AWS.
         bedrock, bedrock_key = "bedrock-runtime.us-west-2.amazonaws.com", "c" * 32
         results, azure_, _ = advised([response(), completion()], readers=lambda changed: changed["readers"]["kimi"].update(host=bedrock),
-                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY=google_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY=google_key, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                     apart=one_by_one)
         self.assertEqual((codes(results)["kimi"][0], [made[:2] for made in azure_.made]),
                          ("completed", [(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)]))
 
