@@ -512,10 +512,30 @@
         "combsmith/software-factory-canary"
       ],
       "permissions": {
+        "actions": {
+          "level": "read",
+          "needs": [
+            "read:records.runs",
+            "read:records.artifacts"
+          ]
+        },
+        "actions_variables": {
+          "level": "read",
+          "needs": [
+            "read:pass.pause"
+          ]
+        },
+        "checks": {
+          "level": "read",
+          "needs": [
+            "read:facts.checks"
+          ]
+        },
         "contents": {
           "level": "write",
           "needs": [
-            "effect:push_commits"
+            "effect:push_commits",
+            "read:facts.content_id"
           ]
         },
         "issues": {
@@ -533,7 +553,8 @@
         "pull_requests": {
           "level": "write",
           "needs": [
-            "effect:open_pull_request"
+            "effect:open_pull_request",
+            "read:facts.state"
           ]
         }
       }
