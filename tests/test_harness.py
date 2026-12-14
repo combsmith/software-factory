@@ -670,6 +670,13 @@ class Handed(unittest.TestCase):
             (pathlib.Path(d) / "advice").symlink_to(pathlib.Path(d) / "task" / "head")
             said = self.job(pathlib.Path(d), ON)
             self.assertNotIn(FOUND, said)
+        # A Result one byte past the largest is no read, though what it starts with holds to its digest.
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "advice").mkdir()
+            data = advised()[0]
+            data += b" " * (run.advice.LARGEST - len(data))
+            self.wrote(pathlib.Path(d) / "advice", data + b" ", "sha256:" + hashlib.sha256(data).hexdigest())
+            self.assertNotIn(FOUND, self.job(pathlib.Path(d), ON))
         # A digest file that is not text is no digest.
         self.assertEqual((run.digest_of(b"sha256:ab\n"), run.digest_of(b"\xff"), run.digest_of(None)),
                          ("sha256:ab", None, None))
