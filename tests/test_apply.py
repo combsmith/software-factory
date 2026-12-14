@@ -1648,7 +1648,7 @@ class Push(unittest.TestCase):
                      "adapters/github.py", "sub/tools/walk.py", "tools/walker.py", "tools/verify_x/a.py",
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "adapters/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
-                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/harness_task.py",
+                     "tools/mutants_of/guards_workflows.py", "tools/mutants_of/harness_tasks.py",
                      "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
