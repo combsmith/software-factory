@@ -7,8 +7,8 @@ the spelling (decision 0041).
 Three identities should be the Maintainer's (§9.12): the commit's author and committer, which come
 from git's configuration in each clone, and the account that pushes or writes to GitHub, which comes
 from gh. The Maintainer is in `config/hooks.json`; the machine user is the approver in
-`config/defaults.json`, which approves and does nothing else (decision 0005): as it, one write passes, the delegated
-hand approval (decision 1951). The hook reads what is
+`config/defaults.json`, which approves and does nothing else (decision 0005): as it, of the writes read here one passes, the
+delegated hand approval (decision 1951). The hook reads what is
 configured, so an identity set inside the command is refused, and what it cannot read it refuses.
 
 A program the command gives git to run is one it cannot read, so it is refused whatever git does: an
