@@ -9414,7 +9414,7 @@ class Trials(unittest.TestCase):
         # So is one written any way: indented three blanks, with no outer pipe, padded with tabs or none, or its number
         # led by a zero or set in bold or code (the readers of #1104, part 7), or made a link, or in a block quote, one
         # within another too (the readers of part 8).
-        for row, trial in (("| P-41 | Is it asked? | Yes |", "P-41"), ("| P-97 | Is it asked? | Yes |", "P-97"),
+        for row, trial in (("| P-41 | Is it asked? | Yes |", "P-41"), ("| P-997 | Is it asked? | Yes |", "P-997"),
                            ("| P-41 | Is it asked? | Yes | ", "P-41"), ("|P-41|Is it asked?|Yes|", "P-41"),
                            ("   | P-41 | Is it asked? | Yes |", "P-41"),
                            ("P-41 | Is it asked? | Yes", "P-41"), ("|\tP-41\t| Is it asked? | Yes |", "P-41"),
@@ -9423,7 +9423,7 @@ class Trials(unittest.TestCase):
                            ("| [P-41](trials/P-41.md) | Is it asked? | Yes |", "P-41"),
                            ("| [P-41][ref] | Is it asked? | Yes |", "P-41"), ("| [P-41] | Is it asked? | Yes |", "P-41"),
                            ("| [P-41](path_(part).md) | Is it asked? | Yes |", "P-41"),
-                           ("> | P-41 | Is it asked? | Yes |", "P-41"), (">| P-97 | Is it asked? | Yes |", "P-97"),
+                           ("> | P-41 | Is it asked? | Yes |", "P-41"), (">| P-997 | Is it asked? | Yes |", "P-997"),
                            ("> > | P-41 | Is it asked? | Yes |", "P-41")):
             rowed = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)})
             self.assertTrue(caught(check_trials.run(rowed), "%s has a row in section 6; a trial has a page in %s, never a "
@@ -9431,8 +9431,8 @@ class Trials(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_trials.table(rowed)
             # A row is no trial and asks nothing: the trials and their questions are the pages' alone.
-            self.assertNotIn("P-97", check_trials.section_6(rowed), row)
-            self.assertNotIn("P-97", check_trials.questions(rowed), row)
+            self.assertNotIn("P-997", check_trials.section_6(rowed), row)
+            self.assertNotIn("P-997", check_trials.questions(rowed), row)
             self.assertEqual(check_trials.questions(rowed)["P-41"], check_trials.questions(ROOT)["P-41"], row)
         # A line indented four blanks is code, which a renderer shows as text, not a row.
         coded = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n    | P-41 | Is it asked? | Yes |\n\n### 6.1 ", 1)})
@@ -9441,8 +9441,8 @@ class Trials(unittest.TestCase):
         # a quote's marker inside a fence or a comment's opener inside a quote's fence; and a row written as a fenced
         # example in a quote is refused too (the readers of part 8).
         for shown, trial in (("> ```\n> <!--\n> ```\n\n| P-41 | Is it asked? | Yes |\n\n<!-- the end of an example -->", "P-41"),
-                             ("> ```\n> an example\n\n| P-97 | Is it asked? | Yes |", "P-97"),
-                             ("> ```\n> an example\n\n> | P-97 | Is it asked? | Yes |", "P-97"),
+                             ("> ```\n> an example\n\n| P-997 | Is it asked? | Yes |", "P-997"),
+                             ("> ```\n> an example\n\n> | P-997 | Is it asked? | Yes |", "P-997"),
                              ("```\n> ```\n```\n\n| P-41 | Is it asked? | Yes |", "P-41"),
                              ("> ```\n> | P-41 | Is it asked? | Yes |\n> ```", "P-41")):
             quoted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n%s\n\n### 6.1 " % shown, 1)})
