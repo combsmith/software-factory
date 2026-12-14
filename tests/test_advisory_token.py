@@ -110,13 +110,15 @@ class Alert(unittest.TestCase):
     def test_past_what_a_record_holds_the_latest_stamps_are_carried_and_the_pass_stands(self):
         done = unrevoked()
         record = passed(reads(), now="2026-10-11T12:50:00Z")["record"]
-        many = [{"run": "r_%06d" % i, "at": "2026-10-11T12:30:00Z" if i == 0 else "2026-10-11T12:40:00Z"}
+        # The earliest stamp is on the last Run, which neither the order read nor the Run's name puts first.
+        many = [{"run": "r_%06d" % i, "at": "2026-10-11T12:30:00Z" if i == 999 else "2026-10-11T12:40:00Z"}
                 for i in range(1000)]
         out = passed(reads(effects=dict(RECORDED, applied=[done])), previous=[dict(record, advisory_unrevoked=many)])
         carried = out["record"]["advisory_unrevoked"]
         self.assertEqual((len(carried), out["alerts"]), (1000, ALERT))
         self.assertIn({"run": done["run"], "at": NOW}, carried)
-        self.assertNotIn(many[0], carried)
+        self.assertNotIn(many[999], carried)
+        self.assertIn(many[0], carried)
 
 
 if __name__ == "__main__":
