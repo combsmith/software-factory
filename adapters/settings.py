@@ -2,15 +2,16 @@
 one transport with its caller's token (issue 1901). It decides nothing; a guard judges.
 
 - `token_default(transport, repo)`: `actions/permissions/workflow`, `read` or `write`.
-- `scan_setup(transport, repo)`: `code-scanning/default-setup` as P-36 recorded it, `configured` or `not-configured`.
+- `scan_setup(transport, repo)`: `code-scanning/default-setup`, `configured` or `not-configured`.
 - `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule as `(type, checks)` in GitHub's
   order, a check as `(context, integration_id or None)`.
+- `rulesets(transport, repo)`: each ruleset as `(target, enforcement)`.
 - `check_suites`, `status_count`, `deployers(transport, repo, sha)`: a commit's suites as `(app_id, runs)`, its count
-  of status contexts, and for each deployment the App a person's token acted through, or None.
+  of status contexts, and each deployment's App or None.
 
 Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
-trial recorded them; a page of 100 or more is unreadable; evaluate-mode rulesets, classic protection and an App that
-builds the branches are not read; a report not yet posted is not seen."""
+trial recorded them; a page of 100 or more is unreadable; a ruleset's rules and the refs it names, classic protection
+and an App that builds the branches are not read; a report not yet posted is not seen."""
 from __future__ import annotations
 
 import re
@@ -21,6 +22,7 @@ from adapters.rules import REPO
 TOKEN_UNREADABLE = "token_default_unreadable"
 SCAN_UNREADABLE = "code_scanning_unreadable"
 RULES_UNREADABLE = "branch_rules_unreadable"
+RULESETS_UNREADABLE = "rulesets_unreadable"
 SUITES_UNREADABLE = "check_suites_unreadable"
 STATUSES_UNREADABLE = "commit_statuses_unreadable"
 DEPLOYMENTS_UNREADABLE = "deployments_unreadable"
@@ -108,6 +110,27 @@ def branch_rules(transport, repo, branch) -> tuple:
             return None, RULES_UNREADABLE
         rules.append((kind, checks))
     return tuple(rules), None
+
+
+def rulesets(transport, repo) -> tuple:
+    """`(rulesets, None)`, each ruleset `repo` lists, active or not, as a `(target, enforcement)` pair; or `(None, code)`."""
+    if not _askable(repo):
+        return None, RULESETS_UNREADABLE
+    try:
+        got = transport.send(request("GET", "/repos/%s/rulesets?includes_parents=true&per_page=%d" % (repo, PAGE)))
+    except Unanswered:
+        return None, RULESETS_UNREADABLE
+    listed = got["body"]
+    if got["status"] != 200 or type(listed) is not list or len(listed) >= PAGE:
+        return None, RULESETS_UNREADABLE
+    found = []
+    for ruleset in listed:
+        pair = (ruleset.get("target"), ruleset.get("enforcement")) if type(ruleset) is dict else ()
+        # Each word held to `str`, so that no value's own equality runs in the guard.
+        if not (pair and all(type(word) is str and word for word in pair)):
+            return None, RULESETS_UNREADABLE
+        found.append(pair)
+    return tuple(found), None
 
 
 def _commit(repo, sha) -> bool:

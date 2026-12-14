@@ -3021,6 +3021,31 @@ class Grant(unittest.TestCase):
         for own in (None, (), [ACTIONS], ACTIONS, (0,), (True,), ("15368",), (ACTIONS, None), Pair((ACTIONS,))):
             self.assertEqual(grant.reported((), 0, (), own), "grant_unreadable", own)
 
+    def test_a_branch_ruleset_neither_active_nor_disabled_refuses_the_grant(self):
+        active, off, tags = ("branch", "active"), ("branch", "disabled"), ("tag", "active")
+        for rulesets in ((), (active,), (off,), (active, off, tags), (("tag", "evaluate"),), (("tag", "new"),)):
+            self.assertIsNone(grant.evaluated(rulesets), rulesets)
+        for rulesets, code in ((((("branch", "evaluate"),)), "grant_ruleset_evaluated"),
+                               ((active, tags, ("branch", "evaluate")), "grant_ruleset_evaluated"),
+                               ((("branch", "Evaluate"),), "grant_ruleset_unknown"),
+                               ((("branch", "active "),), "grant_ruleset_unknown"),
+                               ((("branch", "new"),), "grant_ruleset_unknown"),
+                               ((("push", "active"),), "grant_ruleset_unknown"),
+                               ((("push", "disabled"),), "grant_ruleset_unknown"),
+                               ((("Tag", "active"),), "grant_ruleset_unknown"),
+                               ((("repository", "evaluate"),), "grant_ruleset_unknown"),
+                               ((("branch", "evaluate"), ("push", "active")), "grant_ruleset_evaluated"),
+                               ((("push", "active"), ("branch", "evaluate")), "grant_ruleset_unknown")):
+            self.assertEqual(grant.evaluated(rulesets), code, rulesets)
+
+    def test_rulesets_in_no_shape_the_port_gives_are_unreadable(self):
+        for rulesets in (None, [], [("branch", "active")], ("branch", "active"), (("branch",),), (("branch", "active", 1),),
+                         (["branch", "active"],), (Pair(("branch", "active")),), Pair((("branch", "active"),)),
+                         (("", "active"),), (("branch", ""),), ((None, "active"),), (("branch", None),),
+                         ((Text("branch"), "active"),), (("branch", Text("active")),), (("tag", Text("active")),),
+                         (("tag", 7),), (("branch", "active"), ("branch", True)), (("branch", "evaluate"), None)):
+            self.assertEqual(grant.evaluated(rulesets), "grant_unreadable", rulesets)
+
 
 if __name__ == "__main__":
     unittest.main()
