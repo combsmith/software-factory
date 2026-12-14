@@ -3570,6 +3570,21 @@ class Repo(unittest.TestCase):
         self.assertTrue(caught(check_repo.run(tree({"config/x.json": '"gpt-' + '4o-mini"'})), "names a model"))
         self.assertFalse(caught(check_repo.run(tree({"docs/notes.md": name})), "names a model"))
 
+    def test_a_runs_ceiling_is_a_figure_beside_the_days_with_no_default(self):  # decision 1881
+        loaded = json.loads((ROOT / "config" / "harness.json").read_text())
+        schema = json.loads((ROOT / "schemas" / "harness.schema.json").read_text())
+        harness = {k: v for k, v in loaded.items() if k != "advisory_ceiling_usd_per_run"}
+        self.assertNotIn("advisory_ceiling_usd_per_run", schema["required"])
+        self.assertEqual([validate(dict(harness, advisory_ceiling_usd_per_run=figure), schema) for figure in (0.01, 9, 10000)],
+                         [[], [], []])
+        for figure in (0, 0.001, -1, "9", None, True, 10001, float("inf"), float("nan")):
+            self.assertTrue(validate(dict(harness, advisory_ceiling_usd_per_run=figure), schema), figure)
+        block = dict(loaded["readers"]["astra"], advisory_ceiling_usd_per_run=9)
+        self.assertTrue(validate(dict(harness, readers={"astra": block}), schema))
+        counter = json.loads((ROOT / "examples" / "invalid" / "harness.a-runs-ceiling-of-nothing.json").read_text())
+        self.assertTrue(validate(counter, schema))
+        self.assertEqual(validate(dict(counter, advisory_ceiling_usd_per_run=9), schema), [])
+
     def test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default(self):  # decision 0224
         # A schema here has no rule on a key, so the check holds what harness/1 cannot: a reader's block is under the
         # name of an advisory Lens of the same file, a name advice/1 can hold.

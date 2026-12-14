@@ -30,6 +30,7 @@
     "kimi"
   ],
   "advisory_ceiling_usd_per_day": 30,
+  "advisory_ceiling_usd_per_run": 9,
   "readers": {
     "astra": {
       "host": "foundry-project-1-cs-resource.services.ai.azure.com",
