@@ -123,7 +123,7 @@ def digests(said) -> dict:
 
 def advised(base, folder: str, admit: dict, lenses: list, schemas: dict, digest: dict, kept=None):
     """`[{lens, code}]`: each Lens's Result in `folder` `held`, by its digest in `digest`, never a file beside it, or
-    why not; None with no such folder (decision 0224, issue 934). Each Result held is put in `kept` by its Lens."""
+    why not; None with no folder and no digest (decision 0224, issue 934). A Result held goes in `kept` by Lens."""
     try:
         there = os.path.isdir(steps.inside(base, folder))
     except Stop:
@@ -205,11 +205,11 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     home = config["controller"]["home"]["repo"]
     parts = read_.asked(name, item, pass_id, home)
     why = needs_met(environ.get("NEEDS"))
-    harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
     if why is not None:
         done = _ended(parts["run"], release, why)
         if parts["intent"] == REVIEWING and len(argv) > 5:
             # Nothing is read, held or shown after a job that failed: each Lens's code says so (issue 1848).
+            harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
             failed = [{"lens": lens, "code": "dependency_failed"} for lens in _lenses(harness)]
             done = (dict(done[0], advisory=failed), done[1])
         return done
@@ -270,6 +270,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             # A push is held to the base's list, read through the read token, before anything is minted (issue 139).
             base = base_at(reading, home, parts["item"]["number"], held["item"][1])
             return bundle.held(asked, base, reading, home)
+
+        harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
 
         def write(transport, kind, req):
             head = held["item"][1]

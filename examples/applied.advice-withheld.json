@@ -13,10 +13,6 @@
     {
       "lens": "kimi",
       "code": "advice_not_delivered"
-    },
-    {
-      "lens": "sol",
-      "code": "dependency_failed"
     }
   ]
 }
