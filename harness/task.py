@@ -36,8 +36,7 @@ ROW = re.compile(r"[^\n]+\n?|\n")
 # What leads a line the head's file holds, after its number there (decision 0137).
 SEPARATOR = "|"
 # The Intent the advisory reads are handed to, and the switch that hands them (decision 0224, "The switch"). The
-# committed configuration does not switch it on. `advised` is each Lens's Result and digest, from the run step
-# (issue 1923).
+# committed configuration does not switch it on. `advised` is each Lens's Result and digest, as the run step read them.
 REVIEWING = "review-change"
 # The most reads task/1's `advisory` holds, however many Lenses the configuration names.
 READS = 8
@@ -251,9 +250,11 @@ def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, 
         raise Refused("%s's manifest declares no Intent %s" % (role["name"], admit["intent"]))
     intent = intents[0]
     kept, omitted = texts_of(texts, config)
-    # The advisory reads go to a review alone, where the hand-over is on. They take only the room the item's own texts
+    # The advisory reads go to a review alone, where the hand-over is on, and never of a dependency's change, which no
+    # reader is asked of. They take only the room the item's own texts
     # leave, so a reader's claims never crowd out what a person wrote (decision 0224).
-    handed = config["harness"].get(HAND_OVER) is True and admit["intent"] == REVIEWING and isinstance(advised, dict)
+    handed = config["harness"].get(HAND_OVER) is True and admit["intent"] == REVIEWING and isinstance(advised, dict) \
+        and facts.get("class") != "dependency"
     if handed:
         names = [lens for lens in config["harness"]["advisory"] if lens in config["harness"].get("readers", {})][:READS]
         more, reads = advisory_of(advised, names, admit, run, config["release"])

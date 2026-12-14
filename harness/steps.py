@@ -131,6 +131,24 @@ def write(folder: Folder, name: str, data) -> None:
         f.write(body)
 
 
+def bounded(base, folder: str, name: str, most: int):
+    """At most `most` bytes of the regular file `name` in `folder`, or None. The folder must lie inside `base`; the file
+    is never a link and never waited on; the folder is held while the file is opened in it. `name` is a plain file
+    name: one that names a folder too, as a Lens name with a slash would, is no read."""
+    if os.path.basename(name) != name or name in ("", ".", ".."):
+        return None
+    try:
+        held = os.open(inside(base, folder), os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)  # NOSONAR confined by inside, opened O_NOFOLLOW
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=held)
+        finally:
+            os.close(held)
+        with os.fdopen(fd, "rb") as f:
+            return f.read(most) if os.path.isfile(fd) else None
+    except (OSError, Stop):
+        return None
+
+
 def read_json(base, path: str):
     """A JSON document inside `base`; Stop `file_unreadable` if it cannot be read as one."""
     try:

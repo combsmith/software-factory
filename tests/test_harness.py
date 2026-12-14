@@ -586,6 +586,10 @@ class Handed(unittest.TestCase):
         t = task.build(record(admit=fix), RUN, facts(), [], role, [], config(**ON), DIFF, given)
         self.assertNotIn("advisory", t)
         self.assertEqual(others(t), [])
+        # Nor is a dependency's change, which no reader is asked of (decision 0224).
+        self.assertEqual(task.build(record(), RUN, dict(facts(), **{"class": "dependency"}), [], manifest(), [], config(**ON),
+                                    DIFF, given), task.build(record(), RUN, dict(facts(), **{"class": "dependency"}), [],
+                                                             manifest(), [], config(), DIFF, given))
 
     def test_a_review_handed_the_reads_is_told_how_to_take_them_and_one_handed_none_is_not(self):
         handed = (ROOT / "roles" / "pr-review" / "advisory-handed.md").read_text(encoding="utf-8")
@@ -611,6 +615,82 @@ class Handed(unittest.TestCase):
             (pathlib.Path(d) / "roles" / "pr-review" / run.HANDED).write_text(" \n")
             with self.assertRaises(run.RubricUnreadable):
                 run.handed(pathlib.Path(d), "pr-review")
+
+    def job(self, where: pathlib.Path, harness: dict, folder="advice", **over) -> str:
+        """What the CLI is told, the instructions and then the Task, by a job given the advise step's folder tenth."""
+        cli = CLI()
+        paths = Job().files(where)
+        (where / "facts.json").write_text(json.dumps(dict(facts(), **over)))
+        run.job(paths + [folder], JOB, config(**harness), call=cli, clock=Clock(), session=SESSION, base=where)
+        args = cli.asked()[0]["args"]
+        return args[args.index("-p") + 1]
+
+    @staticmethod
+    def wrote(folder: pathlib.Path, data: bytes, digest: str) -> None:
+        (folder / "advice.astra.json").write_bytes(data)
+        (folder / "advice.astra.sha256").write_bytes((digest + "\n").encode())
+
+    def test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link(self):
+        handed = (ROOT / "roles" / "pr-review" / "advisory-handed.md").read_text(encoding="utf-8")
+        for harness, told in ((ON, True), ({}, False)):
+            with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(run.steps, "bounded", wraps=run.steps.bounded) as read:
+                where = pathlib.Path(d)
+                (where / "advice").mkdir()
+                self.wrote(where / "advice", *advised())
+                said = self.job(where, harness)
+            self.assertEqual((("\n\n" + handed) in said, FOUND in said, '"advisory": [' in said, read.called), (told,) * 4, harness)
+        # A dependency's change reads no file of the advise step's, and is told of no read.
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(run.steps, "bounded", wraps=run.steps.bounded) as read:
+            (pathlib.Path(d) / "advice").mkdir()
+            self.wrote(pathlib.Path(d) / "advice", *advised())
+            said = self.job(pathlib.Path(d), ON, **{"class": "dependency"})
+        self.assertEqual((handed in said, '"advisory"' in said, read.called), (False, False, False))
+        # A configuration that asks no reader tells of no read, and the review is told nothing more.
+        with tempfile.TemporaryDirectory() as d:
+            said = self.job(pathlib.Path(d), dict(ON, readers={}))
+        self.assertEqual((handed in said, '"advisory": []' in said), (False, True))
+        # A Result through a link, or a folder outside the step's own, is no read; the review is still asked.
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as elsewhere:
+            where = pathlib.Path(d)
+            self.wrote(pathlib.Path(elsewhere), *advised())
+            (where / "advice").mkdir()
+            (where / "advice" / "advice.astra.json").symlink_to(pathlib.Path(elsewhere, "advice.astra.json"))
+            shutil.copy(pathlib.Path(elsewhere, "advice.astra.sha256"), where / "advice")
+            said = self.job(where, ON)
+            self.assertNotIn(FOUND, said)
+            self.assertIn('"reason": "advice_missing"', said)
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as elsewhere:
+            self.wrote(pathlib.Path(elsewhere), *advised())
+            said = self.job(pathlib.Path(d), ON, folder=elsewhere)
+            self.assertNotIn(FOUND, said)
+        # A digest file that is not text is no digest.
+        self.assertEqual((run.digest_of(b"sha256:ab\n"), run.digest_of(b"\xff"), run.digest_of(None)),
+                         ("sha256:ab", None, None))
+        # Only its newline is dropped, and a file longer than a digest file is none, whatever it starts with.
+        self.assertEqual((run.digest_of(b"sha256:ab \n"), run.digest_of(b"a" * 128), run.digest_of(b"a" * 128 + b"\n")),
+                         ("sha256:ab ", "a" * 128, None))
+        # At most the bytes asked for are read, and a file that is not regular is not waited on.
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "advice").mkdir()
+            (pathlib.Path(d) / "advice" / "big").write_bytes(b"x" * 1000)
+            os.mkfifo(pathlib.Path(d) / "advice" / "fifo")
+            self.assertEqual((run.steps.bounded(d, "advice", "big", 10), run.steps.bounded(d, "advice", "fifo", 10)),
+                             (b"x" * 10, None))
+            # A name with a slash, as a Lens name the schema refuses would make, never reaches a read.
+            (pathlib.Path(d) / "near").write_bytes(b"y")
+            self.assertEqual([run.steps.bounded(d, "advice", name, 10) for name in ("../near", "..", "")], [None] * 3)
+        # The short form names the advise step's folder, unless it names another.
+        import contextlib
+        import io
+        seen = []
+        with unittest.mock.patch.object(run, "from_folder", return_value=["p"] * 9), \
+                unittest.mock.patch.object(run, "job", side_effect=lambda argv, *rest: seen.append(argv) or "d"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            run.main(["task", "result"], {})
+            run.main(["task", "result", "there"], {})
+        self.assertEqual([argv[9] for argv in seen], ["advice", "there"])
+        # The workflow's form names the advise step's folder.
+        self.assertEqual(run.ADVICE, "advice")
 
 
 class Engine(unittest.TestCase):
@@ -2007,7 +2087,8 @@ class Job(unittest.TestCase):
                 with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(errors):
                     self.assertEqual(run.main(paths, JOB), 0)
                     self.assertEqual(run.main(paths, JOB), 1)       # OUT exists now
-                    self.assertEqual(run.main(paths[:3], JOB), 2)
+                    self.assertEqual(run.main(paths[:4], JOB), 2)
+                    self.assertEqual(run.main(paths + ["advice", "more"], JOB), 2)
             finally:
                 run.cli_call = original
                 os.chdir(here)

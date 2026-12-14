@@ -1,7 +1,7 @@
 """The `run` job: one Task, one call of the Engine, one Result (design sections 2.3 and 3.10, issue 194).
 
-    python3 -m harness.run RECORD RUN FACTS DIFF TEXTS ROLE FINDINGS OUT [HEAD]
-    python3 -m harness.run TASK OUT
+    python3 -m harness.run RECORD RUN FACTS DIFF TEXTS ROLE FINDINGS OUT [HEAD [ADVICE]]
+    python3 -m harness.run TASK OUT [ADVICE]
 
 The second form is the workflow's: TASK is the folder `python3 -m harness.read` wrote, holding each of the first
 form's files by its name, the Run id among them in `run`, and the head it unpacked, `head/`, which a review reads as
@@ -11,7 +11,7 @@ whose Task permits a push, reads that folder the same way, as the commit its pat
 RECORD is the pass record the Run was admitted in, RUN its Run id, FACTS the item's facts as the Run reads them, DIFF the
 bytes of the pull request's diff as GitHub served them, empty for an issue, TEXTS
 the texts read for it, each with who wrote it, ROLE the Role's manifest, FINDINGS the Finding ids the Task names, as
-JSON files, and OUT a directory that does not exist yet. The job writes OUT/result.json and OUT/result.sha256, and
+JSON files, and OUT a new directory. The job writes OUT/result.json and OUT/result.sha256, and
 for a Result that pushes OUT/bundle.patch, the patch's text taken out of the Result and handed over beside it by the
 digest the Result names (issue 880), and nothing else of the model: the log carries the digest alone, never a field of the Result, since nothing is handed from
 job to job through the log (section 3.10). The CLI is the one at the path the job's environment names, CLAUDE_CLI, and
@@ -30,13 +30,17 @@ import tempfile
 import time
 import uuid
 
+from adapters import advice
 from harness import engine, passes, shared, steps, structure, task
 from kernel.coverage import readable_rubric
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CLI = "CLAUDE_CLI"
-# What a review handed the advisory reads is told after its instructions, a model Lens's input (decision 0224).
+# What a review handed the advisory reads is told after its instructions, a model Lens's input; and ADVICE, the advise
+# step's folder, a tenth path. Its Results are read only where the hand-over is on; one missing is unread (decision 0224).
 HANDED = "advisory-handed.md"
+DIGEST = 128
+ADVICE = "advice"
 
 
 def configuration(root: pathlib.Path = ROOT) -> dict:
@@ -144,7 +148,15 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     config = dict(config, release=admitted["release"])
     with open(diff, "rb") as f:
         change = f.read()
-    the_task = task.build(admitted, run, read(facts), read(texts), read(role), read(findings), config, change)
+    item = read(facts)
+    advised = None
+    if len(paths) > 9 and config["harness"].get(task.HAND_OVER) is True and \
+            not (isinstance(item, dict) and item.get("class") == "dependency"):
+        # Read before the Engine runs, so the digest beside each Result is the advise step's own.
+        advised = {lens: (steps.bounded(inside, paths[9], "advice.%s.json" % lens, advice.LARGEST + 1),
+                          digest_of(steps.bounded(inside, paths[9], "advice.%s.sha256" % lens, DIGEST + 1)))
+                   for lens in config["harness"]["advisory"] if lens in config["harness"].get("readers", {})}
+    the_task = task.build(admitted, run, item, read(texts), read(role), read(findings), config, change, advised)
     # OUT is made and held before the Engine runs, so nothing that moves a folder while the CLI runs moves the Result
     # (issue 1409). It is its own user's alone to read, as every step's files are (`harness/steps.py`).
     out = steps.new_folder(inside, os.path.relpath(out, inside))
@@ -156,6 +168,15 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     if patch is not None:
         steps.write(out, shared.BUNDLE_FILE, patch)
     return digest
+
+
+def digest_of(data):
+    """The digest the advise step wrote beside a Result, its newline aside, or None; a file longer than DIGEST bytes
+    is none, so a file read cut short is never taken."""
+    try:
+        return data.decode("ascii").rstrip("\n") if isinstance(data, bytes) and len(data) <= DIGEST else None
+    except UnicodeDecodeError:
+        return None
 
 
 def handed(root: pathlib.Path, role: str) -> str:
@@ -339,14 +360,14 @@ def why(err) -> str:
 
 
 def main(argv: list, job_env: dict) -> int:
-    argv = argv or ["task", "result"]      # the workflow's form: the reader's folder, and the Result's
-    if len(argv) not in (2, 8, 9):
-        print("usage: python3 -m harness.run RECORD RUN FACTS DIFF TEXTS ROLE FINDINGS OUT [HEAD], or TASK OUT",
-              file=sys.stderr)
+    argv = argv or ["task", "result", ADVICE]   # the workflow's form: the reader's folder, the Result's, the advise step's
+    if len(argv) not in (2, 3, 8, 9, 10):
+        print("usage: python3 -m harness.run RECORD RUN FACTS DIFF TEXTS ROLE FINDINGS OUT [HEAD [ADVICE]], or TASK OUT "
+              "[ADVICE]", file=sys.stderr)
         return 2
     try:
-        if len(argv) == 2:
-            argv = from_folder(argv[0], argv[1])
+        if len(argv) in (2, 3):
+            argv = from_folder(argv[0], argv[1]) + (argv[2:] or [ADVICE])
         digest = job(argv, job_env, configuration())
     except (task.Refused, steps.Stop, OSError, ValueError) as err:
         print("harness.run: %s" % why(err), file=sys.stderr)
