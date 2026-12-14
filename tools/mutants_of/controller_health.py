@@ -99,4 +99,8 @@ MUTANTS = [
     ('an advisory token not confirmed revoked raises no alert', 'controller/health.py',
      '    causes |= {"advisory_token_not_revoked"} if unrevoked else set()\n',
      '', ('tests.test_advisory_token.Alert.test_an_advisory_token_not_confirmed_revoked_raises_an_alert_of_its_own_and_no_pause',)),
+    ('the token alert hides the pass\'s other alerts', 'controller/health.py',
+     '    causes |= {"advisory_token_not_revoked"} if unrevoked else set()\n',
+     '    causes = {"advisory_token_not_revoked"} if unrevoked else causes\n',
+     ('tests.test_advisory_token.Alert.test_an_advisory_token_not_confirmed_revoked_raises_an_alert_of_its_own_and_no_pause',)),
 ]

@@ -34,6 +34,9 @@ class Alert(unittest.TestCase):
         self.assertEqual((out["alerts"], out["record"]["alerts"]), (ALERT, ALERT))
         self.assertEqual(out["view"]["health"]["pause"], {"state": "none", "by": []})
         self.assertEqual(decisions(out)[0]["outcome"], "admit")
+        # It joins the pass's other alerts and hides none of them.
+        bare = {"run": "r_BARE01", "advisory": done["advisory"]}
+        self.assertEqual(alerts(done, bare), ALERT + ["reconciliation_unreadable"])
 
     def test_only_a_lens_whose_token_was_not_confirmed_revoked_raises_it_whichever_record_or_entry(self):
         done = unrevoked()
@@ -44,6 +47,9 @@ class Alert(unittest.TestCase):
         self.assertEqual(alerts(plain, done), ALERT)
         self.assertEqual(alerts(done, plain), ALERT)
         self.assertEqual(alerts(dict(done, advisory=list(reversed(done["advisory"])))), ALERT)
+        missing = dict(done, advisory=[{"lens": "kimi", "code": "advice_missing"}])
+        self.assertEqual(shared.errors(missing, "applied"), [])
+        self.assertEqual(alerts(missing, plain), [])
 
     def test_a_record_that_is_no_applied_record_gives_no_token_alert(self):
         done = unrevoked()
@@ -56,6 +62,8 @@ class Alert(unittest.TestCase):
         done = unrevoked()
         out = passed(reads(effects=dict(RECORDED, applied=[done])))
         self.assertEqual(out["record"]["advisory_unrevoked"], [{"run": done["run"], "at": NOW}])
+        two = passed(reads(effects=dict(RECORDED, applied=[done, dict(done, run="r_000002")])))
+        self.assertEqual(two["record"]["advisory_unrevoked"], [{"run": "r_000002", "at": NOW}, {"run": done["run"], "at": NOW}])
         on = passed(reads(), now="2026-10-11T13:59:59Z", previous=[out["record"]])
         self.assertEqual((on["alerts"], on["record"]["advisory_unrevoked"]), (ALERT, [{"run": done["run"], "at": NOW}]))
         self.assertEqual(passed(reads(), now="2026-10-11T14:00:00Z", previous=[on["record"]])["alerts"], ALERT)
