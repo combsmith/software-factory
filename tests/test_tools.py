@@ -19556,13 +19556,18 @@ class TokenTrialShell(unittest.TestCase):
                 (two, "o/n", dict(whole, repository_selection=["selected"]), dict(same, repository_selection=None)),
                 (two, "o/n", dict(whole, repositories=[{"full_name": token}]), dict(same, repositories=[None])),
                 (two, "o/n", dict(whole, repositories=[{"full_name": "o/n/" + token}]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, repositories=[{"full_name": ["o/n"]}]), dict(same, repositories=[None])),
                 (two, "o/n", {"token": token}, none), (two, "o/n", [whole], none),
                 (two, "o/n", '{"token": "%s", "cut' % token, none), (two, "o/n", twice, none),
                 # Nothing asked that can be read is never the access answered.
                 (None, "o/n", dict(whole, permissions=None), dict(same, permissions=None)),
                 ("{", "o/n", whole, same),
+                # Nor is what was asked twice of one permission, whichever the answer agrees with.
+                ('{"contents": "write", "contents": "read"}', "o/n", dict(whole, permissions={"contents": "read"}),
+                 dict(same, permissions={"contents": "read"})),
                 ({"contents": "all"}, "o/n", dict(whole, permissions={"contents": "all"}), dict(same, permissions=None))):
             kept = folder / "token.json"
+            kept.unlink() if kept.exists() else None    # each case writes its own, and none reads the last one's
             sent = answer if isinstance(answer, str) else json.dumps(answer)
             done = subprocess.run(["sh", "-c", '. "$1" && granted_as_asked "$2" "$3" "$4"', "sh", str(ROOT / "tools" / "token_trial.sh"),
                                    str(kept), want if isinstance(want, str) else json.dumps(want), repo], input=sent.encode(), capture_output=True, timeout=10)
