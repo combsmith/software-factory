@@ -1,0 +1,41 @@
+"""The mutants of `guards/grant.py`: tools/mutants.py runs them."""
+
+# The tests of guards/grant.py (issue 1901, part 2; decision 0239; the Solution Architect's ruling of 2026-12-13).
+PASSES = ('tests.test_guards.Grant.test_rules_that_build_and_report_nothing_unseen_let_the_grant_stand',)
+REFUSES = ('tests.test_guards.Grant.test_each_rule_the_read_cannot_see_refuses_the_grant_by_its_code',
+           'tests.test_guards.Grant.test_the_first_rule_that_refuses_gives_its_code')
+SHAPE = ('tests.test_guards.Grant.test_what_is_in_no_shape_the_port_gives_is_unreadable',)
+
+TARGETS = ("guards/grant.py",)
+MUTANTS = [
+    ("a required check pinned to no App is read as another App's", 'guards/grant.py',
+     '            if app is None:\n                return UNPINNED\n', '', REFUSES),
+    ("a required check pinned to another App is let through", 'guards/grant.py',
+     '            if app != actions:\n                return OUTSIDE\n', '', REFUSES),
+    ("a workflows rule is read as a rule of no known type", 'guards/grant.py',
+     '        if kind == WORKFLOW:\n            return WORKFLOWS\n', '', REFUSES),
+    ("a code scanning rule refuses only where the default setup is off", 'guards/grant.py',
+     'if kind == SCANNING and scan == CONFIGURED:', 'if kind == SCANNING and scan != CONFIGURED:', PASSES + REFUSES),
+    ("a rule of a type not named inert is let through", 'guards/grant.py',
+     '        if kind not in INERT + (REQUIRED, SCANNING):\n            return UNKNOWN\n', '', REFUSES),
+    ("a rule's type is read in any case and beside spaces", 'guards/grant.py',
+     'if kind not in INERT + (REQUIRED, SCANNING):', 'if kind.lower().strip() not in INERT + (REQUIRED, SCANNING):',
+     REFUSES),
+    ("a scan's word of another type is read", 'guards/grant.py',
+     ' and _text(scan) and scan in SCAN_STATES', ' and scan in SCAN_STATES', SHAPE),
+    ("an App's id of any type is read", 'guards/grant.py',
+     '            and type(actions) is int and actions > 0):', '            and actions):', SHAPE),
+    ("an App's id of zero is read", 'guards/grant.py',
+     '            and type(actions) is int and actions > 0):', '            and type(actions) is int and actions >= 0):',
+     SHAPE),
+    ("a rule of another kind of tuple is read", 'guards/grant.py',
+     'if not (type(rule) is tuple and len(rule) == len(RULE)', 'if not (isinstance(rule, tuple) and len(rule) == len(RULE)',
+     SHAPE),
+    ("checks on a rule that requires none are read", 'guards/grant.py',
+     ' if rule[0] == REQUIRED else rule[1] == ()', ' if rule[0] == REQUIRED else True', SHAPE),
+    ("a check's App of any type is read", 'guards/grant.py',
+     '        and (check[1] is None or type(check[1]) is int)', '        and True', SHAPE),
+    ("rules of any kind of sequence are read", 'guards/grant.py',
+     'if not (type(rules) is tuple and all(_rule(rule) for rule in rules)', 'if not (all(_rule(rule) for rule in rules)',
+     SHAPE),
+]
