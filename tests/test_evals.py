@@ -777,8 +777,8 @@ class TheSet(unittest.TestCase):
     def test_a_case_dropped_under_evals_in_any_file_is_caught(self):
         # The front door: a JSON file not in LIVE, and a case's content in a file of any name, a diff among it.
         from tests.test_tools import clone, caught
-        problems = check_examples.run(clone({"evals/qa-lead/cases.json": '{"schema": "eval-set/1"}'}))
-        self.assertTrue(caught(problems, "evals/qa-lead/cases.json is validated against no schema"))
+        problems = check_examples.run(clone({"evals/qa-lead-later/cases.json": '{"schema": "eval-set/1"}'}))
+        self.assertTrue(caught(problems, "evals/qa-lead-later/cases.json is validated against no schema"))
         case = (ROOT / "examples" / "eval-case.json").read_text()
         for name, text in (("evals/pr-review/notes.txt", "--- a/kernel/x.py\n+++ b/kernel/x.py\n@@ -1 +1 @@\n"),
                            ("evals/pr-review/README.md", "A case:\n```json\n" + case + "\n```\n"),
