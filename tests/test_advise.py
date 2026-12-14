@@ -1136,6 +1136,17 @@ class Advise(unittest.TestCase):
         self.assertEqual(cost(({"asks": 1, "cost_usd": 60000}, None), ({"asks": 1, "cost_usd": 40000.01}, None)), (2, None))
         # A reader that asked nothing counts nothing, known or not.
         self.assertEqual(cost(({"asks": 0, "cost_usd": None}, None)), (0, 0))
+        # The sum is counted up to a whole millionth, never down: a worst case under one counts one.
+        small = dict(reader, prompt_characters=1, output_tokens=0, usd_per_million={"input": 0.1, "output": 0})
+        self.assertEqual(cost((unknown, small)), (1, 0.000001))
+        self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.25}, None)), (2, 0.250001))
+        # An answer from another model is priced at prices nobody configured: its reader's worst case bounds nothing,
+        # whether the answer was whole, cut short, or names a model no Result holds.
+        for other in (response(model="another-model"), response("incomplete", "", model="another-model"),
+                      response(model="another model")):
+            results, azure_, _ = advised([other, completion()])
+            self.assertIsNone(results["astra"]["usage"]["cost_usd"], other)
+            self.assertEqual(spent(azure_), (2, None), other)
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.

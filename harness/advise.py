@@ -10,8 +10,8 @@ whose settings build one; any other is not asked.
 
 `advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19): two
 asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, the worst
-case where one gave none. A signal that runs no `finally` leaves the first. An existing OUT is taken only holding the
-first step's file, saying no ask (2026-12-02).
+case where one gave none. A signal that runs no `finally` leaves the first. An existing
+OUT is taken only holding the first step's file, saying no ask (2026-12-02).
 
 The yes grants the first attempt alone: a later one, as `GITHUB_RUN_ATTEMPT` names it, asks no reader, each Result
 `rerun`, the cost nought (the Solution Architect, 2026-11-28); an unreadable one asks nobody and writes nothing.
@@ -345,7 +345,7 @@ def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
             except Exception:       # NOSONAR no bound, so no cost
                 bound = None
             cost = cost + bound if type(bound) in (int, float) and 0 <= bound < float("inf") else None
-    cost = round(cost, 6) if cost is not None and cost <= DEAREST else None
+    cost = (cost and -(-cost * 1000000 // 1) / 1000000) if cost is not None and cost <= DEAREST else None
     return {"schema": "advice-cost/1", "run": run, "attempt": attempt, "release": release,
             "asks": sum(usage["asks"] for usage, _ in spent), "cost_usd": cost}
 
@@ -484,6 +484,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
+            if result["reason"] == "not_the_model" or spent[1]["answering_model"] not in (None, spent[1]["model"]):
+                spent[2] = None     # another model's prices: no bound
             try:
                 if result["usage"]["undeleted"]:
                     print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
@@ -514,14 +516,14 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             lanes.setdefault(keys[lens][0], []).append(lens)
         apart([lambda members=members: lane(members) for members in lanes.values()])
         written.sort(key=lambda pair: names.index(pair[0]))
-    ended = []
+    finished = []
     try:
         ask()
-        ended.append(True)
+        finished.append(True)
     finally:
         # All the pass reads of the Run. A step stopped while a reader had no Result bounds none.
         replace(made, unasked.COST, cost_of(run, attempt, release, [
-            (usage or {"asks": asks_of(sent), "cost_usd": None}, reader if usage or ended else None)
+            (usage or {"asks": asks_of(sent), "cost_usd": None}, reader if usage or finished else None)
             for sent, usage, reader in ledger]))
         if running and reserved[0]:
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None))
