@@ -97,9 +97,11 @@ class Select(unittest.TestCase):
         with tree({"pkg/sizes.py": "PATH = 'config/size.json'\n", "tests/test_sizes.py":
                    "import unittest\n\nfrom pkg import sizes\n\n\nclass S(unittest.TestCase):\n"
                    "    def test_s(self):\n        self.assertTrue(sizes.PATH)\n\n\nclass Last(unittest.TestCase):\n"
-                   "    def test_l(self):\n        self.assertTrue('size.json')\n"}) as at:
+                   "    def test_l(self):\n        self.assertTrue('size.json')\n\n\nclass Prefixed(unittest.TestCase):\n"
+                   "    def test_p(self):\n        self.assertTrue('/srv/config/size.json')\n"}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), ("config/size.json",), {}),
-                             ["tests.test_named.Read", "tests.test_sizes.S", "tests.test_sizes.Last"])
+                             ["tests.test_named.Read", "tests.test_sizes.S", "tests.test_sizes.Last",
+                              "tests.test_sizes.Prefixed"])
 
     def test_a_class_that_inherits_its_tests_is_run_and_a_mixin_of_tests_alone_is_not(self):
         base = ("import unittest\n\nfrom pkg import cases, show\nfrom tests import test_far\n\n\nclass Mixin:\n    def test_shown(self):\n"
