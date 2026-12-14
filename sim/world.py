@@ -1063,6 +1063,10 @@ class World:
             return
         if d["action"] == "resolve_thread":
             # GitHub: an_app_resolves_any_thread
+            # A person's gate comes first: the Kernel resolves no Lens's thread while one stands (kernel/derive.py).
+            self.check(not self.asked and not any(self.is_person(th["opened_by"]) and self.open_for(th)
+                                                  for th in self.threads),
+                       "the queue App resolves a thread behind a person's gate")
             for th in self.threads:
                 if th["id"] in d["evidence"]:
                     self.check(th["opened_by"]["kind"] == "lens" and not th["resolved"] and th["category"] != "security"

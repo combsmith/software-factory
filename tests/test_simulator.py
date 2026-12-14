@@ -1614,6 +1614,32 @@ class Simulation(unittest.TestCase):
             with self.assertRaises(world.Broken):
                 resolving(broken)
 
+    def test_the_queue_app_resolves_no_thread_behind_a_persons_gate(self):  # issue 1979
+        w = World(2)
+        w.minute = 30
+        lens = {"id": "L", "resolved": False, "opened_by": {"kind": "lens", "name": "pr-review", "can_write": True},
+                "category": "functional", "severity": "major", "resolved_by": None, "opened_at": w.at(10),
+                "ruling": "accepted"}
+        person = {"id": "P", "resolved": False, "opened_by": dict(world.MAINTAINER), "category": "human",
+                  "severity": None, "resolved_by": None, "opened_at": w.at(12)}
+
+        def resolving(threads, asked=False):
+            w.threads, w.asked = [dict(th) for th in threads], asked
+            d = {"outcome": "act", "action": "resolve_thread", "evidence": ["L"], "content_id": w.cid()}
+            with mock.patch.object(world, "decide", lambda *a: dict(d)):
+                w.apply_action(d)
+            return w.threads[0]
+        # The person closed their own thread, opened none, or cannot write, as the Kernel reads it: the act goes ahead.
+        for clear in ([lens], [lens, dict(person, resolved=True, resolved_by=dict(world.MAINTAINER))],
+                      [lens, dict(person, opened_by=dict(world.STRANGER))]):
+            self.assertEqual(resolving(clear)["resolved_by"], world.QUEUE_APP)
+        # A person's open thread, one only the queue App resolved, or a writer's standing request breaks the world.
+        for threads, asked in (([lens, person], False),
+                               ([lens, dict(person, resolved=True, resolved_by=dict(world.QUEUE_APP))], False),
+                               ([lens], True)):
+            with self.assertRaises(world.Broken):
+                resolving(threads, asked)
+
     def test_a_thread_the_queue_app_resolved_stays_closed_past_a_push_and_i11_allows_an_accepted_security_thread(self):
         # Issue 950, items 5 and 6. A push of new content takes the port's word "dropped" off every thread, resolved or
         # not. The next review of the Lens that succeeds on the new content says it again of each older thread it does
