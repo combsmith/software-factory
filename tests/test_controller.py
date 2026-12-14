@@ -4805,6 +4805,11 @@ class Advisory(unittest.TestCase):
         self.assertIs(advisory.admits([flying] * 3, True, now, capped), False)
         self.assertIs(advisory.admits([], True, now, dict(capped, advisory_ceiling_usd_per_day=9)), True)
         self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=1, advisory_attempt=3)], True, now, capped), True)
+        self.assertIs(advisory.admits([ran(advisory_asks=1)] * 2, True, now, capped), True)
+        self.assertIs(advisory.admits([], True, now, dict(capped, advisory_ceiling_usd_per_day=8.99)), False)
+        for run, day in ((0.5, 1), (0.01, 0.01)):
+            self.assertIs(advisory.admits([flying] * int(day / run - 1), True, now,
+                                          dict(capped, advisory_ceiling_usd_per_day=day, advisory_ceiling_usd_per_run=run)), True, run)
         # A cost that was read counts as itself, above the Run's ceiling or not.
         self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=11)] * 2, True, now, capped), False)
         # A Run's ceiling above the worst case, or one no schema would hold, leaves the worst case.
@@ -4812,6 +4817,7 @@ class Advisory(unittest.TestCase):
                                                                         advisory_ceiling_usd_per_run=20)), True)
         for odd in (None, 20, 0, 0.009, -9, True, "9", float("nan"), float("-inf"), 10001):
             self.assertIs(advisory.admits([flying] * 2, True, now, dict(capped, advisory_ceiling_usd_per_run=odd)), False, odd)
+            self.assertIs(advisory.admits([flying], True, now, dict(capped, advisory_ceiling_usd_per_run=odd)), True, odd)
         self.assertIs(advisory.admits([flying] * 2, True, now, {k: v for k, v in capped.items()
                                                                   if k != "advisory_ceiling_usd_per_run"}), False)
 
