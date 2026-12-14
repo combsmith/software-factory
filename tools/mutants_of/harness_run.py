@@ -265,6 +265,8 @@ MUTANTS = [
     ('a digest file longer than a digest is read as its first bytes', 'harness/run.py',
      ' and len(data) <= DIGEST else None',
      ' else None', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
+    ('a digest file is read only as far as a digest', 'harness/run.py',
+     '"advice.%s.sha256" % lens, DIGEST + 1)', '"advice.%s.sha256" % lens, 72)', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
     ('a Result one byte past the largest is read as its first bytes', 'harness/run.py',
      '"advice.%s.json" % lens, advice.LARGEST + 1)',
      '"advice.%s.json" % lens, advice.LARGEST)', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
