@@ -322,9 +322,10 @@ RULES = (
      "draft", ("P-33",), ("trials/P-33.json", "trials/P-33.port.json"), None),
     # trials/P-33.json: pull request 38 marked ready, converted to a draft and marked ready again, each its own event a
     # second or two apart; pull request 37, opened as a draft, has none (decision 0141).
+    # trials/P-33.port.json: 38's REST timeline.
     ("a_draft_change_is_timed", "A pull request's timeline gives each conversion to a draft and each marking ready as an "
      "event of its own, with its time to the second; one opened as a draft has no event for it", ("P-33",),
-     "trials/P-33.json", None),
+     ("trials/P-33.json", "trials/P-33.port.json"), None),
     # trials/P-61.json (issue 551): a link by hand in the issue's Development box, its unlinking and a link again, each
     # a ConnectedEvent or DisconnectedEvent of its own on the issue's timeline, timed between the reads either side of it,
     # naming its actor and the pull request; trials/P-33.json: a closing keyword raises none. The world still links
@@ -341,8 +342,10 @@ RULES = (
      "as an event of its own with its time, a merge's close among them, and a reopening clears its closed_at",
      ("P-61",), "trials/P-61.json", None),
     # trials/P-61.json: a type set, changed and removed, each its own timed event, the change naming the type before it.
+    # trials/P-72.json: the same in the issues port's own query, each listed a read late.
     ("a_type_change_is_timed", "An issue's timeline gives each setting, change and removal of its type as an event of "
-     "its own with its time to the second, and the type before and after", ("P-61",), "trials/P-61.json", None),
+     "its own with its time to the second, and the type before and after", ("P-61", "P-72"),
+     ("trials/P-61.json", "trials/P-72.json"), None),
     # trials/P-46.json: an edit to a merged pull request's description after the merge adds the issue its new keyword
     # names to closingIssuesReferences, and closes nothing: the issue stays open and its timeline gains no close; undoing
     # the edit takes it out again. trials/P-33.json: the merge's own close of the issue names the pull request as the
@@ -550,7 +553,8 @@ ASKS = {
         "P-61": "each link of a pull request by hand in its Development box and its unlinking, as an event of its own "
               "with its time to the second",
     },
-    "a_type_change_is_timed": {"P-61": "Does an issue's timeline give each change of its type"},
+    "a_type_change_is_timed": {"P-61": "Does an issue's timeline give each change of its type",
+                               "P-72": "its issue type set, changed and removed"},
     "a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing": {
         "P-33": "Can the issue a pull request closes be read from a draft, an open, a merged and a closed-unmerged "
               "pull request alike",
