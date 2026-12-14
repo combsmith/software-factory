@@ -465,6 +465,7 @@ jobs:
           fetch-tags: true
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.artifact }}
           path: result
@@ -496,18 +497,21 @@ jobs:
           ref: ${{ needs.run.outputs.commit }}
           fetch-tags: true
           persist-credentials: false
-      - if: always() && needs.run.outputs.artifact != ''
+      - if: always() && needs.run.outputs.artifact != '' && needs.verify.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.artifact }}
           path: result
       - if: always() && needs.run.outputs.reader != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.reader }}
           path: reader-outcome
       - if: always() && needs.run.outputs.advice != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.advice }}
           path: advice
