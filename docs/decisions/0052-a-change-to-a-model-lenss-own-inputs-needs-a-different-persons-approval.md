@@ -35,6 +35,6 @@ Lens of another family exists, its review of the head may stand for the person's
 | The Factory's own approving act never supplies the judgment, and the machine user's approval never judges such a change | `tests/test_decide.py::test_the_factorys_own_approval_never_supplies_the_judgment`, `tests/test_decide.py::test_the_machine_users_approval_never_judges_a_change_to_a_model_lenss_input` |
 | The list is the configuration's, never the change's, and the files that make it are on it | `tests/test_decide.py::test_the_list_is_the_configurations_never_the_change` |
 | An unreadable list defers for the Maintainer, and a queued item leaves the queue | `tests/test_decide.py::test_an_unreadable_list_of_a_model_lenss_inputs_defers_for_the_maintainer` |
-| The Controller builds the list from the base branch's `config/hooks.json` | waiting on `adapters/settings.py` |
+| The Controller builds the list from the base branch's `config/hooks.json` | not held yet: `tests/test_settings.py::Waiting.test_the_controller_reads_the_list_at_the_base_branchs_head` |
 | Each of these rules has a mutant that a test kills | `tools/mutants.py` |
 | A Role's push that touches a model Lens's own input is refused before anything lands, the base's model Lenses read at its commit | `tests/test_adapters.py::test_the_list_is_the_bases_every_protected_path_and_model_lens_input_once`, `tools/hooks/protected.py`, `adapters/rules.py`; mutant: "a model Lens's inputs are pushed"; mutant: "the base's model Lenses are not read" |

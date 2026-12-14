@@ -31,5 +31,5 @@ Lens of another family exists, its review of the head may stand for the person's
 | The Factory's own approving act never supplies the judgment | `tests/test_decide.py::test_the_factorys_own_approval_never_supplies_the_judgment` |
 | The list is the configuration's, never the change's, and the files that make it are on it | `tests/test_decide.py::test_the_list_is_the_configurations_never_the_change` |
 | An unreadable list defers for the Maintainer, and a queued item leaves the queue | `tests/test_decide.py::test_an_unreadable_list_of_a_model_lenss_inputs_defers_for_the_maintainer` |
-| The Controller builds the list from the base branch's `config/hooks.json` | waiting on `adapters/settings.py` |
+| The Controller builds the list from the base branch's `config/hooks.json` | not held yet: `tests/test_settings.py::Waiting.test_the_controller_reads_the_list_at_the_base_branchs_head` |
 | Each of these rules has a mutant that a test kills | `tools/mutants.py` |
