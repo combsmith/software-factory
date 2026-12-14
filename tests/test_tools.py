@@ -5020,10 +5020,13 @@ class Workflows(unittest.TestCase):
             refused(said(), "cannot be read")
         (root / "config" / "hooks.json").write_text(json.dumps({"openers": []}))
         refused(said(), "opened by ada")
-        # This repo's list holds the Maintainer alone, by the login and the id the configuration gives them elsewhere.
+        # This repo's list holds the Maintainer and qa-lead's App, the opening Role's (decision 0238), each by the login and
+        # the id the configuration gives it elsewhere.
         hooks = json.loads((ROOT / "config" / "hooks.json").read_text())
-        held = json.loads((ROOT / "config" / "controller.json").read_text())["accounts"]["maintainer"]
-        self.assertEqual([(o["login"], o["id"]) for o in hooks["openers"]], [(hooks["maintainer"]["login"], held["id"])])
+        accounts = json.loads((ROOT / "config" / "controller.json").read_text())["accounts"]
+        held, app = accounts["maintainer"], accounts["roles"]["qa-lead"]
+        self.assertEqual([(o["login"], o["id"]) for o in hooks["openers"]],
+                         [(hooks["maintainer"]["login"], held["id"]), (app["login"], app["id"])])
         self.assertEqual(hooks["maintainer"]["login"], held["login"])
         # The schema requires the list, an account on it and what each is; its counter-examples say so.
         self.assertEqual(check_examples.run(), [])
