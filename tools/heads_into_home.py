@@ -120,11 +120,10 @@ def main(argv: list, env=None, transport=None, heads=None, out=None) -> int:
     from harness import head
     env, out = os.environ if env is None else env, sys.stdout if out is None else out
     # The role folder is held open, through no link, and read and written through that descriptor alone.
-    try:
-        at = os.open(os.path.join(argv[0], argv[1]), head.FOLDER) if len(argv) == 2 and heldout.PART.fullmatch(argv[1]) \
-            else None
-    except OSError:
-        at = None
+    at = None
+    if len(argv) == 2 and heldout.PART.fullmatch(argv[1]):
+        with contextlib.suppress(OSError):
+            at = os.open(os.path.join(argv[0], argv[1]), head.FOLDER)  # NOSONAR: his own command opens what he names
     if at is None:
         out.write(USAGE)
         return 2

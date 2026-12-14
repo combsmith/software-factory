@@ -12,11 +12,17 @@ import tempfile
 import unittest
 from unittest import mock
 
-import harness.eval.fetch      # here, so that nothing its import says is read as the tool's own word
 from adapters import github
+from harness import eval as job
 from harness import head
 from tests import support
 from tools import heads_into_home as tool
+
+# Loaded here, so that nothing its import says is read as the tool's own word; and the eval job keeps its `fetch`,
+# which the module's import would rename.
+FETCH = job.fetch
+import harness.eval.fetch  # noqa: E402
+job.fetch = FETCH
 
 REPO = "combsmith/software-factory"
 ONE, TWO, THREE, FOUR, FIVE = ("%d" % n * 40 for n in (1, 2, 3, 4, 5))
