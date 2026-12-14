@@ -6054,7 +6054,7 @@ def second_page(found: dict, body) -> dict:
 
 # Each grounded rule of the fake that the port does not read here, by why: the Controller's, the workflows' or a
 # person's, which no port reads (`controller`); the Kernel's, held by its own boundary tests, a race no port can read
-# (`kernel`). Every grounded fixture is recorded in the shape its port asks (issues 807 and 1932).
+# (`kernel`). Each rule a port reads has a fixture in that port's shape (issues 807, 1932).
 NOT_READ = {
     # The records port reads what GitHub lists and cannot see a Run it does not list: the race is the Kernel's, held by
     # the unidentified window (decision 0036).
@@ -6674,6 +6674,8 @@ class Contract(unittest.TestCase):
         named = [[n["number"] for n in e["pullRequest"]["closingIssuesReferences"]["nodes"]] for e in edited]
         return whole and merged["whole"] and merged["closers"] == {38: "2026-10-20T21:18:38Z"} \
             and merged["refs"] == {37, 38, 40} and not merged["commits"] and not merged["closed"] \
+            and not merged["links"] and not made["link_events"] \
+            and [(e["action"], e["at"]) for e in made["close_events"]] == [("closed", made["merged_at"])] \
             and (made["closed_issue_at"], made["merged_at"]) == ("2026-10-20T21:18:38Z", "2026-10-20T21:18:36Z") \
             and [j["closers"] for j in squashed] == p67 == [{114: "2026-11-13T13:06:35Z"}, {116: "2026-11-13T13:01:18Z"}] \
             and [j["refs"] for j in squashed] == [{114}, {116}] \
