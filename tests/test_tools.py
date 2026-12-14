@@ -9346,15 +9346,15 @@ class Trials(unittest.TestCase):
         self.assertIn("| P-41 | %s | %s |" % (question, passed), check_trials.table(ROOT).split("\n"))
         # A new trial is a page alone: it is one of section 6's, its row is written from it in the order of the
         # numbers, and it stands in the batch it names.
-        made = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("P-97", check_trials.section_6(made))
+        made = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("P-997", check_trials.section_6(made))
         self.assertEqual(check_trials.run(made), [])
-        self.assertEqual(check_trials.questions(made)["P-97"], "Is it asked?")
+        self.assertEqual(check_trials.questions(made)["P-997"], "Is it asked?")
         lines = check_trials.table(made).split("\n")
-        self.assertEqual(lines[lines.index("| Batch | Trials |") - 2], "| P-97 | Is it asked? | Yes |")
-        self.assertIn("P-97", re.findall(r"P-[0-9]+", next(line for line in lines if line.startswith("| 4 | "))))
-        none = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: none\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("P-97", re.findall(r"P-[0-9]+", next(line for line in check_trials.table(none).split("\n")
+        self.assertEqual(lines[lines.index("| Batch | Trials |") - 2], "| P-997 | Is it asked? | Yes |")
+        self.assertIn("P-997", re.findall(r"P-[0-9]+", next(line for line in lines if line.startswith("| 4 | "))))
+        none = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: none\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("P-997", re.findall(r"P-[0-9]+", next(line for line in check_trials.table(none).split("\n")
                                                            if line.startswith("| none | "))))
         # A pipe escaped is the cell's own, and kept as written in the row.
         piped = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs A \\| B asked?\n\n## Pass\n\nYes\n"})
@@ -11391,21 +11391,21 @@ class Trials(unittest.TestCase):
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": grounded_too})),
                                "a_push_is_new_content: a trial asks this, or a fixture grounds it, so it says nothing"))
         # A trial a rule names has a page: a P-number of the right shape is not enough.
-        nowhere = GROUNDING.replace("RULES = (", 'RULES = (\n    ("a_rule_nobody_asks", "It is so", ("P-99",), None, None),', 1)
+        nowhere = GROUNDING.replace("RULES = (", 'RULES = (\n    ("a_rule_nobody_asks", "It is so", ("P-999",), None, None),', 1)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": nowhere, "sim/world.py": world})),
-                               "a_rule_nobody_asks: P-99 has no page in %s; add its page there first" % check_trials.PAGES))
+                               "a_rule_nobody_asks: P-999 has no page in %s; add its page there first" % check_trials.PAGES))
         root = clone({})
         (root / check_trials.PAGES / "P-41.md").unlink()
         self.assertTrue(caught(check_trials.run(root), "a_request_for_changes_survives_a_push: P-41 has no page in"))
         # Nor is a row a trial: one before section 6, or in a fenced block within it, is not read, so neither refused
         # nor taken for a page.
         design = (ROOT / check_trials.DESIGN).read_text()
-        p99 = GROUNDING.replace('("P-38",), None, None)', '("P-99",), None, None)', 1)
-        for elsewhere in ("| P-99 | x | y |\n" + design, design.replace("\n## 6. ", "\n```\n| P-99 | x | y |\n```\n## 6. ", 1),
-                          design.replace("\n### 6.1 ", "\n```\n| P-99 | x | y |\n```\n\n### 6.1 ", 1)):
+        p99 = GROUNDING.replace('("P-38",), None, None)', '("P-999",), None, None)', 1)
+        for elsewhere in ("| P-999 | x | y |\n" + design, design.replace("\n## 6. ", "\n```\n| P-999 | x | y |\n```\n## 6. ", 1),
+                          design.replace("\n### 6.1 ", "\n```\n| P-999 | x | y |\n```\n\n### 6.1 ", 1)):
             self.assertNotEqual(elsewhere, design)
             problems = check_trials.run(clone({check_trials.DESIGN: elsewhere, "sim/grounding.py": p99}))
-            self.assertTrue(caught(problems, "P-99 has no page in"), problems)
+            self.assertTrue(caught(problems, "P-999 has no page in"), problems)
             self.assertFalse(caught(problems, "has a row in section 6"), problems)
         root = clone({})
         (root / check_trials.DESIGN).write_bytes(b"\xff\xfe| P-41 |\n")
