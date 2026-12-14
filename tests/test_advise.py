@@ -13,6 +13,8 @@ import pathlib
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -188,7 +190,7 @@ def meeting(n: int):
     return at
 
 
-def one_by_one(lanes: list) -> None:
+def one_by_one(lanes: list, seconds=None) -> None:
     """The lanes run one after another, so that one stand-in answers them in a known order."""
     for lane in lanes:
         lane()
@@ -456,7 +458,7 @@ class Advise(unittest.TestCase):
         # whichever lane ends first, and the Results are written in `advisory`'s order all the same.
         results, _, _ = advised(running, env=env)
         self.assertEqual(results["astra"]["usage"]["seconds"], last - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT)
-        results, azure_, _ = advised(running, env=env, readers=moved, apart=lambda lanes: [lane() for lane in reversed(lanes)])
+        results, azure_, _ = advised(running, env=env, readers=moved, apart=lambda lanes, _: [lane() for lane in reversed(lanes)])
         self.assertEqual((list(results), results["astra"]["usage"]["seconds"]), (["astra", "kimi"], last))
         self.assertEqual((codes(results)["kimi"], azure_.sent[0]["act"]), (("completed", None, 0, 1), "chat"))
         self.assertEqual(spent(azure_)[0], 2)       # the cost file counts the ask of each lane
@@ -469,7 +471,7 @@ class Advise(unittest.TestCase):
         def first_kimi(changed: dict) -> None:
             moved(changed)
             changed["advisory"] = ["coderabbit", "kimi", "astra"]
-        results, _, _ = advised(running, env=env, readers=first_kimi, apart=lambda lanes: [lane() for lane in reversed(lanes)])
+        results, _, _ = advised(running, env=env, readers=first_kimi, apart=lambda lanes, _: [lane() for lane in reversed(lanes)])
         self.assertEqual(list(results), ["kimi", "astra"])
         # The lanes run at once: each lane's first ask waits until the other's is sent too.
         both = meeting(2)
@@ -481,10 +483,11 @@ class Advise(unittest.TestCase):
         results, azure_, _ = advised(met, env=env, readers=moved)
         self.assertEqual(codes(results), BOTH)
         self.assertEqual(spent(azure_), (2, round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)))
-        # Three lanes at once, each on a thread of its own: two workers and the caller's.
+        # Three lanes at once, each on a thread of its own, and none on the caller's.
         three, met_ = meeting(3), []
-        advise.together([lambda n=n: met_.append(three(n)) for n in range(3)])
-        self.assertEqual(len(met_), 3)
+        self.assertIs(advise.together([lambda n=n: met_.append((three(n), threading.current_thread())) for n in range(3)]), True)
+        self.assertEqual((len(met_), threading.current_thread() in [thread for _, thread in met_]), (3, False))
+        self.assertEqual({thread.daemon for _, thread in met_}, {True})     # so that one left holds up no exit
         # A lane that raises has it raised once every lane has ended, the first's own included.
         ended, done = [], concurrent.futures.Future()
 
@@ -501,7 +504,9 @@ class Advise(unittest.TestCase):
         with self.assertRaises(ValueError):
             advise.together([lambda: ended.append("first"), lambda: int("x")])
         self.assertEqual(ended, ["slow", "first"])
-        advise.together([])
+        with self.assertRaises(ValueError):     # the first error by the lanes' order, whichever was raised first
+            advise.together([lambda: (time.sleep(0.1), int("x")), lambda: {}["first"]])
+        self.assertIs(advise.together([]), True)
         # A stop the step's thread takes while another lane still asks is counted at the asks reserved, at no known
         # cost: that lane's asks go on past the count.
         asking, free = concurrent.futures.Future(), concurrent.futures.Future()
@@ -512,7 +517,7 @@ class Advise(unittest.TestCase):
             free.result(timeout=5)
             return completion()
 
-        def stopped(each: list) -> None:
+        def stopped(each: list, _) -> None:
             pool.submit(each[1])
             asking.result(timeout=5)
             raise KeyboardInterrupt
@@ -520,11 +525,16 @@ class Advise(unittest.TestCase):
             base = pathlib.Path(where)
             folder(base)
             root, clock = release_of(base, moved), Clock()
+            replace, replaced = advise.replace, []
             try:
-                with self.assertRaises(KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt), mock.patch.object(
+                        advise, "replace", lambda made, name, cost: (replaced.append(cost["asks"]), replace(made, name, cost))):
                     advise.job("task", "advice", env, root=root, base=base, transport=Azure(held), clock=clock,
                                sleep=clock.sleep, apart=stopped)
                 self.assertEqual(spent(cost_in(base)), (4, None))
+                # The cost is written once at the stop, never first at the one ask sent: a kill between two writes
+                # would leave the Run counted short (issue 1846).
+                self.assertEqual(replaced, [4, 4])
             finally:
                 free.set_result(None)
                 pool.shutdown(wait=True)
@@ -1289,12 +1299,77 @@ class Advise(unittest.TestCase):
                 advise.job("task", "task", KEYED, base=base, transport=stand_in)
             self.assertEqual(stand_in.made, [])
 
+    def test_the_step_closes_on_a_lane_that_has_not_ended_and_writes_nothing_after(self):  # issue 1846
+        bedrock = "bedrock-runtime.us-west-2.amazonaws.com"
+        bedrock_key = "b" * 32
+        env = dict(KEYED, ADVISORY_BEDROCK_KEY=bedrock_key)
+        # A lane that outlasts its wait is left: `together` says so, and a lane that ended raised nothing of its own.
+        free, over = concurrent.futures.Future(), concurrent.futures.Future()
+        self.addCleanup(lambda: free.done() or free.set_result(None))
+        began = time.monotonic()
+        self.assertIs(advise.together([lambda: None, lambda: free.result(timeout=5)], 0.05), False)
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertIs(advise.together([lambda: None], 0), True)
+
+        def stuck(request: dict):
+            # Kimi's host never answers its first ask; astra is answered. Freed, kimi is told to ask again.
+            if request["act"] != "chat":
+                return response()
+            free.result(timeout=30)
+            return dict(LIMITED, body={"usage": {"total_tokens": 0}})
+
+        def closing(lanes: list, seconds) -> bool:
+            def last() -> None:
+                try:
+                    lanes[1]()
+                finally:
+                    over.set_result(None)
+            waited.append(seconds)
+            lanes[0]()      # astra's lane ends first, however slow the machine: the wait is for kimi's alone
+            return advise.together([last], 0.05)
+        with tempfile.TemporaryDirectory() as where:
+            base, waited, clock = pathlib.Path(where), [], Clock()
+            folder(base)
+            stand_in = Azure(stuck)
+            written = advise.job("task", "advice", env, root=release_of(base, lambda changed: changed["readers"]["kimi"].update(
+                host=bedrock)), base=base, transport=stand_in, clock=clock, sleep=clock.sleep, apart=closing)
+            # The step waits its whole time and GRACE, hands on what was written by then, and counts the lane left at
+            # the asks reserved, at no known cost.
+            self.assertEqual(waited, [advise.WHOLE + advise.GRACE])
+            self.assertEqual(([lens for lens, _ in written], spent(cost_in(base))), (["astra"], (4, None)))
+            left, reached_ = sorted(os.listdir(base / "advice")), len(stand_in.made)
+            self.assertEqual(left, ["advice-cost.json", "advice.astra.json", "advice.astra.sha256"])
+            # Once it has closed, the lane's answer is no Result, its second ask is not sent, no host is reached and
+            # the cost stands.
+            free.set_result(None)
+            over.result(timeout=30)
+            self.assertEqual((sorted(os.listdir(base / "advice")), [lens for lens, _ in written]), (left, ["astra"]))
+            self.assertEqual((len(stand_in.made), [r["act"] for r in stand_in.sent].count("chat")), (reached_, 1))
+            self.assertEqual(spent(cost_in(base)), (4, None))
+        # A step whose lanes all ended is not closed, whatever its runner answers but False.
+        results, _, _ = advised([response(), completion()], apart=lambda lanes, _: [lane() for lane in lanes] and None)
+        self.assertEqual(codes(results), BOTH)
+
+    def test_a_result_larger_than_apply_takes_is_not_written(self):  # issue 1846
+        # A Result of exactly LARGEST bytes is written; one a byte longer is that reader's loss alone, its ask counted.
+        results, _, _ = advised([response(), completion()])
+        size = len((json.dumps(results["astra"], indent=2, sort_keys=True) + "\n").encode())
+        with mock.patch.object(advise.advice, "LARGEST", size):
+            results, azure_, _ = advised([response(), completion()])
+        self.assertEqual((sorted(results), spent(azure_)[0]), (["astra", "kimi"], 2))
+        with mock.patch.object(advise.advice, "LARGEST", size - 1):
+            results, azure_, _ = advised([response(), completion()])
+        self.assertEqual((sorted(results), spent(azure_)[0]), (["kimi"], 2))
+
     def test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete(self):  # issue 934
         # The last reader's cancel is sent with a second at least, and its delete waits DELETE_WAIT, past WHOLE.
         lines = (ROOT / ".github" / "workflows" / "run-jobs.yml").read_text().split("\n")
         at = lines.index("        id: advise")
         limit = next(int(line.split(":")[1]) for line in lines[at:] if line.strip().startswith("timeout-minutes:"))
         self.assertGreater(60 * limit, advise.WHOLE + 1 + advise.DELETE_WAIT)
+        # The step closes after that cancel and delete, and a minute at least before the limit would kill it (issue 1846).
+        self.assertLess(advise.WHOLE + 1 + advise.DELETE_WAIT, advise.WHOLE + advise.GRACE)
+        self.assertLessEqual(advise.WHOLE + advise.GRACE + 60, 60 * limit)
 
     def test_the_step_hands_on_each_results_digest_as_its_output(self):  # issue 934
         # The output `digests` is each Result's digest by its Lens, one line of JSON: apply holds each Result to it, since

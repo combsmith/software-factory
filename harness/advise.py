@@ -23,20 +23,20 @@ past `prompt_characters` UTF-8 bytes (decision 0243) is `too_large`.
 Time. Each host family's readers are a lane, the lanes asked at once; in a lane, a reader's turn ends where only the
 `share` of each later reader is left of WHOLE seconds (trial P-78), an unreadable share none. Each request waits the
 reader's `seconds`, or the rest of its turn if less. A reader whose turn is spent unasked is sent nothing: `timed_out`.
-An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`) and bounds one
-socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. run-jobs.yml runs it.
+An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`); an unanswered
+ask has no id to cancel, nor has one the step closed on (GRACE). run-jobs.yml runs it.
 
 A reader gets `roles/pr-review/advisory-reader.md` as instructions, the rules and diff as data inside per-Run code
 markers (issue 1591), no tool.
 """
 from __future__ import annotations
 
-import concurrent.futures
 import hashlib
 import json
 import os
 import pathlib
 import sys
+import threading
 import time
 
 from adapters import advice, azure
@@ -50,6 +50,9 @@ INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
 # The seconds each lane's readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's
 # whole that tools/check_examples.py holds each lane's shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
 WHOLE = 1440
+# The step closes GRACE seconds past WHOLE, before run-jobs.yml's limit can kill it and fail the Run: a lane still
+# asking then, as one whose host's name is never found, is left, and the Engine runs (issue 1846).
+GRACE = 60
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
 # for the last, which run-jobs.yml's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
 DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
@@ -275,15 +278,26 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
                        undeleted_of(sent))
 
 
-def together(lanes: list) -> None:
-    """Runs `lanes` at once, the first in this thread; once all have ended, raises the first lane's error, else the
-    first other's: a lane's readers share one key, and a rate limit is a key's, so none waits on another."""
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(lanes) - 1)) as pool:
-        others = [pool.submit(lane) for lane in lanes[1:]]
-        for lane in lanes[:1]:
+def together(lanes: list, seconds=None) -> bool:
+    """Runs `lanes` at once, each on a thread that holds up no exit, and waits `seconds` in all, or without end.
+    False where one has not ended; else it raises the first lane's error, by their order, if any."""
+    raised, due = {}, None if seconds is None else time.monotonic() + seconds
+
+    def run(n: int, lane) -> None:
+        try:
             lane()
-    for other in others:
-        other.result()
+        except BaseException as err:    # NOSONAR raised again below, on the step's own thread
+            raised[n] = err
+    threads = [threading.Thread(target=run, args=(n, lane), daemon=True) for n, lane in enumerate(lanes)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(None if due is None else max(0.0, due - time.monotonic()))
+    if any(thread.is_alive() for thread in threads):
+        return False
+    for n in sorted(raised):
+        raise raised[n]
+    return True
 
 
 def bytes_in(folder: steps.Folder, name: str, most: int) -> bytes:
@@ -402,6 +416,13 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     made, ledger, written = folder_of(base, out), [], []
     # A stop while a lane still asks counts the asks reserved, for its asks go on (decision 1885).
     reserved, running = [0], []
+    # Once the step has closed, under `gate`, no Result is written and no request begun: what it handed on is all.
+    gate, closed = threading.Lock(), threading.Event()
+
+    def reached(host, secret, seconds):
+        if closed.is_set():
+            raise OSError("the step has closed")
+        return transport(host, secret, seconds)
 
     def ask() -> None:
         facts = json_in(folder, "facts.json")
@@ -468,7 +489,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 # A delete is not to spend a later reader's share: the turn before one keeps the delete's wait.
                 turn -= DELETE_WAIT if turn < until and reader.get("api") == "responses" else 0
                 result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
-                             transport, clock, sleep, ended)
+                             reached, clock, sleep, ended)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),
@@ -476,13 +497,22 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
-            try:
-                if result["usage"]["undeleted"]:
-                    print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
-            except Exception:       # NOSONAR a stderr that cannot be written loses no Result
-                pass
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
+            with gate:
+                if closed.is_set():
+                    return      # nor is stderr written, which a lane left may not hold as the process ends
+                try:
+                    if result["usage"]["undeleted"]:
+                        print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
+                except Exception:       # NOSONAR a stderr that cannot be written loses no Result
+                    pass
+                # `apply` takes none larger, so none is written: the artifact holds bounded files alone.
+                if len(data) <= advice.LARGEST:
+                    put(lens, data, digest)
+
+        def put(lens: str, data: bytes, digest: str) -> None:
+            # The digest beside a Result shows only that the file is whole: `apply` takes a Result by the step's output.
             begun = []
             try:
                 pair = (("advice.%s.json" % lens, data), ("advice.%s.sha256" % lens, (digest + "\n").encode()))
@@ -504,16 +534,20 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         lanes = {}
         for lens in names:      # one lane a host family, in the order of each family's first reader, decision 1885
             lanes.setdefault(keys[lens][0], []).append(lens)
-        apart([lambda members=members: lane(members) for members in lanes.values()])
+        if apart([lambda members=members: lane(members) for members in lanes.values()], until + GRACE - clock()) is False:
+            with gate:
+                closed.set()
         written.sort(key=lambda pair: names.index(pair[0]))
     try:
         ask()
     finally:
-        # All the pass reads of the Run: the asks sent and their cost, from counted tokens and configured prices.
-        replace(made, unasked.COST, cost_of(run, attempt, release, [
-            usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger]))
+        # All the pass reads of the Run, written once: the asks sent and their cost, from counted tokens and configured
+        # prices; or, a lane still asking, the asks reserved at no known cost.
+        cost = cost_of(run, attempt, release, [
+            usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in list(ledger)])
         if running and reserved[0]:
-            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None))
+            cost = dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None)
+        replace(made, unasked.COST, cost)
     return written
 
 
