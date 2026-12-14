@@ -4795,6 +4795,26 @@ class Advisory(unittest.TestCase):
         # Two records of one Run are two counts: nothing here says which is the Run's, and more is the safe way.
         self.assertEqual(advisory.spent([ran(advisory_asks=1, advisory_cost_usd=10)] * 2, self.NOW, 2), 20)
 
+    def test_a_run_is_reserved_no_more_than_its_own_ceiling(self):
+        from controller import advisory
+        ran, now = self.ran, self.NOW
+        capped = dict(self.HARNESS, advisory_worst_case_usd=12, advisory_ceiling_usd_per_run=9)
+        flying = ran(status="in_progress")
+        # The issue's case: $12 of readers, a $9 Run cap and a $30 day admit a third Run, since three cost $27 at most.
+        self.assertIs(advisory.admits([flying] * 2, True, now, capped), True)
+        self.assertIs(advisory.admits([flying] * 3, True, now, capped), False)
+        self.assertIs(advisory.admits([], True, now, dict(capped, advisory_ceiling_usd_per_day=9)), True)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=1, advisory_attempt=3)], True, now, capped), True)
+        # A cost that was read counts as itself, above the Run's ceiling or not.
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=11)] * 2, True, now, capped), False)
+        # A Run's ceiling above the worst case, or one no schema would hold, leaves the worst case.
+        self.assertIs(advisory.admits([flying] * 2, True, now, dict(capped, advisory_ceiling_usd_per_day=36,
+                                                                        advisory_ceiling_usd_per_run=20)), True)
+        for odd in (None, 20, 0, 0.009, -9, True, "9", float("nan"), float("-inf"), 10001):
+            self.assertIs(advisory.admits([flying] * 2, True, now, dict(capped, advisory_ceiling_usd_per_run=odd)), False, odd)
+        self.assertIs(advisory.admits([flying] * 2, True, now, {k: v for k, v in capped.items()
+                                                                  if k != "advisory_ceiling_usd_per_run"}), False)
+
     def test_a_review_run_is_told_yes_only_under_a_ceiling_and_a_worst_case_that_are_configured(self):
         from controller import advisory
         ran, now, harness = self.ran, self.NOW, self.HARNESS

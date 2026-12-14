@@ -14,14 +14,15 @@ read counts as many as a Run may have (the Solution Architect, 2026-11-27: a re-
 
 - A finished Run whose advice was read and that asked no reader, and gives no cost, counts nothing.
 - A finished Run that asked, and gives a cost above nought within what a record may hold, counts that cost.
-- Every other counts the worst case the configuration names, `advisory_worst_case_usd`: one still running, whatever
-  it says; one whose advice was not read; one that asked and gives no cost, or nought, which no read costs; and one
-  whose fields do not agree. A read is not refused because another is in flight (the Factory Builder, 2026-11-18:
-  quality first), and an unknown cost is never nought.
+- Every other counts the worst case the configuration names, `advisory_worst_case_usd`, or a lesser
+  `advisory_ceiling_usd_per_run` (issue 1915): one still running, whatever it says; one whose advice was not read;
+  one that asked and gives no cost, or nought, which no read costs; and one whose fields do not agree. A read is not
+  refused because another is in flight (the Factory Builder, 2026-11-18: quality first), and an unknown cost is never
+  nought.
 
 The answer is yes only where the configuration holds a reader, a ceiling and a worst case, each a figure its schema
 would hold, `now` is a time in the one form, the run records were read whole, and the day's sum and this Run's own
-worst case together do not pass the ceiling. Neither figure has a default: with either missing, no reader is asked.
+worst case together do not pass the ceiling. Neither figure has a default.
 Whatever it is handed, it answers, and what it cannot read it answers no to. A caller that admits more than one review
 in a pass hands each the ones before it, as records still running, so that each counts the others' worst case; it
 likewise hands each review an earlier pass told yes whose Run no record lists yet, and each Run listed with no run-name
@@ -36,6 +37,7 @@ from controller.shared import errors
 
 REVIEWING = "review-change"
 CEILING, WORST = "advisory_ceiling_usd_per_day", "advisory_worst_case_usd"
+PER_RUN = "advisory_ceiling_usd_per_run"
 COST, ASKS, ATTEMPT = "advisory_cost_usd", "advisory_asks", "advisory_attempt"
 # The bounds the schemas hold each figure to: harness/1's two figures, and run-record/1's cost, count and attempt.
 LEAST, MOST, DEAREST, ASKED_MOST, ATTEMPTS = 0.01, 10000, 100000, 100, 100
@@ -139,10 +141,12 @@ def admits(records, whole, now, harness) -> bool:
     if not _number(ceiling, LEAST, MOST) or not _number(worst, LEAST, MOST) or not isinstance(readers, dict) or not readers \
             or not all(isinstance(block, dict) for block in readers.values()):
         return False
+    run = harness.get(PER_RUN)
+    held = min(worst, run) if _number(run, LEAST, MOST) else worst
     # The day's sum to the nearest millionth of a dollar, as a cost is written, so that it is not refused for the error
     # of adding floats; this Run's own worst case and the ceiling exactly as written, so that a worst case above the
     # ceiling by any amount is above it, and one equal to it is not.
-    figures = [(round(spent(records, now, worst) * 1000000), 6), _exact(worst), _exact(ceiling)]
+    figures = [(round(spent(records, now, held) * 1000000), 6), _exact(held), _exact(ceiling)]
     places = max(place for _, place in figures)
     total, own, most = (digits * 10 ** (places - place) for digits, place in figures)
     return total + own <= most
