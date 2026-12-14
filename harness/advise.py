@@ -9,9 +9,9 @@ per host family, named in `KEYS`. It writes `advice.<lens>.json`, an `advice/1`,
 whose settings build one; any other is not asked.
 
 `advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19): two
-asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, null where one
-gave no count. A signal that runs no `finally` leaves the first. An existing OUT is taken only holding the first step's
-file alone, saying no ask (2026-12-02).
+asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, the worst
+case where one gave none. A signal that runs no `finally` leaves the first. An existing OUT is taken only holding the
+first step's file, saying no ask (2026-12-02).
 
 The yes grants the first attempt alone: a later one, as `GITHUB_RUN_ATTEMPT` names it, asks no reader, each Result
 `rerun`, the cost nought (the Solution Architect, 2026-11-28); an unreadable one asks nobody and writes nothing.
@@ -56,6 +56,7 @@ DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
 # What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises.
 UNSTORED, DELETED = "stored nothing", "deleted"
 POLL = 10               # seconds between two reads of a response still running
+DEAREST = 100000        # advice-cost/1's most
 LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
 RUNNING = ("queued", "in_progress")
 ENDED = ("completed", "incomplete", "failed", "cancelled")      # a response in any other state may still be billed
@@ -334,12 +335,19 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str) ->
 
 
 def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
-    """The Run's `advice-cost/1` from each reader's usage; the cost is null where an asked reader gave none."""
-    asked_ = [usage for usage in spent if usage["asks"] > 0]
-    known = all(usage["cost_usd"] is not None for usage in asked_)
-    cost = round(sum(usage["cost_usd"] for usage in asked_), 6) if known else None
+    """The Run's `advice-cost/1`: an asked reader with no cost counts its worst case, or the cost is null with no
+    bound (decision 0000)."""
+    cost = 0
+    for usage, reader in spent:
+        if usage["asks"] > 0 and cost is not None:
+            try:
+                bound = worst_of(reader) if usage["cost_usd"] is None else usage["cost_usd"]
+            except Exception:       # NOSONAR no bound, so no cost
+                bound = None
+            cost = cost + bound if type(bound) in (int, float) and 0 <= bound < float("inf") else None
+    cost = round(cost, 6) if cost is not None and cost <= DEAREST else None
     return {"schema": "advice-cost/1", "run": run, "attempt": attempt, "release": release,
-            "asks": sum(usage["asks"] for usage in spent), "cost_usd": cost}
+            "asks": sum(usage["asks"] for usage, _ in spent), "cost_usd": cost}
 
 
 def unasked_in(folder: steps.Folder) -> bool:
@@ -460,7 +468,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             sent, ended, told, began = [], [], tolds[lens], clock()
             if told is None:
                 return
-            spent = [sent, None]
+            spent = [sent, None, readers[lens]]
             ledger.append(spent)
             try:
                 reader = readers[lens]
@@ -506,12 +514,15 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             lanes.setdefault(keys[lens][0], []).append(lens)
         apart([lambda members=members: lane(members) for members in lanes.values()])
         written.sort(key=lambda pair: names.index(pair[0]))
+    ended = []
     try:
         ask()
+        ended.append(True)
     finally:
-        # All the pass reads of the Run: the asks sent and their cost, from counted tokens and configured prices.
+        # All the pass reads of the Run. A step stopped while a reader had no Result bounds none.
         replace(made, unasked.COST, cost_of(run, attempt, release, [
-            usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger]))
+            (usage or {"asks": asks_of(sent), "cost_usd": None}, reader if usage or ended else None)
+            for sent, usage, reader in ledger]))
         if running and reserved[0]:
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None))
     return written
