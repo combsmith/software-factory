@@ -420,7 +420,7 @@ def report(found: dict, seconds: float) -> tuple:
     findings = found["findings"]
     named = lambda ids: ", ".join("`%s`" % t for t in ids if DOTTED.fullmatch(t)) or "none"
     log = ["::warning file=%s,line=%d::%s" % (f["path"], f["line"], f["code"]) for f in findings]
-    summary = ["## reach early: tests (advisory)", "", SILENCE, ""]
+    summary = ["## reach: tests (advisory)", "", SILENCE, ""]
     if found.get("unread"):
         summary += ["Unread: %s" % ", ".join(found["unread"])]
     else:
