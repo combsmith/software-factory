@@ -77,4 +77,7 @@ MUTANTS = [
     ('the tool exits 0 on a folder with no case', 'tools/heads_into_home.py',
      'return 0 if said["kept"] and ',
      'return 0 if ', ('tests.test_heads_into_home.HeadsIntoHome.test_each_cases_head_is_kept_beside_it_and_counts_and_hashes_alone_are_printed',)),
+    ('a kept head is written for anyone to read', 'tools/heads_into_home.py',
+     'os.O_NOFOLLOW, 0o600, dir_fd=at)',
+     'os.O_NOFOLLOW, 0o644, dir_fd=at)', ('tests.test_heads_into_home.HeadsIntoHome.test_each_cases_head_is_kept_beside_it_and_counts_and_hashes_alone_are_printed',)),
 ]

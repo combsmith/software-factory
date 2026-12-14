@@ -27,4 +27,7 @@ MUTANTS = [
     ("every Sonar rule is set aside for the tool that keeps the heads", 'sonar-project.properties',
      'sonar.issue.ignore.multicriteria.headsfolder.ruleKey=pythonsecurity:S8707',
      'sonar.issue.ignore.multicriteria.headsfolder.ruleKey=*', ('tests.test_adapters.Transport.test_the_live_transport_takes_its_token_from_its_caller_and_follows_no_redirect',)),
+    ("Sonar's path rule is set aside under a name its list does not hold", 'sonar-project.properties',
+     'trialapptest,transportpath,headsfolder\n',
+     'trialapptest,transportpath\n', ('tests.test_adapters.Transport.test_the_live_transport_takes_its_token_from_its_caller_and_follows_no_redirect',)),
 ]

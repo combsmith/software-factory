@@ -128,6 +128,8 @@ class HeadsIntoHome(unittest.TestCase):
                 (self.role / ("%s.json" % ident)).unlink()
         self.assertEqual(self.run_tool(), (0, said.replace("kept 2 of 11 heads; head_unreadable 3; not_a_case 6", "kept 2 of 2 heads")))
         self.assertEqual((self.role / "poc-one.tar.gz").read_bytes(), support.tarball(ONE))
+        # Each is its owner's alone to read: the home is private.
+        self.assertEqual({(self.role / n).stat().st_mode & 0o777 for n in ("poc-one.tar.gz", "poc-one.tree.json")}, {0o600})
         # A folder with no case to keep a head for is not a success.
         for ident in ("poc-one", "poc-three"):
             (self.role / ("%s.json" % ident)).unlink()
