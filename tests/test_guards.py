@@ -2931,10 +2931,9 @@ class Grant(unittest.TestCase):
     """A branch's rules as `adapters/settings.py` reads them, judged for decision 0239's grant (issue 1901, part 2)."""
 
     def test_rules_that_build_and_report_nothing_unseen_let_the_grant_stand(self):
-        for rules, scan in (((), "configured"), (INERT, "configured"), (INERT, "not-configured"),
-                            (INERT + (required(("verify", ACTIONS), ("lint", ACTIONS)),), "not-configured"),
-                            ((required(),), "configured"), ((("code_scanning", ()),) + INERT, "not-configured")):
-            self.assertIsNone(grant.refusal(rules, scan, ACTIONS), (rules, scan))
+        for rules in ((), INERT, INERT + (required(("verify", ACTIONS), ("lint", ACTIONS)),), (required(),),
+                      (("code_scanning", ()),) + INERT):
+            self.assertIsNone(grant.refusal(rules, "not-configured", ACTIONS), rules)
         self.assertIsNone(grant.refusal((required(("verify", 7)),), "not-configured", 7))
         self.assertIsNone(grant.refusal((required(("verify", 1)),), "not-configured", 1))
 
@@ -2944,9 +2943,6 @@ class Grant(unittest.TestCase):
                                   ((required(("verify", ACTIONS), ("ci", ACTIONS + 1)),), "not-configured",
                                    "grant_check_outside"),
                                   ((("workflows", ()),), "not-configured", "grant_workflow_rule"),
-                                  ((("code_scanning", ()),), "configured", "grant_scan_required"),
-                                  ((required(("verify", ACTIONS)),), "configured", "grant_scan_required"),
-                                  ((required(("ci", 7)),), "configured", "grant_check_outside"),
                                   ((("required_deployments", ()),), "not-configured", "grant_rule_unknown"),
                                   ((("file_path_restriction", ()),), "not-configured", "grant_rule_unknown"),
                                   ((("Deletion", ()),), "not-configured", "grant_rule_unknown"),
@@ -2960,9 +2956,14 @@ class Grant(unittest.TestCase):
                             ((outside, unpinned), "grant_check_outside"),
                             ((required(("a", None), ("b", 7)),), "grant_check_unpinned"),
                             ((required(("b", 7), ("a", None)),), "grant_check_outside"),
-                            ((("code_scanning", ()), ("workflows", ())), "grant_scan_required"),
+                            ((("code_scanning", ()), ("workflows", ())), "grant_workflow_rule"),
                             ((("x", ()), ("code_scanning", ())), "grant_rule_unknown")):
-            self.assertEqual(grant.refusal(rules, "configured", ACTIONS), code, rules)
+            self.assertEqual(grant.refusal(rules, "not-configured", ACTIONS), code, rules)
+
+    def test_default_setup_configured_refuses_the_grant_whatever_the_rules(self):
+        for rules in ((), INERT, (required(),), (required(("verify", ACTIONS)),), (("code_scanning", ()),),
+                      (("workflows", ()),), (required(("ci", 7)),), (("x", ()),)):
+            self.assertEqual(grant.refusal(rules, "configured", ACTIONS), "grant_scan_configured", rules)
 
     def test_what_is_in_no_shape_the_port_gives_is_unreadable(self):
         for rules in (None, [], list(INERT), ((),), (("deletion",),), (("deletion", (), ()),), (("deletion", []),),

@@ -2,14 +2,14 @@
 of 2026-12-13).
 
 0239 grants no push where anything the read of the base's workflows cannot see builds or reports on the branch. A
-required check is seen only where pinned to the Actions App; default setup reports under it too, so while configured
-an Actions check is refused.
+required check is seen only where pinned to the Actions App. Code scanning's default setup is such a builder in its
+own right, so while it is configured the grant is refused whatever the rules (the Solution Architect, 2026-12-14).
 
 `refusal(rules, scan, actions)` is None, or the code of the first rule that refuses the grant: `rules` from
 `adapters/settings.py`'s `branch_rules`, `scan` its `scan_setup` word, `actions` the Actions App's id.
 
 Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off, whatever its tools;
-classic protection and evaluate-mode rulesets wait for part 4.
+classic protection and evaluate-mode rulesets wait for part 4 and issue 1921.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ UNKNOWN = "grant_rule_unknown"          # a type not named inert, required_deplo
 UNPINNED = "grant_check_unpinned"       # a required check that any App or status may meet
 OUTSIDE = "grant_check_outside"         # a required check pinned to another App, an outside CI's
 WORKFLOWS = "grant_workflow_rule"       # a workflow required from another repo, or one the read may not see
-SCAN = "grant_scan_required"            # default setup, configured, may meet a required check or scanning rule
+SCAN = "grant_scan_configured"          # default setup, configured, builds and reports on the branch
 
 # The types `config/rulesets.json` and P-57 record that build and report nothing.
 INERT = ("creation", "update", "deletion", "non_fast_forward", "pull_request", "merge_queue")
@@ -49,22 +49,20 @@ def _rule(rule) -> bool:
 
 
 def refusal(rules, scan, actions):
-    """None where `rules` let the push grant stand, or the code of the first rule that refuses it."""
+    """None where `rules` and `scan` let the push grant stand, or the code of default setup or the first refusing rule."""
     if not (type(rules) is tuple and all(_rule(rule) for rule in rules) and _text(scan) and scan in SCAN_STATES
             and type(actions) is int and actions > 0):
         return UNREADABLE
+    if scan == CONFIGURED:
+        return SCAN
     for kind, checks in rules:
         for _, app in checks:
             if app is None:
                 return UNPINNED
             if app != actions:
                 return OUTSIDE
-            if scan == CONFIGURED:
-                return SCAN
         if kind == WORKFLOW:
             return WORKFLOWS
-        if kind == SCANNING and scan == CONFIGURED:
-            return SCAN
         if kind not in INERT + (REQUIRED, SCANNING):
             return UNKNOWN
     return None

@@ -4,6 +4,7 @@
 PASSES = ('tests.test_guards.Grant.test_rules_that_build_and_report_nothing_unseen_let_the_grant_stand',)
 REFUSES = ('tests.test_guards.Grant.test_each_rule_the_read_cannot_see_refuses_the_grant_by_its_code',
            'tests.test_guards.Grant.test_the_first_rule_that_refuses_gives_its_code')
+SCANNED = ('tests.test_guards.Grant.test_default_setup_configured_refuses_the_grant_whatever_the_rules',)
 SHAPE = ('tests.test_guards.Grant.test_what_is_in_no_shape_the_port_gives_is_unreadable',)
 
 TARGETS = ("guards/grant.py",)
@@ -14,8 +15,10 @@ MUTANTS = [
      '            if app != actions:\n                return OUTSIDE\n', '', REFUSES),
     ("a workflows rule is read as a rule of no known type", 'guards/grant.py',
      '        if kind == WORKFLOW:\n            return WORKFLOWS\n', '', REFUSES),
-    ("a code scanning rule refuses only where the default setup is off", 'guards/grant.py',
-     'if kind == SCANNING and scan == CONFIGURED:', 'if kind == SCANNING and scan != CONFIGURED:', PASSES + REFUSES),
+    ("default setup refuses the grant only where it is off", 'guards/grant.py',
+     '    if scan == CONFIGURED:\n        return SCAN\n', '    if scan != CONFIGURED:\n        return SCAN\n', PASSES),
+    ("default setup configured refuses only what a rule refuses", 'guards/grant.py',
+     '    if scan == CONFIGURED:\n        return SCAN\n', '', SCANNED),
     ("a rule of a type not named inert is let through", 'guards/grant.py',
      '        if kind not in INERT + (REQUIRED, SCANNING):\n            return UNKNOWN\n', '', REFUSES),
     ("a rule's type is read in any case and beside spaces", 'guards/grant.py',
@@ -38,8 +41,6 @@ MUTANTS = [
     ("rules of any kind of sequence are read", 'guards/grant.py',
      'if not (type(rules) is tuple and all(_rule(rule) for rule in rules)', 'if not (all(_rule(rule) for rule in rules)',
      SHAPE),
-    ("an Actions check passes while default setup is configured", 'guards/grant.py',
-     '            if scan == CONFIGURED:\n                return SCAN\n', '', REFUSES),
     ("a required rule's checks of another kind of sequence are read", 'guards/grant.py',
      ' and _text(rule[0]) and type(rule[1]) is tuple):', ' and _text(rule[0])):', SHAPE),
     ("a check of another kind of tuple is read", 'guards/grant.py',
