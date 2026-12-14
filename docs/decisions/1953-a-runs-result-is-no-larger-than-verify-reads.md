@@ -10,21 +10,22 @@ A Result's file is at most `RESULT_LARGEST`, four mebibytes; the bound that coun
 |---|---|
 | The reader | `verify` reads at most the bound and one byte of the Result's file, through no link or linked folder, and refuses one larger as `result_unreadable`. `apply` writes nothing. |
 | The writer | The `run` job writes no Result larger: it writes a failed one, `result_invalid`, with the Run's usage and no patch. |
-| The patch | No bound here: `effect/1` holds its text to 200,000 characters. |
+| The patch | No bound: `effect/1` holds its text to 200,000 characters. |
 | The folder | No bound. What the Engine's process adds is uploaded and unpacked, and opened by no job. |
-| A download | Each of the four, one in `verify` and three in `apply`, has a minute of its own. One that hangs fails its step, and the Run ends `environment` (design section 3.10). |
-| `apply`'s Result | `apply` downloads the Result only where `verify` succeeded (decision 0004); otherwise the outcome is `verify_failed`. |
+| A download | Each of the four, one in `verify` and three in `apply`, has one minute. One that hangs fails its step and its job, and the Run ends `environment` (design section 3.10) but as the limits say. |
+| `apply`'s Result | `apply` downloads it only where `verify` succeeded; otherwise the outcome is `run_failed` or `verify_failed`. |
 
 Limits:
-- A folder over-filled with other files, downloaded within the minute, is still unpacked in `apply`; a full disk fails the job, perhaps with no outcome.
-- `apply` reads the Result's file whole, once `verify` succeeded on the same artifact; that an artifact's bytes hold under its id is GitHub's word.
+- A disk filled by an over-filled folder fails the job, perhaps with no outcome.
+- `apply` reads the Result's file whole, after `verify`; that an artifact's bytes hold under its id is GitHub's word.
 - The patch's fetch owes its bound when built.
-- An upload has only its job's limit: a hung upload of the outcome leaves none. `apply`'s three downloads hung leave its steps nine of ten minutes.
-- Trial P-42 tried a `run:` step's limit; that a `uses:` step's fails alike is inferred; P-100 is owed.
+- An upload has only its job's limit: a hung upload of the outcome leaves none.
+- Cut, the reader's outcome's download makes a superseded Run `environment`; the advice's leaves the Result applied without advice and its failed job read as an attempt (issue 1964).
+- That a `uses:` step's limit fails as a `run:` step's did in trial P-42 is inferred; P-100 is owed.
 
 ## Why
 
-The Engine's process runs as the step's own user in a folder made before it starts, so no check inside the `run` job holds against it. The reading job it cannot reach. The writer's bound makes an honest Result too large say why. The figure is `advice/1`'s own.
+The Engine's process runs as the step's own user in a folder made before it starts, so no check inside the `run` job holds against it. The reading job it cannot reach. The writer's bound makes an honest Result too large say why.
 
 ## Boundaries
 
