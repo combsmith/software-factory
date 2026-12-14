@@ -13,6 +13,11 @@ P81_EACH = "tests.test_tools.ReviewOrderTrial.test_each_read_is_made_with_each_t
 P84 = "tools/trial_p84_left_issues.sh"
 P84_EACH = "tests.test_tools.LeftIssuesTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept"
 P84_REFUSED = "tests.test_tools.LeftIssuesTrial.test_each_refusal_comes_before_anything_is_minted"
+P98 = "tools/trial_p98_queue_reads.sh"
+P98_EACH = "tests.test_tools.QueueReadsTrial.test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept"
+P98_REFUSED = "tests.test_tools.QueueReadsTrial.test_each_refusal_comes_before_anything_is_minted"
+P98_OTHER = "tests.test_tools.QueueReadsTrial.test_a_mint_answered_other_access_than_asked_reads_nothing_and_its_token_is_revoked"
+P98_BOUNDS = "tests.test_tools.QueueReadsTrial.test_a_pull_request_of_one_digit_or_of_nine_is_taken_and_read"
 # Issue 502: the scripts that read an ACL above OUT, each named without its .sh (P-52's mutants are in its own file),
 # what they read it for, and the tests that hold the reading: the one that holds each to the same words first, as it
 # tells a change at once, then the one that runs each against an ACL.
@@ -81,7 +86,7 @@ RETRIED_1338 = 'if [ "$last" = 204 ] && [ -n "$failed" ]; then'
 CUT_1338 = "token may be live for up to an hour; no one holds it to revoke, so to end it sooner"
 
 
-TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_p84_left_issues.sh", "tools/trial_reader_reads.sh",)
+TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_p84_left_issues.sh", "tools/trial_p98_queue_reads.sh", "tools/trial_reader_reads.sh",)
 # Issue 1281: each family's read tells a curl that failed apart from an answer whose status line cannot be read.
 MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "tools/%s.sh" % script,
             '        [ "$%s" = 0 ] || why=' % ok, '        [ "$%s" = 1 ] || why=' % ok,
@@ -1126,6 +1131,52 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      ("tests.test_tools.LeftIssuesTrial.test_an_issue_of_one_digit_or_of_nine_is_taken_and_read",)),
     ("P-84 holds the first number's shape alone", P84, 'for name in names:\n', 'for name in names[:1]:\n', (P84_REFUSED,)),
     ('P-84 takes an issue named twice', P84, 'if names[0] == names[1]:', 'if False:', (P84_REFUSED,)),
+    # Trial P-98 (issue 711): its own; issue 1215's come from ACL_SCRIPTS and FAMILIES_1215.
+    ("P-98's token reaches every repo", P98, '"{\\"repositories\\":[\\"$name\\"],', '"{', (P98_EACH,)),
+    ("P-98's token is not narrowed", P98, '\\"permissions\\":{$2}}', '\\"permissions\\":{}}', (P98_EACH,)),
+    ("P-98's token is asked without its read of pull requests", P98, """'"contents":"write","metadata":"read","pull_requests":"read"'""",
+     """'"contents":"write","metadata":"read"'""", (P98_EACH,)),
+    ("P-98's token is asked without the write the queue step asks", P98, """'"contents":"write","metadata":"read","pull_requests":"read"'""",
+     """'"contents":"read","metadata":"read","pull_requests":"read"'""", (P98_EACH,)),
+    ('P-98 keeps a read without its redaction', P98,
+     '    (cd "$root" && python3 -I -S "$root/tools/redact_trial.py" < "$scratch/raw-$n" > "$out/clean-$n") 2> "$out/redacted-$n"\n',
+     '    cp "$scratch/raw-$n" "$out/clean-$n"; : > "$out/redacted-$n"\n', (P98_EACH,)),
+    ("P-98 reads no pull request before its threads", P98, '    call_one "$1" "GET /repos/$repo/pulls/$3" "$2" "$API/repos/$repo/pulls/$3"\n', '', (P98_EACH,)),
+    ("P-98 reads no threads", P98, '    asked_of "$1" threads "$2" "$3"\n', '', (P98_EACH,)),
+    ("P-98 reads no place in the queue", P98, '    asked_of "$1" queue "$2" "$3"\n', '', (P98_EACH,)),
+    ("P-98 reads the queue before the threads", P98, '    asked_of "$1" threads "$2" "$3"\n    asked_of "$1" queue "$2" "$3"\n',
+     '    asked_of "$1" queue "$2" "$3"\n    asked_of "$1" threads "$2" "$3"\n', (P98_EACH,)),
+    ("P-98 reads the queued pull request for the open one", P98, 'pull_reads "$1" open "$open"', 'pull_reads "$1" open "$queued"', (P98_EACH,)),
+    ("P-98 reads the open pull request alone", P98, '    pull_reads "$1" queued "$queued"\n', '', (P98_EACH,)),
+    ("P-98 asks fewer threads than the port does", P98, 'reviewThreads(first: 100)', 'reviewThreads(first: 50)', (P98_EACH,)),
+    ("P-98 asks the threads without who resolved each", P98, ' "\n                "resolvedBy { login databaseId __typename }', '"\n                "', (P98_EACH,)),
+    ("P-98 asks fewer entries of the queue than the port does", P98, 'entries(first: 20)', 'entries(first: 10)', (P98_EACH,)),
+    ("P-98 asks the queue of another branch", P98, 'branch: \\"main\\"', 'branch: \\"next\\"', (P98_EACH,)),
+    ("P-98 asks no entry of the pull request's own", P98, ' mergeQueueEntry { position state }', '', (P98_EACH,)),
+    ("P-98 sends a pull request's number as text", P98, '"pr": int(sys.argv[3])', '"pr": sys.argv[3]', (P98_EACH,)),
+    ("P-98 keeps no body it sent", P98, '-d @"$out/query-$((n + 1)).json"', '-d @"$out/query.json"', (P98_EACH,)),
+    ("P-98 keeps no pull request's place with a read", P98, ' \\"of\\": \\"$of\\",', '', (P98_EACH,)),
+    ("P-98 reads with a token of other access than it asked", P98, '"{$2}" "$repo" || same=0', '"{$2}" "$repo" || same=1', (P98_OTHER,)),
+    ("P-98 tells of other access and reads on", P98, '"nothing read, the token is revoked as the script stops, and the trial fails." >&2\n        exit 1\n',
+     '"nothing read, the token is revoked as the script stops, and the trial fails." >&2\n', (P98_OTHER,)),
+    ("P-98 keeps nothing of what the mint answered", P98, 'granted_as_asked "$out/token.json"', 'granted_as_asked /dev/null', (P98_EACH,)),
+    ("P-98 holds the answer against another repo than asked", P98, '"{$2}" "$repo" || same=0', '"{$2}" "$name" || same=0', (P98_EACH,)),
+    ("P-98 mints for the Factory's own repo", P98, ' or sys.argv[1] == "combsmith/software-factory":', ':', (P98_REFUSED,)),
+    ("P-98 mints for a repo the queue App is not installed on", P98, 'if sys.argv[1] not in app["installed_on"] or ', 'if ', (P98_REFUSED,)),
+    ("P-98's curl reads the Maintainer's configuration", P98, 'curl -q --max-time 30 -sS -i --suppress-connect-headers -H @-',
+     'curl --max-time 30 -sS -i --suppress-connect-headers -H @-',
+     ("tests.test_tools.QueueReadsTrial.test_curl_reads_no_configuration_of_the_maintainers",)),
+    ("P-98's raw answers may be kept inside the repo", P98, 'case "$scratch/" in "$root"/*)', 'case "$scratch/" in /nowhere/*)',
+     ("tests.test_tools.QueueReadsTrial.test_a_scratch_directory_inside_the_repo_is_refused_before_anything_is_minted",)),
+    ('P-98 takes any count of words', P98, 'if [ "$#" -ne 5 ]; then', 'if [ "$#" -lt 5 ]; then', (P98_REFUSED,)),
+    ('P-98 takes a number of any shape', P98, 'if not re.fullmatch(r"[1-9][0-9]{0,8}", name):', 'if not name:', (P98_REFUSED,)),
+    ("P-98 takes a number of any length", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]*"', (P98_REFUSED,)),
+    ("P-98 refuses a pull request of one digit", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{1,8}"', (P98_BOUNDS,)),
+    ("P-98 refuses a pull request of nine digits", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{0,7}"', (P98_BOUNDS,)),
+    ("P-98 holds the first number's shape alone", P98, 'for name in names:\n', 'for name in names[:1]:\n', (P98_REFUSED,)),
+    ('P-98 takes a pull request named twice', P98, 'if names[0] == names[1]:', 'if False:', (P98_REFUSED,)),
+    ("P-98 keeps a refused read as one answered 200", P98, '\\"status\\": $status},', '\\"status\\": 200},',
+     ("tests.test_tools.QueueReadsTrial.test_the_status_kept_is_the_last_heads",)),
     # Trial P-80 (issue 1075): its own, and P-54's that hold its tokens; the ACL family comes from ACL_SCRIPTS.
     ('P-80 loses a token still in the answer it holds when stopped', 'tools/trial_p80_branch_reads.sh',
      'if [ -z "$token" ] && [ -n "${minted:-}" ]; then',
