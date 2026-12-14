@@ -356,4 +356,7 @@ MUTANTS = [
     ("a replaced record's Check cells are read under the last heading that says Boundaries", 'tools/check_context.py',
      '    under = lines[lines.index("## Boundaries"):] if "## Boundaries" in lines else []\n', '    under = dict(_sections(text, "## ")).get("Boundaries", "").splitlines()\n',
      ('tests.test_tools.Context.test_a_replaced_record_may_name_a_file_that_is_gone',)),
+    ("only a replaced record's first Boundary row is read for its Check cell", 'tools/check_context.py',
+     'for line in table for cell in', 'for line in table[:3] for cell in',
+     ('tests.test_tools.Context.test_a_replaced_record_may_name_a_file_that_is_gone',)),
 ]

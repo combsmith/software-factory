@@ -7560,43 +7560,49 @@ class Context(unittest.TestCase):
         self.assertEqual(len(problems), 7, problems)
 
     def test_a_replaced_record_may_name_a_file_that_is_gone(self):
-        # Issue 1935: a replaced record's words are fixed, so a file they name can be removed; its Status's first
-        # paragraph and its Check cells may still change, and are read as before.
+        # Issue 1935: a replaced record's words are fixed, so a file they name can be removed.
         replaced, kept = "Status: replaced by `docs/decisions/0002-y.md`.", "`tests/test_x.py::test_y`"
         root = tree({"docs/decisions/0002-y.md": "", "docs/decisions/sub/x.md": "", "tools/here.py": "",
                      "tests/test_x.py": "def test_y():\n    pass\n"})
 
-        def found(status=replaced, decision="X.", boundary="B", check=kept, name="docs/decisions/0001-x.md", said=False):
-            text = ("# 0001. X\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\nY.\n\n## Boundaries\n\n"
-                    "| Boundary | Check |\n|---|---|\n| %s | %s |\n" % (status, decision, boundary, check))
+        head = "| Boundary | Check |\n|---|---|\n"
+
+        def found(status=replaced, decision="X.", boundary="B", check=kept, name="docs/decisions/0001-x.md", title="X",
+                  why="Y.", under=None, said=False):
+            under = head + "| %s | %s |\n" % (boundary, check) if under is None else under
+            text = ("# 0001. %s\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\n%s\n\n## Boundaries\n\n%s"
+                    % (title, status, decision, why, under))
             return text if said else check_context._references(root / name, text, root)
         gone = ("`tools/gone.py`", "Run python3 -m tools.gone.", "`tests/test_x.py::test_gone`", "[it](../gone.md)")
         for words in gone:
-            self.assertEqual(found(decision=words), [], words)
-            self.assertEqual(found(boundary=words), [], words)
-            self.assertEqual(found(status=replaced + "\n\n" + words), [], words)
-            self.assertEqual(len(found("Status: accepted.", decision=words)), 1, words)
-            # What can still change is held: the Status's first paragraph, and a row's Check cell.
-            self.assertEqual(len(found(check=kept + ", " + words)), 1, words)
+            for fixed in (dict(decision=words), dict(why=words), dict(title=words), dict(boundary=words),
+                          dict(status=replaced + "\n\n" + words)):
+                self.assertEqual(found(**fixed), [], fixed)
+                accepted = "Status: accepted." + fixed.get("status", "")[len(replaced):]
+                self.assertEqual(len(found(**dict(fixed, status=accepted))), 1, fixed)
+            # What can still change is held: the Status's first paragraph, and the Check cell of every row.
             self.assertEqual(len(found(status=replaced + "\n" + words)), 1, words)
+            for row in ("| B | %s, %s |\n| B | %s |\n" % (kept, words, kept), "| B | %s |\n| B | %s |\n" % (kept, words)):
+                self.assertEqual(len(found(under=head + row)), 1, row)
+        self.assertEqual(found("Status: replaced by\n`docs/decisions/0002-y.md`.", decision=gone[0]), [])
         self.assertTrue(caught(found("Status: replaced by `docs/decisions/0003-gone.md`.", decision=gone[0]),
                                "names docs/decisions/0003-gone.md, which is not in this repo"))
         for near in ("Status: replaced `docs/decisions/0002-y.md`.", "Status: accepted.\n\n" + replaced,
                      "Status: accepted. Later replaced by `docs/decisions/0002-y.md`."):
             self.assertEqual(len(found(near, decision=gone[0])), 1, near)
-        # Only a record is freed: a file in the folder whose name opens with no number, one in a folder below, another
-        # document.
+        # Only a record is freed.
         for name in ("docs/decisions/x.md", "docs/decisions/sub/0001-x.md", "docs/0001-x.md"):
             self.assertEqual(len(found(decision=gone[0], name=name)), 1, name)
         self.assertTrue(caught(found(decision="Fixed in #12."), "a bare issue or pull-request number"))
-        # What may change is read as tools/check_decisions.py tells it: a Status paragraph that runs into a heading, a
-        # fenced table under Boundaries, and the one heading spelt exactly, though a later one is spelt nearly so.
-        fenced = "| a | `tools/gone.py` |\n```\n\n| Boundary | Check |\n|---|---|\n| B | " + kept
-        again = "`tools/gone.py` |\n\n##  Boundaries\n\n| Boundary | Check |\n|---|---|\n| B | " + kept
-        for odd in (dict(status=replaced + "\n## Decision\n`tools/gone.py`"), dict(boundary="B |\n```\n" + fenced),
-                    dict(check=again)):
+        # What may change is read as tools/check_decisions.py tells it, which reads these three as records.
+        row, fine = "| B | `tools/gone.py` |\n", head + "| B | %s |\n" % kept
+        for odd in (dict(status=replaced + "\n## Decision\n`tools/gone.py`"), dict(under="```\n" + head + row + "```\n\n" + fine),
+                    dict(under=head + row + "\n##  Boundaries\n\n" + fine)):
             self.assertEqual(len(found(**odd)), 1, odd)
             self.assertEqual(len(check_decisions.parse(found(said=True, **odd))), 3, odd)
+        for twice in ("\n## Boundaries\n\n", "\n# Notes\n\n"):
+            self.assertEqual(len(found(under=head + row + twice + fine)), 1, twice)
+            self.assertEqual(len(found(under=fine + twice + head + row)), 1, twice)
 
     def test_a_number_without_its_title_is_caught(self):
         def found(text):

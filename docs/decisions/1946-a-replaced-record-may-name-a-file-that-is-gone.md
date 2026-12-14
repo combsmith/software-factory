@@ -4,7 +4,7 @@ Status: accepted. 2026-12-14, the Solution Architect's ruling on issue 1935. Ext
 
 ## Decision
 
-A record whose Status's first paragraph opens "Status: replaced by `" may name, in its fixed words, a path, a test or a module that is no longer in this repo. `_references` in `tools/check_context.py` holds the exact form.
+A record whose Status's first paragraph opens "Status: replaced by" and a backtick may name, in its fixed words, a path, a test or a module that is no longer in this repo. `_references` in `tools/check_context.py` holds the exact form.
 
 | Part of a replaced record | Read for what exists |
 |---|---|
