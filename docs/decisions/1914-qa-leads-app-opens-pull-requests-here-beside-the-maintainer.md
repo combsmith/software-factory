@@ -6,6 +6,8 @@ Status: accepted. 2026-12-13, the Solution Architect's ruling on issue 838. Exte
 
 `openers` in `config/hooks.json` lists two accounts: the Maintainer and qa-lead's App, `combsmith-sf-qa-lead[bot]`. The App is listed by its bot account's id, as a payload gives it in `user.id`, never the App's own id. Both are listed by the login and the id `config/controller.json` gives them, the App under `accounts.roles`. The App is qa-lead's because record 0219 names qa-lead's Run to open the draft, and record 0238 has it join before the first live opening.
 
+Record 0244's exemption for a pull request opened before its cutover and reopened stands. No Effect reopens a pull request, and every draft the App opens is opened after that cutover.
+
 Limits: a holder of the App's token can now open a pull request that passes `commits`, since a commit's name can be forged (record 0087). Review and the ruleset stop it, not this check. The App's grants, its Role and its Runs are decided elsewhere.
 
 ## Why
