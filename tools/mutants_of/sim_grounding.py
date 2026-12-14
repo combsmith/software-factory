@@ -4,10 +4,10 @@ TARGETS = ("sim/grounding.py",)
 MUTANTS = [
     # #196 PR 2a: the pass's entry, its reads and the pass record's bound.
     ("a link by hand is grounded by no fixture", 'sim/grounding.py',
-     '("P-61",), "trials/P-61.json", None),\n    # Seen in trials/P-48.json',
+     '("P-61",), ("trials/P-61.json", "trials/P-61.linked.json"), None),\n    # Seen in trials/P-48.json',
      '("P-61",), None, None),\n    # Seen in trials/P-48.json', ('tests.test_tools.Trials.test_p61_holds_what_grounds_its_three_rules',)),
     ("a pull request's close is grounded by no fixture", 'sim/grounding.py',
-     'a reopening clears its closed_at",\n     ("P-61",), "trials/P-61.json", None),',
+     'a reopening clears its closed_at",\n     ("P-61",), ("trials/P-61.json", "trials/P-61.linked.json"), None),',
      'a reopening clears its closed_at",\n     ("P-61",), None, None),', ('tests.test_tools.Trials.test_p61_holds_what_grounds_its_three_rules',)),
     ("a type change is grounded by no fixture", 'sim/grounding.py',
      'and the type before and after", ("P-61", "P-72"),\n     ("trials/P-61.json", "trials/P-72.json"), None),',

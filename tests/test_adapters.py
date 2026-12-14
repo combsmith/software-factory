@@ -6054,26 +6054,17 @@ def second_page(found: dict, body) -> dict:
 
 # Each grounded rule of the fake that the port does not read here, by why: the Controller's, the workflows' or a
 # person's, which no port reads (`controller`); the Kernel's, held by its own boundary tests, a race no port can read
-# (`kernel`); or the linked read's, which no trial has recorded in the port's own query yet (`shape`, issue 1932).
+# (`kernel`). Every grounded fixture is recorded in the shape its port asks (issues 807 and 1932).
 NOT_READ = {
     # The records port reads what GitHub lists and cannot see a Run it does not list: the race is the Kernel's, held by
     # the unidentified window (decision 0036).
     "a_new_run_is_listed_late": "kernel",
     "a_tick_can_be_lost": "controller",
     "a_pass_starts_its_successor": "controller", "a_public_event_starts_a_pass": "controller",
-    # Owed: the linked query of canary issue 123, whose links by hand P-61 read in its own query, and of issue 36,
-    # which pull request 38's keyword closed with no link.
-    "a_link_by_hand_is_timed": "shape",
-    # Owed: the REST timeline of canary pull request 120, which P-61 read by GraphQL. No read can show its closed_at
-    # cleared again: it is merged.
-    "a_pull_requests_close_and_reopening_are_timed": "shape",
-    # Owed: the linked query of canary issues 118 and 119, whose closer P-67 read in its own query. P-46 undid its
-    # edit, so no read can show the reference it added again.
-    "a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing": "shape",
     # The queue's writes, which the effects port does not make until the App that enqueues is granted contents: write.
     "an_app_enters_the_queue": "controller", "an_app_leaves_the_queue": "controller",
 }
-WHY = {"controller", "kernel", "shape"}
+WHY = {"controller", "kernel"}
 # Every response a trial shows GitHub refusing, by fixture and exchange, and whether a port asks it: a port's is read
 # as no answer, never as one (FR-56); a refusal recorded later fails here until it is placed. The push port hands its
 # three on as answers, which the push guard takes as none.
@@ -6340,8 +6331,12 @@ class Contract(unittest.TestCase):
             "the_queue_merges_on_its_required_checks": ({"P-2.no-pass", "P-2.queue-app", "P-2.port"}, self.queue_merged_read()),
             "a_closing_reference_is_read_from_any_pull_request": ({"P-33", "P-33.port"}, self.closing_read()),
             "who_changed_the_draft_flag_is_read": ({"P-33", "P-33.port"}, self.draft_flag_read()),
-            "a_draft_change_is_timed": ({"P-33", "P-33.port"}, self.draft_changes_read()),
+            "a_draft_change_is_timed": ({"P-33", "P-33.port", "P-33.linked"}, self.draft_changes_read()),
             "a_type_change_is_timed": ({"P-61", "P-72"}, self.type_changes_read()),
+            "a_link_by_hand_is_timed": ({"P-61", "P-61.linked"}, self.links_by_hand_read()),
+            "a_pull_requests_close_and_reopening_are_timed": ({"P-61", "P-61.linked"}, self.closes_and_reopenings_read()),
+            "a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing": (
+                {"P-46", "P-67", "P-33.linked", "P-67.linked"}, self.merge_closes_read()),
             "a_label_event_names_its_actor": ({"P-32", "P-32.port"}, self.label_actor_read()),
             "an_upload_turns_codeqls_success_neutral": ({"P-36", "P-36.port"}, self.upload_neutral_read()),
             "a_lens_review_opens_a_thread": ({"P-5", "P-5.port"}, self.lens_thread_read()),
@@ -6597,22 +6592,94 @@ class Contract(unittest.TestCase):
             and [c[3] for c in changed] == [at for _, at in recorded] \
             and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"]
 
+    @staticmethod
+    def linked_join(name: str, at: int) -> dict:
+        """The linked read's own query of an issue, as a `.linked` fixture's exchange `at` recorded it, through `joined`."""
+        asked = exchanges(name)[at]
+        issue = asked["response"]["body"]["data"]["repository"]["issue"]
+        return linked.joined(github.Replay([copy.deepcopy(asked)]), canary(), issue["number"], issue["updatedAt"],
+                             "2026-01-01T00:00:00Z")
+
+    @staticmethod
+    def linked_entry(name: str, at: int, join: dict) -> tuple:
+        """`(entry, whole)` of the pull request a `.linked` fixture recorded at `at`, its timeline next, through `entry`.
+        The sitting did not read who may write: a table answers."""
+        router = Router(github.Replay(copy.deepcopy(exchanges(name)[at:at + 2])),
+                        {"don-petry": "admin", "donpetry-bot": "write"})
+        got = pull.read(router, canary(), exchanges(name)[at]["response"]["body"]["number"])
+        made, whole, cut = linked.entry(router, got, person(), timeline.Accounts(router, canary(), MACHINE, {}), join, {})
+        return made, whole and not cut and linked.on_default(got)
+
     def draft_changes_read(self) -> bool:
-        """P-33.port: the linked read gives 38's three draft changes from its REST timeline, and its flag at a time
-        from them. That 37, opened as a draft, has none is P-33's own read: its REST timeline is owed (issue 1932)."""
+        """P-33.port: 38's three draft changes, from its REST timeline. P-33.linked: the linked read's entry of 38
+        gives the same three and its flag, so its flag at a time; and of 37, a draft still, no event."""
         opened = body("P-33", 0)["data"]["repository"]
         recorded = [(n["__typename"], n["createdAt"]) for n in opened["open"]["timelineItems"]["nodes"]]
         events, whole = timeline.events(github.Replay(self.p33_port("rest")),
                                         {"number": 38, "base": {"repo": {"full_name": canary()}}})
         changes = linked.drafts(events)
-        now = {"draft": False, "draft_events": changes}
-        return whole and [(c["action"], c["at"]) for c in changes] == [
+        join = self.linked_join("P-33.linked", 0)
+        (draft, draft_whole), (now, now_whole) = (self.linked_entry("P-33.linked", at, join) for at in (1, 3))
+        return whole and draft_whole and now_whole and [(c["action"], c["at"]) for c in changes] == [
             ("ready_for_review", "2026-10-20T21:15:03Z"), ("converted_to_draft", "2026-10-20T21:15:04Z"),
             ("ready_for_review", "2026-10-20T21:15:06Z")] \
             and [c["at"] for c in changes] == [at for _, at in recorded] \
             and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"] \
+            and (now["number"], now["draft"], now["draft_events"]) == (38, False, changes) \
             and [linked.draft_at(now, "2026-10-20T21:15:0%dZ" % s) for s in (4, 5, 6, 7)] == [True, True, True, False] \
+            and (draft["number"], draft["draft"], draft["draft_events"]) == (37, True, []) \
             and opened["draft"]["isDraft"] is True and opened["draft"]["timelineItems"]["nodes"] == []
+
+    def links_by_hand_read(self) -> bool:
+        """P-61: issue 123's two links by hand and the unlinking between them, each timed. P-61.linked: the linked
+        read's own query gives pull request 120 the same three, whole, and its entry lists them."""
+        p61 = [n for n in body("P-61", 10)["data"]["repository"]["issue"]["timelineItems"]["nodes"]
+               if n["__typename"] in linked.LINKS]
+        recorded = [{"action": linked.LINKS[n["__typename"]], "at": n["createdAt"]} for n in p61]
+        join = self.linked_join("P-61.linked", 0)
+        made, whole = self.linked_entry("P-61.linked", 1, join)
+        return whole and join["whole"] and join["links"] == {120: recorded} and made["link_events"] == recorded \
+            and [(e["action"], e["at"]) for e in recorded] == [
+                ("connected", "2026-11-13T13:09:50Z"), ("disconnected", "2026-11-13T13:09:59Z"),
+                ("connected", "2026-11-13T13:10:12Z")] \
+            and {(n["subject"]["__typename"], n["subject"]["number"]) for n in p61} == {("PullRequest", 120)}
+
+    def closes_and_reopenings_read(self) -> bool:
+        """P-61: pull request 120's closes and reopenings, each timed, and closedAt null once reopened, which no later
+        read shows of a merged one. P-61.linked: the linked read's entry of 120 gives each, the merge's close among
+        them."""
+        reads = [body("P-61", at)["data"]["repository"]["pullRequest"] for at in range(11)]
+        kinds = {"ClosedEvent": "closed", "ReopenedEvent": "reopened"}
+        recorded = [(kinds[n["__typename"]], n["createdAt"]) for n in reads[10]["timelineItems"]["nodes"]
+                    if n["__typename"] in kinds]
+        made, whole = self.linked_entry("P-61.linked", 1, self.linked_join("P-61.linked", 0))
+        closes = made["close_events"]
+        return whole and [(c["action"], c["at"]) for c in closes] == recorded \
+            and [c["action"] for c in closes] == ["closed", "reopened", "closed", "reopened", "closed"] \
+            and {(c["by"]["kind"], c["by"]["name"]) for c in closes} == {("machine_user", "donpetry-bot")} \
+            and closes[-1]["at"] == made["merged_at"] == made["closed_at"] == reads[10]["mergedAt"] \
+            and [r["closedAt"] for r in reads[7:10]] == [closes[2]["at"], None, closes[4]["at"]]
+
+    def merge_closes_read(self) -> bool:
+        """P-33.linked and P-67.linked: the linked read's own query names the pull request, never a commit, the closer
+        of each issue its merge closed. P-46: an edit after the merge added a reference and closed nothing; undone, it
+        is not read again."""
+        merged = self.linked_join("P-33.linked", 0)
+        made, whole = self.linked_entry("P-33.linked", 3, merged)
+        squashed = [self.linked_join("P-67.linked", at) for at in (0, 1)]
+        timed = body("P-67", 10)["data"]["repository"]
+        p67 = [{t["timelineItems"]["nodes"][0]["closer"]["number"]: t["timelineItems"]["nodes"][0]["createdAt"]}
+               for t in (timed["a"], timed["b"])]
+        edited = [body("P-46", at)["data"]["repository"] for at in (1, 4)]
+        named = [[n["number"] for n in e["pullRequest"]["closingIssuesReferences"]["nodes"]] for e in edited]
+        return whole and merged["whole"] and merged["closers"] == {38: "2026-10-20T21:18:38Z"} \
+            and merged["refs"] == {37, 38, 40} and not merged["commits"] and not merged["closed"] \
+            and (made["closed_issue_at"], made["merged_at"]) == ("2026-10-20T21:18:38Z", "2026-10-20T21:18:36Z") \
+            and [j["closers"] for j in squashed] == p67 == [{114: "2026-11-13T13:06:35Z"}, {116: "2026-11-13T13:01:18Z"}] \
+            and [j["refs"] for j in squashed] == [{114}, {116}] \
+            and all(j["whole"] and not j["commits"] and not j["closed"] and not j["links"] for j in squashed) \
+            and named == [[36], [36, 47]] and edited[1]["issue"]["state"] == "OPEN" \
+            and [n["__typename"] for n in edited[1]["issue"]["timelineItems"]["nodes"]] == ["CrossReferencedEvent"]
 
     def type_changes_read(self) -> bool:
         """P-72: the issues port's own query reads issue 130's three changes of type, each listed one read late, as
