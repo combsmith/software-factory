@@ -1634,7 +1634,9 @@ class Simulation(unittest.TestCase):
                       [lens, dict(person, opened_by=dict(world.STRANGER))]):
             self.assertEqual(resolving(clear)["resolved_by"], world.QUEUE_APP)
         # A person's open thread, one only the queue App resolved, or a writer's standing request breaks the world.
-        for threads, asked in (([lens, person], False),
+        for threads, asked in (([lens, person], False), ([lens, dict(person, opened_by=dict(world.COLLEAGUE))], False),
+                               ([lens, person, dict(person, id="Q", resolved=True, resolved_by=dict(world.MAINTAINER))],
+                                False),
                                ([lens, dict(person, resolved=True, resolved_by=dict(world.QUEUE_APP))], False),
                                ([lens], True)):
             with self.assertRaises(world.Broken):
