@@ -1014,7 +1014,7 @@ class Record(unittest.TestCase):
         self.assertEqual(pass_.deferral(short(), last, True, "2026-10-11T13:40:00Z"),
                          {"deferred_since": "2026-10-11T13:40:00Z", "deferred_passes": 1})
 
-    def test_an_issue_left_unread_carries_the_keyword_spans_the_records_before_gave(self):  # issues 985 and 994
+    def test_an_unread_issue_carries_its_keyword_spans(self):  # issues 985 and 994
         item, seen = dict(test_issue.ITEM), {"seen_at": test_issue.at(50), "gone_at": None}
         unread = lambda code, of=item: {"facts": {"item": of}, "title": None, "unread": code}
 
@@ -1046,7 +1046,7 @@ class Record(unittest.TestCase):
         self.assertEqual([(e["code"], sorted(e)) for e in faults["left_out"]],
                          [("not_facts", ["code", "item"])] + [("listed_twice", ["code", "item"])] * 2)
 
-    def test_the_keyword_spans_a_pass_record_carries_are_bounded(self):  # issue 985
+    def test_carried_keyword_spans_are_bounded(self):  # issue 985
         # An entry carries at most 25 pull requests of 8 spans each, and a record 10,000 spans, in its order: one past a
         # bound carries none, and is passed over as an entry written before the copy was.
         issue_ = lambda n: dict(test_issue.ITEM, number=n)

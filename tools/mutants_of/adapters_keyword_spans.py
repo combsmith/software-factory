@@ -9,7 +9,7 @@ K734_NEWEST = ("tests.test_adapters.KeywordSpans.test_the_spans_are_read_from_th
 K734_UNREAD = ("tests.test_adapters.KeywordSpans.test_pass_records_that_could_not_be_read_give_no_time_and_are_not_whole",)
 K734_UNLISTED = ("tests.test_adapters.KeywordSpans.test_a_pass_that_read_no_issue_is_passed_over_and_with_none_but_such_passes_the_chain_is_broken",)
 
-K985_COPY = ("tests.test_adapters.KeywordSpans.test_an_issue_left_unread_keeps_its_spans_through_the_copy_its_record_carries",)
+K985_COPY = ("tests.test_adapters.KeywordSpans.test_a_carried_copy_keeps_an_unread_issues_spans",)
 
 TARGETS = ("adapters/keyword_spans.py",)
 MUTANTS = [

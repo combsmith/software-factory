@@ -9946,7 +9946,7 @@ class KeywordSpans(unittest.TestCase):
                 self.assertEqual(self.spans(older, fault), ({7: [span(3)]}, None), code)
                 self.assertEqual(self.spans(fault), ({}, None), code)
 
-    def test_an_issue_left_unread_keeps_its_spans_through_the_copy_its_record_carries(self):  # issues 985 and 994
+    def test_a_carried_copy_keeps_an_unread_issues_spans(self):  # issues 985 and 994
         # Each pass that leaves the issue unread copies the spans the two records before it gave; the next reads on
         # from the copy. So a rival's keyword, seen before the skips, is still timed from that sight however many follow.
         for code in ("issue_budget", "pull_moved", "facts_unanswered"):
