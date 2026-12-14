@@ -161,7 +161,8 @@ class Select(unittest.TestCase):
                    + case % ("Parts", path % "'tools') / ('jobs'") + case % ("Grouped", path % "'tools/jobs'")
                    + case % ("Split", "pathlib.Path('tools') / 'jobs/stub.py'")
                    + case % ("Last", "'stub.py'") + case % ("Partial", path % "'tools'")
-                   + case % ("Other", path % "'pkg/jobs'") + case % ("Longer", "'mytools/jobs/stub.py'")}) as at:
+                   + case % ("Other", path % "'pkg/jobs'") + case % ("Longer", "'mytools/jobs/stub.py'")
+                   + case % ("Sibling", "pathlib.Path('tools/jobs') / 'other.py'")}) as at:
             # A module of code naming a script does not reach it: only a test class's own strings do.
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tools/jobs/stub.py",), {}),
                              ["tests.test_script.Whole", "tests.test_script.Prefixed", "tests.test_script.Parts",

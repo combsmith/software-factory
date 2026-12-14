@@ -66,6 +66,8 @@ MUTANTS = [
      'text == rel or text.endswith("/" + rel)', "text == rel", DATA),
     ("a file of data is not named by its last part alone", "tools/reach_run.py",
      '        if not rel.endswith(".py") and last in strings:\n', "        if False:\n", DATA),
+    ("a script's folders name it without its last part", "tools/reach_run.py",
+     "folders and last in pieces and", "folders and", SCRIPT),
     ("a script's last part written with a folder is not seen", "tools/reach_run.py",
      "folders and last in pieces and", "folders and last in strings and", SCRIPT),
     ("a path ending in a script's whole path inside a longer folder names it", "tools/reach_run.py",
