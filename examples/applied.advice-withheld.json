@@ -1,0 +1,22 @@
+{
+  "schema": "applied/1",
+  "run": "r_01JA7Q",
+  "release": "factory/v0.3.1",
+  "effects": [],
+  "findings": [],
+  "rulings": [],
+  "advisory": [
+    {
+      "lens": "astra",
+      "code": "advice_no_digest"
+    },
+    {
+      "lens": "kimi",
+      "code": "advice_not_delivered"
+    },
+    {
+      "lens": "sol",
+      "code": "dependency_failed"
+    }
+  ]
+}
