@@ -276,4 +276,13 @@ MUTANTS = [
     ("the run step reads the advise step's files whatever the switch says", 'harness/run.py',
      'if len(paths) > 9 and config["harness"].get(task.HAND_OVER) is True and',
      'if len(paths) > 9 and', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
+    # Decision 0000: the job writes no Result larger than verify takes (issue 1938).
+    ('the job writes a Result of any size', 'harness/run.py',
+     '    if len(data) > shared.RESULT_LARGEST:', '    if False:', ('tests.test_harness.Job.test_the_job_writes_no_result_larger_than_verify_takes',)),
+    ('a Result of the most bytes verify takes is written as invalid', 'harness/run.py',
+     '    if len(data) > shared.RESULT_LARGEST:', '    if len(data) >= shared.RESULT_LARGEST:', ('tests.test_harness.Job.test_the_job_writes_no_result_larger_than_verify_takes',)),
+    ('the job hands over the patch of a Result it did not write', 'harness/run.py',
+     '        patch, data = None, written(engine.failed(', '        data = written(engine.failed(', ('tests.test_harness.Job.test_the_job_writes_no_result_larger_than_verify_takes',)),
+    ("a Result past the bound loses the Run's usage", 'harness/run.py',
+     'engine.failed(the_task, "result_invalid", result["usage"])', 'engine.failed(the_task, "result_invalid", dict(result["usage"], turns=0))', ('tests.test_harness.Job.test_the_job_writes_no_result_larger_than_verify_takes',)),
 ]
