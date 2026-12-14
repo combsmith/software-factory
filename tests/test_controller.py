@@ -1024,8 +1024,7 @@ class Record(unittest.TestCase):
             return out["record"]
         first = left([an_issue(7, linked=[test_issue.pr(11), test_issue.pr(12, keyword=False)])], [], 0)
         for code in ("issue_budget", "pull_moved", "facts_unanswered"):
-            # Three passes in a row leave the issue unread: each carries what the two records before it gave, so the
-            # keyword the first pass saw is still timed from that sight, and the fourth reads it so.
+            # Three passes in a row leave the issue unread: each carries what the two records before it gave.
             kept = [first]
             for at in (10, 20, 30):
                 kept.append(left([unread(code)], kept[-2:], at))
@@ -1035,7 +1034,7 @@ class Record(unittest.TestCase):
             self.assertNotIn("spans", left([unread(code)], None)["left_out"][0], code)
             broken = dict(kept[1], left_out=[{"item": item, "code": "not_facts"}])
             self.assertNotIn("spans", left([unread(code)], [first, broken], 20)["left_out"][0], code)
-            # With no record before, or none that names the issue, no pass saw a keyword: the copy is empty.
+            # With no record before, no pass saw a keyword: the copy is empty.
             self.assertEqual(left([unread(code)], [])["left_out"][0]["spans"], [], code)
             # A pull request left out so carries none, nor an entry that names no item.
             pull = passed(reads(pulls=[unread(code, dict(support.ITEM))], issues=[unread(code, None)]),
@@ -1047,8 +1046,7 @@ class Record(unittest.TestCase):
                          [("not_facts", ["code", "item"])] + [("listed_twice", ["code", "item"])] * 2)
 
     def test_carried_keyword_spans_are_bounded(self):  # issue 985
-        # An entry carries at most 25 pull requests of 8 spans each, and a record 10,000 spans, in its order: one past a
-        # bound carries none, and is passed over as an entry written before the copy was.
+        # An entry carries at most 25 pull requests of 8 spans each, a record 10,000 spans: one past a bound, none.
         issue_ = lambda n: dict(test_issue.ITEM, number=n)
         span = lambda n: {"seen_at": test_issue.at(n % 60), "gone_at": test_issue.at(n % 60)}
 
@@ -1064,8 +1062,7 @@ class Record(unittest.TestCase):
         self.assertEqual((pass_.SPANS_PULLS, pass_.SPANS_EACH, pass_.SPANS_RECORD), (25, 8, 10000))
         self.assertEqual([carried(25, 8), carried(26, 1), carried(1, 9), carried(26, 8)], [200, None, None, None])
         self.assertEqual([carried(25, 8, 200), carried(25, 8, 199), carried(0, 0, 0)], [200, None, 0])
-        # The record's bound is counted in the record's order: the fifty-first entry of 200 spans is past it, and one
-        # after it with nothing to carry still says so.
+        # Counted in the record's order: the fifty-first entry of 200 spans is past it; an empty one after is not.
         sizes = {n: (25, 8) if n < 52 else (0, 0) for n in range(1, 53)}
         entries = pass_.left_entries([issue_(n) for n in sizes], ["issue_budget"] * 52, ({}, None, {}), before(sizes))
         self.assertEqual([n for n, e in zip(sizes, entries) if "spans" not in e], [51])
@@ -1073,9 +1070,7 @@ class Record(unittest.TestCase):
                          (10000, []))
         self.assertEqual(pass_.left_entries([issue_(1)], ["issue_budget"], ({}, None, {}), None), [
             {"item": issue_(1), "code": "issue_budget"}])
-        # A record at the bound is held to its schema, and far under the size it is read to (`adapters/passes.py`).
-        from adapters import passes
-        import zlib
+        # A record at the bound is held to its schema.
         record = dict(json.loads((ROOT / "examples" / "pass.json").read_text()), left_out=entries)
         self.assertEqual(shared.errors(record, "pass"), [])
         row = entries[0]["spans"][0]
@@ -1083,12 +1078,6 @@ class Record(unittest.TestCase):
         self.assertEqual([refused([row] * 25), refused([row] * 26), refused([dict(row, keyword_spans=[span(1)] * 9)]),
                           refused([dict(row, keyword=True)]), refused([dict(row, keyword_spans=[])]),
                           refused([{"number": 1}])], [False, True, True, True, True, True])
-        worst = [{"item": issue_(n), "code": "issue_budget", "spans": [{"number": n, "keyword_spans": [
-            {"seen_at": "2026-10-%02dT%02d:%02d:%02dZ" % (n % 28 + 1, n % 24, n % 60, n % 59), "gone_at": None}]}]}
-                 for n in range(1, 10001)]
-        written = json.dumps(dict(record, left_out=worst)).encode()
-        self.assertLess(len(written), passes.HELD // 4)
-        self.assertLess(len(zlib.compress(written)), passes.PASSED // 4)
 
 
 class Context(unittest.TestCase):

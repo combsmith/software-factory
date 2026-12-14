@@ -71,8 +71,11 @@ def carried(record: dict, item: dict):
     if not isinstance(named[0]["spans"], list):
         raise ValueError("a carried copy that is no list")
     # A copy is the spans whole, this pass counted by none: `after` holds each to its shape and adds nothing.
-    return {row["number"]: after({"keyword": None, "keyword_spans": row["keyword_spans"]}, None, False)
+    copy = {row["number"]: after({"keyword": None, "keyword_spans": row["keyword_spans"]}, None, False)
             for row in named[0]["spans"]}
+    if len(copy) != len(named[0]["spans"]):
+        raise ValueError("a pull request carried twice")
+    return copy
 
 
 def held(record: dict, item: dict):
@@ -90,21 +93,23 @@ def read(earlier, item: dict) -> tuple:
     if not isinstance(earlier, list):
         return {}, False
     try:
-        copies = [None if unlisted(record) else carried(record, item) for record in earlier]
-        kept = [record for record, copy in zip(earlier, copies) if copy is not None]
-        if earlier and not kept:
+        listed = [record for record in earlier if not unlisted(record)]
+        if earlier and not listed:
             return {}, None
-        earlier, copies = kept, [copy for copy in copies if copy is not None]
-        facts = [held(record, item) for record in earlier]
+        # A record passed over for this issue gives it no facts and no base, and still tells what its pass broke.
+        copies = [carried(record, item) for record in listed]
+        facts = [None if copy is None else held(record, item) for record, copy in zip(listed, copies)]
         bases = [at for at, found in enumerate(facts)
-                 if copies[at] is not False or found is not None and found["complete"]["linked"] is True]
+                 if isinstance(copies[at], dict) or found is not None and found["complete"]["linked"] is True]
         base = bases[-1] if bases else -1
-        spans = {} if not bases else copies[base] if copies[base] is not False \
+        spans = {} if not bases else copies[base] if isinstance(copies[base], dict) \
             else {pull["number"]: after(pull, facts[base]["read_at"], True) for pull in facts[base]["linked"]}
-        chained = bool(bases) or facts.count(None) == len(facts)
-        for record, found in zip(earlier[base + 1:], facts[base + 1:]):
+        chained = bool(bases) or facts.count(None) == len(facts) and None not in copies
+        for at in range(base + 1, len(listed)):
+            record, found = listed[at], facts[at]
             left = [entry["item"] for entry in record["left_out"]]
-            chained = chained and ISSUE_APPS not in record["alerts"] and item not in left and None not in left
+            chained = chained and ISSUE_APPS not in record["alerts"] and None not in left \
+                and (copies[at] is None or item not in left)
             for pull in found["linked"] if found is not None else ():
                 spans[pull["number"]] = after(dict(pull, keyword_spans=spans.get(pull["number"], [])),
                                               found["read_at"], False)

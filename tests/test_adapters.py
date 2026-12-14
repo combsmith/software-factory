@@ -9901,7 +9901,7 @@ class KeywordSpans(unittest.TestCase):
         # So is one that leaves out anything beside the one entry, even the same again, or raised that its issues' Apps
         # could not be told; and one whose issues cannot be read is no pass record.
         for left in ([unread, dict(unread, code="not_facts")], [dict(unread, code="not_facts"), unread], [unread, dict(unread)],
-                     [unread, {"item": self.ITEM, "code": "not_facts"}], [dict(unread, item=self.ITEM)],
+                     [unread, {"item": self.ITEM, "code": "facts_unanswered"}], [dict(unread, item=self.ITEM)],
                      [unread, {"item": dict(self.ITEM, number=42), "code": "facts_unanswered"}]):
             self.assertEqual(self.spans(older, seen_by(6, issues=[], left_out=left)), ({7: [span(3)]}, None), left)
         self.assertEqual(self.spans(older, seen_by(6, issues=[], left_out=[unread], alerts=["issue_apps_unreadable"])),
@@ -9922,23 +9922,27 @@ class KeywordSpans(unittest.TestCase):
         self.assertEqual(keyword_spans.UNLISTED, "issue_list_unreadable")
 
     def left(self, *rows, code="issue_budget", **more) -> dict:
-        """A record at minute 6 that left the issue out unread, its entry carrying `rows`, each `(number, spans)`."""
         entry = {"item": self.ITEM, "code": code, "spans": [{"number": n, "keyword_spans": spans} for n, spans in rows]}
         return seen_by(6, issues=[], left_out=[entry], **more)
 
     def test_a_record_that_left_the_issue_out_by_its_budget_is_passed_over_for_it_alone(self):  # decision 0234, (B)
-        # The pass did not finish reading the issue, so it saw nothing of it: with no copy of the spans, the base before
-        # it stands, for each code that says so (issue 994). With every record at hand so, the chain is broken.
+        # A pass that did not finish reading the issue saw nothing of it: the base before stands (issue 994).
         older = seen_by(3, [(7, True, [])])
         for code in ("issue_budget", "pull_moved", "facts_unanswered"):
             unread = {"item": self.ITEM, "code": code}
             self.assertEqual(self.spans(older, seen_by(6, issues=[], left_out=[unread])), ({7: [span(3)]}, True), code)
             self.assertEqual(self.spans(seen_by(3, issues=[], left_out=[unread]), seen_by(6, issues=[], left_out=[unread])),
                              ({}, None), code)
+            # What its pass broke for every issue is still told; beside a record naming no issue it is no first sight.
+            for more in ({"left_out": [unread, {"item": None, "code": "not_facts"}]}, {"left_out": [unread], "alerts": ["issue_apps_unreadable"]}):
+                self.assertEqual(self.spans(older, seen_by(6, issues=[], **more)), ({7: [span(3)]}, None), code)
+            for silent in ((seen_by(3, issues=[]), seen_by(6, issues=[], left_out=[unread])),
+                           (seen_by(3, issues=[], left_out=[unread]), seen_by(6, issues=[]))):
+                self.assertEqual(self.spans(*silent), ({}, None), code)
             # Another issue's entry passes nothing over.
             other = dict(unread, item=dict(self.ITEM, number=42))
             self.assertEqual(self.spans(seen_by(3, [(7, True, [])], left_out=[other])), ({7: [span(3)]}, True), code)
-        # A fault of the facts still breaks the chain, with a copy or without, alone or beside an entry that carries.
+        # A fault of the facts still breaks the chain, with a copy or without.
         for code in ("not_facts", "listed_twice"):
             for fault in (seen_by(6, issues=[], left_out=[{"item": self.ITEM, "code": code}]), self.left((7, [span(1)]), code=code),
                           dict(self.left((7, [span(1)])), left_out=self.left((7, [span(1)]))["left_out"]
@@ -9947,8 +9951,7 @@ class KeywordSpans(unittest.TestCase):
                 self.assertEqual(self.spans(fault), ({}, None), code)
 
     def test_a_carried_copy_keeps_an_unread_issues_spans(self):  # issues 985 and 994
-        # Each pass that leaves the issue unread copies the spans the two records before it gave; the next reads on
-        # from the copy. So a rival's keyword, seen before the skips, is still timed from that sight however many follow.
+        # Each pass that leaves the issue unread copies the spans the two records before gave; the next reads on.
         for code in ("issue_budget", "pull_moved", "facts_unanswered"):
             records = [seen_by(3, [(7, True, []), (8, False, [span(1)])])]
             for at in (6, 9, 12, 15):
@@ -9959,13 +9962,13 @@ class KeywordSpans(unittest.TestCase):
                 records.append(seen_by(at, issues=[], left_out=[entry]))
             self.assertEqual(shared.errors(dict(json.loads((ROOT / "examples" / "pass.json").read_text()),
                                                   left_out=records[-1]["left_out"]), "pass"), [])
-        # A copy is the newest base, and the record that carries it adds nothing of its own: no span opened or ended.
+        # A copy is the newest base, and its record adds nothing of its own.
         older = seen_by(3, [(7, True, []), (9, True, [])])
         self.assertEqual(self.spans(older, self.left((7, [span(1, 2)]), (8, [span(1)]))), ({7: [span(1, 2)], 8: [span(1)]}, True))
-        # A copy with no span is a base too: an issue left unread from its first listing is still seen first, not broken.
+        # A copy with no span is a base too: first sight.
         self.assertEqual(self.spans(self.left()), ({}, True))
         self.assertEqual(self.spans(dict(self.left(), now=minute(2)), self.left()), ({}, True))
-        # What the base's own record left out or raised breaks nothing; a record after it is read as after any base.
+        # The base's own record breaks nothing; a record after it is read as after any base.
         apps = {"alerts": ["issue_apps_unreadable"]}
         beside = self.left((7, [span(1)]), **apps)
         beside["left_out"].append({"item": None, "code": "not_facts"})
@@ -9988,9 +9991,10 @@ class KeywordSpans(unittest.TestCase):
         theirs = self.left((7, [span(1)]))
         theirs["left_out"][0]["item"] = dict(self.ITEM, number=42)
         self.assertEqual(self.spans(theirs), ({}, True))
-        # A copy that is no list of rows, or holds spans that are no list of objects, gives no time.
+        # A malformed copy gives no time.
         for bad in ({}, {7: [span(1)]}, "x", None, ["x"], [[["number", 7], ["keyword_spans", [span(1)]]]], [{"number": 7}],
                     [{"number": 7, "keyword_spans": {}}], [{"number": 7, "keyword_spans": [span(1), "x"]}],
+                    [{"number": 7, "keyword_spans": [span(1)]}] * 2,
                     [{"number": 7, "keyword_spans": [[["seen_at", minute(1)], ["gone_at", None]]]}]):
             wrong = self.left()
             wrong["left_out"][0]["spans"] = bad
