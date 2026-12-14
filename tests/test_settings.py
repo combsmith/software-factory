@@ -396,7 +396,7 @@ class Waiting(unittest.TestCase):
 
     @pending
     def test_the_push_grant_asks_the_rulesets(self):
-        # Decision 0239: the grant refuses on a ruleset in evaluate mode once the push loop asks for them (issue 1921).
+        # Decision 0239: the grant refuses on a ruleset in evaluate mode once the push loop asks for them (issue 1967).
         from harness import push_loop as loop
         self.assertIn("rulesets", loop.granted.__code__.co_names)
 
