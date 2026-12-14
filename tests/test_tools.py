@@ -19544,6 +19544,8 @@ class TokenTrialShell(unittest.TestCase):
                 (two, "o/n", dict(whole, repositories=[{"full_name": "o/m"}]), dict(same, repositories=["o/m"])),
                 (two, "o/n", dict(whole, repositories=[]), dict(same, repositories=[])),
                 (two, "o/n", dict(whole, repositories=["o/n"]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, repositories=[{"id": 1, "name": "n"}]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, permissions=dict(two, metadata="write")), dict(same, permissions=dict(two, metadata="write"))),
                 (two, "o/n", dict(whole, repositories="o/n"), dict(same, repositories=None)),
                 # A value of no grant's shape may be the token itself, and is kept as null.
                 (two, "o/n", dict(whole, permissions=token), dict(same, permissions=None)),

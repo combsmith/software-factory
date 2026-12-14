@@ -59,6 +59,8 @@ MUTANTS = [
      'except KeyError:\n    answer = None', ASKED),
     ("a trial takes what was asked when it cannot be read", "tools/token_trial.sh", 'except ValueError:\n    asked_for = None',
      'except ValueError:\n    asked_for = {}', ASKED),
+    ("a trial takes a repo answered without its name as the one asked", "tools/token_trial.sh",
+     'repo.get("full_name") if isinstance(repo, dict) else None', 'repo.get("full_name", sys.argv[3]) if isinstance(repo, dict) else None', ASKED),
     ("a trial takes an answer that says a thing twice", "tools/token_trial.sh", 'json.load(sys.stdin, object_pairs_hook=once)',
      'json.load(sys.stdin)', ASKED),
     ("a trial fails on a repo answered that is no object", "tools/token_trial.sh", 'repo.get("full_name") if isinstance(repo, dict) else None',
