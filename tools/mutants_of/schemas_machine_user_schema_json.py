@@ -19,4 +19,7 @@ MUTANTS = [
     ('the approving token may write any repository permission', 'schemas/machine-user.schema.json',
      '"additionalProperties": {\n                "const": "read"\n              }', '"additionalProperties": {\n                "enum": ["read", "write"]\n              }',
      ('tests.test_tools.Apps.test_what_the_machine_user_may_never_hold_has_a_counter_example',)),
+    ('the approving token may hold any organization permission', 'schemas/machine-user.schema.json',
+     '"No organization permission",\n              "const": {}', '"No organization permission",\n              "type": "object"',
+     ('tests.test_tools.Apps.test_what_the_machine_user_may_never_hold_has_a_counter_example',)),
 ]

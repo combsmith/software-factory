@@ -21,7 +21,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 APPS = json.loads((ROOT / "config" / "apps.json").read_text())
 CONTROLLER = json.loads((ROOT / "config" / "controller.json").read_text())
 # The approving token's repository grants, as the org owner read them (config/machine-user.json, issue 1018).
-GRANTS = json.loads((ROOT / "config" / "machine-user.json").read_text())["token"]["permissions"]["repository"]
+TOKEN = json.loads((ROOT / "config" / "machine-user.json").read_text())["token"]
+GRANTS = TOKEN["permissions"]["repository"]
+APPROVER = next(row for row in json.loads((ROOT / "config" / "credential-ages.json").read_text())["credentials"]
+                if row["name"] == "APPROVER_TOKEN")
 PACKAGES = ("adapters", "harness", "controller", "release")
 READ, WRITE = {"level": "read"}, {"level": "write"}
 
@@ -342,16 +345,16 @@ STEPS = {
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
 }
-# What the approving act's reads take that its token does not hold, as read on 2026-12-14 (issue 1018). Owed, not
-# ruled: whether the token gains them, and what a private Consumer's act does, is undecided.
+# The approving act's reads its token lacks, by level (issue 1018): owed, not ruled, as are private Consumers.
 APPROVING_OWED = {
-    ("adapters.acceptance._closing", "issues"), ("adapters.acceptance.labelled", "issues"),
-    ("adapters.issues.own", "issues"), ("adapters.timeline._paged", "issues"),
-    ("adapters.artifacts._listed", "actions"), ("adapters.artifacts.read", "actions"),
-    ("adapters.passes.find", "actions"), ("adapters.records._began", "actions"),
-    ("adapters.records._below", "actions"), ("adapters.records._slice", "actions"),
-    ("adapters.checks._read", "actions"), ("adapters.checks._read", "checks"),
+    ("adapters.artifacts._listed", "actions", R), ("adapters.artifacts.read", "actions", R),
+    ("adapters.passes.find", "actions", R), ("adapters.records._began", "actions", R),
+    ("adapters.records._below", "actions", R), ("adapters.records._slice", "actions", R),
+    ("adapters.checks._read", "actions", R), ("adapters.checks._read", "checks", R),
 }
+# The token's reach, owed too: decision 0055 says this repo alone.
+REACH_OWED = "all"
+
 # What a step is owed, by the issue that holds it, while that step is not live. None is owed now: the queue App's act
 # mints the pull_requests read its port takes (#711).
 OWED = {}
@@ -436,13 +439,22 @@ class TokenNeeds(unittest.TestCase):
         self.assertIn("adapters.identity.mint", reached("harness.read", "step"))     # as the reader's step mints one
 
     def test_the_approving_act_is_held_to_its_tokens_grants(self):
-        # Every request the act can reach is held to the grants recorded for its token, each at its level. The gap
-        # is owed exactly: one more is caught, and one closed is taken out of the owed set with it.
-        self.assertEqual(set(APPROVING) - set(RAW), set())
-        missing = set().union(*[short(GRANTS, leaf) for leaf in APPROVING])
+        # Each request the act reaches is held to its token's grants; the gap is owed exactly, by its level.
+        leaves = reached("harness.approve_step", "written")
+        self.assertEqual(leaves - set(RAW), set())
+        missing = {(leaf, permission, taken(leaf)[permission]) for leaf in leaves for _, permission in short(GRANTS, leaf)}
         self.assertEqual(sorted(missing - APPROVING_OWED), [])
         self.assertEqual(sorted(APPROVING_OWED - missing), [])
+        # The approval itself is a write: a read grant would not send it.
+        self.assertEqual(short({"pull_requests": "read"}, "adapters.effects.approve"),
+                         {("adapters.effects.approve", "pull_requests")})
+        # A narrowed reach is taken out of the owed reach with it.
+        self.assertEqual(TOKEN["repository_selection"], REACH_OWED)
 
+    def test_the_tokens_grants_were_read_after_its_last_rotation(self):
+        # A rotation after the read leaves the grants of a token that is gone.
+        self.assertGreaterEqual(TOKEN["read_on"], APPROVER["rotated_on"])
+        self.assertEqual(TOKEN["expires_on"], APPROVER["expires_on"])
 
 if __name__ == "__main__":
     unittest.main()

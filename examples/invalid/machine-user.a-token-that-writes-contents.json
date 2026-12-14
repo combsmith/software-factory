@@ -39,6 +39,7 @@
       "repository": {
         "actions_variables": "read",
         "contents": "write",
+        "issues": "read",
         "metadata": "read",
         "pull_requests": "write"
       },
@@ -47,6 +48,14 @@
     "expires_on": null,
     "read_on": "2026-12-14",
     "read_from": "browser: org settings, Personal access tokens, Active tokens, read by the org owner",
+    "reported": [
+      {
+        "permission": "issues",
+        "level": "read",
+        "on": "2026-12-14",
+        "how": "reported by the org owner on 2026-12-14 after widening"
+      }
+    ],
     "read_again": "at each rotation, the org owner reads the new token's page there and writes it here"
   }
 }
