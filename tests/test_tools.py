@@ -19524,28 +19524,50 @@ class TokenTrialShell(unittest.TestCase):
 
     def test_a_mints_answer_is_kept_beside_what_was_asked_and_fails_when_they_differ(self):  # issue 1028
         folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name))
-        asked = {"permissions": {"contents": "write", "metadata": "read"}, "repository_selection": "selected", "repositories": ["o/n"]}
-        whole = {"token": "t" * 8, "permissions": {"metadata": "read", "contents": "write"}, "repository_selection": "selected",
+        two, three = {"contents": "write", "metadata": "read"}, {"contents": "write", "metadata": "read", "pull_requests": "read"}
+        token = "T0kenT0ken"
+        whole = {"token": token, "permissions": {"metadata": "read", "contents": "write"}, "repository_selection": "selected",
                  "repositories": [{"full_name": "o/n", "id": 1}]}
         none = {"permissions": None, "repository_selection": None, "repositories": None}
-        for answer, answered in ((whole, asked),
-                                 (dict(whole, permissions={"metadata": "read"}), dict(asked, permissions={"metadata": "read"})),
-                                 (dict(whole, permissions=dict(asked["permissions"], issues="read")),
-                                  dict(asked, permissions=dict(asked["permissions"], issues="read"))),
-                                 (dict(whole, repository_selection="all"), dict(asked, repository_selection="all")),
-                                 (dict(whole, repositories=[{"full_name": "o/n"}, {"full_name": "o/m"}]), dict(asked, repositories=["o/n", "o/m"])),
-                                 (dict(whole, repositories=[{"full_name": "o/m"}]), dict(asked, repositories=["o/m"])),
-                                 (dict(whole, repositories=[]), dict(asked, repositories=[])),
-                                 (dict(whole, repositories=["o/n"]), dict(asked, repositories=[None])),
-                                 (dict(whole, repositories="o/n"), dict(asked, repositories=None)),
-                                 ({"token": "t" * 8}, none), ([whole], none)):
+        same = {"permissions": two, "repository_selection": "selected", "repositories": ["o/n"]}
+        twice = json.dumps(whole).replace('"repository_selection"', '"repository_selection": "all", "repository_selection"')
+        for want, repo, answer, answered in (
+                (two, "o/n", whole, same),
+                (three, "canary/repo", dict(whole, permissions=three, repositories=[{"full_name": "canary/repo"}]),
+                 dict(same, permissions=three, repositories=["canary/repo"])),
+                (two, "o/n", dict(whole, permissions={"metadata": "read"}), dict(same, permissions={"metadata": "read"})),
+                (two, "o/n", dict(whole, permissions=dict(two, issues="read")), dict(same, permissions=dict(two, issues="read"))),
+                (two, "o/n", dict(whole, permissions=dict(two, contents="read")), dict(same, permissions=dict(two, contents="read"))),
+                (two, "o/n", dict(whole, permissions=dict(two, contents="admin")), dict(same, permissions=dict(two, contents="admin"))),
+                (two, "o/n", dict(whole, repository_selection="all"), dict(same, repository_selection="all")),
+                (two, "o/n", dict(whole, repositories=[{"full_name": "o/n"}, {"full_name": "o/m"}]), dict(same, repositories=["o/n", "o/m"])),
+                (two, "o/n", dict(whole, repositories=[{"full_name": "o/m"}]), dict(same, repositories=["o/m"])),
+                (two, "o/n", dict(whole, repositories=[]), dict(same, repositories=[])),
+                (two, "o/n", dict(whole, repositories=["o/n"]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, repositories="o/n"), dict(same, repositories=None)),
+                # A value of no grant's shape may be the token itself, and is kept as null.
+                (two, "o/n", dict(whole, permissions=token), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, permissions=dict(two, contents=token)), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, permissions=dict(two, contents=["write"])), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, permissions={token: "read"}), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, repository_selection=token), dict(same, repository_selection=None)),
+                (two, "o/n", dict(whole, repository_selection=["selected"]), dict(same, repository_selection=None)),
+                (two, "o/n", dict(whole, repositories=[{"full_name": token}]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, repositories=[{"full_name": "o/n/" + token}]), dict(same, repositories=[None])),
+                (two, "o/n", {"token": token}, none), (two, "o/n", [whole], none),
+                (two, "o/n", '{"token": "%s", "cut' % token, none), (two, "o/n", twice, none),
+                # Nothing asked that can be read is never the access answered.
+                (None, "o/n", dict(whole, permissions=None), dict(same, permissions=None)),
+                ("{", "o/n", whole, same),
+                ({"contents": "all"}, "o/n", dict(whole, permissions={"contents": "all"}), dict(same, permissions=None))):
             kept = folder / "token.json"
+            sent = answer if isinstance(answer, str) else json.dumps(answer)
             done = subprocess.run(["sh", "-c", '. "$1" && granted_as_asked "$2" "$3" "$4"', "sh", str(ROOT / "tools" / "token_trial.sh"),
-                                   str(kept), json.dumps(asked["permissions"]), "o/n"], input=json.dumps(answer).encode(),
-                                  capture_output=True, timeout=10)
-            self.assertEqual((done.returncode, done.stdout, done.stderr), (0 if answered == asked else 1, b"", b""), answer)
+                                   str(kept), want if isinstance(want, str) else json.dumps(want), repo], input=sent.encode(), capture_output=True, timeout=10)
+            asked = {"permissions": want if want in (two, three) else None, "repository_selection": "selected", "repositories": [repo]}
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0 if answered == asked and asked["permissions"] else 1, b"", b""), answer)
             self.assertEqual(json.loads(kept.read_text()), {"asked": asked, "answered": answered})
-            self.assertNotIn("t" * 8, kept.read_text())
+            self.assertNotIn(token, kept.read_text())
 
 
 class SignalTraps(unittest.TestCase):

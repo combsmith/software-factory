@@ -30,17 +30,42 @@ head_status() {
 
 # What a mint answered beside its token: the answer comes on standard input, and the file $1 gets what was asked, the
 # permissions $2, as JSON, on the repo $3 alone, beside what was answered. It fails when the two differ, so a trial
-# stops on a token of other access than it asked (issue 1028). The token is never written.
+# stops on a token of other access than it asked (issue 1028). The token is never written: only a value of a grant's
+# own shape is kept, and any other, which may hold anything, is kept as null and fails.
 granted_as_asked() {
     python3 -I -S -c '
-import json, sys
-answer = json.load(sys.stdin)
+import json, re, sys
+
+def once(pairs):
+    if len({name for name, _ in pairs}) != len(pairs):
+        raise ValueError("a member named twice says two things")
+    return dict(pairs)
+
+def grant(given):
+    shaped = isinstance(given, dict) and all(
+        re.fullmatch(r"[a-z_]{1,40}", name)
+        and level in ("read", "write", "admin") for name, level in given.items())
+    return given if shaped else None
+
+def named(repo):
+    name = repo.get("full_name") if isinstance(repo, dict) else None
+    return name if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", name) else None
+
+try:
+    asked_for = grant(json.loads(sys.argv[2], object_pairs_hook=once))
+except ValueError:
+    asked_for = None
+try:
+    answer = json.load(sys.stdin, object_pairs_hook=once)
+except ValueError:
+    answer = None    # an answer that is no JSON, or says a thing twice, is kept as nothing answered
 answer = answer if isinstance(answer, dict) else {}
-repos = answer.get("repositories")
-asked = {"permissions": json.loads(sys.argv[2]), "repository_selection": "selected", "repositories": [sys.argv[3]]}
-answered = {"permissions": answer.get("permissions"), "repository_selection": answer.get("repository_selection"),
-            "repositories": [r.get("full_name") if isinstance(r, dict) else None for r in repos] if isinstance(repos, list) else None}
+repos, selection = answer.get("repositories"), answer.get("repository_selection")
+asked = {"permissions": asked_for, "repository_selection": "selected", "repositories": [sys.argv[3]]}
+answered = {"permissions": grant(answer.get("permissions")),
+            "repository_selection": selection if selection in ("all", "selected") else None,
+            "repositories": [named(repo) for repo in repos] if isinstance(repos, list) else None}
 with open(sys.argv[1], "w") as kept:
     json.dump({"asked": asked, "answered": answered}, kept, indent=2)
-sys.exit(0 if answered == asked else 1)' "$1" "$2" "$3"
+sys.exit(0 if asked_for is not None and answered == asked else 1)' "$1" "$2" "$3"
 }
