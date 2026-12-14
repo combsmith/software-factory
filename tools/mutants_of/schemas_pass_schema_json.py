@@ -29,4 +29,16 @@ MUTANTS = [
     ("an unlisted yes may be told at no moment", 'schemas/pass.schema.json',
      '        "required": [\n          "run",\n          "told_at"\n        ],',
      '        "required": [\n          "run"\n        ],', ('tests.test_controller.Record.test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form',)),
+    # Issue 985: the keyword spans a left-out entry carries.
+    ("a left-out entry may carry any number of pull requests' spans", 'schemas/pass.schema.json',
+     '            "maxItems": 25,\n', '', ('tests.test_controller.Record.test_the_keyword_spans_a_pass_record_carries_are_bounded',)),
+    ("a carried pull request may hold any number of spans", 'schemas/pass.schema.json',
+     '                  "maxItems": 8,\n', '', ('tests.test_controller.Record.test_the_keyword_spans_a_pass_record_carries_are_bounded',)),
+    ("a carried pull request may hold no span", 'schemas/pass.schema.json',
+     '                  "minItems": 1,\n', '', ('tests.test_controller.Record.test_the_keyword_spans_a_pass_record_carries_are_bounded',)),
+    ("a carried pull request may hold more than its spans", 'schemas/pass.schema.json',
+     '"additionalProperties": false,\n              "required": ["number", "keyword_spans"],',
+     '"additionalProperties": true,\n              "required": ["number", "keyword_spans"],', ('tests.test_controller.Record.test_the_keyword_spans_a_pass_record_carries_are_bounded',)),
+    ("a carried pull request may come without its spans", 'schemas/pass.schema.json',
+     '"required": ["number", "keyword_spans"],', '"required": ["number"],', ('tests.test_controller.Record.test_the_keyword_spans_a_pass_record_carries_are_bounded',)),
 ]

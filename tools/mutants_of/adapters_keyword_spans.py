@@ -9,6 +9,8 @@ K734_NEWEST = ("tests.test_adapters.KeywordSpans.test_the_spans_are_read_from_th
 K734_UNREAD = ("tests.test_adapters.KeywordSpans.test_pass_records_that_could_not_be_read_give_no_time_and_are_not_whole",)
 K734_UNLISTED = ("tests.test_adapters.KeywordSpans.test_a_pass_that_read_no_issue_is_passed_over_and_with_none_but_such_passes_the_chain_is_broken",)
 
+K985_COPY = ("tests.test_adapters.KeywordSpans.test_an_issue_left_unread_keeps_its_spans_through_the_copy_its_record_carries",)
+
 TARGETS = ("adapters/keyword_spans.py",)
 MUTANTS = [
     ("a keyword a pass record listed opens no span", 'adapters/keyword_spans.py',
@@ -148,9 +150,22 @@ MUTANTS = [
      '', K734_UNLISTED),
 ] + [
     ("a record that left the issue out by its budget breaks the chain", 'adapters/keyword_spans.py',
-     'if not unlisted(record) and not budgeted(record, item)]', 'if not unlisted(record)]', F849_SPANS),
+     '"spans" not in named[0]:\n        return None\n', '"spans" not in named[0]:\n        return False\n', F849_SPANS),
     ("any issue's left out by the budget passes its record over", 'adapters/keyword_spans.py',
-     'entry["item"] == item and entry["code"] == BUDGET', 'entry["code"] == BUDGET', F849_SPANS),
+     'named = [entry for entry in record["left_out"] if entry["item"] == item]', 'named = list(record["left_out"])', F849_SPANS),
     ("any left out of the issue passes its record over", 'adapters/keyword_spans.py',
-     'entry["item"] == item and entry["code"] == BUDGET', 'entry["item"] == item', F849_SPANS),
+     'if not named or any(entry["code"] not in CARRYING for entry in named):', 'if not named:', F849_SPANS),
+    # Issues 985 and 994: the copy of the spans an issue's left-out entry carries.
+    ("a copy of the spans is never a base", 'adapters/keyword_spans.py',
+     'if len(named) != 1 or "spans" not in named[0]:', 'if True:', K985_COPY),
+    ("two entries for the issue are a base", 'adapters/keyword_spans.py',
+     'if len(named) != 1 or "spans" not in named[0]:', 'if "spans" not in named[0]:', K985_COPY),
+    ("a carried copy that is no list is read", 'adapters/keyword_spans.py',
+     'if not isinstance(named[0]["spans"], list):', 'if False:', K985_COPY),
+    ("the record that carries a copy counts itself", 'adapters/keyword_spans.py',
+     'after({"keyword": None,', 'after({"keyword": True,', K985_COPY),
+    ("a copy with no span is no base", 'adapters/keyword_spans.py',
+     'copies[base] if copies[base] is not False \\', 'copies[base] if copies[base] \\', K985_COPY),
+    ("a whole record older than a copy is the base", 'adapters/keyword_spans.py',
+     'if copies[at] is not False or found is not None and', 'if found is not None and', K985_COPY),
 ]

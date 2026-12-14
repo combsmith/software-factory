@@ -751,7 +751,7 @@ class Record(unittest.TestCase):
         issue_moved = {"facts": {"item": dict(theirs)}, "title": None, "unread": "pull_moved"}
         first = passed(reads(pulls=[pr(42)], issues=[issue_moved], runs=[run()]), previous=[clean])
         self.assertEqual((first["alerts"], decisions(first), first["record"]["left_out"]),
-                         ([], decisions(alone), [{"item": theirs, "code": "pull_moved"}]))
+                         ([], decisions(alone), [{"item": theirs, "code": "pull_moved", "spans": []}]))
         self.assertEqual(shared.errors(first["record"], "pass"), [])
         again = dict(first["record"], now="2026-10-11T12:55:00Z")
         second = passed(reads(pulls=[pr(42)], issues=[issue_moved], runs=[run()]), previous=[clean, again])
@@ -1013,6 +1013,82 @@ class Record(unittest.TestCase):
         last = ({}, start, {pass_.key(skip["facts"]["item"]): [{"deferred_since": start, "deferred_passes": "2"}]})
         self.assertEqual(pass_.deferral(short(), last, True, "2026-10-11T13:40:00Z"),
                          {"deferred_since": "2026-10-11T13:40:00Z", "deferred_passes": 1})
+
+    def test_an_issue_left_unread_carries_the_keyword_spans_the_records_before_gave(self):  # issues 985 and 994
+        item, seen = dict(test_issue.ITEM), {"seen_at": test_issue.at(50), "gone_at": None}
+        unread = lambda code, of=item: {"facts": {"item": of}, "title": None, "unread": code}
+
+        def left(read, previous, at=10):
+            out = passed(reads(pulls=[], issues=read), now="2026-10-11T13:%02d:00Z" % at, previous=previous)
+            self.assertEqual(shared.errors(out["record"], "pass"), [])
+            return out["record"]
+        first = left([an_issue(7, linked=[test_issue.pr(11), test_issue.pr(12, keyword=False)])], [], 0)
+        for code in ("issue_budget", "pull_moved", "facts_unanswered"):
+            # Three passes in a row leave the issue unread: each carries what the two records before it gave, so the
+            # keyword the first pass saw is still timed from that sight, and the fourth reads it so.
+            kept = [first]
+            for at in (10, 20, 30):
+                kept.append(left([unread(code)], kept[-2:], at))
+                self.assertEqual(kept[-1]["left_out"][0]["spans"], [{"number": 11, "keyword_spans": [seen]}], (code, at))
+            self.assertEqual(keyword_spans.read(kept[-2:], item), ({11: [seen]}, True), code)
+            # The records before unread, or a chain they break, carry nothing: an empty copy would say first sight.
+            self.assertNotIn("spans", left([unread(code)], None)["left_out"][0], code)
+            broken = dict(kept[1], left_out=[{"item": item, "code": "not_facts"}])
+            self.assertNotIn("spans", left([unread(code)], [first, broken], 20)["left_out"][0], code)
+            # With no record before, or none that names the issue, no pass saw a keyword: the copy is empty.
+            self.assertEqual(left([unread(code)], [])["left_out"][0]["spans"], [], code)
+            # A pull request left out so carries none, nor an entry that names no item.
+            pull = passed(reads(pulls=[unread(code, dict(support.ITEM))], issues=[unread(code, None)]),
+                          now="2026-10-11T13:10:00Z", previous=[first])
+            self.assertEqual([sorted(e) for e in pull["record"]["left_out"]], [["code", "item"]] * 2, code)
+        # Nor does an issue whose facts are no facts, or one listed twice.
+        faults = left([dict(an_issue(7), facts=dict(an_issue(7)["facts"], state="x")), an_issue(8), an_issue(8)], [first])
+        self.assertEqual([(e["code"], sorted(e)) for e in faults["left_out"]],
+                         [("not_facts", ["code", "item"])] + [("listed_twice", ["code", "item"])] * 2)
+
+    def test_the_keyword_spans_a_pass_record_carries_are_bounded(self):  # issue 985
+        # An entry carries at most 25 pull requests of 8 spans each, and a record 10,000 spans, in its order: one past a
+        # bound carries none, and is passed over as an entry written before the copy was.
+        issue_ = lambda n: dict(test_issue.ITEM, number=n)
+        span = lambda n: {"seen_at": test_issue.at(n % 60), "gone_at": test_issue.at(n % 60)}
+
+        def before(sizes: dict) -> list:
+            return [{"issues": [], "alerts": [], "left_out": [
+                {"item": issue_(n), "code": "issue_budget",
+                 "spans": [{"number": pull + 1, "keyword_spans": [span(i) for i in range(spans)]} for pull in range(pulls)]}
+                for n, (pulls, spans) in sizes.items()]}]
+
+        def carried(pulls, spans, room=10000):
+            entry = pass_.left_entry(issue_(7), "issue_budget", ({}, None, {}), before({7: (pulls, spans)}), room)
+            return sum(len(row["keyword_spans"]) for row in entry["spans"]) if "spans" in entry else None
+        self.assertEqual((pass_.SPANS_PULLS, pass_.SPANS_EACH, pass_.SPANS_RECORD), (25, 8, 10000))
+        self.assertEqual([carried(25, 8), carried(26, 1), carried(1, 9), carried(26, 8)], [200, None, None, None])
+        self.assertEqual([carried(25, 8, 200), carried(25, 8, 199), carried(0, 0, 0)], [200, None, 0])
+        # The record's bound is counted in the record's order: the fifty-first entry of 200 spans is past it, and one
+        # after it with nothing to carry still says so.
+        sizes = {n: (25, 8) if n < 52 else (0, 0) for n in range(1, 53)}
+        entries = pass_.left_entries([issue_(n) for n in sizes], ["issue_budget"] * 52, ({}, None, {}), before(sizes))
+        self.assertEqual([n for n, e in zip(sizes, entries) if "spans" not in e], [51])
+        self.assertEqual((sum(len(row["keyword_spans"]) for e in entries for row in e.get("spans", ())), entries[51]["spans"]),
+                         (10000, []))
+        self.assertEqual(pass_.left_entries([issue_(1)], ["issue_budget"], ({}, None, {}), None), [
+            {"item": issue_(1), "code": "issue_budget"}])
+        # A record at the bound is held to its schema, and far under the size it is read to (`adapters/passes.py`).
+        from adapters import passes
+        import zlib
+        record = dict(json.loads((ROOT / "examples" / "pass.json").read_text()), left_out=entries)
+        self.assertEqual(shared.errors(record, "pass"), [])
+        row = entries[0]["spans"][0]
+        refused = lambda spans: bool(shared.errors(dict(record, left_out=[dict(entries[0], spans=spans)]), "pass"))
+        self.assertEqual([refused([row] * 25), refused([row] * 26), refused([dict(row, keyword_spans=[span(1)] * 9)]),
+                          refused([dict(row, keyword=True)]), refused([dict(row, keyword_spans=[])]),
+                          refused([{"number": 1}])], [False, True, True, True, True, True])
+        worst = [{"item": issue_(n), "code": "issue_budget", "spans": [{"number": n, "keyword_spans": [
+            {"seen_at": "2026-10-%02dT%02d:%02d:%02dZ" % (n % 28 + 1, n % 24, n % 60, n % 59), "gone_at": None}]}]}
+                 for n in range(1, 10001)]
+        written = json.dumps(dict(record, left_out=worst)).encode()
+        self.assertLess(len(written), passes.HELD // 4)
+        self.assertLess(len(zlib.compress(written)), passes.PASSED // 4)
 
 
 class Context(unittest.TestCase):
@@ -1924,8 +2000,8 @@ class Issues(unittest.TestCase):
         home = support.ITEM["repo"]
         budget = lambda n: {"facts": {"item": {"repo": home, "type": "issue", "number": n}}, "title": None, "unread": "issue_budget"}
         out, plain = passed(reads(issues=[an_issue(7), budget(8), budget(9)])), passed(reads(issues=[an_issue(7)]))
-        self.assertEqual(out["record"]["left_out"], [{"item": {"repo": home, "type": "issue", "number": n}, "code": "issue_budget"}
-                                                     for n in (8, 9)])
+        self.assertEqual(out["record"]["left_out"], [{"item": {"repo": home, "type": "issue", "number": n}, "code": "issue_budget",
+                                                      "spans": []} for n in (8, 9)])
         self.assertEqual(set(out["alerts"]) ^ set(plain["alerts"]), {"issue_budget_spent"})
         self.assertEqual(out["record"]["alerts"], sorted(out["alerts"]))
         self.assertEqual([d["item"]["type"] for d in decisions(out)], ["pull_request", "issue"])
@@ -2937,7 +3013,8 @@ class Entry(unittest.TestCase):
                                                     "combsmith-sf-business-analyst[bot]"})
         item = lambda n: {"repo": self.HOME, "type": "issue", "number": n}
         self.assertEqual([e["decision"]["item"] for e in record["issues"]], [item(5)])
-        self.assertEqual(record["left_out"], [{"item": item(6), "code": "pull_moved"}, {"item": item(9), "code": "facts_unanswered"}])
+        self.assertEqual(record["left_out"], [{"item": item(6), "code": "pull_moved", "spans": []},
+                                              {"item": item(9), "code": "facts_unanswered", "spans": []}])
         self.assertIn("facts_unreadable", record["alerts"])
         self.assertEqual([r for r in record["reads"] if r["read"] == "facts"], [{"read": "facts", "date": "2026-10-12T11:59:30Z", "age": 2}])
         shown = [i for i in files["view/items.json"]["items"] if i["url"].endswith("/issues/5")]
@@ -2977,7 +3054,8 @@ class Entry(unittest.TestCase):
         # each listed is left out as unread; the pull requests are decided as ever (issue 901).
         code, printed, files = entry_with([5, 8], recorded=False)
         self.assertEqual((code, spied["read"], files["pass.json"]["issues"]), (0, [], []))
-        self.assertEqual(files["pass.json"]["left_out"], [{"item": item(n), "code": "facts_unanswered"} for n in (5, 8)])
+        self.assertEqual(files["pass.json"]["left_out"], [{"item": item(n), "code": "facts_unanswered", "spans": []}
+                                                          for n in (5, 8)])
         self.assertEqual(len(files["pass.json"]["pull_requests"]), 1)
         # They were handed to the port as none to leave out, never as unread: it cannot take that (Carbon, Kimi).
         self.assertEqual(spied["listed"], [(self.HOME, since, ())])
@@ -3006,7 +3084,7 @@ class Entry(unittest.TestCase):
         self.assertEqual((code, [n for _, n, _ in spied["read"]]), (0, [3, 5, 9]))
         self.assertEqual(spied["controller"], [(CONTROLLER["accounts"]["controller"]["id"], "Bot")] * 3)
         self.assertEqual(([e["decision"]["item"] for e in files["pass.json"]["issues"]], files["pass.json"]["left_out"]),
-                         ([item(5)], [{"item": item(9), "code": "facts_unanswered"}]))
+                         ([item(5)], [{"item": item(9), "code": "facts_unanswered", "spans": []}]))
         # With no Controller App named the port is handed none, and nothing is told as its tracking issue.
         def unnamed(root, release):
             found = served(root, release)

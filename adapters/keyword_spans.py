@@ -17,9 +17,10 @@ Apps could not be told (its alert `issue_apps_unreadable`); or where records hol
 pass that read no issue at all, its list of issues unread, writes no record, or one whose `left_out`
 holds that one entry alone, with no item and the code `issue_list_unreadable` (issue 849), holds no issue and raised
 no `issue_apps_unreadable`: that record is passed over, as if not at hand, so one such pass costs a pass's window, and
-with every record at hand passed over the chain is broken. A record whose `left_out` names the issue with
-the code `issue_budget`, its pass's budget spent before the issue was read, is passed over so for that
-issue alone. Any other is read as any record is.
+with every record at hand passed over the chain is broken.
+
+A record naming the issue in `left_out` by codes of `CARRYING` alone is a base by its one entry's `spans`, or with
+none is passed over for it. Any other is read as any record is.
 No record at hand that holds or leaves out the issue, and none that raised that alert, is first sight: no pass saw a
 keyword, and the first that sees one opens its span. So a record that holds no issue and leaves none out, with no
 `served_from` or none open, is first sight too; and `served_from` set back to null and on again later loses the history
@@ -32,10 +33,7 @@ do spans that are no list, or a span that is no object. No network read is made 
 """
 from __future__ import annotations
 
-from controller.pass_ import ISSUE_APPS
-
-UNLISTED = "issue_list_unreadable"   # an entry of `left_out` with no item: the pass read no issue at all (issue 849)
-BUDGET = "issue_budget"     # an entry of `left_out` naming an issue the pass's budget left unread (issue 849)
+from controller.reads import CARRYING, ISSUE_APPS, UNLISTED
 
 
 def after(pull: dict, at: str, whole: bool) -> list:
@@ -62,10 +60,19 @@ def unlisted(record: dict) -> bool:
             and left[0]["item"] is None and left[0]["code"] == UNLISTED)
 
 
-def budgeted(record: dict, item: dict) -> bool:
-    """Whether `record`'s pass left the issue `item` unread for want of its budget, so that it is passed over for that
-    issue alone, as a pass that read no issue is for every one (issue 849, the Factory Builder's ruling (B))."""
-    return any(entry["item"] == item and entry["code"] == BUDGET for entry in record["left_out"])
+def carried(record: dict, item: dict):
+    """What `record` carries of the issue `item`: False where it is read as any record is; None where it is passed over
+    for that issue alone; else its one entry's spans, by pull request (issues 985 and 994)."""
+    named = [entry for entry in record["left_out"] if entry["item"] == item]
+    if not named or any(entry["code"] not in CARRYING for entry in named):
+        return False
+    if len(named) != 1 or "spans" not in named[0]:
+        return None
+    if not isinstance(named[0]["spans"], list):
+        raise ValueError("a carried copy that is no list")
+    # A copy is the spans whole, this pass counted by none: `after` holds each to its shape and adds nothing.
+    return {row["number"]: after({"keyword": None, "keyword_spans": row["keyword_spans"]}, None, False)
+            for row in named[0]["spans"]}
 
 
 def held(record: dict, item: dict):
@@ -83,14 +90,17 @@ def read(earlier, item: dict) -> tuple:
     if not isinstance(earlier, list):
         return {}, False
     try:
-        kept = [record for record in earlier if not unlisted(record) and not budgeted(record, item)]
+        copies = [None if unlisted(record) else carried(record, item) for record in earlier]
+        kept = [record for record, copy in zip(earlier, copies) if copy is not None]
         if earlier and not kept:
             return {}, None
-        earlier = kept
+        earlier, copies = kept, [copy for copy in copies if copy is not None]
         facts = [held(record, item) for record in earlier]
-        bases = [at for at, found in enumerate(facts) if found is not None and found["complete"]["linked"] is True]
+        bases = [at for at, found in enumerate(facts)
+                 if copies[at] is not False or found is not None and found["complete"]["linked"] is True]
         base = bases[-1] if bases else -1
-        spans = {pull["number"]: after(pull, facts[base]["read_at"], True) for pull in facts[base]["linked"]} if bases else {}
+        spans = {} if not bases else copies[base] if copies[base] is not False \
+            else {pull["number"]: after(pull, facts[base]["read_at"], True) for pull in facts[base]["linked"]}
         chained = bool(bases) or facts.count(None) == len(facts)
         for record, found in zip(earlier[base + 1:], facts[base + 1:]):
             left = [entry["item"] for entry in record["left_out"]]

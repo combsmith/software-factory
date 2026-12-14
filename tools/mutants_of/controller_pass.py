@@ -12,6 +12,8 @@ F849_UNLISTED = ("tests.test_controller.Issues.test_an_issue_list_read_short_rai
 LASTED = ("tests.test_controller.Record.test_the_records_carry_how_long_a_deferral_on_facts_read_short_has_lasted",)
 LASTED_ISSUE = ("tests.test_controller.Record.test_the_records_carry_how_long_an_issues_deferral_on_facts_read_short_has_lasted",)
 SKIPPED = ("tests.test_controller.Record.test_an_issue_the_budget_skips_keeps_its_deferral_and_reaches_its_bound",)
+CARRIED = ("tests.test_controller.Record.test_an_issue_left_unread_carries_the_keyword_spans_the_records_before_gave",)
+CARRY_BOUND = ("tests.test_controller.Record.test_the_keyword_spans_a_pass_record_carries_are_bounded",)
 HAND_PASS = ('tests.test_controller.Record.test_a_hand_approval_merged_between_passes_stays_information',)
 GITHUB_WAIT = ("tests.test_controller.Context.test_a_github_limit_defers_a_pushing_roles_runs_in_its_installation_until_its_reset",)
 RERUN = ("tests.test_controller.Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read",)
@@ -605,7 +607,7 @@ MUTANTS = [
      'held = [] if found else skipped.get(key(entry["facts"]["item"]), [])', 'held = []', SKIPPED),
     ("a budget skip counts as a pass", 'controller/pass_.py', 'deferred_passes=held[1])', 'deferred_passes=held[1] + 1)', SKIPPED),
     ("any left-out entry carries a deferral", 'controller/pass_.py',
-     'if code == reads_.BUDGET and entry["item"] is not None and', 'if entry["item"] is not None and', SKIPPED),
+     'if code == reads_.BUDGET and issue_ else None', 'if issue_ else None', SKIPPED),
     ("a budget skip of an issue not deferring carries a count", 'controller/pass_.py',
      '    if held is not None:\n        entry.update(deferred_since=held[0], deferred_passes=held[1])\n',
      '    if code == reads_.BUDGET:\n        entry.update(deferred_since=(held or [None])[0], deferred_passes=(held or [0, 1])[1])\n',
@@ -708,4 +710,27 @@ MUTANTS = [
     ('a good stamp loses to one stamped again in the newer record', 'controller/pass_.py',
      'first_read[e["run"]] = min(at, first_read.get(e["run"], at))',
      'first_read[e["run"]] = at', ('tests.test_advisory_token.Alert.test_either_record_before_carries_it_and_the_earliest_stamp_holds',)),
+    # Issues 985 and 994: an issue a pass did not finish reading carries its keyword spans on its left-out entry.
+    ("an issue left unread carries no spans", 'controller/pass_.py',
+     '    if code in reads_.CARRYING and issue_:\n', '    if False:\n', CARRIED),
+    ("a pull request left out carries spans", 'controller/pass_.py',
+     '    if code in reads_.CARRYING and issue_:\n', '    if code in reads_.CARRYING and entry["item"] is not None:\n', CARRIED),
+    ("an issue left out for a fault of its facts carries spans", 'controller/pass_.py',
+     '    if code in reads_.CARRYING and issue_:\n', '    if issue_:\n', CARRIED),
+    ("records before that were unread carry an empty copy", 'controller/pass_.py',
+     'left_entries(left_out, why, last, None if previous is None else before)', 'left_entries(left_out, why, last, before)', CARRIED),
+    ("a broken chain carries its spans", 'controller/pass_.py',
+     'if whole is True and len(sizes) <= SPANS_PULLS', 'if len(sizes) <= SPANS_PULLS', CARRIED),
+    ("an entry carries any number of pull requests' spans", 'controller/pass_.py',
+     'whole is True and len(sizes) <= SPANS_PULLS and all(', 'whole is True and all(', CARRY_BOUND),
+    ("an entry of 25 pull requests carries none", 'controller/pass_.py',
+     'len(sizes) <= SPANS_PULLS', 'len(sizes) < SPANS_PULLS', CARRY_BOUND),
+    ("a pull request's copy carries any number of spans", 'controller/pass_.py',
+     ' and all(n <= SPANS_EACH for n in sizes)', '', CARRY_BOUND),
+    ("a pull request's copy of 8 spans is not carried", 'controller/pass_.py',
+     'all(n <= SPANS_EACH for n in sizes)', 'all(n < SPANS_EACH for n in sizes)', CARRY_BOUND),
+    ("a record carries any number of spans", 'controller/pass_.py', ' and sum(sizes) <= room:', ':', CARRY_BOUND),
+    ("a record's last span of room is not given", 'controller/pass_.py', 'sum(sizes) <= room:', 'sum(sizes) < room:', CARRY_BOUND),
+    ("each entry is given the whole record's room", 'controller/pass_.py',
+     '        room -= sum(len(row["keyword_spans"])', '        room == sum(len(row["keyword_spans"])', CARRY_BOUND),
 ]

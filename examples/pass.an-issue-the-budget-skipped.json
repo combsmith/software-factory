@@ -31,7 +31,18 @@
       },
       "code": "issue_budget",
       "deferred_since": "2026-10-11T12:30:00Z",
-      "deferred_passes": 2
+      "deferred_passes": 2,
+      "spans": [
+        {
+          "number": 11,
+          "keyword_spans": [
+            {
+              "seen_at": "2026-10-11T12:20:00Z",
+              "gone_at": null
+            }
+          ]
+        }
+      ]
     }
   ]
 }
