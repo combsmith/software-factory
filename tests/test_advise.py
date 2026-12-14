@@ -4,6 +4,7 @@ asked, its Result written, and the Run's cost true wherever it stops (decision 0
 Nothing here reaches the network: the transport is a stand-in that keeps what it was sent and answers from a list."""
 from __future__ import annotations
 
+import concurrent.futures
 import hashlib
 import io
 import json
@@ -145,7 +146,7 @@ def cost_in(base: pathlib.Path) -> dict:
 
 
 def advised(answers, env=None, first: bool = False, readers=None, mid: bool = False, clock=None, noise=None,
-            deletes=(), **made) -> tuple:
+            deletes=(), apart=None, **made) -> tuple:
     """`({lens: Result}, the stand-in, the clock)` of one run of the step, each Result held to advice/1 and its digest.
     With `first`, `harness.unasked` runs before it, as in the workflow; with `mid`, the cost file is read at each send."""
     with tempfile.TemporaryDirectory() as where:
@@ -160,7 +161,8 @@ def advised(answers, env=None, first: bool = False, readers=None, mid: bool = Fa
             stand_in.before = cost_in(base)
         root = ROOT if readers is None else release_of(base, readers)
         written = advise.job("task", "advice", KEYED if env is None else env, root=root, base=base, transport=stand_in,
-                             clock=clock, sleep=clock.sleep, **({} if noise is None else {"noise": noise}))
+                             clock=clock, sleep=clock.sleep, **({} if noise is None else {"noise": noise}),
+                             **({} if apart is None else {"apart": apart}))
         results = {}
         for lens, digest in written:
             data = (base / "advice" / ("advice.%s.json" % lens)).read_bytes()
@@ -173,6 +175,23 @@ def advised(answers, env=None, first: bool = False, readers=None, mid: bool = Fa
         stand_in.cost = cost_in(base)
         assert stand_in.cost["run"] == made.get("run", RUN)
         return results, stand_in, clock
+
+
+def meeting(n: int):
+    """Where `n` threads meet: the one at place i says it is there and waits, at most 5 seconds, for the rest."""
+    here = [concurrent.futures.Future() for _ in range(n)]
+
+    def at(place: int) -> None:
+        here[place].set_result(None)
+        for other in here:
+            other.result(timeout=5)
+    return at
+
+
+def one_by_one(lanes: list) -> None:
+    """The lanes run one after another, so that one stand-in answers them in a known order."""
+    for lane in lanes:
+        lane()
 
 
 def codes(results: dict) -> dict:
@@ -381,7 +400,7 @@ class Advise(unittest.TestCase):
             changed["readers"]["kimi"]["host"] = bedrock
         azure_key, bedrock_key = "a" * 32, "b" * 32
         # With both secrets, each reader is reached at its host under its own family's key, and never the other's.
-        results, azure_, _ = advised([response(), completion()], readers=moved,
+        results, azure_, _ = advised([response(), completion()], readers=moved, apart=one_by_one,
                                      env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_BEDROCK_KEY=bedrock_key))
         self.assertEqual(codes(results), BOTH)
         self.assertEqual({(host, key) for host, key, _ in azure_.made},
@@ -420,6 +439,95 @@ class Advise(unittest.TestCase):
         results, _, _ = advised([], env=dict(FIRST, ADVISORY_BEDROCK_KEY=bedrock_key),
                                 noise=lambda n: made.append(n) or b"0" * n)
         self.assertEqual((codes(results), made), ({lens: ("failed", "no_key", 0, 0) for lens in ("astra", "kimi")}, []))
+
+    def test_each_host_familys_readers_are_asked_in_a_lane_of_their_own(self):
+        bedrock, bedrock_key = "bedrock-runtime.us-west-2.amazonaws.com", "b" * 32
+        env = dict(KEYED, ADVISORY_BEDROCK_KEY=bedrock_key)
+
+        def moved(changed: dict) -> None:
+            changed["readers"]["kimi"]["host"] = bedrock
+
+        def running(request: dict):
+            if request["act"] == "chat":
+                return completion()
+            return response("cancelled", "") if request["act"] == "cancel" else response("in_progress", "")
+        last = advise.WHOLE - advise.POLL
+        # In one lane, astra's turn leaves kimi's share; in a lane of its own, no other lane's share is taken from it,
+        # whichever lane ends first, and the Results are written in `advisory`'s order all the same.
+        results, _, _ = advised(running, env=env)
+        self.assertEqual(results["astra"]["usage"]["seconds"], last - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT)
+        results, azure_, _ = advised(running, env=env, readers=moved, apart=lambda lanes: [lane() for lane in reversed(lanes)])
+        self.assertEqual((list(results), results["astra"]["usage"]["seconds"]), (["astra", "kimi"], last))
+        self.assertEqual((codes(results)["kimi"], azure_.sent[0]["act"]), (("completed", None, 0, 1), "chat"))
+        self.assertEqual(spent(azure_)[0], 2)       # the cost file counts the ask of each lane
+        # A family's two hosts are one lane: astra's turn leaves kimi's share, on another Azure resource all the same.
+        results, _, _ = advised(running, env=env, readers=lambda changed: changed["readers"]["kimi"].update(
+            host="another-resource.services.ai.azure.com"))
+        self.assertEqual(results["astra"]["usage"]["seconds"], last - config()["readers"]["kimi"]["share"] - advise.DELETE_WAIT)
+        # The Results are in `advisory`'s order, not their names' nor their lanes' end.
+
+        def first_kimi(changed: dict) -> None:
+            moved(changed)
+            changed["advisory"] = ["coderabbit", "kimi", "astra"]
+        results, _, _ = advised(running, env=env, readers=first_kimi, apart=lambda lanes: [lane() for lane in reversed(lanes)])
+        self.assertEqual(list(results), ["kimi", "astra"])
+        # The lanes run at once: each lane's first ask waits until the other's is sent too.
+        both = meeting(2)
+
+        def met(request: dict):
+            if request["act"] in ("create", "chat"):
+                both(("create", "chat").index(request["act"]))
+            return completion() if request["act"] == "chat" else response()
+        results, azure_, _ = advised(met, env=env, readers=moved)
+        self.assertEqual(codes(results), BOTH)
+        self.assertEqual(spent(azure_), (2, round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)))
+        # Three lanes at once, each on a thread of its own: two workers and the caller's.
+        three, met_ = meeting(3), []
+        advise.together([lambda n=n: met_.append(three(n)) for n in range(3)])
+        self.assertEqual(len(met_), 3)
+        # A lane that raises has it raised once every lane has ended, the first's own included.
+        ended, done = [], concurrent.futures.Future()
+
+        def slow() -> None:
+            done.result(timeout=5)
+            ended.append("slow")
+
+        def interrupted() -> None:
+            done.set_result(None)
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            advise.together([interrupted, slow])
+        self.assertEqual(ended, ["slow"])
+        with self.assertRaises(ValueError):
+            advise.together([lambda: ended.append("first"), lambda: int("x")])
+        self.assertEqual(ended, ["slow", "first"])
+        advise.together([])
+        # A stop the step's thread takes while another lane still asks is counted at the asks reserved, at no known
+        # cost: that lane's asks go on past the count.
+        asking, free = concurrent.futures.Future(), concurrent.futures.Future()
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+
+        def held(request: dict):
+            asking.set_result(None)
+            free.result(timeout=5)
+            return completion()
+
+        def stopped(each: list) -> None:
+            pool.submit(each[1])
+            asking.result(timeout=5)
+            raise KeyboardInterrupt
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            root, clock = release_of(base, moved), Clock()
+            try:
+                with self.assertRaises(KeyboardInterrupt):
+                    advise.job("task", "advice", env, root=root, base=base, transport=Azure(held), clock=clock,
+                               sleep=clock.sleep, apart=stopped)
+                self.assertEqual(spent(cost_in(base)), (4, None))
+            finally:
+                free.set_result(None)
+                pool.shutdown(wait=True)
 
     def test_a_task_file_is_read_through_no_link_and_never_whole(self):
         # A link at the diff or the rules asks no reader, and nothing it points to is sent (issue 1590).
@@ -519,7 +627,7 @@ class Advise(unittest.TestCase):
                           {"status": 429, "headers": {"retry-after": "3600"}, "body": {"error": exhausted}},
                           {"status": 429, "headers": {}, "body": "quota exceeded"}):
                 answers = [response(), quota] if order[1] == "astra" else [quota, response()]
-                results, azure_, clock = advised(answers, readers=moved, env=env)
+                results, azure_, clock = advised(answers, readers=moved, env=env, apart=one_by_one)
                 self.assertEqual(codes(results), {"astra": ("completed", None, 1, 1), "kimi": ("incomplete", "rate_limited", 0, 1)},
                                  (order, quota))
                 self.assertEqual(({made[:2] for made in azure_.made}, clock.slept, spent(azure_)[0]),
@@ -537,7 +645,8 @@ class Advise(unittest.TestCase):
         # With all three keys set, a Bedrock reader is asked under Bedrock's: Google's key never goes to AWS.
         bedrock, bedrock_key = "bedrock-runtime.us-west-2.amazonaws.com", "c" * 32
         results, azure_, _ = advised([response(), completion()], readers=lambda changed: changed["readers"]["kimi"].update(host=bedrock),
-                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY=google_key, ADVISORY_BEDROCK_KEY=bedrock_key))
+                                     env=dict(FIRST, ADVISORY_AZURE_KEY=azure_key, ADVISORY_GOOGLE_KEY=google_key, ADVISORY_BEDROCK_KEY=bedrock_key),
+                                     apart=one_by_one)
         self.assertEqual((codes(results)["kimi"][0], [made[:2] for made in azure_.made]),
                          ("completed", [(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)]))
 
