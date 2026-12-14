@@ -95,4 +95,14 @@ MUTANTS = [
      '    finally:\n        os.close(at)\n    return Folder(real, fd)', '    finally:\n        pass\n    return Folder(real, fd)', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
     ("a standing folder is named by its last name alone", 'harness/steps.py',
      '    return Folder(real, fd)', '    return Folder(os.path.join(root, name), fd)', ('tests.test_steps.Shared.test_a_standing_folder_is_held_through_the_folders_above_it_as_checked',)),
+    # Decision 0224: the run step reads each advisory Result inside its own folder, never through a link (issue 948).
+    ('an advisory Result is handed through a link', 'harness/steps.py',
+     'fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=held)',
+     'fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK, dir_fd=held)', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
+    ("an advisory Result is handed from a folder outside the step's own", 'harness/steps.py',
+     'held = os.open(inside(base, folder),',
+     'held = os.open(os.path.join(str(base), folder),', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
+    ('an advisory Result is read whole, however long', 'harness/steps.py',
+     'return f.read(most) if os.path.isfile(fd)',
+     'return f.read() if os.path.isfile(fd)', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
 ]
