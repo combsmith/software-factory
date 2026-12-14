@@ -1,0 +1,220 @@
+{
+  "schema": "trial/1",
+  "trial": "P-101",
+  "question": "In the canary, on a branch the trial alone uses, `PUT /repos/{repo}/contents/{path}` creates an empty file at a new path, naming no `sha`. What does the same call answer when it is sent again for that path, still naming no `sha`: once with empty content again, once with content? And does the path still hold the empty blob after? (issue 1686)",
+  "pass": "Stated before the run, from decision 1687 and the Solution Architect's ruling of 2026-12-14 on issue 1686: the view port reads a file as already there from a 422 whose message is exactly the one trial P-87 recorded, and a day with no item is an empty file, at whose path P-87 sent no second create. Pass if (1) the first create, its content empty, answers 201, its `content.path` the path asked and its `content.size` 0; (2) the second call, its content empty again and no `sha`, answers 422, and its body's `message` is, character for character, the one P-87's exchanges 2 and 3 hold; (3) the third, with content and no `sha`, answers the same 422 and the same message; and (4) a read of the path on the branch after the three gives the first create's blob `sha` and size 0, and the branch's head is the first create's commit. A fail of (2), (3) or (4) means an empty day's file is not told as already there by that message, and the port's record must say what the port does for an empty day before it is built. Not asked: a write by the view App; two creates at once; a create after the file was deleted; the control room's own branch rules; any other 422 than P-87 recorded. Every call is through the Maintainer's login in the canary alone, on the branch `trial/p-101`, which is deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-14T20:38:51Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/git/refs (gh api): the trial's own branch, made at the default branch's head; of the answer, the ref and its object are kept",
+        "headers": {},
+        "body": {
+          "ref": "refs/heads/trial/p-101",
+          "sha": "88cba1082463f015c5d911541d18350790316735"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 20:38:52 GMT",
+          "x-github-request-id": "C44D:1618D2:4BE01F:DBAF6A:6B2053DB"
+        },
+        "body": {
+          "ref": "refs/heads/trial/p-101",
+          "object": {
+            "sha": "88cba1082463f015c5d911541d18350790316735",
+            "type": "commit"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl (gh api): the first create, at a new path, its content empty, no sha; of a 201, the content's name, path, blob, size and type and the commit's sha, message and parents are kept",
+        "headers": {},
+        "body": {
+          "message": "P-101: the first create, empty",
+          "content": "",
+          "branch": "trial/p-101"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 20:38:54 GMT",
+          "x-github-request-id": "C44E:303189:471756:CC70CC:6B2053DC"
+        },
+        "body": {
+          "content": {
+            "name": "2026-12-04.jsonl",
+            "path": "p101/view/outcomes/2026-12-04.jsonl",
+            "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "size": 0,
+            "type": "file"
+          },
+          "commit": {
+            "sha": "56f7309d9f9422ddd5714cd9d89029cf7e51d878",
+            "message": "P-101: the first create, empty",
+            "parents": [
+              {
+                "sha": "88cba1082463f015c5d911541d18350790316735"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl (gh api): the same path, its content empty again, no sha; of a 201, the content's name, path, blob, size and type and the commit's sha, message and parents are kept",
+        "headers": {},
+        "body": {
+          "message": "P-101: empty content again, no sha",
+          "content": "",
+          "branch": "trial/p-101"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 20:38:54 GMT",
+          "x-github-request-id": "C44F:2AACC5:4BAAB4:D96823:6B2053DE"
+        },
+        "body": {
+          "message": "Invalid request.\n\n\"sha\" wasn't supplied.",
+          "documentation_url": "https://docs.github.com/rest/repos/contents#create-or-update-file-contents",
+          "status": "422"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl (gh api): the same path with content, no sha; of a 201, the content's name, path, blob, size and type and the commit's sha, message and parents are kept",
+        "headers": {},
+        "body": {
+          "message": "P-101: content, no sha",
+          "content": "eyJ0cmlhbCI6IlAtMTAxIiwibGluZSI6MX0K",
+          "branch": "trial/p-101"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 20:38:55 GMT",
+          "x-github-request-id": "C450:29E06B:45E7A7:C95115:6B2053DE"
+        },
+        "body": {
+          "message": "Invalid request.\n\n\"sha\" wasn't supplied.",
+          "documentation_url": "https://docs.github.com/rest/repos/contents#create-or-update-file-contents",
+          "status": "422"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl?ref=trial/p-101 (gh api): the path after the three calls; of the answer, the name, path, blob, size, type, content and encoding are kept",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 20:38:55 GMT",
+          "x-github-request-id": "C451:1618D2:4BF355:DBE64C:6B2053DF"
+        },
+        "body": {
+          "name": "2026-12-04.jsonl",
+          "path": "p101/view/outcomes/2026-12-04.jsonl",
+          "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+          "size": 0,
+          "type": "file",
+          "content": "",
+          "encoding": "base64"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/trial/p-101 (gh api): the branch's head after the three calls; of the answer, the ref and its object are kept",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 20:38:56 GMT",
+          "x-github-request-id": "C453:11F9AC:48C423:D1B44E:6B2053DF"
+        },
+        "body": {
+          "ref": "refs/heads/trial/p-101",
+          "object": {
+            "sha": "56f7309d9f9422ddd5714cd9d89029cf7e51d878",
+            "type": "commit"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "DELETE /repos/combsmith/software-factory-canary/git/refs/heads/trial/p-101 (gh api): the trial's branch deleted after the run",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 20:38:57 GMT",
+          "x-github-request-id": "C454:12A989:4DED5D:E07C91:6B2053E0"
+        },
+        "body": null
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization"
+  ],
+  "verdict": "pass"
+}
