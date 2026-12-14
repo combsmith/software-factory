@@ -2931,6 +2931,63 @@ class PushLoop(unittest.TestCase):
             self.assertEqual(why, code, answer)
             self.assertEqual(state is None, code is not None)
 
+    def test_the_factorys_own_apps_are_actions_and_each_app_the_configuration_names(self):
+        from harness import push_loop
+        apps = json.loads((ROOT / "config" / "apps.json").read_text())["apps"]
+        self.assertEqual(push_loop.own(), (15368,) + tuple(app["app_id"] for app in apps.values()))
+        # GitHub Advanced Security's CodeQL uploads are no workflow the read can see (the Solution Architect, 2026-12-14).
+        self.assertNotIn(57789, push_loop.own())
+        # A configuration not read whole admits no App, so the guard refuses the grant as unreadable.
+        from guards import grant
+        for text in ("{", '{"apps": {"a": 7}}', None):
+            with tempfile.TemporaryDirectory() as root:
+                (pathlib.Path(root) / "config").mkdir()
+                if text is not None:
+                    (pathlib.Path(root) / "config" / "apps.json").write_text(text)
+                with unittest.mock.patch.object(push_loop, "ROOT", pathlib.Path(root)), granting([]):
+                    self.assertEqual(push_loop.own(), (), text)
+                    self.assertEqual(push_loop.granted("t", "o/r", "main", "work", ("a" * 40,)), grant.UNREADABLE, text)
+
+    def test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins(self):
+        from adapters import settings
+        from guards import grant
+        from harness import push_loop
+        a, b, repo, controller = "a" * 40, "b" * 40, "o/r", push_loop.own()[1]
+        for said, code, reads in (
+                # A suite of an App the configuration names reports nothing from outside the workflows.
+                (lambda name, _: (((controller, 2),), None) if name == "check_suites" else None, None, None),
+                (lambda name, _: (None, settings.SCAN_UNREADABLE) if name == "scan_setup" else None, settings.SCAN_UNREADABLE, 1),
+                # Default setup, configured, refuses before a branch's rules are read.
+                (lambda name, _: ("configured", None) if name == "scan_setup" else None, grant.SCAN, 1),
+                (lambda name, at: (((settings.REQUIRED, (("ci", None),)),), None) if at == "main" else None, grant.UNPINNED, 2),
+                (lambda name, at: (None, settings.RULES_UNREADABLE) if at == "work" else None, settings.RULES_UNREADABLE, 3),
+                (lambda name, at: (((57789, 1),), None) if (name, at) == ("check_suites", a) else None, grant.SUITE, 6),
+                (lambda name, at: (None, settings.SUITES_UNREADABLE) if at == a else None, settings.SUITES_UNREADABLE, 4),
+                (lambda name, at: (None, settings.STATUSES_UNREADABLE) if (name, at) == ("status_count", a) else None,
+                 settings.STATUSES_UNREADABLE, 5),
+                (lambda name, at: (None, settings.DEPLOYMENTS_UNREADABLE) if at == a and name == "deployers" else None,
+                 settings.DEPLOYMENTS_UNREADABLE, 6),
+                (lambda name, at: ((None,), None) if (name, at) == ("deployers", b) else None, grant.DEPLOYMENT, None)):
+            asked = []
+            with granting(asked, said):
+                self.assertEqual(push_loop.granted("t", repo, "main", "work", (a, b)), code)
+            self.assertEqual(asked, grant_reads("t", repo, ("main", "work"), (a, b))[:reads])
+
+    def test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing(self):
+        from guards import grant
+        from harness import push_loop
+        a, asked = "a" * 40, []
+        with granting(asked):
+            self.assertIsNone(push_loop.granted("t", "o/r", "main", "work", (a,)))
+            del asked[:]
+            # No commit, a commit that is text and not a tuple of them, a list, and nothing: none of them is judged.
+            for heads in ((), a, [a], None):
+                self.assertEqual(push_loop.granted("t", "o/r", "main", "work", heads), grant.UNREADABLE, heads)
+            for base, work in (("", "work"), (None, "work"), (("main",), "work"), ("main", ""), ("main", None),
+                               ("main", ("work",))):
+                self.assertEqual(push_loop.granted("t", "o/r", base, work, (a,)), grant.UNREADABLE, (base, work))
+        self.assertEqual(asked, [])
+
     def test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped(self):
         from guards import push as guard
         from harness import push_loop
@@ -3412,6 +3469,28 @@ class Push(unittest.TestCase):
         # The dispatch, wiring only (the Solution Architect, 2026-11-28 and 2026-12-10): no module but `apply`'s, and
         # the tests, imports the push, so no push leaves by any other path.
         self.assertEqual(importers("harness.push"), ["harness/apply.py"])
+
+
+def granting(asked: list, said=None):
+    """The grant's reads in `adapters/settings.py` patched: each kept in `asked` as `(read, transport, repo, at)`, and
+    answered by `said(read, at)` where it gives an answer, else as a repo only the workflows report on."""
+    from adapters import settings
+    plain = {"scan_setup": ("not-configured", None), "branch_rules": ((), None), "check_suites": (((15368, 3),), None),
+             "status_count": (0, None), "deployers": ((), None)}
+
+    def read(name):
+        def answer(transport, repo, *at):
+            asked.append((name, transport, repo) + at)
+            got = said(name, at[0] if at else None) if said else None
+            return plain[name] if got is None else got
+        return answer
+    return unittest.mock.patch.multiple(settings, **{name: read(name) for name in plain})
+
+
+def grant_reads(reader: str, repo: str, branches: tuple, heads: tuple) -> list:
+    """The grant's reads in their order: default setup once, each branch's rules, then each commit's three reports."""
+    return [("scan_setup", reader, repo)] + [("branch_rules", reader, repo, branch) for branch in branches] \
+        + [(name, reader, repo, sha) for sha in heads for name in ("check_suites", "status_count", "deployers")]
 
 
 def importers(dotted: str) -> list:
