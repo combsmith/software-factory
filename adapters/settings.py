@@ -6,8 +6,9 @@ its caller holds (issue 1901, part 1). It decides nothing: whether a setting ref
 - `scan_setup(transport, repo)`: code scanning's default setup, `GET /repos/{repo}/code-scanning/default-setup`, as
   P-36 recorded it: `("configured", None)` or `("not-configured", None)`.
 
-Any other answer, a 403 or a 404 among them, is `(None, code)`, never a guess. Its limits: the default branch's rules,
-checks reported from outside the workflows and an App that builds the branches are not read here yet."""
+Any other answer, a 403 or a 404 among them, is `(None, code)`, never a guess. Its limits: the token's answer is held to
+GitHub's documented shape until a trial records it; the default branch's rules, checks from outside the workflows and an
+App that builds the branches are not read here yet."""
 from __future__ import annotations
 
 from adapters.github import Unanswered, request

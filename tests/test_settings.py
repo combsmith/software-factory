@@ -81,21 +81,22 @@ class ScanSetup(unittest.TestCase):
 
 
 class Waiting(unittest.TestCase):
-    """Rules that wait on reads of a repo's settings not built yet; each test is expected to fail until its part lands."""
+    """Rules that wait on reads not built yet, each expected to fail until its part lands. A stub can pass each, so the
+    part that builds a rule rewrites its test to drive the rule, never only takes `@pending` off."""
 
     @pending
     def test_the_push_grant_is_a_check_the_push_loop_asks(self):
-        # Decision 0239: the grant's reads, those here and the rules, outside reports and Apps of parts 2-3, asked
-        # before each push, opening and mark ready.
+        # Decision 0239: the grant's reads, those here and parts 2-3's, asked before each push, opening and mark ready.
         self.assertIn("grant", push_loop.ORDER)
 
     @pending
-    def test_this_repos_settings_are_read_as_a_trial_recorded_them(self):
-        # Decision 0001: the check required, secrets scoped to an environment and the default token read-only, read
-        # from GitHub once a trial records the default token's answer.
-        calls = [str((e.get("request") or {}).get("call", "")).split(" ") for path in sorted((ROOT / "trials").glob("P-*.json"))
-                 for e in json.loads(path.read_text()).get("exchanges", [])]
-        self.assertTrue([c for c in calls if len(c) > 1 and c[1].endswith("/actions/permissions/workflow")])
+    def test_this_repos_default_token_reads_as_a_trial_recorded_it(self):
+        # Decision 0001, its default token clause; the required check and the environments' secrets need tests too.
+        home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
+        found = [e for path in sorted((ROOT / "trials").glob("P-*.json"))
+                 for e in json.loads(path.read_text()).get("exchanges", [])
+                 if str((e.get("request") or {}).get("call", "")).startswith("GET " + TOKEN.replace(REPO, home))]
+        self.assertEqual([settings.token_default(github.Replay([e]), home) for e in found[:1]], [("read", None)])
 
     @pending
     def test_an_environments_branch_policy_is_read_by_the_port(self):
@@ -104,10 +105,9 @@ class Waiting(unittest.TestCase):
 
     @pending
     def test_the_controller_reads_the_list_at_the_base_branchs_head(self):
-        # Decisions 0020, 0046 and 0052: the protected list is the base branch's, read at its head once a pass, not
-        # the Controller's own checkout.
+        # Decisions 0020, 0046 and 0052: the list is the base branch's, read at its head once a pass, not the
+        # Controller's own checkout.
         self.assertTrue(hasattr(configuration, "listed_at_base"))
-
 
 if __name__ == "__main__":
     unittest.main()
