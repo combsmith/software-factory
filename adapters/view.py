@@ -1,10 +1,10 @@
 """A dated file of the view, created once (decision 1687; issue 1686): `PUT /repos/{repo}/contents/{path}` on a branch,
 through the one transport, with the token its caller holds, naming no blob, so GitHub refuses a path that holds a file
-and nothing here updates or reads one. It hands back a state and a code, never a text of GitHub's. `already_there` is
+and nothing here updates or reads one. The port sends the text it is given; that it is `days.file`'s is held where the
+two are joined (issue 1686). It hands back a state and a code, never a text of GitHub's. `already_there` is
 the one refusal trial P-87 recorded where a file was, and P-101 where an empty one was, told by its message, compared
 to a constant and not kept; it says the path is taken, not what holds it. That message was seen under the Maintainer's
-login, on a branch with no rule: under the view App's token, any other answer is `failed`, whatever its code, and the
-date is tried again."""
+login, on a branch with no rule: under the view App's token, any other answer is `failed`, and the date is tried again."""
 from __future__ import annotations
 
 import base64
