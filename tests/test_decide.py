@@ -1540,7 +1540,7 @@ class OnlyAPersonEnds(unittest.TestCase):
         for category in (None, "bogus"):
             unread = dict(gone, category=category, **by_queue)
             self.assertEqual(go(dict(held, threads=[unread]), [old, fresh])["reason"], "thread_unreadable", category)
-        # An expired Run's thread said dropped waits, as any expired Run's, for its Lens's next review (decision 0125).
+        # An expired Run's thread, were it said dropped, waits as any does for its Lens's next review (decision 0125).
         past = dict(held, threads=[dict(gone, category=None, severity=None)], expired_reviews=["r1"])
         self.assertEqual([go(past, runs)["reason"] for runs in ([old], [old, fresh])], ["awaiting_review", "resolve_due"])
         # A security Finding's thread is the author's, and never the Kernel's to resolve, whatever ruling the facts carry.
