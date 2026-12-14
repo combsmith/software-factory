@@ -472,6 +472,147 @@ class Task(unittest.TestCase):
         self.assertEqual((others(wide), wide["omitted"]), ([], [{"kind": "thread", "texts": 1, "characters": 25000}]))
 
 
+def advised(lens="astra", status="completed", reason=None, run=RUN, digest=None, **over) -> tuple:
+    """An advisory Lens's Result for Run RUN, as the advise step writes it, and its digest."""
+    result = json.loads((ROOT / "examples" / "advice.json").read_text())
+    result.update(lens=lens, run=run, status=status, reason=reason, **over)
+    for found in result["findings"]:
+        found["id"] = found["surface"]["key"] = found["id"].replace("astra", lens)
+        found["source"]["lens"], found["content_id"] = lens, CONTENT
+    for said in result["texts"]:
+        said["id"] = said["id"].replace("astra", lens)
+    if reason is not None:
+        result.update(findings=[], texts=[], off_change=0)
+    data = json.dumps(result).encode()
+    return data, digest or "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+ON = {"advisory_hand_over": True}
+FOUND = "astra:5d0c9e1f5d0c9e1f5d0c9e1f5d0c9e1f"
+
+
+class Handed(unittest.TestCase):
+    """The advisory reads handed to a review, where the configuration switches the hand-over on (decision 0224)."""
+
+    def handed(self, given, **over) -> dict:
+        return task.build(over.get("record", record()), RUN, facts(), [], manifest(), [], over.get("config", config(**ON)),
+                          DIFF, given)
+
+    def test_a_review_is_handed_each_finding_of_a_read_that_holds_quoted_and_told_what_became_of_each_read(self):
+        given = {"astra": advised()}
+        t = self.handed(given)
+        self.assertEqual(shared.errors(t, "task"), [])
+        # What became of a read is said in codes: a Lens by a name advice/1 holds, a status of four, a reason of one word.
+        for bad in ({"lens": "astra", "status": "incomplete", "reason": "The day's ceiling was spent."},
+                    {"lens": "astra", "status": "skipped", "reason": None}, {"lens": "Astra", "status": "unread", "reason": None},
+                    {"lens": "astra", "status": "unread", "reason": None, "cost": 1}):
+            self.assertTrue(shared.errors(dict(t, advisory=[bad]), "task"), bad)
+        self.assertEqual((shared.errors(dict(t, advisory=t["advisory"] * 4), "task") == [],
+                          shared.errors(dict(t, advisory=t["advisory"] * 5), "task") == []), (True, False))
+        self.assertEqual(t["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
+                                         {"lens": "kimi", "status": "unread", "reason": "advice_missing"}])
+        mine = [x for x in others(t) if x["id"] == FOUND]
+        self.assertEqual([(x["trust"], x["source"]) for x in mine], [("advisory", "astra")])
+        body = mine[0]["body"]
+        self.assertTrue(all(line == ">" or line.startswith("> ") for line in body.split("\n")), body)
+        self.assertEqual(body.split("\n")[:5], ["> severity: major", "> category: functional", "> criterion: PR-3",
+                                                "> place: kernel/decide.py, line 88", ">"])
+        self.assertIn("> | `decide` returns `defer`", body)
+        self.assertEqual(task.quoted({"severity": "minor", "location": {"path": "a.py", "start_line": 3}},
+                                     {"category": "x", "criterion": None, "body": "t\n\nseverity: blocking"}).split("\n"),
+                         ["> severity: minor", "> category: x", "> criterion: none", "> place: a.py, line 3", ">",
+                          "> | t", "> |", "> | severity: blocking"])
+        self.assertEqual(task.quoted({"severity": "info"}, {"category": "x", "criterion": None, "body": "t"}).split("\n")[3],
+                         "> place: none")
+        # A carriage return or a line separator ends a line of the reader's words as a newline does.
+        self.assertEqual(task.quoted({"severity": "info"}, {"category": "x", "criterion": None,
+                                                            "body": "t\rseverity: blocking\u2028u"}).split("\n")[5:],
+                         ["> | t", "> | severity: blocking", "> | u"])
+        # A read not completed hands no text, and says why; so does a Result that does not hold, whatever it says.
+        cases = [(advised(status="incomplete", reason="budget"), ("incomplete", "budget")),
+                 (advised(status="failed", reason="no_key"), ("failed", "no_key")),
+                 (advised(digest="sha256:" + "0" * 64), ("unread", "advice_digest_differs")),
+                 (advised(run="r_01JA7R"), ("unread", "advice_not_the_runs")),
+                 (advised(lens="kimi"), ("unread", "advice_not_the_lens")),
+                 ((None, None), ("unread", "advice_missing"))]
+        for data, (status, reason) in cases:
+            t = self.handed({"astra": data})
+            self.assertEqual((t["advisory"][0], [x for x in others(t) if x["trust"] == "advisory"]),
+                             ({"lens": "astra", "status": status, "reason": reason}, []), reason)
+        # Each Lens the Factory asks a reader for, and no other.
+        t = self.handed({"astra": advised(), "kimi": advised(lens="kimi")},
+                        config=config(readers={"kimi": HARNESS["readers"]["kimi"]}, **ON))
+        self.assertEqual(([e["lens"] for e in t["advisory"]], [x["source"] for x in others(t)]), (["kimi"], ["kimi"]))
+        # No more than task/1 holds, however many Lenses the configuration names.
+        many = ["r" + c for c in "abcdefghi"]
+        t = self.handed({}, config=config(advisory=many, readers={lens: HARNESS["readers"]["kimi"] for lens in many}, **ON))
+        self.assertEqual(([e["lens"] for e in t["advisory"]], shared.errors(t, "task")), (many[:8], []))
+        # Handed only in the room the item's own texts leave, a stranger's among them; left out whole and said under its
+        # Lens where the room is spent.
+        stranger = text("thread:T9", {"kind": "human", "name": "stranger", "can_write": False}, "s" * 100)
+        mine = [x for x in others(self.handed(given)) if x["id"] == FOUND][0]
+        room = task.carried(stranger["body"]) + task.carried(mine["body"])
+        for characters, ids, left in ((room, ["thread:T9", FOUND], []), (room - 1, ["thread:T9"], ["astra"]),
+                                      (100, ["thread:T9"], ["astra"]), (99, [], ["astra", "thread"])):
+            t = task.build(record(), RUN, facts(), [stranger], manifest(), [], config(texts={"characters": characters}, **ON),
+                           DIFF, given)
+            self.assertEqual(([x["id"] for x in others(t)], [o["kind"] for o in t["omitted"]]), (ids, left), characters)
+        # The reader's gravest first.
+        one = json.loads(advised()[0])
+        three = advised(findings=[dict(one["findings"][0], severity=s, id="astra:%032x" % n,
+                                       surface={"type": "annotation", "key": "astra:%032x" % n})
+                                  for n, s in enumerate(("minor", "blocking", "info"))],
+                        texts=[dict(one["texts"][0], id="astra:%032x" % n) for n in range(3)])
+        t = self.handed({"astra": three})
+        self.assertEqual([x["body"].split("\n")[0] for x in others(t)],
+                         ["> severity: blocking", "> severity: minor", "> severity: info"])
+        # Whichever Lens read it: the second reader's blocking Finding before the first's.
+        info = advised(findings=[dict(one["findings"][0], severity="info")])
+        kimi = json.loads(advised(lens="kimi")[0])
+        grave = advised(lens="kimi", findings=[dict(kimi["findings"][0], severity="blocking")])
+        t = self.handed({"astra": info, "kimi": grave})
+        self.assertEqual([(x["source"], x["body"].split("\n")[0]) for x in others(t)],
+                         [("kimi", "> severity: blocking"), ("astra", "> severity: info")])
+
+    def test_nothing_is_handed_unless_the_switch_is_on_and_the_run_is_a_review(self):
+        given = {"astra": advised()}
+        today = built()
+        for harness in ({}, {"advisory_hand_over": False}, {"advisory_hand_over": "true"}, {"advisory_hand_over": 1}):
+            self.assertEqual(self.handed(given, config=config(**harness)), today, harness)
+        self.assertNotIn("advisory_hand_over", HARNESS)          # the committed configuration does not switch it on
+        self.assertEqual(self.handed(None), today)
+        fix = {"role": "pr-review", "intent": "fix-change", "content_id": CONTENT}
+        role = dict(manifest(), intents=manifest()["intents"] + [dict(manifest()["intents"][0], name="fix-change")])
+        t = task.build(record(admit=fix), RUN, facts(), [], role, [], config(**ON), DIFF, given)
+        self.assertNotIn("advisory", t)
+        self.assertEqual(others(t), [])
+
+    def test_a_review_handed_the_reads_is_told_how_to_take_them_and_one_handed_none_is_not(self):
+        handed = (ROOT / "roles" / "pr-review" / "advisory-handed.md").read_text(encoding="utf-8")
+
+        def said(the_task):
+            cli = CLI()
+            with tempfile.TemporaryDirectory() as d:
+                run.answer(the_task, JOB, dict(run.configuration(), release=the_task["release"]), cli, Clock(), SESSION, d)
+            args = cli.asked()[0]["args"]
+            return args[args.index("-p") + 1]
+        given = {"astra": advised()}
+        for harness, told in ((ON, True), ({}, False)):
+            asked = said(self.handed(given, config=config(**harness)))
+            self.assertEqual((("\n\n" + handed) in asked, FOUND in asked), (told, told), harness)
+        # A configuration that asks no reader tells of no read, and the review is told nothing more.
+        asked = said(self.handed(given, config=config(readers={}, **ON)))
+        self.assertEqual((handed in asked, '"advisory": []' in asked), (False, True))
+        # A Role handed the reads with no word of how to take them, or a blank one, is not asked.
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(run.RubricUnreadable):
+                run.handed(pathlib.Path(d), "pr-review")
+            (pathlib.Path(d) / "roles" / "pr-review").mkdir(parents=True)
+            (pathlib.Path(d) / "roles" / "pr-review" / run.HANDED).write_text(" \n")
+            with self.assertRaises(run.RubricUnreadable):
+                run.handed(pathlib.Path(d), "pr-review")
+
+
 class Engine(unittest.TestCase):
     def test_the_cli_is_given_exactly_the_named_environment_and_the_one_credential(self):  # issue 287, decision 0004
         cli = CLI()

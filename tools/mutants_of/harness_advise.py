@@ -26,6 +26,7 @@ ADVISE_DELETE = ("tests.test_advise.Advise."
 ADVISE_STEP_LIMIT = ("tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete",)
 ADVISE_OUTPUT = ("tests.test_advise.Advise.test_the_step_hands_on_each_results_digest_as_its_output",)
 ADVISE_CEILING = ("tests.test_advise.Advise.test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling",)
+ADVISE_LANES = ("tests.test_advise.Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -104,7 +105,7 @@ MUTANTS = [
      "            except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's\n",
      '            except azure.Unanswered:\n', ADVISE_FAULT),
     ('the first reader may take the whole step', 'harness/advise.py',
-     'turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)',
+     'turn = turn_of(later, until)',
      'turn = until', ADVISE_RUNNING),
     ("a request waits its reader's seconds whatever time is left", 'harness/advise.py',
      'min(reader["seconds"], max(1, int(until - clock())))',
@@ -164,11 +165,11 @@ MUTANTS = [
      'return until - sum(share_of(reader) for reader in later)',
      'return until', ADVISE_RUNNING),
     ('a reader not to be asked keeps its share of the step', 'harness/advise.py',
-     'for later in names[n + 1:] if later in asking]',
-     'for later in names[n + 1:]]', ADVISE_TURN),
+     'for later in members[n + 1:] if later in asking]',
+     'for later in members[n + 1:]]', ADVISE_TURN),
     ('the last reader is held to its own share', 'harness/advise.py',
-     'turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)',
-     'turn = min(clock() + share_of(readers[lens]), turn_of([readers[later] for later in names[n + 1:] if later in asking], until))',
+     'turn = turn_of(later, until)',
+     'turn = min(clock() + share_of(readers[lens]), turn_of(later, until))',
      ADVISE_TURN),
     ('a share that is a bool is a share', 'harness/advise.py',
      ' and not isinstance(share, bool)', '', ADVISE_TURN),
@@ -273,7 +274,7 @@ MUTANTS = [
      '"asks": sum(usage["asks"] for usage in spent)',
      '"asks": len(asked_)', ADVISE_COST),
     ("a Run's advisory cost is its first reader's", 'harness/advise.py',
-     '            ledger[-1][1] = result["usage"]\n',
+     '            spent[1] = result["usage"]\n',
      '            ledger[0][1] = result["usage"]\n', ADVISE_COST),
     ('a Run that asks no reader says nothing of its cost', 'harness/advise.py',
      '        replace(made, unasked.COST, cost_of(run, attempt, release, [\n            usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger]))\n',
@@ -429,7 +430,7 @@ MUTANTS = [
     ('the instruction does not name the code', 'harness/advise.py',
      '+ CODED % code', '+ CODED % "a code"', ADVISE_FORGED),
     ('the code is made from no random bytes', 'harness/advise.py',
-     'sleep=time.sleep, noise=os.urandom) -> list:', 'sleep=time.sleep, noise=bytes) -> list:', ADVISE_FORGED),
+     'sleep=time.sleep, noise=os.urandom, apart=together) -> list:', 'sleep=time.sleep, noise=bytes, apart=together) -> list:', ADVISE_FORGED),
     # Issue 1730: a standing OUT is held through the folders above it.
     ('the advise step holds a standing folder through a link above it', 'harness/advise.py',
      '    folder = steps.standing(root, real)\n', '    folder = steps.held(path)\n', ADVISE_COST),
@@ -522,4 +523,21 @@ MUTANTS = [
      'if type(ceiling) not in (int, float) or', 'if not isinstance(ceiling, (int, float)) or', ADVISE_CEILING),
     ("a reader not to be asked spends the ceiling", 'harness/advise.py',
      '[readers[lens] for lens in asking])', '[readers[lens] for lens in names])', ADVISE_CEILING),
+    # Decision 1885: the readers are asked in one lane a host family, the lanes at once.
+    ("the lanes run one after another", 'harness/advise.py',
+     'noise=os.urandom, apart=together)', 'noise=os.urandom, apart=lambda lanes: [lane() for lane in lanes])', ADVISE_LANES),
+    ("every reader is in one lane", 'harness/advise.py',
+     'lanes.setdefault(keys[lens][0], [])', 'lanes.setdefault(None, [])', ADVISE_LANES),
+    ("a lane's raise is lost", 'harness/advise.py', '        other.result()\n', '        pass\n', ADVISE_LANES),
+    ("the first lane is not run", 'harness/advise.py', 'for lane in lanes[:1]:', 'for lane in lanes[:0]:', ADVISE_LANES),
+    ("the Results are written in the order their lanes end", 'harness/advise.py',
+     '        written.sort(key=lambda pair: names.index(pair[0]))\n', '', ADVISE_LANES),
+    ("the Results are written in their names' order", 'harness/advise.py',
+     'written.sort(key=lambda pair: names.index(pair[0]))', 'written.sort()', ADVISE_LANES),
+    ("a reader's lane is its host's, not its family's", 'harness/advise.py',
+     'lanes.setdefault(keys[lens][0], [])', 'lanes.setdefault(readers[lens].get("host"), [])', ADVISE_LANES),
+    ("the lanes but the first share one worker", 'harness/advise.py',
+     'max_workers=max(1, len(lanes) - 1)', 'max_workers=1', ADVISE_LANES),
+    ("a stop while a lane asks is counted at the asks sent", 'harness/advise.py',
+     '        if running and reserved[0]:\n', '        if False:\n', ADVISE_LANES),
 ]

@@ -3,7 +3,7 @@
     python3 -m harness.advise TASK OUT
 
 TASK is what `harness.read` wrote; OUT what `harness.unasked` made, or one this step makes. For a review of a change
-that is no dependency's, it asks each reader `config/harness.json` configures, in `advisory`'s order, once, and again
+that is no dependency's, it asks each reader `config/harness.json` configures, in lanes (Time), once, and again
 only after an unbilled rate limit's wait. It reads the diff and the Run's files, not GitHub, and holds one secret
 per host family, named in `KEYS`. It writes `advice.<lens>.json`, an `advice/1`, and its digest, for each reader
 whose settings build one; any other is not asked.
@@ -20,17 +20,18 @@ The step never fails its job. A reader not asked or not answering has a Result w
 unforeseen is `transport`, for that reader alone. Without the pass record's yes nothing is asked: `budget`. A prompt
 past `prompt_characters` UTF-8 bytes (decision 0243) is `too_large`.
 
-Time. The readers share WHOLE seconds, one after another: a reader's turn ends where only the `share` of each later
-reader to be asked is left, and the last runs to the end (trial P-78); an unreadable share is none. Each request waits
-the reader's `seconds`, or the rest of its turn if less. A reader whose turn is spent unasked is sent nothing:
-`timed_out`. An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`)
-and bounds one socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. run-jobs.yml runs it.
+Time. Each host family's readers are a lane, the lanes asked at once; in a lane, a reader's turn ends where only the
+`share` of each later reader is left of WHOLE seconds (trial P-78), an unreadable share none. Each request waits the
+reader's `seconds`, or the rest of its turn if less. A reader whose turn is spent unasked is sent nothing: `timed_out`.
+An unwritable Result leaves none of its files. Limits: a wait is a second at least (`adapters/azure.py`) and bounds one
+socket read, not the answer (issue 1609); an unanswered ask has no id to cancel. run-jobs.yml runs it.
 
 A reader gets `roles/pr-review/advisory-reader.md` as instructions, the rules and diff as data inside per-Run code
 markers (issue 1591), no tool.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -46,8 +47,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEYS = {"azure": "ADVISORY_AZURE_KEY", "bedrock": "ADVISORY_BEDROCK_KEY", "google": "ADVISORY_GOOGLE_KEY"}
 REVIEWING = "review-change"
 INSTRUCTION = ("roles", "pr-review", "advisory-reader.md")
-# The seconds the readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's whole that
-# tools/check_examples.py holds the readers' shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
+# The seconds each lane's readers share, from the step's start: astra's 900 and kimi's 540 (trial P-78), the step's
+# whole that tools/check_examples.py holds each lane's shares to. run-jobs.yml gives the step 28 minutes, a limit past it.
 WHOLE = 1440
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
 # for the last, which run-jobs.yml's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
@@ -274,6 +275,17 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
                        undeleted_of(sent))
 
 
+def together(lanes: list) -> None:
+    """Runs `lanes` at once, the first in this thread; once all have ended, raises the first lane's error, else the
+    first other's: a lane's readers share one key, and a rate limit is a key's, so none waits on another."""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(lanes) - 1)) as pool:
+        others = [pool.submit(lane) for lane in lanes[1:]]
+        for lane in lanes[:1]:
+            lane()
+    for other in others:
+        other.result()
+
+
 def bytes_in(folder: steps.Folder, name: str, most: int) -> bytes:
     """At most `most` + 1 bytes of the regular file `name` in `folder`, opened through no link and linked once; else
     OSError: a second name could be another file's."""
@@ -367,7 +379,7 @@ def replace(folder: steps.Folder, name: str, document: dict) -> None:
 
 
 def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=None, transport=azure.Live,
-        clock=time.monotonic, sleep=time.sleep, noise=os.urandom) -> list:
+        clock=time.monotonic, sleep=time.sleep, noise=os.urandom, apart=together) -> list:
     """Ask each reader and write its Result into OUT. Returns `(lens, digest)` for each written."""
     until = clock() + WHOLE
     base = pathlib.Path.cwd() if base is None else base
@@ -388,6 +400,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         raise steps.Stop("run_unnamed")         # before anything is made: no folder is left for a Run with no name
     # For each reader begun: what was sent, and its usage once it has a Result; none counts its asks at no known cost.
     made, ledger, written = folder_of(base, out), [], []
+    # A stop while a lane still asks counts the asks reserved, for its asks go on (decision 1885).
+    reserved, running = [0], []
 
     def ask() -> None:
         facts = json_in(folder, "facts.json")
@@ -432,15 +446,25 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         past, asking = set(asking[held:]), asking[:held]
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
+            reserved[0] = 2 * len(asking)
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
-        for n, lens in enumerate(names):
+        def lane(members: list) -> None:
+            running.append(members)
+            try:
+                for n, lens in enumerate(members):
+                    read(lens, [readers[later] for later in members[n + 1:] if later in asking])
+            finally:
+                running.remove(members)
+
+        def read(lens: str, later: list) -> None:
             sent, ended, told, began = [], [], tolds[lens], clock()
             if told is None:
-                continue
-            ledger.append([sent, None])
+                return
+            spent = [sent, None]
+            ledger.append(spent)
             try:
                 reader = readers[lens]
-                turn = turn_of([readers[later] for later in names[n + 1:] if later in asking], until)
+                turn = turn_of(later, until)
                 # A delete is not to spend a later reader's share: the turn before one keeps the delete's wait.
                 turn -= DELETE_WAIT if turn < until and reader.get("api") == "responses" else 0
                 result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
@@ -450,8 +474,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),
                                             shared.SCHEMAS, undeleted_of(sent))
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
-                    continue
-            ledger[-1][1] = result["usage"]
+                    return
+            spent[1] = result["usage"]
             try:
                 if result["usage"]["undeleted"]:
                     print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
@@ -475,14 +499,21 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                         os.unlink(name, dir_fd=made.fd)
                     except OSError:
                         pass
-                continue
+                return
             written.append((lens, digest))
+        lanes = {}
+        for lens in names:      # one lane a host family, in the order of each family's first reader, decision 1885
+            lanes.setdefault(keys[lens][0], []).append(lens)
+        apart([lambda members=members: lane(members) for members in lanes.values()])
+        written.sort(key=lambda pair: names.index(pair[0]))
     try:
         ask()
     finally:
         # All the pass reads of the Run: the asks sent and their cost, from counted tokens and configured prices.
         replace(made, unasked.COST, cost_of(run, attempt, release, [
             usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger]))
+        if running and reserved[0]:
+            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None))
     return written
 
 

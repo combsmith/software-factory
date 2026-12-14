@@ -298,10 +298,17 @@ MUTANTS = [
      '        if not errors:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     # Decision 0243: the readers' shares fit in the advise step's whole.
     ("the readers' shares may pass the step's whole", 'tools/check_examples.py',
-     '    if all(type(share) is int for share in shares) and sum(shares) > STEP_SECONDS:\n',
-     '    if False:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+     '        if all(type(share) is int for share in shares) and sum(shares) > STEP_SECONDS:\n',
+     '        if False:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("readers' shares as long as the step's whole are refused", 'tools/check_examples.py',
      'and sum(shares) > STEP_SECONDS:', 'and sum(shares) >= STEP_SECONDS:', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    # Decision 1885: a lane's shares fit in the advise step's whole, each host family's apart.
+    ("every reader's share is summed in one lane", 'tools/check_examples.py',
+     'lanes.setdefault(azure.family(block.get("host")), [])', 'lanes.setdefault(None, [])',
+     ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    ("a lane's shares are summed by host, not family", 'tools/check_examples.py',
+     'lanes.setdefault(azure.family(block.get("host")), [])', 'lanes.setdefault(block.get("host"), [])',
+     ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     # Decision 0224: the worst case one read is counted at, held by tools/check_examples.py (worded in 0243).
     ('the worst case may be under what a read may cost', 'tools/check_examples.py',
      '        if worst < least:\n',

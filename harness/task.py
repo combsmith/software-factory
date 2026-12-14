@@ -14,6 +14,7 @@ import hashlib
 import json
 import re
 
+from adapters import advice
 from harness import shared
 
 ADMIT = "admit"
@@ -34,6 +35,13 @@ HUNK = re.compile(r"@@ -\d{1,9}(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@")
 ROW = re.compile(r"[^\n]+\n?|\n")
 # What leads a line the head's file holds, after its number there (decision 0137).
 SEPARATOR = "|"
+# The Intent the advisory reads are handed to, and the switch that hands them (decision 0224, "The switch"). The
+# committed configuration does not switch it on. `advised` is each Lens's Result and digest, from the run step
+# (issue 1923).
+REVIEWING = "review-change"
+# The most reads task/1's `advisory` holds, however many Lenses the configuration names.
+READS = 8
+HAND_OVER = "advisory_hand_over"
 
 
 class Refused(ValueError):
@@ -138,6 +146,39 @@ def texts_of(texts: list, config: dict) -> tuple:
     return kept, [omitted[k] for k in sorted(omitted)]
 
 
+def quoted(found: dict, said: dict) -> str:
+    """A reader's Finding as a review is handed it, every line quoted: its severity, category, criterion and place
+    first, then its words, each line led by a bar, so no line of its words reads as one of its claims."""
+    where = found.get("location") or {}
+    place = where.get("path") or "none"
+    if where.get("start_line") is not None:
+        place += ", line %d" % where["start_line"]
+    claims = ["severity: %s" % found["severity"], "category: %s" % said["category"],
+              "criterion: %s" % (said["criterion"] or "none"), "place: %s" % place]
+    return "\n".join(["> " + claim for claim in claims] + [">"]
+                     + ["> |" + (" " + line if line else "") for line in said["body"].splitlines() or [""]])
+
+
+def advisory_of(advised: dict, names: list, admit: dict, run: str, release: str) -> tuple:
+    """`(texts, reads)`: each Finding of each Result `advice.held` takes, quoted as its Lens's text; and what became of
+    each Lens's read, in codes. `advised` is `{lens: (bytes, digest)}`."""
+    texts, reads = [], []
+    held_to = {"run": run, "release": release, "content_id": admit["content_id"]}
+    for lens in names:
+        data, digest = advised.get(lens, (None, None))
+        result, why = advice.held(data, digest, lens, held_to, shared.SCHEMAS)
+        if result is None:
+            reads.append({"lens": lens, "status": "unread", "reason": why})
+            continue
+        reads.append({"lens": lens, "status": result["status"], "reason": result["reason"]})
+        said = {text["id"]: text for text in result["texts"]}
+        texts += [(found, said[found["id"]], lens) for found in result["findings"]]
+    # The gravest first, whichever Lens read it, so that what the room leaves out is the least.
+    ranked = sorted(texts, key=lambda one: advice.SEVERITIES.index(one[0]["severity"]))
+    return [{"id": found["id"], "by": {"kind": "lens", "name": lens, "can_write": False}, "body": quoted(found, words)}
+            for found, words, lens in ranked], reads
+
+
 def diff_of(diff, facts: dict, admit: dict, config: dict) -> tuple:
     """`(text, omitted)`: the change a pull request's Run judges, as the Task's text `diff:<content hex>`, and what of it
     was left out, or `(None, None)` for an issue, which has none; a pull request with no diff has no Task. The diff is the bytes whose sha256 is the content id
@@ -172,7 +213,7 @@ def diff_of(diff, facts: dict, admit: dict, config: dict) -> tuple:
 
 
 def build(record: dict, run: str, facts: dict, texts: list, role: dict, findings: list, config: dict,
-          diff: bytes = None) -> dict:
+          diff: bytes = None, advised: dict = None) -> dict:
     """The Task of Run `run`, validated, or Refused. Every input is held to its schema first: what cannot be read is
     no Task, never a crash."""
     if shared.errors(record, "pass"):
@@ -181,11 +222,11 @@ def build(record: dict, run: str, facts: dict, texts: list, role: dict, findings
     if entry is None:
         raise Refused("no Decision in pass %s admitted Run %s" % (record.get("pass"), run))
     return from_admission(entry["decision"]["admit"], entry["decision"]["item"], run, facts, texts, role, findings, config,
-                          diff)
+                          diff, advised)
 
 
 def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, role: dict, findings: list, config: dict,
-             diff: bytes = None) -> dict:
+             diff: bytes = None, advised: dict = None) -> dict:
     """The Task of Run `run`, admitted for `admit`'s Role, Intent and content on `item`, validated, or Refused. `build`
     reads the admission from the pass record; the eval job gives a held-out case's own, so that a case's Task is built
     by this one function, as a live Run's is (issue 309, ruling 5)."""
@@ -210,6 +251,15 @@ def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, 
         raise Refused("%s's manifest declares no Intent %s" % (role["name"], admit["intent"]))
     intent = intents[0]
     kept, omitted = texts_of(texts, config)
+    # The advisory reads go to a review alone, where the hand-over is on. They take only the room the item's own texts
+    # leave, so a reader's claims never crowd out what a person wrote (decision 0224).
+    handed = config["harness"].get(HAND_OVER) is True and admit["intent"] == REVIEWING and isinstance(advised, dict)
+    if handed:
+        names = [lens for lens in config["harness"]["advisory"] if lens in config["harness"].get("readers", {})][:READS]
+        more, reads = advisory_of(advised, names, admit, run, config["release"])
+        left = config["harness"]["texts"]["characters"] - sum(carried(text["body"]) for text in kept)
+        also, unsaid = texts_of(more, dict(config, harness=dict(config["harness"], texts={"characters": left})))
+        kept, omitted = kept + also, omitted + unsaid
     # The change is the first text a pull request's Task carries, apart from the others and their budget.
     change, cut = diff_of(diff, facts, admit, config)
     kept = ([change] if change is not None else []) + kept
@@ -220,4 +270,6 @@ def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, 
             "limits": copy.deepcopy(config["harness"]["limits"][intent["tier"]]), "tier": intent["tier"],
             "permitted_effects": list(intent["permitted_effects"]), "result_schema": "result/1",
             "omitted": omitted}
+    if handed:
+        task["advisory"] = reads
     return shared.checked(task, "task", Refused)

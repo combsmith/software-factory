@@ -256,7 +256,7 @@
             "maximum": 1200
           },
           "share": {
-            "description": "The seconds of the advise step this reader's turn may take: it runs until only the shares of the readers after it are left of the step's whole (decision 0243, trials P-78 and P-79).",
+            "description": "The seconds of the advise step this reader's turn may take: it runs until only the shares of the readers after it in its host family's lane are left of the step's whole (decisions 0243 and 1885, trials P-78 and P-79).",
             "type": "integer",
             "minimum": 60,
             "maximum": 1440
@@ -299,6 +299,10 @@
       "type": "number",
       "minimum": 0.01,
       "maximum": 10000
+    },
+    "advisory_hand_over": {
+      "description": "Whether a review's Task is handed each advisory Lens's Findings to check (decision 0224, \"The switch\"). Absent or false, it is not. The committed file does not switch it on until a private replay passes; a replay sets it in its own copy.",
+      "type": "boolean"
     }
   }
 }
