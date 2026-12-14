@@ -112,7 +112,7 @@ class Matching(unittest.TestCase):
             done = applied() if advisory is None else dict(applied(), advisory=advisory)
             self.assertEqual(kinds(check(seen(write), recorded([done]))), [("pr-review", "check_run")], advisory)
 
-    def test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded(self):  # issue 389, decision 1937
+    def test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded(self):  # issue 389, decision 1966
         # No Role resolves a thread: the queue App does, as the Kernel's act, which its own Run records. Its resolution
         # is matched to that by the thread's id; one no Run recorded, on another thread, not landed, or that a pass
         # alone recorded, alarms, and so does any Role's.
@@ -162,7 +162,7 @@ class Matching(unittest.TestCase):
             self.assertEqual(kinds(with_queue(seen(wrote("controller", kind)), recorded([done], [dequeue]))),
                              [("controller", kind)], kind)
 
-    def test_an_enqueue_or_a_dequeue_is_the_queue_apps_matched_by_its_item_to_what_its_run_recorded(self):  # decision 1937
+    def test_an_enqueue_or_a_dequeue_is_the_queue_apps_matched_by_its_item_to_what_its_run_recorded(self):  # decision 1966
         late = "2026-10-11T12:05:00Z"
         for kind, other in (("enqueue", "dequeue"), ("dequeue", "enqueue")):
             done, once, twice = applied((kind, "PR_node", "applied")), seen(wrote("queue", kind)), seen(

@@ -5,6 +5,8 @@ from tools.mutants_of.common import S3_ENTRY
 WIRE_CARRY = ("tests.test_reconcile.Carried",)
 F901_TRACKED = ("tests.test_reconcile.Tracking.test_the_tracking_issues_number_is_what_the_passes_recorded_and_none_while_their_records_are_not_whole",)
 
+QUEUE_THREAD = ('tests.test_reconcile.Matching.test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded',)
+QUEUE_ITEM = ('tests.test_reconcile.Matching.test_an_enqueue_or_a_dequeue_is_the_queue_apps_matched_by_its_item_to_what_its_run_recorded',)
 HAND_NON = ('tests.test_reconcile.HandApproval.test_a_hand_approval_of_a_non_hand_pr_never_passes_as_information',)
 HAND_INFO = ('tests.test_reconcile.HandApproval.test_a_hand_approval_of_a_hand_pr_at_the_head_its_pass_read_is_information',)
 HAND_UNREAD = ('tests.test_reconcile.HandApproval.test_an_approval_of_a_head_the_pass_did_not_decide_or_whose_commit_cannot_be_read_is_unmatched',)
@@ -134,11 +136,11 @@ MUTANTS = [
     ("the queue App's resolution matches nothing", 'controller/reconcile.py',
      '"queue": {"resolution": (APPLIED, "resolve_thread"), "enqueue"',
      '"queue": {"enqueue"', ('tests.test_reconcile',)),
-    # Decision 1937: the queue App's three acts, each matched to what its own Run recorded, an event by its Run's item.
+    # Decision 1966: the queue App's three acts, each matched to what its own Run recorded, an event by its Run's item.
     ("a pass's write matches the queue App's resolution", 'controller/reconcile.py',
-     '"queue": {"resolution": (APPLIED, "resolve_thread"),', '"queue": {"resolution": (WRITTEN, "resolve_thread"),', ('tests.test_reconcile',)),
+     '"queue": {"resolution": (APPLIED, "resolve_thread"),', '"queue": {"resolution": (WRITTEN, "resolve_thread"),', QUEUE_THREAD),
     ("the queue App's enqueue matches nothing", 'controller/reconcile.py',
-     ' "enqueue": (APPLIED, "enqueue"),\n', '\n', ('tests.test_reconcile',)),
+     ' "enqueue": (APPLIED, "enqueue"),\n', '\n', QUEUE_ITEM),
     ("the queue App's dequeue matches nothing", 'controller/reconcile.py',
      '\n              "dequeue": (APPLIED, "dequeue")},', '},', ('tests.test_reconcile',)),
     ("the Controller's dequeue is matched to the queue App's", 'controller/reconcile.py',
@@ -159,7 +161,7 @@ MUTANTS = [
     ('an enqueue found done already is not counted', 'controller/reconcile.py',
      'if e["state"] in LANDED and e["type"] in BY_ITEM:', 'if e["state"] == "applied" and e["type"] in BY_ITEM:', ('tests.test_reconcile',)),
     ("a Run's Effect is counted on any Run's item", 'controller/reconcile.py',
-     'item = of.get(done["run"])', 'item = next(iter(of.values()), None)', ('tests.test_reconcile',)),
+     'item = of.get(done["run"])', 'item = next(iter(of.values()), None)', QUEUE_ITEM),
     ('a Run with no item told is counted on none and is not short', 'controller/reconcile.py',
      '                slot = (e["type"], key(item) if told else "")\n                items[slot] = items.get(slot, 0) + 1\n',
      '                if told:\n                    items[(e["type"], key(item))] = items.get((e["type"], key(item)), 0) + 1\n', ('tests.test_reconcile',)),

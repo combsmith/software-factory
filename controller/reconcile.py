@@ -40,7 +40,7 @@ MATCHES = {
     "role": {"review": (APPLIED, "submit_review"), "comment": (APPLIED, "comment"),
              "check_run": (APPLIED, "create_check_run")},
     # No Role resolves a thread, enqueues or dequeues: the queue App does, each the Kernel's act, recorded by its
-    # own Run (decision 1937).
+    # own Run (decision 1966).
     "queue": {"resolution": (APPLIED, "resolve_thread"), "enqueue": (APPLIED, "enqueue"),
               "dequeue": (APPLIED, "dequeue")},
     "controller": {"check_run": (WRITTEN, "status_on_item")},
