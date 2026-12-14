@@ -290,15 +290,17 @@ def _references(path: pathlib.Path, text: str, root: pathlib.Path) -> list:
     rel = path.relative_to(root)
     top = {p.name for p in root.iterdir()}
     problems = []
-    for token, ok, _ in _named(WAITING.sub("", text), root, path.parent):
+    record = RECORD_NUMBER.match(path.name) if rel.parent.as_posix() == "docs/decisions" else None
+    # A replaced record's words are fixed, so a file they name may go; what it may still change is read (issue 1935).
+    read = _editable(text) if record and REPLACED_BY.match(_status(text)[1]) else text
+    for token, ok, _ in _named(WAITING.sub("", read), root, path.parent):
         if not ok:
             problems.append("%s: names %s, which is not in this repo" % (rel, token))
-    for module in MODULE.findall(text):
+    for module in MODULE.findall(read):
         if module.split(".")[0] in top and not (root / (module.replace(".", "/") + ".py")).exists():
             problems.append("%s: runs %s, which is not in this repo" % (rel, module))
     if BARE_NUMBER.search(text):
         problems.append("%s: a bare issue or pull-request number; give its title" % rel)
-    record = RECORD_NUMBER.match(path.name) if rel.parent.as_posix() == "docs/decisions" else None
     titled = record is None or int(record.group(1)) < BUDGET_FROM
     for block in re.split(r"\n\s*\n", text):
         for part in (block.splitlines() if block.lstrip().startswith("|") else [block]):
@@ -431,13 +433,11 @@ def _words(text: str) -> int:
     return sum(1 for word in text.split() if any(c.isalpha() or c.isdigit() for c in word))
 
 
-def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
-    """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants, or, if `ruled`, names no ruler:
-    nothing where it is neither. The Status is all that comes before the first section, its lines joined, and it
-    replaces, or was replaced, only as its first paragraph says, which is the Status tools/check_decisions.py reads
-    (issue 1780). A section given twice is counted whole, and a heading of one # after the title, which would end a
-    section unread, is refused (issue 1174). Sections are told as `_sections` and tools/check_decisions.py
-    tell them: a fenced line opens none."""
+def _status(text: str) -> tuple:
+    """A record's Status, its first paragraph, and that paragraph line by line. The Status is all that comes before the
+    first section, its lines joined; it replaces, or was replaced, only as its first paragraph says, which is the Status
+    tools/check_decisions.py reads (issue 1780). Sections are told as `_sections` and tools/check_decisions.py tell
+    them: a fenced line opens none."""
     lines, fenced, cut = text.splitlines(), False, None
     for at, line in enumerate(lines):
         fenced = fenced != line.startswith("```")
@@ -449,6 +449,20 @@ def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
     start = next((i for i, line in enumerate(lines) if line.strip()), len(lines))
     end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
     first = " ".join(" ".join(lines[start:end]).split())
+    return status, first, "\n".join(lines[start:end])
+
+
+def _editable(text: str) -> str:
+    """What a replaced record may still change: its Status's first paragraph and each Boundary row's Check cell."""
+    rows = _rows(dict(_sections(text, "## ")).get("Boundaries", ""))
+    return "\n".join([_status(text)[2]] + [cell for cells in rows for cell in cells[-1:]])
+
+
+def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
+    """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants, or, if `ruled`, names no ruler:
+    nothing where it is neither. A section given twice is counted whole, and a heading of one # after the title, which
+    would end a section unread, is refused (issue 1174)."""
+    status, first, _ = _status(text)
     parts = {name: "\n\n".join(body for heading, body in sections if heading == name)
              for name in ("Decision", "Why", "Boundaries")}
     problems = ["%s: a heading '%s' after the title; a record's one heading of one # is its title" % (where, line)
