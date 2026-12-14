@@ -7073,9 +7073,21 @@ class Contract(unittest.TestCase):
                       or (isinstance(e["response"].get("body"), dict) and e["response"]["body"].get("errors")))}
         self.assertEqual(found, set(REFUSALS) | set(ABSENCES))
         self.assertFalse(set(REFUSALS) & set(ABSENCES))
-        # An empty file's second create is refused in the words of a file's with content (P-101, P-87).
-        self.assertEqual({exchanges(name)[at]["response"]["body"]["message"] for name in ("P-87", "P-101") for at in (2, 3)},
-                         {'Invalid request.\n\n"sha" wasn\'t supplied.'})
+        # An empty file's second create is refused, 422, in the words of a file's with content (P-101, P-87).
+        again = [exchanges(name)[at]["response"] for name in ("P-87", "P-101") for at in (2, 3)]
+        self.assertEqual({(answer["status"], answer["body"]["message"]) for answer in again},
+                         {(422, 'Invalid request.\n\n"sha" wasn\'t supplied.')})
+        # P-101's pass condition, of its own fixture: empty, empty, content, at one path; the blob and the head stay.
+        made, second, third, read, head = exchanges("P-101")[1:6]
+        bodies = [e["request"]["body"] for e in (made, second, third)]
+        self.assertEqual([(sorted(body), body["content"] == "", body["branch"]) for body in bodies],
+                         [(["branch", "content", "message"], empty, "trial/p-101") for empty in (True, True, False)])
+        self.assertEqual(len({e["request"]["call"].split()[1].split("?")[0] for e in (made, second, third, read)}), 1)
+        first = made["response"]["body"]
+        self.assertEqual((made["response"]["status"], first["content"]["size"], read["response"]["body"]["size"]), (201, 0, 0))
+        self.assertTrue(made["request"]["call"].split()[1].endswith("/contents/" + first["content"]["path"]))
+        self.assertEqual((read["response"]["body"]["sha"], head["response"]["body"]["object"]["sha"]),
+                         (first["content"]["sha"], first["commit"]["sha"]))
         # Each absence is asked by a port this test holds to its answer.
         self.assertEqual(set(ABSENCES.values()), {"push", "branches"})
         self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["apply", "diff", "dispatch", "graphql", "push", "runs"])
