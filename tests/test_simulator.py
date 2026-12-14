@@ -28,8 +28,8 @@ MENDED_SEED, UNMENDED_SEED, CONFIRMED_SEED = 15, 11, 31
 # its attempts held the item (test_the_seeds_serve_a_review_that_left_a_criterion_uncovered).
 HOLD_SEED, LOST_SEED, GATE_SEED, APP_SEED, LANE_SEED, ISSUE_LANE_SEED, UNCOVERED_SEED = 1, 237, 351, 57, 2, 54, 221
 # The first seed on which a Lens's review is asked again on unchanged content, the head pushed past it with the diff as
-# it was while its thread stands, and the first on which a later review of the Lens drops a thread that the queue App
-# once resolved (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
+# it was while its thread stands, and the first on which a later review of the Lens drops a thread
+# (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
 AGAIN_SEED, DROPPED_SEED = 261, 46
 # The first seed on which a push deletes the contract, past a run of forty seeds such as the mutation check's
 # (test_the_seeds_serve_items_with_an_acceptance_contract_and_without).

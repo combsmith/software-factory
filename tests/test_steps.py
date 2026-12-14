@@ -468,6 +468,8 @@ class Reader(unittest.TestCase):
         for last, runs in ((dropped, [later]), (dropped, []), (dict(dropped, superseded=True), [later])):
             code, printed, files, kept, calls = self.go(threads=threads + [last], runs=runs)
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
+            self.assertIn({"id": "finding:" + all_three[2], "by": LENS, "body": "What it said on PRRT_kw15."},
+                          json.loads(kept["texts.json"]))
         # Marks that cannot be made are none: the facts are read as they came.
         with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
             code, printed, files, kept, calls = self.go(threads=threads + [dropped], runs=[later])

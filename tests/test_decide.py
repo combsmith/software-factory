@@ -1528,6 +1528,7 @@ class OnlyAPersonEnds(unittest.TestCase):
         for pushed, runs, reason in ((at(5), [old, fresh], "findings_open"), (at(15), [old, fresh], "findings_open"),
                                      (at(25), [old], "awaiting_review"), (at(30), [old, fresh], "awaiting_review"),
                                      (at(25), [old, dict(fresh, status="in_progress")], "awaiting_review"),
+                                     (at(25), [old, dict(fresh, started_at="yesterday")], "awaiting_review"),
                                      (at(40), [old, fresh], "awaiting_review")):
             self.assertEqual(go(dict(held, last_push_at=pushed), runs)["reason"], reason, (pushed, runs))
         # While `facts/1` carries the word it is a yes or a no; any other is a thread that cannot be read.
@@ -1535,6 +1536,13 @@ class OnlyAPersonEnds(unittest.TestCase):
             d = go(dict(held, threads=[dict(plain, dropped=odd)]), [old, fresh])
             self.assertEqual((d["state"], d["reason"]), (None, "thread_unreadable"), odd)
         self.assertEqual(go(dict(held, threads=[dict(plain, dropped=False)]), [old, fresh])["reason"], "findings_open")
+        # Nor is a thread whose category cannot be read: it may be a security Finding's, and nothing closes it.
+        for category in (None, "bogus"):
+            unread = dict(gone, category=category, **by_queue)
+            self.assertEqual(go(dict(held, threads=[unread]), [old, fresh])["reason"], "thread_unreadable", category)
+        # An expired Run's thread said dropped waits, as any expired Run's, for its Lens's next review (decision 0125).
+        past = dict(held, threads=[dict(gone, category=None, severity=None)], expired_reviews=["r1"])
+        self.assertEqual([go(past, runs)["reason"] for runs in ([old], [old, fresh])], ["awaiting_review", "resolve_due"])
         # A security Finding's thread is the author's, and never the Kernel's to resolve, whatever ruling the facts carry.
         secure = dict(gone, category="security", severity="minor")
         d = go(dict(held, threads=[secure]), [old, fresh])
@@ -1545,6 +1553,9 @@ class OnlyAPersonEnds(unittest.TestCase):
         # On a person's thread the word says nothing; and a queued item with the thread open leaves the queue.
         person = thread(kind="human", name="don-petry", severity=None, at=at(15), dropped=True)
         self.assertEqual(go(dict(held, threads=[person]), [old, fresh])["reason"], "human_finding")
+        human = thread(tid="T9", kind="human", name="don-petry", severity=None, at=at(31))
+        ruled = dict(gone, ruling="accepted")
+        self.assertEqual(go(dict(held, threads=[ruled, human]), [old, fresh])["reason"], "human_finding")
         d = go(dict(held, queue=True, reviews=APPROVED), [old, fresh])
         self.assertEqual((d["reason"], d["evidence"], d.get("action")), ("gate_open", ["T1"], "dequeue"))
         # What the Kernel was given is not changed by its reading.

@@ -6,19 +6,19 @@ Status: accepted. Replaces `docs/decisions/0212-a-push-past-a-lenss-review-asks-
 
 | What | Decided |
 |---|---|
-| Silence | `kernel/derive.py` reads nothing from the port's word `dropped`. A thread its Lens's later review says nothing of gates, and stays the author's. |
+| Silence | `kernel/derive.py` reads nothing from the port's word `dropped`. A thread its Lens's later review says nothing of stays as it was: one that gates still gates, and is the author's. |
 | What closes a Lens's thread | A person's resolution, or the queue App's on that Lens's accepted ruling (decision 0086), or on an expired Run's thread once its Lens reviewed again (decision 0125). |
-| A push that leaves the diff as it was | Kept: while a required model Lens's own thread gates and stands, a push after that Lens's last review of this content began asks it again. That review is shown the Finding (decision 0227). |
+| A push that leaves the diff as it was | While a required model Lens's own thread gates and stands, a push after that Lens's last review of this content began asks it again. That review is shown a Finding of a category its Lens owns, never security's (decision 0227). |
 | A security Finding | Its thread is never the Kernel's to resolve, whatever ruling the facts carry. |
 | What does not close it | A resolution by the Lens's own App, the machine user, the author's App, another Lens's App or a stranger. |
-| The hand, in slice 1 | Until the queue App exists, a session may resolve a Lens's thread as the Maintainer's account only where the check on the current head says `resolve_due` and names it (decision 0223). |
+| The hand, in slice 1 | Until the queue App exists a session may resolve a Lens's thread as the Maintainer's account only where the current head's check says `resolve_due` and names it, never an expired Run's, and comments naming the pass and thread (decision 0223). |
 | The merge | Main's ruleset requires every thread resolved, so such a pull request converges once the thread is resolved (decision 0089). |
 
-Limits: `facts/1`, `adapters/applied.py` and the simulator's world still say `dropped`, and the Kernel still refuses a word that is no yes or no; a later change takes the word out. Until this record's row for the world is added, `sim/world.py` still allows the queue App's act on a thread said dropped, which the Kernel no longer asks. Whether a review rules `accepted` rightly is measured by no placed eval case yet (issue 886). An open thread a review before decision 0227 left unruled gates until a push asks its Lens again or a person resolves it.
+Limits: `facts/1`, `adapters/applied.py` and the simulator's world still say `dropped`, and the Kernel still refuses a word that is no yes or no; a later change takes the word out. Until this record's row for the world is added, `sim/world.py` still allows the queue App's act on a thread said dropped, which the Kernel no longer asks. Whether a review rules `accepted` rightly is measured by no placed eval case yet (issue 886). An open thread a review before decision 0227 left unruled gates until a push asks its Lens again or a person resolves it. A thread no review is shown (decision 0227) ends at a person alone. The port still misses no recorded thread whose Runs are all superseded, so one deleted after a later review goes unseen.
 
 ## Why
 
-A thread that closed when one more review did not raise its Finding again was released by a sample, and a merge of the base bought that sample. Since decision 0227 a re-review is shown each open Finding of its Lens and must rule on it, so a ruling exists to wait for. No live thread was resolved on a drop by the queue App, which is not built, so no transition rule is needed. Rejected: taking the word out of the port, the schema and the world in the same change, which is past the size a pull request may be.
+A thread that closed when one more review did not raise its Finding again was released by a sample, and a merge of the base bought that sample. Since decision 0227 a re-review is shown each open Finding of its Lens and must rule on it, so a ruling exists to wait for. No live thread was resolved on a drop by the queue App, which is not built, so no transition rule is needed. Rejected: taking the word out of the port, the schema and the world in this change, which is past a pull request's size.
 
 ## Boundaries
 
