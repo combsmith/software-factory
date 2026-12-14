@@ -103,7 +103,7 @@ SITES = {
     "adapters.artifacts.read": 1,
     "adapters.branches._opened": 1,
     "adapters.branches.work_head": 1,
-    "adapters.checks._read": 1,
+    "adapters.checks._read": 2,       # its two queries, the second with each suite's branch: the same reads
     "adapters.edits.last_edited_at": 1,
     "adapters.effects._check": 3,
     "adapters.effects._comment": 3,
