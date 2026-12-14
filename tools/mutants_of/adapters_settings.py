@@ -3,6 +3,13 @@
 RULES = ('tests.test_settings.BranchRules.test_a_branchs_rules_are_read_in_githubs_order_with_each_checks_app',)
 READ = ('tests.test_settings.BranchRules.test_branch_rules_not_read_whole_are_unreadable',)
 ASKED = ('tests.test_settings.BranchRules.test_a_repo_or_branch_that_names_none_is_never_asked_for_its_rules',)
+SUITES = ('tests.test_settings.CheckSuites.test_a_commits_check_suites_are_read_with_each_app_and_its_count_of_runs',)
+SUITES_READ = ('tests.test_settings.CheckSuites.test_check_suites_not_read_whole_are_unreadable',)
+STATUSES = ('tests.test_settings.CommitStatuses.test_a_commits_statuses_are_counted',)
+STATUSES_READ = ('tests.test_settings.CommitStatuses.test_statuses_not_read_whole_are_unreadable',)
+DEPLOYERS = ('tests.test_settings.Deployers.test_a_commits_deployments_are_read_with_the_app_each_was_made_through',)
+DEPLOYERS_READ = ('tests.test_settings.Deployers.test_deployments_not_read_whole_are_unreadable',)
+COMMIT = ('tests.test_settings.Deployers.test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports',)
 
 TARGETS = ("adapters/settings.py",)
 MUTANTS = [
@@ -78,4 +85,36 @@ MUTANTS = [
      'checks.append(', 'checks[:1] or checks.append(', RULES),
     ("a required check that is no object is skipped", 'adapters/settings.py',
      'if type(check) is not dict:\n            return None', 'if type(check) is not dict:\n            continue', READ),
+    # Issue 1901, part 3: the reports on a commit from outside the workflows (the Solution Architect, 2026-12-14).
+    ("a commit is asked by a short id", 'adapters/settings.py',
+     'SHA = re.compile(r"[0-9a-f]{40}")', 'SHA = re.compile(r"[0-9a-f]{7,40}")', COMMIT),
+    ("a commit's reports are asked of what names no repo", 'adapters/settings.py',
+     '    return _askable(repo) and type(sha) is str', '    return type(sha) is str', COMMIT),
+    ("a report GitHub refused is read", 'adapters/settings.py',
+     'return got["body"] if got["status"] == 200 else None', 'return got["body"]', SUITES_READ),
+    ("a full page of suites or statuses is read", 'adapters/settings.py',
+     'or count >= PAGE:', 'or count > PAGE:', SUITES_READ),
+    ("a suites list short of its count is read", 'adapters/settings.py',
+     ' or count != len(listed)', '', SUITES_READ),
+    ("a suite of another commit is read", 'adapters/settings.py',
+     ' and _same(suite.get("head_sha"), sha)', '', SUITES_READ),
+    ("a suite's App id of any type is read", 'adapters/settings.py',
+     'if not (_app(app_id) and', 'if not (app_id and', SUITES_READ),
+    ("a suite's count of runs is dropped", 'adapters/settings.py',
+     'suites.append((app_id, runs))', 'suites.append((app_id, 1))', SUITES),
+    ("a value's own equality names a commit", 'adapters/settings.py',
+     'return type(said) is str and said == sha', 'return said == sha', SUITES_READ),
+    ("a status of another commit is read", 'adapters/settings.py',
+     'not _same(body.get("sha"), sha) or ', '', STATUSES_READ),
+    ("a commit's statuses are counted as none", 'adapters/settings.py',
+     'return len(listed), None', 'return 0, None', STATUSES),
+    ("a full page of deployments is read", 'adapters/settings.py',
+     'if not (type(body) is list and len(body) < PAGE):', 'if not (type(body) is list and len(body) <= PAGE):',
+     DEPLOYERS_READ),
+    ("a deployment of another commit is read", 'adapters/settings.py',
+     ' or not _same(deployment.get("sha"), sha):', ':', DEPLOYERS_READ),
+    ("a deployment with no App field is read as through none", 'adapters/settings.py',
+     'deployment.get("performed_via_github_app", False)', 'deployment.get("performed_via_github_app")', DEPLOYERS_READ),
+    ("a deployment's App is read as none", 'adapters/settings.py',
+     'apps.append(None if via is None else via["id"])', 'apps.append(None)', DEPLOYERS),
 ]
