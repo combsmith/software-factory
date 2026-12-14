@@ -19,6 +19,7 @@ that it timed out (decision 0131). A case the vendor or the network failed, as `
 RETRIES more times and RETRY_WAIT apart, while the time left allows, and marked as retried (issue 615)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -44,6 +45,26 @@ CALL_FAILED = ("engine_failed", "engine_timeout", "no_answer")
 # again (V and C). Anything more was asked for more Results than one, whether each made its call or failed before it.
 ONE_ASK = ("V", "VCV")
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+
+def recorded(case: dict, run: str, config: dict) -> tuple:
+    """`(advised, config)`: a replay's recorded reads by each configured reader, stamped with the case's Run and Release,
+    and a copy of the configuration with the hand-over on (issue 948); else `(None, config)`. Nothing asks a reader."""
+    said = case.get("advisory")
+    harness = config["harness"]
+    names = [lens for lens in harness.get("advisory", []) if lens in harness.get("readers", {})]
+    present = [lens for lens in names if isinstance(said, dict) and lens in said]
+    if not present:
+        return None, config
+    advised = {}
+    for lens in present:
+        try:
+            data = (json.dumps(dict(said[lens], run=run, release=config["release"]), indent=2, sort_keys=True,
+                               allow_nan=False) + "\n").encode()
+        except (TypeError, ValueError):
+            continue        # no Result: the Lens is unread, `advice_missing`, and the case is still reviewed
+        advised[lens] = (data, "sha256:" + hashlib.sha256(data).hexdigest())
+    return advised, dict(config, harness=dict(harness, **{tasks.HAND_OVER: True}))
 
 
 def run_id() -> str:
@@ -132,9 +153,11 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         shown = case.get("shown", [])
         lens = {"kind": "lens", "name": case["role"], "can_write": False}
         texts = [{"id": engine.shared.FINDING_TEXT + s["id"], "by": lens, "body": s["text"]} for s in shown] + texts
+        run_ = run_id()
+        advised, told = recorded(case, run_, config)
         try:
-            the_task = tasks.from_admission(admit, facts.get("item"), run_id(), facts, texts, manifest,
-                                            [s["id"] for s in shown], config, case["diff"].encode("utf-8"))
+            the_task = tasks.from_admission(admit, facts.get("item"), run_, facts, texts, manifest,
+                                            [s["id"] for s in shown], told, case["diff"].encode("utf-8"), advised)
         except (tasks.Refused, KeyError, UnicodeEncodeError):
             raise Stop("not_this_set") from None
         # A diff over the Kernel's bound is cut in the Task, and a review is never of part of one: `live.answer` would
