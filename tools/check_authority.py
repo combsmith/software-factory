@@ -383,9 +383,8 @@ def branch_read_problems(config: dict, root: pathlib.Path = None) -> list:
 
 
 def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
-    """A configuration that names a Role for `open-pull-request` while no `evals/*/cases.json` of that Role and Intent
-    lists a case: its Intent would act unmeasured (issue 1907, design 4.8). Any set may be the one, a development set or a
-    gate set. A manifest that cannot be read stays red. None named passes."""
+    """A Role named for `open-pull-request` while no `evals/*/cases.json` of its Role and Intent lists a case (issue
+    1907, design 4.8). Any set may be the one. An unread manifest stays red; none named passes."""
     issues = config.get("issues") if isinstance(config, dict) else None
     intents = issues.get("intents") if isinstance(issues, dict) else None
     who = intents.get("open-pull-request") if isinstance(intents, dict) else None
@@ -400,7 +399,9 @@ def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
         return [said + "%s cannot be read, so whether its eval set has a case cannot be told (issue 1907)"
                 % ", ".join(unread)]
     if not any((found.get("role"), found.get("intent")) == (role, "open-pull-request")
-               and type(found.get("count")) is int and found["count"] > 0 for found in sets.values()):
+               and type(found.get("count")) is int and found["count"] > 0
+               and isinstance(found.get("cases"), list) and len(found["cases"]) == found["count"]
+               for found in sets.values()):
         return [said + "no eval set under evals/ of %r and open-pull-request lists a case; name none until one does "
                 "(issue 1907)" % role]
     return []

@@ -1361,7 +1361,9 @@ class Authority(unittest.TestCase):
         with mock.patch.object(check_authority, "BRANCHES", "adapters/branches_unbuilt.py"):
             self.assertFalse(caught(check_examples.run(), "config.an-opening-role-with-no-writer.json"))
         self.assertFalse(caught(check_examples.run(), "config.an-opening-role-with-no-writer.json"))
-        with mock.patch.object(check_authority, "branch_read_problems", return_value=[]):
+        # The later guards refuse it too, so they are stubbed to show the writer's part alone refuses it.
+        with mock.patch.object(check_authority, "branch_read_problems", return_value=[]), \
+                mock.patch.object(check_authority, "eval_set_problems", return_value=[]):
             self.assertFalse(caught(check_examples.run(), "config.an-opening-role-with-no-writer.json"))
         opener = "adapters.opening:open_pull_request"
         step = "harness/open_step.py"
@@ -1641,7 +1643,8 @@ class Authority(unittest.TestCase):
         # part, named first, refuses it today. Once both stand, the writer's change retires it with this case.
         counter = ROOT / "examples" / "invalid" / "config.an-opening-role-with-no-branch-read.json"
         counter = json.loads(counter.read_text())
-        with unbuilt, mock.patch.object(check_authority, "opening_problems", return_value=[]):
+        with unbuilt, mock.patch.object(check_authority, "opening_problems", return_value=[]), \
+                mock.patch.object(check_authority, "eval_set_problems", return_value=[]):
             self.assertTrue(caught(check_authority.branch_read_problems(counter), waits))
             problems = check_examples.run()
         self.assertFalse(caught(problems, "config.an-opening-role-with-no-branch-read.json"), problems)
@@ -1737,12 +1740,13 @@ class Authority(unittest.TestCase):
                     text if isinstance(text, str) else json.dumps(dict({"schema": "eval-set/1", "cases": []}, **text)))
             return root
 
-        one = {"role": "qa-lead", "intent": "open-pull-request", "count": 1}
+        one = {"role": "qa-lead", "intent": "open-pull-request", "count": 1, "cases": [{"id": "c-1", "sha256": "a" * 64}]}
         self.assertEqual(check_authority.eval_set_problems(config, tree()), [])
         self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one)), [])
         # A gate set with its case beside an empty development set is enough.
-        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=dict(one, count=0), gate=dict(one, count=2))), [])
-        for sets in ({}, {"qa": dict(one, count=0)}, {"qa": dict(one, count=True)}, {"qa": dict(one, count="1")},
+        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=dict(one, count=0, cases=[]), gate=one)), [])
+        for sets in ({}, {"qa": dict(one, count=0, cases=[])}, {"qa": dict(one, count=True)},
+                     {"qa": dict(one, count="1")}, {"qa": dict(one, cases=[])}, {"qa": dict(one, cases=None)},
                      {"qa": dict(one, role="dev-lead")}, {"qa": dict(one, intent="review-change")}):
             with self.subTest(sets=sets):
                 self.assertEqual(check_authority.eval_set_problems(named, tree(**sets)), [none])

@@ -547,10 +547,9 @@ def run(root: pathlib.Path = ROOT) -> list:
         if kind == "pass" and not errors:
             errors = _stamped_late(value)
         if kind == "config" and not errors:
-            # A Role named to open pull requests before open_pull_request has its writer (issue 808), then before the
-            # issues port reads the work branch's head (issue 1059), then before its eval set lists a case (issue
-            # 1907), is tools/check_authority.py's to refuse: the first part missing is named, so a counter-example of
-            # each is wrong in one way.
+            # A Role named to open pull requests before its writer (issue 808), the work branch's read (issue 1059)
+            # and a case in its eval set (issue 1907) is tools/check_authority.py's to refuse: the first part missing
+            # is named, so each counter-example is wrong in one way.
             from tools import check_authority
             errors = check_authority.opening_problems(value, root)
             errors = errors or check_authority.branch_read_problems(value, root)
