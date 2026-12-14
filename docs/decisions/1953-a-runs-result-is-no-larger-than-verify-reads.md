@@ -8,16 +8,16 @@ A Result's file is at most `RESULT_LARGEST`, four mebibytes, and the bound that 
 
 | What | Decided |
 |---|---|
-| The reader | `verify` reads at most the bound and one byte of the Result's file, never through a link, and refuses one larger as `result_unreadable`. `apply` then writes nothing. |
+| The reader | `verify` reads at most the bound and one byte of the Result's file, never through a link or a linked folder, and refuses one larger as `result_unreadable`. `apply` then writes nothing. |
 | The writer | The `run` job writes no Result larger: it writes a failed Result, `result_invalid`, with the usage the Run spent and no patch. |
 | The patch | It has no bound of its own here: `effect/1` holds its text to 200,000 characters. |
-| The folder | It has none either. The Engine's process may write into it, and what it adds is uploaded and read by no job. |
+| The folder | It has none either. The Engine's process may write into it; what it adds is uploaded and unpacked by `verify` and `apply`, and opened by neither. |
 
-Limits: `apply` reads that file whole, and only once `verify` has succeeded on the same artifact; that an artifact's bytes do not change under its id is taken from GitHub, not shown here. The patch's fetch owes its bound when it is built. An upload has no limit of its own but its job's. A download that does not end is the workflow's part of the same issue, still owed.
+Limits: an artifact of any size or count of files is unpacked by `verify`, and by `apply` even where `verify` failed; a full disk fails the job, which may then leave no outcome. `apply` reads that file whole, and only once `verify` has succeeded on the same artifact; that an artifact's bytes do not change under its id is taken from GitHub, not shown here. The patch's fetch owes its bound when it is built. An upload has no limit of its own but its job's. A download that does not end is the workflow's part of the same issue, still owed.
 
 ## Why
 
-The Engine's process runs as the step's own user in a folder made before it starts, so no check inside the `run` job holds against it: a process it left can write after the check. The job that reads is the one the Engine cannot reach. The writer's bound is there so an honest Result too large says why, where it would otherwise only be refused. The figure is `advice/1`'s own, far above any Result a Role's schema allows.
+The Engine's process runs as the step's own user in a folder made before it starts, so no check inside the `run` job holds against it: a process it left can write after the check. The job that reads is the one the Engine cannot reach. The writer's bound makes an honest Result too large say why. The figure is `advice/1`'s own.
 
 ## Boundaries
 

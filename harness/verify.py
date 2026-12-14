@@ -34,8 +34,7 @@ def step(argv: list, environ: dict, base) -> str:
     reported = environ.get("RUN_DIGEST")
     if not isinstance(reported, str) or not DIGEST.fullmatch(reported):
         raise Stop("digest_unreadable")
-    # The folder is what the `run` job's steps left, the Engine's among them: no more of it is read than a Result may
-    # be, and never through a link (decision 1953).
+    # The Engine's process could write this folder: a Result's bytes at most, through no link (decision 1953).
     data = steps.bounded(base, found, "result.json", shared.RESULT_LARGEST + 1)
     if data is None or len(data) > shared.RESULT_LARGEST:
         raise Stop("result_unreadable")

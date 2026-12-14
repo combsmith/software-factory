@@ -791,6 +791,12 @@ class Verify(unittest.TestCase):
             pathlib.Path(d, "elsewhere.json").write_bytes(data)
             os.symlink(os.path.join(d, "elsewhere.json"), os.path.join(d, "result", "result.json"))
             self.assertEqual(ran(verify.step, ["result", "v6"], ok, d), (1, "result_unreadable\n"))
+            # Nor is the Result read from a folder that is a link.
+            os.mkdir(os.path.join(d, "real"))
+            pathlib.Path(d, "real", "result.json").write_bytes(data)
+            os.symlink(os.path.join(d, "real"), os.path.join(d, "linked"))
+            self.assertEqual(ran(verify.step, ["real", "v7"], ok, d)[0], 0)
+            self.assertEqual(ran(verify.step, ["linked", "v8"], ok, d), (1, "result_unreadable\n"))
 
 
 NEEDS = json.dumps({"run": {"result": "success", "outputs": {}}, "verify": {"result": "success", "outputs": {}}})
