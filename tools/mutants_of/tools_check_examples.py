@@ -56,6 +56,13 @@ MUTANTS = [
     ("a counter-example configuration is held to the writer and the branch read at once", "tools/check_examples.py",
      'errors = errors or check_authority.branch_read_problems(value, root)', 'errors = errors + check_authority.branch_read_problems(value, root)',
      ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_its_writer",)),
+    # Issue 1907: then until its eval set lists a case.
+    ("a counter-example configuration is not held to its eval set", "tools/check_examples.py",
+     '            errors = errors or check_authority.eval_set_problems(value, root)\n', '',
+     ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_a_case_in_its_eval_set",)),
+    ("a counter-example configuration is held to the branch read and the eval set at once", "tools/check_examples.py",
+     'errors = errors or check_authority.eval_set_problems(value, root)', 'errors = errors + check_authority.eval_set_problems(value, root)',
+     ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_its_writer",)),
     # Decision 0038: a Result asks and names no one; what one Run carries holds codes.
     ("a free string in a Run's schema passes", "tools/check_examples.py",
      '    if strings and not ("enum" in schema or "const" in schema or _coded(schema.get("pattern"))):\n',

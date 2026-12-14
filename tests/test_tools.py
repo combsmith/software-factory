@@ -1361,7 +1361,9 @@ class Authority(unittest.TestCase):
         with mock.patch.object(check_authority, "BRANCHES", "adapters/branches_unbuilt.py"):
             self.assertFalse(caught(check_examples.run(), "config.an-opening-role-with-no-writer.json"))
         self.assertFalse(caught(check_examples.run(), "config.an-opening-role-with-no-writer.json"))
-        with mock.patch.object(check_authority, "branch_read_problems", return_value=[]):
+        # The later guards refuse it too, so they are stubbed to show the writer's part alone refuses it.
+        with mock.patch.object(check_authority, "branch_read_problems", return_value=[]), \
+                mock.patch.object(check_authority, "eval_set_problems", return_value=[]):
             self.assertFalse(caught(check_examples.run(), "config.an-opening-role-with-no-writer.json"))
         opener = "adapters.opening:open_pull_request"
         step = "harness/open_step.py"
@@ -1641,7 +1643,8 @@ class Authority(unittest.TestCase):
         # part, named first, refuses it today. Once both stand, the writer's change retires it with this case.
         counter = ROOT / "examples" / "invalid" / "config.an-opening-role-with-no-branch-read.json"
         counter = json.loads(counter.read_text())
-        with unbuilt, mock.patch.object(check_authority, "opening_problems", return_value=[]):
+        with unbuilt, mock.patch.object(check_authority, "opening_problems", return_value=[]), \
+                mock.patch.object(check_authority, "eval_set_problems", return_value=[]):
             self.assertTrue(caught(check_authority.branch_read_problems(counter), waits))
             problems = check_examples.run()
         self.assertFalse(caught(problems, "config.an-opening-role-with-no-branch-read.json"), problems)
@@ -1718,6 +1721,55 @@ class Authority(unittest.TestCase):
             with self.subTest(fixture=fixture, tests=tests):
                 problems = check_authority.branch_read_problems(named, tree(reads, fixture=fixture, tests=tests))
                 self.assertTrue(caught(problems, said), problems)
+
+    def test_a_role_named_to_open_pull_requests_waits_on_a_case_in_its_eval_set(self):  # issue 1907
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        named = copy.deepcopy(config)
+        named["issues"]["intents"]["open-pull-request"] = {"role": "qa-lead", "app": "combsmith-sf-qa-lead"}
+        said = "the configuration names a Role to open pull requests, and "
+        none = said + ("no eval set under evals/ of 'qa-lead' and open-pull-request lists a case; name none until one "
+                       "does (issue 1907)")
+
+        def tree(**sets):
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            root = pathlib.Path(folder.name)
+            for name, text in sets.items():
+                (root / "evals" / name).mkdir(parents=True)
+                (root / "evals" / name / "cases.json").write_text(
+                    text if isinstance(text, str) else json.dumps(dict({"schema": "eval-set/1", "cases": []}, **text)))
+            return root
+
+        one = {"role": "qa-lead", "intent": "open-pull-request", "count": 1, "cases": [{"id": "c-1", "sha256": "a" * 64}]}
+        self.assertEqual(check_authority.eval_set_problems(config, tree()), [])
+        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one)), [])
+        # Any set with its case is enough, before or after an empty one.
+        empty = dict(one, count=0, cases=[])
+        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=empty, gate=one)), [])
+        self.assertEqual(check_authority.eval_set_problems(named, tree(a=empty, z=one)), [])
+        # A Role named by no name matches no set, one naming none among them.
+        nameless = copy.deepcopy(named)
+        nameless["issues"]["intents"]["open-pull-request"] = {}
+        no_role = {k: v for k, v in one.items() if k != "role"}
+        self.assertEqual(check_authority.eval_set_problems(nameless, tree(qa=no_role)), [none.replace("'qa-lead'", "None")])
+        for sets in ({}, {"qa": dict(one, count=0, cases=[])}, {"qa": dict(one, count=True)},
+                     {"qa": dict(one, count="1")}, {"qa": dict(one, cases=[])}, {"qa": dict(one, cases=None)},
+                     {"qa": dict(one, role="dev-lead")}, {"qa": dict(one, intent="review-change")}):
+            with self.subTest(sets=sets):
+                self.assertEqual(check_authority.eval_set_problems(named, tree(**sets)), [none])
+        # A manifest that cannot be read, before or after the set with its case, keeps it red.
+        for text, bad in (("{", "bad"), ("[]", "bad"), ("{", "zbad")):
+            with self.subTest(text=text, bad=bad):
+                self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one, **{bad: text})), [
+                    said + "evals/%s/cases.json cannot be read, so whether its eval set has a case cannot be told "
+                    "(issue 1907)" % bad])
+        # run() asks it, and its counter-example is refused for that alone once the writer and the branch read stand.
+        with mock.patch.object(check_authority, "eval_set_problems", return_value=["probe 1907"]):
+            self.assertTrue(caught(check_authority.run(config=named), "probe 1907"))
+        with mock.patch.object(check_authority, "opening_problems", return_value=[]), \
+                mock.patch.object(check_authority, "branch_read_problems", return_value=[]):
+            problems = check_examples.run()
+        self.assertFalse(caught(problems, "config.an-opening-role-with-no-eval-case.json"), problems)
 
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9

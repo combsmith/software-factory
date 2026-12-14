@@ -2,6 +2,8 @@
 
 # Issue 1059: no Role is named to open pull requests until the issues port reads the work branch's head.
 BRANCH_READ = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_the_branch_read",)
+# Issue 1907: nor until its eval set lists a case.
+EVAL_SET = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_a_case_in_its_eval_set",)
 TARGETS = ("tools/check_authority.py",)
 MUTANTS = [
     # Decision 0027: a mutant is killed by a test that fails on it twice and passes without it.
@@ -298,6 +300,28 @@ MUTANTS = [
     ('the branch read never refuses an opening Role', "tools/check_authority.py",
      'if (intents.get("open-pull-request") if isinstance(intents, dict) else None) is None:',
      'if (intents.get("open-pull-request") if isinstance(intents, dict) else None) is not False:', BRANCH_READ),
+    # Issue 1907: and until its eval set lists a case (design 4.8).
+    ('an opening Role need not wait on a case in its eval set', "tools/check_authority.py",
+     '    problems += eval_set_problems(c)\n', '', EVAL_SET),
+    ('an opening Role named none waits on its eval set', "tools/check_authority.py",
+     '    if who is None:\n        return []\n', '    if False:\n        return []\n', EVAL_SET),
+    ('an eval set of no case stands for one with a case', "tools/check_authority.py",
+     'found["count"] > 0\n', 'found["count"] >= 0\n', EVAL_SET),
+    ('only the first eval set is read', "tools/check_authority.py",
+     '               for found in sets.values()):', '               for found in list(sets.values())[:1]):', EVAL_SET),
+    ('a Role named by no name matches a set naming none', "tools/check_authority.py",
+     'if not isinstance(role, str) or not any(', 'if not any(', EVAL_SET),
+    ('only the first unread eval set is held red', "tools/check_authority.py",
+     'unread = [rel for rel, found in sets.items() if not isinstance(found, dict)]',
+     'unread = [rel for rel, found in list(sets.items())[:1] if not isinstance(found, dict)]', EVAL_SET),
+    ('a count above the cases listed stands for them', "tools/check_authority.py",
+     ' and len(found["cases"]) == found["count"]\n', '\n', EVAL_SET),
+    ('a count of true stands for a case', "tools/check_authority.py",
+     'type(found.get("count")) is int and', 'isinstance(found.get("count"), int) and', EVAL_SET),
+    ("another Role's eval set stands for the named one", "tools/check_authority.py",
+     '(found.get("role"), found.get("intent")) == (role, "open-pull-request")', 'found.get("intent") == "open-pull-request"', EVAL_SET),
+    ('an eval set that cannot be read is passed over', "tools/check_authority.py",
+     '    if unread:\n        return [said + "%s cannot be read, so whether its eval set', '    if False:\n        return [said + "%s cannot be read, so whether its eval set', EVAL_SET),
     # And until trial P-80 is run and a test tells a head the Factory pushed (the Solution Architect, 2026-11-25).
     ('an opening Role need not wait on trial P-80', "tools/check_authority.py",
      '    if not isinstance(trial, dict) or trial.get("trial") != TRIAL[1]:\n',
