@@ -83,6 +83,9 @@ SUCCESSOR_WAIT = 30
 # dispatched Run within seconds; one still unlisted an hour on was not dispatched, or is past the job's own limit.
 UNLISTED_SECONDS = 3600
 UNLISTED_MOST = 1000        # the yeses a pass record carries at most, as pass/1 holds them
+# How long the alert for an advisory token not confirmed revoked stands after a pass first read it: an installation
+# token's own hour (issue 925).
+UNREVOKED_SECONDS = 3600
 
 
 def _hour_on(now: str) -> str:
@@ -612,6 +615,19 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     record["advisory_unlisted"] = carry
     if until is not None:
         record["advisory_doubt_until"] = until
+    # A Run whose advisory token was not confirmed revoked is read once. Each record carries it on, stamped when first
+    # read, so its alert stands the token's hour and one failed tracking write loses nothing (issue 925).
+    first_read = {}
+    for r in before:
+        for e in r.get("advisory_unrevoked", []):
+            # A stamp at no moment, or after the pass, cannot lapse: it is stamped now.
+            placed = seconds(now, e["at"]) is not None and seconds(now, e["at"]) >= 0
+            at = e["at"] if placed else now
+            first_read[e["run"]] = min(at, first_read.get(e["run"], at))    # the earliest of either record
+    for run_ in advisory_.unrevoked(reads.get("effects")):
+        first_read.setdefault(run_, now)
+    record["advisory_unrevoked"] = [{"run": run_, "at": at} for run_, at in sorted(first_read.items())
+                                    if seconds(now, at) <= UNREVOKED_SECONDS]
     checked(record, "pass")
     # The next pass would refuse a late or unparseable waiting stamp in this record, so refuse it now (issue 1805).
     late = reads_.stamped_late(record)
@@ -654,7 +670,8 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     causes = automatic_causes(runs, now, rules["automatic_pause"]) if automatic is not None else []
     alerts = health_.alerts([e["decision"]["reason"] for e in entries], context, capacity, causes,
                             bool(alarmed), raised, unnamed, reconcile_.alerts(found), due,
-                            whole and never_started(runs, now, rules["automatic_pause"]))
+                            whole and never_started(runs, now, rules["automatic_pause"]),
+                            bool(record["advisory_unrevoked"]))
     alerts = sorted(alerts + [ISSUE_APPS]) if refused else alerts
     alerts = sorted(set(alerts) | {ISSUE_ALERTS[code] for code in why if code in ISSUE_ALERTS})
     decided = [e["facts"]["item"] for e in entries]
