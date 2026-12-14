@@ -250,9 +250,8 @@ def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, 
         raise Refused("%s's manifest declares no Intent %s" % (role["name"], admit["intent"]))
     intent = intents[0]
     kept, omitted = texts_of(texts, config)
-    # The advisory reads go to a review alone, where the hand-over is on, and never of a dependency's change, which no
-    # reader is asked of. They take only the room the item's own texts
-    # leave, so a reader's claims never crowd out what a person wrote (decision 0224).
+    # The advisory reads go to a review alone, where the hand-over is on, never of a dependency's. They take only the
+    # room the item's own texts leave, so a reader's claims never crowd out what a person wrote (decision 0224).
     handed = config["harness"].get(HAND_OVER) is True and admit["intent"] == REVIEWING and isinstance(advised, dict) \
         and facts.get("class") != "dependency"
     if handed:

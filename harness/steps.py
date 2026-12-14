@@ -132,9 +132,8 @@ def write(folder: Folder, name: str, data) -> None:
 
 
 def bounded(base, folder: str, name: str, most: int):
-    """At most `most` bytes of the regular file `name` in `folder`, or None. The folder must lie inside `base`; the file
-    is never a link and never waited on; the folder is held while the file is opened in it. `name` is a plain file
-    name: one that names a folder too, as a Lens name with a slash would, is no read."""
+    """At most `most` bytes of the regular file `name` in `folder`, inside `base`, or None: never through a link or
+    another folder, never waited on."""
     if os.path.basename(name) != name or name in ("", ".", ".."):
         return None
     try:
