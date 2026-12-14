@@ -10897,7 +10897,7 @@ class Trials(unittest.TestCase):
         # read step by step: each change between the reads either side of it, as one event of its own.
         by_code = {code: fixture for code, _, _, fixture, _ in check_trials.rules()}
         for code in ("a_link_by_hand_is_timed", "a_pull_requests_close_and_reopening_are_timed"):
-            self.assertEqual(by_code[code], "trials/P-61.json", code)
+            self.assertEqual(by_code[code], ("trials/P-61.json", "trials/P-61.linked.json"), code)
         # P-72 recorded the changes of type again, in the issues port's own query (issue 1932).
         self.assertEqual(by_code["a_type_change_is_timed"], ("trials/P-61.json", "trials/P-72.json"))
         p61 = json.loads((ROOT / "trials" / "P-61.json").read_text())
@@ -11027,7 +11027,8 @@ class Trials(unittest.TestCase):
         by_code = {rule[0]: rule for rule in check_trials.rules()}
         self.assertNotIn("a_merged_pull_requests_closing_references_are_fixed", by_code)
         rule = by_code["a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing"]
-        self.assertEqual((rule[2], rule[3]), (("P-33", "P-46", "P-67"), ("trials/P-46.json", "trials/P-67.json")))
+        self.assertEqual((rule[2], rule[3]), (("P-33", "P-46", "P-67"),
+                          ("trials/P-46.json", "trials/P-67.json", "trials/P-33.linked.json", "trials/P-67.linked.json")))
         p33 = json.loads((ROOT / "trials" / "P-33.json").read_text())
         closes = [node for e in p33["exchanges"] if isinstance(e["response"].get("body"), dict)
                   for node in (((e["response"]["body"].get("data") or {}).get("repository") or {}).get("issue") or {})
