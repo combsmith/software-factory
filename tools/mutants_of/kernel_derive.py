@@ -198,7 +198,7 @@ MUTANTS = [
     ("another item's review supersedes", 'kernel/derive.py',
      '\n                   and r.get("item") == facts.get("item") for r in runs',
      '\n                   for r in runs', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
-    # Issue 833, decision 1954: a push past a Lens's review asks that review again while its thread gates.
+    # Issue 833, decision 0212: a push past a Lens's review asks that review again while its thread gates.
     ("a review begun in the push's own second answers it", 'kernel/derive.py',
      'and r["started_at"] > facts["last_push_at"]]', 'and r["started_at"] >= facts["last_push_at"]]', ('tests.test_decide.OnlyAPersonEnds.test_a_push_after_a_lenss_review_while_its_thread_gates_asks_that_review_again',)),
     ('a review at no time that can be read answers the push', 'kernel/derive.py',
@@ -1687,7 +1687,7 @@ MUTANTS = [
     ('a length that is no whole number is read as a count', 'kernel/derive.py',
      '    if not isinstance(characters, int) or isinstance(characters, bool) \\\n',
      '    if not isinstance(characters, (int, float)) or isinstance(characters, bool) \\\n', ('tests.test_decide.Content.test_a_diff_no_task_can_carry_whole_is_held_and_one_at_the_bound_is_reviewed',)),
-    # Issue 833, decision 1954: a push past a Lens's review.
+    # Issue 833, decision 0212: a push past a Lens's review.
     ('a push past a review asks none while its thread gates', 'kernel/derive.py',
      '\n                or pushed_past_review(mine, facts, lens, config, due)) \\\n', ') \\\n', ('tests.test_decide.OnlyAPersonEnds.test_a_push_after_a_lenss_review_while_its_thread_gates_asks_that_review_again',)),
     ("a security Finding's thread its Lens accepted is the Kernel's to resolve", 'kernel/derive.py',
