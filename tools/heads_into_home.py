@@ -42,7 +42,7 @@ def put(at: int, files: dict) -> None:
             staged[name] = ".heads-into-home-" + name
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(staged[name], dir_fd=at)
-            fd = os.open(staged[name], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=at)
+            fd = os.open(staged[name], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
             with os.fdopen(fd, "wb") as out:
                 out.write(data)
         for name in list(staged):
@@ -123,7 +123,7 @@ def main(argv: list, env=None, transport=None, heads=None, out=None) -> int:
     at = None
     if len(argv) == 2 and heldout.PART.fullmatch(argv[1]):
         with contextlib.suppress(OSError):
-            at = os.open(os.path.join(argv[0], argv[1]), head.FOLDER)  # NOSONAR: his own command opens what he names
+            at = os.open(os.path.join(argv[0], argv[1]), head.FOLDER)  # his own command opens what he names
     if at is None:
         out.write(USAGE)
         return 2
