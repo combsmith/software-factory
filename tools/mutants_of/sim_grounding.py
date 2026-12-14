@@ -10,8 +10,8 @@ MUTANTS = [
      'a reopening clears its closed_at",\n     ("P-61",), "trials/P-61.json", None),',
      'a reopening clears its closed_at",\n     ("P-61",), None, None),', ('tests.test_tools.Trials.test_p61_holds_what_grounds_its_three_rules',)),
     ("a type change is grounded by no fixture", 'sim/grounding.py',
-     'and the type before and after", ("P-61",), "trials/P-61.json", None),',
-     'and the type before and after", ("P-61",), None, None),', ('tests.test_tools.Trials.test_p61_holds_what_grounds_its_three_rules',)),
+     'and the type before and after", ("P-61", "P-72"),\n     ("trials/P-61.json", "trials/P-72.json"), None),',
+     'and the type before and after", ("P-61", "P-72"),\n     None, None),', ('tests.test_tools.Trials.test_p61_holds_what_grounds_its_three_rules',)),
     # Decision 0233: the tracking issue no record numbers is told at its own read, by its opener and its body.
     ("the closing reference's rule is grounded by no fixture", 'sim/grounding.py',
      'one to another base carries no reference", ("P-33",), ("trials/P-33.json", "trials/P-33.port.json"), None),',

@@ -10851,8 +10851,10 @@ class Trials(unittest.TestCase):
         # trials/P-61.json (issue 551) grounds three rules of the issue world, each held to the content that grounds it,
         # read step by step: each change between the reads either side of it, as one event of its own.
         by_code = {code: fixture for code, _, _, fixture, _ in check_trials.rules()}
-        for code in ("a_link_by_hand_is_timed", "a_type_change_is_timed", "a_pull_requests_close_and_reopening_are_timed"):
+        for code in ("a_link_by_hand_is_timed", "a_pull_requests_close_and_reopening_are_timed"):
             self.assertEqual(by_code[code], "trials/P-61.json", code)
+        # P-72 recorded the changes of type again, in the issues port's own query (issue 1932).
+        self.assertEqual(by_code["a_type_change_is_timed"], ("trials/P-61.json", "trials/P-72.json"))
         p61 = json.loads((ROOT / "trials" / "P-61.json").read_text())
         self.assertEqual(p61["verdict"], "pass")
         reads = [e["response"] for e in p61["exchanges"]]

@@ -6053,25 +6053,26 @@ def second_page(found: dict, body) -> dict:
 
 # Each grounded rule of the fake that the port does not read here, by why: the Controller's, the workflows' or a
 # person's, which no port reads (`controller`); the Kernel's, held by its own boundary tests, a race no port can read
-# (`kernel`); or the issues port's linked read, not built (`issues_port`). Every grounded fixture is recorded in
-# the shape its port asks (issue 807).
+# (`kernel`); or the linked read's, which no trial has recorded in the port's own query yet (`shape`, issue 1932).
 NOT_READ = {
     # The records port reads what GitHub lists and cannot see a Run it does not list: the race is the Kernel's, held by
     # the unidentified window (decision 0036).
     "a_new_run_is_listed_late": "kernel",
     "a_tick_can_be_lost": "controller",
     "a_pass_starts_its_successor": "controller", "a_public_event_starts_a_pass": "controller",
-    # The issue port that reads each linked pull request's draft events is not built yet (decision 0141).
-    "a_draft_change_is_timed": "issues_port",
-    # The issue port reads an issue's type and its links by hand from the issue's timeline, and each linked pull
-    # request's close and reopening; none of it is built yet (P-61, issue 551).
-    "a_link_by_hand_is_timed": "issues_port", "a_type_change_is_timed": "issues_port",
-    "a_pull_requests_close_and_reopening_are_timed": "issues_port",
-    "a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing": "issues_port",
+    # Owed: the linked query of canary issue 123, whose links by hand P-61 read in its own query, and of issue 36,
+    # which pull request 38's keyword closed with no link.
+    "a_link_by_hand_is_timed": "shape",
+    # Owed: the REST timeline of canary pull request 120, which P-61 read by GraphQL. No read can show its closed_at
+    # cleared again: it is merged.
+    "a_pull_requests_close_and_reopening_are_timed": "shape",
+    # Owed: the linked query of canary issues 118 and 119, whose closer P-67 read in its own query. P-46 undid its
+    # edit, so no read can show the reference it added again.
+    "a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing": "shape",
     # The queue's writes, which the effects port does not make until the App that enqueues is granted contents: write.
     "an_app_enters_the_queue": "controller", "an_app_leaves_the_queue": "controller",
 }
-WHY = {"controller", "kernel", "issues_port"}
+WHY = {"controller", "kernel", "shape"}
 # Every response a trial shows GitHub refusing, by fixture and exchange, and whether a port asks it: a port's is read
 # as no answer, never as one (FR-56); a refusal recorded later fails here until it is placed. The push port hands its
 # three on as answers, which the push guard takes as none.
@@ -6335,6 +6336,8 @@ class Contract(unittest.TestCase):
             "the_queue_merges_on_its_required_checks": ({"P-2.no-pass", "P-2.queue-app", "P-2.port"}, self.queue_merged_read()),
             "a_closing_reference_is_read_from_any_pull_request": ({"P-33", "P-33.port"}, self.closing_read()),
             "who_changed_the_draft_flag_is_read": ({"P-33", "P-33.port"}, self.draft_flag_read()),
+            "a_draft_change_is_timed": ({"P-33", "P-33.port"}, self.draft_changes_read()),
+            "a_type_change_is_timed": ({"P-61", "P-72"}, self.type_changes_read()),
             "a_label_event_names_its_actor": ({"P-32", "P-32.port"}, self.label_actor_read()),
             "an_upload_turns_codeqls_success_neutral": ({"P-36", "P-36.port"}, self.upload_neutral_read()),
             "a_lens_review_opens_a_thread": ({"P-5", "P-5.port"}, self.lens_thread_read()),
@@ -6589,6 +6592,39 @@ class Contract(unittest.TestCase):
             and {c[1:3] for c in changed} == {(("don-petry", MAINTAINER, "User"), "human")} \
             and [c[3] for c in changed] == [at for _, at in recorded] \
             and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"]
+
+    def draft_changes_read(self) -> bool:
+        """P-33: pull request 38's three draft changes, and none on 37, opened as a draft. P-33.port: the linked read
+        gives the same three from 38's REST timeline, and its flag at a time from them."""
+        opened = body("P-33", 0)["data"]["repository"]
+        recorded = [(n["__typename"], n["createdAt"]) for n in opened["open"]["timelineItems"]["nodes"]]
+        events, whole = timeline.events(github.Replay(self.p33_port("rest")),
+                                        {"number": 38, "base": {"repo": {"full_name": canary()}}})
+        changes = linked.drafts(events)
+        now = {"draft": False, "draft_events": changes}
+        return whole and [(c["action"], c["at"]) for c in changes] == [
+            ("ready_for_review", "2026-10-20T21:15:03Z"), ("converted_to_draft", "2026-10-20T21:15:04Z"),
+            ("ready_for_review", "2026-10-20T21:15:06Z")] \
+            and [c["at"] for c in changes] == [at for _, at in recorded] \
+            and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"] \
+            and [linked.draft_at(now, "2026-10-20T21:15:0%dZ" % s) for s in (5, 6, 7)] == [True, True, False] \
+            and opened["draft"]["isDraft"] is True and opened["draft"]["timelineItems"]["nodes"] == []
+
+    def type_changes_read(self) -> bool:
+        """P-72: the issues port's own query reads issue 130's three changes of type, one more at each read. P-61: issue
+        123's three name their types where the port's table looks for them."""
+        reads = [issues.edits(replay("P-72", at), canary(), 130) for at in (5, 7, 9, 11)]
+        p61 = [n for n in body("P-61", 10)["data"]["repository"]["issue"]["timelineItems"]["nodes"]
+               if n["__typename"] in issues.TYPED]
+        named = [tuple(n[key]["name"] if key else None for key in issues.TYPED[n["__typename"]]) for n in p61]
+        last = reads[-1]["type_events"]
+        return all(r["whole"] for r in reads) and last == [
+            {"from": None, "to": "Task", "at": "2026-11-20T16:25:44Z"},
+            {"from": "Task", "to": "Bug", "at": "2026-11-20T16:25:49Z"},
+            {"from": "Bug", "to": None, "at": "2026-11-20T16:25:54Z"}] \
+            and [r["type_events"] for r in reads] == [last[:n] for n in range(4)] \
+            and named == [(c["from"], c["to"]) for c in last] \
+            and all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", n["createdAt"]) for n in p61)
 
     def label_actor_read(self) -> bool:
         """P-32: each label event was read in GraphQL with who made it and when. P-32.port: the timeline port's own read of
