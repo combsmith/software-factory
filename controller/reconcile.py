@@ -5,7 +5,7 @@ Effect (I-33)", issue 306, with the Maintainer's answers).
 `reconcile(seen, effects, runs, before, accounts)` is pure, as the pass is. It is given:
 - `seen`: what `adapters/seen.py` read, `seen/1`, or None if it could not be read;
 - `effects`: the Effects the Factory recorded and this pass read, `{"applied": [applied/1], "written": [written/1], "read":
-  {"runs", "passes"}, "whole"}`, or None. What a record before it read is carried in that record, as `carried` says;
+  {"runs", "passes"}, "items", "whole"}`, or None. What a record before read is carried in it, as `carried` says;
 - `runs`: the run records the pass read, held to their schema, each a dispatch the pass job's token made; None where
   the list could not be read whole. Dispatches are reconciled only once `accounts.workflow_token` is set (ruling 2);
 - `before`: the pass records before this one, whose Decisions say whether a merge had an approval standing;
@@ -39,12 +39,14 @@ MATCHES = {
     "approver": {"approval": (APPLIED, "approve")},
     "role": {"review": (APPLIED, "submit_review"), "comment": (APPLIED, "comment"),
              "check_run": (APPLIED, "create_check_run")},
-    # No Role resolves a thread: the queue App does, as the Kernel's act, recorded as a write of the pass (issue 389).
-    "queue": {"resolution": (WRITTEN, "resolve_thread")},
-    "controller": {"check_run": (WRITTEN, "status_on_item"), "dequeue": (WRITTEN, "dequeue")},
+    # No Role resolves a thread, enqueues or dequeues: the queue App does, each the Kernel's act, recorded by its
+    # own Run (decision 1937).
+    "queue": {"resolution": (APPLIED, "resolve_thread"), "enqueue": (APPLIED, "enqueue"),
+              "dequeue": (APPLIED, "dequeue")},
+    "controller": {"check_run": (WRITTEN, "status_on_item")},
 }
 # A write GitHub gives no key for, an event of the timeline, is matched by its item: each recorded once.
-BY_ITEM = ("dequeue",)
+BY_ITEM = ("enqueue", "dequeue")
 DISPATCHES = ("dispatch_run", "dispatch_approval", "dispatch_queue")
 # A Decision that says the item had what a merge needs: an approval of its content standing, read by the Kernel.
 MERGEABLE = ("converged", "queued")
@@ -216,8 +218,8 @@ def waiting_long(waiting, seen, home: str) -> list:
              "item": key({"repo": home, "type": "issue", "number": e["number"]}), "key": e["at"]} for e in once.values()]
 
 
-def _one(doc: dict, kind: str) -> dict:
-    return {"applied": [doc], "written": []} if kind == APPLIED else {"applied": [], "written": [doc]}
+def _one(doc: dict, kind: str, items=None) -> dict:
+    return {"applied": [doc], "written": [], "items": items} if kind == APPLIED else {"applied": [], "written": [doc]}
 
 
 def unfit(effects) -> bool:
@@ -314,7 +316,7 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
         for doc in docs:
             at = stamps.get(doc[name])
             at = at if isinstance(at, str) and STAMP.fullmatch(at) else now
-            keys, items = _keys(_one(doc, kind))
+            keys, items = _keys(_one(doc, kind, effects.get("items")))
             out["keys"] += [{"where": where, "type": t, "key": k, "at": now} for (where, t), found in sorted(keys.items())
                             for k in sorted(found) if FITS_KEY.fullmatch(k)]
             out["items"] += [{"type": t, "item": item, "count": count, "at": at} for (t, item), count in sorted(items.items())
@@ -334,9 +336,17 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
     for e in held["items"]:
         if since is None or _within(e["at"], since, True):
             items[(e["type"], e["item"])] = items.get((e["type"], e["item"]), 0) + e["count"]
+    of = effects.get("items") if isinstance(effects.get("items"), dict) else {}
     for done in effects["applied"]:
         for e in done["effects"]:
-            if e["state"] in LANDED and e["key"] is not None:
+            if e["state"] in LANDED and e["type"] in BY_ITEM:
+                # Its item is its Run's; with none told, one that fits nothing.
+                item = of.get(done["run"])
+                told = isinstance(item, dict) and type(item.get("number")) is int \
+                    and item.get("type") in ("pull_request", "issue")
+                slot = (e["type"], key(item) if told else "")
+                items[slot] = items.get(slot, 0) + 1
+            elif e["state"] in LANDED and e["key"] is not None:
                 keys.setdefault((APPLIED, e["type"]), set()).add(e["key"])
         # An advisory Lens's check run, shown by the Role's App beside its Effects, is the Run's too (decision 0224).
         for a in done.get("advisory", ()):
@@ -348,10 +358,7 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
             # issue is there, and its number is kept, which matches no write of any identity (issue 901).
             if w["state"] not in LANDED and (w["type"], w["reason"]) != ("tracking_issue", "assignee_dropped"):
                 continue
-            if w["type"] in BY_ITEM:
-                if w["item"]:
-                    items[(w["type"], key(w["item"]))] = items.get((w["type"], key(w["item"])), 0) + 1
-            elif w["key"] is not None:
+            if w["key"] is not None:
                 keys.setdefault((WRITTEN, w["type"]), set()).add(w["key"])
     return keys, items
 
