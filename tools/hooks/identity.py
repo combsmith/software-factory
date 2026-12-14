@@ -7,7 +7,8 @@ the spelling (decision 0041).
 Three identities should be the Maintainer's (§9.12): the commit's author and committer, which come
 from git's configuration in each clone, and the account that pushes or writes to GitHub, which comes
 from gh. The Maintainer is in `config/hooks.json`; the machine user is the approver in
-`config/defaults.json`, which approves and does nothing else (decision 0005). The hook reads what is
+`config/defaults.json`, which approves and does nothing else (decision 0005): as it, one write passes, the delegated
+hand approval (decision 0000). The hook reads what is
 configured, so an identity set inside the command is refused, and what it cannot read it refuses.
 
 A program the command gives git to run is one it cannot read, so it is refused whatever git does: an
@@ -53,7 +54,7 @@ program that prints its words, and read where another program may run it later; 
 holding a backslash is refused on sight, since the hook decodes none; a command the hook cannot split, a ( touching a
 word among them, is refused whatever it names; an alias is read as its value's text in place of its name; a variable the hook reads, in an
 expansion it does not read as plain, may be anything; and wget's -e and tar's --one-top-level name places written.
-This guards against mistakes; identity is enforced not here but by issue 204's check, named above. Run as `python3 -I` on
+Run as `python3 -I` on
 this file; see after_edit.py.
 """
 from __future__ import annotations
@@ -321,6 +322,11 @@ RANGE = re.compile(r"^(-?\d+|[a-zA-Z])\.\.(-?\d+|[a-zA-Z])(?:\.\.(-?\d+))?$")
 BRACE_MOST = 64
 LOOP_MOST = 256     # paths a loop variable is read as, at most
 WILDCARD = re.compile(r"[*?\[]")
+# The machine user's one write (decision 0000): a review approving one commit, whose body opens with these words, so
+# that GitHub alone tells a delegate's approval from the Maintainer's own.
+APPROVAL_OPENS = "Delegated hand approval, decision 0000, model_lens_input_needs_person"
+APPROVAL_PATH = re.compile(r"repos/([^/\s]+/[^/\s]+)/pulls/[0-9]+/reviews")
+APPROVAL_COMMIT = re.compile(r"[0-9a-f]{40}")
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 GITHUB = re.compile(r"^https://(?:([^@/]+)@)?github\.com/")
 HELPER = "gh auth git-credential"
@@ -557,10 +563,12 @@ def _gh_kind(words: list) -> str:
     verb = _positional(words)[:2]
     if verb == ["pr", "create"]:
         return "push"
-    if verb in (["pr", "merge"], ["release", "create"]):
-        return "account"
+    if verb in (["pr", "merge"], ["pr", "review"], ["release", "create"]):
+        return "account"    # gh pr review names no commit, so it is never the approval _approval reads
     if words[:1] != ["api"]:
         return ""
+    if _approval(words):
+        return "approve"
     method, fields, i = None, False, 1
     while i < len(words):
         option, given, value = words[i].partition("=")
@@ -576,6 +584,43 @@ def _gh_kind(words: list) -> str:
         i += 1
     method = method or ("POST" if fields else "GET")
     return "account" if method in ("POST", "PUT", "PATCH", "DELETE") else ""
+
+
+def _approval(words: list):
+    """The owner/repo whose pull request a `gh api` approves by hand, else None. One spelling is read: POST, the
+    reviews path, and by -f or --raw-field, once each, event, commit_id and a body opening with APPROVAL_OPENS."""
+    path, method, fields, i = None, None, {}, 1
+    if any(mark in word for word in words for mark in "$`{"):
+        return None
+    while i < len(words):
+        word, value = words[i], words[i + 1] if i + 1 < len(words) else None
+        if word in ("-X", "--method") and method is None and value == "POST":
+            method = value
+        elif word in ("-f", "--raw-field") and value and "=" in value and value.partition("=")[0] not in fields:
+            fields[value.partition("=")[0]] = value.partition("=")[2]
+        elif not word.startswith("-") and path is None:
+            path, i = word, i - 1
+        else:
+            return None
+        i += 2
+    found = APPROVAL_PATH.fullmatch(path or "")
+    if (not found or set(fields) != {"event", "commit_id", "body"} or fields["event"] != "APPROVE"
+            or not APPROVAL_COMMIT.fullmatch(fields["commit_id"]) or not fields["body"].startswith(APPROVAL_OPENS)):
+        return None
+    return found.group(1)
+
+
+def _approves_here(reader: Reader, writes: list) -> bool:
+    """Whether each of `writes` is the delegated hand approval, in the repository origin names where it stands.
+    Raises Unreadable when git cannot say what origin is."""
+    for _, where, words, kind in writes:
+        if kind != "approve" or where is None or not where.is_dir():
+            return False
+        url = reader.run("git", ["remote", "get-url", "origin"], where).strip()
+        found = GITHUB.match(url)
+        if not found or url[found.end():] not in (_approval(words), "%s.git" % _approval(words)):
+            return False
+    return True
 
 
 def _only_reads(tool: str, words: list) -> bool:
@@ -1682,8 +1727,9 @@ def _committer(reader: Reader, where, who: dict, machine: str) -> list:
     return problems
 
 
-def _account(reader: Reader, who: dict, machine: str) -> list:
-    """The account that pushes or writes: gh's, for github.com, and no token in the environment in its place."""
+def _account(reader: Reader, who: dict, machine: str, writes: list = ()) -> list:
+    """The account that pushes or writes: gh's, for github.com, and no token in the environment in its place. The
+    machine user passes where `writes` are its one approval."""
     for name in TOKENS:
         if reader.env.get(name):
             return [("account_unreadable", "%s is set, so git and gh act as whoever owns that token, which the hook "
@@ -1692,8 +1738,12 @@ def _account(reader: Reader, who: dict, machine: str) -> list:
     if not login:
         return [("account_unreadable", "gh names no active account for github.com")]
     if login.lower() == machine.lower():
+        if writes and _approves_here(reader, writes):
+            return []
         return [("account_is_machine_user", "gh's active account is %s, the machine user, which never pushes, merges or "
-                                            "opens a pull request here. Run gh auth switch --user %s, in a command of "
+                                            "opens a pull request here. Its one write is the delegated hand approval, "
+                                            "alone in its command, as decision 0000 and _approval in this file give "
+                                            "it. For any other, run gh auth switch --user %s, in a command of "
                                             "its own" % (login, who["login"]))]
     if login.lower() != who["login"].lower():
         return [("account_not_maintainer", "gh's active account is %s, and a push or a write here is the Maintainer's, "
@@ -1931,13 +1981,13 @@ def _verify(writes: list, env: dict, seconds: float) -> list:
     """Read who each write would be made as."""
     who, machine = _people()
     reader, problems = Reader(env, seconds), []
-    if any(kind in ("push", "account") for _, _, _, kind in writes):
+    if any(kind in ("push", "account", "approve") for _, _, _, kind in writes):
         try:
-            problems += _account(reader, who, machine)
+            problems += _account(reader, who, machine, writes)
         except Unreadable as err:
             problems.append(("account_unreadable", str(err)))
     for tool, where, words, kind in writes:
-        if kind == "account":
+        if kind in ("account", "approve"):
             continue
         if where is None or not where.is_dir():
             problems.append(("directory_unreadable", "the command commits or pushes in a directory the hook cannot "

@@ -153,21 +153,35 @@ the Maintainer sets the Pause before the enqueue and lifts it after the merge.
    from it: a cut he dispatches himself runs under a Pause, and here it does not wait for one to lift. He lifts the
    Pause once `next` is on that Release.
 
-**The hand approval** is the Maintainer's alone: he approves the head by hand as the machine user, in a browser
+**The hand approval** is the Maintainer's: he approves the head by hand as the machine user, in a browser
 signed in to that account, and his login enqueues it. It needs no Release, no Run and no stored token; `verify` on
 the merge group is still required. The next pass reports it as the entry `hand_approval`, information that names
 the review, where the last pass before it read the pull request as waiting for a person at the head he approved, for
 the first approval of that head alone, by a pass whose reads are whole. Any other approval no Effect records
 raises the alert `write_unmatched` (decisions 0061 and 0241), and its merge may read `merged_by_override`. He
 matches each entry of either kind to the approval he gave: that match is what tells his own act from another's use
-of the login, since the login used on such a pull request reads as information too. The alert is one however many
+of the login, since the login used on such a pull request reads as information too. A delegate's approval, below,
+opens its body with words his own never carries, and the Builder's log holds it, so he matches it the same way. The alert is one however many
 writes it holds, and each entry stands, so every entry is read for as long as it stands. An entry that is not his
 approval is another's use of the login, and asks for the token's rotation. The match clears nothing else: the design
 asks for that rotation on any reconciliation alert, his own entry's among them, and the rule stands until he says
 otherwise. No session rotates or revokes the token.
 
-A session stops before the hand approval and hands him the steps: the pull request, its head, and the reads to make
-before and after. It approves nothing, signs in to no account, and sets no variable.
+**A session as his delegate** gives the hand approval for him in one case (decision 0000): a change the Factory may
+not approve, which the last pass read as `model_lens_input_needs_person` at the head it approves. The session did
+not write the change. It approves once `verify` is green on that head, no thread is open, and another model family's
+read of that head is done and triaged, and it approves a head once. The approval is the machine user's review of
+that one commit, alone in its command, its body opening with the words `tools/hooks/identity.py` holds: the identity
+hook says the form, and refuses any other write as the machine user. The session switches to the machine user's
+login and back in commands of their own, shows no token, and puts none in the environment. It writes each approval
+in the Builder's log, outside this repo: the pull request, the head, the review, the time, the pass it read and the
+reads made. An approval the next pass reads as `write_unmatched` stops it, and it tells him.
+
+Everything else is his alone: a Release that cannot approve, with its Pause and its rollback; a path only a person
+decides, `path_needs_person`; and a change to the delegation itself, which is `tools/hooks/identity.py`, decision
+0000, this section, `config/defaults.json` or `config/hooks.json`. There a session stops before the hand approval
+and hands him the steps: the pull request, its head, and the reads to make before and after. It approves nothing
+there, and anywhere it signs in to no account, sets no variable and rotates no token.
 
 ## Verify, then hand over
 
