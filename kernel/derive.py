@@ -132,34 +132,16 @@ def expired_threads(facts: dict, runs: list, config: dict) -> dict:
     return out
 
 
-def dropped_by_review(th, facts: dict, runs: list) -> bool:
-    """Whether a thread the port says its Lens's later review dropped is read as superseded (decision 0212): a Lens's,
-    of a category the Kernel knows that is not security, not ruled rejected, opened before the last push, with a review
-    by that Lens that succeeded on this content and started after that push: one of a head newer than the thread's."""
-    by, pushed = th.get("opened_by") if isinstance(th, dict) else None, facts.get("last_push_at")
-    known = [c for c in t.CATEGORIES if c != SECURITY]
-    if not isinstance(by, dict) or by.get("kind") != "lens" or th.get("dropped") is not True \
-            or th.get("category") not in known or th.get("ruling") == "rejected" \
-            or not is_time(th.get("opened_at")) or not is_time(pushed) or th["opened_at"] >= pushed \
-            or not isinstance(runs, list):
-        return False
-    return any(r.get("role") == by.get("name") and r.get("intent") == "review-change" and r.get("status") == "completed"
-               and r.get("conclusion") == "success" and r.get("content_id") == facts.get("content_id")
-               and is_time(r.get("started_at")) and r["started_at"] > pushed
-               and r.get("item") == facts.get("item") for r in runs if isinstance(r, dict))
-
-
 def as_read(facts: dict, runs: list, config: dict) -> dict:
     """The facts as the Kernel reads them: each expired Run's thread (expired_threads) marked `expired`, and `superseded`
     once its Lens has a review that succeeded and started after the Run that opened it, on any content. `kernel/gate.py`
     reads the marks: such a thread gates at any severity, since it may have been a security Finding, and the queue App's
     resolution closes it once it is superseded, with no ruling, since its Finding is gone (decision 0075). Its category,
-    severity and ruling stay as the port gave them. A thread its Lens's later review dropped (dropped_by_review) is
-    marked `superseded` too, and closes the same way. A mark the facts arrive with is no fact, and is dropped: only this
-    reading makes one. The facts given are never changed."""
+    severity and ruling stay as the port gave them. A thread the port says its Lens's later review `dropped` gets no
+    mark: that review's silence is no ruling (issue 856). A mark the facts arrive with is no fact, and is dropped: only
+    this reading makes one. The facts given are never changed."""
     expired = expired_threads(facts, runs, config)
     marked = isinstance(facts.get("threads"), list) and any(isinstance(th, dict) and set(th) & MARKS for th in facts["threads"])
-    marked = marked or (isinstance(facts.get("threads"), list) and any(dropped_by_review(th, facts, runs) for th in facts["threads"]))
     if not expired and not marked:
         return facts
 
@@ -170,7 +152,6 @@ def as_read(facts: dict, runs: list, config: dict) -> dict:
     plain = [{k: v for k, v in th.items() if k not in MARKS} if isinstance(th, dict) else th for th in facts["threads"]]
     threads = [dict(th, expired=True, superseded=superseded(expired[place])) if place in expired else th
                for place, th in enumerate(plain)]
-    threads = [dict(th, superseded=True) if dropped_by_review(th, facts, runs) else th for th in threads]
     return dict(facts, threads=threads)
 
 
@@ -530,7 +511,7 @@ def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool
         return True
     if not th["resolved"] and th.get("resolved_by") is not None:
         return True
-    # What the port says of a later review is a yes or a no (decision 0212).
+    # What the port says of a later review is a yes or a no, while `facts/1` carries the word.
     if "dropped" in th and type(th["dropped"]) is not bool:
         return True
     # An expired Run's open thread has no category to read, and gates as if it were a security Finding (as_read, issue
@@ -1485,8 +1466,8 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     # (issue 389). A person's gate comes first: it holds the merge whatever the Lens's threads do, and is never hidden
     # behind an act. A queued item reads past it, so a gating thread open on it takes it out of the queue first: the
     # queue checks threads only as an item enters it.
-    # So is a thread its Lens's later review has superseded, on no ruling: an expired Run's (issue 420), or one that
-    # review dropped (decision 0212). They are `due`, read above.
+    # So is an expired Run's thread its Lens's later review has superseded, on no ruling (issue 420). They are `due`,
+    # read above.
     if due and "resolve_due" not in past and not any(g["by"]["kind"] == "human" for g in open_gates):
         return {"state": t.ADJUDICATING, "reason": "resolve_due", "evidence": due}
     if open_gates:

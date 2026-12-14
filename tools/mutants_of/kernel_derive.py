@@ -161,31 +161,13 @@ MUTANTS = [
     ("another Lens's Run opens the thread", 'kernel/derive.py',
      'before = [r for r in mine if r["role"] == by["name"] and r["started_at"]',
      'before = [r for r in mine if r["started_at"]', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
-    # Issue 833, decision 0212: a thread its Lens's later review dropped is superseded only on each of its terms.
-    ("a security Finding's thread is closed on a review that dropped it", 'kernel/derive.py',
-     'known = [c for c in t.CATEGORIES if c != SECURITY]', 'known = list(t.CATEGORIES)', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ('a dropped thread of no category the Kernel knows is closed', 'kernel/derive.py',
-     ' or th.get("category") not in known', '', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ('a thread its Lens ruled rejected is dropped by a review', 'kernel/derive.py',
-     ' or th.get("ruling") == "rejected"', '', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ('a dropped thread whose opening time cannot be read is borne out', 'kernel/derive.py',
-     'or not is_time(th.get("opened_at")) or not is_time(pushed)', 'or not is_time(pushed)', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ('a push at no time that can be read bears a dropped thread out', 'kernel/derive.py',
-     ' or not is_time(pushed) or th[', ' or th[', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ('a thread no push followed is dropped by a review', 'kernel/derive.py',
-     ' or th["opened_at"] >= pushed \\\n', ' \\\n', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ('a review still running bears a dropped thread out', 'kernel/derive.py',
-     'by.get("name") and r.get("intent") == "review-change" and r.get("status") == "completed"\n', 'by.get("name") and r.get("intent") == "review-change"\n', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ('a review at no time that can be read bears a dropped thread out', 'kernel/derive.py',
-     'and is_time(r.get("started_at")) and r["started_at"] > pushed', 'and r["started_at"] > pushed', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
-    ("another Lens's review bears a dropped thread out", 'kernel/derive.py',
-     'return any(r.get("role") == by.get("name") and r.get("intent")', 'return any(r.get("intent")', ('tests.test_decide.OnlyAPersonEnds.test_resolve_thread_never_names_a_thread_still_raised_or_unreadable',)),
-    ('a review that failed bears a dropped thread out', 'kernel/derive.py',
-     'and r.get("conclusion") == "success" and r.get("content_id") == facts.get("content_id")', 'and r.get("content_id") == facts.get("content_id")', ('tests.test_decide.OnlyAPersonEnds.test_resolve_thread_never_names_a_thread_still_raised_or_unreadable',)),
-    # Issue 420: an expired Run's open thread is marked expired, and superseded once its Lens reviews again; a thread
-    # its later review dropped is marked superseded too (decision 0212). A mark the facts arrive with is dropped.
-    ('a thread said dropped is not marked superseded', 'kernel/derive.py',
-     '    threads = [dict(th, superseded=True) if dropped_by_review(th, facts, runs) else th for th in threads]\n', '', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
+    # Issue 420: an expired Run's open thread is marked expired, and superseded once its Lens reviews again. A mark the
+    # facts arrive with is dropped. Issue 856: a thread its Lens's later review said nothing of gets no mark.
+    ("a thread its Lens's later review said nothing of is the Kernel's to resolve", 'kernel/derive.py',
+     '    if not expired and not marked:\n        return facts\n',
+     '    if not expired and not marked:\n        return facts if not isinstance(facts.get("threads"), list) else dict(facts, threads=['
+     'dict(th, superseded=True) if isinstance(th, dict) and th.get("dropped") is True else th for th in facts["threads"]])\n',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
     ('a mark the facts arrive with is kept', 'kernel/derive.py',
      '    plain = [{k: v for k, v in th.items() if k not in MARKS} if isinstance(th, dict) else th for th in facts["threads"]]',
      '    plain = list(facts["threads"])', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
@@ -590,7 +572,7 @@ MUTANTS = [
      'th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] in lenses\n',
      'th["opened_by"]["kind"] == "lens"\n', ("tests.test_decide.Convergence",)),
     ('a word of dropped that is no yes or no is read', 'kernel/derive.py',
-     '    if "dropped" in th and type(th["dropped"]) is not bool:\n        return True\n', '', ('tests.test_decide.OnlyAPersonEnds.test_a_thread_its_lenss_later_review_dropped_is_the_kernels_to_resolve',)),
+     '    if "dropped" in th and type(th["dropped"]) is not bool:\n        return True\n', '', ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
     ('an expired thread resolved by anyone reads past', 'kernel/derive.py',
      '            and not (th.get("expired") is True and (not th["resolved"] or th["resolved_by"]["kind"] == "queue"))\n',
      '            and th.get("expired") is not True\n', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
@@ -1705,7 +1687,7 @@ MUTANTS = [
     ('a length that is no whole number is read as a count', 'kernel/derive.py',
      '    if not isinstance(characters, int) or isinstance(characters, bool) \\\n',
      '    if not isinstance(characters, (int, float)) or isinstance(characters, bool) \\\n', ('tests.test_decide.Content.test_a_diff_no_task_can_carry_whole_is_held_and_one_at_the_bound_is_reviewed',)),
-    # Issue 833, decision 0212: a push past a Lens's review, and a thread its later review dropped.
+    # Issue 833, decision 0212: a push past a Lens's review.
     ('a push past a review asks none while its thread gates', 'kernel/derive.py',
      '\n                or pushed_past_review(mine, facts, lens, config, due)) \\\n', ') \\\n', ('tests.test_decide.OnlyAPersonEnds.test_a_push_after_a_lenss_review_while_its_thread_gates_asks_that_review_again',)),
     ("a security Finding's thread its Lens accepted is the Kernel's to resolve", 'kernel/derive.py',
