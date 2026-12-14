@@ -1,6 +1,6 @@
 # 1894. An early advisory check names what a head breaks before the legs do
 
-Status: replaced by `docs/decisions/9999-the-reach-workflow-runs-only-the-tests-a-change-reaches-in-one-job.md`, which holds the rule in force.
+Status: replaced by `docs/decisions/1936-the-reach-workflow-runs-only-the-tests-a-change-reaches-in-one-job.md`, which holds the rule in force.
 
 ## Decision
 

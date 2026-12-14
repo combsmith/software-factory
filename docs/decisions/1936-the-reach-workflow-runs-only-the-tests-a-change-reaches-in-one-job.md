@@ -1,4 +1,4 @@
-# 9999. The reach workflow runs only the tests a change reaches, in one job
+# 1936. The reach workflow runs only the tests a change reaches, in one job
 
 Status: accepted. Replaces `docs/decisions/1894-an-early-advisory-check-names-what-a-head-breaks-before-the-legs-do.md`. 2026-12-13, the Solution Architect's ruling on issue 1900.
 
