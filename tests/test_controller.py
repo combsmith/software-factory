@@ -2286,7 +2286,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.passes, "records", lambda *a: [before]), \
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
-                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             code, _, files, _ = self.run_entry(Hub(table))
         self.assertEqual(code, 0)
@@ -2312,7 +2312,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.passes, "records", lambda *a: [kept, dict(kept, runs=[])]), \
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
-                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.records, "runs", runs):
             code, _, files, _ = self.run_entry(Hub(table))
@@ -2373,7 +2373,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry, "reader", told), \
                     unittest.mock.patch.object(entry.seen_, "read", lambda *a: ([], [], True)), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
-                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": whole}):
                 code, _, files, _ = self.run_entry(Hub(self.table(numbers=sorted(names))))
             self.assertEqual(code, 0)
@@ -2425,7 +2425,7 @@ class Entry(unittest.TestCase):
 
         def applied_read(transport, repo, runs, since, known, sleep):
             efforts["runs"], efforts["sleeps"] = (repo, since, known), efforts.get("sleeps", []) + [sleep]
-            return {"applied": [], "read": ["r_01JA7Q"], "at": {}, "whole": True}
+            return {"applied": [], "read": ["r_01JA7Q"], "at": {}, "items": {}, "whole": True}
 
         def written_read(transport, repo, branch, poller, own, since, known, sleep):
             efforts["passes"], efforts["sleeps"] = (repo, branch, poller, own, since, known), efforts.get("sleeps", []) + [sleep]
@@ -2529,7 +2529,7 @@ class Entry(unittest.TestCase):
         dated_table[("GET", "/repos/%s/pulls/7/later" % self.HOME)] = pull
         with unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
                 unittest.mock.patch.object(entry.seen_, "read", whole), unittest.mock.patch.object(entry.seen_, "pushes", pushes), \
-                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             _, _, files, _ = self.run_entry(Hub(dated_table))
         self.assertNotIn("reconciliation_unreadable", files["pass.json"]["alerts"])
@@ -2537,7 +2537,7 @@ class Entry(unittest.TestCase):
         for runs_whole, passes_whole in ((False, True), (True, False)):
             with unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
                     unittest.mock.patch.object(entry.seen_, "read", whole), unittest.mock.patch.object(entry.seen_, "pushes", pushes), \
-                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": runs_whole}), \
+                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": runs_whole}), \
                     unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": passes_whole}):
                 _, _, files, _ = self.run_entry(Hub(dated_table))
             self.assertIn("reconciliation_unreadable", files["pass.json"]["alerts"], (runs_whole, passes_whole))
@@ -2641,7 +2641,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry.seen_, "read", read), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                     unittest.mock.patch.object(entry.applied, "effects",
-                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written",
                                                lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
                 code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7, 8])))
@@ -3223,7 +3223,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry.seen_, "read", read), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                     unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: order.append("applied") or {
-                        "applied": [], "read": [], "at": {}, "whole": True}), \
+                        "applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: order.append("passes") or {
                         "written": [], "read": [], "at": {}, "whole": recorded}):
                 code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7])))
@@ -3341,7 +3341,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry.seen_, "read", read), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                     unittest.mock.patch.object(entry.applied, "effects",
-                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written",
                                                lambda *a, **k: {"written": tracking if tracked else [], "read": [], "at": {},
                                                                 "whole": recorded}):
@@ -3579,7 +3579,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                 unittest.mock.patch.object(entry.applied, "effects",
-                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written",
                                            lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7])))
@@ -4139,7 +4139,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                 unittest.mock.patch.object(entry.applied, "effects",
-                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written",
                                            lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7])))
@@ -4524,7 +4524,7 @@ class Entry(unittest.TestCase):
         def effects(transport, *args, **kwargs):
             for path in (listed, artifact, artifact):
                 transport.send({"method": "GET", "path": path})
-            return {"applied": [], "read": [], "at": {}, "whole": True}
+            return {"applied": [], "read": [], "at": {}, "items": {"r_01JA7Q": {"number": 42}}, "whole": True}
 
         def written(transport, *args, **kwargs):
             for path in (listed, listed, artifact):
@@ -4536,8 +4536,10 @@ class Entry(unittest.TestCase):
             # The passes' records are read before the issues are listed, the Runs' after the writes are seen (issue 837).
             from_passes = entry.recorded_passes(Answers(), config, 777, [], "2026-10-11T06:00:00Z", lambda s: None,
                                                 entry.Stages(ticking(), said))
-            entry.recorded_effects(Answers(), config, None, [], "2026-10-11T06:00:00Z", from_passes, lambda s: None,
-                                   entry.Stages(ticking(), said))
+            both = entry.recorded_effects(Answers(), config, None, [], "2026-10-11T06:00:00Z", from_passes, lambda s: None,
+                                          entry.Stages(ticking(), said))
+        # Each Run's item reaches reconciliation beside its record (issue 381).
+        self.assertEqual(both["items"], {"r_01JA7Q": {"number": 42}})
         lines = [json.loads(line) for line in said.getvalue().splitlines()]
         self.assertEqual([(l["stage"], l.get("count")) for l in lines],
                          [("poller", None), ("poller_list", 2), ("poller_artifacts", 1),

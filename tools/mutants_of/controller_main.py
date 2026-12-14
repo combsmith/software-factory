@@ -102,6 +102,8 @@ MUTANTS = [
     ("the poller's artifacts are timed as its list", "controller/__main__.py",
      '    return "list" if isinstance(path, str) and "/actions/workflows/" in path else "artifacts"',
      '    return "list"', ('tests.test_controller.Entry.test_the_writes_seen_and_the_recorded_effects_are_timed_by_what_they_read',)),
+    ("the Runs' items do not reach reconciliation", "controller/__main__.py", ', "items": from_runs["items"],', ', "items": {},',
+     ('tests.test_controller.Entry.test_the_writes_seen_and_the_recorded_effects_are_timed_by_what_they_read',)),
     ("the Runs' reads are not timed whole", "controller/__main__.py", '    with stages.stage("applied"):\n', '    with stages.stage("poller"):\n', ('tests.test_controller.Entry.test_the_writes_seen_and_the_recorded_effects_are_timed_by_what_they_read',)),
     ("a reading past any clock's is said", "controller/__main__.py", "-self.FARTHEST < value < self.FARTHEST", "True", ('tests.test_controller.Entry.test_each_stage_of_a_pass_is_timed_in_the_log_alone_and_times_no_read_differently',)),
     ('the pass tells the account reader no queue App', 'controller/__main__.py',
