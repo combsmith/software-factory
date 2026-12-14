@@ -4,11 +4,11 @@ in `issue-facts/1`, read only where the issue rule would act on them (decision 0
 The checks port (`adapters/checks.py`) reads the head's rollup, refusing one of another commit or read while the head
 moved. Each required deterministic Lens, `required_lenses.deterministic`, is read from it as the pull requests' Kernel
 reads one (`kernel/derive.py`, `lens_reading`), so a check under a Lens's name from another App or file is no Lens's: a
-Lens that has not reported, as just after a push (trial P-42), is pending, never failing. Then: any Lens
-unreadable, or any foreign check under a Lens's name on the draft's branch (`own`), leaves `checks` null; else any failing is `failing`; any pending,
-or concluding, its failing suite not yet concluded, is `pending`; all passing is `passing`. A rollup not read whole, or
-one the port refuses, leaves it null: an unreadable fact defers (the Factory Builder's rulings on issue
-878, Q1, Q3 and Q5, option A each).
+Lens that has not reported, as just after a push (trial P-42), is pending, never failing. Then: any Lens unreadable,
+or any foreign check under a Lens's name on the draft's branch (`own`), leaves `checks` null; else any failing is
+`failing`; any pending, or concluding, its failing suite not yet concluded, is `pending`; all passing is `passing`. A
+rollup not read whole, or one the port refuses, leaves it null: an unreadable fact defers (the Factory Builder's
+rulings on issue 878, Q1, Q3 and Q5, option A each).
 
 Beside its checks, `head` gives the draft's own head, the commit and the branch an implementing Run is admitted at
 (issue 1059): only for the Factory's draft from this repo, on a branch of the Factory's shape; else null, and the Kernel

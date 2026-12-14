@@ -55,6 +55,8 @@ MUTANTS = [
      'if not (isinstance(name, str) and name):', 'if not isinstance(name, str):', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
     ("a check under no Lens's name is judged by its branch", 'adapters/draft_checks.py',
      'if any(derive.named_for(check, lens) for lens in lenses):', 'if True:', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
+    ("only a Lens's own App's and file's check is held to the branch", 'adapters/draft_checks.py',
+     'if any(derive.named_for(check, lens) for lens in lenses):', 'if any(derive.reports_for(check, lens) for lens in lenses):', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
     ("only the first Lens's checks are held to the branch", 'adapters/draft_checks.py',
      'if any(derive.named_for(check, lens) for lens in lenses):', 'if derive.named_for(check, lenses[0]):', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
     ("a draft whose branch cannot be read has its checks read", 'adapters/draft_checks.py',

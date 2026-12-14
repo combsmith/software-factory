@@ -10250,6 +10250,13 @@ class DraftChecks(unittest.TestCase):
         self.assertEqual(draft_checks.verdict(ok + [failed], kernel), "failing")
         mine = draft_checks.own(ok + [failed], on("work", "work", "work", "else"), "work", kernel)
         self.assertEqual((mine, draft_checks.verdict(mine, kernel)), (ok, "passing"))
+        # So is one of another App or file there, which on the draft's own branch leaves the checks unread (I-13).
+        for foreign in (dict(ok[0], app_id=99), dict(ok[0], workflow=".github/workflows/other.yml")):
+            self.assertNotEqual(foreign, ok[0])
+            mine = draft_checks.own(ok + [foreign], on("work", "work", "work", "else"), "work", kernel)
+            self.assertEqual((mine, draft_checks.verdict(mine, kernel)), (ok, "passing"))
+            mine = draft_checks.own(ok + [foreign], on("work", "work", "work", "work"), "work", kernel)
+            self.assertEqual((mine, draft_checks.verdict(mine, kernel)), (ok + [foreign], None))
         # With the draft's own left out and another's listed, the Lens is not yet listed: pending, never the other's.
         mine = draft_checks.own([failed] + ok[1:], on("else", "work", "work"), "work", kernel)
         self.assertEqual((mine, draft_checks.verdict(mine, kernel)), (ok[1:], "pending"))
@@ -10295,7 +10302,17 @@ class DraftChecks(unittest.TestCase):
         plain["request"]["body"]["query"] = checks.QUERY
         self.assertEqual(len(checks.read(Once([plain]), draft, got)["checks"]), 5)
         self.assertEqual((asked[-1], len(got["check_runs"][0])), (checks.QUERY, 5))
-        self.assertEqual(len(checks.read(Once([copy.deepcopy(plain)]), draft, None, branches="yes")["checks"]), 5)
+        for word in ("yes", 1):
+            self.assertEqual(len(checks.read(Once([copy.deepcopy(plain)]), draft, None, branches=word)["checks"]), 5)
+        # Every page of a draft's read asks the branches, not the first alone.
+        first, last = copy.deepcopy(trial[4]), copy.deepcopy(trial[4])
+        for page, rows, more in ((first, slice(0, 3), True), (last, slice(3, 5), False)):
+            listed = page["response"]["body"]["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
+            listed = listed["statusCheckRollup"]["contexts"]
+            listed.update(nodes=listed["nodes"][rows], pageInfo={"hasNextPage": more, "endCursor": "c1" if more else None})
+        last["request"]["body"]["variables"]["after"] = "c1"
+        self.assertEqual(draft_checks.read(Once([first, last]), draft, lenses(queue, codeql)), "passing")
+        self.assertEqual(asked[-2:], [checks.OF_BRANCHES] * 2)
 
     def test_only_the_factorys_open_draft_with_an_author_role_named_has_its_checks_read(self):  # Q2
         mine = {"class": "agent", "state": "open", "is_draft": True}

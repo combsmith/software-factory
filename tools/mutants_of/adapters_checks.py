@@ -172,6 +172,8 @@ MUTANTS = [
     # Decision 1976, issue 995: the branch of each suite is asked by the port's second query, for a draft alone.
     ("every read of the checks asks the branches", 'adapters/checks.py',
      '        if branches:\n', '        if True:\n', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
+    ("only the first page of a draft's read asks the branches", 'adapters/checks.py',
+     '        if branches:\n', '        if branches and after is None:\n', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
     ("any word of a caller's asks the branches", 'adapters/checks.py',
      '_read(transport, pull, runs, branches is True)', '_read(transport, pull, runs, branches)', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
     ("the second query asks no branch", 'adapters/checks.py',
