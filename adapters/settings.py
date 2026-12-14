@@ -74,7 +74,8 @@ def _checks(rule: dict):
     if type(listed) is not list:
         return None
     checks = []
-    for check in listed:
+    # NOSONAR below: a false positive; the line above returns unless `listed` is a list.
+    for check in listed:  # NOSONAR
         if type(check) is not dict:
             return None
         context, app = check.get("context"), check.get("integration_id")
