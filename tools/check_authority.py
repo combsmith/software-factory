@@ -382,6 +382,30 @@ def branch_read_problems(config: dict, root: pathlib.Path = None) -> list:
     return []
 
 
+def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
+    """A configuration that names a Role for `open-pull-request` while no `evals/*/cases.json` of that Role and Intent
+    lists a case: its Intent would act unmeasured (issue 1907, design 4.8). Any set may be the one, a development set or a
+    gate set. A manifest that cannot be read stays red. None named passes."""
+    issues = config.get("issues") if isinstance(config, dict) else None
+    intents = issues.get("intents") if isinstance(issues, dict) else None
+    who = intents.get("open-pull-request") if isinstance(intents, dict) else None
+    if who is None:
+        return []
+    root = ROOT if root is None else root
+    said = "the configuration names a Role to open pull requests, and "
+    role = who.get("role") if isinstance(who, dict) else None
+    sets = {path.relative_to(root).as_posix(): _read(path) for path in sorted(root.glob("evals/*/cases.json"))}
+    unread = [rel for rel, found in sets.items() if not isinstance(found, dict)]
+    if unread:
+        return [said + "%s cannot be read, so whether its eval set has a case cannot be told (issue 1907)"
+                % ", ".join(unread)]
+    if not any((found.get("role"), found.get("intent")) == (role, "open-pull-request")
+               and type(found.get("count")) is int and found["count"] > 0 for found in sets.values()):
+        return [said + "no eval set under evals/ of %r and open-pull-request lists a case; name none until one does "
+                "(issue 1907)" % role]
+    return []
+
+
 def _read(path: pathlib.Path):
     """A JSON file, or None where it cannot be read."""
     try:
@@ -517,6 +541,7 @@ def run(authority: dict = None, config: dict = None, facts: dict = None, result:
                             % (field, name, name, "; name none until it does" if field == "author_role" else ""))
     problems += opening_problems(c)
     problems += branch_read_problems(c)
+    problems += eval_set_problems(c)
     if a["max_rounds"] != c["limits"]["max_rounds"]:
         problems.append("max_rounds differs between the authority table and the configuration")
     # A Lens or a check named twice, deterministic or model, could pin two Apps or be read as the other, and which one

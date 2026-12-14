@@ -1719,6 +1719,45 @@ class Authority(unittest.TestCase):
                 problems = check_authority.branch_read_problems(named, tree(reads, fixture=fixture, tests=tests))
                 self.assertTrue(caught(problems, said), problems)
 
+    def test_a_role_named_to_open_pull_requests_waits_on_a_case_in_its_eval_set(self):  # issue 1907
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        named = copy.deepcopy(config)
+        named["issues"]["intents"]["open-pull-request"] = {"role": "qa-lead", "app": "combsmith-sf-qa-lead"}
+        said = "the configuration names a Role to open pull requests, and "
+        none = said + ("no eval set under evals/ of 'qa-lead' and open-pull-request lists a case; name none until one "
+                       "does (issue 1907)")
+
+        def tree(**sets):
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            root = pathlib.Path(folder.name)
+            for name, text in sets.items():
+                (root / "evals" / name).mkdir(parents=True)
+                (root / "evals" / name / "cases.json").write_text(
+                    text if isinstance(text, str) else json.dumps(dict({"schema": "eval-set/1", "cases": []}, **text)))
+            return root
+
+        one = {"role": "qa-lead", "intent": "open-pull-request", "count": 1}
+        self.assertEqual(check_authority.eval_set_problems(config, tree()), [])
+        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one)), [])
+        # A gate set with its case beside an empty development set is enough.
+        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=dict(one, count=0), gate=dict(one, count=2))), [])
+        for sets in ({}, {"qa": dict(one, count=0)}, {"qa": dict(one, count=True)}, {"qa": dict(one, count="1")},
+                     {"qa": dict(one, role="dev-lead")}, {"qa": dict(one, intent="review-change")}):
+            with self.subTest(sets=sets):
+                self.assertEqual(check_authority.eval_set_problems(named, tree(**sets)), [none])
+        for text in ("{", "[]"):
+            with self.subTest(text=text):
+                self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one, bad=text)), [
+                    said + "evals/bad/cases.json cannot be read, so whether its eval set has a case cannot be told "
+                    "(issue 1907)"])
+        # run() asks it, and its counter-example is refused for that alone once the writer and the branch read stand.
+        with mock.patch.object(check_authority, "opening_problems", return_value=[]), \
+                mock.patch.object(check_authority, "branch_read_problems", return_value=[]):
+            self.assertTrue(caught(check_authority.run(config=named), "lists a case"))
+            problems = check_examples.run()
+        self.assertFalse(caught(problems, "config.an-opening-role-with-no-eval-case.json"), problems)
+
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9
         self.assertTrue(caught(check_authority.run(self.table), "max_rounds differs"))
