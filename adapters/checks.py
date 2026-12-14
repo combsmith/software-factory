@@ -57,6 +57,37 @@ QUERY = """query FactsChecks($owner: String!, $name: String!, $number: Int!, $af
     }
   }
 }""" % PAGE
+# The same read with the branch of each check run's suite beside it, asked for a draft's own checks alone. QUERY stays
+# as the trials recorded it (trials/P-99.json, decision 0000); a test holds the two in step.
+OF_BRANCHES = """query FactsChecks($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      headRefOid
+      mergeQueueEntry { position }
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            statusCheckRollup {
+              contexts(first: %d, after: $after) {
+                totalCount
+                pageInfo { hasNextPage endCursor }
+                nodes {
+                  __typename
+                  ... on StatusContext { id }
+                  ... on CheckRun {
+                    id databaseId name conclusion status startedAt completedAt detailsUrl
+                    checkSuite { conclusion branch { name } app { databaseId } workflowRun { databaseId file { path } } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}""" % PAGE
 
 
 # Where an App this token is not shown is refused: a check run's suite's App, by its place in the page (decision 0181).
@@ -154,23 +185,28 @@ def check(node: dict) -> dict:
     return out
 
 
-def read(transport, pull: dict, kept=None) -> dict:
+def read(transport, pull: dict, kept=None, branches: bool = False) -> dict:
     """The head's check runs and whether they were read whole, whether the pull request is in the merge queue, and
     every page is of the head the pull request's first read named. `kept`, where given, keeps each check run's node as
     GitHub gave it, and the same whole, for reconciliation (`adapters/seen.py`)."""
+    # `branches` asks each suite's branch too, which the kept nodes then carry (`adapters/draft_checks.py`): a caller
+    # chooses between the port's two queries, and gives it no text.
     runs = []
-    found = _read(transport, pull, runs)
+    found = _read(transport, pull, runs, branches is True)
     if kept is not None:
         kept["check_runs"] = (runs, found["complete"])
     return found
 
 
-def _read(transport, pull: dict, runs: list) -> dict:
+def _read(transport, pull: dict, runs: list, branches: bool) -> dict:
     owner, name = pull["base"]["repo"]["full_name"].split("/")
     found, after, queue, seen, total, ids, cursors = [], None, None, 0, None, [], set()
     while True:
         variables = {"owner": owner, "name": name, "number": pull["number"], "after": after}
-        answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
+        if branches:
+            answer = transport.send(request("POST", "/graphql", body={"query": OF_BRANCHES, "variables": variables}))
+        else:
+            answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
         hidden = _hidden(answer["body"].get("errors")) if isinstance(answer["body"], dict) else None
         if answer["status"] != 200 or hidden is None:
             raise Unanswered("the checks' read answered %d" % answer["status"])

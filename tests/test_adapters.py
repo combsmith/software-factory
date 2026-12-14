@@ -10189,26 +10189,32 @@ class DraftChecks(unittest.TestCase):
                     [dict(ok[0], conclusion="failure")] + ok[1:] + [self.check("CodeQL", app=99)]):
             self.assertIsNone(draft_checks.verdict(bad, kernel), bad)
         # Read through the checks port: one it refuses, or reads short, leaves them unread (Q3).
-        with mock.patch.object(draft_checks.checks, "read", lambda t, p: {"checks": failed, "complete": True, "queue": False}):
-            self.assertEqual(draft_checks.read(None, {}, kernel), "failing")
-        with mock.patch.object(draft_checks.checks, "read", lambda t, p: {"checks": failed, "complete": False, "queue": False}):
-            self.assertIsNone(draft_checks.read(None, {}, kernel))
+        def port(whole):
+            def read(t, p, kept, branches):
+                kept["check_runs"] = ([{"checkSuite": {"branch": {"name": "work"}}} for _ in failed], whole)
+                return {"checks": failed, "complete": whole, "queue": False}
+            return read
+        mine = {"head": {"ref": "work"}}
+        with mock.patch.object(draft_checks.checks, "read", port(True)):
+            self.assertEqual(draft_checks.read(None, mine, kernel), "failing")
+        with mock.patch.object(draft_checks.checks, "read", port(False)):
+            self.assertIsNone(draft_checks.read(None, mine, kernel))
 
-        def moved(t, p):
+        def moved(t, p, kept, branches):
             raise github.Unanswered("the pull request's head moved while its checks were read")
         with mock.patch.object(draft_checks.checks, "read", moved):
-            self.assertIsNone(draft_checks.read(None, {}, kernel))
+            self.assertIsNone(draft_checks.read(None, mine, kernel))
         # Through the real checks port, of REST's read of the draft: its rollup asked by owner, name and number, read of
         # its head; one of another head is null.
         def run(name, workflow, conclusion, n, app=15368):
             return {"__typename": "CheckRun", "id": "c%d" % n, "name": name, "status": "COMPLETED", "conclusion": conclusion,
                     "completedAt": "2026-10-20T00:51:22Z", "databaseId": n,
                     "detailsUrl": "https://github.com/o/r/actions/runs/%d/job/%d" % (100 + n, n) if workflow else None,
-                    "checkSuite": {"app": {"databaseId": app}, "conclusion": conclusion,
+                    "checkSuite": {"app": {"databaseId": app}, "conclusion": conclusion, "branch": {"name": "work"},
                                    "workflowRun": {"databaseId": 100 + n, "file": {"path": workflow}} if workflow else None}}
 
         def answer(head, nodes):
-            asked = {"query": checks.QUERY, "variables": {"owner": "o", "name": "r", "number": 5, "after": None}}
+            asked = {"query": checks.OF_BRANCHES, "variables": {"owner": "o", "name": "r", "number": 5, "after": None}}
             node = {"headRefOid": head, "mergeQueueEntry": None, "commits": {"nodes": [{"commit": {"oid": head,
                     "statusCheckRollup": {"contexts": {"totalCount": len(nodes), "pageInfo": {"hasNextPage": False,
                                                                                             "endCursor": None},
@@ -10223,6 +10229,73 @@ class DraftChecks(unittest.TestCase):
         self.assertIsNone(draft_checks.read(github.Replay([answer("b" * 40, nodes)]), draft, kernel))
         # A configuration that cannot be read leaves the checks unread, never raising out of the port.
         self.assertIsNone(draft_checks.read(github.Replay([answer("a" * 40, nodes)]), draft, {}))
+
+    def test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch(self):  # issue 995, decision 0000
+        # trials/P-99.json: the read that asks each suite's branch is the port's second query, the one the trial sent.
+        trial = exchanges("P-99")
+        self.assertEqual(checks.OF_BRANCHES, trial[4]["request"]["body"]["query"])
+        self.assertNotEqual(checks.OF_BRANCHES, checks.QUERY)
+        self.assertEqual(checks.OF_BRANCHES.replace(" branch { name }", ""), checks.QUERY)
+        kernel, ok = self.kernel(), self.passing()
+        suite = lambda branch: {"checkSuite": {"branch": branch}}
+        on = lambda *names: [suite(None if n is None else {"name": n}) for n in names]
+        # The draft's own: each Lens's check on its branch decides, and a check under no Lens's name is not judged by
+        # its branch, as the one code scanning's default setup starts, whose suite names none.
+        other = self.check("Analyze (actions)")
+        self.assertEqual(draft_checks.own(ok, on("work", "work", "work"), "work", kernel), ok)
+        self.assertEqual(draft_checks.own(ok + [other], on("work", "work", "work", None), "work", kernel), ok + [other])
+        self.assertEqual(draft_checks.own(ok + [other], on("work", "work", "work", "else"), "work", kernel), ok + [other])
+        # Another pull request's check under a Lens's name, failing on the same commit, is left out: it adds no round.
+        failed = dict(ok[0], conclusion="failure", run_id=9)
+        self.assertEqual(draft_checks.verdict(ok + [failed], kernel), "failing")
+        mine = draft_checks.own(ok + [failed], on("work", "work", "work", "else"), "work", kernel)
+        self.assertEqual((mine, draft_checks.verdict(mine, kernel)), (ok, "passing"))
+        # With the draft's own left out and another's listed, the Lens is not yet listed: pending, never the other's.
+        mine = draft_checks.own([failed] + ok[1:], on("else", "work", "work"), "work", kernel)
+        self.assertEqual((mine, draft_checks.verdict(mine, kernel)), (ok[1:], "pending"))
+        self.assertEqual(draft_checks.own(ok, on("work", "work", "work-2"), "work", kernel), ok[:2])
+        self.assertEqual(draft_checks.own(ok, on("work", "work", "WORK"), "work", kernel), ok[:2])
+        # A suite under a Lens's name that names no branch, or one that cannot be read, is no one's: `checks` is null.
+        for bad in (None, {}, {"name": None}, {"name": ""}, {"name": 5}, {"name": ["work"]}, "work", ["work"]):
+            for place in range(3):
+                nodes = on("work", "work", "work")
+                nodes[place] = suite(bad)
+                self.assertIsNone(draft_checks.own(ok, nodes, "work", kernel), (bad, place))
+        for bad in ({}, {"checkSuite": None}, {"checkSuite": "work"}, None):
+            self.assertIsNone(draft_checks.own(ok, [bad] + on("work", "work"), "work", kernel), bad)
+        # Nor is a draft whose own branch cannot be read, or a check read with no node beside it.
+        for ref in (None, "", 5, ["work"]):
+            self.assertIsNone(draft_checks.own([other], on("work"), ref, kernel), ref)
+            self.assertIsNone(draft_checks.own(ok, [suite({"name": ref})] * 3, ref, kernel), ref)
+        self.assertIsNone(draft_checks.own(ok, on("work", "work"), "work", kernel))
+        self.assertIsNone(draft_checks.own(ok[:2], on("work", "work", "work"), "work", kernel))
+        # Through the port, as the canary answered draft 147: `CodeQL` on its branch passes, and the two Lenses the
+        # canary does not run are not listed. Read as the second draft, it is not its own.
+        draft, asked = trial[3]["response"]["body"], []
+
+        class Once(github.Replay):
+            def send(self, request):
+                asked.append(request["body"]["query"])
+                return super().send(request)
+        lenses = lambda *given: dict(kernel, required_lenses=dict(kernel["required_lenses"], deterministic=list(given)))
+        codeql = kernel["required_lenses"]["deterministic"][2]
+        queue = {"lens": "verify", "check": "p2-queue-check", "app_id": 15368, "workflow": ".github/workflows/p2-queue.yml"}
+        setup = {"lens": "verify", "check": "Analyze (actions)", "app_id": 15368, "workflow": None}
+        self.assertEqual((draft["number"], draft["head"]["ref"]), (147, "trial/p-99"))
+        self.assertEqual(draft_checks.read(Once([trial[4]]), draft, kernel), "pending")
+        self.assertEqual(asked, [checks.OF_BRANCHES])
+        self.assertEqual(draft_checks.read(Once([trial[4]]), draft, lenses(queue, codeql)), "passing")
+        second = dict(draft, head=dict(draft["head"], ref="trial/p-99-other"))
+        self.assertEqual(draft_checks.read(Once([trial[4]]), second, lenses(queue, codeql)), "pending")
+        self.assertIsNone(draft_checks.read(Once([trial[4]]), draft, lenses(queue, setup)))
+        self.assertIsNone(draft_checks.read(Once([trial[4]]), dict(draft, head=dict(draft["head"], ref=None)), kernel))
+        # The pull requests' own read asks no branch, and one that asks none cannot be a draft's.
+        got = {}
+        plain = copy.deepcopy(trial[4])
+        plain["request"]["body"]["query"] = checks.QUERY
+        self.assertEqual(len(checks.read(Once([plain]), draft, got)["checks"]), 5)
+        self.assertEqual((asked[-1], len(got["check_runs"][0])), (checks.QUERY, 5))
+        self.assertEqual(len(checks.read(Once([copy.deepcopy(plain)]), draft, None, branches="yes")["checks"]), 5)
 
     def test_only_the_factorys_open_draft_with_an_author_role_named_has_its_checks_read(self):  # Q2
         mine = {"class": "agent", "state": "open", "is_draft": True}

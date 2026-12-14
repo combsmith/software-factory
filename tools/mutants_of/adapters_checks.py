@@ -44,7 +44,7 @@ MUTANTS = [
     ("a run's id of none in a run is read", 'adapters/checks.py',
      'if run is not None and not (type(run_id) is int and run_id > 0)', 'if run is not None and run_id is not None and not (type(run_id) is int and run_id > 0)', ('tests.test_adapters.Checks.test_each_check_is_given_its_runs_id_and_its_suites_conclusion',)),
     ("a run's id is not asked", 'adapters/checks.py',
-     'workflowRun { databaseId file { path } } }', 'workflowRun { file { path } } }', ('tests.test_adapters.Checks.test_each_check_is_given_its_runs_id_and_its_suites_conclusion',)),
+     'conclusion app { databaseId } workflowRun { databaseId file { path } } }', 'conclusion app { databaseId } workflowRun { file { path } } }', ('tests.test_adapters.Checks.test_each_check_is_given_its_runs_id_and_its_suites_conclusion',)),
     ('a repeated cursor is followed', 'adapters/checks.py',
      'if page["endCursor"] in cursors or not',
      'if not', ('tests.test_adapters',)),
@@ -160,13 +160,22 @@ MUTANTS = [
     ("a job id may be of any length", "adapters/checks.py", '/job/([1-9][0-9]{0,18})")', '/job/([1-9][0-9]*)")', JOB_PORT),
     ("the job's URL may have more in it", "adapters/checks.py", 'r"https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/', 'r"https://github\\.com/.+/.+/actions/', JOB_PORT),
     # The fake's queue merges on its required checks alone, as GitHub's does (trials/P-2.no-pass.json).
-    ("the read asks for no details", "adapters/checks.py", 'startedAt completedAt detailsUrl\n', 'startedAt completedAt\n', JOB_PORT),
-    ("the read asks for no run id", "adapters/checks.py", 'workflowRun { databaseId file { path } }', 'workflowRun { file { path } }', JOB_PORT),
-    ("the read asks for no check id", "adapters/checks.py", 'id databaseId name conclusion', 'id name conclusion', JOB_PORT),
+    ("the read asks for no details", "adapters/checks.py", 'startedAt completedAt detailsUrl\n                    checkSuite { conclusion app', 'startedAt completedAt\n                    checkSuite { conclusion app', JOB_PORT),
+    ("the read asks for no run id", "adapters/checks.py", 'conclusion app { databaseId } workflowRun { databaseId file { path } }', 'conclusion app { databaseId } workflowRun { file { path } }', JOB_PORT),
+    ("the read asks for no check id", "adapters/checks.py", 'id databaseId name conclusion status startedAt completedAt detailsUrl\n                    checkSuite { conclusion app', 'id name conclusion status startedAt completedAt detailsUrl\n                    checkSuite { conclusion app', JOB_PORT),
     # Issue 1443: the rollup gives the latest run of each name in each suite, and the port keeps each it gives.
     ("the checks port keeps one run of each name", "adapters/checks.py",
      '                found.append(check(node))\n                runs.append(node)\n',
      '                if node.get("name") not in [r.get("name") for r in runs]:\n'
      '                    found.append(check(node))\n                    runs.append(node)\n',
      ("tests.test_adapters.Contract.test_the_facts_port_keeps_the_latest_run_of_a_name_in_each_suite",)),
+    # Decision 0000, issue 995: the branch of each suite is asked by the port's second query, for a draft alone.
+    ("every read of the checks asks the branches", 'adapters/checks.py',
+     '        if branches:\n', '        if True:\n', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
+    ("any word of a caller's asks the branches", 'adapters/checks.py',
+     '_read(transport, pull, runs, branches is True)', '_read(transport, pull, runs, branches)', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
+    ("the second query asks no branch", 'adapters/checks.py',
+     'checkSuite { conclusion branch { name } app', 'checkSuite { conclusion app', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
+    ("a draft's read sends the first query", 'adapters/checks.py',
+     'body={"query": OF_BRANCHES, "variables": variables}', 'body={"query": QUERY, "variables": variables}', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
 ]

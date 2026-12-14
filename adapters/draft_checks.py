@@ -4,10 +4,10 @@ in `issue-facts/1`, read only where the issue rule would act on them (decision 0
 The checks port (`adapters/checks.py`) reads the head's rollup, refusing one of another commit or read while the head
 moved. Each required deterministic Lens, `required_lenses.deterministic`, is read from it as the pull requests' Kernel
 reads one (`kernel/derive.py`, `lens_reading`), so a check under a Lens's name from another App or file is no Lens's: a
-Lens that has not reported, as for a few seconds after a push (trial P-42), is pending, never failing. Then: any Lens
-unreadable, or any foreign check under a Lens's name, leaves `checks` null; else any failing is `failing`; any pending,
+Lens that has not reported, as just after a push (trial P-42), is pending, never failing. Then: any Lens
+unreadable, or any foreign check under a Lens's name on the draft's branch (`own`), leaves `checks` null; else any failing is `failing`; any pending,
 or concluding, its failing suite not yet concluded, is `pending`; all passing is `passing`. A rollup not read whole, or
-one the port refuses, leaves it null: an unreadable fact defers, never passes (the Factory Builder's rulings on issue
+one the port refuses, leaves it null: an unreadable fact defers (the Factory Builder's rulings on issue
 878, Q1, Q3 and Q5, option A each).
 
 Beside its checks, `head` gives the draft's own head, the commit and the branch an implementing Run is admitted at
@@ -42,13 +42,37 @@ def verdict(found: list, kernel: dict):
     return "passing"
 
 
+# A commit's rollup lists the checks every pull request of the repo started on it, and a suite names the branch of the
+# pull request that started it, or none (trial P-99, decision 0000, issue 995).
+def own(found: list, nodes: list, ref, kernel: dict):
+    """`found` less each check under a Lens's name whose suite, in `nodes`, names another branch than the draft's,
+    `ref`. None where such a suite names no branch, or a branch cannot be read. No other check is judged by branch."""
+    lenses = kernel["required_lenses"]["deterministic"]
+    if not (isinstance(ref, str) and ref) or len(nodes) != len(found):
+        return None
+    kept = []
+    for check, node in zip(found, nodes):
+        if any(derive.named_for(check, lens) for lens in lenses):
+            suite = node.get("checkSuite") if isinstance(node, dict) else None
+            branch = suite.get("branch") if isinstance(suite, dict) else None
+            name = branch.get("name") if isinstance(branch, dict) else None
+            if not (isinstance(name, str) and name):
+                return None
+            if name != ref:
+                continue
+        kept.append(check)
+    return kept
+
+
 def read(transport, pull: dict, kernel: dict):
     """The draft's `checks`, from REST's read of it, `pull`: its head and its base's repo. None where they cannot be read."""
     try:
-        found = checks.read(transport, pull)
+        nodes = {}
+        found = checks.read(transport, pull, nodes, branches=True)
         if found.get("complete") is not True:
             return None
-        return verdict(found["checks"], kernel)
+        mine = own(found["checks"], nodes["check_runs"][0], pull["head"]["ref"], kernel)
+        return None if mine is None else verdict(mine, kernel)
     except (Unanswered, KeyError, TypeError, AttributeError):
         return None
 
