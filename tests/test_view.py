@@ -21,30 +21,41 @@ def recorded(name: str, at: int) -> dict:
 
 
 def replayed(name: str, at: int) -> tuple:
-    """What the port answers to a create a trial recorded, and whether the replay was asked it: the trial's repo, branch,
-    path and content, and GitHub's answer. The commit message alone is the port's own."""
+    """What the port answers to a create a trial recorded, and whether the replay was asked it. The commit message is
+    the port's own, and the path is the trial's without the folder the trial kept its files under."""
     exchange = recorded(name, at)
     method, called = exchange["request"]["call"].split()[:2]
-    sent = exchange["request"]["body"]
-    path = called.split("/contents/")[1]
-    assert (method, called, sorted(sent)) == ("PUT", "/repos/%s/contents/%s" % (REPO, path), ["branch", "content", "message"])
-    exchange["request"]["body"] = dict(sent, message="view: " + path)
+    sent, answer = exchange["request"]["body"], exchange["response"]["body"]
+    under, path = called.split("/contents/")[1].split("/", 1)
+    assert (method, called, under, sorted(sent)) == ("PUT", "/repos/%s/contents/%s/%s" % (REPO, under, path),
+                                                     name.replace("-", "").lower(), ["branch", "content", "message"])
+    if "content" in answer:
+        assert answer["content"]["path"] == "%s/%s" % (under, path)
+        answer["content"]["path"] = path
+    exchange["request"].update(call="PUT /repos/%s/contents/%s" % (REPO, path), body=dict(sent, message="view: " + path))
     replay = github.Replay([exchange])
     return view.create(replay, REPO, sent["branch"], path, base64.b64decode(sent["content"]).decode()), replay._left == []
 
 
 class Hub:
-    """A transport that answers every request the same, and keeps each it was sent."""
+    """A transport that answers every request the same, or raises, and keeps each it was sent."""
 
-    def __init__(self, status=201, body=None, path=PATH):
-        self.sent, self.status = [], status
+    def __init__(self, status=201, body=None, path=PATH, headers=None, raises=None):
+        self.sent, self.status, self.headers, self.raises = [], status, headers, raises
         self.body = {"content": {"path": path}} if body is None and status == 201 else body
 
     def send(self, req: dict) -> dict:
         self.sent.append(req)
-        if self.status is None:
-            raise github.Unanswered("no answer")
-        return {"status": self.status, "headers": {}, "body": self.body}
+        if self.raises is not None:
+            raise self.raises
+        return {"status": self.status, "headers": self.headers, "body": self.body}
+
+
+class Other(str):
+    """Text that passes for one path and writes itself as another."""
+
+    def __str__(self):
+        return "README.md"
 
 
 def create(hub, repo=REPO, branch="main", path=PATH, content=TEXT):
@@ -102,7 +113,7 @@ class Create(unittest.TestCase):
     def test_any_other_answer_is_a_failure_with_its_code(self):
         for status, code in ((401, "token_refused"), (403, "token_refused"), (404, "token_refused"), (409, "conflict"),
                              (429, "github_unavailable"), (500, "github_unavailable"), (502, "github_unavailable"),
-                             (503, "github_unavailable"), (599, "github_unavailable"), (None, "github_unavailable"),
+                             (503, "github_unavailable"), (599, "github_unavailable"),
                              (400, "unexpected"), (422, "unexpected"), (204, "unexpected"), (202, "unexpected"),
                              (499, "unexpected"), (0, "unexpected"), ("201", "unexpected"), (True, "unexpected"),
                              (201.0, "unexpected")):
@@ -110,18 +121,47 @@ class Create(unittest.TestCase):
                 hub = Hub(status, {"content": {"path": PATH}, "message": "x"})
                 self.assertEqual(create(hub), ("failed", code))
                 self.assertEqual(len(hub.sent), 1, "asked once, never again")
+        # No answer is GitHub unavailable; a redirect the transport refused is not, since waiting does not end it.
+        for raised, code in ((github.Unanswered("no answer"), "github_unavailable"), (github.RedirectRefused(301), "unexpected")):
+            hub = Hub(raises=raised)
+            self.assertEqual((create(hub), len(hub.sent)), (("failed", code), 1))
+
+    def test_a_rate_limits_403_is_github_unavailable_and_no_other_403_is(self):
+        # Decision 1138: no request left, or a time to wait, whatever the header's case.
+        for headers in ({"x-ratelimit-remaining": "0"}, {"X-RateLimit-Remaining": 0}, {"retry-after": "60"},
+                        {"Retry-After": "60", "x-ratelimit-remaining": "12"}):
+            with self.subTest(headers=headers):
+                self.assertEqual(create(Hub(403, {}, headers=headers)), ("failed", "github_unavailable"))
+        for headers in ({"x-ratelimit-remaining": "12"}, {"x-ratelimit-remaining": "00"}, {"x-ratelimit-limit": "0"}, {},
+                        None, ["retry-after"], "retry-after"):
+            with self.subTest(headers=headers):
+                self.assertEqual(create(Hub(403, {}, headers=headers)), ("failed", "token_refused"))
+        # Under another status the same headers change nothing.
+        for status, code in ((401, "token_refused"), (404, "token_refused"), (409, "conflict"), (400, "unexpected")):
+            self.assertEqual(create(Hub(status, {}, headers={"retry-after": "60", "x-ratelimit-remaining": "0"})),
+                             ("failed", code))
 
     def test_nothing_is_sent_for_what_is_not_in_its_form(self):
-        deep = "/".join("abcdefghi")
+        day = "2026-12-04.jsonl"
         for over in ({"repo": "combsmith"}, {"repo": "combsmith/a/b"}, {"repo": "combsmith/.."}, {"repo": "combsmith/."},
                      {"repo": "combsmith/.github"}, {"repo": "comb smith/a"}, {"repo": None}, {"repo": "combsmith/a?x"},
-                     {"branch": ""}, {"branch": "a//b"}, {"branch": "a/"}, {"branch": "/a"}, {"branch": "a/.b"}, {"branch": "a/b/c/d/e"}, {"branch": "-a"}, {"branch": ".a"}, {"branch": "a b"},
+                     {"branch": ""}, {"branch": "a//b"}, {"branch": "a/"}, {"branch": "/a"}, {"branch": "a/.b"},
+                     {"branch": "a/b/c/d/e"}, {"branch": "-a"}, {"branch": ".a"}, {"branch": "a b"},
                      {"branch": "a" * 101}, {"branch": None}, {"branch": "main\n"},
-                     {"path": ""}, {"path": "/" + PATH}, {"path": PATH + "/"}, {"path": "view//x.jsonl"},
-                     {"path": "view/../x.jsonl"}, {"path": "../x.jsonl"}, {"path": "./x.jsonl"}, {"path": "view/./x"},
-                     {"path": ".github/workflows/x.yml"}, {"path": "view/.hidden"}, {"path": "view/x.jsonl?ref=main"},
-                     {"path": "view/x#y"}, {"path": "view/x y"}, {"path": "view/%2e%2e/x"}, {"path": "view\\x"},
-                     {"path": PATH + "\n"}, {"path": deep}, {"path": "a" * 101}, {"path": None}, {"path": PATH.encode()},
+                     {"path": ""}, {"path": "/" + PATH}, {"path": PATH + "/"}, {"path": "view//" + day},
+                     {"path": "view/../" + day}, {"path": "../" + PATH}, {"path": "./" + PATH}, {"path": "view/./" + day},
+                     {"path": ".github/workflows/x.yml"}, {"path": "view/outcomes/.hidden"}, {"path": PATH + "?ref=main"},
+                     {"path": PATH + "#y"}, {"path": "view/outcomes/2026-12-04 .jsonl"}, {"path": "view/%2e%2e/" + day},
+                     {"path": "view\\outcomes\\" + day}, {"path": PATH + "\n"}, {"path": None}, {"path": PATH.encode()},
+                     # Only the two dated folders, and a date for a name: no file of the repo's own.
+                     {"path": "README.md"}, {"path": "CODEOWNERS"}, {"path": "docs/CODEOWNERS"}, {"path": "view/" + day},
+                     {"path": "view/other/" + day}, {"path": "view/outcomes/x/" + day}, {"path": "x/" + PATH},
+                     {"path": "View/outcomes/" + day}, {"path": "view/outcomes/x.jsonl"}, {"path": "view/later/CODEOWNERS"},
+                     {"path": "view/outcomes/2026-12-04.json"}, {"path": "view/outcomes/2026-12-04.yml"},
+                     {"path": "view/outcomes/1999-12-04.jsonl"}, {"path": "view/outcomes/2026-12-4.jsonl"},
+                     {"path": PATH + "x"}, {"path": "view/outcomes/2026-12-04xjsonl"},
+                     # Text alone, and no subclass of it, which may write itself as another path.
+                     {"path": Other(PATH)}, {"repo": Other(REPO)}, {"branch": Other("main")}, {"content": Other(TEXT)},
                      {"content": None}, {"content": TEXT.encode()}, {"content": ["x"]}, {"content": "\ud800"},
                      {"content": "a" * (view.LARGEST + 1)}, {"content": "é" * (view.LARGEST // 2 + 1)}):
             with self.subTest(over=over):
@@ -129,9 +169,10 @@ class Create(unittest.TestCase):
                 self.assertEqual(create(hub, **over), ("failed", "not_sent"))
                 self.assertEqual(hub.sent, [])
         self.assertEqual(view.create(None, REPO, "main", PATH, TEXT), ("failed", "not_sent"))
-        # The bounds themselves are sent: eight names, a name and a branch of a hundred characters, LARGEST bytes.
-        for over in ({"path": deep[:15]}, {"path": "a" * 100}, {"branch": "a" * 100}, {"branch": "a/b/c/d"}, {"content": "a" * view.LARGEST},
-                     {"content": "é" * (view.LARGEST // 2)}, {"repo": "combsmith/control-room"}):
+        # What is in its form is sent: the other folder, a branch at its bounds, LARGEST bytes.
+        for over in ({"path": "view/later/2026-12-04.jsonl"}, {"branch": "a" * 100}, {"branch": "a/b/c/d"},
+                     {"content": "a" * view.LARGEST}, {"content": "é" * (view.LARGEST // 2)},
+                     {"repo": "combsmith/control-room"}):
             with self.subTest(over=over):
                 hub = Hub(path=over.get("path", PATH))
                 self.assertEqual(create(hub, **over), ("created", None))
