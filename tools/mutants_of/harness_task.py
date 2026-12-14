@@ -262,4 +262,7 @@ MUTANTS = [
     ("a carriage return in a reader's words starts an unquoted line", 'harness/task.py',
      'said["body"].splitlines() or [""]',
      'said["body"].split("\\n")', ('tests.test_harness.Handed.test_a_review_is_handed_each_finding_of_a_read_that_holds_quoted_and_told_what_became_of_each_read',)),
+    # Issue 1923: a dependency's change is handed no read, as no reader is asked of one (decision 0224).
+    ("a dependency's change is handed the advisory reads", 'harness/task.py',
+     ' \\\n        and facts.get("class") != "dependency"', '', ('tests.test_harness.Handed.test_nothing_is_handed_unless_the_switch_is_on_and_the_run_is_a_review',)),
 ]
