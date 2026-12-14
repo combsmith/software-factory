@@ -162,7 +162,7 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     out = steps.new_folder(inside, os.path.relpath(out, inside))
     result, patch = handed_over(answer(the_task, job_env, config, call, clock, session or str(uuid.uuid4()), head))
     data = written(result)
-    if len(data) > shared.RESULT_LARGEST:   # `verify` takes none larger, so the Run says why (decision 0000)
+    if len(data) > shared.RESULT_LARGEST:   # `verify` takes none larger, so the Run says why (decision 1953)
         patch, data = None, written(engine.failed(the_task, "result_invalid", result["usage"]))
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     steps.write(out, "result.json", data)

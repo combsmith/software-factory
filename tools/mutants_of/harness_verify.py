@@ -19,7 +19,7 @@ MUTANTS = [
     ('verify takes a Result of another Release', 'harness/verify.py',
      '    if result["release"] != release:\n        raise Stop("release_differs")\n',
      '', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
-    # Decision 0000: verify reads no more of the Result's file than a Result may be (issue 1938).
+    # Decision 1953: verify reads no more of the Result's file than a Result may be (issue 1938).
     ('verify takes a Result of any size', 'harness/verify.py',
      '    if data is None or len(data) > shared.RESULT_LARGEST:', '    if data is None:', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
     ('verify refuses a Result of the most bytes', 'harness/verify.py',

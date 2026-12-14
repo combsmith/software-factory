@@ -17,7 +17,7 @@ SCHEMAS["actor"] = {"$ref": "facts.schema.json#/$defs/actor"}
 # which `run` writes and a push's bundle names (issue 880, decision 0219).
 BUNDLE_ARTIFACT = "result"
 BUNDLE_FILE = "bundle.patch"
-RESULT_LARGEST = 4 * 1024 * 1024    # the bytes of a Result `verify` reads: one larger is not taken (decision 0000)
+RESULT_LARGEST = 4 * 1024 * 1024    # the bytes of a Result `verify` reads: one larger is not taken (decision 1953)
 # The id of the text a Task keeps for a Finding it lists: this, then the Finding's id (issue 856).
 FINDING_TEXT = "finding:"
 

@@ -1,4 +1,4 @@
-# 0000. A Run's Result is no larger than `verify` reads
+# 1953. A Run's Result is no larger than `verify` reads
 
 Status: accepted. 2026-12-14, the Solution Architect; issue 1938. Amends the hand-over row of `docs/decisions/0219-a-run-that-writes-code-hands-over-a-patch-by-its-digest-apply-alone-pushes-and-the-items-own-checks-on-the-draft-are-its-build.md`: the Result beside the patch has a bound of its size.
 
