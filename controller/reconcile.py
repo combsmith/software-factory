@@ -338,12 +338,16 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
             items[(e["type"], e["item"])] = items.get((e["type"], e["item"]), 0) + e["count"]
     of = effects.get("items") if isinstance(effects.get("items"), dict) else {}
     for done in effects["applied"]:
+        once = set()
         for e in done["effects"]:
             if e["state"] in LANDED and e["type"] in BY_ITEM:
-                # Its item is its Run's; with none told, one that fits nothing.
+                # A Run makes one act, so it is counted once, on its Run's item; with none told, one that fits nothing.
+                if e["type"] in once:
+                    continue
+                once.add(e["type"])
                 item = of.get(done["run"])
                 told = isinstance(item, dict) and type(item.get("number")) is int \
-                    and item.get("type") in ("pull_request", "issue")
+                    and item.get("type") in ("pull_request", "issue") and isinstance(item.get("repo"), str)
                 slot = (e["type"], key(item) if told else "")
                 items[slot] = items.get(slot, 0) + 1
             elif e["state"] in LANDED and e["key"] is not None:
