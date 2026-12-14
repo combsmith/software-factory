@@ -120,7 +120,7 @@ MUTANTS = [
     ("a linked module is read for a line", "tools/reach_run.py",
      "(tree / rel).is_file() and not (tree / rel).is_symlink():", "(tree / rel).is_file():", LINKED),
     ("the test run's summary leaves out that silence is not clean", "tools/reach_run.py",
-     '"## reach early: tests (advisory)", "", SILENCE, ""]', '"## reach early: tests (advisory)", ""]', MAIN),
+     '"## reach: tests (advisory)", "", SILENCE, ""]', '"## reach: tests (advisory)", ""]', MAIN),
     ("a red test's warning names no line", "tools/reach_run.py",
      '"::warning file=%s,line=%d::%s" % (f["path"], f["line"], f["code"])',
      '"::warning file=%s::%s" % (f["path"], f["code"])', MAIN),

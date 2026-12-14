@@ -1,4 +1,4 @@
-"""The advisory early run of the tests a change reaches, of issue 1883 (tools/reach_run.py)."""
+"""The advisory run of the tests a change reaches, of issue 1883 (tools/reach_run.py)."""
 from __future__ import annotations
 
 import ast
