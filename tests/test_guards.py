@@ -3039,7 +3039,7 @@ class Grant(unittest.TestCase):
             self.assertEqual(grant.evaluated(rulesets), code, rulesets)
 
     def test_rulesets_in_no_shape_the_port_gives_are_unreadable(self):
-        for rulesets in (None, [], [("branch", "active")], ("branch", "active"), (("branch",),), (("branch", "active", 1),),
+        for rulesets in (None, [], [("branch", "active")], ("branch", "active"), (("branch",),), (("branch", "active", "x"),),
                          (["branch", "active"],), (Pair(("branch", "active")),), Pair((("branch", "active"),)),
                          (("", "active"),), (("branch", ""),), ((None, "active"),), (("branch", None),),
                          ((Text("branch"), "active"),), (("branch", Text("active")),), (("tag", Text("active")),),

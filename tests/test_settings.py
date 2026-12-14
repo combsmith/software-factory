@@ -42,13 +42,13 @@ class Answers:
     """A transport that answers each path with one status and body, records what it was asked, and raises for the rest."""
 
     def __init__(self, status=200, body=None, path=None):
-        self.status, self.body, self.path, self.asked = status, body, path, []
+        self.status, self.body, self.path, self.asked, self.headers = status, body, path, [], {}
 
     def send(self, req):
         self.asked.append((req["method"], req["path"]))
         if req["path"] != self.path:
             raise github.Unanswered("not this path")
-        return {"status": self.status, "headers": {}, "body": copy.deepcopy(self.body)}
+        return {"status": self.status, "headers": dict(self.headers), "body": copy.deepcopy(self.body)}
 
 
 def recorded_ruleset() -> dict:
@@ -72,8 +72,8 @@ def recorded_rules() -> list:
 
 def ruleset(target="branch", enforcement="active", source="Repository") -> dict:
     """A ruleset as GitHub lists one: no rule and no condition, as this repo's list answered on 2026-12-14."""
-    return {"id": 9, "name": "a ruleset", "target": target, "source_type": source, "source": REPO,
-            "enforcement": enforcement, "node_id": "RRS_x", "_links": {}, "created_at": "2026-12-14T00:00:00Z",
+    return {"id": 9, "name": "a ruleset", "target": target, "source_type": source,
+            "source": REPO if source == "Repository" else REPO.split("/")[0], "enforcement": enforcement, "node_id": "RRS_x", "_links": {}, "created_at": "2026-12-14T00:00:00Z",
             "updated_at": "2026-12-14T00:00:00Z"}
 
 
@@ -240,6 +240,9 @@ class Rulesets(unittest.TestCase):
             self.assertEqual(got, (None, "rulesets_unreadable"), (status, body))
         self.assertEqual(settings.rulesets(Answers(body=[ruleset()] * 99, path=LISTED), REPO),
                          ((("branch", "active"),) * 99, None))
+        more = Answers(body=[ruleset()], path=LISTED)
+        more.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=2>; rel="next"'}
+        self.assertEqual(settings.rulesets(more, REPO), (None, "rulesets_unreadable"))
         asked = Answers(path="/elsewhere")
         self.assertEqual(settings.rulesets(asked, REPO), (None, "rulesets_unreadable"))
         self.assertEqual(len(asked.asked), 1)

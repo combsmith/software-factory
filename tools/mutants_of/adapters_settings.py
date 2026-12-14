@@ -142,6 +142,9 @@ MUTANTS = [
     ("rulesets of another kind of list are read", 'adapters/settings.py',
      'if got["status"] != 200 or type(listed) is not list', 'if got["status"] != 200 or not isinstance(listed, (list, tuple))',
      LISTED_READ),
+    ("a short page of rulesets that names a next page is read as whole", 'adapters/settings.py',
+     '    if "next" in str(got["headers"].get("link", "")):   # a next page, however short this one\n'
+     '        return None, RULESETS_UNREADABLE\n', '', LISTED_READ),
     ("rulesets never answered raise", 'adapters/settings.py',
      '    except Unanswered:\n        return None, RULESETS_UNREADABLE\n', '    except ZeroDivisionError:\n        return None, RULESETS_UNREADABLE\n',
      LISTED_READ),

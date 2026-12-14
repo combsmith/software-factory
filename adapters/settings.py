@@ -123,6 +123,8 @@ def rulesets(transport, repo) -> tuple:
     listed = got["body"]
     if got["status"] != 200 or type(listed) is not list or len(listed) >= PAGE:
         return None, RULESETS_UNREADABLE
+    if "next" in str(got["headers"].get("link", "")):   # a next page, however short this one
+        return None, RULESETS_UNREADABLE
     found = []
     for ruleset in listed:
         pair = (ruleset.get("target"), ruleset.get("enforcement")) if type(ruleset) is dict else ()
