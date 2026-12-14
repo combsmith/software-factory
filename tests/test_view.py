@@ -95,10 +95,11 @@ class Create(unittest.TestCase):
             "message": "view: " + PATH, "content": base64.b64encode(TEXT.encode()).decode(), "branch": "main"})])
         self.assertNotIn("sha", hub.sent[0]["body"])
         # An empty day is an empty file (P-101), and text that is not ASCII is sent as UTF-8.
-        for text in ("", "é\n"):
+        for text in ("", "é\n", "???"):
             hub = Hub()
             self.assertEqual(create(hub, content=text), ("created", None))
             self.assertEqual(base64.b64decode(hub.sent[0]["body"]["content"], validate=True), text.encode("utf-8"))
+        self.assertEqual(hub.sent[0]["body"]["content"], "Pz8/")
 
     def test_a_201_counts_only_at_the_path_asked(self):
         self.assertEqual(create(Hub(201, {"content": {"path": PATH}, "commit": {}})), ("created", None))
@@ -116,11 +117,16 @@ class Create(unittest.TestCase):
                              (503, "github_unavailable"), (599, "github_unavailable"),
                              (400, "unexpected"), (422, "unexpected"), (204, "unexpected"), (202, "unexpected"),
                              (499, "unexpected"), (0, "unexpected"), ("201", "unexpected"), (True, "unexpected"),
-                             (201.0, "unexpected")):
+                             (201.0, "unexpected"), (600, "unexpected"), (None, "unexpected")):
             with self.subTest(status=status):
                 hub = Hub(status, {"content": {"path": PATH}, "message": "x"})
                 self.assertEqual(create(hub), ("failed", code))
                 self.assertEqual(len(hub.sent), 1, "asked once, never again")
+        # An answer that is no object, or holds no status or no body, is a failure and never raises.
+        for answer in (None, [], "created", {}, {"status": 201}, {"body": {"content": {"path": PATH}}}):
+            hub = Hub()
+            hub.send = lambda req, answer=answer: answer
+            self.assertEqual(create(hub), ("failed", "unexpected"), answer)
         # No answer is GitHub unavailable; a redirect the transport refused is not, since waiting does not end it.
         for raised, code in ((github.Unanswered("no answer"), "github_unavailable"), (github.RedirectRefused(301), "unexpected")):
             hub = Hub(raises=raised)
@@ -160,6 +166,10 @@ class Create(unittest.TestCase):
                      {"path": "view/outcomes/2026-12-04.json"}, {"path": "view/outcomes/2026-12-04.yml"},
                      {"path": "view/outcomes/1999-12-04.jsonl"}, {"path": "view/outcomes/2026-12-4.jsonl"},
                      {"path": PATH + "x"}, {"path": "view/outcomes/2026-12-04xjsonl"},
+                     # A day a calendar holds, and a repo's two names within GitHub's lengths.
+                     {"path": "view/outcomes/2026-02-29.jsonl"}, {"path": "view/later/2026-13-01.jsonl"},
+                     {"path": "view/outcomes/2026-00-10.jsonl"}, {"path": "view/outcomes/2026-04-31.jsonl"},
+                     {"repo": "a" * 40 + "/r"}, {"repo": "a/" + "r" * 101},
                      # Text alone, and no subclass of it, which may write itself as another path.
                      {"path": Other(PATH)}, {"repo": Other(REPO)}, {"branch": Other("main")}, {"content": Other(TEXT)},
                      {"content": None}, {"content": TEXT.encode()}, {"content": ["x"]}, {"content": "\ud800"},
@@ -170,13 +180,17 @@ class Create(unittest.TestCase):
                 self.assertEqual(hub.sent, [])
         self.assertEqual(view.create(None, REPO, "main", PATH, TEXT), ("failed", "not_sent"))
         # What is in its form is sent: the other folder, a branch at its bounds, LARGEST bytes.
+        self.assertEqual(view.LARGEST, 1048576)
         for over in ({"path": "view/later/2026-12-04.jsonl"}, {"branch": "a" * 100}, {"branch": "a/b/c/d"},
+                     {"path": "view/outcomes/2028-02-29.jsonl"}, {"repo": "a" * 39 + "/r"}, {"repo": "a/" + "r" * 100},
                      {"content": "a" * view.LARGEST}, {"content": "é" * (view.LARGEST // 2)},
                      {"repo": "combsmith/control-room"}):
             with self.subTest(over=over):
                 hub = Hub(path=over.get("path", PATH))
                 self.assertEqual(create(hub, **over), ("created", None))
                 self.assertEqual(len(hub.sent), 1)
+                self.assertEqual((hub.sent[0]["method"], hub.sent[0]["path"]), ("PUT", "/repos/%s/contents/%s" % (
+                    over.get("repo", REPO), over.get("path", PATH))))
 
 
 if __name__ == "__main__":

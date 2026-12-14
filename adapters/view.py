@@ -8,6 +8,7 @@ date is tried again."""
 from __future__ import annotations
 
 import base64
+import datetime
 import re
 
 from adapters.github import RedirectRefused, Unanswered, request
@@ -39,8 +40,9 @@ def create(transport, repo: str, branch: str, path: str, content: str) -> tuple:
             or len(content) > LARGEST:
         return FAILED, "not_sent"
     try:
+        datetime.date(*[int(part) for part in path.split("/")[2][:10].split("-")])     # a day a calendar holds
         held = content.encode("utf-8")
-    except UnicodeEncodeError:
+    except ValueError:
         return FAILED, "not_sent"
     if len(held) > LARGEST:
         return FAILED, "not_sent"
@@ -51,7 +53,9 @@ def create(transport, repo: str, branch: str, path: str, content: str) -> tuple:
         return FAILED, "unexpected"
     except Unanswered:
         return FAILED, "github_unavailable"
-    status, body = answer["status"], answer["body"]
+    if type(answer) is not dict:
+        return FAILED, "unexpected"
+    status, body = answer.get("status"), answer.get("body")
     if type(status) is not int:
         return FAILED, "unexpected"
     if status == 201:
@@ -61,6 +65,6 @@ def create(transport, repo: str, branch: str, path: str, content: str) -> tuple:
         return FAILED, "unexpected"
     if status == 422 and isinstance(body, dict) and body.get("message") == ALREADY:
         return ALREADY_THERE, None
-    if status >= 500 or (status == 403 and _limited(answer)):
+    if 500 <= status <= 599 or (status == 403 and _limited(answer)):
         return FAILED, "github_unavailable"
     return FAILED, REFUSED.get(status, "unexpected")
