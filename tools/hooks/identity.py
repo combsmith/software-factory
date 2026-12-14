@@ -611,14 +611,15 @@ def _approval(words: list):
 
 
 def _approves_here(reader: Reader, writes: list) -> bool:
-    """Whether each of `writes` is the delegated hand approval, in the repository origin names where it stands.
-    Raises Unreadable when git cannot say what origin is."""
+    """Whether each of `writes` is the delegated hand approval, in the Factory's home, which origin names where it
+    stands. Raises Unreadable when git cannot say what origin is."""
+    home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
     for _, where, words, kind in writes:
-        if kind != "approve" or where is None or not where.is_dir():
+        if kind != "approve" or where is None or not where.is_dir() or _approval(words) != home:
             return False
         url = reader.run("git", ["remote", "get-url", "origin"], where).strip()
         found = GITHUB.match(url)
-        if not found or url[found.end():] not in (_approval(words), "%s.git" % _approval(words)):
+        if not found or url[found.end():] not in (home, "%s.git" % home):
             return False
     return True
 
@@ -834,6 +835,8 @@ def _calls(commands: list, cwd, text: str, env: dict = None, spend=None) -> tupl
                 always.append(("command_unreadable", "git %s runs a command the hook cannot read" % sub))
         else:
             kind = _gh_kind(words)
+            if kind == "approve" and i:     # an option before api is gh's to read, and _approval never sees it
+                kind = "account"
         # What it is given may be what it prints for the script to read, or set for it: --format='git push' | sh.
         if _only_reads(tool, words) and not WRITE_TEXT.search(" ".join(_bare(w) for i, w in enumerate(marked) if i != at)):
             reading.add(index)
@@ -1742,7 +1745,7 @@ def _account(reader: Reader, who: dict, machine: str, writes: list = ()) -> list
             return []
         return [("account_is_machine_user", "gh's active account is %s, the machine user, which never pushes, merges or "
                                             "opens a pull request here. Its one write is the delegated hand approval, "
-                                            "alone in its command, as decision 1951 and _approval in this file give "
+                                            "no other git or gh beside it, as decision 1951 and _approval in this file give "
                                             "it. For any other, run gh auth switch --user %s, in a command of "
                                             "its own" % (login, who["login"]))]
     if login.lower() != who["login"].lower():
@@ -1973,6 +1976,8 @@ def check(payload: dict, env: dict, seconds: float = DEADLINE) -> list:
         for tool, _, words, _ in writes:
             if tool == "git" and any(w == "--author" or w.startswith("--author=") for w in words):
                 problems.append(("identity_set_in_command", "--author names someone other than the configured identity"))
+        if len(calls) > 1:      # the approval stands alone: gh gives many a write no kind (issue 1949)
+            writes = [(tool, at, words, "account" if kind == "approve" else kind) for tool, at, words, kind in writes]
         problems += _verify(writes, env, seconds)
     return list(dict.fromkeys((code, _without_credential(sentence)) for code, sentence in problems))
 

@@ -171,9 +171,10 @@ otherwise. No session rotates or revokes the token.
 not approve, which the last pass read as `model_lens_input_needs_person` at the head it approves. The session did
 not write the change. It approves once `verify` is green on that head, no thread is open, and another model family's
 read of that head is done and triaged, and it approves a head once. The approval is the machine user's review of
-that one commit, alone in its command, its body opening with the words `tools/hooks/identity.py` holds: the identity
-hook says the form, and refuses any other write as the machine user. The session switches to the machine user's
-login and back in commands of their own, shows no token, and puts none in the environment. It writes each approval
+that one commit, here, with no other git or gh in its command, its body opening with the words
+`tools/hooks/identity.py` holds: the identity hook says the form. The hook is a helper. As the machine user it
+refuses every other write it knows as one, not every write, and the session alone holds the conditions above. The session switches to the machine user's login, which gh's keyring holds by his own sign-in, and back at
+once, in commands of their own, shows no token, and puts none in the environment. It writes each approval
 in the Builder's log, outside this repo: the pull request, the head, the review, the time, the pass it read and the
 reads made. An approval the next pass reads as `write_unmatched` stops it, and it tells him.
 

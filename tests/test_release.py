@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILL = ROOT / ".claude" / "skills" / "cut-a-release" / "SKILL.md"
 # The skill's section "When the Factory cannot approve", word for word (decision 0198): what it says of who approves,
 # and by what, changes only with this line.
-CANNOT_APPROVE_SHA256 = "189c5eadf35596dc97cb840c858c59ee7ae2e5011e89e6887c10d58d029a0c63"
+CANNOT_APPROVE_SHA256 = "458f6e873a0be6100d2fd222bfbbdbd315d67b4c585c3c6bc25214594b023c56"
 REPO = "combsmith/software-factory"
 A, B, C, D = ("a" * 40, "b" * 40, "c" * 40, "d" * 40)
 NEXT, STABLE = "factory/v0-next", "factory/v0-stable"
@@ -1570,7 +1570,10 @@ class Skill(unittest.TestCase):
         self.assertIn("which the last pass read as `model_lens_input_needs_person` at the head it approves", section)
         self.assertIn("The session did\nnot write the change.", section)
         self.assertIn("and another model family's\nread of that head is done and triaged, and it approves a head once", section)
-        self.assertIn("refuses any other write as the machine user", section)
+        self.assertIn("here, with no other git or gh in its command", section)
+        self.assertIn("refuses every other write it knows as one, not every write, and the session alone "
+                      "holds the conditions above.", section)
+        self.assertIn("and back at\nonce, in commands of their own", section)
         self.assertIn("shows no token, and puts none in the environment", section)
         self.assertIn("An approval the next pass reads as `write_unmatched` stops it, and it tells him.", section)
         self.assertIn("Everything else is his alone: a Release that cannot approve, with its Pause and its rollback; a path "

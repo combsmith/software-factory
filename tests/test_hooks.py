@@ -2257,6 +2257,10 @@ class Identity(unittest.TestCase):
                         "git commit -m x; " + self.APPROVAL, self.APPROVAL + " && gh pr create --fill",
                         self.APPROVAL + "; gh api -X PUT repos/combsmith/software-factory/pulls/7/merge"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
+        # So is it beside any other git or gh, a read or a write the hook gives no kind (issue 1949).
+        for command in (self.APPROVAL + " && gh pr comment 7 -b x", "gh pr view 7 && " + self.APPROVAL,
+                        self.APPROVAL + "; gh secret set X -b y", self.APPROVAL + "; git status"):
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
         # A token in the environment, and an account switched in the same command, are refused as for any write.
         self.assertIn("account_unreadable", self.refused(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_TOKEN="abc"))
         self.assertIn("identity_set_in_command", self.refused("gh auth switch --user %s && %s" % (MACHINE, self.APPROVAL),
@@ -2279,6 +2283,11 @@ class Identity(unittest.TestCase):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
         self.assertIn("account_is_machine_user", self.refused(self.APPROVAL[:self.APPROVAL.index(" -f body")],
                                                               FAKE_GH_USER=MACHINE))
+        # An option before api is gh's to read: it may change the method, the fields or the host.
+        for option in ("--input=review.json", "--field=event=REQUEST_CHANGES", "-XPUT", "--hostname example.com",
+                       "-R combsmith/another"):
+            command = self.APPROVAL.replace("gh api", "gh %s api" % option)
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
         # gh pr review names no commit, so a push after the last read would be approved unread: it is any write.
         for command in ("gh pr review 7 --approve", "gh pr -R combsmith/software-factory review 7 --approve -b x",
                         "gh pr review 7 --comment -b x"):
@@ -2288,8 +2297,13 @@ class Identity(unittest.TestCase):
     def test_an_approval_of_another_repository_is_refused_as_the_machine_user(self):
         elsewhere = self.APPROVAL.replace("combsmith/software-factory", "combsmith/another")
         self.assertIn("account_is_machine_user", self.refused(elsewhere, FAKE_GH_USER=MACHINE))
-        # Here is the repository origin names where the command stands, with .git or without; one that cannot be read refuses.
-        self.assertEqual(self.codes(elsewhere, repo(remote="https://github.com/combsmith/another"), FAKE_GH_USER=MACHINE), "")
+        # Here is the Factory's home, which origin names where the command stands, with .git or without. Standing in
+        # another repository's clone approves neither that one nor this; an origin that cannot be read refuses.
+        another = repo(remote="https://github.com/combsmith/another")
+        for command in (elsewhere, self.APPROVAL):
+            self.assertIn("account_is_machine_user", self.refused(command, another, FAKE_GH_USER=MACHINE), command)
+        self.assertEqual(self.codes(self.APPROVAL, repo(remote="https://github.com/combsmith/software-factory"),
+                                    FAKE_GH_USER=MACHINE), "")
         for where in (repo(remote="https://github.com/combsmith/software-factory-2.git"),
                       repo(remote="https://github.com/combsmith/software-factory/x.git"),
                       repo(remote="https://example.com/combsmith/software-factory.git")):
