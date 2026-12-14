@@ -6,7 +6,7 @@ one transport with its caller's token (issue 1901). It decides nothing; a guard 
 - `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule as `(type, checks)` in GitHub's
   order, a check as `(context, integration_id or None)`.
 - `check_suites`, `status_count`, `deployers(transport, repo, sha)`: a commit's suites as `(app_id, runs)`, its count
-  of statuses, and the App id or None each deployment was made through.
+  of status contexts, and for each deployment the App a person's token acted through, or None.
 
 Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
 trial recorded them; a page of 100 or more is unreadable; evaluate-mode rulesets, classic protection and an App that
@@ -27,7 +27,7 @@ DEPLOYMENTS_UNREADABLE = "deployments_unreadable"
 TOKEN_DEFAULTS = ("read", "write")
 SCAN_STATES = ("configured", "not-configured")
 REQUIRED = "required_status_checks"
-PAGE = 100          # the rules asked for at once; a page that holds as many may have been cut
+PAGE = 100          # the items asked for at once; a page that holds as many may have been cut
 BRANCH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -161,16 +161,19 @@ def check_suites(transport, repo, sha) -> tuple:
 
 
 def status_count(transport, repo, sha) -> tuple:
-    """`(count, None)`, the number of statuses on commit `sha`; or `(None, code)`."""
+    """`(count, None)`, the number of status contexts on commit `sha`; or `(None, code)`."""
     body = _body(transport, "/repos/%s/commits/%s/status?per_page=%d" % (repo, sha, PAGE)) if _commit(repo, sha) else None
     listed = _listed(body, "statuses")
     if listed is None or not _same(body.get("sha"), sha) or not all(type(status) is dict for status in listed):
+        return None, STATUSES_UNREADABLE
+    # GitHub calls a commit with no status pending; any other state says a context reported.
+    if not listed and not _same(body.get("state"), "pending"):
         return None, STATUSES_UNREADABLE
     return len(listed), None
 
 
 def deployers(transport, repo, sha) -> tuple:
-    """`(apps, None)`, the App id each deployment of commit `sha` was made through, None for none; or `(None, code)`."""
+    """`(apps, None)`, for each deployment of commit `sha` the App a person's token acted through, or None; else a code."""
     body = _body(transport, "/repos/%s/deployments?sha=%s&per_page=%d" % (repo, sha, PAGE)) if _commit(repo, sha) else None
     if not (type(body) is list and len(body) < PAGE):
         return None, DEPLOYMENTS_UNREADABLE

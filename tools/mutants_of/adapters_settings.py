@@ -9,7 +9,8 @@ STATUSES = ('tests.test_settings.CommitStatuses.test_a_commits_statuses_are_coun
 STATUSES_READ = ('tests.test_settings.CommitStatuses.test_statuses_not_read_whole_are_unreadable',)
 DEPLOYERS = ('tests.test_settings.Deployers.test_a_commits_deployments_are_read_with_the_app_each_was_made_through',)
 DEPLOYERS_READ = ('tests.test_settings.Deployers.test_deployments_not_read_whole_are_unreadable',)
-COMMIT = ('tests.test_settings.Deployers.test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports',)
+UNANSWERED = ('tests.test_settings.CommitReports.test_a_report_never_answered_is_unreadable',)
+COMMIT = ('tests.test_settings.CommitReports.test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports',)
 
 TARGETS = ("adapters/settings.py",)
 MUTANTS = [
@@ -88,6 +89,17 @@ MUTANTS = [
     # Issue 1901, part 3: the reports on a commit from outside the workflows (the Solution Architect, 2026-12-14).
     ("a commit is asked by a short id", 'adapters/settings.py',
      'SHA = re.compile(r"[0-9a-f]{40}")', 'SHA = re.compile(r"[0-9a-f]{7,40}")', COMMIT),
+    ("a commit named by a longer id is asked", 'adapters/settings.py',
+     'type(sha) is str and SHA.fullmatch(sha) is not None', 'type(sha) is str and SHA.match(sha) is not None', COMMIT),
+    ("a report never answered is read as none", 'adapters/settings.py',
+     '        got = transport.send(request("GET", path))\n    except Unanswered:\n        return None\n',
+     '        got = transport.send(request("GET", path))\n    except Unanswered:\n        return []\n',
+     UNANSWERED),
+    ("a suite with no run is unreadable", 'adapters/settings.py',
+     'type(runs) is int and runs >= 0', 'type(runs) is int and runs > 0', SUITES),
+    ("a commit with no status is read whatever its state", 'adapters/settings.py',
+     '    if not listed and not _same(body.get("state"), "pending"):\n        return None, STATUSES_UNREADABLE\n', '',
+     STATUSES_READ),
     ("a commit's reports are asked of what names no repo", 'adapters/settings.py',
      '    return _askable(repo) and type(sha) is str', '    return type(sha) is str', COMMIT),
     ("a report GitHub refused is read", 'adapters/settings.py',

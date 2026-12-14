@@ -2994,6 +2994,7 @@ class Grant(unittest.TestCase):
 
     def test_each_report_from_outside_the_workflows_refuses_the_grant_by_its_code(self):
         for suites, statuses, deployers, code in ((((12526, 1),), 0, (), "grant_suite_outside"),
+                                                  (((12526, 2),), 0, (), "grant_suite_outside"),
                                                   (((ACTIONS, 1), (ACTIONS + 1, 1)), 0, (), "grant_suite_outside"),
                                                   ((), 1, (), "grant_status_reported"),
                                                   ((), 99, (), "grant_status_reported"),
@@ -3010,11 +3011,12 @@ class Grant(unittest.TestCase):
     def test_reports_in_no_shape_the_port_gives_are_unreadable(self):
         for suites in (None, [], [(ACTIONS, 1)], ((ACTIONS,),), ((ACTIONS, 1, 1),), ([ACTIONS, 1],), Pair(((ACTIONS, 1),)),
                        (Pair((ACTIONS, 1)),), ((0, 1),), ((-1, 1),), ((True, 1),), ((None, 1),), (("15368", 1),),
-                       ((ACTIONS, -1),), ((ACTIONS, True),), ((ACTIONS, 1.0),), ((ACTIONS, None),)):
+                       ((ACTIONS, -1),), ((ACTIONS, True),), ((ACTIONS, 1.0),), ((ACTIONS, None),),
+                       ((ACTIONS, 1), (7, False))):
             self.assertEqual(grant.reported(suites, 0, (), (ACTIONS,)), "grant_unreadable", suites)
         for statuses in (None, -1, True, 1.0, "0", ()):
             self.assertEqual(grant.reported((), statuses, (), (ACTIONS,)), "grant_unreadable", statuses)
-        for deployers in (None, [], [None], (0,), (-1,), (True,), ("15368",), (1.0,), Pair((ACTIONS,)), ((ACTIONS,),)):
+        for deployers in (None, [], [None], (0,), (-1,), (True,), ("15368",), (1.0,), Pair((ACTIONS,)), ((ACTIONS,),), (ACTIONS, 15368.0)):
             self.assertEqual(grant.reported((), 0, deployers, (ACTIONS,)), "grant_unreadable", deployers)
         for own in (None, (), [ACTIONS], ACTIONS, (0,), (True,), ("15368",), (ACTIONS, None), Pair((ACTIONS,))):
             self.assertEqual(grant.reported((), 0, (), own), "grant_unreadable", own)

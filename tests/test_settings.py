@@ -86,7 +86,7 @@ def suites(*listed) -> dict:
 
 
 def statuses(*contexts, sha=SHA) -> dict:
-    return {"state": "success", "sha": sha, "total_count": len(contexts),
+    return {"state": "success" if contexts else "pending", "sha": sha, "total_count": len(contexts),
             "statuses": [{"context": context, "state": "success"} for context in contexts]}
 
 
@@ -225,14 +225,14 @@ class CheckSuites(unittest.TestCase):
                              (200, suites(suite(0))), (200, suites(suite(True))), (200, suites(suite("15368"))),
                              (200, suites(suite(15368.0))), (200, suites(suite(runs=-1))), (200, suites(suite(runs=None))),
                              (200, suites(suite(runs=True))), (200, suites(suite(sha=OTHER_SHA))),
-                             (200, suites(suite(sha=SHA.upper()))), (200, suites(dict(suite(), head_sha=None)))):
+                             (200, suites(suite(sha=SHA.upper()))), (200, suites(dict(suite(), head_sha=None))),
+                             (200, suites(*[suite(app) for app in range(1, 102)])), (200, suites(suite(), suite(runs=False)))):
             got = settings.check_suites(Answers(status, body, SUITES), REPO, SHA)
             self.assertEqual(got, (None, "check_suites_unreadable"), (status, body))
         for sha in (Word(SHA), Equal()):
             listed = Answers(body=suites(suite()), path=SUITES)
             listed.body["check_suites"][0]["head_sha"] = sha
             self.assertEqual(settings.check_suites(listed, REPO, SHA), (None, "check_suites_unreadable"), sha)
-
 
     def test_the_canarys_check_suites_read_as_p42_recorded_them(self):
         exchange = recorded("P-42", "/check-suites?per_page=100")
@@ -255,10 +255,11 @@ class CommitStatuses(unittest.TestCase):
                              (200, statuses(sha=OTHER_SHA)), (200, dict(statuses(), sha=None)), (200, dict(statuses(), sha=Equal())),
                              (200, dict(statuses(), sha=Word(SHA))), (200, dict(statuses("a"), total_count=0)),
                              (200, dict(statuses(), statuses=None)), (200, dict(statuses("a"), statuses=["a"])),
-                             (200, statuses(*["c%d" % n for n in range(100)]))):
+                             (200, statuses(*["c%d" % n for n in range(100)])), (200, statuses(*["c%d" % n for n in range(101)])),
+                             (200, dict(statuses("a"), total_count=True)), (200, dict(statuses("a", "b"), statuses=[{}, "b"])),
+                             (200, dict(statuses(), state="failure")), (200, dict(statuses(), state=None))):
             got = settings.status_count(Answers(status, body, STATUSES), REPO, SHA)
             self.assertEqual(got, (None, "commit_statuses_unreadable"), (status, body))
-
 
     def test_the_canarys_statuses_read_as_p42_recorded_them(self):
         # P-42 read them with GitHub's default page; the answer is the same at a page of 100.
@@ -270,8 +271,8 @@ class CommitStatuses(unittest.TestCase):
 
 class Deployers(unittest.TestCase):
     def test_a_commits_deployments_are_read_with_the_app_each_was_made_through(self):
-        asked = Answers(body=[deployment(), deployment(15368), deployment(7)], path=DEPLOYMENTS)
-        self.assertEqual(settings.deployers(asked, REPO, SHA), ((None, 15368, 7), None))
+        asked = Answers(body=[deployment(), deployment(15368), deployment(1)], path=DEPLOYMENTS)
+        self.assertEqual(settings.deployers(asked, REPO, SHA), ((None, 15368, 1), None))
         self.assertEqual(asked.asked, [("GET", DEPLOYMENTS)])
         self.assertEqual(settings.deployers(Answers(body=[], path=DEPLOYMENTS), REPO, SHA), ((), None))
         listed = [deployment() for _ in range(99)]
@@ -285,7 +286,8 @@ class Deployers(unittest.TestCase):
                              (200, [dict(deployment(), sha=Word(SHA))]), (200, [dict(deployment(), sha=Equal())]),
                              (200, [no_field]), (200, [dict(deployment(), performed_via_github_app={})]),
                              (200, [dict(deployment(), performed_via_github_app=15368)]), (200, [deployment(0)]),
-                             (200, [deployment(True)]), (200, [deployment("15368")]), (200, [deployment(), deployment(-1)])):
+                             (200, [deployment(True)]), (200, [deployment("15368")]), (200, [deployment(), deployment(-1)]),
+                             (200, [deployment() for _ in range(101)])):
             got = settings.deployers(Answers(status, body, DEPLOYMENTS), REPO, SHA)
             self.assertEqual(got, (None, "deployments_unreadable"), (status, body))
 
@@ -297,6 +299,8 @@ class Deployers(unittest.TestCase):
         asked = Answers(body=listed, path="/repos/%s/deployments?sha=%s&per_page=100" % (repo, sha))
         self.assertEqual(settings.deployers(asked, repo, sha), ((None,), None))
 
+
+class CommitReports(unittest.TestCase):
     def test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports(self):
         reads = ((settings.check_suites, "check_suites_unreadable"), (settings.status_count, "commit_statuses_unreadable"),
                  (settings.deployers, "deployments_unreadable"))
@@ -306,6 +310,13 @@ class Deployers(unittest.TestCase):
                 asked = Answers(body=[], path=None)
                 self.assertEqual(read(asked, repo, sha), (None, code), (read, repo, sha))
                 self.assertEqual(asked.asked, [], (read, repo, sha))
+
+    def test_a_report_never_answered_is_unreadable(self):
+        for read, code in ((settings.check_suites, "check_suites_unreadable"),
+                           (settings.status_count, "commit_statuses_unreadable"), (settings.deployers, "deployments_unreadable")):
+            asked = Answers(body=[], path=None)
+            self.assertEqual(read(asked, REPO, SHA), (None, code), read)
+            self.assertEqual(len(asked.asked), 1, read)
 
 
 class Waiting(unittest.TestCase):

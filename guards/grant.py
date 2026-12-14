@@ -8,8 +8,7 @@ seen only where pinned to the Actions App. Default setup, configured, refuses wh
 `reported(suites, statuses, deployers, own)`: one commit's reports from the port, `own` the Apps the caller admits. A
 status names no App, so any refuses; a suite with no run reported nothing. Each gives None or the first refusing code.
 
-Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off; a workflow job's
-deployment, through no App, refuses; classic protection and evaluate-mode rulesets wait for part 4 and issue 1921.
+Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off; classic protection and evaluate-mode rulesets wait for part 4 and issue 1921.
 """
 from __future__ import annotations
 
@@ -21,7 +20,7 @@ WORKFLOWS = "grant_workflow_rule"       # a workflow required from another repo,
 SCAN = "grant_scan_configured"          # default setup, configured, builds and reports on the branch
 SUITE = "grant_suite_outside"           # a check suite with a run, of an App the caller does not admit
 STATUS = "grant_status_reported"        # a status, which names no App
-DEPLOYMENT = "grant_deployment_outside" # a deployment through no App, or through one the caller does not admit
+DEPLOYMENT = "grant_deployment_outside" # a deployment no admitted App acted for, an App's own token's among them
 
 # The types `config/rulesets.json` and P-57 record that build and report nothing.
 INERT = ("creation", "update", "deletion", "non_fast_forward", "pull_request", "merge_queue")
@@ -87,10 +86,14 @@ def reported(suites, statuses, deployers, own):
     if not (type(suites) is tuple and all(_suite(suite) for suite in suites) and type(statuses) is int and statuses >= 0
             and type(deployers) is tuple and all(app is None or _apps((app,)) for app in deployers) and _apps(own)):
         return UNREADABLE
+    # A suite with no run passes, though an outside App's may mean it builds pull requests' heads, until
+    # tests/test_settings.py::Waiting.test_an_installed_app_that_builds_the_branches_is_read_by_the_port holds. An
+    # Actions suite counts as the workflows', whatever made it.
     if any(runs and app not in own for app, runs in suites):
         return SUITE
     if statuses:
         return STATUS
+    # An App's own token leaves a deployment's App null (P-30), so it refuses too. A deployment's statuses are not read.
     if any(app not in own for app in deployers):
         return DEPLOYMENT
     return None
