@@ -27,3 +27,20 @@ crlf_off() { LC_ALL=C tr -d '\r'; }
 head_status() {
     LC_ALL=C awk 'BEGIN { head = 1 } { sub(/\r$/, "") } head { if (!/^HTTP\/[0-9][0-9.]* [0-9][0-9][0-9]( |$)/) exit; found = $2; head = 0; next } $0 == "" { if (found !~ /^1/) exit; head = 1 } END { print (found ~ /^1/ ? "" : found) }' "$1"
 }
+
+# What a mint answered beside its token: the answer comes on standard input, and the file $1 gets what was asked, the
+# permissions $2, as JSON, on the repo $3 alone, beside what was answered. It fails when the two differ, so a trial
+# stops on a token of other access than it asked (issue 1028). The token is never written.
+granted_as_asked() {
+    python3 -I -S -c '
+import json, sys
+answer = json.load(sys.stdin)
+answer = answer if isinstance(answer, dict) else {}
+repos = answer.get("repositories")
+asked = {"permissions": json.loads(sys.argv[2]), "repository_selection": "selected", "repositories": [sys.argv[3]]}
+answered = {"permissions": answer.get("permissions"), "repository_selection": answer.get("repository_selection"),
+            "repositories": [r.get("full_name") if isinstance(r, dict) else None for r in repos] if isinstance(repos, list) else None}
+with open(sys.argv[1], "w") as kept:
+    json.dump({"asked": asked, "answered": answered}, kept, indent=2)
+sys.exit(0 if answered == asked else 1)' "$1" "$2" "$3"
+}

@@ -2,6 +2,7 @@
 
 TARGETS = ("tools/token_trial.sh",)
 HEAD = ("tests.test_tools.ReachScript.test_a_head_ends_where_the_next_line_is_no_head",)
+ASKED = ("tests.test_tools.TokenTrialShell.test_a_mints_answer_is_kept_beside_what_was_asked_and_fails_when_they_differ",)
 MUTANTS = [
     # Issue 1494: a head follows a blank line only after an interim answer, whose status is no answer's; a status is three
     # whole digits, read past a carriage return.
@@ -35,4 +36,17 @@ MUTANTS = [
      ("tests.test_tools.TokenTrialShell.test_a_jwt_is_made_only_with_its_signature",)),
     ("a trial's JWT starts ten minutes early", "tools/token_trial.sh", "$((now - 60)) $((now + 540))", "$((now - 660)) $((now - 60))",
      ("tests.test_tools.TokenTrialShell.test_a_jwt_is_made_only_with_its_signature",)),
+    # Issue 1028: what a mint answered is kept beside what was asked, and any difference fails.
+    ("a trial takes a token of other access than it asked", "tools/token_trial.sh", "sys.exit(0 if answered == asked else 1)", "sys.exit(0)", ASKED),
+    ("a trial takes the permissions asked as the ones answered", "tools/token_trial.sh", '"permissions": answer.get("permissions"),',
+     '"permissions": json.loads(sys.argv[2]),', ASKED),
+    ("a trial takes a token of every repo", "tools/token_trial.sh", '"repository_selection": answer.get("repository_selection"),',
+     '"repository_selection": "selected",', ASKED),
+    ("a trial reads the first repo answered alone", "tools/token_trial.sh", 'for r in repos] if', 'for r in repos[:1]] if', ASKED),
+    ("a trial takes the repo asked as the ones answered", "tools/token_trial.sh", 'isinstance(repos, list) else None}', 'isinstance(repos, str) else [sys.argv[3]]}', ASKED),
+    ("a trial fails on an answer that is no object", "tools/token_trial.sh", "answer = answer if isinstance(answer, dict) else {}\n", "", ASKED),
+    ("a trial fails on a repo answered that is no object", "tools/token_trial.sh", 'if isinstance(r, dict) else None for r', 'for r', ASKED),
+    ("a trial fails on repos answered that are no list", "tools/token_trial.sh", " if isinstance(repos, list) else None}", "}", ASKED),
+    ("a trial asks a token of every repo", "tools/token_trial.sh", '"repository_selection": "selected", "repositories": [sys.argv[3]]}',
+     '"repository_selection": "all", "repositories": [sys.argv[3]]}', ASKED),
 ]

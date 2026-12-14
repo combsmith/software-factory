@@ -9346,19 +9346,19 @@ class Trials(unittest.TestCase):
         self.assertIn("| P-41 | %s | %s |" % (question, passed), check_trials.table(ROOT).split("\n"))
         # A new trial is a page alone: it is one of section 6's, its row is written from it in the order of the
         # numbers, and it stands in the batch it names.
-        made = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("P-97", check_trials.section_6(made))
+        made = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("P-997", check_trials.section_6(made))
         self.assertEqual(check_trials.run(made), [])
-        self.assertEqual(check_trials.questions(made)["P-97"], "Is it asked?")
+        self.assertEqual(check_trials.questions(made)["P-997"], "Is it asked?")
         lines = check_trials.table(made).split("\n")
-        self.assertEqual(lines[lines.index("| Batch | Trials |") - 2], "| P-97 | Is it asked? | Yes |")
-        self.assertIn("P-97", re.findall(r"P-[0-9]+", next(line for line in lines if line.startswith("| 4 | "))))
-        none = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: none\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("P-97", re.findall(r"P-[0-9]+", next(line for line in check_trials.table(none).split("\n")
+        self.assertEqual(lines[lines.index("| Batch | Trials |") - 2], "| P-997 | Is it asked? | Yes |")
+        self.assertIn("P-997", re.findall(r"P-[0-9]+", next(line for line in lines if line.startswith("| 4 | "))))
+        none = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: none\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("P-997", re.findall(r"P-[0-9]+", next(line for line in check_trials.table(none).split("\n")
                                                            if line.startswith("| none | "))))
         # A pipe escaped is the cell's own, and kept as written in the row.
-        piped = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs A \\| B asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("| P-97 | Is A \\| B asked? | Yes |", check_trials.table(piped).split("\n"))
+        piped = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: 4\n\n## Question\n\nIs A \\| B asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("| P-997 | Is A \\| B asked? | Yes |", check_trials.table(piped).split("\n"))
         # Anything else there is refused: a file not named for a trial, or nested, a page headed with another trial, a
         # batch 6.1 has not, a question run over two lines, and text past the pass.
         good = "# P-%s\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"
@@ -19521,6 +19521,31 @@ class TokenTrialShell(unittest.TestCase):
         done = subprocess.run(["sh", "-c", '. "$1" && head_status "$2"', "sh", str(ROOT / "tools" / "token_trial.sh"), str(folder / "answer")],
                               capture_output=True, timeout=10, env={"PATH": "%s:%s" % (folder, os.environ["PATH"]), "LC_ALL": "en_US.UTF-8"})
         self.assertEqual(done.stdout, b"200\n", done.stderr)
+
+    def test_a_mints_answer_is_kept_beside_what_was_asked_and_fails_when_they_differ(self):  # issue 1028
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name))
+        asked = {"permissions": {"contents": "write", "metadata": "read"}, "repository_selection": "selected", "repositories": ["o/n"]}
+        whole = {"token": "t" * 8, "permissions": {"metadata": "read", "contents": "write"}, "repository_selection": "selected",
+                 "repositories": [{"full_name": "o/n", "id": 1}]}
+        none = {"permissions": None, "repository_selection": None, "repositories": None}
+        for answer, answered in ((whole, asked),
+                                 (dict(whole, permissions={"metadata": "read"}), dict(asked, permissions={"metadata": "read"})),
+                                 (dict(whole, permissions=dict(asked["permissions"], issues="read")),
+                                  dict(asked, permissions=dict(asked["permissions"], issues="read"))),
+                                 (dict(whole, repository_selection="all"), dict(asked, repository_selection="all")),
+                                 (dict(whole, repositories=[{"full_name": "o/n"}, {"full_name": "o/m"}]), dict(asked, repositories=["o/n", "o/m"])),
+                                 (dict(whole, repositories=[{"full_name": "o/m"}]), dict(asked, repositories=["o/m"])),
+                                 (dict(whole, repositories=[]), dict(asked, repositories=[])),
+                                 (dict(whole, repositories=["o/n"]), dict(asked, repositories=[None])),
+                                 (dict(whole, repositories="o/n"), dict(asked, repositories=None)),
+                                 ({"token": "t" * 8}, none), ([whole], none)):
+            kept = folder / "token.json"
+            done = subprocess.run(["sh", "-c", '. "$1" && granted_as_asked "$2" "$3" "$4"', "sh", str(ROOT / "tools" / "token_trial.sh"),
+                                   str(kept), json.dumps(asked["permissions"]), "o/n"], input=json.dumps(answer).encode(),
+                                  capture_output=True, timeout=10)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0 if answered == asked else 1, b"", b""), answer)
+            self.assertEqual(json.loads(kept.read_text()), {"asked": asked, "answered": answered})
+            self.assertNotIn("t" * 8, kept.read_text())
 
 
 class SignalTraps(unittest.TestCase):
