@@ -2,16 +2,15 @@
 one transport with its caller's token (issue 1901). It decides nothing; a guard judges.
 
 - `token_default(transport, repo)`: `actions/permissions/workflow`, `read` or `write`.
-- `scan_setup(transport, repo)`: `code-scanning/default-setup`, `configured` or `not-configured`.
+- `scan_setup(transport, repo)`: `code-scanning/default-setup` as P-36 recorded it, `configured` or `not-configured`.
 - `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule as `(type, checks)` in GitHub's
   order, a check as `(context, integration_id or None)`.
-- `rulesets(transport, repo)`: each ruleset as `(target, enforcement)`.
 - `check_suites`, `status_count`, `deployers(transport, repo, sha)`: a commit's suites as `(app_id, runs)`, its count
-  of status contexts, and each deployment's App or None.
+  of status contexts, and for each deployment the App a person's token acted through, or None.
 
 Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
-trial recorded them; a page of 100 or more is unreadable; a ruleset's rules and the refs it names, classic protection
-and an App that builds the branches are not read; a report not yet posted is not seen."""
+trial recorded them; a page of 100 or more is unreadable; rulesets' rules, classic protection and an App that
+builds the branches are not read; a report not yet posted is not seen."""
 from __future__ import annotations
 
 import re
@@ -113,7 +112,8 @@ def branch_rules(transport, repo, branch) -> tuple:
 
 
 def rulesets(transport, repo) -> tuple:
-    """`(rulesets, None)`, each ruleset `repo` lists, active or not, as a `(target, enforcement)` pair; or `(None, code)`."""
+    """`(rulesets, None)`, each ruleset `repo` lists, its organisation's among them, active or not, as a
+    `(target, enforcement)` pair; or `(None, code)`."""
     if not _askable(repo):
         return None, RULESETS_UNREADABLE
     try:
