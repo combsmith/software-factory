@@ -95,4 +95,12 @@ MUTANTS = [
      '"credentials_due": record.get("credentials_due", []),', '"credentials_due": [],', ('tests.test_controller.Feed.test_a_credential_near_its_limit_raises_one_alert',)),
     ('a credential due raises no alert', 'controller/health.py',
      '    causes |= {"credential_due"} if credentials else set()\n', '', ('tests.test_controller.Feed.test_a_credential_near_its_limit_raises_one_alert',)),
+    # Issue 925: the alert for an advisory token not confirmed revoked.
+    ('an advisory token not confirmed revoked raises no alert', 'controller/health.py',
+     '    causes |= {"advisory_token_not_revoked"} if unrevoked else set()\n',
+     '', ('tests.test_advisory_token.Alert.test_an_advisory_token_not_confirmed_revoked_raises_an_alert_of_its_own_and_no_pause',)),
+    ('the token alert hides the pass\'s other alerts', 'controller/health.py',
+     '    causes |= {"advisory_token_not_revoked"} if unrevoked else set()\n',
+     '    causes = {"advisory_token_not_revoked"} if unrevoked else causes\n',
+     ('tests.test_advisory_token.Alert.test_an_advisory_token_not_confirmed_revoked_raises_an_alert_of_its_own_and_no_pause',)),
 ]

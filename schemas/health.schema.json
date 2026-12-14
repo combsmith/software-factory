@@ -230,7 +230,8 @@
           "runs_never_started",
           "issue_apps_unreadable",
           "issue_budget_spent",
-          "issue_list_unreadable"
+          "issue_list_unreadable",
+          "advisory_token_not_revoked"
         ]
       }
     },

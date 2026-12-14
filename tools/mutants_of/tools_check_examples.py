@@ -237,8 +237,8 @@ MUTANTS = [
     # Issue 613: a gate set gives its own bars, and its gate pools every dispatch on the commit.
     # Issue 692: a gate set's floor per criterion, read from each case's expected criterion.
     ("a gate set's record is not held to its manifest", 'tools/check_examples.py',
-     '        if kind == "eval-set" and not errors and value.get("gate") is True:\n',
-     '        if False:\n', ('tests.test_evals.EvalJob.test_a_gate_set_gives_its_own_bars_and_least_and_its_record_states_them',)),
+     '            if not errors and value.get("gate") is True:\n',
+     '            if False:\n', ('tests.test_evals.EvalJob.test_a_gate_set_gives_its_own_bars_and_least_and_its_record_states_them',)),
     ('a record that does not say the bars is enough', 'tools/check_examples.py',
      '    if said not in path.read_text(encoding="utf-8"):\n',
      '    if False:\n', ('tests.test_evals.EvalJob.test_a_gate_set_gives_its_own_bars_and_least_and_its_record_states_them',)),
@@ -250,8 +250,8 @@ MUTANTS = [
      '        return []\n', ('tests.test_evals.EvalJob.test_a_gate_set_gives_its_own_bars_and_least_and_its_record_states_them',)),
     # Issue 613, the preflight: each dispatch of a gate set asks a few development cases first, and a broken pipeline stops it.
     ("the check holds no live gate set's preflight", 'tools/check_examples.py',
-     '_held(value) or _bars_stated(root, value) + _preflight_held(root, value)',
-     '_held(value) or _bars_stated(root, value)', ('tests.test_evals.EvalJob.test_a_gate_set_gives_its_own_bars_and_least_and_its_record_states_them',)),
+     '                errors = _bars_stated(root, value) + _preflight_held(root, value)\n',
+     '                errors = _bars_stated(root, value)\n', ('tests.test_evals.EvalJob.test_a_gate_set_gives_its_own_bars_and_least_and_its_record_states_them',)),
     # Decision 0194: the Maintainer's continue or stop, and what he was shown before it.
     ('a counter-example of the decision points is held to its schema alone', 'tools/check_examples.py',
      '            errors = check_release.point_problems(value, check_release.maintainer(root))',
@@ -291,8 +291,8 @@ MUTANTS = [
      're.fullmatch(r"[a-z]{1,31}", name)',
      're.match(r"[a-z]{1,31}", name)', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("the pin's file is not held to its readers' names", 'tools/check_examples.py',
-     '        if kind == "harness" and not errors:\n            errors = _readers(value)\n        if kind == "eval-set" and not errors and value.get("gate") is True:\n',
-     '        if kind == "eval-set" and not errors and value.get("gate") is True:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+     '        if kind == "harness" and not errors:\n            errors = _readers(value)\n        if kind == "eval-set" and not errors:\n',
+     '        if kind == "eval-set" and not errors:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("a counter-example of the pin's file is not held to its readers' names", 'tools/check_examples.py',
      '        if kind == "harness" and not errors:\n            errors = _readers(value)\n        if not errors:\n',
      '        if not errors:\n', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
@@ -336,4 +336,9 @@ MUTANTS = [
      ' "scorecard": "record",', '', SCORECARD),
     ("a published kind may carry a body", 'tools/check_examples.py',
      ' and _string_only(prop) and kind not in PUBLISHED:', ' and _string_only(prop):', OUTCOME_CODES),
+    # Issue 1903: a development set the eval job would refuse stops every set's run, so it is held as the job reads it.
+    ("a development set is held to its schema alone", 'tools/check_examples.py',
+     '            errors = _held(value)\n            if not errors and value.get("gate") is True:\n',
+     '            errors = _held(value) if value.get("gate") is True else []\n            if not errors and value.get("gate") is True:\n',
+     ("tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught",)),
 ]

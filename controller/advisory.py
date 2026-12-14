@@ -1,6 +1,6 @@
 """Whether the day's ceiling admits one more advisory read: the yes or no a pass hands a review Run beside its Decision
-(decision 0224, Spend). It is a function of the run records, `now` and the configuration. It reads no clock, no file
-and nothing from GitHub, and it asks the Kernel nothing: an advisory Lens changes no Decision.
+(decision 0224, Spend). It is a function of the run records, `now` and the configuration. It reads no clock,
+nothing from GitHub, no file but schemas, and asks the Kernel nothing: an advisory Lens changes no Decision.
 
 The day is the UTC date of the pass's `now`. Every record of a review Run counts, two records of one Run among them,
 unless it is shown to be another day's; a record whose start or Intent cannot be read is counted, since it cannot be
@@ -32,6 +32,8 @@ from __future__ import annotations
 import datetime
 import re
 
+from controller.shared import errors
+
 REVIEWING = "review-change"
 CEILING, WORST = "advisory_ceiling_usd_per_day", "advisory_worst_case_usd"
 COST, ASKS, ATTEMPT = "advisory_cost_usd", "advisory_asks", "advisory_attempt"
@@ -40,6 +42,8 @@ LEAST, MOST, DEAREST, ASKED_MOST, ATTEMPTS = 0.01, 10000, 100000, 100, 100
 INTENT = re.compile(r"[a-z][a-z-]*[a-z]")      # an Intent's name as run-record/1 holds it
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 DAY = len("2026-01-01")
+# What apply records for a Lens whose check runs' token GitHub did not confirm revoked (issue 925).
+NOT_REVOKED = "token_not_revoked"
 
 
 def _number(value, least, most) -> bool:
@@ -142,3 +146,14 @@ def admits(records, whole, now, harness) -> bool:
     places = max(place for _, place in figures)
     total, own, most = (digits * 10 ** (places - place) for digits, place in figures)
     return total + own <= most
+
+
+def unrevoked(effects) -> list:
+    """The Runs, sorted, whose `applied/1` says an advisory Lens's token was not confirmed revoked (issue 925). No
+    outcome counts such a Run, so the pass's alert tells a person. A record no `applied/1` gives none: reconciliation
+    raises that."""
+    applied = effects.get("applied") if isinstance(effects, dict) else None
+    return sorted({record["run"] for record in applied if isinstance(record, dict) and not errors(record, "applied")
+                   and isinstance(record.get("advisory"), list)
+                   and any(isinstance(said, dict) and said.get("code") == NOT_REVOKED for said in record["advisory"])}
+                  if isinstance(applied, list) else set())

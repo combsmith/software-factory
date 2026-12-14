@@ -91,22 +91,31 @@ def _strings(tree: ast.AST) -> set:
 
 
 def _names_a_file(strings: set, paths: tuple) -> bool:
-    """Whether a string of a module is one of `paths`, its last part, or ends with it: how code names a file of data."""
-    return any(text == rel or text == rel.rpartition("/")[2] or text.endswith("/" + rel) for rel in paths
-               for text in strings)
+    """Whether `strings` name one of `paths`: whole, by its end, or by its last part. A Python file's last part counts
+    only beside each of its folders, as `ROOT / "tools" / "x.py"`, since a name like `main.py` is common."""
+    pieces = {piece for text in strings for piece in text.split("/")}
+    for rel in paths:
+        folders, _, last = rel.rpartition("/")
+        if any(text == rel or text.endswith("/" + rel) for text in strings):
+            return True
+        if not rel.endswith(".py") and last in strings:
+            return True
+        if rel.endswith(".py") and folders and last in pieces and all(part in pieces for part in folders.split("/")):
+            return True
+    return False
 
 
-def reached(trees: dict, changed: tuple) -> set:
-    """The dotted names of each module of `changed` and of each module that imports one, at any remove, and of each
-    module naming a changed file that is not Python, among `trees` ({path: its tree}), no test module among them."""
-    data = tuple(rel for rel in changed if not rel.endswith(".py"))
+def reached(trees: dict, changed: tuple, tests: dict = None) -> set:
+    """The dotted names of each module of `changed`, or importing one at any remove, or naming a changed file of data, among
+    `trees` and `tests` ({path: its tree}). A test module carries reach by its imports alone."""
     importers, found = {}, set()
     todo = [module_of(rel) for rel in changed if rel.endswith(".py")]
-    for rel, tree in trees.items():
+    files = tuple(rel for rel in changed if not rel.endswith(".py"))    # a script is named from a test class alone
+    for rel, tree in list(trees.items()) + list((tests or {}).items()):
         for named in imports(tree, rel).values():
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(rel))
-        if data and _names_a_file(_strings(tree), data):
+        if rel in trees and files and _names_a_file(_strings(tree), files):
             todo.append(module_of(rel))
     while todo:
         name = todo.pop()
@@ -133,13 +142,12 @@ def _reaches(node: ast.AST, names: set, modules: set, data: tuple) -> bool:
         chain = _chain(inner) if isinstance(inner, ast.Attribute) else ""
         if chain and any(p in modules for p in _prefixes(chain)):
             return True
-        if isinstance(inner, ast.Constant) and isinstance(inner.value, str) and (
-                inner.value in modules or (data and _names_a_file({inner.value}, data))):
+        if isinstance(inner, ast.Constant) and inner.value in modules:
             return True
         if isinstance(inner, (ast.Import, ast.ImportFrom)) and any(
                 p in modules for m in imports(inner, "").values() for p in _prefixes(m)):
             return True
-    return False
+    return bool(data) and _names_a_file(_strings(node), data)
 
 
 def _defines(node) -> set:
@@ -236,9 +244,9 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             tests[rel] = parsed
         elif parsed is not None:
             trees[rel] = parsed
-    modules = reached(trees, changed)
+    modules = reached(trees, changed, {rel: parsed for rel, parsed in tests.items() if parsed is not None})
     cases, bases = _cases(dict(trees, **{rel: parsed for rel, parsed in tests.items() if parsed is not None}))
-    data = tuple(rel for rel in changed if not rel.endswith(".py"))
+    data = changed
     first, whole, reaching = [], set(), set()
     for rel in sorted(tests):
         dotted, parsed = module_of(rel), tests[rel]
