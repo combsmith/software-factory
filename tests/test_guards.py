@@ -2932,10 +2932,11 @@ class Grant(unittest.TestCase):
 
     def test_rules_that_build_and_report_nothing_unseen_let_the_grant_stand(self):
         for rules, scan in (((), "configured"), (INERT, "configured"), (INERT, "not-configured"),
-                            (INERT + (required(("verify", ACTIONS), ("lint", ACTIONS)),), "configured"),
+                            (INERT + (required(("verify", ACTIONS), ("lint", ACTIONS)),), "not-configured"),
                             ((required(),), "configured"), ((("code_scanning", ()),) + INERT, "not-configured")):
             self.assertIsNone(grant.refusal(rules, scan, ACTIONS), (rules, scan))
-        self.assertIsNone(grant.refusal((required(("verify", 7)),), "configured", 7))
+        self.assertIsNone(grant.refusal((required(("verify", 7)),), "not-configured", 7))
+        self.assertIsNone(grant.refusal((required(("verify", 1)),), "not-configured", 1))
 
     def test_each_rule_the_read_cannot_see_refuses_the_grant_by_its_code(self):
         for rules, scan, code in (((required(("p2-queue-check", None)),), "not-configured", "grant_check_unpinned"),
@@ -2944,6 +2945,8 @@ class Grant(unittest.TestCase):
                                    "grant_check_outside"),
                                   ((("workflows", ()),), "not-configured", "grant_workflow_rule"),
                                   ((("code_scanning", ()),), "configured", "grant_scan_required"),
+                                  ((required(("verify", ACTIONS)),), "configured", "grant_scan_required"),
+                                  ((required(("ci", 7)),), "configured", "grant_check_outside"),
                                   ((("required_deployments", ()),), "not-configured", "grant_rule_unknown"),
                                   ((("file_path_restriction", ()),), "not-configured", "grant_rule_unknown"),
                                   ((("Deletion", ()),), "not-configured", "grant_rule_unknown"),
@@ -2965,9 +2968,11 @@ class Grant(unittest.TestCase):
         for rules in (None, [], list(INERT), ((),), (("deletion",),), (("deletion", (), ()),), (("deletion", []),),
                       (["deletion", ()],), (("", ()),), ((Text("deletion"), ()),), ((None, ()),),
                       (("deletion", (("verify", ACTIONS),)),), (required(["verify", ACTIONS]),), (required(("verify",)),),
+                      (("required_status_checks", [("verify", ACTIONS)]),),
                       (required(("verify", ACTIONS, 1)),), (required(("", ACTIONS)),), (required((Text("v"), ACTIONS)),),
                       (required(("verify", True)),), (required(("verify", "15368")),), (required(("verify", 1.0)),),
-                      (Pair(("deletion", ())),), Pair(INERT)):
+                      (Pair(("deletion", ())),), Pair(INERT), (required(Pair(("verify", ACTIONS))),),
+                      (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),)):
             self.assertEqual(grant.refusal(rules, "not-configured", ACTIONS), "grant_unreadable", rules)
         for scan in (None, "", "Configured", "on", Text("configured"), ["configured"]):
             self.assertEqual(grant.refusal(INERT, scan, ACTIONS), "grant_unreadable", scan)

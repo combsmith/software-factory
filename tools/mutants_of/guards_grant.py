@@ -38,4 +38,12 @@ MUTANTS = [
     ("rules of any kind of sequence are read", 'guards/grant.py',
      'if not (type(rules) is tuple and all(_rule(rule) for rule in rules)', 'if not (all(_rule(rule) for rule in rules)',
      SHAPE),
+    ("an Actions check passes while default setup is configured", 'guards/grant.py',
+     '            if scan == CONFIGURED:\n                return SCAN\n', '', REFUSES),
+    ("a required rule's checks of another kind of sequence are read", 'guards/grant.py',
+     ' and _text(rule[0]) and type(rule[1]) is tuple):', ' and _text(rule[0])):', SHAPE),
+    ("a check of another kind of tuple is read", 'guards/grant.py',
+     'return type(check) is tuple and', 'return isinstance(check, tuple) and', SHAPE),
+    ("an App's id of one is unreadable", 'guards/grant.py',
+     'type(actions) is int and actions > 0', 'type(actions) is int and actions > 1', PASSES),
 ]

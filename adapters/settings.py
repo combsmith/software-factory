@@ -62,9 +62,9 @@ def scan_setup(transport, repo) -> tuple:
 
 
 def _named(branch) -> bool:
-    """Whether `branch` names a branch that may stand in a path: no empty or dot part, no `..`, no other character."""
+    """Whether `branch` may name a branch: no empty, dot or `.lock` part, no `..`, no other character."""
     return type(branch) is str and len(branch) <= 255 and BRANCH.fullmatch(branch) is not None and ".." not in branch \
-        and "." not in branch.split("/")
+        and "." not in branch.split("/") and not any(part.endswith(".lock") for part in branch.split("/"))
 
 
 def _checks(rule: dict):
@@ -87,7 +87,7 @@ def branch_rules(transport, repo, branch) -> tuple:
     if not (_askable(repo) and _named(branch)):
         return None, RULES_UNREADABLE
     try:
-        answer = transport.send(request("GET", "/repos/%s/rules/branches/%s?per_page=%d" % (repo, branch, PAGE)))
+        answer = transport.send(request("GET", "/repos/%s/rules/branches/%s?per_page=%d" % (repo, branch.replace("/", "%2F"), PAGE)))
     except Unanswered:
         return None, RULES_UNREADABLE
     body = answer["body"]

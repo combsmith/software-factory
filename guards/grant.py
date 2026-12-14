@@ -2,13 +2,14 @@
 of 2026-12-13).
 
 0239 grants no push where anything the read of the base's workflows cannot see builds or reports on the branch. A
-required check is seen only where it is pinned to the Actions App, which reports for the repo's own workflows.
+required check is seen only where pinned to the Actions App; default setup reports under it too, so while configured
+an Actions check is refused.
 
-`refusal(rules, scan, actions)` is None, or the code of the first rule that refuses the grant. `rules` is
-`adapters/settings.py`'s `branch_rules`, `scan` its `scan_setup` word, and `actions` the Actions App's id.
+`refusal(rules, scan, actions)` is None, or the code of the first rule that refuses the grant: `rules` from
+`adapters/settings.py`'s `branch_rules`, `scan` its `scan_setup` word, `actions` the Actions App's id.
 
-Its limits: an Actions check that no job reports holds a merge but builds nothing, so it passes. Classic branch
-protection is not read yet, so this is not the whole grant until part 4. The caller gives every argument.
+Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off, whatever its tools;
+classic protection and evaluate-mode rulesets wait for part 4.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ UNKNOWN = "grant_rule_unknown"          # a type not named inert, required_deplo
 UNPINNED = "grant_check_unpinned"       # a required check that any App or status may meet
 OUTSIDE = "grant_check_outside"         # a required check pinned to another App, an outside CI's
 WORKFLOWS = "grant_workflow_rule"       # a workflow required from another repo, or one the read may not see
-SCAN = "grant_scan_required"            # a scanning rule met by default setup, which runs outside the workflows
+SCAN = "grant_scan_required"            # default setup, configured, may meet a required check or scanning rule
 
 # The types `config/rulesets.json` and P-57 record that build and report nothing.
 INERT = ("creation", "update", "deletion", "non_fast_forward", "pull_request", "merge_queue")
@@ -58,6 +59,8 @@ def refusal(rules, scan, actions):
                 return UNPINNED
             if app != actions:
                 return OUTSIDE
+            if scan == CONFIGURED:
+                return SCAN
         if kind == WORKFLOW:
             return WORKFLOWS
         if kind == SCANNING and scan == CONFIGURED:

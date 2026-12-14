@@ -130,11 +130,14 @@ class BranchRules(unittest.TestCase):
                                 ("required_status_checks", (("p2-queue-check", None),)),
                                 ("required_status_checks", (("verify", 15368),))), None))
         body = [{"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml", "repository_id": 7}]}},
-                {"type": "required_status_checks", "parameters": {"required_status_checks": []}}, {"type": "code_scanning"}]
-        path = "/repos/%s/rules/branches/release/v1.2?per_page=100" % OTHER
+                {"type": "required_status_checks", "parameters": {"required_status_checks": []}}, {"type": "code_scanning"},
+                {"type": "Deletion"}, {"type": "required_status_checks", "parameters": {"required_status_checks": [
+                    {"context": "verify", "integration_id": 15368}, {"context": "ci/outside", "integration_id": 7}]}}]
+        path = "/repos/%s/rules/branches/release%%2Fv1.2?per_page=100" % OTHER
         asked = Answers(body=body, path=path)
         self.assertEqual(settings.branch_rules(asked, OTHER, "release/v1.2"),
-                         ((("workflows", ()), ("required_status_checks", ()), ("code_scanning", ())), None))
+                         ((("workflows", ()), ("required_status_checks", ()), ("code_scanning", ()), ("Deletion", ()),
+                           ("required_status_checks", (("verify", 15368), ("ci/outside", 7)))), None))
         self.assertEqual(asked.asked, [("GET", path)])
         self.assertEqual(settings.branch_rules(Answers(body=[], path=RULES), REPO, "main"), ((), None))
 
@@ -142,7 +145,7 @@ class BranchRules(unittest.TestCase):
         def required(*checks):
             return [{"type": "required_status_checks", "parameters": {"required_status_checks": list(checks)}}]
         for status, body in ((206, []), (403, []), (404, {"message": "Not Found"}), (200, {}), (200, None),
-                             (200, [{"type": "deletion"}] * 100), (200, ["deletion"]), (200, [{}]), (200, [{"type": ""}]),
+                             (200, [{"type": "deletion"}] * 100), (200, [{"type": "deletion"}] * 101), (200, ["deletion"]), (200, [{}]), (200, [{"type": ""}]),
                              (200, [{"type": None}]), (200, [{"type": Word("deletion")}]), (200, [{"type": Equal()}]),
                              (200, [{"type": "required_status_checks"}]),
                              (200, [{"type": "required_status_checks", "parameters": []}]),
@@ -163,7 +166,8 @@ class BranchRules(unittest.TestCase):
         for repo, branch in ((None, "main"), ("owner", "main"), ("owner/..", "main"), (REPO, None), (REPO, ""),
                              (REPO, "."), (REPO, ".."), (REPO, "a/../b"), (REPO, "a/./b"), (REPO, "a..b"), (REPO, "/main"),
                              (REPO, "main/"), (REPO, "a//b"), (REPO, "main?x=1"), (REPO, "ma in"), (REPO, "main#x"),
-                             (REPO, "%2e%2e"), (REPO, Word("main")), (REPO, ["main"]), (REPO, "a" * 256)):
+                             (REPO, "%2e%2e"), (REPO, Word("main")), (REPO, ["main"]), (REPO, "a" * 256), (REPO, "topic.lock"),
+                             (REPO, "a.lock/b")):
             asked = Answers(body=[], path=RULES)
             self.assertEqual(settings.branch_rules(asked, repo, branch), (None, "branch_rules_unreadable"), (repo, branch))
             self.assertEqual(asked.asked, [])
