@@ -1,6 +1,6 @@
 # 1894. An early advisory check names what a head breaks before the legs do
 
-Status: accepted. 2026-12-12, the Solution Architect's ruling S1. Copies record 0166's `untested` workflow part by part (0023); advisory for a month, then a ruling on keeping it.
+Status: replaced by `docs/decisions/9999-the-reach-workflow-runs-only-the-tests-a-change-reaches-in-one-job.md`, which holds the rule in force.
 
 ## Decision
 
@@ -27,11 +27,11 @@ The six legs fail a stale mutant, an unheld row or a red test about 9 to 12 minu
 
 | Boundary | Check |
 |---|---|
-| The early job runs the base's tool, not the head's checkout | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "the early job checks out the head" |
+| The early job runs the base's tool, not the head's checkout | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "a second job runs beside the one that runs the head's tests" |
 | The job that runs the head's tests checks out the base | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "the job that runs the head's tests checks out the head" |
 | No step runs after the head's tests, even one written with its dash alone on a line | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "a step runs after the head's tests" |
 | The head's tests run with no token in their environment | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "the head's tests are run beside a token" |
 | A run is cut a minute before its step's time, so the step reports | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `tools/reach_run.py`; mutant: "a run may be cut past the step's time" |
 | The workflow's token can only read | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "the workflow's token may write" |
 | Each job is given the pull request's base, head and event, and nothing else | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "the head's tests are given the base as the head" |
-| The early scan's step has 6 minutes, past its own limit of 5 | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "the early scan is cut before its own limit" |
+| The early scan's step has 6 minutes, past its own limit of 5 | `tests/test_reach_run.py::Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it`, `.github/workflows/reach.yml`; mutant: "a second job runs beside the one that runs the head's tests" |

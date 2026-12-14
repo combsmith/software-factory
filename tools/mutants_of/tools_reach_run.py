@@ -139,9 +139,10 @@ MUTANTS = [
      "    except Exception as err:    # advisory", "    except ImportError as err:    # advisory", FAILED),
     ("another event is read as a pull request", "tools/reach_run.py",
      '    if event and event != "pull_request":\n', "    if False:\n", EVENT),
-    ("the early job checks out the head", ".github/workflows/reach.yml",
-     "          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
-     "      - run: python3 -m tools.reach_early\n", "      - run: python3 -m tools.reach_early\n", JOB),
+    ("a second job runs beside the one that runs the head's tests", ".github/workflows/reach.yml",
+     "  run:\n    runs-on: ubuntu-24.04\n",
+     "  early:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: python3 -m tools.reach_run\n"
+     "  run:\n    runs-on: ubuntu-24.04\n", JOB),
     ("the job that runs the head's tests checks out the head", ".github/workflows/reach.yml",
      "          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
      "      - run: python3 -m tools.reach_run\n", "      - run: python3 -m tools.reach_run\n", JOB),
@@ -164,9 +165,6 @@ MUTANTS = [
      "      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
      "      HEAD_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n",
      JOB),
-    ("the early scan is cut before its own limit", ".github/workflows/reach.yml",
-     "      - run: python3 -m tools.reach_early\n        timeout-minutes: 6\n",
-     "      - run: python3 -m tools.reach_early\n        timeout-minutes: 1\n", JOB),
     ("a base in another module does not carry a change to its subclasses", "tools/reach_run.py",
      "        for key in subclasses.get(todo.pop(), ()):", "        for key in (todo.pop(), ())[1]:", INHERITED),
     ("a class of a module run whole is run again", "tools/reach_run.py",

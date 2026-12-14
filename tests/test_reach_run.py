@@ -355,8 +355,7 @@ class Job(unittest.TestCase):
                  "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
                  "        with:\n          persist-credentials: false\n          fetch-depth: 0\n          ref: %s\n"
                  "      - run: python3 -m tools.%s\n        timeout-minutes: %d\n")
-        self.assertEqual(jobs, {"early": whole % (8, head, BASE, "reach_early", 6),
-                                "run": whole % (10, "      BASE_SHA: %s\n%s" % (BASE, head), BASE, "reach_run", 8)})
+        self.assertEqual(jobs, {"run": whole % (10, "      BASE_SHA: %s\n%s" % (BASE, head), BASE, "reach_run", 8)})
         self.assertLessEqual(reach_run.BUDGET + reach_run.RUN_SECONDS, 7 * 60)    # a minute left to report
 
 
