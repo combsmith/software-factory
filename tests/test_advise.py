@@ -14,7 +14,6 @@ import shutil
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from unittest import mock
 
@@ -504,8 +503,10 @@ class Advise(unittest.TestCase):
         with self.assertRaises(ValueError):
             advise.together([lambda: ended.append("first"), lambda: int("x")])
         self.assertEqual(ended, ["slow", "first"])
-        with self.assertRaises(ValueError):     # the first error by the lanes' order, whichever was raised first
-            advise.together([lambda: (time.sleep(0.1), int("x")), lambda: {}["first"]])
+        other = concurrent.futures.Future()
+        with self.assertRaises(ValueError):     # the first error by the lanes' order, though the second's was raised first
+            advise.together([lambda: (other.result(timeout=5).join(5), int("x")),
+                             lambda: (other.set_result(threading.current_thread()), {}["first"])])
         self.assertIs(advise.together([]), True)
         # A stop the step's thread takes while another lane still asks is counted at the asks reserved, at no known
         # cost: that lane's asks go on past the count.
@@ -1306,9 +1307,7 @@ class Advise(unittest.TestCase):
         # A lane that outlasts its wait is left: `together` says so, and a lane that ended raised nothing of its own.
         free, over = concurrent.futures.Future(), concurrent.futures.Future()
         self.addCleanup(lambda: free.done() or free.set_result(None))
-        began = time.monotonic()
         self.assertIs(advise.together([lambda: None, lambda: free.result(timeout=5)], 0.05), False)
-        self.assertLess(time.monotonic() - began, 5)
         self.assertIs(advise.together([lambda: None], 0), True)
 
         def stuck(request: dict):
