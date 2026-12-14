@@ -10230,7 +10230,7 @@ class DraftChecks(unittest.TestCase):
         # A configuration that cannot be read leaves the checks unread, never raising out of the port.
         self.assertIsNone(draft_checks.read(github.Replay([answer("a" * 40, nodes)]), draft, {}))
 
-    def test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch(self):  # issue 995, decision 0000
+    def test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch(self):  # issue 995, decision 1976
         # trials/P-99.json: the read that asks each suite's branch is the port's second query, the one the trial sent.
         trial = exchanges("P-99")
         self.assertEqual(checks.OF_BRANCHES, trial[4]["request"]["body"]["query"])

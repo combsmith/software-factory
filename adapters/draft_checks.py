@@ -43,7 +43,7 @@ def verdict(found: list, kernel: dict):
 
 
 # A commit's rollup lists the checks every pull request of the repo started on it, and a suite names the branch of the
-# pull request that started it, or none (trial P-99, decision 0000, issue 995).
+# pull request that started it, or none (trial P-99, decision 1976, issue 995).
 def own(found: list, nodes: list, ref, kernel: dict):
     """`found` less each check under a Lens's name whose suite, in `nodes`, names another branch than the draft's,
     `ref`. None where such a suite names no branch, or a branch cannot be read. No other check is judged by branch."""

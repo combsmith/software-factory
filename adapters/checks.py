@@ -58,7 +58,7 @@ QUERY = """query FactsChecks($owner: String!, $name: String!, $number: Int!, $af
   }
 }""" % PAGE
 # The same read with the branch of each check run's suite beside it, asked for a draft's own checks alone. QUERY stays
-# as the trials recorded it (trials/P-99.json, decision 0000); a test holds the two in step.
+# as the trials recorded it (trials/P-99.json, decision 1976); a test holds the two in step.
 OF_BRANCHES = """query FactsChecks($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {

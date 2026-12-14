@@ -44,7 +44,7 @@ MUTANTS = [
     ("a draft's head repo id of another type is read", 'adapters/draft_checks.py', ' and type(mine) is int', '', ("tests.test_adapters.DraftChecks.test_the_factorys_draft_carries_its_own_head_from_this_repo",)),
     ("a draft's sha with more after it is read", 'adapters/draft_checks.py', 'SHA.fullmatch(sha)', 'SHA.match(sha)', ("tests.test_adapters.DraftChecks.test_the_factorys_draft_carries_its_own_head_from_this_repo",)),
     ("a draft's branch of another shape is read", 'adapters/draft_checks.py', 'WORK.fullmatch(ref)', 'ref', ("tests.test_adapters.DraftChecks.test_the_factorys_draft_carries_its_own_head_from_this_repo",)),
-    # Decision 0000, issue 995: a check under a Lens's name is held to the draft's own branch (trial P-99).
+    # Decision 1976, issue 995: a check under a Lens's name is held to the draft's own branch (trial P-99).
     ("another pull request's check under a Lens's name is read as the draft's", 'adapters/draft_checks.py',
      '            if name != ref:\n                continue\n', '', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
     ("a Lens's check whose suite names no branch is left out", 'adapters/draft_checks.py',

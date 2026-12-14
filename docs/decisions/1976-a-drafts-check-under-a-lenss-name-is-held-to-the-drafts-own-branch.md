@@ -1,4 +1,4 @@
-# 0000. A draft's check under a Lens's name is held to the draft's own branch
+# 1976. A draft's check under a Lens's name is held to the draft's own branch
 
 Status: accepted. 2026-12-14, the Solution Architect, on trial P-99. Narrows the filter the fork's row of `docs/decisions/0217-while-the-draft-the-factory-opened-fails-its-checks-the-issue-admits-another-implementing-run.md` asks for.
 
