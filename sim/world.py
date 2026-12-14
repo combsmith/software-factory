@@ -20,9 +20,6 @@ from tools import check_lifecycle
 from tools.hooks import protected
 from tools.jsonschema_lite import validate
 
-# The categories whose thread a later review may drop, as the Kernel reads them: each it knows but security's (0212).
-DROPPABLE = tuple(c for c in t.CATEGORIES if c != "security")
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The Kernel is given the defaults, the Lifecycle whose staleness limits it reads, and the protected paths and Lenses'
 # inputs from config/hooks.json, and which of them only a person decides, as the Controller gives it them.
@@ -704,16 +701,6 @@ class World:
     def note(self, what: str):
         self.trace.append("%s %s" % (self.now(), what))
 
-    def dropped_since_the_push(self, th: dict) -> bool:
-        """Whether a Lens's thread is one its later review dropped, as the Kernel reads it (decision 0212): a Lens's,
-        marked dropped, of a category the Kernel knows that is not security, not ruled rejected, opened before the last
-        push, with a review by its Lens that succeeded on this content and began after that push."""
-        return th.get("dropped") is True and th["opened_by"]["kind"] == "lens" and th["ruling"] != "rejected" \
-            and th["category"] in DROPPABLE and th["opened_at"] < self.last_push and any(
-                r["role"] == th["opened_by"]["name"] and r["intent"] == "review-change" and r["status"] == "completed"
-                and r["conclusion"] == "success" and r["content_id"] == self.cid() and r["started_at"] > self.last_push
-                and r["item"] == ITEM for r in self.runs)
-
     def waits_for_its_author(self, decision: dict) -> bool:
         """Whether the item rests on its author: a pull request the Factory did not open, in addressing for what a fix
         answers, with nothing admitted and no Run of its open. The Factory's own item rests only where every other item
@@ -1079,8 +1066,8 @@ class World:
             for th in self.threads:
                 if th["id"] in d["evidence"]:
                     self.check(th["opened_by"]["kind"] == "lens" and not th["resolved"] and th["category"] != "security"
-                               and (th["ruling"] == "accepted" or self.dropped_since_the_push(th)),
-                               "the queue App resolves a thread no Lens accepted or dropped")
+                               and th["ruling"] == "accepted",
+                               "the queue App resolves a thread no Lens accepted")
                     th.update(resolved=True, resolved_by=dict(QUEUE_APP))
             # A resolution is no timeline event: the queue App's job is a Run, counted from the run records (0127),
             # and a Run on the item moves it.
@@ -1185,13 +1172,13 @@ class World:
             done = [r for r in self.runs if r["intent"] == "review-change" and r["conclusion"] == "success"
                     and r["content_id"] == run["content_id"]]
             # Unless the head was pushed past every such review while a thread of the Lens still stands that asks for it:
-            # not one the Kernel is to resolve, accepted or dropped since the push (decision 0212, issue 855). One the
-            # queue App resolved on a drop stands again once a push leaves no review after it, as kernel/gate.py reads it.
+            # one its Lens did not accept, or a security Finding's (decision 1954). A thread a later review said nothing
+            # of stands, and so does one the queue App resolved on no accepted ruling, as kernel/gate.py reads it.
             pushed_past = all(r["started_at"] <= self.last_push for r in done) and any(
                 th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"]
                 and (not th["resolved"] or (th["resolved_by"] == QUEUE_APP and th["ruling"] != "accepted"))
                 and (th["severity"] in ("blocking", "major") or th["category"] == "security")
-                and (th["ruling"] != "accepted" or th["category"] == "security") and not self.dropped_since_the_push(th)
+                and (th["ruling"] != "accepted" or th["category"] == "security")
                 for th in self.threads)
             self.check(not done or pushed_past, "I-11 a second review of unchanged content")
 
@@ -1235,9 +1222,9 @@ class World:
         run["conclusion"] = "success"
         if run["intent"] == "review-change":
             # The port says a Lens's thread dropped where this later review of its Lens, which succeeded on the current
-            # content, records nothing on its Finding (decision 0212): now and then, of an open thread opened before it
-            # began. A resolved one is in the read too, and nothing records it, so the port says it of each, as the
-            # Lenses' records port does: a push cleared the word, and a thread the queue App resolved on it stays closed.
+            # content, records nothing on its Finding: now and then, of an open thread opened before it began. The
+            # Kernel reads nothing from the word (issue 856). A resolved one is in the read too, and nothing records it,
+            # so the port says it of each, as the Lenses' records port does.
             for th in self.threads:
                 if th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"] and th["resolved"] \
                         and th["opened_at"] < run["started_at"]:
@@ -1932,9 +1919,8 @@ class World:
     def mend(self):
         """A person with write access mends the pull request: a push for what failed, as a writer, and the Lens's threads
         answered and resolved by that person's hand, which the gate takes as closed (kernel/gate.py): each the gate does
-        not take as closed, whoever resolved it, and one the queue App resolved on no accepted ruling, since its
-        resolution of a thread a review dropped closes it only on the content that review read (decision 0212), and the
-        mend's push replaced it."""
+        not take as closed, whoever resolved it, and one the queue App resolved on no accepted ruling, even one the gate
+        reads as closed because a later review superseded it: the mend's push replaced the content that review read."""
         self.mended_at, self.mends = self.now(), self.mends + 1
         self.note("a person mends it")
         self.push(MAINTAINER["name"], writer=True)
