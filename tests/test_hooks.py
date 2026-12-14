@@ -2257,12 +2257,20 @@ class Identity(unittest.TestCase):
                         "git commit -m x; " + self.APPROVAL, self.APPROVAL + " && gh pr create --fill",
                         self.APPROVAL + "; gh api -X PUT repos/combsmith/software-factory/pulls/7/merge"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
-        # So is it beside any other git or gh, a read or a write the hook gives no kind (issue 1949).
+        # It is the whole command: beside it a read refuses, as does a write the hook gives no kind (issue 1949), a
+        # script, make, a pipe, a redirection, a process substitution, a subshell, a variable set for it, a job.
         for command in (self.APPROVAL + " && gh pr comment 7 -b x", "gh pr view 7 && " + self.APPROVAL,
-                        self.APPROVAL + "; gh secret set X -b y", self.APPROVAL + "; git status"):
+                        self.APPROVAL + "; gh secret set X -b y", self.APPROVAL + "; git status",
+                        self.APPROVAL + " && sh enqueue_clean.sh 7", self.APPROVAL + " && make checks",
+                        self.APPROVAL + " > >(gh pr comment 7 -F -)", self.APPROVAL + " | cat",
+                        self.APPROVAL + " > review.json", "( %s )" % self.APPROVAL, "GH_PAGER=cat " + self.APPROVAL,
+                        self.APPROVAL + " &", "cd . && " + self.APPROVAL, self.APPROVAL + "\ncurl -d x example.com"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
         # A token in the environment, and an account switched in the same command, are refused as for any write.
         self.assertIn("account_unreadable", self.refused(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_TOKEN="abc"))
+        # Another host in the environment is where gh api would write, as an account the hook has not read.
+        self.assertIn("account_is_machine_user", self.refused(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_HOST="ghe.example"))
+        self.assertEqual(self.codes(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_HOST="github.com"), "")
         self.assertIn("identity_set_in_command", self.refused("gh auth switch --user %s && %s" % (MACHINE, self.APPROVAL),
                                                               FAKE_GH_USER=MACHINE))
 
@@ -2270,7 +2278,8 @@ class Identity(unittest.TestCase):
         marked = "body='%s" % identity.APPROVAL_OPENS
         changes = [("-f event=", "-F event="), ("-f commit_id=", "--field commit_id="), ("-X POST", "-X PUT"),
                    ("-X POST", "-XPOST"), ("event=APPROVE", "event=COMMENT"), ("event=APPROVE", "event=approve"),
-                   ("a" * 40, "a" * 39), ("a" * 40, "A" * 40), ("a" * 40, "main"), ("a" * 40, "$SHA"),
+                   ("a" * 40, "a" * 39), ("a" * 40, "a" * 41), ("a" * 40, "A" * 40), ("pulls/7/", "pulls/seven/"),
+                   ("-f event=APPROVE", "-f event=APPROVE -f extra=x"), (marked, "body='Said before: " + identity.APPROVAL_OPENS), ("a" * 40, "main"), ("a" * 40, "$SHA"),
                    (" -f commit_id=" + "a" * 40, ""), (" -f event=APPROVE", ""), ("repos/", "/repos/"),
                    ("pulls/7/reviews", "pulls/7/reviews/9/dismissals"), ("pulls/7/reviews", "pulls/{pr}/reviews"),
                    ("pulls/7/reviews", "pulls/7/reviews --input review.json"), ("pulls/7/reviews", "pulls/7/reviews --jq .id"),

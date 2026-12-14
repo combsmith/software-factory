@@ -154,7 +154,7 @@ the Maintainer sets the Pause before the enqueue and lifts it after the merge.
    Pause once `next` is on that Release.
 
 **The hand approval** is the Maintainer's: he approves the head by hand as the machine user, in a browser
-signed in to that account, and his login enqueues it. It needs no Release, no Run and no stored token; `verify` on
+signed in to that account, and his login enqueues it. His own needs no Release, no Run and no stored token; `verify` on
 the merge group is still required. The next pass reports it as the entry `hand_approval`, information that names
 the review, where the last pass before it read the pull request as waiting for a person at the head he approved, for
 the first approval of that head alone, by a pass whose reads are whole. Any other approval no Effect records
@@ -171,7 +171,7 @@ otherwise. No session rotates or revokes the token.
 not approve, which the last pass read as `model_lens_input_needs_person` at the head it approves. The session did
 not write the change. It approves once `verify` is green on that head, no thread is open, and another model family's
 read of that head is done and triaged, and it approves a head once. The approval is the machine user's review of
-that one commit, here, with no other git or gh in its command, its body opening with the words
+that one commit, here, the whole of its command, its body opening with the words
 `tools/hooks/identity.py` holds: the identity hook says the form. The hook is a helper. As the machine user it
 refuses every other write it knows as one, not every write, and the session alone holds the conditions above. The session switches to the machine user's login, which gh's keyring holds by his own sign-in, and back at
 once, in commands of their own, shows no token, and puts none in the environment. It writes each approval
@@ -180,9 +180,9 @@ reads made. An approval the next pass reads as `write_unmatched` stops it, and i
 
 Everything else is his alone: a Release that cannot approve, with its Pause and its rollback; a path only a person
 decides, `path_needs_person`; and a change to the delegation itself, which is `tools/hooks/identity.py`, decision
-1951, this section, `config/defaults.json` or `config/hooks.json`. There a session stops before the hand approval
-and hands him the steps: the pull request, its head, and the reads to make before and after. It approves nothing
-there, and anywhere it signs in to no account, sets no variable and rotates no token.
+1951, this section, `config/controller.json`, `config/defaults.json` or `config/hooks.json`. There a session stops
+before the hand approval and hands him the steps: the pull request, its head, and the reads to make before and
+after. It approves nothing there, and anywhere it signs in to no account, sets no variable and rotates no token.
 
 ## Verify, then hand over
 
