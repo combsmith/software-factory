@@ -103,6 +103,13 @@ MUTANTS = [
     # The entry's sleep is the one each port waits by, so no test and no pass waits on the clock unasked (issue 709).
     ("any Run's record vouches for an approval", 'adapters/applied.py', '            if record.get("intent") != APPROVING:\n                kept = dict(kept, effects=[e for e in kept["effects"] if e["type"] != "approve"])\n', '', WIRE_RUNS),
     ("no Run's record vouches for an approval", 'adapters/applied.py', 'if record.get("intent") != APPROVING:', 'if True:', WIRE_RUNS),
+    # Issue 381: only a queue act's own Run vouches for it, and each Run's item is told beside its record.
+    ("any Run's record vouches for a queue act", 'adapters/applied.py', 'if QUEUE.get(e["type"], mine) == mine]', 'if True]', WIRE_RUNS),
+    ("a queue Run of one act vouches for another", 'adapters/applied.py', 'if QUEUE.get(e["type"], mine) == mine]', 'if e["type"] not in QUEUE or mine in QUEUE.values()]', WIRE_RUNS),
+    ("no Run's record vouches for a queue act", 'adapters/applied.py', 'if QUEUE.get(e["type"], mine) == mine]', 'if e["type"] not in QUEUE]', WIRE_RUNS),
+    ("an enqueue is vouched for by a dequeue's Run", 'adapters/applied.py', '{"enqueue": terms.ENQUEUE_MERGE, "dequeue": terms.DEQUEUE_MERGE,', '{"enqueue": terms.DEQUEUE_MERGE, "dequeue": terms.ENQUEUE_MERGE,', WIRE_RUNS),
+    ("a resolution is vouched for by an enqueue's Run", 'adapters/applied.py', '"resolve_thread": terms.RESOLVE_THREAD}', '"resolve_thread": terms.ENQUEUE_MERGE}', WIRE_RUNS),
+    ("a Run's item is not told", 'adapters/applied.py', '            out["items"][record["run"]] = record["item"]\n', '', WIRE_RUNS),
     ('a pass reads every Run in the window', 'adapters/applied.py', '        if tried == most:\n            out["whole"] = False\n            break\n        tried += 1\n        try:\n            kept, whole', '        try:\n            kept, whole', WIRE_RUNS),
     ('a Run past the most a pass reads is whole', 'adapters/applied.py', '        if tried == most:\n            out["whole"] = False\n            break\n        tried += 1\n        try:\n            kept, whole', '        if tried == most:\n            break\n        tried += 1\n        try:\n            kept, whole', WIRE_RUNS),
     ('the most a pass reads of the Runs is more', 'adapters/applied.py', 'READS = 50 ', 'READS = 500 ', WIRE_PASSES),

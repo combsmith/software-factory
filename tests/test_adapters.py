@@ -640,7 +640,8 @@ class Transport(unittest.TestCase):
                                  "p50stubxss": ("pythonsecurity:S5131", "tools/trial_p50_stub.py"),
                                  "contexttest": ("shell:S7688", "tools/context_eval.sh"),
                                  "trialapptest": ("shell:S7688", "tools/trial_as_app.sh"),
-                                 "transportpath": ("pythonsecurity:S7044", "adapters/github.py")})
+                                 "transportpath": ("pythonsecurity:S7044", "adapters/github.py"),
+                                 "headsfolder": ("pythonsecurity:S8707", "tools/heads_into_home.py")})
         # Nor is the transport's file, or any other, left out of what Sonar reads: the rest of the file is these.
         self.assertEqual(said, {"sonar.projectKey": "combsmith_software-factory", "sonar.organization": "combsmith",
                                 "sonar.sources": ".", "sonar.exclusions": "**/node_modules/**,**/vendor/**,**/dist/**",
@@ -6053,25 +6054,26 @@ def second_page(found: dict, body) -> dict:
 
 # Each grounded rule of the fake that the port does not read here, by why: the Controller's, the workflows' or a
 # person's, which no port reads (`controller`); the Kernel's, held by its own boundary tests, a race no port can read
-# (`kernel`); or the issues port's linked read, not built (`issues_port`). Every grounded fixture is recorded in
-# the shape its port asks (issue 807).
+# (`kernel`); or the linked read's, which no trial has recorded in the port's own query yet (`shape`, issue 1932).
 NOT_READ = {
     # The records port reads what GitHub lists and cannot see a Run it does not list: the race is the Kernel's, held by
     # the unidentified window (decision 0036).
     "a_new_run_is_listed_late": "kernel",
     "a_tick_can_be_lost": "controller",
     "a_pass_starts_its_successor": "controller", "a_public_event_starts_a_pass": "controller",
-    # The issue port that reads each linked pull request's draft events is not built yet (decision 0141).
-    "a_draft_change_is_timed": "issues_port",
-    # The issue port reads an issue's type and its links by hand from the issue's timeline, and each linked pull
-    # request's close and reopening; none of it is built yet (P-61, issue 551).
-    "a_link_by_hand_is_timed": "issues_port", "a_type_change_is_timed": "issues_port",
-    "a_pull_requests_close_and_reopening_are_timed": "issues_port",
-    "a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing": "issues_port",
+    # Owed: the linked query of canary issue 123, whose links by hand P-61 read in its own query, and of issue 36,
+    # which pull request 38's keyword closed with no link.
+    "a_link_by_hand_is_timed": "shape",
+    # Owed: the REST timeline of canary pull request 120, which P-61 read by GraphQL. No read can show its closed_at
+    # cleared again: it is merged.
+    "a_pull_requests_close_and_reopening_are_timed": "shape",
+    # Owed: the linked query of canary issues 118 and 119, whose closer P-67 read in its own query. P-46 undid its
+    # edit, so no read can show the reference it added again.
+    "a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing": "shape",
     # The queue's writes, which the effects port does not make until the App that enqueues is granted contents: write.
     "an_app_enters_the_queue": "controller", "an_app_leaves_the_queue": "controller",
 }
-WHY = {"controller", "kernel", "issues_port"}
+WHY = {"controller", "kernel", "shape"}
 # Every response a trial shows GitHub refusing, by fixture and exchange, and whether a port asks it: a port's is read
 # as no answer, never as one (FR-56); a refusal recorded later fails here until it is placed. The push port hands its
 # three on as answers, which the push guard takes as none.
@@ -6081,6 +6083,9 @@ REFUSALS = {
     # force that are no fast-forward, 422.
     ("P-71", 12): "push", ("P-71.moved", 6): "push", ("P-71.moved", 8): "push",
     ("P-12", 16): None,                # an output past GitHub's limit, 422: no port writes the status until it is built
+    # A file created where one is, twice, and content that is not base64, 422 each: no port creates a file until the
+    # view port is built (P-87, issue 1686).
+    ("P-87", 2): None, ("P-87", 3): None, ("P-87", 6): None,
     ("P-41", 26): None,                # the controller's label on 64 at issues: write and pull_requests: read, 403
     ("P-41", 27): None,                # its removal, 403 too: no port writes a label until the label act is built
     # The queue App's enqueues refused for a pull request's state, and a dequeue of one not queued; no port makes them
@@ -6335,6 +6340,8 @@ class Contract(unittest.TestCase):
             "the_queue_merges_on_its_required_checks": ({"P-2.no-pass", "P-2.queue-app", "P-2.port"}, self.queue_merged_read()),
             "a_closing_reference_is_read_from_any_pull_request": ({"P-33", "P-33.port"}, self.closing_read()),
             "who_changed_the_draft_flag_is_read": ({"P-33", "P-33.port"}, self.draft_flag_read()),
+            "a_draft_change_is_timed": ({"P-33", "P-33.port"}, self.draft_changes_read()),
+            "a_type_change_is_timed": ({"P-61", "P-72"}, self.type_changes_read()),
             "a_label_event_names_its_actor": ({"P-32", "P-32.port"}, self.label_actor_read()),
             "an_upload_turns_codeqls_success_neutral": ({"P-36", "P-36.port"}, self.upload_neutral_read()),
             "a_lens_review_opens_a_thread": ({"P-5", "P-5.port"}, self.lens_thread_read()),
@@ -6589,6 +6596,39 @@ class Contract(unittest.TestCase):
             and {c[1:3] for c in changed} == {(("don-petry", MAINTAINER, "User"), "human")} \
             and [c[3] for c in changed] == [at for _, at in recorded] \
             and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"]
+
+    def draft_changes_read(self) -> bool:
+        """P-33.port: the linked read gives 38's three draft changes from its REST timeline, and its flag at a time
+        from them. That 37, opened as a draft, has none is P-33's own read: its REST timeline is owed (issue 1932)."""
+        opened = body("P-33", 0)["data"]["repository"]
+        recorded = [(n["__typename"], n["createdAt"]) for n in opened["open"]["timelineItems"]["nodes"]]
+        events, whole = timeline.events(github.Replay(self.p33_port("rest")),
+                                        {"number": 38, "base": {"repo": {"full_name": canary()}}})
+        changes = linked.drafts(events)
+        now = {"draft": False, "draft_events": changes}
+        return whole and [(c["action"], c["at"]) for c in changes] == [
+            ("ready_for_review", "2026-10-20T21:15:03Z"), ("converted_to_draft", "2026-10-20T21:15:04Z"),
+            ("ready_for_review", "2026-10-20T21:15:06Z")] \
+            and [c["at"] for c in changes] == [at for _, at in recorded] \
+            and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"] \
+            and [linked.draft_at(now, "2026-10-20T21:15:0%dZ" % s) for s in (4, 5, 6, 7)] == [True, True, True, False] \
+            and opened["draft"]["isDraft"] is True and opened["draft"]["timelineItems"]["nodes"] == []
+
+    def type_changes_read(self) -> bool:
+        """P-72: the issues port's own query reads issue 130's three changes of type, each listed one read late, as
+        GitHub times it. P-61: issue 123's three name their types where the port's table looks for them."""
+        reads = [issues.edits(replay("P-72", at), canary(), 130) for at in (5, 7, 9, 11)]
+        p61 = [n for n in body("P-61", 10)["data"]["repository"]["issue"]["timelineItems"]["nodes"]
+               if n["__typename"] in issues.TYPED]
+        named = [tuple(n[key]["name"] if key else None for key in issues.TYPED[n["__typename"]]) for n in p61]
+        last = reads[-1]["type_events"]
+        return all(r["whole"] for r in reads) and last == [
+            {"from": None, "to": "Task", "at": "2026-11-20T16:25:44Z"},
+            {"from": "Task", "to": "Bug", "at": "2026-11-20T16:25:49Z"},
+            {"from": "Bug", "to": None, "at": "2026-11-20T16:25:54Z"}] \
+            and [r["type_events"] for r in reads] == [last[:n] for n in range(4)] \
+            and named == [(None, "Task"), ("Task", "Bug"), ("Bug", None)] \
+            and all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", n["createdAt"]) for n in p61)
 
     def label_actor_read(self) -> bool:
         """P-32: each label event was read in GraphQL with who made it and when. P-32.port: the timeline port's own read of
@@ -7447,7 +7487,7 @@ class EffectsRecorded(unittest.TestCase):
     def test_a_run_that_did_not_succeed_and_lists_none_is_read_after_a_second_look(self):  # issue 709, decision 0210
         def run(name, **over):
             return dict(lens_run(name), started_at="2026-10-11T12:00:00Z", **over)
-        none, done = {"applied": [], "read": [], "at": {}, "whole": True}, lens_applied(self.RUN)
+        none, done = {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}, lens_applied(self.RUN)
         nothing = lambda github_id: applied_stored("o/r", github_id, None)
         # The wait is one for a pass, however many Runs it looks at again: every first look comes before it and every
         # second after, and each that listed none is looked at again; a record the second look lists is read.
@@ -7458,7 +7498,8 @@ class EffectsRecorded(unittest.TestCase):
                                       + applied_stored("o/r", 39100000002, lens_applied(other))))
         got = applied.effects(hub, "o/r", three, self.SINCE, set(), sleep=lambda seconds: slept.append((seconds, len(hub.sent))))
         self.assertEqual(got, {"applied": [lens_applied("r_01JA7Q"), lens_applied(other)], "read": ["r_01JA7Q", self.RUN, other],
-                               "at": {"r_01JA7Q": "2026-10-11T12:00:00Z", other: "2026-10-11T12:00:00Z"}, "whole": True})
+                               "at": {"r_01JA7Q": "2026-10-11T12:00:00Z", other: "2026-10-11T12:00:00Z"},
+                               "items": {"r_01JA7Q": lens_run("r_01JA7Q")["item"], other: lens_run(other)["item"]}, "whole": True})
         # Four requests are the first looks (a list each, and the one record downloaded); three are the second.
         self.assertEqual((slept, len(hub.sent)), ([(applied.WAIT, 4)], 7))
         self.assertEqual(applied.WAIT, 5)
@@ -7492,10 +7533,11 @@ class EffectsRecorded(unittest.TestCase):
         def read(runs, *found, known=(), **kw):
             return applied.effects(github.Replay(list(found)), "o/r", runs, self.SINCE, set(known), **kw)
         done = lens_applied(self.RUN)
-        none = {"applied": [], "read": [], "at": {}, "whole": True}
+        none = {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}
         one = listed_runs(run(self.RUN))
         self.assertEqual(read(one, *applied_stored("o/r", 39100000000, done)),
-                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"}, "whole": True})
+                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"},
+                          "items": {self.RUN: lens_run(self.RUN)["item"]}, "whole": True})
         # Read once; one still running, or older than the window, is not read: the replay holds no answer.
         self.assertEqual(read(one, known=[self.RUN]), none)
         self.assertEqual(read(listed_runs(run(self.RUN, status="in_progress", conclusion=None))), none)
@@ -7511,7 +7553,8 @@ class EffectsRecorded(unittest.TestCase):
         self.assertEqual(read(failed, *nothing, *nothing, sleep=slept.append), dict(none, read=[self.RUN]))
         self.assertEqual(slept, [applied.WAIT])
         self.assertEqual(read(failed, *nothing, *applied_stored("o/r", 39100000000, done), sleep=slept.append),
-                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"}, "whole": True})
+                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"},
+                          "items": {self.RUN: lens_run(self.RUN)["item"]}, "whole": True})
         self.assertEqual(read(failed, *nothing, sleep=slept.append), dict(none, whole=False))
         # Two such Runs share the one wait, and each is looked at once more; one that did not fail is not waited for.
         del slept[:]
@@ -7551,6 +7594,29 @@ class EffectsRecorded(unittest.TestCase):
         approving = listed_runs(run(self.RUN, intent="issue-approval"))
         got = read(approving, *applied_stored("o/r", 39100000000, vouching))["applied"][0]["effects"]
         self.assertEqual([e["type"] for e in got], ["approve", "comment"])
+        # Nor does any Run but a queue act's own vouch for that act: each of the three by its own Intent alone, on its
+        # Run's item, which is told beside it (issue 381).
+        acts = {"enqueue": "enqueue-merge", "dequeue": "dequeue-merge", "resolve_thread": "resolve-thread"}
+        queued = dict(done, effects=[{"id": "e%d" % (n + 1), "type": kind, "state": "applied", "key": "K", "reason": None}
+                                     for n, kind in enumerate(list(acts) + ["approve", "comment"])])
+        # A queue Run vouches for no approval, and the approving act for no queue act.
+        for intent, kept in [("review-change", []), ("issue-approval", ["approve"])] + [(intent, [kind]) for kind, intent in acts.items()]:
+            got = read(listed_runs(run(self.RUN, intent=intent, item=dict(lens_run(self.RUN)["item"], number=27))),
+                       *applied_stored("o/r", 39100000000, queued))
+            self.assertEqual([e["type"] for e in got["applied"][0]["effects"]], kept + ["comment"], intent)
+            self.assertEqual(got["items"], {self.RUN: {"repo": "o/r", "type": "pull_request", "number": 27}})
+        # Each Run of a pass is held to its own Intent and told its own item, whichever is read first.
+        pair = [run(self.RUN, intent="enqueue-merge", item=dict(lens_run(self.RUN)["item"], number=27)),
+                run("r_01JA7Z", intent="review-change", item=dict(lens_run(self.RUN)["item"], number=28))]
+        for first, second in (pair, pair[::-1]):
+            got = read(listed_runs(first, second), *applied_stored("o/r", 39100000000, dict(queued, run=first["run"])),
+                       *applied_stored("o/r", 39100000001, dict(queued, run=second["run"])))
+            self.assertEqual({a["run"]: [e["type"] for e in a["effects"]] for a in got["applied"]},
+                             {self.RUN: ["enqueue", "comment"], "r_01JA7Z": ["comment"]})
+            self.assertEqual({r: i["number"] for r, i in got["items"].items()}, {self.RUN: 27, "r_01JA7Z": 28})
+        # The port's list of the queue App's acts is the one the pass dispatches them by.
+        from controller import writes
+        self.assertEqual(applied.QUEUE, writes.QUEUE_INTENTS)
         # A pass reads no more than `most`: the rest is short until a later one.
         two = listed_runs(run(self.RUN), run("r_01JA7Z"))
         got = read(two, *applied_stored("o/r", 39100000000, done), *applied_stored("o/r", 39100000001, lens_applied("r_01JA7Z")), most=1)

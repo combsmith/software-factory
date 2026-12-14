@@ -1,0 +1,528 @@
+{
+  "schema": "trial/1",
+  "trial": "P-87",
+  "question": "In the canary, on a branch the trial alone uses, `PUT /repos/{repo}/contents/{path}` creates a file at a new path, naming no `sha`. What does the same call answer when it is sent again for that path, still naming no `sha`: once with the same content, once with other content? And does the path still hold the first blob after? (issue 1686)",
+  "pass": "Stated before the run, from decision 1687 and the Solution Architect's rulings of 2026-12-07 (SA-12) and 2026-12-14 on issue 1686, which need a dated file created once and never updated, by a writer that reads nothing back. Pass if (1) the first create answers 201, and its `content.path` is the path asked; (2) the second call, with the same content and no `sha`, answers 422; (3) the third, with other content and no `sha`, answers 422; and (4) a read of the path on the branch after the three gives the first create's blob `sha`, and the branch's head is the first create's commit. A fail of (2), (3) or (4) means a second write is not refused, and SA-12's fallback applies: the writer lists the names under its two folders, never their content, and decision 1687 says so. Recorded, deciding nothing: the body of each 422; what a create whose `content` is not base64 answers at a new path, to see whether the status alone tells a path that exists from another refusal; and what a create with empty content answers at a new path, since a day with no item is an empty file. Not asked: a write by the view App, whose grant is trial P-39's to read; two creates at once, which the daily job's concurrency group excludes; a create after the file was deleted; the control room's own branch rules. Every call is through the Maintainer's login in the canary alone, on the branch `trial/p-87`, which is deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-14T17:23:46Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/git/refs (gh api): the trial's own branch, made at the default branch's head",
+        "headers": {},
+        "body": {
+          "ref": "refs/heads/trial/p-87",
+          "sha": "88cba1082463f015c5d911541d18350790316735"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-length": "384",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:23:47 GMT",
+          "etag": "\"ee34d624579f4df40f039d6baec670fdeb595c27fc7ebc901c0135d142f7a64a\"",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/trial/p-87",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9C4:163A4F:ECDD28:2AD696E:6B202622",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4553",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "447"
+        },
+        "body": {
+          "ref": "refs/heads/trial/p-87",
+          "node_id": "REF_kwDOVFD677VyZWZzL2hlYWRzL3RyaWFsL3AtODc",
+          "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/trial/p-87",
+          "object": {
+            "sha": "88cba1082463f015c5d911541d18350790316735",
+            "type": "commit",
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/88cba1082463f015c5d911541d18350790316735"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl (gh api): the first create, at a new path, no sha",
+        "headers": {},
+        "body": {
+          "message": "P-87: the first create",
+          "content": "eyJ0cmlhbCI6IlAtODciLCJsaW5lIjoxfQo=",
+          "branch": "trial/p-87"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-length": "2269",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:03 GMT",
+          "etag": "\"287580c2dcdb79246efd1cf593ea8971999871540fc6b51221b71a930fd67ebb\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9DD:BC15B:ED3341:2AE6679:6B202631",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4546",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "454"
+        },
+        "body": {
+          "content": {
+            "name": "2026-12-04.jsonl",
+            "path": "p87/view/outcomes/2026-12-04.jsonl",
+            "sha": "bb73b024cb4b6cc5d613895b2e162c1fcaf60a70",
+            "size": 26,
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl?ref=trial/p-87",
+            "html_url": "https://github.com/combsmith/software-factory-canary/blob/trial/p-87/p87/view/outcomes/2026-12-04.jsonl",
+            "git_url": "https://api.github.com/repos/combsmith/software-factory-canary/git/blobs/bb73b024cb4b6cc5d613895b2e162c1fcaf60a70",
+            "download_url": "https://raw.githubusercontent.com/combsmith/software-factory-canary/trial/p-87/p87/view/outcomes/2026-12-04.jsonl",
+            "type": "file",
+            "_links": {
+              "self": "https://api.github.com/repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl?ref=trial/p-87",
+              "git": "https://api.github.com/repos/combsmith/software-factory-canary/git/blobs/bb73b024cb4b6cc5d613895b2e162c1fcaf60a70",
+              "html": "https://github.com/combsmith/software-factory-canary/blob/trial/p-87/p87/view/outcomes/2026-12-04.jsonl"
+            }
+          },
+          "commit": {
+            "sha": "7428de28ccef8eefa6fec58757d39b68b725f089",
+            "node_id": "C_kwDOVFD679oAKDc0MjhkZTI4Y2NlZjhlZWZhNmZlYzU4NzU3ZDM5YjY4YjcyNWYwODk",
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/7428de28ccef8eefa6fec58757d39b68b725f089",
+            "html_url": "https://github.com/combsmith/software-factory-canary/commit/7428de28ccef8eefa6fec58757d39b68b725f089",
+            "author": {
+              "name": "Don Petry",
+              "email": "36422719+don-petry@users.noreply.github.com",
+              "date": "2026-12-14T17:24:02Z"
+            },
+            "committer": {
+              "name": "Don Petry",
+              "email": "36422719+don-petry@users.noreply.github.com",
+              "date": "2026-12-14T17:24:02Z"
+            },
+            "tree": {
+              "sha": "fe39e4261cbb7e02c5811dc0e52a2971f97d21f3",
+              "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/trees/fe39e4261cbb7e02c5811dc0e52a2971f97d21f3"
+            },
+            "message": "P-87: the first create",
+            "parents": [
+              {
+                "sha": "88cba1082463f015c5d911541d18350790316735",
+                "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/88cba1082463f015c5d911541d18350790316735",
+                "html_url": "https://github.com/combsmith/software-factory-canary/commit/88cba1082463f015c5d911541d18350790316735"
+              }
+            ],
+            "verification": {
+              "verified": false,
+              "reason": "unsigned",
+              "signature": null,
+              "payload": null,
+              "verified_at": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl (gh api): the same path and the same content again, no sha",
+        "headers": {},
+        "body": {
+          "message": "P-87: the same content again, no sha",
+          "content": "eyJ0cmlhbCI6IlAtODciLCJsaW5lIjoxfQo=",
+          "branch": "trial/p-87"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-length": "170",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:03 GMT",
+          "server": "github.com",
+          "vary": "Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9DF:2B5380:F73096:2CCB1BA:6B202633",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4545",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "455"
+        },
+        "body": {
+          "message": "Invalid request.\n\n\"sha\" wasn't supplied.",
+          "documentation_url": "https://docs.github.com/rest/repos/contents#create-or-update-file-contents",
+          "status": "422"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl (gh api): the same path with other content, no sha",
+        "headers": {},
+        "body": {
+          "message": "P-87: other content, no sha",
+          "content": "eyJ0cmlhbCI6IlAtODciLCJsaW5lIjoyfQo=",
+          "branch": "trial/p-87"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-length": "170",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:04 GMT",
+          "server": "github.com",
+          "vary": "Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9E2:301DBA:E46EE7:29445A2:6B202633",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4544",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "456"
+        },
+        "body": {
+          "message": "Invalid request.\n\n\"sha\" wasn't supplied.",
+          "documentation_url": "https://docs.github.com/rest/repos/contents#create-or-update-file-contents",
+          "status": "422"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl?ref=trial/p-87 (gh api): the path after the three calls",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-length": "1096",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:04 GMT",
+          "etag": "\"bb73b024cb4b6cc5d613895b2e162c1fcaf60a70\"",
+          "last-modified": "Mon, 14 Dec 2026 17:24:02 GMT",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9E4:1D7F1E:DF5792:284F6E4:6B202634",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4543",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "457"
+        },
+        "body": {
+          "name": "2026-12-04.jsonl",
+          "path": "p87/view/outcomes/2026-12-04.jsonl",
+          "sha": "bb73b024cb4b6cc5d613895b2e162c1fcaf60a70",
+          "size": 26,
+          "url": "https://api.github.com/repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl?ref=trial/p-87",
+          "html_url": "https://github.com/combsmith/software-factory-canary/blob/trial/p-87/p87/view/outcomes/2026-12-04.jsonl",
+          "git_url": "https://api.github.com/repos/combsmith/software-factory-canary/git/blobs/bb73b024cb4b6cc5d613895b2e162c1fcaf60a70",
+          "download_url": "https://raw.githubusercontent.com/combsmith/software-factory-canary/trial/p-87/p87/view/outcomes/2026-12-04.jsonl",
+          "type": "file",
+          "content": "eyJ0cmlhbCI6IlAtODciLCJsaW5lIjoxfQo=\n",
+          "encoding": "base64",
+          "_links": {
+            "self": "https://api.github.com/repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-04.jsonl?ref=trial/p-87",
+            "git": "https://api.github.com/repos/combsmith/software-factory-canary/git/blobs/bb73b024cb4b6cc5d613895b2e162c1fcaf60a70",
+            "html": "https://github.com/combsmith/software-factory-canary/blob/trial/p-87/p87/view/outcomes/2026-12-04.jsonl"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/trial/p-87 (gh api): the branch's head after the three calls",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:04 GMT",
+          "etag": "W/\"8c3df2075564a2eae9ae6ce6dea2ccd63f28ced222a0b07e614edfb567d93448\"",
+          "last-modified": "Mon, 09 Nov 2026 13:48:49 GMT",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9E5:BC15B:ED42D0:2AE933B:6B202634",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4542",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "458"
+        },
+        "body": {
+          "ref": "refs/heads/trial/p-87",
+          "node_id": "REF_kwDOVFD677VyZWZzL2hlYWRzL3RyaWFsL3AtODc",
+          "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/trial/p-87",
+          "object": {
+            "sha": "7428de28ccef8eefa6fec58757d39b68b725f089",
+            "type": "commit",
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/7428de28ccef8eefa6fec58757d39b68b725f089"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-05.jsonl (gh api): a new path, its content not base64",
+        "headers": {},
+        "body": {
+          "message": "P-87: content that is not base64",
+          "content": "not base64 !!",
+          "branch": "trial/p-87"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-length": "153",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:05 GMT",
+          "server": "github.com",
+          "vary": "Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9E6:3941CB:E23FC9:28DB144:6B202634",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4541",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "459"
+        },
+        "body": {
+          "message": "content is not valid Base64",
+          "documentation_url": "https://docs.github.com/rest/repos/contents#create-or-update-file-contents",
+          "status": "422"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-06.jsonl (gh api): a new path, its content empty",
+        "headers": {},
+        "body": {
+          "message": "P-87: empty content",
+          "content": "",
+          "branch": "trial/p-87"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-length": "2265",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:06 GMT",
+          "etag": "\"23aa73ddbb09e0f6760a4a7b8c92317f5b33911fb5cfaa5d9965e49bf256fc51\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9E8:1E353:E6805B:29B2DD0:6B202635",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4540",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "460"
+        },
+        "body": {
+          "content": {
+            "name": "2026-12-06.jsonl",
+            "path": "p87/view/outcomes/2026-12-06.jsonl",
+            "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "size": 0,
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-06.jsonl?ref=trial/p-87",
+            "html_url": "https://github.com/combsmith/software-factory-canary/blob/trial/p-87/p87/view/outcomes/2026-12-06.jsonl",
+            "git_url": "https://api.github.com/repos/combsmith/software-factory-canary/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "download_url": "https://raw.githubusercontent.com/combsmith/software-factory-canary/trial/p-87/p87/view/outcomes/2026-12-06.jsonl",
+            "type": "file",
+            "_links": {
+              "self": "https://api.github.com/repos/combsmith/software-factory-canary/contents/p87/view/outcomes/2026-12-06.jsonl?ref=trial/p-87",
+              "git": "https://api.github.com/repos/combsmith/software-factory-canary/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+              "html": "https://github.com/combsmith/software-factory-canary/blob/trial/p-87/p87/view/outcomes/2026-12-06.jsonl"
+            }
+          },
+          "commit": {
+            "sha": "e55c620af8b2d65ddc0ceaf1ae871deb468a9d39",
+            "node_id": "C_kwDOVFD679oAKGU1NWM2MjBhZjhiMmQ2NWRkYzBjZWFmMWFlODcxZGViNDY4YTlkMzk",
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/e55c620af8b2d65ddc0ceaf1ae871deb468a9d39",
+            "html_url": "https://github.com/combsmith/software-factory-canary/commit/e55c620af8b2d65ddc0ceaf1ae871deb468a9d39",
+            "author": {
+              "name": "Don Petry",
+              "email": "36422719+don-petry@users.noreply.github.com",
+              "date": "2026-12-14T17:24:05Z"
+            },
+            "committer": {
+              "name": "Don Petry",
+              "email": "36422719+don-petry@users.noreply.github.com",
+              "date": "2026-12-14T17:24:05Z"
+            },
+            "tree": {
+              "sha": "695c5f16d3b5731d2ed8feabbccb99bdb13ed7ff",
+              "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/trees/695c5f16d3b5731d2ed8feabbccb99bdb13ed7ff"
+            },
+            "message": "P-87: empty content",
+            "parents": [
+              {
+                "sha": "7428de28ccef8eefa6fec58757d39b68b725f089",
+                "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/7428de28ccef8eefa6fec58757d39b68b725f089",
+                "html_url": "https://github.com/combsmith/software-factory-canary/commit/7428de28ccef8eefa6fec58757d39b68b725f089"
+              }
+            ],
+            "verification": {
+              "verified": false,
+              "reason": "unsigned",
+              "signature": null,
+              "payload": null,
+              "verified_at": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/trial/p-87 (gh api): the branch's head at the end",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Mon, 14 Dec 2026 17:24:06 GMT",
+          "etag": "W/\"a7a7362510f76df3e8a6a4638ec6888f7fcf5baf719f1061134df901bff939b6\"",
+          "last-modified": "Mon, 09 Nov 2026 13:48:49 GMT",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "F9E9:13970E:103608D:2EFA029:6B202636",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4539",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "461"
+        },
+        "body": {
+          "ref": "refs/heads/trial/p-87",
+          "node_id": "REF_kwDOVFD677VyZWZzL2hlYWRzL3RyaWFsL3AtODc",
+          "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/trial/p-87",
+          "object": {
+            "sha": "e55c620af8b2d65ddc0ceaf1ae871deb468a9d39",
+            "type": "commit",
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/e55c620af8b2d65ddc0ceaf1ae871deb468a9d39"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "DELETE /repos/combsmith/software-factory-canary/git/refs/heads/trial/p-87 (gh api): the trial's branch deleted after the run",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "date": "Mon, 14 Dec 2026 17:24:25 GMT",
+          "server": "github.com",
+          "vary": "Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "FA02:3B4D0C:EA3AC3:2A4649E:6B202649",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4537",
+          "x-ratelimit-reset": "1797271372",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "463"
+        },
+        "body": null
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization"
+  ],
+  "verdict": "pass"
+}
