@@ -62,6 +62,10 @@ READS = ("read:facts.item", "read:facts.state", "read:facts.is_draft", "read:fac
          "read:facts.diff", "read:facts.last_pusher", "read:facts.label_events", "read:facts.last_push_at",
          "read:facts.last_writer_action_at", "read:facts.reviews", "read:facts.threads", "read:facts.checks",
          "read:facts.acceptance", "read:records.runs", "read:records.artifacts", "read:pass.pause")
+# What an issue's `apply` reads again, through its own Role's App (decision 0054): the issue, the branch it pushes to,
+# the pass record and earlier Runs, and the Pause. It reads no review, thread or check (issue 1862).
+ISSUE_READS = ("read:facts.item", "read:facts.acceptance", "read:facts.content_id", "read:records.runs",
+               "read:records.artifacts", "read:pass.pause")
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 # A character no path from the top of the repo holds: a control character, which a layer below could cut it at, and a
 # backslash, which another reading takes for `/` (issue 139).
