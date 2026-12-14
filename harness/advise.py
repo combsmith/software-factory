@@ -336,7 +336,7 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str) ->
 
 def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
     """The Run's `advice-cost/1`: an asked reader with no cost counts its worst case, or the cost is null with no
-    bound (decision 0000)."""
+    bound (decision 1939)."""
     cost = 0
     for usage, reader in spent:
         if usage["asks"] > 0 and cost is not None:

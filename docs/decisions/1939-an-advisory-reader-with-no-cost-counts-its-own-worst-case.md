@@ -1,4 +1,4 @@
-# 0000. An advisory reader with no cost counts its own worst case
+# 1939. An advisory reader with no cost counts its own worst case
 
 Status: accepted. 2026-12-14, the Solution Architect; issue 933. Amends the Spend row of `docs/decisions/0224-a-second-model-family-reads-a-change-as-an-advisory-lens-inside-the-reviews-run-and-pr-review-adopts-only-what-it-checked.md` and of `docs/decisions/0243-an-advisory-lenss-spend-configuration-and-model-pin-are-worded-by-the-configurations-keys.md`: a reader with no cost no longer makes its Run's cost unknown.
 
@@ -10,8 +10,10 @@ The advise step writes a Run's cost as what its readers were billed, with each a
 |---|---|
 | Worst case | The reader's own, as decision 1881 words it: its prompt's bound and its output cap at its prices. |
 | No Result | A reader that was asked and has no Result counts its worst case too, once the step has ended. |
-| Unknown | The cost stays null for a step stopped while a reader had no Result, for a worst case that is no finite figure of nought or more, and for a sum past what `advice-cost/1` holds. The pass counts a null cost as before. |
+| Unknown | The cost stays null for a step stopped while a reader had no Result, for a worst case that is no finite figure of nought or more, and for a sum past what `advice-cost/1` holds. |
 | A refusal | A reader's refusal is not counted at nought. Trial P-76's filtered read said no tokens, and so did its cancelled read, whose billing is still owed. |
+
+The pass counts a null cost as before.
 
 Limits: the cost file does not say which dollars were billed and which are a bound. Owed before any refusal counts nought: a trial with a billing figure that names the request.
 
