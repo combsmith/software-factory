@@ -17888,7 +17888,7 @@ class Mutants(unittest.TestCase):
         # row as it was. The test above holds that a moved target keeps no mutant in the runner. Here each moved file
         # holds at least as many mutants of each target as it had when it moved, even where one file holds two targets,
         # so a row dropped on the way is caught; and what the reader reads of it, never running it, is what the runner
-        # runs. `kernel/derive.py` had 573; issue 856 took out a rule, the dropped thread's, and its mutants with it.
+        # runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
         at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 570,
                     "kernel/gate.py": 32, "kernel/issue.py": 546, "kernel/terms.py": 31}
