@@ -157,12 +157,13 @@ class Select(unittest.TestCase):
                    "tests/test_script.py": "import pathlib\nimport unittest\n"
                    + case % ("Whole", "'tools/jobs/stub.py'") + case % ("Prefixed", "'/x/tools/jobs/stub.py'")
                    + case % ("Parts", path % "'tools') / ('jobs'") + case % ("Grouped", path % "'tools/jobs'")
+                   + case % ("Split", "pathlib.Path('tools') / 'jobs/stub.py'")
                    + case % ("Last", "'stub.py'") + case % ("Partial", path % "'tools'")
-                   + case % ("Other", path % "'pkg/jobs'")}) as at:
+                   + case % ("Other", path % "'pkg/jobs'") + case % ("Longer", "'mytools/jobs/stub.py'")}) as at:
             # A module of code naming a script does not reach it: only a test class's own strings do.
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tools/jobs/stub.py",), {}),
                              ["tests.test_script.Whole", "tests.test_script.Prefixed", "tests.test_script.Parts",
-                              "tests.test_script.Grouped"])
+                              "tests.test_script.Grouped", "tests.test_script.Split"])
 
     def test_a_test_module_carries_a_change_to_the_test_modules_that_import_it(self):
         case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"

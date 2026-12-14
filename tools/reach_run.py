@@ -96,8 +96,11 @@ def _names_a_file(strings: set, paths: tuple) -> bool:
     pieces = {piece for text in strings for piece in text.split("/")}
     for rel in paths:
         folders, _, last = rel.rpartition("/")
-        if any(text == rel or text.endswith("/" + rel) for text in strings) or last in strings and (
-                not rel.endswith(".py") or folders and all(part in pieces for part in folders.split("/"))):
+        if any(text == rel or text.endswith("/" + rel) for text in strings):
+            return True
+        if not rel.endswith(".py") and last in strings:
+            return True
+        if rel.endswith(".py") and folders and last in pieces and all(part in pieces for part in folders.split("/")):
             return True
     return False
 
@@ -112,7 +115,7 @@ def reached(trees: dict, changed: tuple, tests: dict = None) -> set:
         for named in imports(tree, rel).values():
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(rel))
-        if rel in trees and _names_a_file(_strings(tree), files):
+        if rel in trees and files and _names_a_file(_strings(tree), files):
             todo.append(module_of(rel))
     while todo:
         name = todo.pop()
