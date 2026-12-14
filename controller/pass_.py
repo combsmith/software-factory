@@ -86,6 +86,7 @@ UNLISTED_MOST = 1000        # the yeses a pass record carries at most, as pass/1
 # How long the alert for an advisory token not confirmed revoked stands after a pass first read it: an installation
 # token's own hour (issue 925).
 UNREVOKED_SECONDS = 3600
+UNREVOKED_MOST = 1000       # the Runs a pass record carries at most, as pass/1 holds them
 
 
 def _hour_on(now: str) -> str:
@@ -626,8 +627,10 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
             first_read[e["run"]] = min(at, first_read.get(e["run"], at))    # the earliest of either record
     for run_ in advisory_.unrevoked(reads.get("effects")):
         first_read.setdefault(run_, now)
-    record["advisory_unrevoked"] = [{"run": run_, "at": at} for run_, at in sorted(first_read.items())
-                                    if seconds(now, at) <= UNREVOKED_SECONDS]
+    standing = sorted((at, run_) for run_, at in first_read.items() if seconds(now, at) <= UNREVOKED_SECONDS)
+    # More than a record holds would refuse the pass: the latest stamps are kept, so the alert stands longest.
+    record["advisory_unrevoked"] = [{"run": run_, "at": at} for at, run_ in sorted(standing[-UNREVOKED_MOST:],
+                                                                                    key=lambda e: e[1])]
     checked(record, "pass")
     # The next pass would refuse a late or unparseable waiting stamp in this record, so refuse it now (issue 1805).
     late = reads_.stamped_late(record)

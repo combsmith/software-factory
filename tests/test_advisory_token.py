@@ -93,6 +93,22 @@ class Alert(unittest.TestCase):
         self.assertEqual(both, [{"run": done["run"], "at": NOW}, {"run": "r_OTHER1", "at": "2026-10-11T13:10:00Z"}])
         self.assertEqual(passed(reads(), now="2026-10-11T14:05:00Z", previous=[other, record])["record"]["advisory_unrevoked"],
                          [{"run": "r_OTHER1", "at": "2026-10-11T13:10:00Z"}])
+        # A stamp that must be stamped again loses to a good, earlier one in the other record.
+        odd = dict(record, now="2026-10-11T13:05:00Z",
+                   advisory_unrevoked=[{"run": done["run"], "at": "2026-02-31T12:00:00Z"}])
+        self.assertEqual(passed(reads(), now="2026-10-11T13:30:00Z", previous=[record, odd])["record"]["advisory_unrevoked"],
+                         [{"run": done["run"], "at": NOW}])
+
+    def test_past_what_a_record_holds_the_latest_stamps_are_carried_and_the_pass_stands(self):
+        done = unrevoked()
+        record = passed(reads(), now="2026-10-11T12:50:00Z")["record"]
+        many = [{"run": "r_%06d" % i, "at": "2026-10-11T12:30:00Z" if i == 0 else "2026-10-11T12:40:00Z"}
+                for i in range(1000)]
+        out = passed(reads(effects=dict(RECORDED, applied=[done])), previous=[dict(record, advisory_unrevoked=many)])
+        carried = out["record"]["advisory_unrevoked"]
+        self.assertEqual((len(carried), out["alerts"]), (1000, ALERT))
+        self.assertIn({"run": done["run"], "at": NOW}, carried)
+        self.assertNotIn(many[0], carried)
 
 
 if __name__ == "__main__":
