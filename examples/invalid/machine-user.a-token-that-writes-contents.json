@@ -1,0 +1,52 @@
+{
+  "schema": "machine-user/1",
+  "login": "donpetry-bot",
+  "id": 281750570,
+  "org": "combsmith",
+  "teams": [
+    "org-leads",
+    "organization-members"
+  ],
+  "code_owner_team": "org-leads",
+  "code_owners": [
+    "don-petry",
+    "donpetry-bot"
+  ],
+  "org_role": {
+    "name": "all_repo_write",
+    "id": 8134,
+    "teams": [
+      "org-leads",
+      "organization-members"
+    ]
+  },
+  "team_repo_grants": 0,
+  "repos": [
+    {
+      "repo": "combsmith/.github",
+      "role": "write",
+      "team_permission": "push"
+    }
+  ],
+  "repos_left_out": 2,
+  "read_on": "2026-10-31",
+  "token": {
+    "id": 2542005,
+    "name": "combsmith-sf-approver",
+    "stored_as": "APPROVER_TOKEN",
+    "repository_selection": "all",
+    "permissions": {
+      "repository": {
+        "actions_variables": "read",
+        "contents": "write",
+        "metadata": "read",
+        "pull_requests": "write"
+      },
+      "organization": {}
+    },
+    "expires_on": null,
+    "read_on": "2026-12-14",
+    "read_from": "browser: org settings, Personal access tokens, Active tokens, read by the org owner",
+    "read_again": "at each rotation, the org owner reads the new token's page there and writes it here"
+  }
+}

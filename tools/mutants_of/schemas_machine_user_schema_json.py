@@ -15,4 +15,8 @@ MUTANTS = [
      '"const": 2', '"type": "integer"', ('tests.test_tools.Apps.test_what_the_machine_user_may_never_hold_has_a_counter_example',)),
     ('the teams may be any', 'schemas/machine-user.schema.json',
      '"const": [\n        "org-leads",\n        "organization-members"\n      ]', '"type": "array"', ('tests.test_tools.Apps.test_what_the_machine_user_may_never_hold_has_a_counter_example',)),
+    # Issue 1018: the approving token writes pull requests alone.
+    ('the approving token may write any repository permission', 'schemas/machine-user.schema.json',
+     '"additionalProperties": {\n                "const": "read"\n              }', '"additionalProperties": {\n                "enum": ["read", "write"]\n              }',
+     ('tests.test_tools.Apps.test_what_the_machine_user_may_never_hold_has_a_counter_example',)),
 ]

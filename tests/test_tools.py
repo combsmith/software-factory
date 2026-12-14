@@ -2116,7 +2116,7 @@ class Apps(unittest.TestCase):
     def test_what_the_machine_user_may_never_hold_has_a_counter_example(self):  # issue 89
         self.assertEqual([p for p in check_examples.run(ROOT) if "machine-user" in p], [])
         names = {path.name for path in (ROOT / "examples" / "invalid").glob("machine-user.*.json")}
-        self.assertEqual(len(names), 6)
+        self.assertEqual(len(names), 7)
 
     def test_a_consumer_entrys_protected_paths_are_in_the_hooks_syntax_and_read_by_one_matcher(self):  # issue 141
         # A Consumer entry's protected paths are config/hooks.json's own paths (decision 0020): the schema holds each

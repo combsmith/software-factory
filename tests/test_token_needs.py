@@ -20,6 +20,8 @@ from harness import apply, queue_step, read
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APPS = json.loads((ROOT / "config" / "apps.json").read_text())
 CONTROLLER = json.loads((ROOT / "config" / "controller.json").read_text())
+# The approving token's repository grants, as the org owner read them (config/machine-user.json, issue 1018).
+GRANTS = json.loads((ROOT / "config" / "machine-user.json").read_text())["token"]["permissions"]["repository"]
 PACKAGES = ("adapters", "harness", "controller", "release")
 READ, WRITE = {"level": "read"}, {"level": "write"}
 
@@ -39,6 +41,10 @@ RAW = {
     "adapters.effects._check": {"checks": W}, "adapters.effects._comment": {"pull_requests": W},
     "adapters.effects._review": {"pull_requests": W}, "adapters.effects._threads": {"pull_requests": R},
     "adapters.effects._dispatch": {"actions": W}, "adapters.effects.open_issues": {"issues": R},
+    # The approving act's own requests: the approval, sent and read back, its reviews and its pull request read; and
+    # who the token is, `GET /user`, which takes no grant of the repo's.
+    "adapters.effects.approve": {"pull_requests": W}, "adapters.effects.approval_of": {"pull_requests": R},
+    "adapters.effects._open_at": {"pull_requests": R}, "adapters.effects.approver_of": {},
     "adapters.effects.tracking": {"issues": W}, "adapters.effects.write_status": {"checks": W},
     # An installation's token, asked by the App's own key, and revoked by itself: no grant of the repo's.
     "adapters.identity.mint": {}, "adapters.identity.revoke": {},
@@ -102,6 +108,10 @@ SITES = {
     "adapters.effects._dispatch": 1,
     "adapters.effects._review": 3,
     "adapters.effects._threads": 1,
+    "adapters.effects._open_at": 1,
+    "adapters.effects.approval_of": 1,
+    "adapters.effects.approve": 2,
+    "adapters.effects.approver_of": 1,
     "adapters.effects.open_issues": 1,
     "adapters.effects.tracking": 3,
     "adapters.effects.write_status": 3,
@@ -332,6 +342,16 @@ STEPS = {
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
 }
+# What the approving act's reads take that its token does not hold, as read on 2026-12-14 (issue 1018). Owed, not
+# ruled: whether the token gains them, and what a private Consumer's act does, is undecided.
+APPROVING_OWED = {
+    ("adapters.acceptance._closing", "issues"), ("adapters.acceptance.labelled", "issues"),
+    ("adapters.issues.own", "issues"), ("adapters.timeline._paged", "issues"),
+    ("adapters.artifacts._listed", "actions"), ("adapters.artifacts.read", "actions"),
+    ("adapters.passes.find", "actions"), ("adapters.records._began", "actions"),
+    ("adapters.records._below", "actions"), ("adapters.records._slice", "actions"),
+    ("adapters.checks._read", "actions"), ("adapters.checks._read", "checks"),
+}
 # What a step is owed, by the issue that holds it, while that step is not live. None is owed now: the queue App's act
 # mints the pull_requests read its port takes (#711).
 OWED = {}
@@ -414,6 +434,14 @@ class TokenNeeds(unittest.TestCase):
         # Every request it makes is pinned, so a new one, a mint among them, fails here.
         self.assertEqual(sorted(reached("harness.approve_step", "written")), APPROVING)
         self.assertIn("adapters.identity.mint", reached("harness.read", "step"))     # as the reader's step mints one
+
+    def test_the_approving_act_is_held_to_its_tokens_grants(self):
+        # Every request the act can reach is held to the grants recorded for its token, each at its level. The gap
+        # is owed exactly: one more is caught, and one closed is taken out of the owed set with it.
+        self.assertEqual(set(APPROVING) - set(RAW), set())
+        missing = set().union(*[short(GRANTS, leaf) for leaf in APPROVING])
+        self.assertEqual(sorted(missing - APPROVING_OWED), [])
+        self.assertEqual(sorted(APPROVING_OWED - missing), [])
 
 
 if __name__ == "__main__":
