@@ -7559,6 +7559,51 @@ class Context(unittest.TestCase):
         problems = check_context._references(root / "docs" / "a.md", text, root)
         self.assertEqual(len(problems), 7, problems)
 
+    def test_a_replaced_record_may_name_a_file_that_is_gone(self):
+        # Issue 1935: a replaced record's words are fixed, so a file they name can be removed.
+        replaced, kept = "Status: replaced by `docs/decisions/0002-y.md`.", "`tests/test_x.py::test_y`"
+        root = tree({"docs/decisions/0002-y.md": "", "docs/decisions/sub/x.md": "", "tools/here.py": "",
+                     "tests/test_x.py": "def test_y():\n    pass\n"})
+
+        head = "| Boundary | Check |\n|---|---|\n"
+
+        def found(status=replaced, decision="X.", boundary="B", check=kept, name="docs/decisions/0001-x.md", title="X",
+                  why="Y.", under=None, said=False):
+            under = head + "| %s | %s |\n" % (boundary, check) if under is None else under
+            text = ("# 0001. %s\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\n%s\n\n## Boundaries\n\n%s"
+                    % (title, status, decision, why, under))
+            return text if said else check_context._references(root / name, text, root)
+        gone = ("`tools/gone.py`", "Run python3 -m tools.gone.", "`tests/test_x.py::test_gone`", "[it](../gone.md)")
+        for words in gone:
+            for fixed in (dict(decision=words), dict(why=words), dict(title=words), dict(boundary=words),
+                          dict(status=replaced + "\n\n" + words)):
+                self.assertEqual(found(**fixed), [], fixed)
+                accepted = "Status: accepted." + fixed.get("status", "")[len(replaced):]
+                self.assertEqual(len(found(**dict(fixed, status=accepted))), 1, fixed)
+            # What can still change is held: the Status's first paragraph, and the Check cell of every row.
+            self.assertEqual(len(found(status=replaced + "\n" + words)), 1, words)
+            for row in ("| B | %s, %s |\n| B | %s |\n" % (kept, words, kept), "| B | %s |\n| B | %s |\n" % (kept, words)):
+                self.assertEqual(len(found(under=head + row)), 1, row)
+        self.assertEqual(found("Status: replaced by\n`docs/decisions/0002-y.md`.", decision=gone[0]), [])
+        self.assertTrue(caught(found("Status: replaced by `docs/decisions/0003-gone.md`.", decision=gone[0]),
+                               "names docs/decisions/0003-gone.md, which is not in this repo"))
+        for near in ("Status: replaced `docs/decisions/0002-y.md`.", "Status: accepted.\n\n" + replaced,
+                     "Status: accepted. Later replaced by `docs/decisions/0002-y.md`."):
+            self.assertEqual(len(found(near, decision=gone[0])), 1, near)
+        # Only a record is freed.
+        for name in ("docs/decisions/x.md", "docs/decisions/sub/0001-x.md", "docs/0001-x.md"):
+            self.assertEqual(len(found(decision=gone[0], name=name)), 1, name)
+        self.assertTrue(caught(found(decision="Fixed in #12."), "a bare issue or pull-request number"))
+        # What may change is read as tools/check_decisions.py tells it, which reads these three as records.
+        row, fine = "| B | `tools/gone.py` |\n", head + "| B | %s |\n" % kept
+        for odd in (dict(status=replaced + "\n## Decision\n`tools/gone.py`"), dict(under="```\n" + head + row + "```\n\n" + fine),
+                    dict(under=head + row + "\n##  Boundaries\n\n" + fine)):
+            self.assertEqual(len(found(**odd)), 1, odd)
+            self.assertEqual(len(check_decisions.parse(found(said=True, **odd))), 3, odd)
+        for twice in ("\n## Boundaries\n\n", "\n# Notes\n\n"):
+            self.assertEqual(len(found(under=head + row + twice + fine)), 1, twice)
+            self.assertEqual(len(found(under=fine + twice + head + row)), 1, twice)
+
     def test_a_number_without_its_title_is_caught(self):
         def found(text):
             root = tree({"docs/a.md": text})
