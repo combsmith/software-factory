@@ -76,4 +76,6 @@ MUTANTS = [
      'or len(body) >= PAGE:', 'or len(body) == PAGE:', READ),
     ("a required rule's later checks are dropped", 'adapters/settings.py',
      'checks.append(', 'checks[:1] or checks.append(', RULES),
+    ("a required check that is no object is skipped", 'adapters/settings.py',
+     'if type(check) is not dict:\n            return None', 'if type(check) is not dict:\n            continue', READ),
 ]

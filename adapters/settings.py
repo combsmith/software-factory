@@ -75,7 +75,9 @@ def _checks(rule: dict):
         return None
     checks = []
     for check in listed:
-        context, app = (check.get("context"), check.get("integration_id")) if type(check) is dict else (None, None)
+        if type(check) is not dict:
+            return None
+        context, app = check.get("context"), check.get("integration_id")
         if type(context) is not str or not context or not (app is None or type(app) is int):
             return None
         checks.append((context, app))
