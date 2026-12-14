@@ -496,7 +496,7 @@ class FirstTests(unittest.TestCase):
     def test_a_class_that_inherits_its_tests_is_named_and_a_mixin_of_tests_alone_is_not(self):  # issue 1896
         case = "\n\nclass %s:\n    %sdef test_it(self):\n        check_x.run()\n"
         tree(self.root, {
-            "tests/test_base.py": "import unittest.mock\nfrom unittest import IsolatedAsyncioTestCase, TestCase\n"
+            "tests/test_base.py": "import abc\nimport unittest.mock\nfrom unittest import IsolatedAsyncioTestCase, TestCase\n"
                                   "from unittest.case import TestCase as Plain, TestSuite as Collection\n\n"
                                   "from tools import check_x\n"
                                   + case % ("Mixin", "") + "\n\nclass Mixed(Mixin, unittest.TestCase):\n    pass\n"
@@ -505,7 +505,8 @@ class FirstTests(unittest.TestCase):
                                   "\n\nclass Bare(unittest.TestCase):\n    PATH = check_x\n" + case % ("Odd(check_x.Thing)", "")
                                   + case % ("Waits(IsolatedAsyncioTestCase)", "async ") + case % ("Deep(Plain)", "")
                                   + case % ("Suite(unittest.TestSuite)", "") + case % ("Gathered(Collection)", "")
-                                  + case % ("TestCase(TestCase)", ""),
+                                  + case % ("TestCase(TestCase)", "") + "\n\nAlias = unittest.TestCase\n"
+                                  + case % ("Abstract(abc.ABC)", "") + case % ("Boxed(object)", "") + case % ("Bound(Alias)", ""),
             "tests/support.py": "import unittest\n\nfrom tools import check_x\n" + case % ("Held(unittest.TestCase)", ""),
             "tests/test_far.py": "import tests.test_base\nfrom tests import test_base\nfrom tests.support import Held\n\n\n"
                                  "class Far(test_base.Base):\n    pass\n\n\nclass Near(tests.test_base.Base):\n    pass\n"
@@ -513,7 +514,7 @@ class FirstTests(unittest.TestCase):
         self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),
                          ("tests.test_base.Mixed", "tests.test_base.Base", "tests.test_base.Child", "tests.test_base.Grandchild",
                           "tests.test_base.Odd", "tests.test_base.Waits", "tests.test_base.Deep", "tests.test_base.TestCase",
-                          "tests.test_far.Far", "tests.test_far.Near", "tests.test_far.Kept", "tests.test_other.Reads",
+                          "tests.test_base.Bound", "tests.test_far.Far", "tests.test_far.Near", "tests.test_far.Kept", "tests.test_other.Reads",
                           "tests.test_tools.Workflows.test_a", "tests.test_tools.Other"))
 
     def test_a_slow_class_that_reaches_only_through_a_base_is_named_whole(self):  # issue 1896

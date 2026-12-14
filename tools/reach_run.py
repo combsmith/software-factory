@@ -31,6 +31,8 @@ from tools import check_decisions, walk     # noqa: E402
 from tools.verify import SLOW, AS_THE_SHARDS     # noqa: E402
 
 SUMMARY = "reach/1"
+# The modules of the standard library, whose classes are never a TestCase but unittest's; 3.9 names none.
+STDLIB = sys.stdlib_module_names if sys.version_info >= (3, 10) else ("abc", "collections", "contextlib", "enum", "typing")
 BUDGET = 4 * 60         # seconds from the start after which no new run of the tests begins
 RUN_SECONDS = 3 * 60    # one run's own limit: a run cut there is said as cut, never as red
 WORKERS = 4             # runs at once, a hosted runner's cores
@@ -148,9 +150,58 @@ def _defines(node) -> set:
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
 
 
-def _is_case(node) -> bool:
-    return isinstance(node, ast.ClassDef) and any(
-        isinstance(item, ast.FunctionDef) and item.name.startswith("test") for item in node.body)
+def _cases(parsed: dict) -> tuple:
+    """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, and {(path, name): its bases
+    found}. A name defined twice is its last class. tools/untested.py shares it."""
+    classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
+               if isinstance(node, ast.ClassDef)}
+    paths = {module_of(rel): rel for rel in parsed}
+    known, read, found = {}, {}, {}
+
+    def bases(key) -> list:
+        if key in found:
+            return found[key]
+        rel, node = key[0], classes[key]
+        bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], rel))
+        found[key] = []
+        for base in node.bases:
+            chain = _chain(base)
+            if "." not in chain and (rel, chain) in classes and classes[(rel, chain)].lineno < node.lineno:
+                found[key].append((rel, chain))
+                continue
+            first, _, rest = chain.partition(".")
+            if first in bound:
+                dotted = bound[first] + ("." + rest if rest else "")
+            else:    # a name bound some other way, or a call, may be a TestCase; object is not
+                found[key].append("" if chain == "object" else (None, chain))
+                continue
+            module, _, name = dotted.rpartition(".")
+            if module.split(".")[0] == "unittest":
+                found[key].append("unittest" if name.endswith("TestCase") else "")
+            elif module.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
+                found[key].append("")
+            else:
+                found[key].append((paths.get(module), name))
+        return found[key]
+
+    # (whether a class derives from a TestCase, whether it has a test method). An imported base not found may be a
+    # TestCase; one on a cycle, or a unittest non-TestCase, is not. A stack, so long chains cannot fail.
+    for key in classes:
+        stack, open_ = [key], set()
+        while stack:
+            top = stack[-1]
+            if top in known:
+                stack.pop()
+            elif top not in open_:
+                open_.add(top)
+                stack += [base for base in bases(top) if base in classes and base not in known and base not in open_]
+            else:
+                both = [known.get(base, (base != "" and base not in classes, False)) for base in bases(top)]
+                known[top] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
+                    isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
+                    for item in classes[top].body))
+                stack.pop()
+    return {key for key in classes if all(known[key])}, found
 
 
 def touched(diff: str) -> dict:
@@ -186,33 +237,53 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         elif parsed is not None:
             trees[rel] = parsed
     modules = reached(trees, changed)
+    cases, bases = _cases(dict(trees, **{rel: parsed for rel, parsed in tests.items() if parsed is not None}))
     data = tuple(rel for rel in changed if not rel.endswith(".py"))
-    first, then = [], []
+    first, whole, reaching = [], set(), set()
     for rel in sorted(tests):
         dotted, parsed = module_of(rel), tests[rel]
-        if dotted.rpartition(".")[2] in SLOW:
-            continue
-        classes = [node for node in (parsed.body if parsed else ()) if _is_case(node)]
-        if rel in changed:
+        slow = dotted.rpartition(".")[2] in SLOW
+        classes = [node for node in (parsed.body if parsed else ()) if isinstance(node, ast.ClassDef)
+                   and (rel, node.name) in cases]
+        edits = set()
+        if rel in changed and not slow:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
             if parsed is None or not edited or any(not any(at in span for _, span in spans) for at in edited
                                                    if at <= len((tree / rel).read_text().splitlines())):
                 first.append(dotted)
+                whole.add(rel)    # a subclass elsewhere names this module, so reaches it already
                 continue
+            edits = {node.name for node, span in spans if span & edited}
             first += [dotted + "." + node.name for node, span in spans if span & edited]
         if parsed is None:
             continue
         bound = imports(parsed, rel)
         names = {name for name, named in bound.items() if any(p in modules for p in _prefixes(named))}
-        helpers = set()
-        grown = True
-        while grown:    # a helper at the top that reaches a change carries it to whatever calls the helper
-            more = {name for node in parsed.body if not _is_case(node) and _defines(node) - helpers
+        helpers, grown = set(), True
+        while grown:    # a helper at the top that reaches a change carries it to whatever calls it
+            more = {name for node in parsed.body if (rel, getattr(node, "name", "")) not in cases
+                    and _defines(node) - helpers
                     and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
             grown, helpers = bool(more), helpers | more
-        then += [dotted + "." + node.name for node in classes if dotted + "." + node.name not in first
-                 and _reaches(node, names | helpers, modules, data)]
+        reaching |= {(rel, node.name) for node in parsed.body if isinstance(node, ast.ClassDef)
+                     and (node.name in edits or _reaches(node, names | helpers, modules, data))}
+    subclasses, todo = {}, list(reaching)    # a base that reaches a change carries it to its subclasses, in any module
+    for key, found in bases.items():
+        for base in found:
+            subclasses.setdefault(base, []).append(key)
+    while todo:
+        for key in subclasses.get(todo.pop(), ()):
+            if key not in reaching:
+                reaching.add(key)
+                todo.append(key)
+    then = []
+    for rel in sorted(tests):
+        dotted = module_of(rel)
+        if rel in whole or tests[rel] is None or dotted.rpartition(".")[2] in SLOW:
+            continue
+        then += [dotted + "." + node.name for node in tests[rel].body if isinstance(node, ast.ClassDef)
+                 and (rel, node.name) in cases and (rel, node.name) in reaching and dotted + "." + node.name not in first]
     return first + then
 
 

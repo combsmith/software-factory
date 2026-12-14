@@ -1,6 +1,7 @@
 """The advisory early run of the tests a change reaches, of issue 1883 (tools/reach_run.py)."""
 from __future__ import annotations
 
+import ast
 import io
 import json
 import os
@@ -69,6 +70,8 @@ class Select(unittest.TestCase):
                     self.assertEqual(reach_run.select(pathlib.Path(at), changed, {}), ["tests.test_show.Shown"])
             # The modules of SLOW are left to the required checks, and a change nothing imports reaches no test.
             self.assertEqual(reach_run.select(pathlib.Path(at), ("pkg/other.py",), {}), [])
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_simulator.py",),
+                                              {"tests/test_simulator.py": {3}}), [])
 
     def test_a_class_reached_through_a_helper_or_a_dotted_name_is_run(self):
         case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
@@ -96,6 +99,53 @@ class Select(unittest.TestCase):
                    "    def test_s(self):\n        self.assertTrue(sizes.PATH)\n"}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), ("config/size.json",), {}),
                              ["tests.test_named.Read", "tests.test_sizes.S"])
+
+    def test_a_class_that_inherits_its_tests_is_run_and_a_mixin_of_tests_alone_is_not(self):
+        base = ("import unittest\n\nfrom pkg import cases, show\nfrom tests import test_far\n\n\nclass Mixin:\n    def test_shown(self):\n"
+                "        self.assertEqual(show.shown(1), '2')\n\n\nclass Mixed(Mixin, unittest.TestCase):\n    pass\n\n\n"
+                "class Base(unittest.TestCase):\n    PATH = 'config/size.json'\n\n    def test_path(self):\n"
+                "        self.assertTrue(self.PATH)\n\n\nclass Child(Base):\n    PATH = 'config/other.json'\n\n\n"
+                "class Bare(unittest.TestCase):\n    PATH = 'config/size.json'\n\n\nclass Back(test_far.Loop):\n    pass\n"
+                "\n\nclass Used(cases.Helper):\n    VALUE = show.shown\n")
+        case = "\n\nclass %s:\n    %sdef test_it(self):\n        self.assertTrue('config/far.json')\n"
+        far = ("from unittest import IsolatedAsyncioTestCase, TestCase\nfrom unittest.case import TestCase as Plain\n"
+               "from unittest.mock import Mock\n\nfrom outside import Outer\nfrom tests import test_base\n\n\n"
+               "class Far(test_base.Base):\n    PATH = 'config/far.json'\n"
+               + case % ("Own(TestCase)", "") + case % ("Loop(test_base.Back)", "")
+               + case % ("Waits(IsolatedAsyncioTestCase)", "async ") + case % ("Deep(Plain)", "")
+               + case % ("TestCase(TestCase)", "") + case % ("Again(test_base.Mixed)", "")
+               + case % ("Fancy(Outer)", "") + case % ("Mocked(Mock)", "") + "\n\nclass Further(Far):\n    pass\n")
+        helper = "import unittest\n\n\nclass Helper(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(self.VALUE)\n"
+        with tree({"tests/test_base.py": base, "tests/test_far.py": far, "pkg/cases.py": helper}) as at:
+            at = pathlib.Path(at)
+            # A base in another module carries a change to its subclass; a base not found may be a TestCase.
+            for changed, run in ((("pkg/show.py",), ["tests.test_base.Mixed", "tests.test_base.Used", "tests.test_far.Again",
+                                                     "tests.test_show.Shown"]),
+                                 (("config/other.json",), ["tests.test_base.Child"]),
+                                 (("config/far.json",), ["tests.test_far.Far", "tests.test_far.Own", "tests.test_far.Waits",
+                                                         "tests.test_far.Deep", "tests.test_far.TestCase",
+                                                         "tests.test_far.Again", "tests.test_far.Fancy",
+                                                         "tests.test_far.Further"]),
+                                 (("config/size.json",), ["tests.test_base.Base", "tests.test_base.Child",
+                                                          "tests.test_far.Far", "tests.test_far.Further",
+                                                          "tests.test_named.Read"])):
+                with self.subTest(changed):
+                    self.assertEqual(reach_run.select(at, changed, {}), run)
+            self.assertEqual(reach_run.select(at, ("pkg/show.py", "tests/test_far.py"), {"tests/test_far.py": {1}}),
+                             ["tests.test_far", "tests.test_base.Mixed", "tests.test_base.Used",
+                              "tests.test_show.Shown"])
+            # An edit inside a base runs its subclasses too, which run the edited test.
+            line = base.splitlines().index("        self.assertTrue(self.PATH)") + 1
+            self.assertEqual(reach_run.select(at, ("tests/test_base.py",), {"tests/test_base.py": {line}}),
+                             ["tests.test_base.Base", "tests.test_base.Child", "tests.test_far.Far",
+                              "tests.test_far.Again", "tests.test_far.Further"])
+
+    def test_a_long_chain_of_bases_is_read_whole(self):
+        parsed = {"tests/test_m%d.py" % at: ast.parse("from tests.test_m%d import C%d\n\n\nclass C%d(C%d):\n    pass\n"
+                                                     % (at - 1, at - 1, at, at - 1)) for at in range(3000, 0, -1)}
+        parsed["tests/test_m0.py"] = ast.parse("import unittest\n\n\nclass C0(unittest.TestCase):\n"
+                                               "    def test_it(self):\n        pass\n")
+        self.assertEqual(len(reach_run._cases(parsed)[0]), 3001)
 
     def test_a_changed_test_module_runs_first_its_touched_classes_or_whole_where_a_line_outside_them_is(self):
         with tree({}) as at:
