@@ -72,6 +72,9 @@ class Alert(unittest.TestCase):
         # Read again by a later pass, as when the records before could not be read, it keeps its first stamp.
         again = passed(reads(effects=dict(RECORDED, applied=[done])), now="2026-10-11T13:30:00Z", previous=[out["record"]])
         self.assertEqual(again["record"]["advisory_unrevoked"], [{"run": done["run"], "at": NOW}])
+        # Read again past its hour, while the record before still carries it, it raises nothing more.
+        late = passed(reads(effects=dict(RECORDED, applied=[done])), now="2026-10-11T14:00:01Z", previous=[on["record"]])
+        self.assertEqual((late["alerts"], late["record"]["advisory_unrevoked"]), ([], []))
 
     def test_a_stamp_at_no_moment_or_after_the_pass_is_stamped_again(self):
         done = unrevoked()
