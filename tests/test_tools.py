@@ -5024,9 +5024,9 @@ class Workflows(unittest.TestCase):
         # the id the configuration gives it elsewhere.
         hooks = json.loads((ROOT / "config" / "hooks.json").read_text())
         accounts = json.loads((ROOT / "config" / "controller.json").read_text())["accounts"]
-        held, app = accounts["maintainer"], accounts["roles"]["qa-lead"]
+        held, qa_lead = accounts["maintainer"], accounts["roles"]["qa-lead"]
         self.assertEqual([(o["login"], o["id"]) for o in hooks["openers"]],
-                         [(hooks["maintainer"]["login"], held["id"]), (app["login"], app["id"])])
+                         [(hooks["maintainer"]["login"], held["id"]), (qa_lead["login"], qa_lead["id"])])
         self.assertEqual(hooks["maintainer"]["login"], held["login"])
         # The schema requires the list, an account on it and what each is; its counter-examples say so.
         self.assertEqual(check_examples.run(), [])
