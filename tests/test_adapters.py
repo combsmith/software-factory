@@ -6074,9 +6074,9 @@ REFUSALS = {
     # force that are no fast-forward, 422.
     ("P-71", 12): "push", ("P-71.moved", 6): "push", ("P-71.moved", 8): "push",
     ("P-12", 16): None,                # an output past GitHub's limit, 422: no port writes the status until it is built
-    # A file created where one is, twice, and content that is not base64, 422 each: no port creates a file until the
-    # view port is built (P-87, issue 1686).
-    ("P-87", 2): None, ("P-87", 3): None, ("P-87", 6): None,
+    # A file created where one is, twice, 422 each: the view port's, which reads them as a file already there. Content
+    # that is not base64, 422: the port sends base64 alone (P-87, issue 1686).
+    ("P-87", 2): "view", ("P-87", 3): "view", ("P-87", 6): None,
     ("P-41", 26): None,                # the controller's label on 64 at issues: write and pull_requests: read, 403
     ("P-41", 27): None,                # its removal, 403 too: no port writes a label until the label act is built
     # The queue App's enqueues refused for a pull request's state, and a dequeue of one not queued; no port makes them
@@ -6086,8 +6086,8 @@ REFUSALS = {
     # enqueues until the queue step is built (P-57, issue 381).
     ("P-57", 3): None, ("P-57", 4): None, ("P-57", 7): None,
     # A second create at an empty file's path, with empty content and with content, 422 each (P-101, issue 1686): the
-    # view port's, when it is built.
-    ("P-101", 2): None, ("P-101", 3): None,
+    # view port's.
+    ("P-101", 2): "view", ("P-101", 3): "view",
     # The Maintainer's enqueue of a head in conflict with its base, refused; no port enqueues (P-66, issue 812).
     ("P-66", 11): None,
     # The Maintainer's second enqueue, refused while its required check waited for a runner; no port enqueues (P-48).
@@ -7195,7 +7195,11 @@ class Contract(unittest.TestCase):
                          (first["content"]["sha"], first["commit"]["sha"]))
         # Each absence is asked by a port this test holds to its answer.
         self.assertEqual(set(ABSENCES.values()), {"push", "branches"})
-        self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["apply", "diff", "dispatch", "graphql", "push", "runs"])
+        self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["apply", "diff", "dispatch", "graphql", "push", "runs", "view"])
+        # The view port reads each refusal it asks as a file already there, never as one created (tests/test_view.py).
+        from tests import test_view
+        for name, at in sorted(k for k, port in REFUSALS.items() if port == "view"):
+            self.assertEqual(test_view.replayed(name, at), (("already_there", None), True))
         # The push port hands back each refusal it asks, and the absent branch's 404, as GitHub gave it.
         for name, at in (k for k, port in ABSENCES.items() if port == "push"):
             absent = exchanges(name)[at]
