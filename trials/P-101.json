@@ -83,7 +83,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "PUT /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl (gh api): the same path, its content empty again, no sha; of a 201, the content's name, path, blob, size and type and the commit's sha, message and parents are kept",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl (gh api): the same path, its content empty again, no sha; the answer's body is kept whole",
         "headers": {},
         "body": {
           "message": "P-101: empty content again, no sha",
@@ -111,7 +111,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "rest",
-        "call": "PUT /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl (gh api): the same path with content, no sha; of a 201, the content's name, path, blob, size and type and the commit's sha, message and parents are kept",
+        "call": "PUT /repos/combsmith/software-factory-canary/contents/p101/view/outcomes/2026-12-04.jsonl (gh api): the same path with content, no sha; the answer's body is kept whole",
         "headers": {},
         "body": {
           "message": "P-101: content, no sha",
