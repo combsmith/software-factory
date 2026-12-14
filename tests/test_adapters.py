@@ -7487,7 +7487,7 @@ class EffectsRecorded(unittest.TestCase):
     def test_a_run_that_did_not_succeed_and_lists_none_is_read_after_a_second_look(self):  # issue 709, decision 0210
         def run(name, **over):
             return dict(lens_run(name), started_at="2026-10-11T12:00:00Z", **over)
-        none, done = {"applied": [], "read": [], "at": {}, "whole": True}, lens_applied(self.RUN)
+        none, done = {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}, lens_applied(self.RUN)
         nothing = lambda github_id: applied_stored("o/r", github_id, None)
         # The wait is one for a pass, however many Runs it looks at again: every first look comes before it and every
         # second after, and each that listed none is looked at again; a record the second look lists is read.
@@ -7498,7 +7498,8 @@ class EffectsRecorded(unittest.TestCase):
                                       + applied_stored("o/r", 39100000002, lens_applied(other))))
         got = applied.effects(hub, "o/r", three, self.SINCE, set(), sleep=lambda seconds: slept.append((seconds, len(hub.sent))))
         self.assertEqual(got, {"applied": [lens_applied("r_01JA7Q"), lens_applied(other)], "read": ["r_01JA7Q", self.RUN, other],
-                               "at": {"r_01JA7Q": "2026-10-11T12:00:00Z", other: "2026-10-11T12:00:00Z"}, "whole": True})
+                               "at": {"r_01JA7Q": "2026-10-11T12:00:00Z", other: "2026-10-11T12:00:00Z"},
+                               "items": {"r_01JA7Q": lens_run("r_01JA7Q")["item"], other: lens_run(other)["item"]}, "whole": True})
         # Four requests are the first looks (a list each, and the one record downloaded); three are the second.
         self.assertEqual((slept, len(hub.sent)), ([(applied.WAIT, 4)], 7))
         self.assertEqual(applied.WAIT, 5)
@@ -7532,10 +7533,11 @@ class EffectsRecorded(unittest.TestCase):
         def read(runs, *found, known=(), **kw):
             return applied.effects(github.Replay(list(found)), "o/r", runs, self.SINCE, set(known), **kw)
         done = lens_applied(self.RUN)
-        none = {"applied": [], "read": [], "at": {}, "whole": True}
+        none = {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}
         one = listed_runs(run(self.RUN))
         self.assertEqual(read(one, *applied_stored("o/r", 39100000000, done)),
-                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"}, "whole": True})
+                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"},
+                          "items": {self.RUN: lens_run(self.RUN)["item"]}, "whole": True})
         # Read once; one still running, or older than the window, is not read: the replay holds no answer.
         self.assertEqual(read(one, known=[self.RUN]), none)
         self.assertEqual(read(listed_runs(run(self.RUN, status="in_progress", conclusion=None))), none)
@@ -7551,7 +7553,8 @@ class EffectsRecorded(unittest.TestCase):
         self.assertEqual(read(failed, *nothing, *nothing, sleep=slept.append), dict(none, read=[self.RUN]))
         self.assertEqual(slept, [applied.WAIT])
         self.assertEqual(read(failed, *nothing, *applied_stored("o/r", 39100000000, done), sleep=slept.append),
-                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"}, "whole": True})
+                         {"applied": [done], "read": [self.RUN], "at": {self.RUN: "2026-10-11T12:00:00Z"},
+                          "items": {self.RUN: lens_run(self.RUN)["item"]}, "whole": True})
         self.assertEqual(read(failed, *nothing, sleep=slept.append), dict(none, whole=False))
         # Two such Runs share the one wait, and each is looked at once more; one that did not fail is not waited for.
         del slept[:]
@@ -7591,6 +7594,29 @@ class EffectsRecorded(unittest.TestCase):
         approving = listed_runs(run(self.RUN, intent="issue-approval"))
         got = read(approving, *applied_stored("o/r", 39100000000, vouching))["applied"][0]["effects"]
         self.assertEqual([e["type"] for e in got], ["approve", "comment"])
+        # Nor does any Run but a queue act's own vouch for that act: each of the three by its own Intent alone, on its
+        # Run's item, which is told beside it (issue 381).
+        acts = {"enqueue": "enqueue-merge", "dequeue": "dequeue-merge", "resolve_thread": "resolve-thread"}
+        queued = dict(done, effects=[{"id": "e%d" % (n + 1), "type": kind, "state": "applied", "key": "K", "reason": None}
+                                     for n, kind in enumerate(list(acts) + ["approve", "comment"])])
+        # A queue Run vouches for no approval, and the approving act for no queue act.
+        for intent, kept in [("review-change", []), ("issue-approval", ["approve"])] + [(intent, [kind]) for kind, intent in acts.items()]:
+            got = read(listed_runs(run(self.RUN, intent=intent, item=dict(lens_run(self.RUN)["item"], number=27))),
+                       *applied_stored("o/r", 39100000000, queued))
+            self.assertEqual([e["type"] for e in got["applied"][0]["effects"]], kept + ["comment"], intent)
+            self.assertEqual(got["items"], {self.RUN: {"repo": "o/r", "type": "pull_request", "number": 27}})
+        # Each Run of a pass is held to its own Intent and told its own item, whichever is read first.
+        pair = [run(self.RUN, intent="enqueue-merge", item=dict(lens_run(self.RUN)["item"], number=27)),
+                run("r_01JA7Z", intent="review-change", item=dict(lens_run(self.RUN)["item"], number=28))]
+        for first, second in (pair, pair[::-1]):
+            got = read(listed_runs(first, second), *applied_stored("o/r", 39100000000, dict(queued, run=first["run"])),
+                       *applied_stored("o/r", 39100000001, dict(queued, run=second["run"])))
+            self.assertEqual({a["run"]: [e["type"] for e in a["effects"]] for a in got["applied"]},
+                             {self.RUN: ["enqueue", "comment"], "r_01JA7Z": ["comment"]})
+            self.assertEqual({r: i["number"] for r, i in got["items"].items()}, {self.RUN: 27, "r_01JA7Z": 28})
+        # The port's list of the queue App's acts is the one the pass dispatches them by.
+        from controller import writes
+        self.assertEqual(applied.QUEUE, writes.QUEUE_INTENTS)
         # A pass reads no more than `most`: the rest is short until a later one.
         two = listed_runs(run(self.RUN), run("r_01JA7Z"))
         got = read(two, *applied_stored("o/r", 39100000000, done), *applied_stored("o/r", 39100000001, lens_applied("r_01JA7Z")), most=1)

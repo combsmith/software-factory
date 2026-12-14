@@ -460,7 +460,7 @@ def recorded_effects(transport, config: dict, runs, before, since: str, from_pas
     stages.tell({"applied_" + kind: held for kind, held in of_runs.tally.items()})
     return {"applied": from_runs["applied"], "written": from_passes["written"],
             "read": {"runs": from_runs["read"], "passes": from_passes["read"]},
-            "at": dict(from_runs["at"], **from_passes["at"]),
+            "at": dict(from_runs["at"], **from_passes["at"]), "items": from_runs["items"],
             "whole": from_runs["whole"] and from_passes["whole"]}
 
 
