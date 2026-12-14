@@ -10,6 +10,7 @@ K734_UNREAD = ("tests.test_adapters.KeywordSpans.test_pass_records_that_could_no
 K734_UNLISTED = ("tests.test_adapters.KeywordSpans.test_a_pass_that_read_no_issue_is_passed_over_and_with_none_but_such_passes_the_chain_is_broken",)
 
 K985_COPY = ("tests.test_adapters.KeywordSpans.test_a_carried_copy_keeps_an_unread_issues_spans",)
+K985_RIVAL = ("tests.test_adapters.Linked.test_a_merge_beside_a_rival_keyword_link_is_read_by_the_spans_the_pass_records_give",)
 
 TARGETS = ("adapters/keyword_spans.py",)
 MUTANTS = [
@@ -170,6 +171,8 @@ MUTANTS = [
      'if isinstance(copies[at], dict) or found is not None and', 'if found is not None and', K985_COPY),
     ("a pull request carried twice is read", 'adapters/keyword_spans.py',
      'if len(copy) != len(named[0]["spans"]):', 'if False:', K985_COPY),
+    ("a copy holds its pull requests without their spans", 'adapters/keyword_spans.py',
+     '"keyword_spans": row["keyword_spans"]}', '"keyword_spans": []}', K985_RIVAL),
     ("a skip beside a record that names no issue is first sight", 'adapters/keyword_spans.py',
      ' and None not in copies\n', '\n', F849_SPANS),
     ("a record passed over tells nothing its pass broke", 'adapters/keyword_spans.py',

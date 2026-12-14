@@ -286,7 +286,7 @@
             "minimum": 1
           },
           "spans": {
-            "description": "On an issue the pass did not finish reading (`issue_budget`, `pull_moved`, `facts_unanswered`): each linked pull request's keyword spans as the records before this pass gave them whole, by number, so that the next pass reads on from them (issue 985). The writer holds where it may appear and how many a record carries. Absent, the record is passed over for the issue",
+            "description": "On an issue left unread (`issue_budget`, `pull_moved`, `facts_unanswered`): each linked pull request's keyword spans as the records before gave them whole (issue 985). Absent, the record is passed over for the issue",
             "type": "array",
             "maxItems": 25,
             "items": {

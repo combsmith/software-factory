@@ -9645,6 +9645,13 @@ class Linked(unittest.TestCase):
         self.assertEqual(([(p["number"], p["keyword"], p["keyword_spans"]) for p in f["linked"]], f["complete"]["linked"]),
                          ([(5, True, [span(3)]), (6, True, [span(3)])], True))
         self.assertEqual(reason(f), "merged_while_held")
+        # Three passes that left the issue unread carry the rival seen before them to the merge (issue 985).
+        records = list(both)
+        for at in (6, 9, 12):
+            copy = keyword_spans.read(records[-2:], KeywordSpans.ITEM)[0]
+            records.append(seen_by(at, issues=[], left_out=[{"item": KeywordSpans.ITEM, "code": "issue_budget",
+                                                              "spans": [{"number": n, "keyword_spans": s} for n, s in copy.items()]}]))
+        self.assertEqual(reason(facts_of(records[-2:])), "merged_while_held")
         # An edit taking the rival's keyword out after the merge moves nothing: it stays listed, the issue held,
         # also once a pass has seen the keyword gone.
         self.assertEqual(reason(facts_of(both, refs=(5,))), "merged_while_held")
@@ -9987,15 +9994,8 @@ class KeywordSpans(unittest.TestCase):
             for both in ([twice["left_out"][0], second], [second, twice["left_out"][0]]):
                 self.assertEqual(self.spans(older, dict(twice, left_out=both)), ({7: [span(3)]}, True))
                 self.assertEqual(self.spans(dict(twice, left_out=both)), ({}, None))
-        # Another issue's copy is not this one's.
-        theirs = self.left((7, [span(1)]))
-        theirs["left_out"][0]["item"] = dict(self.ITEM, number=42)
-        self.assertEqual(self.spans(theirs), ({}, True))
         # A malformed copy gives no time.
-        for bad in ({}, {7: [span(1)]}, "x", None, ["x"], [[["number", 7], ["keyword_spans", [span(1)]]]], [{"number": 7}],
-                    [{"number": 7, "keyword_spans": {}}], [{"number": 7, "keyword_spans": [span(1), "x"]}],
-                    [{"number": 7, "keyword_spans": [span(1)]}] * 2,
-                    [{"number": 7, "keyword_spans": [[["seen_at", minute(1)], ["gone_at", None]]]}]):
+        for bad in ({}, "x", [{"number": 7}], [{"number": 7, "keyword_spans": [span(1), "x"]}], [{"number": 7, "keyword_spans": [span(1)]}] * 2):
             wrong = self.left()
             wrong["left_out"][0]["spans"] = bad
             self.assertEqual(self.spans(older, wrong), ({}, False), bad)

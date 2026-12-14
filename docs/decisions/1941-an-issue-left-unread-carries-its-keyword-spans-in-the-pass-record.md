@@ -30,8 +30,7 @@ Spans read two records. With more open issues than two budgets read, about forty
 | Boundary | Check |
 |---|---|
 | An issue the budget skips on every pass at hand keeps its spans: a carried copy is a base as a whole read is | `tests/test_adapters.py::test_a_carried_copy_keeps_an_unread_issues_spans`, `adapters/keyword_spans.py`, mutant: "a copy of the spans is never a base" |
-| A copy that is no list gives no time | `tests/test_adapters.py::test_a_carried_copy_keeps_an_unread_issues_spans`, `adapters/keyword_spans.py`, mutant: "a carried copy that is no list is read" |
-| A pull request carried twice gives no time (Astra, Muse) | `tests/test_adapters.py::test_a_carried_copy_keeps_an_unread_issues_spans`, `adapters/keyword_spans.py`, mutant: "a pull request carried twice is read" |
+| A rival keyword seen before three skips still holds the issue at a merge | `tests/test_adapters.py::test_a_merge_beside_a_rival_keyword_link_is_read_by_the_spans_the_pass_records_give`, `adapters/keyword_spans.py`, mutant: "a copy holds its pull requests without their spans" |
 | A record passed over still tells what its pass broke for every issue (Astra) | `tests/test_adapters.py::test_a_record_that_left_the_issue_out_by_its_budget_is_passed_over_for_it_alone`, `adapters/keyword_spans.py`, mutant: "a record passed over tells nothing its pass broke" |
 | A record passed over beside one that names no issue is a break, not first sight (security) | `tests/test_adapters.py::test_a_record_that_left_the_issue_out_by_its_budget_is_passed_over_for_it_alone`, `adapters/keyword_spans.py`, mutant: "a skip beside a record that names no issue is first sight" |
 | A record that left the issue out by the budget, a move or no answer carries or is passed over | `tests/test_adapters.py::test_a_record_that_left_the_issue_out_by_its_budget_is_passed_over_for_it_alone`, `controller/reads.py`, mutant: "an issue the budget left unread breaks the chain of spans" |
