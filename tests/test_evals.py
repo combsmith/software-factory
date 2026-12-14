@@ -756,11 +756,15 @@ class TheSet(unittest.TestCase):
     def test_the_manifest_counts_its_cases_and_holds_no_case(self):
         # Only each case's id and hash are here: the count is the list's length, and no file under evals/ is a case.
         known = eval_result.schemas()
-        manifest = json.loads(SET.read_text())
-        self.assertEqual(validate(manifest, known["eval-set"], schemas=known), [])
-        self.assertEqual((manifest["role"], manifest["intent"]), ("pr-review", "review-change"))
-        self.assertEqual(manifest["count"], len(manifest["cases"]))
-        self.assertEqual(len({c["id"] for c in manifest["cases"]}), len(manifest["cases"]))
+        sets = {"evals/pr-review/cases.json": ("pr-review", "review-change"),
+                "evals/qa-lead/cases.json": ("qa-lead", "open-pull-request")}
+        self.assertEqual({rel for rel, kind in check_examples.LIVE.items() if kind == "eval-set"}, set(sets))
+        for rel, named in sets.items():
+            manifest = json.loads((ROOT / rel).read_text())
+            self.assertEqual(validate(manifest, known["eval-set"], schemas=known), [], rel)
+            self.assertEqual((manifest["role"], manifest["intent"]), named, rel)
+            self.assertEqual(manifest["count"], len(manifest["cases"]), rel)
+            self.assertEqual(len({c["id"] for c in manifest["cases"]}), len(manifest["cases"]), rel)
         for path in walk.files(ROOT, "evals"):
             if path.suffix != ".json":
                 continue
@@ -779,6 +783,13 @@ class TheSet(unittest.TestCase):
         from tests.test_tools import clone, caught
         problems = check_examples.run(clone({"evals/qa-lead-later/cases.json": '{"schema": "eval-set/1"}'}))
         self.assertTrue(caught(problems, "evals/qa-lead-later/cases.json is validated against no schema"))
+        # Beside a manifest in LIVE, another JSON file is refused all the same.
+        problems = check_examples.run(clone({"evals/qa-lead/extra.json": (ROOT / "evals/qa-lead/cases.json").read_text()}))
+        self.assertTrue(caught(problems, "evals/qa-lead/extra.json is validated against no schema"))
+        # A development set the job would refuse is refused here: the job reads every manifest, so it would stop all.
+        short = dict(json.loads((ROOT / "evals/qa-lead/cases.json").read_text()), count=1)
+        problems = check_examples.run(clone({"evals/qa-lead/cases.json": json.dumps(short)}))
+        self.assertTrue(caught(problems, "evals/qa-lead/cases.json: is refused where it is read: eval_set_unreadable"))
         case = (ROOT / "examples" / "eval-case.json").read_text()
         for name, text in (("evals/pr-review/notes.txt", "--- a/kernel/x.py\n+++ b/kernel/x.py\n@@ -1 +1 @@\n"),
                            ("evals/pr-review/README.md", "A case:\n```json\n" + case + "\n```\n"),

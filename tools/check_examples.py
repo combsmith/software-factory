@@ -576,10 +576,12 @@ def run(root: pathlib.Path = ROOT) -> list:
             errors = _table(value, schemas["decision"])
         if kind == "harness" and not errors:
             errors = _readers(value)
-        if kind == "eval-set" and not errors and value.get("gate") is True:
-            # Held first as the job reads it, so that a gate set the schema lets leave out what it gives of its own is
-            # a problem named, never a crash further on (the Claude read of the follow-on to #642).
-            errors = _held(value) or _bars_stated(root, value) + _preflight_held(root, value)
+        if kind == "eval-set" and not errors:
+            # Every set held first as the job reads it: the job reads every manifest under evals/, so one it refuses
+            # stops every set's run. A gate set's own parts then, named, never a crash further on (#642, #1909).
+            errors = _held(value)
+            if not errors and value.get("gate") is True:
+                errors = _bars_stated(root, value) + _preflight_held(root, value)
         for err in errors:
             problems.append("%s: %s" % (rel, err))
     for folder in ("config", "lifecycle", "evals"):
