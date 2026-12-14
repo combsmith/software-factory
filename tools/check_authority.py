@@ -398,7 +398,8 @@ def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
     if unread:
         return [said + "%s cannot be read, so whether its eval set has a case cannot be told (issue 1907)"
                 % ", ".join(unread)]
-    if not any((found.get("role"), found.get("intent")) == (role, "open-pull-request")
+    if not isinstance(role, str) or not any(
+               (found.get("role"), found.get("intent")) == (role, "open-pull-request")
                and type(found.get("count")) is int and found["count"] > 0
                and isinstance(found.get("cases"), list) and len(found["cases"]) == found["count"]
                for found in sets.values()):

@@ -1743,22 +1743,31 @@ class Authority(unittest.TestCase):
         one = {"role": "qa-lead", "intent": "open-pull-request", "count": 1, "cases": [{"id": "c-1", "sha256": "a" * 64}]}
         self.assertEqual(check_authority.eval_set_problems(config, tree()), [])
         self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one)), [])
-        # A gate set with its case beside an empty development set is enough.
-        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=dict(one, count=0, cases=[]), gate=one)), [])
+        # Any set with its case is enough, before or after an empty one.
+        empty = dict(one, count=0, cases=[])
+        self.assertEqual(check_authority.eval_set_problems(named, tree(qa=empty, gate=one)), [])
+        self.assertEqual(check_authority.eval_set_problems(named, tree(a=empty, z=one)), [])
+        # A Role named by no name matches no set, one naming none among them.
+        nameless = copy.deepcopy(named)
+        nameless["issues"]["intents"]["open-pull-request"] = {}
+        no_role = {k: v for k, v in one.items() if k != "role"}
+        self.assertEqual(check_authority.eval_set_problems(nameless, tree(qa=no_role)), [none.replace("'qa-lead'", "None")])
         for sets in ({}, {"qa": dict(one, count=0, cases=[])}, {"qa": dict(one, count=True)},
                      {"qa": dict(one, count="1")}, {"qa": dict(one, cases=[])}, {"qa": dict(one, cases=None)},
                      {"qa": dict(one, role="dev-lead")}, {"qa": dict(one, intent="review-change")}):
             with self.subTest(sets=sets):
                 self.assertEqual(check_authority.eval_set_problems(named, tree(**sets)), [none])
-        for text in ("{", "[]"):
-            with self.subTest(text=text):
-                self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one, bad=text)), [
-                    said + "evals/bad/cases.json cannot be read, so whether its eval set has a case cannot be told "
-                    "(issue 1907)"])
+        # A manifest that cannot be read, before or after the set with its case, keeps it red.
+        for text, bad in (("{", "bad"), ("[]", "bad"), ("{", "zbad")):
+            with self.subTest(text=text, bad=bad):
+                self.assertEqual(check_authority.eval_set_problems(named, tree(qa=one, **{bad: text})), [
+                    said + "evals/%s/cases.json cannot be read, so whether its eval set has a case cannot be told "
+                    "(issue 1907)" % bad])
         # run() asks it, and its counter-example is refused for that alone once the writer and the branch read stand.
+        with mock.patch.object(check_authority, "eval_set_problems", return_value=["probe 1907"]):
+            self.assertTrue(caught(check_authority.run(config=named), "probe 1907"))
         with mock.patch.object(check_authority, "opening_problems", return_value=[]), \
                 mock.patch.object(check_authority, "branch_read_problems", return_value=[]):
-            self.assertTrue(caught(check_authority.run(config=named), "lists a case"))
             problems = check_examples.run()
         self.assertFalse(caught(problems, "config.an-opening-role-with-no-eval-case.json"), problems)
 
