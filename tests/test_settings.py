@@ -13,8 +13,22 @@ from tests.support import pending
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "owner/widgets"
+OTHER = "owner/gadgets"
 TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
 SCAN = "/repos/%s/code-scanning/default-setup" % REPO
+
+
+class Word(str):
+    """A word that is a `str` but not exactly one."""
+
+
+class Equal:
+    """A value that says it equals anything."""
+
+    def __eq__(self, other):
+        return True
+
+    __hash__ = object.__hash__
 
 
 class Answers:
@@ -41,11 +55,16 @@ class TokenDefault(unittest.TestCase):
             got = settings.token_default(Answers(body={"default_workflow_permissions": word,
                                                        "can_approve_pull_request_reviews": False}, path=TOKEN), REPO)
             self.assertEqual(got, (word, None))
+        asked = Answers(body={"default_workflow_permissions": "write"}, path=TOKEN.replace(REPO, OTHER))
+        self.assertEqual(settings.token_default(asked, OTHER), ("write", None))
+        self.assertEqual(asked.asked, [("GET", TOKEN.replace(REPO, OTHER))])
 
     def test_a_default_token_permission_not_read_whole_is_unreadable(self):
         for status, body in ((200, {"default_workflow_permissions": "Write"}), (200, {"default_workflow_permissions": ""}),
                              (200, {"default_workflow_permissions": ["write"]}), (200, {}), (200, None),
                              (200, [{"default_workflow_permissions": "read"}]), (200, "read"),
+                             (200, {"default_workflow_permissions": Word("read")}),
+                             (200, {"default_workflow_permissions": Equal()}), (206, {"default_workflow_permissions": "read"}),
                              (403, {"default_workflow_permissions": "read"}), (404, {"message": "Not Found"})):
             got = settings.token_default(Answers(status, body, TOKEN), REPO)
             self.assertEqual(got, (None, "token_default_unreadable"), (status, body))
@@ -65,10 +84,14 @@ class ScanSetup(unittest.TestCase):
         self.assertEqual(settings.scan_setup(github.Replay([recorded]), asked), ("configured", None))
         got = settings.scan_setup(Answers(body={"state": "not-configured", "languages": []}, path=SCAN), REPO)
         self.assertEqual(got, ("not-configured", None))
+        asked = Answers(body={"state": "configured"}, path=SCAN.replace(REPO, OTHER))
+        self.assertEqual(settings.scan_setup(asked, OTHER), ("configured", None))
+        self.assertEqual(asked.asked, [("GET", SCAN.replace(REPO, OTHER))])
 
     def test_a_default_setup_not_read_whole_is_unreadable(self):
         for status, body in ((200, {"state": "Configured"}), (200, {"state": "on"}), (200, {"state": None}), (200, {}),
-                             (200, ["configured"]), (403, {"state": "configured"}), (404, {"message": "Not Found"})):
+                             (200, ["configured"]), (200, {"state": Word("configured")}), (200, {"state": Equal()}),
+                             (201, {"state": "configured"}), (403, {"state": "configured"}), (404, {"message": "Not Found"})):
             got = settings.scan_setup(Answers(status, body, SCAN), REPO)
             self.assertEqual(got, (None, "code_scanning_unreadable"), (status, body))
         self.assertEqual(settings.scan_setup(Answers(path="/elsewhere"), REPO), (None, "code_scanning_unreadable"))
