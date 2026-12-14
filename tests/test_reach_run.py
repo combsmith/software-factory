@@ -348,14 +348,15 @@ class Job(unittest.TestCase):
     def test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it(self):
         body = re.sub(r"(?m)^#.*\n", "", (WORKFLOWS / "reach.yml").read_text())
         self.assertTrue(body.startswith("name: reach\non:\n  pull_request:\n  merge_group:\npermissions: {}\njobs:\n"))
-        jobs = dict(zip(*[iter(re.split(r"(?m)^  (\w+):\n", body.split("\njobs:\n")[1])[1:])] * 2))
         head = "      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}\n"
         whole = ("    runs-on: ubuntu-24.04\n    timeout-minutes: %d\n    permissions:\n      contents: read\n    env:\n"
                  "%s      EVENT: ${{ github.event_name }}\n    steps:\n"
                  "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
                  "        with:\n          persist-credentials: false\n          fetch-depth: 0\n          ref: %s\n"
                  "      - run: python3 -m tools.%s\n        timeout-minutes: %d\n")
-        self.assertEqual(jobs, {"run": whole % (10, "      BASE_SHA: %s\n%s" % (BASE, head), BASE, "reach_run", 8)})
+        # the whole text under `jobs:`, so a job of any name beside `run` fails this
+        self.assertEqual(body.split("\njobs:\n")[1],
+                         "  run:\n" + whole % (10, "      BASE_SHA: %s\n%s" % (BASE, head), BASE, "reach_run", 8))
         self.assertLessEqual(reach_run.BUDGET + reach_run.RUN_SECONDS, 7 * 60)    # a minute left to report
 
 

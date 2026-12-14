@@ -141,7 +141,7 @@ MUTANTS = [
      '    if event and event != "pull_request":\n', "    if False:\n", EVENT),
     ("a second job runs beside the one that runs the head's tests", ".github/workflows/reach.yml",
      "  run:\n    runs-on: ubuntu-24.04\n",
-     "  early:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: python3 -m tools.reach_run\n"
+     "  early-scan:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: python3 -m tools.reach_run\n"
      "  run:\n    runs-on: ubuntu-24.04\n", JOB),
     ("the job that runs the head's tests checks out the head", ".github/workflows/reach.yml",
      "          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
