@@ -1,12 +1,12 @@
 # 1914. qa-lead's App opens pull requests here beside the Maintainer
 
-Status: accepted. 2026-12-13, the Solution Architect's ruling on issue 838. Extends record 0102, and amends its Boundary row "This repo's list holds the Maintainer alone".
+Status: accepted. 2026-12-13, the Solution Architect's ruling on issue 838. Extends record 0102, and amends its row "Who may open one" and its Boundary row "This repo's list holds the Maintainer alone".
 
 ## Decision
 
 `openers` in `config/hooks.json` lists two accounts: the Maintainer and qa-lead's App, `combsmith-sf-qa-lead[bot]`. The App is listed by its bot account's id, as a payload gives it in `user.id`, never the App's own id. Both are listed by the login and the id `config/controller.json` gives them, the App under `accounts.roles`. The App is qa-lead's because record 0219 names qa-lead's Run to open the draft, and record 0238 has it join before the first live opening.
 
-Limits: the list lets the App open a pull request, and nothing more. Its commits are still held to the Maintainer's name, and its grants, its Role and its Runs are decided elsewhere.
+Limits: a holder of the App's token can now open a pull request that passes `commits`, since a commit's name can be forged (record 0087). Review and the ruleset stop it, not this check. The App's grants, its Role and its Runs are decided elsewhere.
 
 ## Why
 
