@@ -6094,6 +6094,9 @@ REFUSALS = {
     # The Maintainer's enqueues naming a head: one stale, and, before the ruleset's change, one for its review; no port
     # enqueues until the queue step is built (P-57, issue 381).
     ("P-57", 3): None, ("P-57", 4): None, ("P-57", 7): None,
+    # A second create at an empty file's path, with empty content and with content, 422 each (P-101, issue 1686): the
+    # view port's, when it is built.
+    ("P-101", 2): None, ("P-101", 3): None,
     # The Maintainer's enqueue of a head in conflict with its base, refused; no port enqueues (P-66, issue 812).
     ("P-66", 11): None,
     # The Maintainer's second enqueue, refused while its required check waited for a runner; no port enqueues (P-48).
@@ -7106,6 +7109,21 @@ class Contract(unittest.TestCase):
                       or (isinstance(e["response"].get("body"), dict) and e["response"]["body"].get("errors")))}
         self.assertEqual(found, set(REFUSALS) | set(ABSENCES))
         self.assertFalse(set(REFUSALS) & set(ABSENCES))
+        # An empty file's second create is refused, 422, in the words of a file's with content (P-101, P-87).
+        again = [exchanges(name)[at]["response"] for name in ("P-87", "P-101") for at in (2, 3)]
+        self.assertEqual({(answer["status"], answer["body"]["message"]) for answer in again},
+                         {(422, 'Invalid request.\n\n"sha" wasn\'t supplied.')})
+        # P-101's pass condition, of its own fixture: empty, empty, content, at one path; the blob and the head stay.
+        made, second, third, read, head = exchanges("P-101")[1:6]
+        bodies = [e["request"]["body"] for e in (made, second, third)]
+        self.assertEqual([(sorted(body), body["content"] == "", body["branch"]) for body in bodies],
+                         [(["branch", "content", "message"], empty, "trial/p-101") for empty in (True, True, False)])
+        self.assertEqual(len({e["request"]["call"].split()[1].split("?")[0] for e in (made, second, third, read)}), 1)
+        first = made["response"]["body"]
+        self.assertEqual((made["response"]["status"], first["content"]["size"], read["response"]["body"]["size"]), (201, 0, 0))
+        self.assertTrue(made["request"]["call"].split()[1].endswith("/contents/" + first["content"]["path"]))
+        self.assertEqual((read["response"]["body"]["sha"], head["response"]["body"]["object"]["sha"]),
+                         (first["content"]["sha"], first["commit"]["sha"]))
         # Each absence is asked by a port this test holds to its answer.
         self.assertEqual(set(ABSENCES.values()), {"push", "branches"})
         self.assertEqual(sorted({p for p in REFUSALS.values() if p}), ["apply", "diff", "dispatch", "graphql", "push", "runs"])
