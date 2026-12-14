@@ -1,4 +1,4 @@
-# 0000. The poller keeps six ticks an hour after its trial
+# 1911. The poller keeps six ticks an hour after its trial
 
 Status: accepted. 2026-12-13, the Solution Architect, on the trial's figures; issue 1584. Extends `docs/decisions/1587-the-poller-wakes-six-times-an-hour-for-a-one-week-trial.md`: its trial ends and its six ticks stay.
 
