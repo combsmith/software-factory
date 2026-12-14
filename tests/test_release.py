@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILL = ROOT / ".claude" / "skills" / "cut-a-release" / "SKILL.md"
 # The skill's section "When the Factory cannot approve", word for word (decision 0198): what it says of who approves,
 # and by what, changes only with this line.
-CANNOT_APPROVE_SHA256 = "7b6eb8920512ddbe4c954e97a794a6b25347b8173e8544ea5a9655bb01d94559"
+CANNOT_APPROVE_SHA256 = "189c5eadf35596dc97cb840c858c59ee7ae2e5011e89e6887c10d58d029a0c63"
 REPO = "combsmith/software-factory"
 A, B, C, D = ("a" * 40, "b" * 40, "c" * 40, "d" * 40)
 NEXT, STABLE = "factory/v0-next", "factory/v0-stable"

@@ -8,7 +8,7 @@ Three identities should be the Maintainer's (§9.12): the commit's author and co
 from git's configuration in each clone, and the account that pushes or writes to GitHub, which comes
 from gh. The Maintainer is in `config/hooks.json`; the machine user is the approver in
 `config/defaults.json`, which approves and does nothing else (decision 0005): as it, one write passes, the delegated
-hand approval (decision 0000). The hook reads what is
+hand approval (decision 1951). The hook reads what is
 configured, so an identity set inside the command is refused, and what it cannot read it refuses.
 
 A program the command gives git to run is one it cannot read, so it is refused whatever git does: an
@@ -322,9 +322,9 @@ RANGE = re.compile(r"^(-?\d+|[a-zA-Z])\.\.(-?\d+|[a-zA-Z])(?:\.\.(-?\d+))?$")
 BRACE_MOST = 64
 LOOP_MOST = 256     # paths a loop variable is read as, at most
 WILDCARD = re.compile(r"[*?\[]")
-# The machine user's one write (decision 0000): a review approving one commit, whose body opens with these words, so
+# The machine user's one write (decision 1951): a review approving one commit, whose body opens with these words, so
 # that GitHub alone tells a delegate's approval from the Maintainer's own.
-APPROVAL_OPENS = "Delegated hand approval, decision 0000, model_lens_input_needs_person"
+APPROVAL_OPENS = "Delegated hand approval, decision 1951, model_lens_input_needs_person"
 APPROVAL_PATH = re.compile(r"repos/([^/\s]+/[^/\s]+)/pulls/[0-9]+/reviews")
 APPROVAL_COMMIT = re.compile(r"[0-9a-f]{40}")
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
@@ -1742,7 +1742,7 @@ def _account(reader: Reader, who: dict, machine: str, writes: list = ()) -> list
             return []
         return [("account_is_machine_user", "gh's active account is %s, the machine user, which never pushes, merges or "
                                             "opens a pull request here. Its one write is the delegated hand approval, "
-                                            "alone in its command, as decision 0000 and _approval in this file give "
+                                            "alone in its command, as decision 1951 and _approval in this file give "
                                             "it. For any other, run gh auth switch --user %s, in a command of "
                                             "its own" % (login, who["login"]))]
     if login.lower() != who["login"].lower():

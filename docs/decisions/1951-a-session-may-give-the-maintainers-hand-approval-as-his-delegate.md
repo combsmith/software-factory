@@ -1,4 +1,4 @@
-# 0000. A session may give the Maintainer's hand approval as his delegate
+# 1951. A session may give the Maintainer's hand approval as his delegate
 
 Status: accepted. The Maintainer's ruling of 2026-12-14, as the Factory Builder relayed it, shaped by the Solution Architect. It amends 0198's rows "The Maintainer's own approval" and "What a session does"; 0005, 0052, 0191 and 0241 stand.
 
@@ -6,20 +6,20 @@ Status: accepted. The Maintainer's ruling of 2026-12-14, as the Factory Builder 
 
 | What | Decided |
 |---|---|
-| The delegation | A session may give 0198's hand approval for the Maintainer, as the machine user through gh. It is his act by a delegate, outside the Factory: no Run, no Effect, no Lens verdict. |
-| What it covers | Only a pull request the last pass read as `model_lens_input_needs_person` at the head approved, with `verify` green and no thread open. One approval a head. |
-| Who approves | A session that did not write the change, once another model family's read of that head is triaged. 0052's "can't approve your own pr" loses its human read here: a model judges the Lens's inputs. |
-| What stays his | `path_needs_person`; a Release that cannot approve, its Pause and rollback; a change to `tools/hooks/identity.py`, this record, the skill's section, `config/defaults.json` or `config/hooks.json`; the sign-in; the token's rotation. |
-| The one write | An approving review of one named commit, alone in its command. `_approval` in `tools/hooks/identity.py` holds the form, and the hook refuses any other write as the machine user. |
-| The trace | The review's body opens with `APPROVAL_OPENS`, which his own approvals never carry. The Builder's log, outside this repo, holds each approval; no check reads it. |
-| The credential | The login is in gh's keyring by his own sign-in. A session never shows it or sets it in the environment, and stops on `write_unmatched`. |
-| Unchanged | The Kernel counts no machine-user approval of these paths (0052), and reconciliation reads this one as before (0241). Rotation on any alert stands; no session rotates (0198). |
+| The delegation | A session may give 0198's hand approval for the Maintainer, as the machine user through gh. It is his act by a delegate: no Run, no Effect, no Lens verdict. |
+| What it covers | Only a pull request the last pass read as `model_lens_input_needs_person` at the head approved, `verify` green, no thread open. One approval a head. |
+| Who approves | A session that did not write the change, once another model family's read is triaged. 0052's "can't approve your own pr" loses its human read here: a model judges the Lens's inputs. |
+| What stays his | `path_needs_person`; a Release that cannot approve; a change to `tools/hooks/identity.py`, this record, the skill's section, `config/defaults.json` or `config/hooks.json`; the sign-in; the token's rotation. |
+| The one write | A review approving one named commit, alone in its command. `_approval` in `tools/hooks/identity.py` holds the form; the hook refuses any other write as the machine user. |
+| The trace | The review's body opens with `APPROVAL_OPENS`. The Builder's log, outside this repo, holds each approval; no check reads it. |
+| The credential | gh's keyring holds the login, by his own sign-in. A session never shows it, and stops on `write_unmatched`. |
+| Unchanged | The Kernel counts no machine-user approval of these paths (0052). Reconciliation reads this one as before (0241). Rotation stays his (0198). |
 
-Limits: the hook reads words and is a helper (0041); the ruleset and the reconciliation enforce. It cannot tell which pull request waits for a person, or who wrote it. Still his to rule: a token that only approves here in place of the keyring login, and whether an alert matched to a delegate's approval asks for rotation.
+Limits: the hook is a helper (0041), and cannot tell which pull request waits for a person, or who wrote it. Still his to rule: a token that only approves here, and whether a delegate's matched alert asks for rotation.
 
 ## Why
 
-Hand pull requests waited hours on one person, and he asked the session to approve for him: "Your review and approval is equivalent to mine and is much faster." The identity hook refused every write as the machine user. A pass for every such write was rejected, since 0005 gives that account the approval and nothing else. A second model Lens would restore an independent judge (0052).
+Hand pull requests waited hours on him, and he asked the session to approve: "Your review and approval is equivalent to mine and is much faster." The identity hook refused every write as the machine user. Passing each was rejected: 0005 gives that account the approval alone.
 
 ## Boundaries
 

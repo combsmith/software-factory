@@ -167,7 +167,7 @@ approval is another's use of the login, and asks for the token's rotation. The m
 asks for that rotation on any reconciliation alert, his own entry's among them, and the rule stands until he says
 otherwise. No session rotates or revokes the token.
 
-**A session as his delegate** gives the hand approval for him in one case (decision 0000): a change the Factory may
+**A session as his delegate** gives the hand approval for him in one case (decision 1951): a change the Factory may
 not approve, which the last pass read as `model_lens_input_needs_person` at the head it approves. The session did
 not write the change. It approves once `verify` is green on that head, no thread is open, and another model family's
 read of that head is done and triaged, and it approves a head once. The approval is the machine user's review of
@@ -179,7 +179,7 @@ reads made. An approval the next pass reads as `write_unmatched` stops it, and i
 
 Everything else is his alone: a Release that cannot approve, with its Pause and its rollback; a path only a person
 decides, `path_needs_person`; and a change to the delegation itself, which is `tools/hooks/identity.py`, decision
-0000, this section, `config/defaults.json` or `config/hooks.json`. There a session stops before the hand approval
+1951, this section, `config/defaults.json` or `config/hooks.json`. There a session stops before the hand approval
 and hands him the steps: the pull request, its head, and the reads to make before and after. It approves nothing
 there, and anywhere it signs in to no account, sets no variable and rotates no token.
 

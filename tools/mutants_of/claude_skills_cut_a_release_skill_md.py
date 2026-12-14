@@ -21,7 +21,7 @@ MUTANTS = [
     ('the skill lets a session approve what it wrote', '.claude/skills/cut-a-release/SKILL.md',
      'The session did\nnot write the change. It approves', 'It approves', CANNOT_APPROVE),
     ('the skill lets a session approve a change to the delegation', '.claude/skills/cut-a-release/SKILL.md',
-     '; and a change to the delegation itself, which is `tools/hooks/identity.py`, decision\n0000, this section, `config/defaults.json` or `config/hooks.json`. There',
+     '; and a change to the delegation itself, which is `tools/hooks/identity.py`, decision\n1951, this section, `config/defaults.json` or `config/hooks.json`. There',
      '. There', CANNOT_APPROVE),
     ('the skill has a session set the Pause', '.claude/skills/cut-a-release/SKILL.md',
      '1. **Pause.** The Maintainer sets the repo variable',
