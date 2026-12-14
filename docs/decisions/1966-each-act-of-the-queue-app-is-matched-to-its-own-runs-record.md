@@ -8,12 +8,12 @@ Status: accepted. 2026-12-14, the Solution Architect ruled; issue 381. Changes d
 |---|---|
 | The three acts | An enqueue, a dequeue and a resolution seen as the queue App's are each matched to the `applied/1` Effect of that type its own Run recorded, never to a write of the pass. |
 | A resolution | Matched by the thread's id, the key the queue step records. |
-| An enqueue or a dequeue | Its event has no key, so each is matched by its item: one seen for each a Run on that item landed, `applied` or `already_applied`. The counts are carried in `reconciled`. |
+| An enqueue or a dequeue | Its event has no key, so each is matched by its item: one seen for each a Run on that item recorded `applied`. The counts are carried in `reconciled`. |
 | The item | Told by the records port beside the record, from the Run as listed, never from the artifact. A Run with no readable item credits nothing. |
 | Which records vouch | Only a Run of a queue Intent vouches for that Intent's own Effect; any other Run's record of one is dropped at the port. |
 | Any other identity | The Controller's App has no dequeue to match; any of the three by another identity alarms, whatever was recorded. |
 
-Built: reconciliation's matching here, and the port's rows, "The item" and "Which records vouch", in pull request 1969. Naming `accounts.queue` is still not built. Limits: an enqueue recorded `not_read_back` credits nothing, so it alarms (0130); a second Run of one act on one item leaves a spare credit; and no trial yet shows which account a `removed_from_merge_queue` event names, owed before the account is named.
+Built: reconciliation's matching here, and the port's rows, "The item" and "Which records vouch", in pull request 1969. Naming `accounts.queue` is still not built. Limits: only an `applied` enqueue or dequeue credits its item, so one recorded `not_read_back`, or one whose Run lost its record and whose retry found it done (`already_applied`), alarms (0130); a second Run that itself writes the same act on one item leaves a spare credit; and no trial yet shows which account a `removed_from_merge_queue` event names, owed before the account is named.
 
 ## Why
 

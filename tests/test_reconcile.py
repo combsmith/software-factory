@@ -127,8 +127,9 @@ class Matching(unittest.TestCase):
                       recorded(written_=[written(("not_built", ITEM, None, None, "refused"))])):
             found = check(seen(wrote("queue", "resolution", "PRRT_t")), other, accounts=accounts)
             self.assertEqual(kinds(found), [("queue", "resolution")], other)
-        found = check(seen(wrote("pr-review", "resolution", "PRRT_t")), recorded([act]), accounts=accounts)
-        self.assertEqual(kinds(found), [("pr-review", "resolution")])
+        for by in ("pr-review", "controller"):
+            found = check(seen(wrote(by, "resolution", "PRRT_t")), recorded([act]), accounts=accounts)
+            self.assertEqual(kinds(found), [(by, "resolution")])
         # Until the queue App's account is set (issue 381) it is no identity, and leaves nothing short; once set, what
         # was seen tells its account as the queue App.
         told = dict(seen_.identities(KNOWN)[0])
@@ -167,15 +168,14 @@ class Matching(unittest.TestCase):
         for kind, other in (("enqueue", "dequeue"), ("dequeue", "enqueue")):
             done, once, twice = applied((kind, "PR_node", "applied")), seen(wrote("queue", kind)), seen(
                 wrote("queue", kind), wrote("queue", kind, at=late))
-            for landed in (done, applied((kind, "PR_node", "already_applied"))):
-                found = with_queue(once, recorded([landed]))
-                self.assertEqual((found["unmatched"], found["short"]), ([], False), landed)
+            found = with_queue(once, recorded([done]))
+            self.assertEqual((found["unmatched"], found["short"]), ([], False))
             # It is matched by its item, one recorded for each: a second alarms.
             self.assertEqual(kinds(with_queue(twice, recorded([done]))), [("queue", kind)])
             both = recorded([done, dict(done, run="r_01JA7R")])
             self.assertEqual(with_queue(twice, both)["unmatched"], [])
             # A Run makes one act: its record of the same act twice is counted once.
-            again = recorded([applied((kind, "PR_node", "applied"), (kind, "PR_node", "already_applied"))])
+            again = recorded([applied((kind, "PR_node", "applied"), (kind, "PR_node", "applied"))])
             self.assertEqual(kinds(with_queue(twice, again)), [("queue", kind)])
             # Each Run's is counted on its own item: one of two Runs on another item covers one, not both.
             apart = recorded([done, dict(done, run="r_01JA7R")], items={done["run"]: ITEM, "r_01JA7R": OTHER})
@@ -183,8 +183,10 @@ class Matching(unittest.TestCase):
             apart = recorded([done, dict(done, run="r_01JA7R")], items={done["run"]: OTHER, "r_01JA7R": ITEM})
             self.assertEqual(kinds(with_queue(twice, apart)), [("queue", kind)])
             # One not landed, of the other act, of another item's Run, or a pass's own, matches nothing.
-            for state in ("failed", "refused", "superseded"):
-                self.assertEqual(kinds(with_queue(once, recorded([applied((kind, "PR_node", state))]))), [("queue", kind)], state)
+            # One found done already wrote nothing, so it credits no write on its item, with or without a key.
+            for state in ("already_applied", "failed", "refused", "superseded"):
+                for node in ("PR_node", None):
+                    self.assertEqual(kinds(with_queue(once, recorded([applied((kind, node, state))]))), [("queue", kind)], state)
             written_ = written(("dequeue", ITEM, None, "PR_node", "applied"))
             for record in (recorded(), recorded([applied((other, "PR_node", "applied"))]), recorded([done], items={done["run"]: OTHER}),
                            recorded(written_=[written_])):

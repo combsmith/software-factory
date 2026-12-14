@@ -340,8 +340,11 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
     for done in effects["applied"]:
         once = set()
         for e in done["effects"]:
-            if e["state"] in LANDED and e["type"] in BY_ITEM:
+            if e["type"] in BY_ITEM:
+                # Only one written credits its item: one found done wrote nothing, and an item names no one write.
                 # A Run makes one act, so it is counted once, on its Run's item; with none told, one that fits nothing.
+                if e["state"] != "applied":
+                    continue
                 if e["type"] in once:
                     continue
                 once.add(e["type"])
