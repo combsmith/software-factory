@@ -66,6 +66,12 @@
         "read:task.issue_texts"
       ],
       "properties": {
+        "effect:push_commits": {
+          "$ref": "#/$defs/mapping"
+        },
+        "effect:open_pull_request": {
+          "$ref": "#/$defs/mapping"
+        },
         "effect:submit_review": {
           "$ref": "#/$defs/mapping"
         },
@@ -235,6 +241,9 @@
         },
         "release": {
           "$ref": "#/$defs/app"
+        },
+        "qa-lead": {
+          "$ref": "#/$defs/app"
         }
       }
     }
@@ -383,6 +392,8 @@
           "minItems": 1,
           "items": {
             "enum": [
+              "effect:push_commits",
+              "effect:open_pull_request",
               "effect:submit_review",
               "effect:resolve_thread",
               "effect:comment",

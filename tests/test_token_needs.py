@@ -352,8 +352,8 @@ STEPS = {
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
 }
 # What a step is owed, by the issue that holds it, while that step is not live: the permissions its App does not grant
-# yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
-OWED = {"an issue's apply": {"actions", "actions_variables", "checks", "contents", "issues", "metadata", "pull_requests"}}
+# yet. None is owed now: qa-lead's App is granted apply.ISSUE_READS (#1862).
+OWED = {}
 
 
 def short(held: dict, leaf: str) -> set:
@@ -402,11 +402,6 @@ class TokenNeeds(unittest.TestCase):
             self.assertEqual(sorted(missing - owed), [], step)
             # An owed gap that is closed is no longer owed: its exception is taken out with it.
             self.assertEqual(sorted(owed - missing), [], step)
-        # An owed step is not live: its App is not registered, and no step mints its reads.
-        if "an issue's apply" in OWED:
-            self.assertNotIn("qa-lead", APPS["apps"])
-            self.assertEqual([f.name for f in (ROOT / "harness").glob("*.py")
-                              if f.name != "apply.py" and "ISSUE_READS" in f.read_text()], [])
 
     def test_an_issues_apply_granted_its_reads_holds_every_read_it_reaches(self):
         # The grant the Maintainer gives qa-lead's App is apply.ISSUE_READS: each read the walk reaches is held by it,
