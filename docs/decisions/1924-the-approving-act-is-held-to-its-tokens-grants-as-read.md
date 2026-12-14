@@ -1,4 +1,4 @@
-# 0000. The approving act is held to its token's grants as read
+# 1924. The approving act is held to its token's grants as read
 
 Status: accepted. 2026-12-14, the Solution Architect ruled; issue 1018. Amends decision 0184's "What it leaves out" row: the approving act is now held, to its token's grants.
 
