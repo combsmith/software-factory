@@ -260,8 +260,8 @@ MUTANTS = [
      '', ('tests.test_harness.Handed.test_a_review_handed_the_reads_is_told_how_to_take_them_and_one_handed_none_is_not',)),
     # Issue 1923: the run step reads the advise step's Results only where the hand-over is on (decision 0224).
     ('a digest written with its newline is read as another', 'harness/run.py',
-     'data.decode("ascii").rstrip("\\n") if',
-     'data.decode("ascii") if', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
+     'return text[:-1] if text and text.endswith("\\n") else text',
+     'return text', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),
     ('a digest file longer than a digest is read as its first bytes', 'harness/run.py',
      ' and len(data) <= DIGEST else None',
      ' else None', ('tests.test_harness.Handed.test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link',)),

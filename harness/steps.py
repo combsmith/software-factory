@@ -137,7 +137,10 @@ def bounded(base, folder: str, name: str, most: int):
     if os.path.basename(name) != name or name in ("", ".", ".."):
         return None
     try:
-        held = os.open(inside(base, folder), os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)  # NOSONAR confined by inside, opened O_NOFOLLOW
+        real = inside(base, folder)
+        if real != os.path.normpath(os.path.join(os.path.realpath(str(base)), folder)):
+            return None    # a link in the folder's path, which the advise step's `folder_of` refuses too
+        held = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)  # NOSONAR confined by inside, opened O_NOFOLLOW
         try:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=held)
         finally:

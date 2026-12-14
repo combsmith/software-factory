@@ -661,14 +661,22 @@ class Handed(unittest.TestCase):
             self.assertIn('"reason": "advice_missing"', said)
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as elsewhere:
             self.wrote(pathlib.Path(elsewhere), *advised())
-            said = self.job(pathlib.Path(d), ON, folder=elsewhere)
+            said = self.job(pathlib.Path(d), ON, folder=os.path.realpath(elsewhere))
+            self.assertNotIn(FOUND, said)
+        # Nor is a folder reached through a link, though it is inside the step's own directory.
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "task" / "head").mkdir(parents=True)
+            self.wrote(pathlib.Path(d) / "task" / "head", *advised())
+            (pathlib.Path(d) / "advice").symlink_to(pathlib.Path(d) / "task" / "head")
+            said = self.job(pathlib.Path(d), ON)
             self.assertNotIn(FOUND, said)
         # A digest file that is not text is no digest.
         self.assertEqual((run.digest_of(b"sha256:ab\n"), run.digest_of(b"\xff"), run.digest_of(None)),
                          ("sha256:ab", None, None))
         # Only its newline is dropped, and a file longer than a digest file is none, whatever it starts with.
-        self.assertEqual((run.digest_of(b"sha256:ab \n"), run.digest_of(b"a" * 128), run.digest_of(b"a" * 128 + b"\n")),
-                         ("sha256:ab ", "a" * 128, None))
+        self.assertEqual((run.digest_of(b"sha256:ab \n"), run.digest_of(b"a" * 128), run.digest_of(b"a" * 128 + b"\n"),
+                          run.digest_of(b"sha256:ab\n\n")),
+                         ("sha256:ab ", "a" * 128, None, "sha256:ab\n"))
         # At most the bytes asked for are read, and a file that is not regular is not waited on.
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "advice").mkdir()

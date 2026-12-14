@@ -174,7 +174,8 @@ def digest_of(data):
     """The digest the advise step wrote beside a Result, its newline aside, or None; a file longer than DIGEST bytes
     is none, so a file read cut short is never taken."""
     try:
-        return data.decode("ascii").rstrip("\n") if isinstance(data, bytes) and len(data) <= DIGEST else None
+        text = data.decode("ascii") if isinstance(data, bytes) and len(data) <= DIGEST else None
+        return text[:-1] if text and text.endswith("\n") else text
     except UnicodeDecodeError:
         return None
 
