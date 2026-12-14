@@ -4524,7 +4524,8 @@ class Entry(unittest.TestCase):
         def effects(transport, *args, **kwargs):
             for path in (listed, artifact, artifact):
                 transport.send({"method": "GET", "path": path})
-            return {"applied": [], "read": [], "at": {}, "items": {"r_01JA7Q": {"number": 42}}, "whole": True}
+            return {"applied": [{"run": "r_01JA7Q"}], "read": ["r_01JA7Q"], "at": {"r_01JA7Q": "2026-10-11T05:00:00Z"},
+                    "items": {"r_01JA7Q": {"repo": "o/r", "type": "pull_request", "number": 42}}, "whole": True}
 
         def written(transport, *args, **kwargs):
             for path in (listed, listed, artifact):
@@ -4539,7 +4540,8 @@ class Entry(unittest.TestCase):
             both = entry.recorded_effects(Answers(), config, None, [], "2026-10-11T06:00:00Z", from_passes, lambda s: None,
                                           entry.Stages(ticking(), said))
         # Each Run's item reaches reconciliation beside its record (issue 381).
-        self.assertEqual(both["items"], {"r_01JA7Q": {"number": 42}})
+        self.assertEqual(both["items"], {"r_01JA7Q": {"repo": "o/r", "type": "pull_request", "number": 42}})
+        self.assertEqual((both["applied"], both["read"]["runs"]), ([{"run": "r_01JA7Q"}], ["r_01JA7Q"]))
         lines = [json.loads(line) for line in said.getvalue().splitlines()]
         self.assertEqual([(l["stage"], l.get("count")) for l in lines],
                          [("poller", None), ("poller_list", 2), ("poller_artifacts", 1),

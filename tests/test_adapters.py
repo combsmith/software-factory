@@ -7558,12 +7558,25 @@ class EffectsRecorded(unittest.TestCase):
         # Run's item, which is told beside it (issue 381).
         acts = {"enqueue": "enqueue-merge", "dequeue": "dequeue-merge", "resolve_thread": "resolve-thread"}
         queued = dict(done, effects=[{"id": "e%d" % (n + 1), "type": kind, "state": "applied", "key": "K", "reason": None}
-                                     for n, kind in enumerate(list(acts) + ["comment"])])
-        for intent, kept in [("review-change", []), ("issue-approval", [])] + [(intent, [kind]) for kind, intent in acts.items()]:
+                                     for n, kind in enumerate(list(acts) + ["approve", "comment"])])
+        # A queue Run vouches for no approval, and the approving act for no queue act.
+        for intent, kept in [("review-change", []), ("issue-approval", ["approve"])] + [(intent, [kind]) for kind, intent in acts.items()]:
             got = read(listed_runs(run(self.RUN, intent=intent, item=dict(lens_run(self.RUN)["item"], number=27))),
                        *applied_stored("o/r", 39100000000, queued))
             self.assertEqual([e["type"] for e in got["applied"][0]["effects"]], kept + ["comment"], intent)
             self.assertEqual(got["items"], {self.RUN: {"repo": "o/r", "type": "pull_request", "number": 27}})
+        # Each Run of a pass is held to its own Intent and told its own item, whichever is read first.
+        pair = [run(self.RUN, intent="enqueue-merge", item=dict(lens_run(self.RUN)["item"], number=27)),
+                run("r_01JA7Z", intent="review-change", item=dict(lens_run(self.RUN)["item"], number=28))]
+        for first, second in (pair, pair[::-1]):
+            got = read(listed_runs(first, second), *applied_stored("o/r", 39100000000, dict(queued, run=first["run"])),
+                       *applied_stored("o/r", 39100000001, dict(queued, run=second["run"])))
+            self.assertEqual({a["run"]: [e["type"] for e in a["effects"]] for a in got["applied"]},
+                             {self.RUN: ["enqueue", "comment"], "r_01JA7Z": ["comment"]})
+            self.assertEqual({r: i["number"] for r, i in got["items"].items()}, {self.RUN: 27, "r_01JA7Z": 28})
+        # The port's list of the queue App's acts is the one the pass dispatches them by.
+        from controller import writes
+        self.assertEqual(applied.QUEUE, writes.QUEUE_INTENTS)
         # A pass reads no more than `most`: the rest is short until a later one.
         two = listed_runs(run(self.RUN), run("r_01JA7Z"))
         got = read(two, *applied_stored("o/r", 39100000000, done), *applied_stored("o/r", 39100000001, lens_applied("r_01JA7Z")), most=1)
