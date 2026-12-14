@@ -7566,10 +7566,10 @@ class Context(unittest.TestCase):
         root = tree({"docs/decisions/0002-y.md": "", "docs/decisions/sub/x.md": "", "tools/here.py": "",
                      "tests/test_x.py": "def test_y():\n    pass\n"})
 
-        def found(status=replaced, decision="X.", boundary="B", check=kept, name="docs/decisions/0001-x.md"):
+        def found(status=replaced, decision="X.", boundary="B", check=kept, name="docs/decisions/0001-x.md", said=False):
             text = ("# 0001. X\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\nY.\n\n## Boundaries\n\n"
                     "| Boundary | Check |\n|---|---|\n| %s | %s |\n" % (status, decision, boundary, check))
-            return check_context._references(root / name, text, root)
+            return text if said else check_context._references(root / name, text, root)
         gone = ("`tools/gone.py`", "Run python3 -m tools.gone.", "`tests/test_x.py::test_gone`", "[it](../gone.md)")
         for words in gone:
             self.assertEqual(found(decision=words), [], words)
@@ -7589,6 +7589,14 @@ class Context(unittest.TestCase):
         for name in ("docs/decisions/x.md", "docs/decisions/sub/0001-x.md", "docs/0001-x.md"):
             self.assertEqual(len(found(decision=gone[0], name=name)), 1, name)
         self.assertTrue(caught(found(decision="Fixed in #12."), "a bare issue or pull-request number"))
+        # What may change is read as tools/check_decisions.py tells it: a Status paragraph that runs into a heading, a
+        # fenced table under Boundaries, and the one heading spelt exactly, though a later one is spelt nearly so.
+        fenced = "| a | `tools/gone.py` |\n```\n\n| Boundary | Check |\n|---|---|\n| B | " + kept
+        again = "`tools/gone.py` |\n\n##  Boundaries\n\n| Boundary | Check |\n|---|---|\n| B | " + kept
+        for odd in (dict(status=replaced + "\n## Decision\n`tools/gone.py`"), dict(boundary="B |\n```\n" + fenced),
+                    dict(check=again)):
+            self.assertEqual(len(found(**odd)), 1, odd)
+            self.assertEqual(len(check_decisions.parse(found(said=True, **odd))), 3, odd)
 
     def test_a_number_without_its_title_is_caught(self):
         def found(text):

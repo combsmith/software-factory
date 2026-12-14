@@ -434,10 +434,10 @@ def _words(text: str) -> int:
 
 
 def _status(text: str) -> tuple:
-    """A record's Status, its first paragraph, and that paragraph line by line. The Status is all that comes before the
-    first section, its lines joined; it replaces, or was replaced, only as its first paragraph says, which is the Status
-    tools/check_decisions.py reads (issue 1780). Sections are told as `_sections` and tools/check_decisions.py tell
-    them: a fenced line opens none."""
+    """A record's Status and its first paragraph. The Status is all that comes before the first section, its lines
+    joined; it replaces, or was replaced, only as its first paragraph says, which is the Status tools/check_decisions.py
+    reads (issue 1780). Sections are told as `_sections` and tools/check_decisions.py tell them: a fenced line opens
+    none."""
     lines, fenced, cut = text.splitlines(), False, None
     for at, line in enumerate(lines):
         fenced = fenced != line.startswith("```")
@@ -449,20 +449,27 @@ def _status(text: str) -> tuple:
     start = next((i for i, line in enumerate(lines) if line.strip()), len(lines))
     end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
     first = " ".join(" ".join(lines[start:end]).split())
-    return status, first, "\n".join(lines[start:end])
+    return status, first
 
 
 def _editable(text: str) -> str:
-    """What a replaced record may still change: its Status's first paragraph and each Boundary row's Check cell."""
-    rows = _rows(dict(_sections(text, "## ")).get("Boundaries", ""))
-    return "\n".join([_status(text)[2]] + [cell for cells in rows for cell in cells[-1:]])
+    """What a replaced record may still change: the paragraph its Status opens, and each Boundary row's Check cell. Both
+    are read no narrower than `parse` in tools/check_decisions.py tells them, which lets them change: the paragraph to
+    its first blank line though a heading comes sooner, and every table line under the Boundaries heading, fenced or
+    not."""
+    lines = [line.rstrip() for line in text.splitlines()]
+    start = next((i for i in range(1, len(lines)) if lines[i]), len(lines))
+    end = next((i for i in range(start, len(lines)) if not lines[i]), len(lines))
+    under = lines[lines.index("## Boundaries"):] if "## Boundaries" in lines else []
+    table = [line for line in under if line.lstrip().startswith("|")]
+    return "\n".join(lines[start:end] + [cell for line in table for cell in _cells(line)[-1:]])
 
 
 def _budget(where: str, text: str, sections: list, ruled: bool) -> list:
     """Why a record from BUDGET_FROM on is over its budget of words, rows or mutants, or, if `ruled`, names no ruler:
     nothing where it is neither. A section given twice is counted whole, and a heading of one # after the title, which
     would end a section unread, is refused (issue 1174)."""
-    status, first, _ = _status(text)
+    status, first = _status(text)
     parts = {name: "\n\n".join(body for heading, body in sections if heading == name)
              for name in ("Decision", "Why", "Boundaries")}
     problems = ["%s: a heading '%s' after the title; a record's one heading of one # is its title" % (where, line)
