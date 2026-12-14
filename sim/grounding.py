@@ -322,6 +322,7 @@ RULES = (
      "draft", ("P-33",), ("trials/P-33.json", "trials/P-33.port.json"), None),
     # trials/P-33.json: pull request 38 marked ready, converted to a draft and marked ready again, each its own event a
     # second or two apart; pull request 37, opened as a draft, has none (decision 0141).
+    # trials/P-33.port.json: 38's REST timeline.
     ("a_draft_change_is_timed", "A pull request's timeline gives each conversion to a draft and each marking ready as an "
      "event of its own, with its time to the second; one opened as a draft has no event for it", ("P-33",),
      ("trials/P-33.json", "trials/P-33.port.json"), None),
@@ -341,6 +342,7 @@ RULES = (
      "as an event of its own with its time, a merge's close among them, and a reopening clears its closed_at",
      ("P-61",), "trials/P-61.json", None),
     # trials/P-61.json: a type set, changed and removed, each its own timed event, the change naming the type before it.
+    # trials/P-72.json: the same in the issues port's own query, each listed a read late.
     ("a_type_change_is_timed", "An issue's timeline gives each setting, change and removal of its type as an event of "
      "its own with its time to the second, and the type before and after", ("P-61", "P-72"),
      ("trials/P-61.json", "trials/P-72.json"), None),

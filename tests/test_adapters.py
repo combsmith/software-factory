@@ -6594,8 +6594,8 @@ class Contract(unittest.TestCase):
             and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"]
 
     def draft_changes_read(self) -> bool:
-        """P-33: pull request 38's three draft changes, and none on 37, opened as a draft. P-33.port: the linked read
-        gives the same three from 38's REST timeline, and its flag at a time from them."""
+        """P-33.port: the linked read gives 38's three draft changes from its REST timeline, and its flag at a time
+        from them. That 37, opened as a draft, has none is P-33's own read: its REST timeline is owed (issue 1932)."""
         opened = body("P-33", 0)["data"]["repository"]
         recorded = [(n["__typename"], n["createdAt"]) for n in opened["open"]["timelineItems"]["nodes"]]
         events, whole = timeline.events(github.Replay(self.p33_port("rest")),
@@ -6607,12 +6607,12 @@ class Contract(unittest.TestCase):
             ("ready_for_review", "2026-10-20T21:15:06Z")] \
             and [c["at"] for c in changes] == [at for _, at in recorded] \
             and [kind for kind, _ in recorded] == ["ReadyForReviewEvent", "ConvertToDraftEvent", "ReadyForReviewEvent"] \
-            and [linked.draft_at(now, "2026-10-20T21:15:0%dZ" % s) for s in (5, 6, 7)] == [True, True, False] \
+            and [linked.draft_at(now, "2026-10-20T21:15:0%dZ" % s) for s in (4, 5, 6, 7)] == [True, True, True, False] \
             and opened["draft"]["isDraft"] is True and opened["draft"]["timelineItems"]["nodes"] == []
 
     def type_changes_read(self) -> bool:
-        """P-72: the issues port's own query reads issue 130's three changes of type, one more at each read. P-61: issue
-        123's three name their types where the port's table looks for them."""
+        """P-72: the issues port's own query reads issue 130's three changes of type, each listed one read late, as
+        GitHub times it. P-61: issue 123's three name their types where the port's table looks for them."""
         reads = [issues.edits(replay("P-72", at), canary(), 130) for at in (5, 7, 9, 11)]
         p61 = [n for n in body("P-61", 10)["data"]["repository"]["issue"]["timelineItems"]["nodes"]
                if n["__typename"] in issues.TYPED]
@@ -6623,7 +6623,7 @@ class Contract(unittest.TestCase):
             {"from": "Task", "to": "Bug", "at": "2026-11-20T16:25:49Z"},
             {"from": "Bug", "to": None, "at": "2026-11-20T16:25:54Z"}] \
             and [r["type_events"] for r in reads] == [last[:n] for n in range(4)] \
-            and named == [(c["from"], c["to"]) for c in last] \
+            and named == [(None, "Task"), ("Task", "Bug"), ("Bug", None)] \
             and all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", n["createdAt"]) for n in p61)
 
     def label_actor_read(self) -> bool:
