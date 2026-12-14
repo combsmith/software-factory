@@ -52,7 +52,7 @@ def recorded(case: dict, run: str, config: dict) -> tuple:
     and a copy of the configuration with the hand-over on (issue 948); else `(None, config)`. Nothing asks a reader."""
     said = case.get("advisory")
     harness = config["harness"]
-    names = [lens for lens in harness.get("advisory", []) if lens in harness.get("readers", {})]
+    names = [lens for lens in harness.get("advisory", []) if lens in harness.get("readers", {})][:tasks.READS]
     present = [lens for lens in names if isinstance(said, dict) and lens in said]
     if not present:
         return None, config

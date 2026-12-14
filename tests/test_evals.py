@@ -2698,6 +2698,11 @@ class EvalJob(unittest.TestCase):
             return dict(said, release="factory/v0.0.9")
         replayed = dict(case, advisory={"astra": recorded_for("astra"), "kimi": recorded_for("kimi")})
         self.assertEqual(validate(replayed, eval_result.schemas()["eval-case"], schemas=eval_result.schemas()), [])
+        # A recording that breaks advice/1, read or not, makes the case unreadable.
+        for broken in ({"astra": 17}, {"astra": {k: v for k, v in recorded_for("astra").items() if k != "run"}},
+                       {"coderabbit": 17}):
+            self.assertNotEqual(validate(dict(case, advisory=broken), eval_result.schemas()["eval-case"],
+                                         schemas=eval_result.schemas()), [], broken)
         handed = (ROOT / "roles" / "pr-review" / "advisory-handed.md").read_text(encoding="utf-8").split("\n")[0]
 
         def asked_with(one):
@@ -2724,6 +2729,17 @@ class EvalJob(unittest.TestCase):
         self.assertEqual((sorted(advised), told["harness"][task.HAND_OVER], config),
                          (["astra"], True, {"release": "factory/v0.1.0", "harness": {"advisory": ["astra"], "readers": {"astra": {}}}}))
         self.assertIsNot(json.loads((ROOT / "config" / "harness.json").read_text()).get(task.HAND_OVER), True)
+        # What is handed is the recording as it was, but for its Run and Release.
+        self.assertEqual(json.loads(advised["astra"][0]),
+                         dict(recorded_for("astra"), run="r_00000000000000A1", release="factory/v0.1.0"))
+        # A reader configured but not asked for is not read either.
+        narrow = {"release": "factory/v0.1.0", "harness": {"advisory": ["astra"], "readers": {"astra": {}, "kimi": {}}}}
+        only_kimi = dict(case, advisory={"kimi": recorded_for("kimi")})
+        self.assertEqual(step.recorded(only_kimi, "r_00000000000000A1", narrow), (None, narrow))
+        # Only the Lenses the Task reads are: one past them switches nothing on.
+        many = [str(n) for n in range(task.READS)] + ["astra"]
+        wide = {"release": "factory/v0.1.0", "harness": {"advisory": many, "readers": {lens: {} for lens in many}}}
+        self.assertEqual(step.recorded(replayed, "r_00000000000000A1", wide), (None, wide))
         # A recorded read that does not hold is unread, and says why; the case is still reviewed.
         other = recorded_for("astra")
         other["findings"] = [dict(f, content_id="sha256:" + "0" * 64) for f in other["findings"]]
@@ -2732,8 +2748,10 @@ class EvalJob(unittest.TestCase):
         # A gate set's case that carries reads is not its case, and is not asked.
         asked = []
         gated = job.unhanded(lambda one: asked.append(one) or "asked")
-        with self.assertRaises(job.Stop):
-            gated(replayed)
+        for carried in (replayed, dict(case, advisory={})):
+            with self.assertRaises(job.Stop) as stopped:
+                gated(carried)
+            self.assertEqual(stopped.exception.code, "not_this_set")
         self.assertEqual((gated(case), asked), ("asked", [case]))
         # And a gate set is scored only through it.
         given = []
@@ -2741,8 +2759,19 @@ class EvalJob(unittest.TestCase):
                 mock.patch.object(job, "gate_set", return_value=True), mock.patch.object(job, "written_out", return_value="out"), \
                 mock.patch.object(job, "gate_scored", side_effect=lambda kept, found, place, review, *rest: given.append(review) or ()):
             self.assertEqual(job.score({}, ROOT, ROOT, lambda one: "asked"), "out")
-        with self.assertRaises(job.Stop):
+        with self.assertRaises(job.Stop) as stopped:
             given[0](replayed)
+        self.assertEqual(stopped.exception.code, "not_this_set")
+        # A development set is scored through the review itself, so its replay's case is asked.
+
+        def held(found, fetched, place, review, *rest):
+            given.append(review)
+            raise KeyError("scored")
+        with mock.patch.object(job, "_planned", return_value=([], {}, None)), mock.patch.object(job, "_read", return_value={}), \
+                mock.patch.object(job, "gate_set", return_value=False), mock.patch.object(job, "assess", side_effect=held), \
+                self.assertRaises(KeyError):
+            job.score({}, ROOT, ROOT, lambda one: "asked")
+        self.assertEqual(given[-1](replayed), "asked")
         # Nothing on the eval path reaches a reader.
         source = (ROOT / "harness" / "eval" / "run.py").read_text()
         self.assertFalse(any(name in source for name in ("adapters import azure", "import advise", "azure.Live")))

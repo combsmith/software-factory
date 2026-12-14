@@ -1079,4 +1079,7 @@ MUTANTS = [
      '', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
     ("a gate set is scored without its hold on recorded reads", 'harness/eval/__init__.py',
      '        review = unhanded(review)\n', '', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    ("a development set is held off its replay's recorded reads too", 'harness/eval/__init__.py',
+     '    if gate_set(found):\n        review = unhanded(review)\n', '    review = unhanded(review)\n    if gate_set(found):\n',
+     ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
 ]
