@@ -89,5 +89,33 @@
     }
   ],
   "repos_left_out": 2,
-  "read_on": "2026-11-01"
+  "read_on": "2026-11-01",
+  "token": {
+    "id": 2542005,
+    "name": "combsmith-sf-approver",
+    "stored_as": "APPROVER_TOKEN",
+    "repository_selection": "all",
+    "permissions": {
+      "repository": {
+        "actions_variables": "read",
+        "contents": "read",
+        "issues": "read",
+        "metadata": "read",
+        "pull_requests": "write"
+      },
+      "organization": {}
+    },
+    "expires_on": null,
+    "read_on": "2026-12-14",
+    "read_from": "browser: org settings, Personal access tokens, Active tokens, read by the org owner",
+    "reported": [
+      {
+        "permission": "issues",
+        "level": "read",
+        "on": "2026-12-14",
+        "how": "reported by the org owner on 2026-12-14 after widening"
+      }
+    ],
+    "read_again": "at each rotation, the org owner reads the new token's page there and writes it here"
+  }
 }

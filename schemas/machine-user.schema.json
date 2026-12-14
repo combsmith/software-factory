@@ -15,7 +15,8 @@
     "team_repo_grants",
     "repos",
     "repos_left_out",
-    "read_on"
+    "read_on",
+    "token"
   ],
   "properties": {
     "schema": {
@@ -120,6 +121,126 @@
     "read_on": {
       "type": "string",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "token": {
+      "description": "The fine-grained token the approving act holds, as the org owner read its grants on GitHub (issue 1018). The API answers 404 to a user's login, so it is read in the browser. Its reach is recorded as read: a write beyond pull requests is refused here. Reads are not bounded by the ruling: any repository permission may be held at read",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "stored_as",
+        "repository_selection",
+        "permissions",
+        "expires_on",
+        "read_on",
+        "read_from",
+        "reported",
+        "read_again"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
+        "stored_as": {
+          "const": "APPROVER_TOKEN"
+        },
+        "repository_selection": {
+          "description": "GitHub's `repository_selection`: `all` is every repo, now and later, the machine user can reach in the org",
+          "enum": [
+            "all",
+            "subset"
+          ]
+        },
+        "permissions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "organization"
+          ],
+          "properties": {
+            "repository": {
+              "description": "Each repository permission and its level, by GitHub's names, as config/apps.json writes them. Only pull requests may be written: the approval",
+              "type": "object",
+              "properties": {
+                "pull_requests": {
+                  "enum": [
+                    "read",
+                    "write"
+                  ]
+                }
+              },
+              "additionalProperties": {
+                "const": "read"
+              }
+            },
+            "organization": {
+              "description": "No organization permission",
+              "const": {}
+            }
+          }
+        },
+        "expires_on": {
+          "description": "The day it expires; null for none. config/credential-ages.json holds the expiry its alert reads",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "read_on": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "read_from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reported": {
+          "description": "Each grant the org owner reported changed after the read, with its day and how",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "permission",
+              "level",
+              "on",
+              "how"
+            ],
+            "properties": {
+              "permission": {
+                "type": "string",
+                "pattern": "^[a-z_]+$"
+              },
+              "level": {
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              },
+              "on": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              "how": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "read_again": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   }
 }
