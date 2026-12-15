@@ -15,12 +15,14 @@ import io
 import json
 import os
 import pathlib
+import random
 import sys
 import tempfile
 import unittest
 import unittest.mock
+import zlib
 
-from adapters import acceptance, effects, github, keyword_spans, records
+from adapters import acceptance, effects, github, keyword_spans, passes, records
 import controller.__main__ as entry
 from controller import configuration, pass_, shared
 from controller import credentials as credentials_
@@ -1070,6 +1072,15 @@ class Record(unittest.TestCase):
                          (10000, []))
         self.assertEqual(pass_.left_entries([issue_(1)], ["issue_budget"], ({}, None, {}), None), [
             {"item": issue_(1), "code": "issue_budget"}])
+        # The room counts what each entry wrote, not the most one may: sixty entries of one span all carry.
+        small = {n: (1, 1) for n in range(1, 61)}
+        self.assertEqual(sum("spans" in e for e in pass_.left_entries(
+            [issue_(n) for n in small], ["issue_budget"] * 60, ({}, None, {}), before(small))), 60)
+        # A pull request's two spans keep their order through a skip and a read back.
+        two = pass_.left_entry(issue_(7), "issue_budget", ({}, None, {}), before({7: (1, 2)}), 10000)
+        self.assertEqual(two["spans"], [{"number": 1, "keyword_spans": [span(0), span(1)]}])
+        self.assertEqual(keyword_spans.read([{"issues": [], "alerts": [], "left_out": [two]}], issue_(7)),
+                         ({1: [span(0), span(1)]}, True))
         # A record at the bound is held to its schema.
         record = dict(json.loads((ROOT / "examples" / "pass.json").read_text()), left_out=entries)
         self.assertEqual(shared.errors(record, "pass"), [])
@@ -1077,7 +1088,22 @@ class Record(unittest.TestCase):
         refused = lambda spans: bool(shared.errors(dict(record, left_out=[dict(entries[0], spans=spans)]), "pass"))
         self.assertEqual([refused([row] * 25), refused([row] * 26), refused([dict(row, keyword_spans=[span(1)] * 9)]),
                           refused([dict(row, keyword=True)]), refused([dict(row, keyword_spans=[])]),
-                          refused([{"number": 1}])], [False, True, True, True, True, True])
+                          refused([{"number": 1}]), refused([{"keyword_spans": [span(1)]}]),
+                          refused([dict(row, keyword_spans=[{"seen_at": test_issue.at(1)}])]),
+                          refused([dict(row, keyword_spans=[{"gone_at": test_issue.at(1)}])]),
+                          refused([dict(row, keyword_spans=[dict(span(1), seen_by="x")])])],
+                         [False, True, True, True, True, True, True, True, True, True])
+        # Written as a pass writes it, every time and number its own, such a record stays far under what a pass reads
+        # of one (`adapters/passes.py`), raw and zipped as the upload zips it (deflate, level 6).
+        rand = random.Random(985)
+        when = lambda: (datetime.datetime(2026, 1, 1) + datetime.timedelta(seconds=rand.randrange(10 ** 8))).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        own = [dict(e, spans=[{"number": rand.randrange(10 ** 6, 10 ** 7), "keyword_spans": [
+            {"seen_at": when(), "gone_at": when()} for _ in row["keyword_spans"]]} for row in e["spans"]])
+               if "spans" in e else e for e in entries]
+        written = (json.dumps(dict(record, left_out=own), indent=2, sort_keys=True) + "\n").encode()
+        self.assertLess(len(written) * 2, passes.HELD)
+        self.assertLess(len(zlib.compress(written, 6)) * 4, github.PASSED)
 
 
 class Context(unittest.TestCase):

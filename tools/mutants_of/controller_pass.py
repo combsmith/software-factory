@@ -733,4 +733,7 @@ MUTANTS = [
     ("a record's last span of room is not given", 'controller/pass_.py', 'sum(sizes) <= room:', 'sum(sizes) < room:', CARRY_BOUND),
     ("each entry is given the whole record's room", 'controller/pass_.py',
      '        room -= sum(len(row["keyword_spans"])', '        room == sum(len(row["keyword_spans"])', CARRY_BOUND),
+    ("each entry that carries is charged the most it may", 'controller/pass_.py',
+     'room -= sum(len(row["keyword_spans"]) for row in out[-1].get("spans", ()))',
+     'room -= SPANS_PULLS * SPANS_EACH if "spans" in out[-1] else 0', CARRY_BOUND),
 ]
