@@ -10153,12 +10153,14 @@ class KeywordSpans(unittest.TestCase):
                 self.assertEqual(self.spans(dict(twice, left_out=both)), ({}, None))
         # Another issue's copy is not this one's.
         theirs = self.left((7, [span(1)]))
-        theirs["left_out"][0]["item"] = dict(self.ITEM, number=42)
-        self.assertEqual(self.spans(theirs), ({}, True))
+        for other in (dict(self.ITEM, number=42), dict(self.ITEM, repo="o/s")):
+            theirs["left_out"][0]["item"] = other
+            self.assertEqual(self.spans(theirs), ({}, True), other)
         # A malformed copy gives no time.
         for bad in ({}, {7: [span(1)]}, "x", None, ["x"], [[["number", 7], ["keyword_spans", [span(1)]]]], [{"number": 7}],
                     [{"number": 7, "keyword_spans": {}}], [{"number": 7, "keyword_spans": [span(1), "x"]}],
-                    [{"number": 7, "keyword_spans": [span(1)]}] * 2,
+                    [{"number": 7, "keyword_spans": [span(1)]}, {"number": 8, "keyword_spans": [span(2)]},
+                     {"number": 7, "keyword_spans": [span(3)]}],
                     [{"number": 7, "keyword_spans": [[["seen_at", minute(1)], ["gone_at", None]]]}]):
             wrong = self.left()
             wrong["left_out"][0]["spans"] = bad

@@ -1088,8 +1088,9 @@ class Record(unittest.TestCase):
                           refused([dict(row, keyword=True)]), refused([dict(row, keyword_spans=[])]),
                           refused([{"number": 1}]), refused([{"keyword_spans": [span(1)]}]),
                           refused([dict(row, keyword_spans=[{"seen_at": test_issue.at(1)}])]),
+                          refused([dict(row, keyword_spans=[{"gone_at": test_issue.at(1)}])]),
                           refused([dict(row, keyword_spans=[dict(span(1), seen_by="x")])])],
-                         [False, True, True, True, True, True, True, True, True])
+                         [False, True, True, True, True, True, True, True, True, True])
         # Such a record stays under what a pass reads of one (`adapters/passes.py`), zipped too: its times
         # and numbers have one width, so no record at the bound is longer, and zipping never adds much.
         raw = json.dumps(record).encode()

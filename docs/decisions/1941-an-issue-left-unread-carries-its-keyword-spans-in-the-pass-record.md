@@ -62,4 +62,5 @@ Spans read two records. With more open issues than two budgets read, about forty
 | The schema refuses a carried pull request without its spans | `tests/test_controller.py::Record.test_carried_keyword_spans_are_bounded`, `schemas/pass.schema.json`, mutant: "a carried pull request may come without its spans" |
 | The schema refuses a carried pull request without its number | `tests/test_controller.py::Record.test_carried_keyword_spans_are_bounded`, `schemas/pass.schema.json`, mutant: "a carried pull request may come without its number" |
 | The schema refuses a carried span without its end | `tests/test_controller.py::Record.test_carried_keyword_spans_are_bounded`, `schemas/pass.schema.json`, mutant: "a carried span may come without its end" |
+| The schema refuses a carried span without its start | `tests/test_controller.py::Record.test_carried_keyword_spans_are_bounded`, `schemas/pass.schema.json`, mutant: "a carried span may come without its start" |
 | The schema refuses a carried span's property not named | `tests/test_controller.py::Record.test_carried_keyword_spans_are_bounded`, `schemas/pass.schema.json`, mutant: "a carried span may carry more" |
