@@ -15,10 +15,12 @@ import io
 import json
 import os
 import pathlib
+import random
 import sys
 import tempfile
 import unittest
 import unittest.mock
+import zlib
 
 from adapters import acceptance, effects, github, keyword_spans, passes, records
 import controller.__main__ as entry
@@ -1091,11 +1093,17 @@ class Record(unittest.TestCase):
                           refused([dict(row, keyword_spans=[{"gone_at": test_issue.at(1)}])]),
                           refused([dict(row, keyword_spans=[dict(span(1), seen_by="x")])])],
                          [False, True, True, True, True, True, True, True, True, True])
-        # Such a record stays under what a pass reads of one (`adapters/passes.py`), zipped too: its times
-        # and numbers have one width, so no record at the bound is longer, and zipping never adds much.
-        raw = json.dumps(record).encode()
-        self.assertLess(len(raw) * 2, passes.HELD)
-        self.assertLess(len(raw) * 1.01, github.PASSED)
+        # Written as a pass writes it, every time and number its own, such a record stays far under what a pass reads
+        # of one (`adapters/passes.py`), raw and zipped as the upload zips it (deflate, level 6).
+        rand = random.Random(985)
+        when = lambda: (datetime.datetime(2026, 1, 1) + datetime.timedelta(seconds=rand.randrange(10 ** 8))).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        own = [dict(e, spans=[{"number": rand.randrange(10 ** 6, 10 ** 7), "keyword_spans": [
+            {"seen_at": when(), "gone_at": when()} for _ in row["keyword_spans"]]} for row in e["spans"]])
+               if "spans" in e else e for e in entries]
+        written = (json.dumps(dict(record, left_out=own), indent=2, sort_keys=True) + "\n").encode()
+        self.assertLess(len(written) * 2, passes.HELD)
+        self.assertLess(len(zlib.compress(written, 6)) * 4, github.PASSED)
 
 
 class Context(unittest.TestCase):
