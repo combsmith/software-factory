@@ -21159,6 +21159,7 @@ elif "/issues/" in url:""", 1)
             {"position": 1, "state": "QUEUED", "pullRequest": {"number": 9801}}]}}] * 2)
         self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
         self.assertTrue(all(texts["redacted-%d" % n].strip() for n in (1, 4)))
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o700)
 
     def test_a_mint_answered_other_access_than_asked_reads_nothing_and_its_token_is_revoked(self):  # issue 1028
         for flag, where, other in (("mint.more", "permissions", None), ("mint.all", "repository_selection", "all"),

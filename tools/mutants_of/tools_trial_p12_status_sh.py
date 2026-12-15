@@ -1201,6 +1201,7 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-98 may write OUT inside the repo", P98, 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', (P98_REFUSED,)),
     ("P-98 takes an OUT another made after the check", P98, 'if ! mkdir -m 700 "$out"; then', 'if ! mkdir -p -m 700 "$out"; then',
      ("tests.test_tools.OutputMadeAlone.test_an_output_directory_made_after_the_check_is_refused_and_nothing_is_written_through_it",)),
+    ("P-98 makes OUT for others to read", P98, 'if ! mkdir -m 700 "$out"; then', 'if ! mkdir "$out"; then', (P98_EACH,)),
     ("P-98 makes OUT under a directory its group can write to", P98,
      '\\( -perm -0020 -o -perm -0002 \\) ! -perm -1000', '-perm -0002 ! -perm -1000', (STICKY,)),
     ("P-98 makes OUT under a directory others can write to", P98,
