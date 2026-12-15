@@ -418,10 +418,10 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     Run's report over its mapped lines (decision 0185); None where settled, `Unanswered` where a read may yet be whole
     (decision 1994). `runs` is this job's."""
     # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
-    # A Run with no head given skips the date.
-    if any(not isinstance(heads, dict) or not isinstance(heads.get(r["run"]), str)
-           or not pull.SHA.fullmatch(heads[r["run"]]) for r in read or ()):
-        raise Unanswered("a Run's head is not known")
+    if read is None:
+        return None
+    if not isinstance(heads, dict):     # a head not known may yet be read: no Run is settled without one (decision 1994)
+        raise Unanswered("the Runs' heads are not known")
     out = {}
     for at, run in enumerate(read or ()):
         notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
@@ -477,8 +477,9 @@ def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     if floor is None:     # with no floor the list would be read past its slices, and never whole
         raise Unanswered("the item's creation or the job's time is not known")
     # Listed here, with the transport and repo the reads below use: only then is a 404 on a run or a compare lasting.
-    runs = records.runs(transport, repo, branch, workflows, dispatcher, sleep=sleep,
-                        on={"repo": repo, "type": "pull_request", "number": number}, floor=floor)
+    runs = records.runs(transport, repo, branch, workflows, dispatcher, sleep=sleep, floor=floor, outcomes=False)
+    if runs.get("complete") is not True:     # a Run listed short may yet be read: no settled none is written of it
+        raise Unanswered("the item's Runs were not listed whole")
     read = recorded(transport, repo, runs, number, lenses)
     return {"runs": read, "rulings": rulings(read, owner), "later": later(transport, repo, runs, read, heads),
             "places": places(transport, repo, number),

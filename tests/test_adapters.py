@@ -12538,7 +12538,7 @@ class PushedLines(unittest.TestCase):
                              ({self.RUN: self.FIRST, self.LATER: self.SECOND}, [gone])):
             got = self.later(found, later=again, heads=heads)
             self.assertEqual([got[f] for f in ("f_5", "f_7", "f_b", "f_c")], [none] * 4, heads)
-        self.assertEqual(closed.later(github.Replay([]), self.REPO, {}, None, {}), {})
+        self.assertIsNone(closed.later(github.Replay([]), self.REPO, {}, None, {}))
         # A Finding with no lines, or lines that run backwards, is no place: neither answer, and never reported again.
         found = closed.pushed(replay("P-89", 4, 5), self.REPO, self.FIRST, self.SECOND)
         for where in ({}, {"path": "p89/a.md"}, {"path": "p89/a.md", "start_line": 6, "end_line": 4}):
@@ -12630,13 +12630,20 @@ class PushedLines(unittest.TestCase):
                                                        self.LATER: self.SECOND})
             self.assertEqual((got["f_5"], got["f_7"]), (none, none), contents)
 
-    def test_a_run_given_no_head_skips_the_date(self):
-        read = [{"lens": "astra", "run": self.RUN, "content_id": "sha256:5d0c", "applied": lens_applied(self.RUN)}]
+    def test_a_compared_run_given_no_head_skips_the_date(self):
+        read = [{"lens": "astra", "run": self.RUN, "content_id": "sha256:5d0c", "applied": lens_applied(
+            self.RUN, self.annotation("f_5", "p89/a.md", 5))}]
         runs = listed_runs(lens_run(self.RUN, role="astra"))
-        self.assertEqual(closed.later(Silent(self), self.REPO, runs, read, {self.RUN: self.FIRST}), {})
-        for heads in ({}, {self.RUN: None}, {self.RUN: self.FIRST[:7]}, {self.RUN: self.FIRST.upper()}, [self.FIRST]):
+        none = {"f_5": {"reported_later": None, "lines_changed": None}}
+        for heads in ({}, {self.RUN: None}, {self.RUN: self.FIRST}):     # a Run no compare reads needs no head
+            self.assertEqual(closed.later(Silent(self), self.REPO, runs, read, heads), none, msg=heads)
+        self.assertIsNone(closed.later(Silent(self), self.REPO, runs, None, {}))     # a list never read is settled
+        with self.assertRaises(github.Unanswered):
+            closed.later(Silent(self), self.REPO, runs, read, [self.FIRST])
+        for heads in ({self.RUN: self.FIRST}, {self.RUN: self.FIRST[:7], self.LATER: self.SECOND},
+                      {self.RUN: self.FIRST.upper(), self.LATER: self.SECOND}):
             with self.assertRaises(github.Unanswered, msg=heads):
-                closed.later(Silent(self), self.REPO, runs, read, heads)
+                self.later(heads=heads)
 
 
 class ClosedItem(unittest.TestCase):
@@ -12645,16 +12652,18 @@ class ClosedItem(unittest.TestCase):
     HEAD = "5cc31a1b0a527e530f8d569a04db0fa4576d96c8"
     RUN = "r_0000001A"
 
-    def exchanges(self, merged=None, window=None):
+    def exchanges(self, merged=None, window=None, created=CREATED, age=None):
         repo = canary()
-        mine = nth_run(1, status="completed", conclusion="success",
+        mine = nth_run(1, second=age, status="completed", conclusion="success",
                        name="sf %s#36 review-change pr-review sha256:5d0c %s" % (repo, self.RUN))
-        other = nth_run(2, second=50 * 24 * 60 * 60, status="completed", conclusion="success",
+        other = nth_run(2, second=120 * 24 * 60 * 60, status="completed", conclusion="success",
                         name="sf %s#37 review-change pr-review sha256:5d0c r_0000002A" % repo)
-        floor = records.floor([self.CREATED], self.NOW)
+        failed = nth_run(3, status="completed", conclusion="failure",     # its outcome is never asked for
+                         name="sf %s#37 review-change pr-review sha256:5d0c r_0000003A" % repo)
+        floor = records.floor([created], self.NOW)
         threads = places_answer(trial_threads("P-88", 6), number=36)
         threads["request"]["body"]["variables"].update(owner=repo.partition("/")[0], name=repo.partition("/")[2])
-        found = slice_of([mine, other], 2) + [older_than(floor, 1, row=other)]
+        found = slice_of([mine, failed, other], 3) + [older_than(floor, 1, row=other)]
         found += applied_stored(repo, mine["id"], lens_applied(self.RUN)) + [threads]
         if window is not None:
             listed = passes_listed(window)
@@ -12674,6 +12683,11 @@ class ClosedItem(unittest.TestCase):
         self.assertEqual((got["rulings"], got["later"], sorted(got["places"]), got["overridden"]),
                          ([(self.RUN, lens_applied(self.RUN)["rulings"])], {}, [Closed.A, Closed.B], None))
 
+    def test_an_old_items_runs_are_listed_back_to_its_creation(self):
+        created = "2026-10-01T00:00:00Z"     # its floor 35 days before it, past the job's 45
+        got = self.item(self.exchanges(created=created, age=60 * 24 * 60 * 60), created=created)
+        self.assertEqual([r["run"] for r in got["runs"]], [self.RUN])
+
     def test_a_merged_items_override_is_read_at_the_jobs_time(self):
         merged = "2026-12-07T12:00:00Z"
         self.assertIsNone(self.item(self.exchanges(merged, window=[]), merged)["overridden"])
@@ -12681,13 +12695,22 @@ class ClosedItem(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             self.item(self.exchanges(merged, window=[]), merged)
 
-    def test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date(self):
-        for created in ("2026-12-01", None):
-            with self.assertRaises(github.Unanswered, msg=created):
-                closed.item(Silent(self), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, None,
-                            self.NOW, ("pr-review",), "pr-review", {})
+    def test_an_item_whose_runs_were_not_listed_whole_skips_the_date(self):
+        found = self.exchanges()
+        moved = older_than(records.floor([self.CREATED], self.NOW), 2, row=found[0]["response"]["body"][
+            "workflow_runs"][2])     # a Run dispatched during the read: the counts no longer add up
         with self.assertRaises(github.Unanswered):
-            self.item(self.exchanges(), heads={})
+            self.item([found[0], moved, found[-1]])     # its Run's applied/1 unread, no settled none is written
+        with self.assertRaises(github.Unanswered):
+            self.item([found[0], found[-1]])     # the count past the floor not answered
+
+    def test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date(self):
+        for created, now in (("2026-12-01", self.NOW), (None, self.NOW), (self.CREATED, "2026-12-08")):
+            with self.assertRaises(github.Unanswered, msg=(created, now)):
+                closed.item(Silent(self), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, None,
+                            now, ("pr-review",), "pr-review", {})
+        with self.assertRaises(github.Unanswered):
+            self.item(self.exchanges(), heads=[self.HEAD])
 
 
 if __name__ == "__main__":

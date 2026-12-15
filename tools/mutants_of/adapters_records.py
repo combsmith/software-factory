@@ -5,6 +5,7 @@ from tools.mutants_of.common import BEGAN
 UNREAD_JOBS = ("tests.test_adapters.Records.test_jobs_that_cannot_be_read_say_no_start",)
 BEGUN = ("tests.test_adapters.Records.test_when_a_run_began_is_asked_once_and_kept",)
 KEPT_BEGUN = ("tests.test_adapters.Records.test_what_a_pass_record_holds_of_a_beginning_is_kept",)
+NO_OUTCOMES = ("tests.test_adapters.ClosedItem.test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads",)
 BOUNDED = ("tests.test_adapters.Records.test_the_asking_is_bounded_to_the_items_given",)
 COST_READ = ("tests.test_adapters.Records.test_a_finished_review_runs_advisory_cost_is_read_once_for_the_day_and_never_guessed",)
 
@@ -742,7 +743,7 @@ MUTANTS = [
     ("one fewer failed Run's outcome is read than the most", "adapters/records.py",
      '                        reverse=True)[:most])', '                        reverse=True)[:most and most - 1])', CAPPED),
     ("a read that names no bound is held to the pass's", "adapters/records.py",
-     '         most=None, *, floor=None) -> dict:', '         most=OUTCOMES, *, floor=None) -> dict:', CAPPED),
+     '         most=None, *, floor=None, outcomes=True) -> dict:', '         most=OUTCOMES, *, floor=None, outcomes=True) -> dict:', CAPPED),
     ("a read with no bound is held to the pass's", "adapters/records.py",
      '                        reverse=True)[:most])', '                        reverse=True)[:most or OUTCOMES])', CAPPED),
     ("of two failed Runs that start at once, the lower GitHub id is read", "adapters/records.py",
@@ -789,4 +790,6 @@ MUTANTS = [
      '    before = said_in(previous[-2])[0] if', '    before = said_in(previous[0])[0] if', LIST_FAILED),
     ("the Engine is kept from before where the last lists its Run", "adapters/records.py",
      'for key, told in before.items() if key not in listed}', 'for key, told in before.items()}', LIST_FAILED),
+    ("a list asked for no outcomes reads them", "adapters/records.py",
+     'enumerate(failed if outcomes else ())', 'enumerate(failed)', NO_OUTCOMES),
 ]
