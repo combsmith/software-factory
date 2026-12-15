@@ -19,6 +19,11 @@ DESCENT = ("tests.test_adapters.PushedLines.test_a_compare_is_read_only_where_th
 HUNKS = ("tests.test_adapters.PushedLines.test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed",)
 NEXT = ("tests.test_adapters.PushedLines.test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped",)
 CONTENT = ("tests.test_adapters.PushedLines.test_an_annotation_is_answered_against_its_lenss_next_content_and_none_where_a_content_is_unread",)
+# Decision 1994, part 2: a compare or a later outcome that may yet be read skips the date.
+NEVER_DESCENDS = ("tests.test_adapters.PushedLines.test_a_compare_whose_later_head_never_descends_or_that_renames_maps_nothing",)
+HEAD_SKIPS = ("tests.test_adapters.PushedLines.test_a_later_head_that_may_yet_be_read_skips_the_date",)
+OUTCOME_SKIPS = ("tests.test_adapters.PushedLines.test_a_later_runs_outcome_that_may_yet_be_read_skips_the_date",)
+OUTCOME_NEVER = ("tests.test_adapters.PushedLines.test_a_later_runs_outcome_that_will_never_be_read_shows_nothing",)
 
 TARGETS = ("adapters/closed.py",)
 MUTANTS = [
@@ -171,8 +176,8 @@ MUTANTS = [
      '        if asked == RECORDS:\n            return None\n', '', LISTED),
     ("a merge time that is no moment is read", 'adapters/closed.py',
      '    if not _moment(merged_at):\n        return None\n', '', LISTED),
-    ("a force-pushed head is read as one that descends", 'adapters/closed.py',
-     'DESCENDS = ("ahead", "identical")', 'DESCENDS = ("ahead", "identical", "diverged")', DESCENT),
+    ("a force-pushed head skips the date", 'adapters/closed.py',
+     'SETTLED = ("diverged", "behind")', 'SETTLED = ("behind",)', NEVER_DESCENDS),
     ("a compare behind the earlier head is read", 'adapters/closed.py',
      ' or type(body.get("behind_by")) is not int or body["behind_by"] != 0 ', ' ', DESCENT),
     ("a compare behind by false is read", 'adapters/closed.py',
@@ -182,7 +187,7 @@ MUTANTS = [
     ("a diff that names other files than its compare is read", 'adapters/closed.py',
      ' or sorted(found) != sorted(f["filename"] for f in files)', '', DESCENT),
     ("a diff GitHub did not serve is read", 'adapters/closed.py',
-     '    if text["status"] != 200 or not isinstance(text["body"], str):\n        return None\n', '', DESCENT),
+     'if text["status"] != 200 or not isinstance(text["body"], str):', 'if not isinstance(text["body"], str):', DESCENT),
     ("a renamed file is mapped under its new path", 'adapters/closed.py',
      'named is None or named.group(1) != named.group(2) or', 'named is None or', HUNKS),
     ("an added or deleted file is mapped", 'adapters/closed.py',
@@ -257,10 +262,10 @@ MUTANTS = [
      ' and start <= end else (None, None)', ' else (None, None)', NEXT),
     ("an outcome of another Run is read", 'adapters/closed.py', ' and record["run"] == run \\', ' \\', NEXT),
     ("a Run two GitHub runs name is read by the first", 'adapters/closed.py',
-     'if not isinstance(named, list) or len(named) != 1:', 'if not isinstance(named, list) or not named:', NEXT),
+     '    if len(named) != 1:\n        return False\n', '', NEXT),
     ("a head that is no commit is compared", 'adapters/closed.py',
-     '    if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):\n        return None\n',
-     '    if not all(isinstance(at, str) for at in (earlier, later)):\n        return None\n', DESCENT),
+     '    if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):\n',
+     '    if not all(isinstance(at, str) for at in (earlier, later)):\n', DESCENT),
     ("a hunk that skips lines on one side alone is read", 'adapters/closed.py',
      '(first - ends[path][0] != born - ends[path][1] or first < ends[path][0])', '(first < ends[path][0])', HUNKS),
     ("hunks out of order are read", 'adapters/closed.py',
@@ -272,4 +277,42 @@ MUTANTS = [
      ' or (body["status"] == "identical") != (earlier == later)', '', DESCENT),
     ("a diff whose files' counts disagree with the compare's is read", 'adapters/closed.py',
      ' != [f["additions"], f["deletions"]] for f in files)', ' != [f["additions"], f["deletions"]] for f in ())', DESCENT),
+    ("a compare behind the earlier head skips the date", 'adapters/closed.py',
+     'SETTLED = ("diverged", "behind")', 'SETTLED = ("diverged",)', NEVER_DESCENDS),
+    ("a diverged compare skips the date", 'adapters/closed.py',
+     '    if body.get("status") in SETTLED:\n        return None\n', '', NEVER_DESCENDS),
+    ("a diff that renames skips the date", 'adapters/closed.py',
+     '    if found is None and _renames(text["body"]):\n        return None\n', '', NEVER_DESCENDS),
+    ("a diff's rename is told by its first path alone", 'adapters/closed.py',
+     'm is not None and m.group(1) != m.group(2)', 'm is not None', DESCENT),
+    ("a head not known maps nothing", 'adapters/closed.py',
+     'raise Unanswered("a head is not known")', 'return None', HEAD_SKIPS),
+    ("a compare GitHub refused maps nothing", 'adapters/closed.py',
+     'raise Answered(answer["status"], "the compare of %s" % later)', 'return None', DESCENT),
+    ("a compare not read whole maps nothing", 'adapters/closed.py',
+     'raise Unanswered("the compare of %s was not read whole" % later)', 'return None', DESCENT),
+    ("a diff not read whole maps nothing", 'adapters/closed.py',
+     'raise Unanswered("the diff of %s was not read whole" % later)', 'return None', DESCENT),
+    ("a diff refused as not found reads as a head gone", 'adapters/closed.py',
+     'raise Unanswered("the diff of %s answered %d" % (later, text["status"]))',
+     'raise Answered(text["status"], "the diff of %s" % later)', DESCENT),
+    ("a compare's 404 reads as a head gone where the runs were not read whole", 'adapters/closed.py',
+     'if answered.status != 404 or runs.get("complete") is not True:', 'if answered.status != 404:', HEAD_SKIPS),
+    ("a compare's 404 skips the date where the runs were read whole", 'adapters/closed.py',
+     'found = None     # a head force-pushed away and collected', 'raise', NEXT),
+    ("a later outcome not read whole shows nothing", 'adapters/closed.py',
+     'raise Unanswered("the outcome of run %s was not read whole" % run)', 'return False', OUTCOME_SKIPS),
+    ("a later outcome GitHub refused shows nothing", 'adapters/closed.py',
+     '            raise\n        return False     # its run is gone', '            pass\n        return False     # its run is gone',
+     OUTCOME_SKIPS),
+    ("a later Run's run gone reads so where the runs were not read whole", 'adapters/closed.py',
+     ' or not answered.listing or runs.get("complete") is not True:\n            raise\n        return False',
+     ' or not answered.listing:\n            raise\n        return False', OUTCOME_SKIPS),
+    ("a later Run's run gone skips the date", 'adapters/closed.py',
+     '        return False     # its run is gone', '        raise', OUTCOME_NEVER),
+    ("a later Run no GitHub run names shows nothing", 'adapters/closed.py',
+     'raise Unanswered("no GitHub run names run %s" % run)', 'return False', OUTCOME_SKIPS),
+    ("a later outcome that is no JSON skips the date", 'adapters/closed.py',
+     '    except (ValueError, RecursionError):\n        return False\n', '    except RecursionError:\n        return False\n',
+     OUTCOME_NEVER),
 ]

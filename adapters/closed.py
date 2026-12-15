@@ -25,6 +25,7 @@ SPAN = 3600                  # seconds of passes listed on each side of a merge;
 RECORDS = 6                  # the pass records read for one merge; more is not whole
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
+SETTLED = ("diverged", "behind")     # a compare's status where the later head never will descend (decision 1994)
 GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 HEADER = re.compile(r"@@ -([0-9]{1,10})(?:,([0-9]{1,10}))? \+([0-9]{1,10})(?:,([0-9]{1,10}))? @@")
 NONE = {"reported_later": None, "lines_changed": None}
@@ -324,44 +325,62 @@ def mapped(hunks, start: int, end: int):
 
 
 def pushed(transport, repo: str, earlier: str, later: str):
-    """`changes` from head `earlier` to `later` by their compare; None unless the later descends from the earlier and
-    the JSON and the diff agree on files and counts. P-89: a force push reads `diverged`, its diff adding files whole."""
+    """`changes` from head `earlier` to `later` by their compare; None where the later never descends (P-89: a force
+    push) or the diff renames. `Unanswered` where a read may yet be whole, as `Answered` for the compare's status."""
     if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):
-        return None
+        raise Unanswered("a head is not known")
     path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
-    try:
-        answer = transport.send(request("GET", path))
-        body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
-        files, base = body.get("files"), body.get("merge_base_commit")
-        if body.get("status") not in DESCENDS or (body["status"] == "identical") != (earlier == later) or type(body.get("behind_by")) is not int or body["behind_by"] != 0 or not isinstance(base, dict) \
-                or base.get("sha") != earlier or not isinstance(files, list) \
-                or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
-                           and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
-                           for f in files):
-            return None
-        text = transport.send(request("GET", path, accept=DIFF))
-    except Unanswered:
+    answer = transport.send(request("GET", path))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the compare of %s" % later)
+    body = answer["body"] if isinstance(answer["body"], dict) else {}
+    if body.get("status") in SETTLED:
         return None
+    files, base = body.get("files"), body.get("merge_base_commit")
+    if body.get("status") not in DESCENDS or (body["status"] == "identical") != (earlier == later) or type(body.get("behind_by")) is not int or body["behind_by"] != 0 or not isinstance(base, dict) \
+            or base.get("sha") != earlier or not isinstance(files, list) \
+            or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
+                       and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
+                       for f in files):
+        raise Unanswered("the compare of %s was not read whole" % later)
+    text = transport.send(request("GET", path, accept=DIFF))
     if text["status"] != 200 or not isinstance(text["body"], str):
-        return None
+        raise Unanswered("the diff of %s answered %d" % (later, text["status"]))     # never settled: no Answered
     found = changes(text["body"])
+    if found is None and _renames(text["body"]):
+        return None
     # The JSON lists 300 files at most, and the diff every one: past 300 they disagree. A file not mapped needs no count.
     if found is None or sorted(found) != sorted(f["filename"] for f in files) \
             or any(found[f["filename"]] is not None and [sum(m == k for h in found[f["filename"]] for m in h[2])
                                                          for k in "+-"] != [f["additions"], f["deletions"]] for f in files):
-        return None
+        raise Unanswered("the diff of %s was not read whole" % later)
     return found
 
 
+def _renames(text: str) -> bool:
+    named = [GIT.fullmatch(line) for line in text.split("\n") if line.startswith("diff --git ")]
+    return any(m is not None and m.group(1) != m.group(2) for m in named)
+
+
 def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
-    """Whether the Run left `outcome/1` saying it succeeded: one that ended otherwise reported nothing it read."""
+    """Whether the Run left `outcome/1` saying it succeeded; `Unanswered` where the read may yet be whole."""
     named = runs["github_ids"].get(run)
-    if not isinstance(named, list) or len(named) != 1:
+    if not isinstance(named, list) or not named:
+        raise Unanswered("no GitHub run names run %s" % run)
+    if len(named) != 1:
         return False
+    passing = []
     try:
-        held, whole = artifacts.read(transport, repo, named[0])
+        held, whole = artifacts.read(transport, repo, named[0], passing=passing)
+    except Answered as answered:
+        if answered.status != 404 or not answered.listing or runs.get("complete") is not True:
+            raise
+        return False     # its run is gone
+    if passing:
+        raise Unanswered("the outcome of run %s was not read whole" % run)
+    try:
         record = json.loads(held.decode("utf-8")) if held is not None else None
-    except (Unanswered, ValueError, RecursionError):
+    except (ValueError, RecursionError):
         return False
     return whole and isinstance(record, dict) and not validate(record, artifacts.SCHEMA) and record["run"] == run \
         and record["outcome"] is None
@@ -369,7 +388,8 @@ def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
 
 def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     """`{finding id: {reported_later, lines_changed}}` of each annotation in `recorded`'s list, against its Lens's next
-    Run, which reports it again where a Finding overlaps its mapped lines (decision 0185); None where unread."""
+    Run's report over its mapped lines (decision 0185); None where unread. With `runs` read whole in this job,
+    a compare's 404 is settled (decision 1994)."""
     # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
     out = {}
     for at, run in enumerate(read or ()):
@@ -380,7 +400,12 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
         if not notes or after is None or after["content_id"] is None or run["content_id"] is None:
             out.update({f["id"]: NONE for f in notes})
             continue
-        found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
+        try:
+            found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
+        except Answered as answered:
+            if answered.status != 404 or runs.get("complete") is not True:
+                raise
+            found = None     # a head force-pushed away and collected
         shown = after["applied"]
         # A later Run shows all it found only where it uploaded applied/1, each Effect landed and it ended as it should.
         if shown is None or found is None or "effects" not in shown \
