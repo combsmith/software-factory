@@ -1,4 +1,4 @@
-"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
+"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_p98_queue_reads.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
 
 from tools.mutants_of.common import ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, TESTS_1303, TESTS_1399, UNPROXIED
 CUT_1303 = "test_a_mint_curl_says_failed_or_cut_before_its_trailer_has_its_token_revoked_at_once"
@@ -25,7 +25,7 @@ ACL_SCRIPTS = ("trial_p4_narrow", "trial_p39_reach", "trial_p8_cost", "trial_rea
                "trial_p12_status", "trial_p56_comments", "trial_p58_edits", "trial_p50_linux_sandbox",
                "trial_p51_sandbox_writes", "trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "context_eval",
                "trial_p59_read_confinement", "trial_p61_timeline", "trial_p80_branch_reads", "trial_p81_review_order",
-               "trial_p84_left_issues")
+               "trial_p84_left_issues", "trial_p98_queue_reads")
 ACL_RIGHTS = "(add_file|add_subdirectory|delete|write|chown)"
 ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_word_for_word_as_the_others_do",
              "tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused")
@@ -33,7 +33,8 @@ ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_wo
 READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p54_issue_lookup", "IssueLookupTrial", "read_ok"),
               ("trial_p12_status", "StatusTrial", "call_ok"), ("trial_p56_comments", "CommentsReadTrial", "read_ok"),
               ("trial_p80_branch_reads", "BranchReadsTrial", "read_ok"), ("trial_p58_edits", "EditsReadTrial", "read_ok"),
-              ("trial_p81_review_order", "ReviewOrderTrial", "call_ok"), ("trial_p84_left_issues", "LeftIssuesTrial", "read_ok"))
+              ("trial_p81_review_order", "ReviewOrderTrial", "call_ok"), ("trial_p84_left_issues", "LeftIssuesTrial", "read_ok"),
+              ("trial_p98_queue_reads", "QueueReadsTrial", "read_ok"))
 
 # Issue 1215: the tests that hold every trial to the shared words, and each family's run of them, by the class that runs it.
 TRIALS_DEAF = "tests.test_tools.SignalTraps.test_every_token_script_is_deaf_in_its_clean_up_and_bounds_its_revocation"
@@ -44,9 +45,11 @@ TRIALS_TRAP = "tests.test_tools.SignalTraps.test_every_script_turns_a_signal_int
 FAMILIES_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
                  ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
                  ("trial_p80_branch_reads", "BranchReadsTrial"), ("trial_p58_edits", "EditsReadTrial"),
-                 ("trial_p81_review_order", "ReviewOrderTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+                 ("trial_p81_review_order", "ReviewOrderTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"),
+                 ("trial_p98_queue_reads", "QueueReadsTrial"))
 FAMILY_TRIALS_1215 = ("trial_reader_reads", "trial_p54_issue_lookup", "trial_p12_status", "trial_p56_comments",
-                      "trial_p80_branch_reads", "trial_p58_edits", "trial_p81_review_order", "trial_p84_left_issues")
+                      "trial_p80_branch_reads", "trial_p58_edits", "trial_p81_review_order", "trial_p84_left_issues",
+                      "trial_p98_queue_reads")
 ALONE_1215 = ("trial_p39_reach", "trial_p4_narrow", "trial_p8_cost")
 TRIALS_1215 = FAMILY_TRIALS_1215 + ALONE_1215
 ALONE_BUT_P4_1215 = ("trial_p39_reach", "trial_p8_cost")
@@ -54,7 +57,8 @@ BUT_P4_1215 = FAMILY_TRIALS_1215 + ALONE_BUT_P4_1215
 # The families but P-80 and P-81, which hold their own "tells nothing" mutant.
 FAMILIES_BUT_P80_P81_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
                              ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
-                             ("trial_p58_edits", "EditsReadTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+                             ("trial_p58_edits", "EditsReadTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"),
+                             ("trial_p98_queue_reads", "QueueReadsTrial"))
 TRIALS_ENV = "tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment"
 TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does"
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
@@ -1419,12 +1423,18 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-84 reads with no deadline", P84, "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-98 reads with no deadline", P98, "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-84 has curl write a proxy's head", P84, "-i --suppress-connect-headers -H", "-i -H",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-98 has curl write a proxy's head", P98, "-i --suppress-connect-headers -H", "-i -H",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     # Issue 1494: the answer's carriage returns are dropped by the one shared copy.
     ("P-54 drops carriage returns with its own tr", "tools/trial_p54_issue_lookup.sh", 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
      ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
     ("P-84 drops carriage returns with its own tr", P84, 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
+     ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
+    ("P-98 drops carriage returns with its own tr", P98, 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
      ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
@@ -1483,6 +1493,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("trial_p84_left_issues.sh never clears its mint mark", "tools/trial_p84_left_issues.sh",
      '\n    minted="" minting=""\n', '\n    minted=""\n',
      (MINT_MARK,)),
+    ("trial_p98_queue_reads.sh never clears its mint mark", "tools/trial_p98_queue_reads.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
     ("trial_p39_reach.sh never clears its mint mark", "tools/trial_p39_reach.sh",
      '\n    minted="" minting=""\n', '\n    minted=""\n',
      (MINT_MARK,)),
@@ -1514,6 +1527,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
      (MINT_MARK,)),
     ("trial_p84_left_issues.sh clears its mint mark when curl returns", "tools/trial_p84_left_issues.sh",
+     '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p98_queue_reads.sh clears its mint mark when curl returns", "tools/trial_p98_queue_reads.sh",
      '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
      (MINT_MARK,)),
     ("trial_p39_reach.sh clears its mint mark when curl returns", "tools/trial_p39_reach.sh",
@@ -1550,6 +1566,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("trial_p84_left_issues.sh keeps its mint mark past an answer cut short", "tools/trial_p84_left_issues.sh",
      '        minting=""\n        echo "trial_p84_left_issues: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p84_left_issues: $slug: nothing read, and nothing of the answer kept."',
      (MINT_REFUSED,)),
+    ("trial_p98_queue_reads.sh keeps its mint mark past an answer cut short", "tools/trial_p98_queue_reads.sh",
+     '        minting=""\n        echo "trial_p98_queue_reads: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p98_queue_reads: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
     ("trial_p39_reach.sh keeps its mint mark past an answer cut short", "tools/trial_p39_reach.sh",
      '        minting=""\n        echo "trial_p39_reach: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p39_reach: $slug: nothing read, and nothing of the answer kept."',
      (MINT_REFUSED,)),
@@ -1580,6 +1599,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("trial_p84_left_issues.sh keeps its mint mark past an answer with no token", "tools/trial_p84_left_issues.sh",
      '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
      (MINT_REFUSED, "tests.test_tools.LeftIssuesTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p98_queue_reads.sh keeps its mint mark past an answer with no token", "tools/trial_p98_queue_reads.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.QueueReadsTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
     ("trial_p39_reach.sh keeps its mint mark past an answer with no token", "tools/trial_p39_reach.sh",
      '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
      (MINT_REFUSED,)),
