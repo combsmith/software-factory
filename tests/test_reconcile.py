@@ -2354,6 +2354,11 @@ class Carried(unittest.TestCase):
             for runs in (two, dict(two, applied=two["applied"][::-1])):
                 for order in (writes, writes[::-1]):
                     self.assertEqual(with_queue(seen(*order), runs)["unmatched"], [], times)
+        # A stamp in the one format that is no day, as 31 February, is dropped, never read.
+        bad = [{"now": self.NOW, "pull_requests": [], "reconciled": dict(self.NONE, items=[
+            {"type": "dequeue", "item": URL, "count": 1, "at": "2026-02-31T12:00:00Z"}])}]
+        self.assertEqual(reconcile.carried(bad, self.effects(), seen(), self.NEXT)["items"], [])
+        self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=SINCE)), self.effects(), before=bad)), [("queue", "dequeue")])
 
     def test_a_pull_request_that_left_is_kept_until_the_window_passes_it(self):  # issue 787
         # Each pull request a pass first reads as left is stamped with now, whatever else could be read; the next passes
