@@ -7,7 +7,7 @@ Status: accepted. 2026-12-15, the Solution Architect; issue 2001. Extends decisi
 | What | Decided |
 |---|---|
 | The read | GraphQL lists merged and closed pull requests, newest updated first, in pages of 100. It stops at the first one updated before the date. |
-| Whole only if | Each page is this repo's, with no errors and the same count. Each number comes once, updates never rise, and each update is at or after its close and merge. A list read to its end holds its count. |
+| Whole only if | Each page is this repo's, with no errors and the same count. Each number comes once, updates never rise, and none precedes its close or merge. It holds at most its count, all of it if read to its end. |
 | The re-read | After the walk, the top is read again: the nodes tied with its update, and one more. Its count and those nodes' numbers and updates must be the walk's, in order. |
 | The bound | Ten pages at most. A list that goes on past them is not whole. |
 | The signal | A list not whole raises `Unanswered`, so the date is skipped (decision 1994). |

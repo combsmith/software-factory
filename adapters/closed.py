@@ -538,8 +538,8 @@ def listed(transport, repo: str, since: str) -> list:
     for _ in range(LISTED_PAGES):
         page = _closed_page(transport, repo, LISTED, after)
         count = page["totalCount"] if count is None else count
-        if page["totalCount"] != count:
-            raise Unanswered("the closed pull requests of %s were counted twice apart" % repo)
+        if page["totalCount"] != count or len(seen) + len(page["nodes"]) > count:
+            raise Unanswered("the closed pull requests of %s were counted twice apart, or past their count" % repo)
         for node in page["nodes"]:
             if not _ended(node) or node["number"] in seen or last is not None and node["updatedAt"] > last:
                 raise Unanswered("the closed pull requests of %s were not listed once each, newest first" % repo)

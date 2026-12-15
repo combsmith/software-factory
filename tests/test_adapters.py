@@ -12855,6 +12855,11 @@ class ClosedList(unittest.TestCase):
         self.nodes(found, 0)[2]["number"] = 150     # on the page the walk stops on, so before any count is held
         with self.assertRaises(github.Unanswered):
             self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
+        found = self.pages()     # more on the page the walk stops on than the list counts, and its re-read agreeing
+        for at in (0, 2):
+            found[at]["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 49
+        with self.assertRaises(github.Unanswered):
+            self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
 
     def test_a_closed_list_read_to_its_end_short_of_its_count_skips_the_date(self):
         found = self.pages()
