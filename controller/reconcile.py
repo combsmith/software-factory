@@ -234,7 +234,7 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     """What this pass's record carries for the next: what was read in the window and the keys it held, those older than the
     window dropped, and the pull requests whose writes it could not read. A key, which one write alone can match, is stamped
     with when it was read, so it outlasts the write it records. A credit for a write matched by its item is
-    stamped with when its Run began, and kept for `LATE` after. So a record holds what the Effects said, not the records
+    stamped with when its Run began, and kept for `LATE` after; with no start, it is not kept. So a record holds what the Effects said, not the records
     themselves, and a pass reads only what is new (decision 0112). Each pull request `gone`, first read as left by this
     pass, is stamped with now, and one a record before stamped is kept until the window passes it (issue 787). So are
     the issues, `unread_issues` and `gone_issues`; but an issue in `served_issues`, served by this pass, keeps no stamp
@@ -314,12 +314,11 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     for kind, docs, name in ((APPLIED, effects["applied"], "run"), (WRITTEN, effects["written"], "pass")):
         for doc in docs:
             at = stamps.get(doc[name])
-            at = at if isinstance(at, str) and STAMP.fullmatch(at) else now
             keys, items = _keys(_one(doc, kind, effects.get("items")))
             out["keys"] += [{"where": where, "type": t, "key": k, "at": now} for (where, t), found in sorted(keys.items())
                             for k in sorted(found) if FITS_KEY.fullmatch(k)]
             out["items"] += [{"type": t, "item": item, "count": len(found), "at": at} for (t, item), found in sorted(items.items())
-                             if FITS_ITEM.fullmatch(item)]
+                             if FITS_ITEM.fullmatch(item) and _stamp(at) is not None]
             out["dispatched"] += [{"run": r, "at": now} for r in sorted(_dispatched(_one(doc, kind))) if FITS_RUN.fullmatch(r)]
     return out
 
@@ -332,9 +331,9 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
     for e in held["keys"]:
         if since is None or e["at"] >= since:
             keys.setdefault((e["where"], e["type"]), set()).add(e["key"])
-    # One carried past the window fits no write in it: the hour bounds it (issue 1982).
     for e in held["items"]:
-        items.setdefault((e["type"], e["item"]), []).extend([e["at"]] * e["count"])
+        if since is None or _within(e["at"], since, True):
+            items.setdefault((e["type"], e["item"]), []).extend([e["at"]] * e["count"])
     of = effects.get("items") if isinstance(effects.get("items"), dict) else {}
     stamps = effects.get("at") if isinstance(effects.get("at"), dict) else {}
     for done in effects["applied"]:
@@ -421,19 +420,24 @@ def hand_approved(w: dict, before, heads: dict) -> bool:
     return not heads.get((key(w["item"]), commit), set()) - {w["key"]}
 
 
+def _stamp(at):
+    """A time in the one format, read strictly, or None."""
+    return moment(at) if isinstance(at, str) and STAMP.fullmatch(at) else None
+
+
 def _spent(writes: list, identities: dict, items: dict) -> set:
     """Each write matched by its item that a credit spends: once, from its Run's start to `LATE` after, oldest first;
     none with no time (issue 1982)."""
     asked = {}
     for n, w in enumerate(writes):
         where = MATCHES.get(identities.get(w["by"]), {}).get(w["kind"])
-        if where is not None and where[1] in BY_ITEM and moment(w["at"]) is not None:
+        if where is not None and where[1] in BY_ITEM and _stamp(w["at"]) is not None:
             asked.setdefault((where[1], key(w["item"]) if w["item"] else None), []).append(n)
     spent = set()
     for slot, places in asked.items():
-        credits = sorted(c for c in map(moment, items.get(slot, ())) if c is not None)
-        for n in sorted(places, key=lambda n: writes[n]["at"]):
-            then = moment(writes[n]["at"])
+        credits = sorted(c for c in map(_stamp, items.get(slot, ())) if c is not None)
+        for n in sorted(places, key=lambda n: _stamp(writes[n]["at"])):
+            then = _stamp(writes[n]["at"])
             fits = [c for c in credits if 0 <= (then - c).total_seconds() <= LATE]
             if fits:
                 credits.remove(fits[0])

@@ -8,13 +8,13 @@ Status: accepted. 2026-12-15, the Solution Architect ruled; issue 1982. Amends d
 |---|---|
 | A credit | An enqueue's or a dequeue's credit on its item is stamped with when its Run began, as the records port lists it, and carried in `reconciled` for `LATE`, an hour, past that, as before. |
 | What spends it | A write of its act on its item made from that start to `LATE` after it. Each credit is spent once. Taken in order of time, each write spends the oldest credit it fits. |
-| A time that cannot be read | A write whose time cannot be read, or a credit whose Run's start cannot be read, spends nothing, so the write is unmatched. |
+| A time that cannot be read | A write whose time, or a credit whose Run's start, is not a time in the one format spends nothing, so the write is unmatched; such a credit is not carried. |
 | `pass/1` | Unchanged. The credits of one Run share a stamp, and `count` says how many there are. |
 | The queue App's account | `accounts.queue` stays unset until this change, issue 711's trial, and the trial of which account GitHub names on `removed_from_merge_queue` have all landed. |
 
 The rule is in `controller/reconcile.py`, `_spent`.
 
-Limits: the bound trusts the time GitHub gives an event. A second write of the same act on the same item, inside the hour of a credit not yet spent, is still matched to it.
+Limits: the bound trusts the time GitHub gives an event. A second write of the same act on the same item, inside the hour of a credit, spent or not, is still matched to it. A Run's start is its making, so a wait in its lane counts against the hour: a false alarm, not a missed one.
 
 ## Why
 

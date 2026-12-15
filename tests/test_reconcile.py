@@ -2282,7 +2282,7 @@ class Carried(unittest.TestCase):
         # it all on, owing what it itself could not read and no more.
         more = self.effects(applied(("comment", "N", "applied"), ("dequeue", "PR_n", "applied")),
                             written_=[written(("dispatch_run", ITEM, "r_01JA7R", None, "sent"))],
-                            runs=["r_01JA7R"], passes=[{"id": 42, "attempt": 1}])
+                            runs=["r_01JA7R"], passes=[{"id": 42, "attempt": 1}], at={self.RUN: self.MADE})
         again = reconcile.carried(before, more, seen(), self.NEXT)
         self.assertEqual(again["runs"], held["runs"] + [{"id": "r_01JA7R", "at": self.NEXT}])
         self.assertEqual(again["passes"], held["passes"] + [{"id": 42, "attempt": 1, "at": self.NEXT}])
@@ -2321,14 +2321,12 @@ class Carried(unittest.TestCase):
         self.assertEqual(with_queue(seen(wrote("queue", "dequeue", at=SINCE)), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": edge}])["unmatched"], [])
         past = reconcile.carried([], at("2026-10-10T22:59:59Z"), seen(), self.NOW)
         self.assertEqual(reconcile.carried([{"reconciled": past}], self.effects(), seen(), self.NEXT)["items"], [])
-        self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=SINCE)), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": past}])),
-                         [("queue", "dequeue")])
+        for at in (SINCE, "2026-10-10T23:59:59Z"):
+            self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=at)), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": past}])),
+                             [("queue", "dequeue")], at)
         # A key read long after its Run began still matches its write: it is dropped by when it was read.
         read_late = reconcile.carried([], self.effects(applied(("comment", "K", "applied")), at={self.RUN: "2026-10-09T00:00:00Z"}), seen(), self.NOW)
         self.assertEqual(with_queue(seen(wrote("pr-review", "comment", "K")), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": read_late}])["unmatched"], [])
-        # A stamp that is no time is read as now: it is never read as older than it is.
-        odd = reconcile.carried([], self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: "x"}), seen(), self.NOW)
-        self.assertEqual(odd["items"][0]["at"], self.NOW)
 
     def test_an_item_credit_is_spent_only_by_a_write_in_the_hour_from_when_its_run_began(self):  # issue 1982
         # A credit is stamped with when its Run began, and spent only by a write on its item from then to `LATE` after.
@@ -2338,6 +2336,11 @@ class Carried(unittest.TestCase):
                           ("2026-10-11T11:59:59Z", False), (None, False)):
             found = with_queue(seen(wrote("queue", "dequeue", at=at)), self.effects(), before=before)
             self.assertEqual(kinds(found), [] if spent else [("queue", "dequeue")], at)
+        # A Run whose start is no time, or not in the one format, has a credit that spends nothing, now or carried.
+        for start in ("x", "2026-10-11T12:0:00Z"):
+            loose = self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: start})
+            self.assertEqual(reconcile.carried([], loose, seen(), self.NOW)["items"], [], start)
+            self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=self.MADE)), loose)), [("queue", "dequeue")], start)
         # Its event has left the window while the credit is still carried: a second event a day later does not spend it.
         later = dict(seen(), since="2026-10-11T12:30:00Z", writes=[wrote("queue", "dequeue", at="2026-10-12T12:10:00Z")])
         self.assertEqual(len(reconcile.carried(before, self.effects(), later, self.NEXT)["items"]), 1)
@@ -2348,8 +2351,9 @@ class Carried(unittest.TestCase):
         # Each in its turn spends the oldest credit it fits, so a later write keeps the newer one.
         for times in (("12:40", "12:20"), ("12:40", "13:10")):
             writes = [wrote("queue", "dequeue", at="2026-10-11T%s:00Z" % t) for t in times]
-            for order in (writes, writes[::-1]):
-                self.assertEqual(with_queue(seen(*order), two)["unmatched"], [], times)
+            for runs in (two, dict(two, applied=two["applied"][::-1])):
+                for order in (writes, writes[::-1]):
+                    self.assertEqual(with_queue(seen(*order), runs)["unmatched"], [], times)
 
     def test_a_pull_request_that_left_is_kept_until_the_window_passes_it(self):  # issue 787
         # Each pull request a pass first reads as left is stamped with now, whatever else could be read; the next passes
@@ -2409,7 +2413,8 @@ class Carried(unittest.TestCase):
         # nothing GitHub says, and reconciliation says so.
         wide = "K" * 101
         for effects in (self.effects(applied(("comment", wide, "applied")), runs=[self.RUN]),
-                        dict(self.effects(applied(("dequeue", "PR_n", "applied"))), items={self.RUN: dict(ITEM, repo="o/r x")})):
+                        dict(self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: self.MADE}),
+                             items={self.RUN: dict(ITEM, repo="o/r x")})):
             out = reconcile.carried([], effects, seen(), self.NOW)
             self.assertEqual((out["keys"], out["items"]), ([], []))
             self.assertEqual(validate(dict(json.loads((ROOT / "examples" / "pass.json").read_text()), reconciled=out), SCHEMAS["pass"], schemas=SCHEMAS), [])
