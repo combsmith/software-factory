@@ -12650,12 +12650,15 @@ class ClosedItem(unittest.TestCase):
     """One pull request's reads for the outcome job, its Runs listed in the same call (issue 1676, decision 1994)."""
     CREATED, NOW = "2026-12-01T00:00:00Z", "2026-12-08T00:00:00Z"     # so the list's floor is now less 45 days
     HEAD = "5cc31a1b0a527e530f8d569a04db0fa4576d96c8"
-    RUN = "r_0000001A"
+    RUN, SECOND = "r_0000001A", "r_0000004A"
 
-    def exchanges(self, merged=None, window=None, created=CREATED, age=None):
+    def exchanges(self, merged=None, window=None, created=CREATED, age=None, lens=None, asked=True):
+        """The item's reads; `lens` lists a Run of that Lens, started before the owner's and read first if `asked`."""
         repo = canary()
         mine = nth_run(1, second=age, status="completed", conclusion="success",
                        name="sf %s#36 review-change pr-review sha256:5d0c %s" % (repo, self.RUN))
+        theirs = [] if lens is None else [nth_run(4, second=2, status="completed", conclusion="success",
+                                                  name="sf %s#36 review-change %s sha256:5d0c %s" % (repo, lens, self.SECOND))]
         other = nth_run(2, second=120 * 24 * 60 * 60, status="completed", conclusion="success",
                         name="sf %s#37 review-change pr-review sha256:5d0c r_0000002A" % repo)
         failed = nth_run(3, status="completed", conclusion="failure",     # its outcome is never asked for
@@ -12663,7 +12666,9 @@ class ClosedItem(unittest.TestCase):
         floor = records.floor([created], self.NOW)
         threads = places_answer(trial_threads("P-88", 6), number=36)
         threads["request"]["body"]["variables"].update(owner=repo.partition("/")[0], name=repo.partition("/")[2])
-        found = slice_of([mine, failed, other], 3) + [older_than(floor, 1, row=other)]
+        found = slice_of([mine] + theirs + [failed, other], 3 + len(theirs)) + [older_than(floor, 1, row=other)]
+        for row in theirs if asked else ():
+            found += applied_stored(repo, row["id"], lens_applied(self.SECOND))
         found += applied_stored(repo, mine["id"], lens_applied(self.RUN)) + [threads]
         if window is not None:
             listed = passes_listed(window)
@@ -12672,9 +12677,9 @@ class ClosedItem(unittest.TestCase):
             found.append(listed)
         return found
 
-    def item(self, found, merged=None, created=CREATED, heads=None):
+    def item(self, found, merged=None, created=CREATED, heads=None, lenses=("pr-review",)):
         return closed.item(github.Replay(found), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, merged,
-                           self.NOW, ("pr-review",), "pr-review", {self.RUN: self.HEAD} if heads is None else heads,
+                           self.NOW, lenses, "pr-review", {self.RUN: self.HEAD} if heads is None else heads,
                            sleep=lambda s: None)
 
     def test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads(self):
@@ -12682,6 +12687,34 @@ class ClosedItem(unittest.TestCase):
         self.assertEqual([(r["run"], r["applied"]) for r in got["runs"]], [(self.RUN, lens_applied(self.RUN))])
         self.assertEqual((got["rulings"], got["later"], sorted(got["places"]), got["overridden"]),
                          ([(self.RUN, lens_applied(self.RUN)["rulings"])], {}, [Closed.A, Closed.B], None))
+
+    def test_each_lens_asked_has_its_runs_read_but_only_the_owners_rulings_are_given(self):
+        got = self.item(self.exchanges(lens="pr-security"), lenses=("pr-security", "pr-review"))
+        self.assertEqual([(r["lens"], r["run"], r["applied"]) for r in got["runs"]],
+                         [("pr-security", self.SECOND, lens_applied(self.SECOND)),
+                          ("pr-review", self.RUN, lens_applied(self.RUN))])
+        self.assertEqual(got["rulings"], [(self.RUN, lens_applied(self.RUN)["rulings"])])
+        got = self.item(self.exchanges(lens="pr-security", asked=False))     # a Lens not asked: its Run is not read
+        self.assertEqual([r["run"] for r in got["runs"]], [self.RUN])
+
+    def test_a_merged_items_settled_override_is_given(self):
+        merged, repo = "2026-12-07T12:00:00Z", canary()
+        rows = [a_pass(30, created_at="2026-12-07T12:03:00Z"), a_pass(20, created_at="2026-12-07T11:57:00Z")]
+        for row in rows:
+            row.update(repository=dict(row["repository"], full_name=repo),
+                       head_repository=dict(row["head_repository"], full_name=repo))
+        named = {"alert": "merged_by_override", "by": None, "write": "merge", "key": None,
+                 "item": "https://github.com/%s/pull/36" % repo}
+        before = a_record("2026-12-07T11:57:10Z")     # it read the item open
+        before["pull_requests"] = [dict(p, facts=dict(p["facts"], item={"repo": repo, "type": "pull_request",
+                                                                          "number": 36})) for p in before["pull_requests"]]
+        for entries, overridden in (([named], True), ([], False)):
+            after = dict(a_record("2026-12-07T12:03:10Z"), pull_requests=[], reconciliation=entries, alerts=[])
+            found = self.exchanges(merged, window=rows)
+            for ident, record in ((20, before), (30, after)):
+                found += [dict(e, request=dict(e["request"], call=e["request"]["call"].replace(HOME, repo)))
+                          for e in pass_stored(ident, pass_zip(record))]
+            self.assertIs(self.item(found, merged)["overridden"], overridden)
 
     def test_an_old_items_runs_are_listed_back_to_its_creation(self):
         created = "2026-10-01T00:00:00Z"     # its floor 35 days before it, past the job's 45
