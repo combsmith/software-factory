@@ -12086,7 +12086,8 @@ class Closed(unittest.TestCase):
             return [places_answer([dict(node, id="PRRT_%d" % at)], total=total, cursor="c%d" % (at + 1),
                                   after="c%d" % at if at else None) for at in range(closed.PAGES)]
         self.assertIsNone(self.places(*pages(closed.PAGE * closed.PAGES + 1)))
-        self.skips(*pages(closed.PAGE * closed.PAGES))     # as many as the pages hold, yet more pages: the reads disagree
+        self.skips(*pages(closed.PAGE * closed.PAGES))
+        self.skips(places_answer([dict(node, id="PRRT_%d" % at) for at in range(closed.PAGE + 1)]))     # over a page     # as many as the pages hold, yet more pages: the reads disagree
 
     def recorded(self, runs, *found, lenses=("pr-review", "astra")):
         return closed.recorded(github.Replay([e for f in found for e in f]), "o/r", runs, 26, lenses)
@@ -12220,6 +12221,9 @@ class Closed(unittest.TestCase):
     def test_a_merge_is_an_override_where_a_pass_record_beside_it_names_one(self):
         before, after = self.record("2026-10-11T12:47:10Z"), self.record("2026-10-11T12:53:10Z")
         self.assertIs(self.around(before, self.record("2026-10-11T12:53:10Z", ["merged_by_override"])), True)
+        rows = [a_pass(30, created_at="2026-10-11T12:53:00Z"), a_pass(20, created_at="2026-10-11T12:47:00Z")]
+        self.assertIs(self.override(rows, pass_stored(20, pass_zip(before)), pass_stored(30, pass_zip(after)),
+                                    now="2026-10-12T00:30:00Z"), False)     # a job a day on
         # The last pass before judges a merge it saw against older passes: only the first after judges it against the
         # last Decision before it.
         self.assertIs(self.around(self.record("2026-10-11T12:47:10Z", ["merged_by_override"]), after), False)
@@ -12260,6 +12264,7 @@ class Closed(unittest.TestCase):
                            (cancelled, pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], pass_stored(25, b"{", expired=False)),
                            (rows[1], pass_stored(25, pass_zip(b"{"))),
+                           (rows[1], pass_stored(25, pass_zip(b"\xff"))),
                            (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], gone),
@@ -12300,8 +12305,14 @@ class Closed(unittest.TestCase):
         self.unknown([dict(rows[0], created_at=None)] + rows[1:], *either)
         listing = self.window(rows)
         listing["response"]["status"] = 502
-        with self.assertRaises(github.Unanswered):
-            closed.override(github.Replay([listing]), HOME, "main", POLLER, 42, self.MERGED, self.CLOSED)
+        with self.assertRaises(github.Answered) as refused:
+            closed.override(github.Replay([listing] + [e for f in either for e in f]), HOME, "main", POLLER, 42,
+                            self.MERGED, self.CLOSED)
+        self.assertEqual(refused.exception.status, 502)
+        self.unknown([dict(rows[0], run_attempt=None)] + rows[1:], *either)     # an attempt not known is no re-run
+        # More rows than a page holds, of another branch, so none is read: the listing alone decides.
+        self.unknown([a_pass(100 + at, created_at="2026-10-11T12:%02d:00Z" % (59 - at // 2), head_branch="trial")
+                      for at in range(passes.PAGE + 1)])
         with self.assertRaises(github.Unanswered):
             closed.override(github.Replay([]), HOME, "main", POLLER, 42, self.MERGED, self.CLOSED)
         # A time not known, and a window still open even where both sides are found.

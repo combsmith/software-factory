@@ -69,7 +69,8 @@ def places(transport, repo: str, number: int):
         for field in ("data", "repository", "pullRequest", "reviewThreads"):
             listed = listed.get(field) if isinstance(listed, dict) else None
         if not isinstance(answer["body"], dict) or answer["body"].get("errors") or not isinstance(listed, dict) \
-                or not isinstance(listed.get("nodes"), list) or not isinstance(listed.get("pageInfo"), dict):
+                or not isinstance(listed.get("nodes"), list) or not isinstance(listed.get("pageInfo"), dict) \
+                or len(listed["nodes"]) > PAGE:
             raise Unanswered("the threads of %d were not read whole" % number)
         counted, page = listed.get("totalCount"), listed["pageInfo"]
         total = counted if total is None else total
@@ -215,8 +216,9 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
     listed, total = body.get("workflow_runs"), body.get("total_count")
     if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):
         return None     # more passes than one page lists
-    if not isinstance(listed, list) or type(total) is not int or total != len(listed) \
-            or not all(isinstance(r, dict) and type(r.get("id")) is int and _moment(r.get("created_at"))
+    if not isinstance(listed, list) or type(total) is not int or total != len(listed) or len(listed) > passes.PAGE \
+            or not all(isinstance(r, dict) and type(r.get("id")) is int and type(r.get("run_attempt")) is int
+                       and _moment(r.get("created_at"))
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
         raise Unanswered("the passes around the merge were not read whole")
