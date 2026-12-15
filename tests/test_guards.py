@@ -3023,7 +3023,7 @@ class Grant(unittest.TestCase):
 
     def test_a_branch_ruleset_neither_active_nor_disabled_refuses_the_grant(self):
         active, off, tags = ("branch", "active"), ("branch", "disabled"), ("tag", "active")
-        for rulesets in ((), (active,), (off,), (active, off, tags), (("tag", "evaluate"),), (("tag", "new"),)):
+        for rulesets in ((), (active,), (off,), (active, off, tags), (("tag", "evaluate"),), (("tag", "disabled"),)):
             self.assertIsNone(grant.evaluated(rulesets), rulesets)
         for rulesets, code in ((((("branch", "evaluate"),)), "grant_ruleset_evaluated"),
                                ((active, tags, ("branch", "evaluate")), "grant_ruleset_evaluated"),
@@ -3033,6 +3033,9 @@ class Grant(unittest.TestCase):
                                ((("push", "active"),), "grant_ruleset_unknown"),
                                ((("push", "disabled"),), "grant_ruleset_unknown"),
                                ((("Tag", "active"),), "grant_ruleset_unknown"),
+                               ((("tag", "new"),), "grant_ruleset_unknown"),
+                               ((("tag", "Evaluate"),), "grant_ruleset_unknown"),
+                               ((tags, ("tag", "new"), ("branch", "evaluate")), "grant_ruleset_unknown"),
                                ((("repository", "evaluate"),), "grant_ruleset_unknown"),
                                ((("branch", "evaluate"), ("push", "active")), "grant_ruleset_evaluated"),
                                ((("push", "active"), ("branch", "evaluate")), "grant_ruleset_unknown")):
