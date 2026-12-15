@@ -512,14 +512,15 @@ def _closed_page(transport, repo: str, first: int, after) -> dict:
     found = found.get("repository") if isinstance(found, dict) else None
     page = found.get("pullRequests") if isinstance(found, dict) and found.get("nameWithOwner") == repo else None
     if not isinstance(page, dict) or type(page.get("totalCount")) is not int or not isinstance(page.get("nodes"), list) \
-            or not isinstance(page.get("pageInfo"), dict) or type(page["pageInfo"].get("hasNextPage")) is not bool:
+            or not isinstance(page.get("pageInfo"), dict) or type(page["pageInfo"].get("hasNextPage")) is not bool \
+            or len(page["nodes"]) > first:
         raise Unanswered("the closed pull requests of %s could not be read" % repo)
     return page
 
 
 def _ended(node) -> bool:
     """Whether a node is a merged or closed pull request whose times read, its update at or after its close."""
-    if not isinstance(node, dict) or type(node.get("number")) is not int or node["number"] < 1:
+    if not isinstance(node, dict) or type(node.get("number")) is not int or node["number"] < 1 or "mergedAt" not in node:
         return False
     merged = node.get("state") == "MERGED"
     times = (node.get("updatedAt"), node.get("closedAt")) + ((node.get("mergedAt"),) if merged else ())
@@ -533,7 +534,7 @@ def listed(transport, repo: str, since: str) -> list:
     2010)."""
     if not isinstance(since, str) or not TIME.fullmatch(since):
         raise Unanswered("the time the closed list is read back to is no time")
-    found, seen, count, after, head, last = [], set(), None, None, [], None
+    found, seen, count, after, head, last, ended = [], set(), None, None, [], None, False
     for _ in range(LISTED_PAGES):
         page = _closed_page(transport, repo, LISTED, after)
         count = page["totalCount"] if count is None else count
@@ -546,11 +547,15 @@ def listed(transport, repo: str, since: str) -> list:
                 head.append((node["number"], node["updatedAt"]))
             seen.add(node["number"])
             last = node["updatedAt"]
-            if last < since:
-                return _unmoved(transport, repo, count, head, found)
-            found.append(node)
+            ended = ended or last < since     # the rest of its page is still held to the order
+            if not ended:
+                found.append(node)
+        if ended:
+            return _unmoved(transport, repo, count, head, found)
         after = page["pageInfo"].get("endCursor")
         if not page["pageInfo"]["hasNextPage"]:
+            if len(seen) != count:
+                raise Unanswered("the closed pull requests of %s were fewer than counted" % repo)
             return _unmoved(transport, repo, count, head, found)
         if not isinstance(after, str) or not after:
             raise Unanswered("the closed pull requests of %s name no next page" % repo)

@@ -12780,8 +12780,15 @@ class ClosedList(unittest.TestCase):
     def test_the_closed_list_is_read_page_by_page_back_to_its_time_as_the_trial_recorded(self):
         found = self.pages()
         got = self.listed(found)
-        self.assertEqual([n["number"] for n in got], [n["number"] for n in self.nodes(found, 0) + self.nodes(found, 1)])
+        self.assertEqual(got, self.nodes(found, 0) + self.nodes(found, 1))
         self.assertEqual((len(got), got[0]["number"], got[0]["mergeCommit"]["oid"][:8]), (95, 150, "315b945f"))
+        # Unpatched, a page is asked for 100: here the trial's second page, as if the list were its 45 alone.
+        alone = copy.deepcopy(found[1])
+        alone["request"]["body"]["variables"].update(first=100, after=None)
+        alone["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 45
+        again = self.reread(self.nodes([alone], 0)[:2])
+        again["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 45
+        self.assertEqual(len(closed.listed(github.Replay([alone, again]), canary(), self.SINCE)), 45)
         # Back to the first second of 12-14: the walk stops on page 1 at the first node updated before it.
         got = self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
         self.assertEqual([n["number"] for n in got], [150, 151, 149, 147, 148, 145, 144])
@@ -12800,6 +12807,10 @@ class ClosedList(unittest.TestCase):
             self.listed(found)
         found = self.pages()
         self.nodes(found, 2)[0]["number"] = 150.0     # its top no pull request's number, though equal to one
+        with self.assertRaises(github.Unanswered):
+            self.listed(found)
+        found = self.pages()
+        self.nodes(found, 2)[0]["updatedAt"] = "2026-12-15T19:00:56Z"     # #150 again, updated since
         with self.assertRaises(github.Unanswered):
             self.listed(found)
         with self.assertRaises(github.Unanswered):     # not re-read at all
@@ -12841,11 +12852,35 @@ class ClosedList(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             self.listed(found)
         found = self.pages()
-        self.nodes(found, 1)[0]["number"] = self.nodes(found, 0)[-1]["number"]
+        self.nodes(found, 0)[2]["number"] = 150     # on the page the walk stops on, so before any count is held
+        with self.assertRaises(github.Unanswered):
+            self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
+
+    def test_a_closed_list_read_to_its_end_short_of_its_count_skips_the_date(self):
+        found = self.pages()
+        self.nodes(found, 1).pop()
+        with self.assertRaises(github.Unanswered):
+            self.listed(found)
+        found = self.pages()     # a page holding more than were asked for
+        self.nodes(found, 0).append(copy.deepcopy(self.nodes(found, 1)[0]))
+        self.nodes(found, 1).pop(0)
         with self.assertRaises(github.Unanswered):
             self.listed(found)
 
     def test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date(self):
+        found = self.pages()     # out of order after the node the walk stops at, on the same page
+        self.nodes(found, 0)[8]["updatedAt"] = "2026-12-14T00:00:01Z"
+        with self.assertRaises(github.Unanswered):
+            self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
+        found = self.pages()
+        self.nodes(found, 0)[1].pop("mergedAt")     # #151's merge time not given, rather than given as none
+        with self.assertRaises(github.Unanswered):
+            self.listed(found)
+        found = self.pages()
+        for at in (0, 2):
+            self.nodes(found, at)[0]["updatedAt"] = "not-a-time"
+        with self.assertRaises(github.Unanswered):
+            self.listed(found)
         found = self.pages()
         self.nodes(found, 1)[0]["updatedAt"] = "2026-12-01T00:00:00Z"     # later than page 1's last
         with self.assertRaises(github.Unanswered):

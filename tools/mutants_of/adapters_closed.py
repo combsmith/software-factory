@@ -43,6 +43,7 @@ TARGETS = ("adapters/closed.py",)
 LIST_READ = ("tests.test_adapters.ClosedList.test_the_closed_list_is_read_page_by_page_back_to_its_time_as_the_trial_recorded",)
 LIST_MOVED = ("tests.test_adapters.ClosedList.test_a_closed_list_updated_while_it_was_walked_skips_the_date",)
 LIST_TIED = ("tests.test_adapters.ClosedList.test_a_closed_list_whose_head_tied_with_its_top_moved_skips_the_date",)
+LIST_END = ("tests.test_adapters.ClosedList.test_a_closed_list_read_to_its_end_short_of_its_count_skips_the_date",)
 LIST_PAGE = ("tests.test_adapters.ClosedList.test_a_closed_list_page_not_of_this_repo_or_with_errors_skips_the_date",)
 LIST_ONCE = ("tests.test_adapters.ClosedList.test_a_closed_list_counted_apart_or_naming_one_twice_skips_the_date",)
 LIST_ORDER = ("tests.test_adapters.ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date",)
@@ -420,8 +421,8 @@ MUTANTS = [
     ("an item's rulings are its first Lens's", 'adapters/closed.py',
      '"rulings": rulings(read, owner)', '"rulings": rulings(read, lenses[0])', LENSES),
     ("the closed list stops only before its time's very second", 'adapters/closed.py',
-     'if last < since:',
-     'if last <= since:', LIST_READ),
+     'ended = ended or last < since',
+     'ended = ended or last <= since', LIST_READ),
     ('a closed list read back to no time is read', 'adapters/closed.py',
      'if not isinstance(since, str) or not TIME.fullmatch(since):',
      'if not isinstance(since, str):', LIST_PAGES),
@@ -432,8 +433,8 @@ MUTANTS = [
      'if page["totalCount"] != count or again != head:',
      'if again != head:', LIST_MOVED),
     ('a closed list read to its last page is not re-read', 'adapters/closed.py',
-     'if not page["pageInfo"]["hasNextPage"]:\n            return _unmoved(transport, repo, count, head, found)',
-     'if not page["pageInfo"]["hasNextPage"]:\n            return found', LIST_MOVED),
+     '% repo)\n            return _unmoved(transport, repo, count, head, found)',
+     '% repo)\n            return found', LIST_MOVED),
     ('a closed list page of another repo is read', 'adapters/closed.py',
      'isinstance(found, dict) and found.get("nameWithOwner") == repo else None',
      'isinstance(found, dict) else None', LIST_PAGE),
@@ -465,8 +466,8 @@ MUTANTS = [
      'if not isinstance(after, str) or not after:',
      'if not isinstance(after, str):', LIST_PAGES),
     ("a closed list stopped at its time is not re-read", 'adapters/closed.py',
-     'if last < since:\n                return _unmoved(transport, repo, count, head, found)',
-     'if last < since:\n                return found', LIST_MOVED),
+     'if ended:\n            return _unmoved(transport, repo, count, head, found)',
+     'if ended:\n            return found', LIST_MOVED),
     ("a closed list's re-read head is compared unchecked", 'adapters/closed.py',
      'again = [(n["number"], n["updatedAt"]) if _ended(n) else None for n in page["nodes"]]',
      'again = [(n["number"], n["updatedAt"]) for n in page["nodes"]]', LIST_MOVED),
@@ -476,4 +477,21 @@ MUTANTS = [
      'if not head or head[-1][1] == head[0][1]:', 'if not head:', LIST_TIED),
     ("a closed list re-reads past its tied head", 'adapters/closed.py',
      'if not head or head[-1][1] == head[0][1]:', 'if not head or len(head) < 3 or head[-1][1] == head[0][1]:', LIST_READ),
+    ("a closed list page longer than asked is read", 'adapters/closed.py',
+     ' \\\n            or len(page["nodes"]) > first:', ':', LIST_END),
+    ("a closed list read to its end short of its count is whole", 'adapters/closed.py',
+     'if len(seen) != count:', 'if False:', LIST_END),
+    ("a closed node's missing merge time reads as none", 'adapters/closed.py',
+     ' or "mergedAt" not in node:', ':', LIST_ORDER),
+    ("a closed node's times are not held to their form", 'adapters/closed.py',
+     'all(isinstance(at, str) and TIME.fullmatch(at) for at in times)', 'all(isinstance(at, str) for at in times)',
+     LIST_ORDER),
+    ("the rest of a closed list's page past its time is not checked", 'adapters/closed.py',
+     '        for node in page["nodes"]:\n            if not _ended(node)',
+     '        for node in page["nodes"]:\n            if ended:\n                break\n            if not _ended(node)', LIST_ORDER),
+    ("a closed list's re-read compares numbers alone", 'adapters/closed.py',
+     'again = [(n["number"], n["updatedAt"]) if _ended(n) else None for n in page["nodes"]]',
+     'again = [(n["number"], h[1]) if _ended(n) else None for n, h in zip(page["nodes"], head)]', LIST_MOVED),
+    ("a closed list asks pages of 50", 'adapters/closed.py',
+     'LISTED, LISTED_PAGES = 100, 10', 'LISTED, LISTED_PAGES = 50, 10', LIST_READ),
 ]
