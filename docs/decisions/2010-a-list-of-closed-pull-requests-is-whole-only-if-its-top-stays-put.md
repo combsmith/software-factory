@@ -1,4 +1,4 @@
-# 9999. A list of closed pull requests is whole only if its top stays put
+# 2010. A list of closed pull requests is whole only if its top stays put
 
 Status: accepted. 2026-12-15, the Solution Architect; issue 2001. Extends decision 1994, which stands as it is.
 

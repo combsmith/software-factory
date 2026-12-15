@@ -529,7 +529,7 @@ def _ended(node) -> bool:
 
 def listed(transport, repo: str, since: str) -> list:
     """Every pull request of `repo` that merged or closed and was updated at or after `since`, newest updated first, as
-    GitHub gave each; `Unanswered` where the list may not be whole (decision 1994)."""
+    GitHub gave each; `Unanswered` where the list may not be whole (decision 2010)."""
     if not isinstance(since, str) or not TIME.fullmatch(since):
         raise Unanswered("the time the closed list is read back to is no time")
     found, seen, count, after, top, last = [], set(), None, None, None, None
