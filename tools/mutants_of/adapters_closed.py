@@ -59,6 +59,8 @@ MUTANTS = [
     ("at close, an answer with errors is read", 'adapters/closed.py', ' or answer["body"].get("errors") or ', ' or ', WHOLE),
     ("a cursor that repeats is followed", 'adapters/closed.py',
      'or not cursor or cursor in cursors:', 'or not cursor:', WHOLE),
+    ("an empty cursor is followed", 'adapters/closed.py',
+     'or not cursor or cursor in cursors:', 'or cursor in cursors:', WHOLE),
     ("threads past the pages read skip the date", 'adapters/closed.py',
      '    if total > PAGE * PAGES:     # threads past the pages read never are read\n        return None\n', '', PAST),
     ("as many threads as the pages hold, with more pages, are none", 'adapters/closed.py',

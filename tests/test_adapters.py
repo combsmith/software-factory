@@ -12063,7 +12063,7 @@ class Closed(unittest.TestCase):
         third = [dict(nodes[0], id="PRRT_third")]
         self.skips(places_answer(nodes[:1], total=3, cursor="c1"), places_answer(nodes[1:], total=3, after="c1", cursor="c1"),
                    places_answer(third, total=3, after="c1"))
-        self.skips(places_answer(nodes[:1], total=2, cursor=""))
+        self.skips(places_answer(nodes[:1], total=2, cursor=""), places_answer(nodes[1:], total=2, after=""))
         self.skips()     # GitHub did not answer
         for change in ({"isOutdated": "true"}, {"isOutdated": None}, {"line": 0}, {"line": True}, {"line": "3"},
                        {"startLine": 0}, {"path": ""}, {"path": None}, {"path": 7}, {"id": ""}, {"id": 7}):
