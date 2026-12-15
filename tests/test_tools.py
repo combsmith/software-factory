@@ -12371,6 +12371,11 @@ else:
         self.assertEqual(code, 0, told)
         self.assertEqual(self.revoked(calls), self.minted(calls))
         self.assertNotIn("may be live", told)
+        # No answer, and curl failed: the token may be live, and the Maintainer is told.
+        self.setUp()
+        code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}, "revoke": "000", "revoke_exit": 56})
+        self.assertEqual(code, 1, told)
+        self.assertIn("may be live", told)
 
     def test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told(self):
         # The answer cut short with the token in it: the token is found and revoked. Cut before it, or not JSON at all:
