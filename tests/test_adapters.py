@@ -12325,25 +12325,42 @@ class PushedLines(unittest.TestCase):
 
     def test_a_compare_whose_later_head_never_descends_or_that_renames_maps_nothing(self):
         for status in ("diverged", "behind"):
-            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, json_body=lambda b: b.update(status=status)))
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, json_body=lambda b: b.update(status=status, behind_by=1)))
+            # A head behind itself, or behind by nothing, is GitHub at odds with itself: it may pass.
+            for earlier, behind in ((self.FIRST, 0), (self.SECOND, 1)):
+                found = copy.deepcopy(exchanges("P-89")[4])
+                found["request"]["call"] = found["request"]["call"].replace(self.FIRST, earlier)
+                found["response"]["body"].update(status=status, behind_by=behind)
+                with self.assertRaises(github.Unanswered, msg=(status, earlier, behind)) as raised:
+                    closed.pushed(github.Replay([found]), self.REPO, earlier, self.SECOND)
+                self.assertNotIsInstance(raised.exception, github.Answered)
         renamed = lambda r: r.update(body=r["body"].replace("b/p89/a.md", "b/p89/z.md", 1))
-        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, diff=renamed))
+        said = lambda b: b["files"][0].update(status="renamed", previous_filename="p89/z.md")
+        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=said, diff=renamed))
+        with self.assertRaises(github.Unanswered):     # a rename the compare does not say
+            self.pushed(self.FIRST, self.SECOND, 4, 5, diff=renamed)
+        quoted = lambda r: r.update(body=r["body"].replace("a/p89/a.md b/p89/a.md", '"a/p89/a\\303.md" "b/p89/a\\303.md"', 1))
+        spaced = lambda r: r.update(body=r["body"].replace("a/p89/a.md b/p89/a.md", "a/p89/a b.md b/p89/a b.md", 1))
+        for diff in (quoted, spaced, lambda r: r.update(status=406, body={"message": "too large"})):
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, diff=diff))
+        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, json_body=lambda b: b.update(files=b["files"] * 150)))
 
     def test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree(self):
         self.assertIsNotNone(self.pushed(self.FIRST, self.SECOND, 4, 5))
-        for change in (lambda b: b.update(status="behind_by"), lambda b: b.update(behind_by=1),
+        for change in (lambda b: b.update(status="unknown"), lambda b: b.update(behind_by=1),
                        lambda b: b.update(behind_by=None), lambda b: b.update(behind_by=False), lambda b: b.update(status="identical"),
                        lambda b: [f.update(additions=f["additions"] + d, deletions=f["deletions"] + d)
                                   for f, d in zip(b["files"], (1, -1))], lambda b: b.update(merge_base_commit={"sha": "0" * 40}),
                        lambda b: b.update(merge_base_commit=None), lambda b: b.update(files=None),
-                       lambda b: b.update(files=b["files"] * 150), lambda b: b["files"][1].update(additions=True),
+                       lambda b: b.update(files=b["files"] * 149 + b["files"][:1]), lambda b: b["files"][1].update(additions=True),
                        lambda b: b["files"][0].update(deletions=-1), lambda b: b["files"][0].update(filename=None),
                        lambda b: b["files"].pop(), lambda b: b["files"][0].update(additions=3),
                        lambda b: b["files"][1].update(filename="p89/c.md"), lambda b: b.clear()):
-            with self.assertRaises(github.Unanswered, msg=change):
+            with self.assertRaises(github.Unanswered, msg=change) as raised:
                 self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=change)
+            self.assertNotIsInstance(raised.exception, github.Answered)
         # Each of these may pass, so the date is skipped; a diff GitHub refuses is never a head gone.
-        for change in (lambda r: r.update(status=406), lambda r: r.update(status=404),
+        for change in (lambda r: r.update(status=502), lambda r: r.update(status=404),
                        lambda r: r.update(body={"message": "Not Acceptable"}),
                        lambda r: r.update(body=r["body"].replace("@@ -1,3 +1,3 @@", "@@ -1,4 +1,3 @@"))):
             with self.assertRaises(github.Unanswered, msg=change) as raised:
@@ -12502,8 +12519,9 @@ class PushedLines(unittest.TestCase):
                 self.reviewed(found)
         with self.assertRaises(github.Unanswered):     # a run gone, where the runs were not read whole
             self.reviewed(answered(404), complete=False)
-        with self.assertRaises(github.Unanswered):     # a Run no GitHub run names
-            closed._reviewed(github.Replay([]), self.REPO, listed_runs(lens_run(self.LATER), ids={}), self.LATER)
+        for ids in ({}, {self.LATER: []}):     # a Run no GitHub run names
+            with self.assertRaises(github.Unanswered, msg=ids):
+                closed._reviewed(github.Replay([]), self.REPO, listed_runs(lens_run(self.LATER), ids=ids), self.LATER)
 
     def test_a_later_runs_outcome_that_will_never_be_read_shows_nothing(self):
         gone = self.outcome(39100000000, self.LATER)[:1]

@@ -26,6 +26,7 @@ RECORDS = 6                  # the pass records read for one merge; more is not 
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
 SETTLED = ("diverged", "behind")     # a compare's status where the later head never will descend (decision 1994)
+FILES = 300     # a compare's files listed at most; at that many the diff cannot be checked against them (decision 1997)
 GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 HEADER = re.compile(r"@@ -([0-9]{1,10})(?:,([0-9]{1,10}))? \+([0-9]{1,10})(?:,([0-9]{1,10}))? @@")
 NONE = {"reported_later": None, "lines_changed": None}
@@ -325,8 +326,8 @@ def mapped(hunks, start: int, end: int):
 
 
 def pushed(transport, repo: str, earlier: str, later: str):
-    """`changes` from head `earlier` to `later` by their compare; None where the later never descends (P-89: a force
-    push) or the diff renames. `Unanswered` where a read may yet be whole, as `Answered` for the compare's status."""
+    """`changes` from head `earlier` to `later` by their compare; None where it never can be read (P-89: a force push;
+    decision 1997). `Unanswered` where a read may yet be whole, as `Answered` for the compare's status."""
     if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):
         raise Unanswered("a head is not known")
     path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
@@ -334,20 +335,24 @@ def pushed(transport, repo: str, earlier: str, later: str):
     if answer["status"] != 200:
         raise Answered(answer["status"], "the compare of %s" % later)
     body = answer["body"] if isinstance(answer["body"], dict) else {}
-    if body.get("status") in SETTLED:
-        return None
     files, base = body.get("files"), body.get("merge_base_commit")
+    if body.get("status") in SETTLED and earlier != later and type(body.get("behind_by")) is int and body["behind_by"] > 0:
+        return None
     if body.get("status") not in DESCENDS or (body["status"] == "identical") != (earlier == later) or type(body.get("behind_by")) is not int or body["behind_by"] != 0 or not isinstance(base, dict) \
             or base.get("sha") != earlier or not isinstance(files, list) \
             or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
                        and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
                        for f in files):
         raise Unanswered("the compare of %s was not read whole" % later)
+    if len(files) >= FILES:
+        return None
     text = transport.send(request("GET", path, accept=DIFF))
+    if text["status"] == 406:     # a diff GitHub will not serve, too large
+        return None
     if text["status"] != 200 or not isinstance(text["body"], str):
         raise Unanswered("the diff of %s answered %d" % (later, text["status"]))     # never settled: no Answered
     found = changes(text["body"])
-    if found is None and _renames(text["body"]):
+    if found is None and _lasting(text["body"], files):
         return None
     # The JSON lists 300 files at most, and the diff every one: past 300 they disagree. A file not mapped needs no count.
     if found is None or sorted(found) != sorted(f["filename"] for f in files) \
@@ -357,9 +362,11 @@ def pushed(transport, repo: str, earlier: str, later: str):
     return found
 
 
-def _renames(text: str) -> bool:
+def _lasting(text: str, files: list) -> bool:
+    """Whether a diff names a path `changes` never reads (decision 1997), or renames a file its compare says renamed."""
     named = [GIT.fullmatch(line) for line in text.split("\n") if line.startswith("diff --git ")]
-    return any(m is not None and m.group(1) != m.group(2) for m in named)
+    renamed = any(f.get("status") == "renamed" for f in files)
+    return any(m is None or renamed and m.group(1) != m.group(2) for m in named)
 
 
 def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
@@ -388,8 +395,8 @@ def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
 
 def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     """`{finding id: {reported_later, lines_changed}}` of each annotation in `recorded`'s list, against its Lens's next
-    Run's report over its mapped lines (decision 0185); None where unread. With `runs` read whole in this job,
-    a compare's 404 is settled (decision 1994)."""
+    Run's report over its mapped lines (decision 0185); None where settled, `Unanswered` where a read may yet be whole
+    (decision 1994). `runs` is this job's."""
     # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
     out = {}
     for at, run in enumerate(read or ()):
