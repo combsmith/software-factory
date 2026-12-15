@@ -331,7 +331,7 @@ MUTANTS = [
      '        raise Redirected(code, newurl)\n', '        raise Redirected(301, newurl)\n', ('tests.test_adapters.Transport.test_a_refused_redirect_keeps_its_status_never_its_address',)),
     ("a replay's headers that are no object escape the refusal", 'adapters/github.py',
      'if isinstance(given, dict) else None)', 'if True else None)', ('tests.test_adapters.Transport.test_a_refused_redirect_keeps_its_status_never_its_address',)),
-    # Decision 0000: an answer's status travels with it, so a caller tells one that lasts from one that passes.
+    # Decision 1994: an answer's status travels with it, so a caller tells one that lasts from one that passes.
     ("an answer's status is not kept", 'adapters/github.py',
      'self.status, self.listing = status, listing', 'self.status, self.listing = 0, listing', ('tests.test_adapters.Closed.test_a_runs_record_that_will_never_be_read_is_unreadable',)),
     ("every answer is told as a list's", 'adapters/github.py',

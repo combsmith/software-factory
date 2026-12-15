@@ -154,7 +154,7 @@ MUTANTS = [
     ("an attempt asked for of another type is matched", 'adapters/artifacts.py',
      '            or type(attempt) is not int or record["attempt"] != attempt:',
      '            or record["attempt"] != attempt:', ('tests.test_adapters.Artifacts.test_a_review_runs_advisory_cost_is_read_as_an_outcome_is_and_never_guessed',)),
-    # Decision 0000: what may yet be read whole is told apart from what never will be.
+    # Decision 1994: what may yet be read whole is told apart from what never will be.
     ("a list refused is told as a download's", 'adapters/artifacts.py',
      '"the artifacts of run %d" % github_id, listing=True)', '"the artifacts of run %d" % github_id)', ('tests.test_adapters.Closed.test_a_runs_record_that_will_never_be_read_is_unreadable',)),
     ("a list short of its count is told as lasting", 'adapters/artifacts.py',

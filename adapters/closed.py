@@ -114,7 +114,7 @@ def _moment(when) -> bool:
 
 def recorded(transport, repo: str, runs, number: int, lenses) -> list:
     """Each Run of `lenses` on the item by start, with its `applied/1`, None where it will never be read; by name if
-    starts tie. None for a list not whole; `Unanswered` where a read may yet be whole (decision 0000)."""
+    starts tie. None for a list not whole; `Unanswered` where a read may yet be whole (decision 1994)."""
     if not isinstance(runs, dict) or runs.get("complete") is not True or not isinstance(runs.get("github_ids"), dict) \
             or not isinstance(runs.get("runs"), list):
         return None

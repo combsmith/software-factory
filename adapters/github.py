@@ -83,7 +83,7 @@ class RedirectRefused(Unanswered):
 
 
 class Answered(Unanswered):
-    """A status the caller does not read, kept so that one that lasts is told from one that passes (decision 0000)."""
+    """A status the caller does not read, kept so that one that lasts is told from one that passes (decision 1994)."""
 
     def __init__(self, status: int, what: str, listing: bool = False):
         super().__init__("%s answered %d" % (what, status))

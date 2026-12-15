@@ -6,7 +6,7 @@ GIVEN = ("tests.test_adapters.Closed.test_what_a_finding_is_given_of_a_thread_is
 WHOLE = ("tests.test_adapters.Closed.test_threads_places_are_whole_only_when_every_one_counted_was_read_once",)
 RUNS = ("tests.test_adapters.Closed.test_each_lens_runs_record_is_read_by_its_start_and_one_that_cannot_be_read_is_none",)
 ORDER = ("tests.test_adapters.Closed.test_the_runs_are_none_where_the_list_is_not_whole",)
-# Decision 0000: a read that will never be whole is written unreadable; one that may yet be skips the date.
+# Decision 1994: a read that will never be whole is written unreadable; one that may yet be skips the date.
 TIED = ("tests.test_adapters.Closed.test_runs_whose_order_cannot_be_told_are_each_unreadable_in_the_order_of_their_names",)
 NEVER = ("tests.test_adapters.Closed.test_a_runs_record_that_will_never_be_read_is_unreadable",)
 SKIP = ("tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date",)

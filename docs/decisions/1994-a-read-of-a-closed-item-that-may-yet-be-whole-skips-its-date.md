@@ -1,4 +1,4 @@
-# 0000. A read of a closed item that may yet be whole skips its date
+# 1994. A read of a closed item that may yet be whole skips its date
 
 Status: accepted. 2026-12-15, the Solution Architect; issue 1676. Extends decision 1687, which stands as it is.
 
