@@ -127,6 +127,7 @@ def granted(reader, repo, base, work, heads):
         return why
     if scan == grant.CONFIGURED:
         return grant.SCAN
+    # No ruleset is read yet: decision 0239's ruleset row waits on issue 1967 (its Waiting test names the read).
     for branch in (base, work):
         rules, why = settings.branch_rules(reader, repo, branch)
         why = why or grant.refusal(rules, scan, ACTIONS)

@@ -16,6 +16,7 @@ import unittest.mock
 from adapters import effects, identity
 from controller import __main__ as pass_main
 from harness import apply, queue_step, read
+from tools import jsonschema_lite
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APPS = json.loads((ROOT / "config" / "apps.json").read_text())
@@ -467,6 +468,18 @@ class TokenNeeds(unittest.TestCase):
         self.assertEqual(sorted(held), ["actions", "actions_variables", "administration", "checks", "contents",
                                         "deployments", "issues", "metadata", "pull_requests", "statuses"])
         self.assertEqual(set(held.values()), {"read"})
+
+    def test_an_app_may_hold_each_permission_a_need_names(self):
+        # A need's permission is one an App's grant may name: qa-lead's App granted apply.ISSUE_READS is valid apps/1.
+        schema = json.loads((ROOT / "schemas" / "apps.schema.json").read_text())
+        self.assertEqual(set(schema["$defs"]["app"]["properties"]["permissions"]["properties"]),
+                         set(schema["$defs"]["permission"]["enum"]))
+        config = json.loads(json.dumps(APPS))
+        permissions = config["apps"]["controller"]["permissions"]
+        for name in apply.ISSUE_READS:
+            need = APPS["needs"][name]
+            permissions.setdefault(need["permission"], {"level": "read", "needs": []})["needs"].append(name)
+        self.assertEqual(jsonschema_lite.validate(config, schema), [])
 
     def test_a_write_is_held_at_its_level(self):
         # A read grant is not a write's: the level is held, not the permission's name alone.

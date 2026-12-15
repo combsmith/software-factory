@@ -364,6 +364,9 @@
             "actions_variables": {
               "$ref": "#/$defs/grant"
             },
+            "administration": {
+              "$ref": "#/$defs/grant"
+            },
             "checks": {
               "$ref": "#/$defs/grant"
             },
@@ -380,6 +383,9 @@
               "$ref": "#/$defs/grant"
             },
             "pull_requests": {
+              "$ref": "#/$defs/grant"
+            },
+            "statuses": {
               "$ref": "#/$defs/grant"
             },
             "workflows": {
