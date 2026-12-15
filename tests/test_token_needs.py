@@ -94,6 +94,7 @@ RAW = {
     "adapters.base.beyond": {"contents": R}, "adapters.base.on_default": {"contents": R},
     "adapters.base.stands_at": {"contents": R},
     "adapters.opening._open": {"pull_requests": W}, "adapters.opening.close": {"pull_requests": W},
+    "adapters.view.create": {"contents": W},
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -170,6 +171,7 @@ SITES = {
     "adapters.push.read_blob": 1, "adapters.push.read_branch": 1, "adapters.push.read_commit": 1,
     "adapters.push.read_tree": 1, "adapters.rules.workflows_at": 1, "adapters.base.beyond": 1,
     "adapters.base.on_default": 1, "adapters.base.stands_at": 1, "adapters.opening._open": 3, "adapters.opening.close": 3,
+    "adapters.view.create": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
@@ -363,6 +365,8 @@ STEPS = {
                  lambda: pass_main.wanted({"app": APPS["apps"]["controller"], "needs": APPS["needs"]}), {}),
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
+    # The view's dated files, at their join: no App mints their write yet, so it is owed (issue 1686).
+    "the view's files": (("controller.publish", "publish"), lambda: {}, {}),
 }
 # The approving act's reads its token lacks, by level (issue 1018): owed, not ruled, as are private Consumers.
 APPROVING_OWED = {
@@ -376,7 +380,8 @@ REACH_OWED = "all"
 
 # What a step is owed, by the issue that holds it, while that step is not live: the permissions its App does not grant
 # yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
-OWED = {"an issue's apply": {"actions", "actions_variables", "checks", "contents", "issues", "metadata", "pull_requests"}}
+OWED = {"an issue's apply": {"actions", "actions_variables", "checks", "contents", "issues", "metadata", "pull_requests"},
+        "the view's files": {"contents"}}
 
 
 def short(held: dict, leaf: str) -> set:
@@ -430,6 +435,8 @@ class TokenNeeds(unittest.TestCase):
             self.assertNotIn("qa-lead", APPS["apps"])
             self.assertEqual([f.name for f in (ROOT / "harness").glob("*.py")
                               if f.name != "apply.py" and "ISSUE_READS" in f.read_text()], [])
+        if "the view's files" in OWED:
+            self.assertNotIn("combsmith-sf-view", [app.get("name") for app in APPS["apps"].values()])
 
     def test_an_issues_apply_granted_its_reads_holds_every_read_it_reaches(self):
         # The grant the Maintainer gives qa-lead's App is apply.ISSUE_READS: each read the walk reaches is held by it,
@@ -469,6 +476,7 @@ class TokenNeeds(unittest.TestCase):
                          "adapters.seen._check_runs"} <= reached("controller.__main__", "main"))
         self.assertTrue({"adapters.pause._value", "adapters.effects.open_issues", "adapters.effects.write_status"}
                         <= reached("adapters.effects", "main"))
+        self.assertEqual(reached("controller.publish", "publish"), {"adapters.view.create"})
 
     def test_the_approving_act_mints_no_token(self):
         # Its reads and its one write go through the machine user's token, which the workflow gives it: no App's token is
