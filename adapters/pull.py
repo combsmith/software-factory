@@ -288,8 +288,8 @@ def blobs(transport, path: str, text: str, strict: bool = False) -> tuple:
             raise
         return ()
     rows = answer["body"].get("files") if answer["status"] == 200 and isinstance(answer["body"], dict) else None
-    if not isinstance(rows, list) or strict and not all(
-            isinstance(row, dict) and isinstance(row.get("filename"), str) and isinstance(row.get("sha"), str) for row in rows):
+    if not isinstance(rows, list) or strict and not all(isinstance(row, dict) and isinstance(row.get("filename"), str)
+                                                         for row in rows):
         if strict:
             raise Unanswered("the compare's files cannot be read")
         return ()
@@ -332,10 +332,9 @@ def diff(transport, pull: dict, base_head: str, strict: bool = False) -> dict:
     index line's ids cut to 7 characters (`canonical`), and `characters` their length as a Task carries them, numbered
     and escaped as JSON, so the Kernel holds what no Task can carry whole (issue 327); bytes that are no UTF-8 have none, as no Task carries them. A 406
     `too_large` is GitHub's whole answer that it will not serve the diff: `truncated`, read whole, which holds the pull
-    request as too large; its `content_id` is the head commit's, so any push is new content and nothing is read as
-    unchanged (decision 0002). P-29 grounds that answer for a pull request's diff; compare's is read the same,
-    unverified. A 404, a head no longer there, refuses the snapshot. Any other 406 is refused. No read is built from
-    `patch`."""
+    request as too large; its `content_id` is the head commit's, so no push is read as unchanged (decision 0002). P-29 grounds it for a pull request's diff; compare's is
+    unverified. A 404, a head no longer there, refuses the snapshot; `strict` raises it as `Answered` and gives
+    `uncut` (decision 2013). Any other 406 is refused. No read is built from `patch`."""
     files, added, deleted = pull.get("changed_files"), pull.get("additions"), pull.get("deletions")
     if not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in (files, added, deleted)):
         raise Unanswered("the pull request's counts cannot be read")
@@ -370,11 +369,15 @@ def diff(transport, pull: dict, base_head: str, strict: bool = False) -> dict:
 
 
 def _uncut(text: str) -> bool:
-    """Whether a canonical diff keeps a binary file's head blob id as GitHub abbreviated it: one no row of `blobs` named. A strict `diff` gives it (decision 2013)."""
+    """Whether a canonical diff keeps a binary file's head blob id abbreviated, but a deletion's, as `_binary` tells
+    one: a file no row of `blobs` named. A strict `diff` gives it (decision 2013)."""
     starts = [found.start() for found in FILE.finditer(text)]
     for start, end in zip(starts, starts[1:] + [len(text)]):
-        found = BINARY_FILE.search(text[start:end])
-        if found and len(found.group(2)) < 40 and set(found.group(2)) != {"0"}:
+        piece = text[start:end]
+        found = BINARY_FILE.search(piece)
+        if not found or len(found.group(2)) in (40, 64):
+            continue
+        if not (set(found.group(2)) == {"0"} and DELETED.search(piece) and found.group(4).endswith(" and /dev/null")):
             return True
     return False
 

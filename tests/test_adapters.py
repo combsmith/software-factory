@@ -13095,13 +13095,23 @@ class EndedOn(unittest.TestCase):
         self.assertIsNone(self.final({"body": self.BINARY}, {"body": {"files": []}}, change=binary))
         self.assertIsNone(self.final({"body": self.BINARY}, {"body": {"files": [dict(row, filename="p102/c.png")]}},
                                      change=binary))
+        self.assertIsNone(self.final({"body": self.BINARY}, {"body": {"files": [{"filename": "p102/b.png"}]}},
+                                     change=binary))     # a row with no blob id names none
+        part = "diff --git a/p102/b.png b/p102/b.png\n%sindex %s..%s\nBinary files a/p102/b.png and %s differ\n"
+        deleted = part % ("deleted file mode 100644\n", "7baa604", "0000000", "/dev/null")
+        self.assertEqual(self.final({"body": deleted}, {"body": {"files": []}}, change=binary),
+                         "sha256:" + hashlib.sha256(deleted.encode()).hexdigest())
+        for at_odds in (part % ("", "7baa604", "0000000", "b/p102/b.png"), part % ("", "7baa604", "0000000", "/dev/null"),
+                        part % ("deleted file mode 100644\n", "7baa604", "0000000", "b/p102/b.png"),
+                        part % ("deleted file mode 100644\n", "7baa604", "1234567", "/dev/null")):
+            self.assertIsNone(self.final({"body": at_odds}, {"body": {"files": []}}, change=binary), msg=at_odds)
         named = self.final({"body": self.BINARY}, {"body": {"files": [row]}}, change=binary)
         self.assertEqual(named, "sha256:" + hashlib.sha256(self.BINARY.replace("..7baa604", "..7baa604" + "1" * 33).encode()).hexdigest())
 
     def test_a_binary_files_blob_that_may_yet_be_read_skips_the_date(self):
         binary = lambda node: node.update(additions=0)
         for files in ({"status": 502, "body": None}, github.Unanswered("not answered"), {"body": {"files": "none"}},
-                      {"body": []}, {"body": {"files": [{"filename": "p102/b.png"}]}}, {"body": {"files": ["p102/b.png"]}}):
+                      {"body": []}, {"body": {"files": [{"sha": "7baa604"}]}}, {"body": {"files": ["p102/b.png"]}}):
             with self.assertRaises(github.Unanswered, msg=files):
                 self.final({"body": self.BINARY}, files, change=binary)
         # The live read, not strict, keeps today's: no files, and the binary file's index line as GitHub sent it.

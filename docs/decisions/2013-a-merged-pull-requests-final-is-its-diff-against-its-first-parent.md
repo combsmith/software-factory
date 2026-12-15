@@ -6,18 +6,18 @@ Status: accepted. 2026-12-15, the Solution Architect; issue 2001. Extends decisi
 
 | What | Decided |
 |---|---|
-| The date | A merge is of the UTC date of its `mergedAt`; a close unmerged, of its `closedAt`. |
-| The base of `final` | A merge's diff is from its merge commit's first parent; a close's from its `baseRefOid`. |
-| The read | `adapters/pull.py` `diff`, strict, with the list's head and counts; one too large to serve is its head's id. |
+| The date | `mergedAt`'s UTC date for a merge; `closedAt`'s for a close unmerged. |
+| The base of `final` | A merge's merge commit's first parent; a close's `baseRefOid`. |
+| The read | `adapters/pull.py` `diff`, strict, with the list's head and counts; too large to serve, the head's id. |
 | Settled none, by the merge | No merge commit or first parent, or a merge commit that is its head. |
-| Settled none, by the read | A diff read twice alike, at odds with its counts; a compare answered 404, diff and files; a binary file no row of the whole files names. |
+| Settled none, by the read | A diff twice alike at odds with its counts; a compare 404 to diff and files; a binary file no whole files row names. |
 | Still transient | Any other answer or unreadable field; a diff at odds once, then other; files not read. |
 
-Limits: trial P-102 does not show `baseRefOid` wrong: pull request 150's, its opening base, gave its first parent's diff, as a three-dot compare starts at the merge base. One closed unmerged reads its `baseRefOid` as the base at its last push (P-29, 3.3's `base.sha`), untrialled for GraphQL. Not trialled: a rebase merge, a head that merged its base in, a retarget, a reopen, a diff too large. Recommended before the daily job serves any repo: the merged-its-base-in trial, on one closed unmerged, recording whether `baseRefOid` moves on a push and whether its own diff equals the compare; before one allowing rebase merges, the rebase-merge trial. Reads: at most a thousand listed; each once, twice with a binary file, again at odds.
+Limits: trial P-102 does not show `baseRefOid` wrong: pull request 150's, its opening base, gave its first parent's diff, as a three-dot compare starts at the merge base. One closed unmerged reads its `baseRefOid` as the base at its last push (P-29, 3.3's `base.sha`), untrialled for GraphQL. Not trialled: a rebase merge, a head that merged its base in, a retarget, a reopen, a diff too large. Recommended before the daily job serves any repo: the merged-its-base-in trial, on one closed unmerged, recording whether `baseRefOid` moves on a push and whether its own diff equals the compare; before one allowing rebase merges, the rebase-merge trial. Reads: at most a thousand listed, each up to four: its diff, again at odds, each with a binary file's files; or a 404's compare.
 
 ## Why
 
-An outcome line compares each Finding's content with `final`, so `final` must be the change the pull request made. Design 3.3 takes the diff against the base branch's head; after a merge the merge commit's first parent stands for that head. The last Run's content id would miss a later push.
+An outcome line compares each Finding's content with `final`, the change the pull request made. Design 3.3 takes the diff against the base branch's head; after a merge the merge commit's first parent stands for that head. Not the last Run's id: it misses a later push.
 
 ## Boundaries
 
