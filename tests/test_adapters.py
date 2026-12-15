@@ -12259,6 +12259,7 @@ class Closed(unittest.TestCase):
                            (cancelled, pass_stored(25, pass_zip(None))),
                            (cancelled, pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], pass_stored(25, b"{", expired=False)),
+                           (rows[1], pass_stored(25, pass_zip(b"{"))),
                            (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], gone),
