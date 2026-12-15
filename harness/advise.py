@@ -197,6 +197,21 @@ def worst_of(reader: dict) -> float:
     return (reader["prompt_characters"] * prices["input"] + reader["output_tokens"] * prices["output"]) / 1000000
 
 
+def worst_millionths(reader: dict) -> tuple:
+    """`worst_of` in millionths, exact as `(numerator, denominator)` from each price's own ratio, as
+    `adapters/advice.py` counts a bill."""
+    prices = reader["usd_per_million"]
+    (inp, inq), (outp, outq) = prices["input"].as_integer_ratio(), prices["output"].as_integer_ratio()
+    return reader["prompt_characters"] * inp * outq + reader["output_tokens"] * outp * inq, inq * outq
+
+
+def billed_millionths(cost) -> int:
+    """A billed cost in whole millionths: the adapter writes it as one, so the nearest is its own; else ValueError."""
+    if type(cost) not in (int, float) or not cost >= 0:
+        raise ValueError(cost)
+    return round(cost * 1000000)
+
+
 def within(ceiling, readers: list) -> int:
     """How many of `readers`, from the first, fit `ceiling` together, to the millionth: none for a ceiling not above
     nought nor within the schema's most, and none from a worst case unread or not finite and of nought or more."""
@@ -337,15 +352,16 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str) ->
 def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
     """The Run's `advice-cost/1`: an asked reader with no cost counts its worst case, or the cost is null with no
     bound (decision 1939)."""
-    cost = 0
+    cost = (0, 1)   # millionths, exact as `(numerator, denominator)` and counted up once: no float's noise is billed
     for usage, reader in spent:
         if usage["asks"] > 0 and cost is not None:
             try:
-                bound = worst_of(reader) if usage["cost_usd"] is None else usage["cost_usd"]
+                n, d = worst_millionths(reader) if usage["cost_usd"] is None else (billed_millionths(usage["cost_usd"]), 1)
             except Exception:       # NOSONAR no bound, so no cost
-                bound = None
-            cost = cost + bound if type(bound) in (int, float) and 0 <= bound < float("inf") else None
-    cost = (cost and -(-cost * 1000000 // 1) / 1000000) if cost is not None and cost <= DEAREST else None
+                n = d = None
+            cost = (cost[0] * d + n * cost[1], cost[1] * d) if type(n) is int and n >= 0 else None
+    whole = None if cost is None else -(-cost[0] // cost[1])
+    cost = (whole and whole / 1000000) if whole is not None and whole <= DEAREST * 1000000 else None
     return {"schema": "advice-cost/1", "run": run, "attempt": attempt, "release": release,
             "asks": sum(usage["asks"] for usage, _ in spent), "cost_usd": cost}
 

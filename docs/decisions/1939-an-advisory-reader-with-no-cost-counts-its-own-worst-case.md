@@ -8,7 +8,7 @@ The advise step writes a Run's cost as what its readers were billed, with each a
 
 | What | Decided |
 |---|---|
-| Worst case | The reader's own, as decision 1881 words it: its prompt's bound and its output cap at its prices. The sum is counted up to a whole millionth. |
+| Worst case | The reader's own, as decision 1881 words it: its prompt's bound and its output cap at its prices. Each billed cost is taken at its own whole millionths; the exact sum is counted up once to a whole millionth. |
 | No Result | A reader that was asked and has no Result counts its worst case too, once the step has ended. |
 | Unknown | The cost stays null for a step stopped while a reader had no Result, for a worst case that is no finite figure of nought or more, and for a sum past what `advice-cost/1` holds. |
 | Another model | A reader answered by a model not its own bounds nothing: the cost stays null, since its prices are not that model's. |
@@ -32,3 +32,4 @@ An author whose diff trips one reader's filter could shut the day's readers, sin
 | A worst case that is no finite figure of nought or more leaves the cost unknown | `tests/test_advise.py::Advise.test_a_reader_that_gives_no_cost_counts_its_own_worst_case`, `harness/advise.py`; mutant: "a reader's worst case under nought is summed into the Run's cost" |
 | An answer from another model leaves the cost unknown | `tests/test_advise.py::Advise.test_a_reader_that_gives_no_cost_counts_its_own_worst_case`, `harness/advise.py`; mutant: "another model's answer counts the pinned reader's worst case" |
 | A sum past what the schema holds is unknown | `tests/test_advise.py::Advise.test_a_reader_that_gives_no_cost_counts_its_own_worst_case`, `harness/advise.py`; mutant: "a Run's cost past what its schema holds is written" |
+| The sum is exact and counted up once, so a float's noise is never billed | `tests/test_advise.py::Advise.test_a_reader_that_gives_no_cost_counts_its_own_worst_case`, `harness/advise.py`; mutant: "each worst case is counted up before the sum is" |

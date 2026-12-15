@@ -1136,10 +1136,20 @@ class Advise(unittest.TestCase):
         self.assertEqual(cost(({"asks": 1, "cost_usd": 60000}, None), ({"asks": 1, "cost_usd": 40000.01}, None)), (2, None))
         # A reader that asked nothing counts nothing, known or not.
         self.assertEqual(cost(({"asks": 0, "cost_usd": None}, None)), (0, 0))
-        # The sum is counted up to a whole millionth, never down: a worst case under one counts one.
+        # The sum is counted up once to a whole millionth, never down: a worst case under one counts one.
         small = dict(reader, prompt_characters=1, output_tokens=0, usd_per_million={"input": 0.1, "output": 0})
         self.assertEqual(cost((unknown, small)), (1, 0.000001))
         self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.25}, None)), (2, 0.250001))
+        # Each billed cost is summed at its own whole millionths, so a float's noise in the sum is never billed.
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)), (2, 0.3))
+        self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)),
+                         (3, 0.300001))
+        # Worst cases are summed exactly before the sum is counted up: two halves of a millionth are one.
+        half = dict(small, usd_per_million={"input": 0.5, "output": 0})
+        self.assertEqual(cost((unknown, half), (unknown, half)), (2, 0.000001))
+        # A billed cost that is no number of nought or more is no bound, however near nought it is.
+        for wrong in (-0.0000001, True, "0.1", float("nan"), float("inf")):
+            self.assertEqual(cost(({"asks": 1, "cost_usd": wrong}, None)), (1, None), wrong)
         # An answer from another model is priced at prices nobody configured: its reader's worst case bounds nothing,
         # whether the answer was whole, cut short, or names a model no Result holds.
         for other in (response(model="another-model"), response("incomplete", "", model="another-model"),
