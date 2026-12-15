@@ -12294,9 +12294,11 @@ class PushedLines(unittest.TestCase):
                                     "c5327dc3ce904444ed06c396f648f58722440b5a", "000981951beb32a32e9dede7c95a34bc55150ff8")
     RUN, LATER = "r_01JA6Z", "r_01JA7Z"
 
-    def pushed(self, earlier, later, *at, json_body=None, diff=None):
+    def pushed(self, earlier, later, *at, json_body=None, diff=None, status=None):
         found = exchanges("P-89")
         asked = [copy.deepcopy(found[i]) for i in at]
+        if status is not None:
+            asked[0]["response"]["status"] = status
         if json_body is not None:
             json_body(asked[0]["response"]["body"])
         if diff is not None:
@@ -12321,29 +12323,65 @@ class PushedLines(unittest.TestCase):
         self.assertIsNone(self.pushed(self.THIRD, self.FORCED, 14, 15))
         self.assertIsNone(self.pushed(self.FIRST, self.FORCED, 16))
 
+    def test_a_compare_whose_later_head_never_descends_or_that_renames_maps_nothing(self):
+        for status in ("diverged", "behind"):
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, json_body=lambda b: b.update(status=status, behind_by=1)))
+            # A head behind itself, or behind by nothing, is GitHub at odds with itself: it may pass.
+            for earlier, behind in ((self.FIRST, 0), (self.SECOND, 1)):
+                found = copy.deepcopy(exchanges("P-89")[4])
+                found["request"]["call"] = found["request"]["call"].replace(self.FIRST, earlier)
+                found["response"]["body"].update(status=status, behind_by=behind)
+                with self.assertRaises(github.Unanswered, msg=(status, earlier, behind)) as raised:
+                    closed.pushed(github.Replay([found]), self.REPO, earlier, self.SECOND)
+                self.assertNotIsInstance(raised.exception, github.Answered)
+        renamed = lambda r: r.update(body=r["body"].replace("b/p89/a.md", "b/p89/z.md", 1))
+        said = lambda b: b["files"][0].update(status="renamed", previous_filename="p89/z.md")
+        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=said, diff=renamed))
+        with self.assertRaises(github.Unanswered):     # a rename the compare does not say
+            self.pushed(self.FIRST, self.SECOND, 4, 5, diff=renamed)
+        quoted = lambda r: r.update(body=r["body"].replace("a/p89/a.md b/p89/a.md", '"a/p89/a\\303.md" "b/p89/a\\303.md"', 1))
+        spaced = lambda r: r.update(body=r["body"].replace("a/p89/a.md b/p89/a.md", "a/p89/a b.md b/p89/a b.md", 1))
+        for diff in (quoted, spaced, lambda r: r.update(status=406, body={"message": "too large"})):
+            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, diff=diff))
+        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, json_body=lambda b: b.update(files=b["files"] * 150)))
+
     def test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree(self):
         self.assertIsNotNone(self.pushed(self.FIRST, self.SECOND, 4, 5))
-        for change in (lambda b: b.update(status="diverged"), lambda b: b.update(behind_by=1),
+        for change in (lambda b: b.update(status="unknown"), lambda b: b.update(behind_by=1),
                        lambda b: b.update(behind_by=None), lambda b: b.update(behind_by=False), lambda b: b.update(status="identical"),
                        lambda b: [f.update(additions=f["additions"] + d, deletions=f["deletions"] + d)
                                   for f, d in zip(b["files"], (1, -1))], lambda b: b.update(merge_base_commit={"sha": "0" * 40}),
                        lambda b: b.update(merge_base_commit=None), lambda b: b.update(files=None),
-                       lambda b: b.update(files=b["files"] * 150), lambda b: b["files"][1].update(additions=True),
+                       lambda b: b.update(files=b["files"] * 149 + b["files"][:1]), lambda b: b["files"][1].update(additions=True),
                        lambda b: b["files"][0].update(deletions=-1), lambda b: b["files"][0].update(filename=None),
                        lambda b: b["files"].pop(), lambda b: b["files"][0].update(additions=3),
                        lambda b: b["files"][1].update(filename="p89/c.md"), lambda b: b.clear()):
-            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=change), change)
-        for change in (lambda r: r.update(status=406), lambda r: r.update(body={"message": "Not Acceptable"}),
+            with self.assertRaises(github.Unanswered, msg=change) as raised:
+                self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=change)
+            self.assertNotIsInstance(raised.exception, github.Answered)
+        # Each of these may pass, so the date is skipped; a diff refused, but for 406, is never a head gone.
+        for change in (lambda r: r.update(status=502), lambda r: r.update(status=404),
+                       lambda r: r.update(body={"message": "Not Acceptable"}),
                        lambda r: r.update(body=r["body"].replace("@@ -1,3 +1,3 @@", "@@ -1,4 +1,3 @@"))):
-            self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4, 5, diff=change), change)
+            with self.assertRaises(github.Unanswered, msg=change) as raised:
+                self.pushed(self.FIRST, self.SECOND, 4, 5, diff=change)
+            self.assertNotIsInstance(raised.exception, github.Answered)
         for earlier, later in ((self.FIRST, None), ("5cc31a1", self.SECOND), (self.FIRST.upper(), self.SECOND), (self.FIRST + "\n", self.SECOND)):
-            self.assertIsNone(closed.pushed(Silent(self), self.REPO, earlier, later))
-        self.assertIsNone(self.pushed(self.FIRST, self.SECOND, 4))     # the diff unanswered
+            with self.assertRaises(github.Unanswered, msg=(earlier, later)):
+                closed.pushed(Silent(self), self.REPO, earlier, later)
+        for status in (401, 403, 404, 429, 500):
+            with self.assertRaises(github.Answered, msg=status) as raised:
+                self.pushed(self.FIRST, self.SECOND, 4, json_body=None, diff=None, status=status)
+            self.assertEqual(raised.exception.status, status)
+        for at in ((), (4,)):     # the compare or the diff unanswered
+            with self.assertRaises(github.Unanswered, msg=at):
+                self.pushed(self.FIRST, self.SECOND, *at)
         short = [copy.deepcopy(exchanges("P-89")[at]) for at in (4, 5)]
         for e in short:
             e["request"]["call"] = e["request"]["call"].replace(self.FIRST, self.FIRST[:8])
         short[0]["response"]["body"]["merge_base_commit"]["sha"] = self.FIRST[:8]
-        self.assertIsNone(closed.pushed(github.Replay(short), self.REPO, self.FIRST[:8], self.SECOND))
+        with self.assertRaises(github.Unanswered):
+            closed.pushed(github.Replay(short), self.REPO, self.FIRST[:8], self.SECOND)
 
     def test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed(self):
         modified = "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n"
@@ -12384,15 +12422,15 @@ class PushedLines(unittest.TestCase):
         return dict(finding_on("CR_kwDOA7:n1", lens="astra", surface="annotation"), id=ident,
                     location={"path": path, "start_line": start, "end_line": start if end is None else end})
 
-    def outcome(self, github_id, run, said=None):
+    def outcome(self, github_id, run, said=None, **listed):
         record = {"schema": "outcome/1", "run": run, "release": "factory/v0.3.1", "outcome": said,
                   "reason": None if said is None else "result_invalid"}
-        return stored(self.REPO, github_id, outcome_zip(record))
+        return stored(self.REPO, github_id, outcome_zip(record), **listed)
 
     def later(self, *found, later=(), heads=None, effect="applied", between=(),
-              contents=("sha256:5d0c", "sha256:5d0c", "sha256:5d0d")):
+              contents=("sha256:5d0c", "sha256:5d0c", "sha256:5d0d"), complete=True):
         first = dict(lens_run(self.RUN, role="astra"), started_at="2026-10-21T15:00:00Z")
-        runs = listed_runs(first, *between, lens_run(self.LATER, role="astra"))
+        runs = listed_runs(first, *between, lens_run(self.LATER, role="astra"), complete=complete)
         read = [{"lens": "astra", "run": self.RUN, "content_id": contents[0], "applied": lens_applied(
                     self.RUN, self.annotation("f_5", "p89/a.md", 5), self.annotation("f_7", "p89/a.md", 7),
                     self.annotation("f_b", "p89/b.md", 2, 3), self.annotation("f_c", "p89/c.md", 4),
@@ -12421,7 +12459,6 @@ class PushedLines(unittest.TestCase):
                                "f_6": none, "f_x": none, "f_y": none})
         # A Run that ended otherwise, recorded nothing, or whose Effect did not land, shows nothing it found.
         for found, kwargs in (((compare, self.outcome(39100000001, self.LATER, said="item")), {}),
-                              ((compare, self.outcome(39100000001, self.LATER, said="item")[:1]), {}),
                               ((compare, stored(self.REPO, 39100000001, None)), {}),
                               ((compare,), {"later": None}),
                               ((compare, self.outcome(39100000001, self.LATER)), {"later": "bare"}),
@@ -12429,10 +12466,12 @@ class PushedLines(unittest.TestCase):
             got = self.later(*found, **kwargs)
             self.assertEqual((got["f_5"], got["f_7"]), ({"reported_later": None, "lines_changed": False},
                                                        {"reported_later": None, "lines_changed": True}), kwargs)
-        # No head, or a later head forced past the earlier: neither answer.
-        for heads, found in (({self.RUN: self.FIRST}, ()), ({self.RUN: self.THIRD, self.LATER: self.FORCED},
-                                                            ([exchanges("P-89")[14]],))):
-            got = self.later(*found, later=again, heads=heads)
+        # A later head forced past the earlier, or gone from a list of runs read whole: neither answer.
+        gone = copy.deepcopy(exchanges("P-89")[4])
+        gone["response"].update(status=404, body={"message": "Not Found"})
+        for heads, found in (({self.RUN: self.THIRD, self.LATER: self.FORCED}, [exchanges("P-89")[14]]),
+                             ({self.RUN: self.FIRST, self.LATER: self.SECOND}, [gone])):
+            got = self.later(found, later=again, heads=heads)
             self.assertEqual([got[f] for f in ("f_5", "f_7", "f_b", "f_c")], [none] * 4, heads)
         self.assertEqual(closed.later(github.Replay([]), self.REPO, {}, None, {}), {})
         # A Finding with no lines, or lines that run backwards, is no place: neither answer, and never reported again.
@@ -12459,6 +12498,54 @@ class PushedLines(unittest.TestCase):
             self.assertFalse(closed._reviewed(github.Replay(list(found)), self.REPO, runs, self.LATER))
         self.assertTrue(closed._reviewed(github.Replay(self.outcome(39100000000, self.LATER)), self.REPO,
                                          listed_runs(lens_run(self.LATER)), self.LATER))
+
+    def reviewed(self, found, complete=True):
+        return closed._reviewed(github.Replay(found), self.REPO, listed_runs(lens_run(self.LATER), complete=complete),
+                                self.LATER)
+
+    def test_a_later_runs_outcome_that_may_yet_be_read_skips_the_date(self):
+        def answered(status, at=0):
+            found = self.outcome(39100000000, self.LATER)
+            found[at]["response"]["status"] = status
+            return found[:at + 1] if at < 2 else found
+        short, loose = self.outcome(39100000000, self.LATER), self.outcome(39100000000, self.LATER)[:1]
+        short[0]["response"]["body"]["total_count"] = 2
+        loose[0]["response"]["body"]["artifacts"].append(dict(loose[0]["response"]["body"]["artifacts"][0], name="x"))
+        loose[0]["response"]["body"]["total_count"] = 2
+        cases = [[], answered(404, at=2), short, loose, self.outcome(39100000000, self.LATER, size_in_bytes=9)]
+        cases += [answered(status) for status in (401, 403, 429, 500, 502)]
+        for found in cases:
+            with self.assertRaises(github.Unanswered, msg=found[:1]):
+                self.reviewed(found)
+        with self.assertRaises(github.Unanswered):     # a run gone, where the runs were not read whole
+            self.reviewed(answered(404), complete=False)
+        for ids in ({}, {self.LATER: []}):     # a Run no GitHub run names
+            with self.assertRaises(github.Unanswered, msg=ids):
+                closed._reviewed(github.Replay([]), self.REPO, listed_runs(lens_run(self.LATER), ids=ids), self.LATER)
+
+    def test_a_later_runs_outcome_that_will_never_be_read_shows_nothing(self):
+        gone = self.outcome(39100000000, self.LATER)[:1]
+        gone[0]["response"]["status"] = 404
+        bad = self.outcome(39100000000, self.LATER)
+        bad[2]["response"]["body"] = "not a zip"
+        bad[0]["response"]["body"]["artifacts"][0].update(size_in_bytes=9, digest=None)
+        for found in (gone, bad, stored(self.REPO, 39100000000, None), stored(self.REPO, 39100000000, outcome_zip("{")),
+                      self.outcome(39100000000, self.RUN),
+                      self.outcome(39100000000, self.LATER, said="item"),
+                      self.outcome(39100000000, self.LATER, expired=True)[:1]):
+            self.assertFalse(self.reviewed(found), found[:1])
+        self.assertTrue(self.reviewed(self.outcome(39100000000, self.LATER)))
+
+    def test_a_later_head_that_may_yet_be_read_skips_the_date(self):
+        gone = copy.deepcopy(exchanges("P-89")[4])
+        gone["response"].update(status=404, body={"message": "Not Found"})
+        refused = dict(copy.deepcopy(gone), response={"status": 503, "headers": {}, "body": None})
+        for found, kwargs in (((), {"heads": {self.RUN: self.FIRST}}), (([gone],), {"complete": False}),
+                              (([refused],), {}), (([exchanges("P-89")[4], exchanges("P-89")[5]],), {}),
+                              (([exchanges("P-89")[4], exchanges("P-89")[5]], self.outcome(39100000001, self.LATER)[:1]),
+                               {"later": [self.annotation("f_6", "p89/a.md", 4, 7)]})):
+            with self.assertRaises(github.Unanswered, msg=kwargs):
+                self.later(*found, **kwargs)
 
     def test_an_annotation_is_answered_against_its_lenss_next_content_and_none_where_a_content_is_unread(self):
         compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
