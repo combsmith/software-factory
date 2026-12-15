@@ -476,7 +476,7 @@ def advised(previous: list) -> dict:
 
 def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, per_page: int = PAGE,
          sleep=time.sleep, kept=None, began=None, of=None, on=None, engines=None, advised=None, day=None,
-         most=None, *, floor=None) -> dict:
+         most=None, *, floor=None, outcomes=True) -> dict:
     """The run records of the Factory's Role workflows, the ids of counted Runs not yet named, whether the list was
     read whole, and each read's date and age for the pass record. `dispatcher` is the pass job's own token's account,
     by its id and type, `(id, "Bot")`: only a run it dispatched is a Run.
@@ -557,7 +557,9 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     fresh = [n for n in range(len(failed)) if n not in held]
     asking = set(sorted(fresh, key=lambda n: (failed[n][2], failed[n][0]["started_at"], failed[n][1]),
                         reverse=True)[:most])
-    for n, (record, github_id, keyed) in enumerate(failed):
+    # `outcomes` False, as a closed item's read for the outcome job (decision 1994), asks none: each is then null and
+    # unread, so that list never reaches `known` or a pass record.
+    for n, (record, github_id, keyed) in enumerate(failed if outcomes else ()):
         if n in held:
             record["outcome"] = held[n]
             record.update(engines.get((record["run"], record["started_at"]), {}))

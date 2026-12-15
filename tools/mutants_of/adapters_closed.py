@@ -28,6 +28,13 @@ OUTCOME_NEVER = ("tests.test_adapters.PushedLines.test_a_later_runs_outcome_that
 PAST = ("tests.test_adapters.Closed.test_threads_past_the_pages_read_are_none",)
 PASS_SKIPS = ("tests.test_adapters.Closed.test_a_pass_record_that_may_yet_be_read_skips_the_date",)
 CROWDED = ("tests.test_adapters.Closed.test_a_window_of_more_passes_than_one_page_lists_is_none",)
+# Issue 1676, part 4: one item's reads, its Runs listed in the same call, a head for each.
+NO_HEAD = ("tests.test_adapters.PushedLines.test_a_compared_run_given_no_head_skips_the_date",)
+ITEM = ("tests.test_adapters.ClosedItem.test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads",)
+AT_NOW = ("tests.test_adapters.ClosedItem.test_a_merged_items_override_is_read_at_the_jobs_time",)
+SHORT = ("tests.test_adapters.ClosedItem.test_an_item_whose_runs_were_not_listed_whole_skips_the_date",)
+OLD = ("tests.test_adapters.ClosedItem.test_an_old_items_runs_are_listed_back_to_its_creation",)
+UNFLOORED = ("tests.test_adapters.ClosedItem.test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date",)
 
 TARGETS = ("adapters/closed.py",)
 MUTANTS = [
@@ -59,6 +66,8 @@ MUTANTS = [
     ("at close, an answer with errors is read", 'adapters/closed.py', ' or answer["body"].get("errors") or ', ' or ', WHOLE),
     ("a cursor that repeats is followed", 'adapters/closed.py',
      'or not cursor or cursor in cursors:', 'or not cursor:', WHOLE),
+    ("an empty cursor is followed", 'adapters/closed.py',
+     'or not cursor or cursor in cursors:', 'or cursor in cursors:', WHOLE),
     ("threads past the pages read skip the date", 'adapters/closed.py',
      '    if total > PAGE * PAGES:     # threads past the pages read never are read\n        return None\n', '', PAST),
     ("as many threads as the pages hold, with more pages, are none", 'adapters/closed.py',
@@ -371,4 +380,22 @@ MUTANTS = [
      'm is None or renamed and m.group(1) != m.group(2)', 'm is None or m.group(1) != m.group(2)', NEVER_DESCENDS),
     ("a head behind itself is settled", 'adapters/closed.py', ' in SETTLED and earlier != later and', ' in SETTLED and', NEVER_DESCENDS),
     ("a compare behind by nothing is settled", 'adapters/closed.py', ' and body["behind_by"] > 0:', ':', NEVER_DESCENDS),
+    ("heads that are no map are read as one", 'adapters/closed.py',
+     '    if not isinstance(heads, dict):', '    if False:', NO_HEAD),
+    ("a list never read has its annotations read as none", 'adapters/closed.py',
+     '    if read is None:\n        return None\n', '', NO_HEAD),
+    ("an item's read downloads the failed Runs' outcomes", 'adapters/closed.py',
+     'floor=floor, outcomes=False)', 'floor=floor)', ITEM),
+    ("an item's Runs are listed past the floor", 'adapters/closed.py', 'sleep=sleep, floor=floor, outcomes=False)',
+     'sleep=sleep, floor=None, outcomes=False)', ITEM),
+    ("an item's Runs with no floor are listed in full", 'adapters/closed.py',
+     '        raise Unanswered("the item\'s creation or the job\'s time is not known")\n', '        pass\n', UNFLOORED),
+    ("an item's floor forgets its creation", 'adapters/closed.py',
+     'floor = records.floor([created], now)', 'floor = records.floor([now], now)', OLD),
+    ("an item's Runs not listed whole are read", 'adapters/closed.py',
+     '        raise Unanswered("the item\'s Runs were not listed whole")\n', '        pass\n', SHORT),
+    ("an item's override is read at the merge's time", 'adapters/closed.py',
+     'override(transport, repo, branch, poller, number, merged_at, now)}', 'override(transport, repo, branch, poller, number, merged_at, merged_at)}', AT_NOW),
+    ("an item closed unmerged has its override read", 'adapters/closed.py',
+     '"overridden": None if merged_at is None\n            else override(', '"overridden": override(', ITEM),
 ]
