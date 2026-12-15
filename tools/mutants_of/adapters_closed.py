@@ -283,7 +283,7 @@ MUTANTS = [
      '    if body.get("status") in SETTLED and earlier != later', '    if False', NEVER_DESCENDS),
     ("a diff that renames skips the date", 'adapters/closed.py',
      '    if found is None and _lasting(text["body"], files):\n        return None\n', '', NEVER_DESCENDS),
-    ("a diff's rename is told by its first path alone", 'adapters/closed.py',
+    ("a rename the compare says skips the date", 'adapters/closed.py',
      'm is None or renamed and m.group(1) != m.group(2)', 'm is None', NEVER_DESCENDS),
     ("a head not known maps nothing", 'adapters/closed.py',
      'raise Unanswered("a head is not known")', 'return None', HEAD_SKIPS),

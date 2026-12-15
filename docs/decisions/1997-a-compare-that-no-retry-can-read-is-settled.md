@@ -6,8 +6,8 @@ Status: accepted. 2026-12-15, the Solution Architect; issue 1676. Extends decisi
 
 | What | Decided |
 |---|---|
-| Settled | A compare of 300 files or more; a diff GitHub refuses with 406 as too large; a diff naming a path the reader does not parse, such as one with a space or one git quotes. |
-| Still transient | A compare whose shape is wrong or at odds with itself, and a hunk past its counts. |
+| Settled | A compare of 300 files or more; any diff answered 406, as GitHub answers one too large; a diff naming a path the reader does not parse, such as one with a space or that git quotes. |
+| Still transient | A compare whose shape is wrong or at odds with itself, and a hunk past its counts; a rename the compare does not say; a compare diverged or behind by nothing, or of a head against itself. |
 
 `adapters/closed.py` `pushed` holds the exact form. Limits: a compare of exactly 300 files is settled though its diff might be read whole.
 

@@ -12359,7 +12359,7 @@ class PushedLines(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=change) as raised:
                 self.pushed(self.FIRST, self.SECOND, 4, 5, json_body=change)
             self.assertNotIsInstance(raised.exception, github.Answered)
-        # Each of these may pass, so the date is skipped; a diff GitHub refuses is never a head gone.
+        # Each of these may pass, so the date is skipped; a diff refused, but for 406, is never a head gone.
         for change in (lambda r: r.update(status=502), lambda r: r.update(status=404),
                        lambda r: r.update(body={"message": "Not Acceptable"}),
                        lambda r: r.update(body=r["body"].replace("@@ -1,3 +1,3 @@", "@@ -1,4 +1,3 @@"))):

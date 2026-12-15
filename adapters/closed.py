@@ -354,7 +354,7 @@ def pushed(transport, repo: str, earlier: str, later: str):
     found = changes(text["body"])
     if found is None and _lasting(text["body"], files):
         return None
-    # The JSON lists 300 files at most, and the diff every one: past 300 they disagree. A file not mapped needs no count.
+    # Under FILES, the JSON and the diff list the same files. A file not mapped needs no count.
     if found is None or sorted(found) != sorted(f["filename"] for f in files) \
             or any(found[f["filename"]] is not None and [sum(m == k for h in found[f["filename"]] for m in h[2])
                                                          for k in "+-"] != [f["additions"], f["deletions"]] for f in files):
