@@ -139,7 +139,7 @@ MUTANTS = [
      '    if read is None:     # the Runs were not read whole\n        return None\n',
      '    if read is None:     # the Runs were not read whole\n        return []\n', ORDER),
     ("another Lens's Runs are given as the owner's", 'adapters/closed.py',
-     'for r in read if r["lens"] == owner]', 'for r in read]', RUNS),
+     'for r in read if r["lens"] == owner]', 'for r in read]', RUNS + LENSES),
     ("an Override the last pass before the merge names is read", 'adapters/closed.py',
      '           for e in first.get("reconciliation", ())):', '           for r in (last, first) for e in r.get("reconciliation", ())):',
      NAMED),
@@ -406,4 +406,9 @@ MUTANTS = [
     ("an item's settled override is dropped", 'adapters/closed.py',
      'override(transport, repo, branch, poller, number, merged_at, now)}',
      'override(transport, repo, branch, poller, number, merged_at, now) and None}', OVERRIDDEN),
+    ("an item's Override settled false is dropped", 'adapters/closed.py',
+     'override(transport, repo, branch, poller, number, merged_at, now)}',
+     'override(transport, repo, branch, poller, number, merged_at, now) or None}', OVERRIDDEN),
+    ("an item's rulings are its first Lens's", 'adapters/closed.py',
+     '"rulings": rulings(read, owner)', '"rulings": rulings(read, lenses[0])', LENSES),
 ]

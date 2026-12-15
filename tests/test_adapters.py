@@ -12652,8 +12652,8 @@ class ClosedItem(unittest.TestCase):
     HEAD = "5cc31a1b0a527e530f8d569a04db0fa4576d96c8"
     RUN, SECOND = "r_0000001A", "r_0000004A"
 
-    def exchanges(self, merged=None, window=None, created=CREATED, age=None, lens=None):
-        """The item's reads; `lens` adds a Run of that Lens, started before the owner's and read first."""
+    def exchanges(self, merged=None, window=None, created=CREATED, age=None, lens=None, asked=True):
+        """The item's reads; `lens` lists a Run of that Lens, started before the owner's and read first if `asked`."""
         repo = canary()
         mine = nth_run(1, second=age, status="completed", conclusion="success",
                        name="sf %s#36 review-change pr-review sha256:5d0c %s" % (repo, self.RUN))
@@ -12667,7 +12667,7 @@ class ClosedItem(unittest.TestCase):
         threads = places_answer(trial_threads("P-88", 6), number=36)
         threads["request"]["body"]["variables"].update(owner=repo.partition("/")[0], name=repo.partition("/")[2])
         found = slice_of([mine] + theirs + [failed, other], 3 + len(theirs)) + [older_than(floor, 1, row=other)]
-        for row in theirs:
+        for row in theirs if asked else ():
             found += applied_stored(repo, row["id"], lens_applied(self.SECOND))
         found += applied_stored(repo, mine["id"], lens_applied(self.RUN)) + [threads]
         if window is not None:
@@ -12689,10 +12689,13 @@ class ClosedItem(unittest.TestCase):
                          ([(self.RUN, lens_applied(self.RUN)["rulings"])], {}, [Closed.A, Closed.B], None))
 
     def test_each_lens_asked_has_its_runs_read_but_only_the_owners_rulings_are_given(self):
-        got = self.item(self.exchanges(lens="pr-security"), lenses=("pr-review", "pr-security"))
-        self.assertEqual([(r["lens"], r["run"]) for r in got["runs"]],
-                         [("pr-security", self.SECOND), ("pr-review", self.RUN)])
+        got = self.item(self.exchanges(lens="pr-security"), lenses=("pr-security", "pr-review"))
+        self.assertEqual([(r["lens"], r["run"], r["applied"]) for r in got["runs"]],
+                         [("pr-security", self.SECOND, lens_applied(self.SECOND)),
+                          ("pr-review", self.RUN, lens_applied(self.RUN))])
         self.assertEqual(got["rulings"], [(self.RUN, lens_applied(self.RUN)["rulings"])])
+        got = self.item(self.exchanges(lens="pr-security", asked=False))     # a Lens not asked: its Run is not read
+        self.assertEqual([r["run"] for r in got["runs"]], [self.RUN])
 
     def test_a_merged_items_settled_override_is_given(self):
         merged, repo = "2026-12-07T12:00:00Z", canary()
@@ -12702,12 +12705,16 @@ class ClosedItem(unittest.TestCase):
                        head_repository=dict(row["head_repository"], full_name=repo))
         named = {"alert": "merged_by_override", "by": None, "write": "merge", "key": None,
                  "item": "https://github.com/%s/pull/36" % repo}
-        found = self.exchanges(merged, window=rows)
-        for ident, record in ((20, a_record("2026-12-07T11:57:10Z")),
-                              (30, dict(a_record("2026-12-07T12:03:10Z"), pull_requests=[], reconciliation=[named]))):
-            found += [dict(e, request=dict(e["request"], call=e["request"]["call"].replace(HOME, repo)))
-                      for e in pass_stored(ident, pass_zip(record))]
-        self.assertIs(self.item(found, merged)["overridden"], True)
+        before = a_record("2026-12-07T11:57:10Z")     # it read the item open
+        before["pull_requests"] = [dict(p, facts=dict(p["facts"], item={"repo": repo, "type": "pull_request",
+                                                                          "number": 36})) for p in before["pull_requests"]]
+        for entries, overridden in (([named], True), ([], False)):
+            after = dict(a_record("2026-12-07T12:03:10Z"), pull_requests=[], reconciliation=entries, alerts=[])
+            found = self.exchanges(merged, window=rows)
+            for ident, record in ((20, before), (30, after)):
+                found += [dict(e, request=dict(e["request"], call=e["request"]["call"].replace(HOME, repo)))
+                          for e in pass_stored(ident, pass_zip(record))]
+            self.assertIs(self.item(found, merged)["overridden"], overridden)
 
     def test_an_old_items_runs_are_listed_back_to_its_creation(self):
         created = "2026-10-01T00:00:00Z"     # its floor 35 days before it, past the job's 45
