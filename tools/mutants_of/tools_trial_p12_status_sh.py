@@ -1,4 +1,4 @@
-"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
+"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_p98_queue_reads.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
 
 from tools.mutants_of.common import ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, TESTS_1303, TESTS_1399, UNPROXIED
 CUT_1303 = "test_a_mint_curl_says_failed_or_cut_before_its_trailer_has_its_token_revoked_at_once"
@@ -18,6 +18,8 @@ P98_EACH = "tests.test_tools.QueueReadsTrial.test_each_read_is_made_with_each_to
 P98_REFUSED = "tests.test_tools.QueueReadsTrial.test_each_refusal_comes_before_anything_is_minted"
 P98_OTHER = "tests.test_tools.QueueReadsTrial.test_a_mint_answered_other_access_than_asked_reads_nothing_and_its_token_is_revoked"
 P98_BOUNDS = "tests.test_tools.QueueReadsTrial.test_a_pull_request_of_one_digit_or_of_nine_is_taken_and_read"
+P98_MOVED = "tests.test_tools.QueueReadsTrial.test_a_pull_request_answered_by_a_redirect_is_kept_as_one_and_not_followed"
+STICKY = "tests.test_tools.OutputMadeAlone.test_an_output_directory_under_one_others_can_write_to_is_refused_unless_it_is_sticky"
 # Issue 502: the scripts that read an ACL above OUT, each named without its .sh (P-52's mutants are in its own file),
 # what they read it for, and the tests that hold the reading: the one that holds each to the same words first, as it
 # tells a change at once, then the one that runs each against an ACL.
@@ -25,7 +27,7 @@ ACL_SCRIPTS = ("trial_p4_narrow", "trial_p39_reach", "trial_p8_cost", "trial_rea
                "trial_p12_status", "trial_p56_comments", "trial_p58_edits", "trial_p50_linux_sandbox",
                "trial_p51_sandbox_writes", "trial_p13_cli", "trial_p13_ended", "trial_p26_sandbox", "context_eval",
                "trial_p59_read_confinement", "trial_p61_timeline", "trial_p80_branch_reads", "trial_p81_review_order",
-               "trial_p84_left_issues")
+               "trial_p84_left_issues", "trial_p98_queue_reads")
 ACL_RIGHTS = "(add_file|add_subdirectory|delete|write|chown)"
 ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_word_for_word_as_the_others_do",
              "tests.test_tools.OutputMadeAlone.test_an_acl_that_lets_another_add_or_delete_above_out_is_refused")
@@ -33,7 +35,8 @@ ACL_TESTS = ("tests.test_tools.OutputMadeAlone.test_every_script_reads_an_acl_wo
 READS_1281 = (("trial_reader_reads", "ReaderTrialScript", "read_ok"), ("trial_p54_issue_lookup", "IssueLookupTrial", "read_ok"),
               ("trial_p12_status", "StatusTrial", "call_ok"), ("trial_p56_comments", "CommentsReadTrial", "read_ok"),
               ("trial_p80_branch_reads", "BranchReadsTrial", "read_ok"), ("trial_p58_edits", "EditsReadTrial", "read_ok"),
-              ("trial_p81_review_order", "ReviewOrderTrial", "call_ok"), ("trial_p84_left_issues", "LeftIssuesTrial", "read_ok"))
+              ("trial_p81_review_order", "ReviewOrderTrial", "call_ok"), ("trial_p84_left_issues", "LeftIssuesTrial", "read_ok"),
+              ("trial_p98_queue_reads", "QueueReadsTrial", "read_ok"))
 
 # Issue 1215: the tests that hold every trial to the shared words, and each family's run of them, by the class that runs it.
 TRIALS_DEAF = "tests.test_tools.SignalTraps.test_every_token_script_is_deaf_in_its_clean_up_and_bounds_its_revocation"
@@ -44,9 +47,11 @@ TRIALS_TRAP = "tests.test_tools.SignalTraps.test_every_script_turns_a_signal_int
 FAMILIES_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
                  ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
                  ("trial_p80_branch_reads", "BranchReadsTrial"), ("trial_p58_edits", "EditsReadTrial"),
-                 ("trial_p81_review_order", "ReviewOrderTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+                 ("trial_p81_review_order", "ReviewOrderTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"),
+                 ("trial_p98_queue_reads", "QueueReadsTrial"))
 FAMILY_TRIALS_1215 = ("trial_reader_reads", "trial_p54_issue_lookup", "trial_p12_status", "trial_p56_comments",
-                      "trial_p80_branch_reads", "trial_p58_edits", "trial_p81_review_order", "trial_p84_left_issues")
+                      "trial_p80_branch_reads", "trial_p58_edits", "trial_p81_review_order", "trial_p84_left_issues",
+                      "trial_p98_queue_reads")
 ALONE_1215 = ("trial_p39_reach", "trial_p4_narrow", "trial_p8_cost")
 TRIALS_1215 = FAMILY_TRIALS_1215 + ALONE_1215
 ALONE_BUT_P4_1215 = ("trial_p39_reach", "trial_p8_cost")
@@ -54,7 +59,8 @@ BUT_P4_1215 = FAMILY_TRIALS_1215 + ALONE_BUT_P4_1215
 # The families but P-80 and P-81, which hold their own "tells nothing" mutant.
 FAMILIES_BUT_P80_P81_1215 = (("trial_reader_reads", "ReaderTrialScript"), ("trial_p54_issue_lookup", "IssueLookupTrial"),
                              ("trial_p12_status", "StatusTrial"), ("trial_p56_comments", "CommentsReadTrial"),
-                             ("trial_p58_edits", "EditsReadTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"))
+                             ("trial_p58_edits", "EditsReadTrial"), ("trial_p84_left_issues", "LeftIssuesTrial"),
+                             ("trial_p98_queue_reads", "QueueReadsTrial"))
 TRIALS_ENV = "tests.test_tools.SignalTraps.test_every_trial_takes_nothing_of_the_maintainers_environment"
 TRIALS_ROOT = "tests.test_tools.SignalTraps.test_every_trial_finds_its_root_as_the_file_system_does"
 TRIALS_SHELL = "tests.test_tools.SignalTraps.test_every_trial_is_steered_by_nothing_of_the_shells_environment"
@@ -1174,6 +1180,34 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-98 refuses a pull request of one digit", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{1,8}"', (P98_BOUNDS,)),
     ("P-98 refuses a pull request of nine digits", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{0,7}"', (P98_BOUNDS,)),
     ("P-98 holds the first number's shape alone", P98, 'for name in names:\n', 'for name in names[:1]:\n', (P98_REFUSED,)),
+    # The family's own mutants that hold each token script, held to P-98 too (issue 711).
+    ("P-98 follows a redirect", P98, '--max-redirs 0 "$@"', '-L "$@"', (P98_MOVED,)),
+    ("P-98 sends its token across a redirect", P98, '--max-redirs 0 "$@"', '--location-trusted "$@"', (P98_MOVED,)),
+    ("P-98 sets no bound on redirects", P98, '--max-redirs 0 "$@"', '"$@"', (P98_MOVED,)),
+    ("P-98 goes on past a revocation that fails", P98, '    if [ "$revoked" != 204 ]; then\n', '    if false; then\n',
+     ("tests.test_tools.QueueReadsTrial.test_a_refused_mint_or_revocation_stops_the_run_and_says_so",)),
+    ("P-98 reads a mint cut short as none", P98,
+     '    if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', '    if false; then\n', (MINT_REFUSED,)),
+    ("P-98 trusts a mint whose transfer failed", P98, ' || [ "$minted_exit" != 0 ]', '',
+     ("tests.test_tools.QueueReadsTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
+    ("P-98 loses the token a mint cut short held", P98,
+     '        token=$(token_in "$minted")\n        minted=""\n        if [ -n "$token" ]; then\n',
+     '        token=""\n        minted=""\n        if [ -n "$token" ]; then\n',
+     ("tests.test_tools.QueueReadsTrial.test_a_mint_answered_201_and_cut_short_is_revoked_and_told",)),
+    ("P-98 loses a token a refused mint's cut answer held", P98,
+     '        token=$(token_in "$minted")    # a refusal cut short', '        token=""    # a refusal cut short', (MINT_REFUSED,)),
+    ("P-98 leaves its token live on a signal", P98, "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", "",
+     ("tests.test_tools.QueueReadsTrial.test_a_signal_mid_read_revokes_the_live_token",)),
+    ("P-98 may write OUT inside the repo", P98, 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', (P98_REFUSED,)),
+    ("P-98 takes an OUT another made after the check", P98, 'if ! mkdir -m 700 "$out"; then', 'if ! mkdir -p -m 700 "$out"; then',
+     ("tests.test_tools.OutputMadeAlone.test_an_output_directory_made_after_the_check_is_refused_and_nothing_is_written_through_it",)),
+    ("P-98 makes OUT for others to read", P98, 'if ! mkdir -m 700 "$out"; then', 'if ! mkdir "$out"; then', (P98_EACH,)),
+    ("P-98 makes OUT under a directory its group can write to", P98,
+     '\\( -perm -0020 -o -perm -0002 \\) ! -perm -1000', '-perm -0002 ! -perm -1000', (STICKY,)),
+    ("P-98 makes OUT under a directory others can write to", P98,
+     '\\( -perm -0020 -o -perm -0002 \\) ! -perm -1000', '-perm -0020 ! -perm -1000', (STICKY,)),
+    ("P-98 makes OUT under a directory another user owns", P98, '\\( ! -user 0 ! -user "$uid" -o \\(', '\\( \\(', (STICKY,)),
+    ("P-98 takes a find that fails for a directory none can write to", P98, '        found="find failed"\n', '        found=""\n', (STICKY,)),
     ('P-98 takes a pull request named twice', P98, 'if names[0] == names[1]:', 'if False:', (P98_REFUSED,)),
     ("P-98 keeps a refused read as one answered 200", P98, '\\"status\\": $status},', '\\"status\\": 200},',
      ("tests.test_tools.QueueReadsTrial.test_the_status_kept_is_the_last_heads",)),
@@ -1419,12 +1453,18 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-84 reads with no deadline", P84, "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-98 reads with no deadline", P98, "curl -q --max-time 30 -sS -i", "curl -q -sS -i",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     ("P-84 has curl write a proxy's head", P84, "-i --suppress-connect-headers -H", "-i -H",
+     ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
+    ("P-98 has curl write a proxy's head", P98, "-i --suppress-connect-headers -H", "-i -H",
      ("tests.test_tools.SignalTraps.test_every_token_script_bounds_each_call",)),
     # Issue 1494: the answer's carriage returns are dropped by the one shared copy.
     ("P-54 drops carriage returns with its own tr", "tools/trial_p54_issue_lookup.sh", 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
      ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
     ("P-84 drops carriage returns with its own tr", P84, 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
+     ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
+    ("P-98 drops carriage returns with its own tr", P98, 'crlf_off < "$scratch', "tr -d '\\r' < \"$scratch",
      ("tests.test_tools.TokenTrialShell.test_each_token_trial_sources_the_one_copy",)),
     # Issue 1215, the SA's ruling of 2026-11-26: the raw answers in a private directory of the run's own, deleted on exit
     # unless --keep-raw keeps it and says where.
@@ -1483,6 +1523,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("trial_p84_left_issues.sh never clears its mint mark", "tools/trial_p84_left_issues.sh",
      '\n    minted="" minting=""\n', '\n    minted=""\n',
      (MINT_MARK,)),
+    ("trial_p98_queue_reads.sh never clears its mint mark", "tools/trial_p98_queue_reads.sh",
+     '\n    minted="" minting=""\n', '\n    minted=""\n',
+     (MINT_MARK,)),
     ("trial_p39_reach.sh never clears its mint mark", "tools/trial_p39_reach.sh",
      '\n    minted="" minting=""\n', '\n    minted=""\n',
      (MINT_MARK,)),
@@ -1514,6 +1557,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
      (MINT_MARK,)),
     ("trial_p84_left_issues.sh clears its mint mark when curl returns", "tools/trial_p84_left_issues.sh",
+     '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
+     (MINT_MARK,)),
+    ("trial_p98_queue_reads.sh clears its mint mark when curl returns", "tools/trial_p98_queue_reads.sh",
      '\n    jwt="" signature=""\n', '\n    jwt="" signature="" minting=""\n',
      (MINT_MARK,)),
     ("trial_p39_reach.sh clears its mint mark when curl returns", "tools/trial_p39_reach.sh",
@@ -1550,6 +1596,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("trial_p84_left_issues.sh keeps its mint mark past an answer cut short", "tools/trial_p84_left_issues.sh",
      '        minting=""\n        echo "trial_p84_left_issues: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p84_left_issues: $slug: nothing read, and nothing of the answer kept."',
      (MINT_REFUSED,)),
+    ("trial_p98_queue_reads.sh keeps its mint mark past an answer cut short", "tools/trial_p98_queue_reads.sh",
+     '        minting=""\n        echo "trial_p98_queue_reads: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p98_queue_reads: $slug: nothing read, and nothing of the answer kept."',
+     (MINT_REFUSED,)),
     ("trial_p39_reach.sh keeps its mint mark past an answer cut short", "tools/trial_p39_reach.sh",
      '        minting=""\n        echo "trial_p39_reach: $slug: nothing read, and nothing of the answer kept."', '        echo "trial_p39_reach: $slug: nothing read, and nothing of the answer kept."',
      (MINT_REFUSED,)),
@@ -1580,6 +1629,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("trial_p84_left_issues.sh keeps its mint mark past an answer with no token", "tools/trial_p84_left_issues.sh",
      '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
      (MINT_REFUSED, "tests.test_tools.LeftIssuesTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
+    ("trial_p98_queue_reads.sh keeps its mint mark past an answer with no token", "tools/trial_p98_queue_reads.sh",
+     '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
+     (MINT_REFUSED, "tests.test_tools.QueueReadsTrial.test_a_mint_with_no_token_and_no_refusal_tells_the_maintainer_one_may_be_live")),
     ("trial_p39_reach.sh keeps its mint mark past an answer with no token", "tools/trial_p39_reach.sh",
      '        minted="" minting=""\n        exit 1\n', '        minted=""\n        exit 1\n',
      (MINT_REFUSED,)),
