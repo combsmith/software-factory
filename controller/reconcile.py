@@ -98,7 +98,8 @@ FITS_ITEM = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/(pull|issues)/[1-9]
 
 
 def _within(at: str, since: str, late: bool = False) -> bool:
-    """Whether a carried stamp is inside the window; one of when a record was made, `late`, by `LATE` more."""
+    """Whether a carried stamp is inside the window; one of when a record was made, `late`, by `LATE` more; one that
+    names no time is outside."""
     return at >= since or (late and moment(at) is not None and (moment(since) - moment(at)).total_seconds() <= LATE)
 
 
@@ -233,9 +234,9 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
             hand=(), taken=(), open_=(), home=None, waiting=()) -> dict:
     """What this pass's record carries for the next: what was read in the window and the keys it held, those older than the
     window dropped, and the pull requests whose writes it could not read. A key, which one write alone can match, is stamped
-    with when it was read, so it outlasts the write it records. A credit for a write matched by its item is
-    stamped with when its Run began, and kept for `LATE` after; with no start, it is not kept. So a record holds what the Effects said, not the records
-    themselves, and a pass reads only what is new (decision 0112). Each pull request `gone`, first read as left by this
+    with when it was read, so it outlasts the write it records. A credit for a write matched by its item is stamped with
+    when its Run began, and kept for `LATE` after; with no start, it is not kept. So a record holds what the Effects
+    said, not the records themselves, and a pass reads only what is new (decision 0112). Each pull request `gone`, first read as left by this
     pass, is stamped with now, and one a record before stamped is kept until the window passes it (issue 787). So are
     the issues, `unread_issues` and `gone_issues`; but an issue in `served_issues`, served by this pass, keeps no stamp
     of an earlier leaving, so that it is read as left anew once it leaves again, whatever pass between could not list it
