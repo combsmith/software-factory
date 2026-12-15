@@ -11,6 +11,9 @@ DEPLOYERS = ('tests.test_settings.Deployers.test_a_commits_deployments_are_read_
 DEPLOYERS_READ = ('tests.test_settings.Deployers.test_deployments_not_read_whole_are_unreadable',)
 UNANSWERED = ('tests.test_settings.CommitReports.test_a_report_never_answered_is_unreadable',)
 COMMIT = ('tests.test_settings.CommitReports.test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports',)
+LISTED = ('tests.test_settings.Rulesets.test_a_repos_rulesets_are_read_with_each_target_and_enforcement',)
+LISTED_READ = ('tests.test_settings.Rulesets.test_rulesets_not_read_whole_are_unreadable',)
+LISTED_ASKED = ('tests.test_settings.Rulesets.test_a_repo_that_names_no_repo_is_never_asked_for_its_rulesets',)
 
 TARGETS = ("adapters/settings.py",)
 MUTANTS = [
@@ -129,4 +132,33 @@ MUTANTS = [
      'deployment.get("performed_via_github_app", False)', 'deployment.get("performed_via_github_app")', DEPLOYERS_READ),
     ("a deployment's App is read as none", 'adapters/settings.py',
      'apps.append(None if via is None else via["id"])', 'apps.append(None)', DEPLOYERS),
+    # Issue 1921: the repo's rulesets, each one's target and enforcement, so that one in evaluate mode is seen.
+    ("a full page of rulesets is read as whole", 'adapters/settings.py',
+     ' or type(listed) is not list or len(listed) >= PAGE:', ' or type(listed) is not list or len(listed) > PAGE:',
+     LISTED_READ),
+    ("rulesets any success answered are read", 'adapters/settings.py',
+     'if got["status"] != 200 or type(listed) is not list', 'if got["status"] // 100 != 2 or type(listed) is not list',
+     LISTED_READ),
+    ("rulesets of another kind of list are read", 'adapters/settings.py',
+     'if got["status"] != 200 or type(listed) is not list', 'if got["status"] != 200 or not isinstance(listed, (list, tuple))',
+     LISTED_READ),
+    ("a short page of rulesets that names a next page is read as whole", 'adapters/settings.py',
+     '    if "next" in str(got["headers"].get("link", "")):   # a next page, however short this one\n'
+     '        return None, RULESETS_UNREADABLE\n', '', LISTED_READ),
+    ("rulesets never answered raise", 'adapters/settings.py',
+     '    except Unanswered:\n        return None, RULESETS_UNREADABLE\n', '    except ZeroDivisionError:\n        return None, RULESETS_UNREADABLE\n',
+     LISTED_READ),
+    ("a ruleset's word of another type is read", 'adapters/settings.py',
+     'if not (pair and all(type(word) is str and word for word in pair)):', 'if not (pair and all(word for word in pair)):',
+     LISTED_READ),
+    ("a ruleset with no word for its enforcement is read", 'adapters/settings.py',
+     'if not (pair and all(type(word) is str and word for word in pair)):', 'if not (pair and type(pair[0]) is str and pair[0]):',
+     LISTED_READ),
+    ("only the repo's own rulesets are asked for", 'adapters/settings.py',
+     '"/repos/%s/rulesets?includes_parents=true&per_page=%d"', '"/repos/%s/rulesets?per_page=%d"', LISTED),
+    ("the rulesets are asked of one repo alone", 'adapters/settings.py',
+     '"/repos/%s/rulesets?includes_parents=true&per_page=%d" % (repo, PAGE)',
+     '"/repos/%s/rulesets?includes_parents=true&per_page=%d" % ("owner/widgets", PAGE)', LISTED),
+    ("the rulesets are asked of what names no repo", 'adapters/settings.py',
+     '    if not _askable(repo):\n        return None, RULESETS_UNREADABLE\n', '', LISTED_ASKED),
 ]

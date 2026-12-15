@@ -9,7 +9,7 @@ one transport with its caller's token (issue 1901). It decides nothing; a guard 
   of status contexts, and for each deployment the App a person's token acted through, or None.
 
 Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
-trial recorded them; a page of 100 or more is unreadable; evaluate-mode rulesets, classic protection and an App that
+trial recorded them; a page of 100 or more is unreadable; rulesets' rules, classic protection and an App that
 builds the branches are not read; a report not yet posted is not seen."""
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from adapters.rules import REPO
 TOKEN_UNREADABLE = "token_default_unreadable"
 SCAN_UNREADABLE = "code_scanning_unreadable"
 RULES_UNREADABLE = "branch_rules_unreadable"
+RULESETS_UNREADABLE = "rulesets_unreadable"
 SUITES_UNREADABLE = "check_suites_unreadable"
 STATUSES_UNREADABLE = "commit_statuses_unreadable"
 DEPLOYMENTS_UNREADABLE = "deployments_unreadable"
@@ -108,6 +109,30 @@ def branch_rules(transport, repo, branch) -> tuple:
             return None, RULES_UNREADABLE
         rules.append((kind, checks))
     return tuple(rules), None
+
+
+def rulesets(transport, repo) -> tuple:
+    """`(rulesets, None)`, each ruleset `repo` lists, its organisation's among them, active or not, as a
+    `(target, enforcement)` pair; or `(None, code)`."""
+    if not _askable(repo):
+        return None, RULESETS_UNREADABLE
+    try:
+        got = transport.send(request("GET", "/repos/%s/rulesets?includes_parents=true&per_page=%d" % (repo, PAGE)))
+    except Unanswered:
+        return None, RULESETS_UNREADABLE
+    listed = got["body"]
+    if got["status"] != 200 or type(listed) is not list or len(listed) >= PAGE:
+        return None, RULESETS_UNREADABLE
+    if "next" in str(got["headers"].get("link", "")):   # a next page, however short this one
+        return None, RULESETS_UNREADABLE
+    found = []
+    for ruleset in listed:
+        pair = (ruleset.get("target"), ruleset.get("enforcement")) if type(ruleset) is dict else ()
+        # Each word held to `str`, so that no value's own equality runs in the guard.
+        if not (pair and all(type(word) is str and word for word in pair)):
+            return None, RULESETS_UNREADABLE
+        found.append(pair)
+    return tuple(found), None
 
 
 def _commit(repo, sha) -> bool:

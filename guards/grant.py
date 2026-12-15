@@ -6,9 +6,11 @@ seen only where pinned to the Actions App. Default setup, configured, refuses wh
 
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
 `reported(suites, statuses, deployers, own)`: one commit's reports from the port, `own` the Apps the caller admits. A
-status names no App, so any refuses; a suite with no run reported nothing. Each gives None or the first refusing code.
+status names no App, so any refuses; a suite with no run reported nothing.
+`evaluated(rulesets)`: the port's rulesets (issue 1921); each in turn: unknown words refuse, else evaluate-mode branches.
+Each gives None or the first refusing code.
 
-Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off; classic protection and evaluate-mode rulesets wait for part 4 and issue 1921.
+Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off; classic protection waits for part 4.
 """
 from __future__ import annotations
 
@@ -21,6 +23,8 @@ SCAN = "grant_scan_configured"          # default setup, configured, builds and 
 SUITE = "grant_suite_outside"           # a check suite with a run, of an App the caller does not admit
 STATUS = "grant_status_reported"        # a status, which names no App
 DEPLOYMENT = "grant_deployment_outside" # a deployment no admitted App acted for, an App's own token's among them
+EVALUATED = "grant_ruleset_evaluated"   # a ruleset of branches in evaluate mode, its rules in no read of active rules
+RULESET = "grant_ruleset_unknown"       # a ruleset of a target or an enforcement that no record names
 
 # The types `config/rulesets.json` and P-57 record that build and report nothing.
 INERT = ("creation", "update", "deletion", "non_fast_forward", "pull_request", "merge_queue")
@@ -32,6 +36,11 @@ CONFIGURED = "configured"
 RULE = ("type", "checks")
 CHECK = ("context", "app")
 SUITE_PAIR = ("app", "runs")
+RULESET_PAIR = ("target", "enforcement")
+TAGS = "tag"            # a ruleset of tags holds no branch
+BRANCHES = "branch"
+JUDGED = ("active", "disabled")     # an active ruleset's rules are `refusal`'s to judge; a disabled one's run nothing
+EVALUATE = "evaluate"
 
 
 def _text(said) -> bool:
@@ -96,4 +105,21 @@ def reported(suites, statuses, deployers, own):
     # An App's own token leaves a deployment's App null (P-30), so it refuses too. A deployment's statuses are not read.
     if any(app not in own for app in deployers):
         return DEPLOYMENT
+    return None
+
+
+def _ruleset(ruleset) -> bool:
+    """Whether `ruleset` is a `(target, enforcement)` pair of words, as the port gives it."""
+    return type(ruleset) is tuple and len(ruleset) == len(RULESET_PAIR) and all(_text(word) for word in ruleset)
+
+
+def evaluated(rulesets):
+    """None where no ruleset holds rules the read of a branch's active rules leaves out, or the first refusing code."""
+    if not (type(rulesets) is tuple and all(_ruleset(ruleset) for ruleset in rulesets)):
+        return UNREADABLE
+    for target, enforcement in rulesets:
+        if target not in (BRANCHES, TAGS) or enforcement not in JUDGED + (EVALUATE,):
+            return RULESET
+        if target == BRANCHES and enforcement == EVALUATE:
+            return EVALUATED
     return None
