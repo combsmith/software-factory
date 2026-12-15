@@ -38,6 +38,7 @@ CREDENTIALS = (re.compile(r"/app/installations/%d/access_tokens"), re.compile(r"
 # The callers outside adapters/ that may reach a write, each with the writers it reaches, by module and function. A
 # change here is a change to who writes to GitHub, and is the Maintainer's (decision 0153).
 CALLERS = {
+    "controller/publish.py": {"adapters.view:create"},
     "harness/apply.py": {"adapters.opening:_open", "adapters.opening:close", "adapters.push:make_blob",
                          "adapters.push:make_tree", "adapters.push:make_commit", "adapters.push:make_branch",
                          "adapters.push:move_branch"},
