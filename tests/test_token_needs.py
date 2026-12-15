@@ -470,7 +470,8 @@ class TokenNeeds(unittest.TestCase):
         self.assertEqual(set(held.values()), {"read"})
 
     def test_an_app_may_hold_each_permission_a_need_names(self):
-        # A need's permission is one an App's grant may name: qa-lead's App granted apply.ISSUE_READS is valid apps/1.
+        # A need's permission is one an App's grant may name: an App, here the controller's, granted apply.ISSUE_READS is
+        # valid apps/1.
         schema = json.loads((ROOT / "schemas" / "apps.schema.json").read_text())
         self.assertEqual(set(schema["$defs"]["app"]["properties"]["permissions"]["properties"]),
                          set(schema["$defs"]["permission"]["enum"]))
