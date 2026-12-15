@@ -1031,6 +1031,10 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
      "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\ntrap '' HUP\n", ('tests.test_tools.SignalTraps.test_every_script_turns_a_signal_into_its_exit',)),
     ('P-39 leaves its token live on a signal', 'tools/trial_p39_reach.sh',
      "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", '', ('tests.test_tools.ReachScript.test_a_stop_with_a_token_live_revokes_it',)),
+    # Issue 1984: the record that declines its five points holds each token minted revoked by this case.
+    ("P-39 leaves each read's token unrevoked", "tools/trial_p39_reach.sh",
+     '    revoked=$(revoke || true)\n    if [ "$revoked" != 204 ]; then\n        # The token stays set', '    revoked=204\n    if [ "$revoked" != 204 ]; then\n        # The token stays set',
+     ("tests.test_tools.ReachScript.test_each_token_minted_is_revoked_and_out_holds_no_credential",)),
     # Astra and Kimi on #810: the watch keeps a call that gave no answer as one that did not succeed, the retry's ask holds
     # no part of the answer, the wait is read again at its bound, every attempt's seconds are summed, and the report and
     # the ledger hold the retries to RETRIES and a gate set's report its total.
