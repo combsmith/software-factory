@@ -1,4 +1,4 @@
-# 9999. A merged pull request's final is its diff against its first parent
+# 2013. A merged pull request's final is its diff against its first parent
 
 Status: accepted. 2026-12-15, the Solution Architect; issue 2001. Extends decision 1994, which stands as it is.
 

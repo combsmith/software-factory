@@ -576,7 +576,7 @@ def _unmoved(transport, repo: str, count: int, head: list, found: list) -> list:
 
 def ended_on(transport, repo: str, date: str) -> list:
     """`{number, created, ended, merged_at, final, head, base}` of each pull request merged, by `mergedAt`, or closed
-    unmerged, by `closedAt`, on the UTC `date`; `final` None where never read (decision 9999). `Unanswered` where a read
+    unmerged, by `closedAt`, on the UTC `date`; `final` None where never read (decision 2013). `Unanswered` where a read
     may yet be whole."""
     try:
         day = datetime.date.fromisoformat(date)
