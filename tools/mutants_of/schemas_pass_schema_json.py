@@ -41,4 +41,11 @@ MUTANTS = [
      '"additionalProperties": true,\n              "required": ["number", "keyword_spans"],', ('tests.test_controller.Record.test_carried_keyword_spans_are_bounded',)),
     ("a carried pull request may come without its spans", 'schemas/pass.schema.json',
      '"required": ["number", "keyword_spans"],', '"required": ["number"],', ('tests.test_controller.Record.test_carried_keyword_spans_are_bounded',)),
+    ("a carried pull request may come without its number", 'schemas/pass.schema.json',
+     '"required": ["number", "keyword_spans"],', '"required": ["keyword_spans"],', ('tests.test_controller.Record.test_carried_keyword_spans_are_bounded',)),
+    ("a carried span may come without its end", 'schemas/pass.schema.json',
+     '"required": ["seen_at", "gone_at"],', '"required": ["seen_at"],', ('tests.test_controller.Record.test_carried_keyword_spans_are_bounded',)),
+    ("a carried span may carry more", 'schemas/pass.schema.json',
+     '"additionalProperties": false,\n                    "required": ["seen_at", "gone_at"],',
+     '"additionalProperties": true,\n                    "required": ["seen_at", "gone_at"],', ('tests.test_controller.Record.test_carried_keyword_spans_are_bounded',)),
 ]
