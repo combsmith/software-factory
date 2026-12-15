@@ -98,9 +98,11 @@ FITS_ITEM = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/(pull|issues)/[1-9]
 
 
 def _within(at: str, since: str, late: bool = False) -> bool:
-    """Whether a carried stamp is inside the window; one of when a record was made, `late`, by `LATE` more; one that
-    names no time is outside."""
-    return at >= since or (late and moment(at) is not None and (moment(since) - moment(at)).total_seconds() <= LATE)
+    """Whether a carried stamp is inside the window; one of when a record was made, `late`, by `LATE` more, and
+    then one that names no time is outside."""
+    if late and moment(at) is None:
+        return False
+    return at >= since or (late and (moment(since) - moment(at)).total_seconds() <= LATE)
 
 
 def _last(before) -> dict:

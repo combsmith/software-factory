@@ -2337,7 +2337,7 @@ class Carried(unittest.TestCase):
             found = with_queue(seen(wrote("queue", "dequeue", at=at)), self.effects(), before=before)
             self.assertEqual(kinds(found), [] if spent else [("queue", "dequeue")], at)
         # A Run whose start is no time, or not in the one format, has a credit that spends nothing, now or carried.
-        for start in ("x", "2026-10-11T12:0:00Z"):
+        for start in ("x", "2026-10-11T12:0:00Z", "2026-02-31T12:00:00Z"):
             loose = self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: start})
             self.assertEqual(reconcile.carried([], loose, seen(), self.NOW)["items"], [], start)
             self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=self.MADE)), loose)), [("queue", "dequeue")], start)
@@ -2354,11 +2354,17 @@ class Carried(unittest.TestCase):
             for runs in (two, dict(two, applied=two["applied"][::-1])):
                 for order in (writes, writes[::-1]):
                     self.assertEqual(with_queue(seen(*order), runs)["unmatched"], [], times)
-        # A stamp in the one format that is no day, as 31 February, is dropped, never read.
-        bad = [{"now": self.NOW, "pull_requests": [], "reconciled": dict(self.NONE, items=[
-            {"type": "dequeue", "item": URL, "count": 1, "at": "2026-02-31T12:00:00Z"}])}]
-        self.assertEqual(reconcile.carried(bad, self.effects(), seen(), self.NEXT)["items"], [])
-        self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=SINCE)), self.effects(), before=bad)), [("queue", "dequeue")])
+        # One credit and two writes it fits: the earlier write spends it, whatever order they are seen in.
+        early, late = (wrote("queue", "dequeue", key, at="2026-10-11T%s:00Z" % t) for key, t in (("early", "12:20"), ("late", "12:40")))
+        for order in ((late, early), (early, late)):
+            self.assertEqual([u["key"] for u in with_queue(seen(*order), self.effects(applied(("dequeue", "PR_n", "applied")),
+                             at={self.RUN: self.MADE}))["unmatched"]], ["late"])
+        # A stamp in the one format that is no day, as 31 February or November, before the window or in it, is dropped, never read.
+        for at in ("2026-02-31T12:00:00Z", "2026-11-31T12:00:00Z"):
+            bad = [{"now": self.NOW, "pull_requests": [], "reconciled": dict(self.NONE, items=[
+                {"type": "dequeue", "item": URL, "count": 1, "at": at}])}]
+            self.assertEqual(reconcile.carried(bad, self.effects(), seen(), self.NEXT)["items"], [], at)
+            self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=SINCE)), self.effects(), before=bad)), [("queue", "dequeue")], at)
 
     def test_a_pull_request_that_left_is_kept_until_the_window_passes_it(self):  # issue 787
         # Each pull request a pass first reads as left is stamped with now, whatever else could be read; the next passes
