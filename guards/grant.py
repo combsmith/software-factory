@@ -7,7 +7,7 @@ seen only where pinned to the Actions App. Default setup, configured, refuses wh
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
 `reported(suites, statuses, deployers, own)`: one commit's reports from the port, `own` the Apps the caller admits. A
 status names no App, so any refuses; a suite with no run reported nothing.
-`evaluated(rulesets)`: the port's rulesets (issue 1921); an unknown word refuses, then branches in evaluate mode.
+`evaluated(rulesets)`: the port's rulesets (issue 1921); each in turn: unknown words refuse, else evaluate-mode branches.
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off; classic protection waits for part 4.

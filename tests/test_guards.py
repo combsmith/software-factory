@@ -3036,6 +3036,10 @@ class Grant(unittest.TestCase):
                                ((("tag", "new"),), "grant_ruleset_unknown"),
                                ((("tag", "Evaluate"),), "grant_ruleset_unknown"),
                                ((tags, ("tag", "new"), ("branch", "evaluate")), "grant_ruleset_unknown"),
+                               ((("tag", "evaluate"), ("tag", "new")), "grant_ruleset_unknown"),
+                               ((("tag", "evaluate"), ("branch", "evaluate")), "grant_ruleset_evaluated"),
+                               ((("branch", "evaluate"), ("tag", "new")), "grant_ruleset_evaluated"),
+                               ((("".join(("br", "anch")), "evaluate"),), "grant_ruleset_evaluated"),
                                ((("repository", "evaluate"),), "grant_ruleset_unknown"),
                                ((("branch", "evaluate"), ("push", "active")), "grant_ruleset_evaluated"),
                                ((("push", "active"), ("branch", "evaluate")), "grant_ruleset_unknown")):
