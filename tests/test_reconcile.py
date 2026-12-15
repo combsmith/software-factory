@@ -2330,12 +2330,22 @@ class Carried(unittest.TestCase):
 
     def test_an_item_credit_is_spent_only_by_a_write_in_the_hour_from_when_its_run_began(self):  # issue 1982
         # A credit is stamped with when its Run began, and spent only by a write on its item from then to `LATE` after.
+        # So for an enqueue; and a write at no day spends none.
+        for act in ("dequeue", "enqueue"):
+            read = reconcile.carried([], self.effects(applied((act, "PR_n", "applied")), at={self.RUN: self.MADE}), seen(), self.NOW)
+            for at, spent in ((self.MADE, True), ("2026-10-11T13:00:00Z", True), ("2026-10-11T13:00:01Z", False),
+                              ("2026-10-11T11:59:59Z", False), (None, False), ("2026-02-31T12:00:00Z", False)):
+                found = with_queue(seen(wrote("queue", act, at=at)), self.effects(),
+                                   before=[{"now": self.NOW, "pull_requests": [], "reconciled": read}])
+                self.assertEqual(kinds(found), [] if spent else [("queue", act)], (act, at))
         read = reconcile.carried([], self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: self.MADE}), seen(), self.NOW)
         before = [{"now": self.NOW, "pull_requests": [], "reconciled": read}]
-        for at, spent in ((self.MADE, True), ("2026-10-11T13:00:00Z", True), ("2026-10-11T13:00:01Z", False),
-                          ("2026-10-11T11:59:59Z", False), (None, False)):
-            found = with_queue(seen(wrote("queue", "dequeue", at=at)), self.effects(), before=before)
-            self.assertEqual(kinds(found), [] if spent else [("queue", "dequeue")], at)
+        # A carried `count` of two spends two writes, not three.
+        twice = [{"now": self.NOW, "pull_requests": [], "reconciled": dict(self.NONE, items=[
+            {"type": "dequeue", "item": URL, "count": 2, "at": self.MADE}])}]
+        times = [wrote("queue", "dequeue", key, at="2026-10-11T%s:00Z" % t) for key, t in (("a", "12:10"), ("b", "12:20"), ("c", "12:30"))]
+        self.assertEqual(with_queue(seen(*times[:2]), self.effects(), before=twice)["unmatched"], [])
+        self.assertEqual([u["key"] for u in with_queue(seen(*times), self.effects(), before=twice)["unmatched"]], ["c"])
         # A Run whose start is no time, or not in the one format, has a credit that spends nothing, now or carried.
         for start in ("x", "2026-10-11T12:0:00Z", "2026-02-31T12:00:00Z"):
             loose = self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: start})
