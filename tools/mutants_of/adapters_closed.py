@@ -39,6 +39,13 @@ LENSES = ("tests.test_adapters.ClosedItem.test_each_lens_asked_has_its_runs_read
 OVERRIDDEN = ("tests.test_adapters.ClosedItem.test_a_merged_items_settled_override_is_given",)
 
 TARGETS = ("adapters/closed.py",)
+# Issue 2001: the pull requests that merged or closed, listed whole back to a time, or the date skipped.
+LIST_READ = ("tests.test_adapters.ClosedList.test_the_closed_list_is_read_page_by_page_back_to_its_time_as_the_trial_recorded",)
+LIST_MOVED = ("tests.test_adapters.ClosedList.test_a_closed_list_updated_while_it_was_walked_skips_the_date",)
+LIST_PAGE = ("tests.test_adapters.ClosedList.test_a_closed_list_page_not_of_this_repo_or_with_errors_skips_the_date",)
+LIST_ONCE = ("tests.test_adapters.ClosedList.test_a_closed_list_counted_apart_or_naming_one_twice_skips_the_date",)
+LIST_ORDER = ("tests.test_adapters.ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date",)
+LIST_PAGES = ("tests.test_adapters.ClosedList.test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date",)
 MUTANTS = [
     ("a thread's outdated mark is read as never set", 'adapters/closed.py',
      'return ident, {"outdated": outdated,', 'return ident, {"outdated": False,', TRIAL),
@@ -411,4 +418,49 @@ MUTANTS = [
      'override(transport, repo, branch, poller, number, merged_at, now) or None}', OVERRIDDEN),
     ("an item's rulings are its first Lens's", 'adapters/closed.py',
      '"rulings": rulings(read, owner)', '"rulings": rulings(read, lenses[0])', LENSES),
+    ("the closed list stops only before its time's very second", 'adapters/closed.py',
+     'if last < since:',
+     'if last <= since:', LIST_READ),
+    ('a closed list read back to no time is read', 'adapters/closed.py',
+     'if not isinstance(since, str) or not TIME.fullmatch(since):',
+     'if not isinstance(since, str):', LIST_PAGES),
+    ('a closed list updated while it was walked is whole', 'adapters/closed.py',
+     'if page["totalCount"] != count or again != top:',
+     'if page["totalCount"] != count:', LIST_MOVED),
+    ('a closed list counted apart at its re-read is whole', 'adapters/closed.py',
+     'if page["totalCount"] != count or again != top:',
+     'if again != top:', LIST_MOVED),
+    ('a closed list read to its last page is not re-read', 'adapters/closed.py',
+     'if not page["pageInfo"]["hasNextPage"]:\n            return _unmoved(transport, repo, count, top, found)',
+     'if not page["pageInfo"]["hasNextPage"]:\n            return found', LIST_MOVED),
+    ('a closed list page of another repo is read', 'adapters/closed.py',
+     'isinstance(found, dict) and found.get("nameWithOwner") == repo else None',
+     'isinstance(found, dict) else None', LIST_PAGE),
+    ('a closed list page with errors is read', 'adapters/closed.py',
+     'isinstance(body, dict) and "errors" not in body else None',
+     'isinstance(body, dict) else None', LIST_PAGE),
+    ('a closed list page refused keeps no status', 'adapters/closed.py',
+     'raise Answered(answer["status"], "the closed pull requests of %s" % repo)',
+     'raise Unanswered("the closed pull requests of %s" % repo)', LIST_PAGE),
+    ('a closed list counted twice apart is whole', 'adapters/closed.py',
+     'if page["totalCount"] != count:\n            raise',
+     'if False:\n            raise', LIST_ONCE),
+    ('a closed list naming one twice is whole', 'adapters/closed.py',
+     'if not _ended(node) or node["number"] in seen or last',
+     'if not _ended(node) or last', LIST_ONCE),
+    ('a closed list out of order is whole', 'adapters/closed.py',
+     ' or last is not None and node["updatedAt"] > last:',
+     ':', LIST_ORDER),
+    ('a pull request updated before its close is listed', 'adapters/closed.py',
+     ' and times[0] >= max(times[1:])',
+     '', LIST_ORDER),
+    ('a pull request closed unmerged with a merge time is listed', 'adapters/closed.py',
+     ' and (merged or node.get("mergedAt") is None)',
+     '', LIST_ORDER),
+    ('a closed list past its pages is whole', 'adapters/closed.py',
+     'raise Unanswered("the closed pull requests of %s go on past the pages read" % repo)',
+     'return _unmoved(transport, repo, count, top, found)', LIST_PAGES),
+    ('a closed list naming no next page reads on', 'adapters/closed.py',
+     'if not isinstance(after, str) or not after:',
+     'if not isinstance(after, str):', LIST_PAGES),
 ]
