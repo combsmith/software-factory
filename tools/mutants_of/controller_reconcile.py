@@ -6,6 +6,7 @@ WIRE_CARRY = ("tests.test_reconcile.Carried",)
 F901_TRACKED = ("tests.test_reconcile.Tracking.test_the_tracking_issues_number_is_what_the_passes_recorded_and_none_while_their_records_are_not_whole",)
 
 QUEUE_THREAD = ('tests.test_reconcile.Matching.test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded',)
+ITEM_HOUR = ("tests.test_reconcile.Carried.test_an_item_credit_is_spent_only_by_a_write_in_the_hour_from_when_its_run_began",)
 QUEUE_ITEM = ('tests.test_reconcile.Matching.test_an_enqueue_or_a_dequeue_is_the_queue_apps_matched_by_its_item_to_what_its_run_recorded',)
 HAND_NON = ('tests.test_reconcile.HandApproval.test_a_hand_approval_of_a_non_hand_pr_never_passes_as_information',)
 HAND_INFO = ('tests.test_reconcile.HandApproval.test_a_hand_approval_of_a_hand_pr_at_the_head_its_pass_read_is_information',)
@@ -165,8 +166,8 @@ MUTANTS = [
     ("a Run's Effect is counted on any Run's item", 'controller/reconcile.py',
      'item = of.get(done["run"])', 'item = next(iter(of.values()), None)', QUEUE_ITEM),
     ('a Run with no item told is counted on none and is not short', 'controller/reconcile.py',
-     '                slot = (e["type"], key(item) if told else "")\n                items[slot] = items.get(slot, 0) + 1\n',
-     '                if told:\n                    items[(e["type"], key(item))] = items.get((e["type"], key(item)), 0) + 1\n', ('tests.test_reconcile',)),
+     '                slot = (e["type"], key(item) if told else "")\n                items.setdefault(slot, []).append(stamps.get(done["run"]))\n',
+     '                if told:\n                    items.setdefault((e["type"], key(item)), []).append(stamps.get(done["run"]))\n', ('tests.test_reconcile',)),
     ('a Run\'s item with no repo is keyed', 'controller/reconcile.py',
      ' and isinstance(item.get("repo"), str)\n', '\n', QUEUE_ITEM),
     ('a Run\'s record of one act twice is counted twice', 'controller/reconcile.py',
@@ -205,11 +206,23 @@ MUTANTS = [
      '            if w["state"] not in LANDED and (w["type"], w["reason"]) != ("tracking_issue", "assignee_dropped"):\n                continue\n',
      '', ("tests.test_reconcile",)),
     ('one recorded dequeue matches every dequeue', 'controller/reconcile.py',
-     '            items[slot] = items.get(slot, 0) - 1\n',
+     '                credits.remove(fits[0])\n',
      '', ("tests.test_reconcile",)),
     ('a dequeue is matched on any item', 'controller/reconcile.py',
-     '            slot = (where[1], key(w["item"]) if w["item"] else None)',
-     '            slot = next(iter(items), None)', ("tests.test_reconcile",)),
+     'asked.setdefault((where[1], key(w["item"]) if w["item"] else None), []).append(n)',
+     'asked.setdefault(next(iter(items), None), []).append(n)', ("tests.test_reconcile",)),
+    # Issue 1982: an item credit is spent only by a write from when its Run began to LATE after.
+    ('an item credit matches a write past its hour', 'controller/reconcile.py',
+     'if 0 <= (then - c).total_seconds() <= LATE]', 'if 0 <= (then - c).total_seconds()]', ITEM_HOUR),
+    ('an item credit matches a write before its Run began', 'controller/reconcile.py',
+     'if 0 <= (then - c).total_seconds() <= LATE]', 'if (then - c).total_seconds() <= LATE]', ITEM_HOUR),
+    ('a write is matched by its item in the order it was seen', 'controller/reconcile.py',
+     'for n in sorted(places, key=lambda n: writes[n]["at"]):', 'for n in places:', ITEM_HOUR),
+    ('a write spends the newest credit it fits', 'controller/reconcile.py',
+     'credits = sorted(c for c in map(moment, items.get(slot, ())) if c is not None)',
+     'credits = sorted((c for c in map(moment, items.get(slot, ())) if c is not None), reverse=True)', ITEM_HOUR),
+    ('an item credit is matched by count alone', 'controller/reconcile.py',
+     '            landed = n in spent\n', '            landed = len(items.get((where[1], key(w["item"]) if w["item"] else None), ())) > 0\n', ITEM_HOUR),
     ('a resolution no one is named for alarms', 'controller/reconcile.py',
      '        if w["by"] == "unattributed":',
      '        if False:', ("tests.test_reconcile",)),
@@ -287,8 +300,7 @@ MUTANTS = [
     ('a key too wide is not short', 'controller/reconcile.py', '    short = short or (recorded and unfit(effects))\n', '', WIRE_CARRY),
     ('a carried key is not matched', 'controller/reconcile.py', '    for e in held["keys"]:\n        if since is None or e["at"] >= since:\n            keys.setdefault((e["where"], e["type"]), set()).add(e["key"])\n', '', WIRE_CARRY),
     ('a carried key past the window matches', 'controller/reconcile.py', '    for e in held["keys"]:\n        if since is None or e["at"] >= since:\n', '    for e in held["keys"]:\n        if True:\n', WIRE_CARRY),
-    ('a carried dequeue is not matched', 'controller/reconcile.py', '    for e in held["items"]:\n        if since is None or _within(e["at"], since, True):\n            items[(e["type"], e["item"])] = items.get((e["type"], e["item"]), 0) + e["count"]\n', '', WIRE_CARRY),
-    ('a carried dequeue past the window matches', 'controller/reconcile.py', '    for e in held["items"]:\n        if since is None or _within(e["at"], since, True):\n', '    for e in held["items"]:\n        if True:\n', WIRE_CARRY),
+    ('a carried dequeue is not matched', 'controller/reconcile.py', '    for e in held["items"]:\n        items.setdefault((e["type"], e["item"]), []).extend([e["at"]] * e["count"])\n', '', WIRE_CARRY),
     ('a carried dispatch past the window matches', 'controller/reconcile.py', '| {e["run"] for e in _last(before)["dispatched"] if e["at"] >= since}', '| {e["run"] for e in _last(before)["dispatched"]}', WIRE_CARRY),
     ('a carried dispatch is not matched', 'controller/reconcile.py', 'dispatched = (_dispatched(effects) if recorded else set()) \\\n            | {e["run"] for e in _last(before)["dispatched"] if e["at"] >= since}', 'dispatched = (_dispatched(effects) if recorded else set())', WIRE_CARRY),
     ('carried keys are lost where this read is short', 'controller/reconcile.py', 'else _keys({"applied": [], "written": []}, before, since)', 'else ({}, {})', WIRE_CARRY),
