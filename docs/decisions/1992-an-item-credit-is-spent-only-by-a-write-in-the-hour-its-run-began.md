@@ -1,4 +1,4 @@
-# 8982. An item credit is spent only by a write in the hour its Run began
+# 1992. An item credit is spent only by a write in the hour its Run began
 
 Status: accepted. 2026-12-15, the Solution Architect ruled; issue 1982. Amends decision 0112's row "Read once" and decision 1966's row "An enqueue or a dequeue".
 
