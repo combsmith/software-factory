@@ -12006,6 +12006,7 @@ class Closed(unittest.TestCase):
     A, B, C, D = "PRRT_kwDOVFD6787Apqxw", "PRRT_kwDOVFD6787Apqzw", "PRRT_kwDOVFD6787AqeTg", "PRRT_kwDOVFD6787AqeVx"
     RUN, LATER = "r_01JA6Z", "r_01JA7Z"
     MERGED = "2026-10-11T12:50:00Z"
+    CLOSED = "2026-10-11T13:50:00Z"     # the window of passes about MERGED closes
     PAGE = "https://github.com/%s/pull/42" % HOME
 
     def places(self, *pages):
@@ -12044,7 +12045,11 @@ class Closed(unittest.TestCase):
         for read, thread in ((got, "PRRT_other"), (None, self.A)):
             self.assertEqual(closed.answers(read, thread), {"lines_changed": None, "location": None})
 
-    def test_threads_places_are_whole_only_when_every_one_counted_was_read_once(self):
+    def skips(self, *pages, msg=None):
+        with self.assertRaises(github.Unanswered, msg=msg):
+            self.places(*pages)
+
+    def test_threads_places_that_may_yet_be_read_whole_skip_the_date(self):
         nodes = trial_threads("P-88", 6)
         two = self.places(places_answer(nodes[:1], total=2, cursor="c1"), places_answer(nodes[1:], total=2, after="c1"))
         self.assertEqual(sorted(two), [self.A, self.B])
@@ -12053,29 +12058,35 @@ class Closed(unittest.TestCase):
                  places_answer(nodes, more={"errors": [{"type": "RATE_LIMITED"}]}),
                  places_answer(nodes, total=True))
         for answer in short:
-            self.assertIsNone(self.places(answer))
-        self.assertIsNone(self.places(places_answer(nodes[:1], total=2, cursor="c1"),
-                                      places_answer(nodes[1:], total=3, after="c1")))
+            self.skips(answer)
+        self.skips(places_answer(nodes[:1], total=2, cursor="c1"), places_answer(nodes[1:], total=3, after="c1"))
         third = [dict(nodes[0], id="PRRT_third")]
-        self.assertIsNone(self.places(places_answer(nodes[:1], total=3, cursor="c1"),
-                                      places_answer(nodes[1:], total=3, after="c1", cursor="c1"),
-                                      places_answer(third, total=3, after="c1")))
-        self.assertIsNone(self.places(places_answer(nodes[:1], total=2, cursor="")))
-        self.assertIsNone(self.places())     # GitHub did not answer
+        self.skips(places_answer(nodes[:1], total=3, cursor="c1"), places_answer(nodes[1:], total=3, after="c1", cursor="c1"),
+                   places_answer(third, total=3, after="c1"))
+        self.skips(places_answer(nodes[:1], total=2, cursor=""))
+        self.skips()     # GitHub did not answer
         for change in ({"isOutdated": "true"}, {"isOutdated": None}, {"line": 0}, {"line": True}, {"line": "3"},
                        {"startLine": 0}, {"path": ""}, {"path": None}, {"path": 7}, {"id": ""}, {"id": 7}):
-            self.assertIsNone(self.places(places_answer([dict(nodes[0], **change)])), change)
+            self.skips(places_answer([dict(nodes[0], **change)]), msg=change)
         for field in ("line", "startLine", "diffSide"):     # a field left out is not one GitHub said is null
-            self.assertIsNone(self.places(places_answer([{k: v for k, v in nodes[1].items() if k != field}])), field)
+            self.skips(places_answer([{k: v for k, v in nodes[1].items() if k != field}]), msg=field)
         answer = places_answer(nodes)
         answer["response"]["status"] = 502
-        self.assertIsNone(self.places(answer))
+        self.skips(answer)
         answer["response"].update(status=200, body={"data": {"repository": [1]}})
-        self.assertIsNone(self.places(answer))
+        self.skips(answer)
         pages = [places_answer([dict(nodes[0], id="PRRT_%d" % at)], total=closed.PAGES + 1, cursor="c%d" % (at + 1),
                                after="c%d" % at if at else None) for at in range(closed.PAGES + 1)]
         pages[-1] = places_answer([dict(nodes[0], id="PRRT_last")], total=closed.PAGES + 1, after="c%d" % closed.PAGES)
-        self.assertIsNone(self.places(*pages))     # more pages than are read
+        self.skips(*pages)     # pages still to come, where the count says none are
+
+    def test_threads_past_the_pages_read_are_none(self):
+        node = trial_threads("P-88", 6)[0]
+        def pages(total):
+            return [places_answer([dict(node, id="PRRT_%d" % at)], total=total, cursor="c%d" % (at + 1),
+                                  after="c%d" % at if at else None) for at in range(closed.PAGES)]
+        self.assertIsNone(self.places(*pages(closed.PAGE * closed.PAGES + 1)))
+        self.skips(*pages(closed.PAGE * closed.PAGES))     # as many as the pages hold, yet more pages: the reads disagree
 
     def recorded(self, runs, *found, lenses=("pr-review", "astra")):
         return closed.recorded(github.Replay([e for f in found for e in f]), "o/r", runs, 26, lenses)
@@ -12193,9 +12204,13 @@ class Closed(unittest.TestCase):
         found.update(change)
         return found
 
-    def override(self, rows, *found, total=None, merged=MERGED):
+    def override(self, rows, *found, total=None, merged=MERGED, now=CLOSED):
         exchanges_ = [self.window(rows, total)] + [e for f in found for e in f]
-        return closed.override(github.Replay(exchanges_), HOME, "main", POLLER, 42, merged)
+        return closed.override(github.Replay(exchanges_), HOME, "main", POLLER, 42, merged, now)
+
+    def unknown(self, rows, *found, msg=None, **given):
+        with self.assertRaises(github.Unanswered, msg=msg):
+            self.override(rows, *found, **given)
 
     def around(self, last, first, *more):
         """Two passes either side of the merge, the last before made at 12:47 and the first after at 12:53."""
@@ -12234,6 +12249,8 @@ class Closed(unittest.TestCase):
         # One that ran no step is passed over; one failed, past retention or unreadable leaves it unread.
         cancelled = a_pass(25, created_at="2026-10-11T12:49:00Z", conclusion="cancelled", run_attempt=1)
         last = pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z")))
+        gone = pass_stored(25, pass_zip(named))[:1]
+        gone[0]["response"]["status"] = 404
         self.assertIs(self.override([rows[0], cancelled, rows[2]], pass_stored(25, None), last,
                                     pass_stored(30, pass_zip(named))), True)
         for row, found in ((dict(cancelled, conclusion="failure"), pass_stored(25, None)),
@@ -12244,7 +12261,8 @@ class Closed(unittest.TestCase):
                            (rows[1], pass_stored(25, b"{", expired=False)),
                            (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
-                           (rows[1], [])):
+                           (rows[1], gone),
+                           (rows[1], pass_stored(25, pass_zip(named), size_in_bytes=closed.PASSED + 1)[:1])):
             self.assertIsNone(self.override([rows[0], row, rows[2]], found, last, pass_stored(30, pass_zip(named))), row)
         # A pass whose record was read before it was made has a clock that cannot be compared with GitHub's.
         self.assertIsNone(self.override(rows, pass_stored(25, pass_zip(self.record("2026-10-11T12:48:59Z"))),
@@ -12257,20 +12275,48 @@ class Closed(unittest.TestCase):
         self.assertIsNone(self.override(rows[2:], pass_stored(20, pass_zip(self.record("2026-10-11T12:44:10Z")))))
         self.assertIsNone(self.override(rows[:1], pass_stored(30, pass_zip(named))))
 
-    def test_the_passes_listed_must_be_whole_and_their_records_few(self):
+    def test_a_pass_record_that_may_yet_be_read_skips_the_date(self):
+        rows = [a_pass(30, created_at="2026-10-11T12:53:00Z"), a_pass(20, created_at="2026-10-11T12:47:00Z")]
+        last, first = self.record("2026-10-11T12:47:10Z"), self.record("2026-10-11T12:53:10Z")
+        def answered(status, at=0):
+            found = pass_stored(30, pass_zip(first))
+            found[at]["response"]["status"] = status
+            return found[:at + 1]
+        short = pass_stored(30, pass_zip(first))
+        short[0]["response"]["body"]["total_count"] = 2
+        cases = [[], answered(404, at=1), short, pass_stored(30, pass_zip(first), size_in_bytes=9)]
+        cases += [answered(status) for status in (401, 403, 429, 500, 502)]
+        for found in cases:
+            self.unknown(rows, pass_stored(20, pass_zip(last)), found, msg=found[:1])
+        # The window of passes listed not whole, or not answered.
+        either = (pass_stored(20, pass_zip(last)), pass_stored(30, pass_zip(first)))
+        self.unknown(rows, *either, total=3)
+        self.unknown(rows + rows[1:], *either)
+        self.unknown([dict(rows[0], created_at=None)] + rows[1:], *either)
+        listing = self.window(rows)
+        listing["response"]["status"] = 502
+        with self.assertRaises(github.Unanswered):
+            closed.override(github.Replay([listing]), HOME, "main", POLLER, 42, self.MERGED, self.CLOSED)
+        with self.assertRaises(github.Unanswered):
+            closed.override(github.Replay([]), HOME, "main", POLLER, 42, self.MERGED, self.CLOSED)
+        # A time not known, and a window still open even where both sides are found.
+        for given in ({"merged": "2026-10-11 12:50"}, {"now": None}, {"merged": "9999-12-31T23:30:00Z"},
+                      {"now": "2026-10-11T13:49:59Z"}):
+            self.unknown(rows, *either, msg=given, **given)
+
+    def test_a_window_of_more_passes_than_one_page_lists_is_none(self):
+        rows = [a_pass(100 + at, created_at="2026-10-11T12:%02d:00Z" % (59 - at // 2)) for at in range(passes.PAGE)]
+        self.assertIsNone(self.override(rows, total=passes.PAGE + 1))
+
+    def test_the_passes_of_another_run_or_past_the_records_read_are_none(self):
         rows = [a_pass(30, created_at="2026-10-11T12:53:00Z"), a_pass(20, created_at="2026-10-11T12:47:00Z")]
         either = (pass_stored(20, pass_zip(self.record("2026-10-11T12:47:10Z"))),
                   pass_stored(30, pass_zip(self.record("2026-10-11T12:53:10Z"))))
-        self.assertIsNone(self.override(rows, *either, total=3))
-        self.assertIsNone(self.override(rows + rows[1:], *either))
-        self.assertIsNone(self.override([dict(rows[0], created_at=None)] + rows[1:], *either))
-        self.assertIsNone(self.override(rows, merged="2026-10-11 12:50"))
-        self.assertIsNone(closed.override(github.Replay([]), HOME, "main", POLLER, 42, self.MERGED))
         # A run of another workflow, branch or this repo's fork is no pass, and is not read.
         for foreign in ({"head_branch": "trial"}, {"path": ".github/workflows/other.yml"},
                         {"head_repository": {"full_name": "fork/software-factory"}}):
-            self.assertIsNone(self.override([dict(rows[0], **foreign), rows[1]], *either), foreign)
-            self.assertIsNone(self.override([rows[0], dict(rows[1], **foreign)], *either), foreign)
+            self.assertIsNone(self.override([dict(rows[0], **foreign), rows[1]], either[0]), foreign)
+            self.assertIsNone(self.override([rows[0], dict(rows[1], **foreign)], either[1]), foreign)
         # Past the records one merge may read, it is unread.
         many = [a_pass(10 + at, created_at="2026-10-11T12:%02d:00Z" % (49 - at), conclusion="cancelled", run_attempt=1)
                 for at in range(closed.RECORDS - 1)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]

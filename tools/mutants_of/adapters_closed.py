@@ -3,7 +3,7 @@
 # Issue 1676, part 3: what the outcome job reads of a pull request that merged or closed.
 TRIAL = ("tests.test_adapters.Closed.test_a_threads_line_changed_by_a_later_push_reads_outdated_as_the_trial_recorded",)
 GIVEN = ("tests.test_adapters.Closed.test_what_a_finding_is_given_of_a_thread_is_its_being_outdated_and_its_line_on_the_head",)
-WHOLE = ("tests.test_adapters.Closed.test_threads_places_are_whole_only_when_every_one_counted_was_read_once",)
+WHOLE = ("tests.test_adapters.Closed.test_threads_places_that_may_yet_be_read_whole_skip_the_date",)
 RUNS = ("tests.test_adapters.Closed.test_each_lens_runs_record_is_read_by_its_start_and_one_that_cannot_be_read_is_none",)
 ORDER = ("tests.test_adapters.Closed.test_the_runs_are_none_where_the_list_is_not_whole",)
 # Decision 1994: a read that will never be whole is written unreadable; one that may yet be skips the date.
@@ -13,7 +13,7 @@ SKIP = ("tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skip
 NAMED = ("tests.test_adapters.Closed.test_a_merge_is_an_override_where_a_pass_record_beside_it_names_one",)
 NOT = ("tests.test_adapters.Closed.test_a_merge_is_not_an_override_only_where_the_pass_after_it_reconciled_it_whole",)
 SIDES = ("tests.test_adapters.Closed.test_the_passes_either_side_are_found_by_when_they_read",)
-LISTED = ("tests.test_adapters.Closed.test_the_passes_listed_must_be_whole_and_their_records_few",)
+LISTED = ("tests.test_adapters.Closed.test_the_passes_of_another_run_or_past_the_records_read_are_none",)
 # Issue 1710, part 2: an annotation's lines mapped past a push, against its Lens's next Run.
 DESCENT = ("tests.test_adapters.PushedLines.test_a_compare_is_read_only_where_the_later_head_descends_and_both_reads_agree",)
 HUNKS = ("tests.test_adapters.PushedLines.test_a_diff_maps_only_the_files_it_can_and_lines_a_push_changed",)
@@ -24,6 +24,10 @@ NEVER_DESCENDS = ("tests.test_adapters.PushedLines.test_a_compare_whose_later_he
 HEAD_SKIPS = ("tests.test_adapters.PushedLines.test_a_later_head_that_may_yet_be_read_skips_the_date",)
 OUTCOME_SKIPS = ("tests.test_adapters.PushedLines.test_a_later_runs_outcome_that_may_yet_be_read_skips_the_date",)
 OUTCOME_NEVER = ("tests.test_adapters.PushedLines.test_a_later_runs_outcome_that_will_never_be_read_shows_nothing",)
+# Decision 1994, part 3: threads, and the pass records about a merge, that may yet be read skip the date.
+PAST = ("tests.test_adapters.Closed.test_threads_past_the_pages_read_are_none",)
+PASS_SKIPS = ("tests.test_adapters.Closed.test_a_pass_record_that_may_yet_be_read_skips_the_date",)
+CROWDED = ("tests.test_adapters.Closed.test_a_window_of_more_passes_than_one_page_lists_is_none",)
 
 TARGETS = ("adapters/closed.py",)
 MUTANTS = [
@@ -49,14 +53,18 @@ MUTANTS = [
     ("a thread read twice is read once", 'adapters/closed.py',
      'if held is None or held[0] in found:', 'if held is None:', WHOLE),
     ("a read short of its count is whole", 'adapters/closed.py',
-     'return found if len(found) == total else None', 'return found', WHOLE),
+     'if page.get("hasNextPage") is False and len(found) == total:', 'if page.get("hasNextPage") is False:', WHOLE),
     ("a page's count that changes is read", 'adapters/closed.py',
      'if type(counted) is not int or counted != total:', 'if type(counted) is not int:', WHOLE),
     ("at close, an answer with errors is read", 'adapters/closed.py', ' or answer["body"].get("errors") or ', ' or ', WHOLE),
     ("a cursor that repeats is followed", 'adapters/closed.py',
      'or not cursor or cursor in cursors:', 'or not cursor:', WHOLE),
-    ("a read past its pages is whole", 'adapters/closed.py',
-     '        after = cursor\n    return None\n', '        after = cursor\n    return found\n', WHOLE),
+    ("threads past the pages read skip the date", 'adapters/closed.py',
+     '    if total > PAGE * PAGES:     # threads past the pages read never are read\n        return None\n', '', PAST),
+    ("as many threads as the pages hold, with more pages, are none", 'adapters/closed.py',
+     'if total > PAGE * PAGES:', 'if total >= PAGE * PAGES:', PAST),
+    ("threads GitHub refused are none", 'adapters/closed.py',
+     'raise Answered(answer["status"], "the threads of %d" % number)', 'return None', WHOLE),
     ("an outdated thread keeps its line on the head", 'adapters/closed.py',
      'line = None if place["outdated"] or ', 'line = None if ', GIVEN),
     ("a line of the base is read as a line of the head", 'adapters/closed.py',
@@ -148,8 +156,27 @@ MUTANTS = [
      '        if record is passes.PASSED_OVER:\n            return None\n', SIDES),
     ("a re-run is read in the order it was made", 'adapters/closed.py',
      '    if any(r.get("run_attempt") != 1 for r in rows):\n        return None\n', '', SIDES),
-    ("a record of JSON null is read as none listed", 'adapters/closed.py', '    if held is None:\n', '    if record is None:\n',
+    ("a pass record that is no JSON skips the date", 'adapters/closed.py',
+     '    except (ValueError, RecursionError):\n        return None\n    if validate(record, artifacts.SCHEMAS["pass"]',
+     '    except (ValueError, RecursionError):\n        raise Unanswered("")\n    if validate(record, artifacts.SCHEMAS["pass"]',
      SIDES),
+    ("a pass gone from GitHub skips the date", 'adapters/closed.py',
+     '        return None     # its run is gone: `override`', '        raise Unanswered("")     # its run is gone: `override`',
+     SIDES),
+    ("a pass record's zip refused as not found reads as the pass gone", 'adapters/closed.py',
+     'if not answered.listing or answered.status != 404:', 'if answered.status != 404:', PASS_SKIPS),
+    ("bytes of a pass record not as listed read as unreadable", 'adapters/closed.py',
+     '    if passing:\n        raise Unanswered("the record of pass', '    if False:\n        raise Unanswered("the record of pass',
+     PASS_SKIPS),
+    ("a pass record over its bounds skips the date", 'adapters/closed.py',
+     '    if not whole:     # over its bounds, or a bad zip\n        return None\n',
+     '    if not whole:     # over its bounds, or a bad zip\n        raise Unanswered("")\n', SIDES),
+    ("a window of passes GitHub refused is none", 'adapters/closed.py',
+     'raise Answered(answer["status"], "the passes around the merge")', 'return None', PASS_SKIPS),
+    ("an open window with both sides found reads the Override", 'adapters/closed.py',
+     '    if now < until:\n', '    if False:\n', PASS_SKIPS),
+    ("a window of more passes than one page lists skips the date", 'adapters/closed.py',
+     'total > passes.PAGE == len(listed):', 'False:', CROWDED),
     ("a pass that read in the merge's second is read as after it", 'adapters/closed.py',
      '        if record["now"] < row["created_at"] or record["now"] == merged_at:', '        if record["now"] < row["created_at"]:', SIDES),
     ("a pass read before it was made is read", 'adapters/closed.py',
@@ -165,9 +192,9 @@ MUTANTS = [
      '    if last is None or first is None:\n        return None\n', '    if first is None:\n        return None\n',
      SIDES),
     ("a list short of its count is read", 'adapters/closed.py', 'or total != len(listed) \\', 'or total < len(listed) \\',
-     LISTED),
+     PASS_SKIPS),
     ("a run listed twice is read", 'adapters/closed.py',
-     '            or len({r["id"] for r in listed}) != len(listed):', '            or False:', LISTED),
+     '            or len({r["id"] for r in listed}) != len(listed):', '            or False:', PASS_SKIPS),
     ("a run of another workflow is read as a pass", 'adapters/closed.py',
      'for r in listed if passes._is_pass(r, repo, branch, poller, 0)),', 'for r in listed),', LISTED),
     ("records one past the most are read", 'adapters/closed.py', '        if asked == RECORDS:', '        if asked > RECORDS:',
@@ -175,7 +202,7 @@ MUTANTS = [
     ("records past the most are read", 'adapters/closed.py',
      '        if asked == RECORDS:\n            return None\n', '', LISTED),
     ("a merge time that is no moment is read", 'adapters/closed.py',
-     '    if not _moment(merged_at):\n        return None\n', '', LISTED),
+     'if not _moment(merged_at) or not _moment(now):', 'if not _moment(now):', PASS_SKIPS),
     ("a force-pushed head skips the date", 'adapters/closed.py',
      'SETTLED = ("diverged", "behind")', 'SETTLED = ("behind",)', NEVER_DESCENDS),
     ("a compare behind the earlier head is read", 'adapters/closed.py',

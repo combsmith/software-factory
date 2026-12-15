@@ -57,38 +57,39 @@ def _place(node) -> tuple:
 
 
 def places(transport, repo: str, number: int):
-    """`{thread id: {outdated, path, line}}` of every review thread of the pull request, or None if not read whole."""
+    """`{thread id: {outdated, path, line}}` of every review thread of the pull request; None for more than are read."""
     owner, _, name = repo.partition("/")
     found, after, total, cursors = {}, None, None, set()
     for _ in range(PAGES):
         variables = {"owner": owner, "name": name, "number": number, "after": after}
-        try:
-            answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
-        except Unanswered:
-            return None
-        listed = answer["body"] if answer["status"] == 200 else None
+        answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
+        if answer["status"] != 200:
+            raise Answered(answer["status"], "the threads of %d" % number)
+        listed = answer["body"]
         for field in ("data", "repository", "pullRequest", "reviewThreads"):
             listed = listed.get(field) if isinstance(listed, dict) else None
         if not isinstance(answer["body"], dict) or answer["body"].get("errors") or not isinstance(listed, dict) \
                 or not isinstance(listed.get("nodes"), list) or not isinstance(listed.get("pageInfo"), dict):
-            return None
+            raise Unanswered("the threads of %d were not read whole" % number)
         counted, page = listed.get("totalCount"), listed["pageInfo"]
         total = counted if total is None else total
         if type(counted) is not int or counted != total:
-            return None
+            raise Unanswered("the threads of %d were counted twice apart" % number)
         for node in listed["nodes"]:
             held = _place(node)
             if held is None or held[0] in found:
-                return None
+                raise Unanswered("a thread of %d was not read whole" % number)
             found[held[0]] = held[1]
-        if page.get("hasNextPage") is False:
-            return found if len(found) == total else None
+        if page.get("hasNextPage") is False and len(found) == total:
+            return found
         cursor = page.get("endCursor")
         if page.get("hasNextPage") is not True or not isinstance(cursor, str) or not cursor or cursor in cursors:
-            return None
+            raise Unanswered("the threads of %d were not read whole" % number)
         cursors.add(cursor)
         after = cursor
-    return None
+    if total > PAGE * PAGES:     # threads past the pages read never are read
+        return None
+    raise Unanswered("the threads of %d were not read whole" % number)
 
 
 def answers(read, thread: str) -> dict:
@@ -165,18 +166,25 @@ def rulings(read: list, owner: str) -> list:
 
 def _record(transport, repo: str, row: dict):
     """A pass's record, `passes.PASSED_OVER` for one that lists none and says it ran no step, or None if unread."""
-    told = []
+    told, passing = [], []
     try:
         held, whole = artifacts.read(transport, repo, row["id"], name=passes.NAME, member=passes.MEMBER,
-                                     zipped_most=PASSED, held_most=passes.HELD, expired=told)
-        record = json.loads(held.decode("utf-8")) if held is not None else None
-    except (Unanswered, ValueError, RecursionError):
-        return None
-    if not whole:
+                                     zipped_most=PASSED, held_most=passes.HELD, expired=told, passing=passing)
+    except Answered as answered:
+        if not answered.listing or answered.status != 404:
+            raise
+        return None     # its run is gone: `override` listed it in this same call
+    if passing:
+        raise Unanswered("the record of pass %d was not read whole" % row["id"])
+    if not whole:     # over its bounds, or a bad zip
         return None
     if held is None:
         # Past retention or failed, it may have recorded: unread. Cancelled or stepless, the next pass reads past it.
         return passes.PASSED_OVER if row.get("conclusion") in passes.PASSED_OVER and not told else None
+    try:
+        record = json.loads(held.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
     if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS):
         return None
     return record
@@ -187,25 +195,33 @@ def _shifted(at: str, seconds: int) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def override(transport, repo: str, branch: str, poller: str, number: int, merged_at: str):
-    """Whether the merge was an Override, as the pass records say; None if unread. `merged_at` is the time of the
-    timeline's `merged` event, which reconciliation reads."""
-    if not _moment(merged_at):
-        return None
+def override(transport, repo: str, branch: str, poller: str, number: int, merged_at: str, now: str):
+    """Whether the merge was an Override, as the pass records say; None where it never can be told. `merged_at` is the
+    time of the timeline's `merged` event, which reconciliation reads; `now`, the job's."""
+    if not _moment(merged_at) or not _moment(now):
+        raise Unanswered("the merge's time or the job's is not known")
     try:
-        answer = transport.send(request(
-            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&created=%s..%s&per_page=%d"
-            % (repo, poller, urllib.parse.quote(branch, safe=""), _shifted(merged_at, -SPAN), _shifted(merged_at, SPAN),
-               passes.PAGE), headers={"Cache-Control": "no-cache"}))
-    except (Unanswered, OverflowError):
-        return None
-    body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
+        since, until = _shifted(merged_at, -SPAN), _shifted(merged_at, SPAN)
+    except OverflowError:
+        raise Unanswered("the merge's time is past the calendar") from None
+    # A pass still running is not listed, and may be the first after the merge.
+    if now < until:
+        raise Unanswered("the passes around the merge may yet run")
+    answer = transport.send(request(
+        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&created=%s..%s&per_page=%d"
+        % (repo, poller, urllib.parse.quote(branch, safe=""), since, until, passes.PAGE),
+        headers={"Cache-Control": "no-cache"}))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the passes around the merge")
+    body = answer["body"] if isinstance(answer["body"], dict) else {}
     listed, total = body.get("workflow_runs"), body.get("total_count")
+    if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):
+        return None     # more passes than one page lists
     if not isinstance(listed, list) or type(total) is not int or total != len(listed) \
             or not all(isinstance(r, dict) and type(r.get("id")) is int and _moment(r.get("created_at"))
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
-        return None
+        raise Unanswered("the passes around the merge were not read whole")
     rows = sorted((r for r in listed if passes._is_pass(r, repo, branch, poller, 0)),
                   key=lambda r: (r["created_at"], r["id"]))
     # The poller's one queue runs passes in the order made, but a re-run reads later than it was made.
