@@ -1,4 +1,4 @@
-# 8984. The token trial scripts guard a leaked token, not a shared machine
+# 1990. The token trial scripts guard a leaked token, not a shared machine
 
 Status: accepted. 2026-12-14, the Solution Architect ruled; issue 1984.
 
