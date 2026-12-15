@@ -12955,6 +12955,7 @@ class EndedOn(unittest.TestCase):
             self.assertEqual(item["final"], pull.diff(github.Replay([exchanges("P-102")[at]]), shaped,
                                                       "88cba1082463f015c5d911541d18350790316735")["content_id"])
         self.assertEqual([item["final"][:15] for item in got], ["sha256:0c321d72", "sha256:47d0957d", "sha256:16177d0f"])
+        self.assertEqual(got[1]["final"], "sha256:" + hashlib.sha256(exchanges("P-102")[24]["response"]["body"].encode()).hexdigest())
 
     def test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day(self):
         def moved(number, **times):
@@ -12963,14 +12964,14 @@ class EndedOn(unittest.TestCase):
         self.assertEqual([n["number"] for n in self.read(self.walk(moved(150, updatedAt=late, closedAt=late, mergedAt=late)),
                                                          (151, 149))], [151, 149])
         early = "2026-12-15T00:00:00Z"     # the day's first second
-        self.assertEqual([n["number"] for n in self.read(self.walk(moved(149, closedAt=early, mergedAt=early)))],
+        self.assertEqual([n["number"] for n in self.read(self.walk(moved(149, createdAt="2026-12-14T23:00:00Z", closedAt=early, mergedAt=early)))],
                          [150, 151, 149])
         self.assertEqual([n["number"] for n in self.read(self.walk(moved(150, closedAt="2026-12-14T23:59:59Z")))],
                          [150, 151, 149])     # merged on the day, whatever its close says
         self.assertEqual([n["number"] for n in self.read(self.walk(moved(151, closedAt="2026-12-14T23:59:59Z")),
                                                          (150, 149))], [150, 149])
         self.assertEqual(self.read(self.walk(), (), "2026-12-16"), [])     # read back to 12-16: the walk's top alone
-        for date in ("2026-02-30", "2026-12-15T00:00:00Z", 20261215, "9999-12-31"):
+        for date in ("2026-02-30", "2026-12-15T00:00:00Z", 20261215, "20261215", "9999-12-31"):
             with self.assertRaises(github.Unanswered, msg=date):
                 self.read(self.walk(), (), date)
 
@@ -13009,10 +13010,17 @@ class EndedOn(unittest.TestCase):
                        lambda node: node["mergeCommit"]["parents"]["nodes"].append({"oid": sha}),
                        lambda node: node["mergeCommit"]["parents"].update(nodes=["e6d83dc2"]),
                        lambda node: node["mergeCommit"].pop("oid"),
+                       lambda node: node["mergeCommit"].update(oid=""),
+                       lambda node: node["mergeCommit"].update(oid=node["headRefOid"] + "\n"),
+                       lambda node: node.update(createdAt="2026-12-15T19:00:52Z"),     # after its merge
+                       lambda node: node.update(baseRefName="bad branch"),
                        lambda node: node.update(mergeCommit=None, headRefOid=None),     # though it has no final
                        lambda node: node.update(createdAt="2026-12-15"),
                        lambda node: node.update(baseRefName=""),
-                       lambda node: node.update(additions=2)):
+                       lambda node: node.update(createdAt=node["createdAt"] + "\n"),
+                       lambda node: node.update(additions=2),
+                       lambda node: node.update(changedFiles=2),
+                       lambda node: node.update(deletions=1)):
             with self.assertRaises(github.Unanswered):
                 self.read(self.walk(lambda nodes: change(nodes[150])))
         with self.assertRaises(github.Unanswered):     # closed against a base no commit
@@ -13032,10 +13040,84 @@ class EndedOn(unittest.TestCase):
         with mock.patch.object(closed, "LISTED", 50):
             self.assertEqual(len(closed.ended_on(Compares(self.walk()), canary(), self.DATE)), 3)
         for status, body in ((404, None), (502, None), (406, {"errors": [{"code": "not_available"}]})):
-            found = self.walk() + [copy.deepcopy(exchanges("P-102")[23])]
+            found = self.walk() + [copy.deepcopy(exchanges("P-102")[n]) for n in (23, 24, 22)]     # the others whole
             found[2]["response"].update(status=status, body=body)
             with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered, msg=status):
                 closed.ended_on(github.Replay(found), canary(), self.DATE)
+
+    BINARY = "diff --git a/p102/b.png b/p102/b.png\nnew file mode 100644\nindex 0000000..7baa604\nBinary files /dev/null and b/p102/b.png differ\n"
+
+    def final(self, *answers, change=None):
+        """#150's final, its compare answered by `answers` in turn, a response or an error raised, after `change`."""
+        later = iter(answers)
+
+        class Compares:
+            def __init__(self, found):
+                self.walk = github.Replay(found)
+
+            def send(self, req):
+                if not req["path"].endswith("...03148e5762b383564f847e871b71433ced3245a0"):
+                    return self.walk.send(req)
+                answer = next(later)
+                if isinstance(answer, Exception):
+                    raise answer
+                return dict(copy.deepcopy(exchanges("P-102")[23]["response"]), **answer)
+        found = self.walk(lambda nodes: (change or (lambda node: None))(nodes[150]))
+        finals = [copy.deepcopy(exchanges("P-102")[self.FINALS[n]]) for n in (151, 149)]
+        with mock.patch.object(closed, "LISTED", 50):
+            got = closed.ended_on(Compares(found + finals), canary(), self.DATE)
+        self.assertEqual([n["final"] is None for n in got[1:]], [False, False])
+        self.assertEqual(next(later, None), None)     # each answer read, and no more
+        return got[0]["final"]
+
+    def test_a_diff_twice_alike_and_at_odds_with_its_counts_has_no_final(self):
+        self.assertIsNone(self.final({}, {}, change=lambda node: node.update(additions=2)))
+
+    def test_a_diff_at_odds_with_its_counts_once_then_whole_or_other_skips_the_date(self):
+        body = exchanges("P-102")[23]["response"]["body"].replace("@@ -0,0 +1 @@", "@@ -0,0 +1,%d @@")
+        longer = [{"body": body % n + "+P-102: a line more\n" * (n - 1)} for n in (2, 3)]     # at odds with 1 added
+        self.assertIsNone(self.final(longer[0], longer[0]))
+        for second in ({}, longer[1], {"status": 502, "body": None}, github.Unanswered("not answered")):
+            with self.assertRaises(github.Unanswered, msg=second):
+                self.final(longer[0], second)
+
+    def test_a_compare_gone_by_its_diff_and_its_files_has_no_final(self):
+        self.assertIsNone(self.final({"status": 404, "body": None}, {"status": 404, "body": None}))
+
+    def test_a_diff_refused_as_not_found_whose_compare_answers_skips_the_date(self):
+        for files in ({"status": 200, "body": {"files": []}}, {"status": 502, "body": None}, github.Unanswered("no")):
+            with self.assertRaises(github.Unanswered, msg=files):
+                self.final({"status": 404, "body": None}, files)
+
+    def test_a_binary_file_no_row_names_has_no_final_and_one_named_has(self):
+        binary = lambda node: node.update(additions=0)
+        row = {"filename": "p102/b.png", "sha": "7baa604" + "1" * 33}
+        self.assertIsNone(self.final({"body": self.BINARY}, {"body": {"files": []}}, change=binary))
+        self.assertIsNone(self.final({"body": self.BINARY}, {"body": {"files": [dict(row, filename="p102/c.png")]}},
+                                     change=binary))
+        named = self.final({"body": self.BINARY}, {"body": {"files": [row]}}, change=binary)
+        self.assertEqual(named, "sha256:" + hashlib.sha256(self.BINARY.replace("..7baa604", "..7baa604" + "1" * 33).encode()).hexdigest())
+
+    def test_a_binary_files_blob_that_may_yet_be_read_skips_the_date(self):
+        binary = lambda node: node.update(additions=0)
+        for files in ({"status": 502, "body": None}, github.Unanswered("not answered"), {"body": {"files": "none"}},
+                      {"body": []}, {"body": {"files": [{"filename": "p102/b.png"}]}}, {"body": {"files": ["p102/b.png"]}}):
+            with self.assertRaises(github.Unanswered, msg=files):
+                self.final({"body": self.BINARY}, files, change=binary)
+        # The live read, not strict, keeps today's: no files, and the binary file's index line as GitHub sent it.
+        shaped = {"head": {"sha": "03148e5762b383564f847e871b71433ced3245a0"}, "base": {"repo": {"full_name": canary()}},
+                  "changed_files": 1, "additions": 0, "deletions": 0}
+        for files in ({"status": 502, "body": None}, {"status": 200, "body": {"files": "none"}}):
+
+            class Once:
+                def __init__(self, answers=({"status": 200, "body": self.BINARY}, files)):
+                    self.answers = list(answers)
+
+                def send(self, req):
+                    return self.answers.pop(0)
+            self.assertEqual(pull.diff(Once(), shaped, "e6d83dc2116b430b160d510fa12348cd357e82f3")["content_id"][7:],
+                             hashlib.sha256(self.BINARY.encode()).hexdigest())
+            self.assertEqual(pull.blobs(Once([files]), "/x", self.BINARY), ())
 
 
 if __name__ == "__main__":

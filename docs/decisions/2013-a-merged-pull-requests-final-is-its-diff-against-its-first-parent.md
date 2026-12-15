@@ -6,17 +6,18 @@ Status: accepted. 2026-12-15, the Solution Architect; issue 2001. Extends decisi
 
 | What | Decided |
 |---|---|
-| The date | A merged pull request is of the UTC date of its `mergedAt`, one closed unmerged of its `closedAt`. |
-| The base of `final` | A merged one's diff is read from its merge commit's first parent; one closed unmerged from its `baseRefOid`. |
-| The read | `adapters/pull.py` `diff` reads it, with the list's head and counts. A diff too large to serve is its head's content id. |
-| Settled none | A merge with no merge commit or no first parent, or whose merge commit is its head. |
-| Still transient | Any answer but 200 or a 406 too large; a diff at odds with its counts; a field that does not read. |
+| The date | A merge is of the UTC date of its `mergedAt`; a close unmerged, of its `closedAt`. |
+| The base of `final` | A merge's diff is from its merge commit's first parent; a close's from its `baseRefOid`. |
+| The read | `adapters/pull.py` `diff`, strict, with the list's head and counts; one too large to serve is its head's id. |
+| Settled none, by the merge | No merge commit or first parent, or a merge commit that is its head. |
+| Settled none, by the read | A diff read twice alike, at odds with its counts; a compare answered 404, diff and files; a binary file no row of the whole files names. |
+| Still transient | Any other answer or unreadable field; a diff at odds once, then other; files not read. |
 
-`adapters/closed.py` `ended_on` holds the exact form. Limits: trial P-102 does not show `baseRefOid` wrong. Its pull request 150 kept its opening base as `baseRefOid`, yet that compare gave the same diff as the first parent, since a three-dot compare starts at the merge base. The first parent is chosen on design section 3.3, not on an observed failure. Not trialled: a rebase merge, a head that merged its base in, a retarget or reopen, a diff too large to serve. `parents(first: 1)` does not count the parents. One closed, reopened and closed again may get lines on two dates. A rebase-merge trial and a merged-its-base-in trial are recommended before the daily job serves a repo that allows rebase merges.
+Limits: trial P-102 does not show `baseRefOid` wrong: pull request 150's, its opening base, gave its first parent's diff, as a three-dot compare starts at the merge base. One closed unmerged reads its `baseRefOid` as the base at its last push (P-29, 3.3's `base.sha`), untrialled for GraphQL. Not trialled: a rebase merge, a head that merged its base in, a retarget, a reopen, a diff too large. Recommended before the daily job serves any repo: the merged-its-base-in trial, on one closed unmerged, recording whether `baseRefOid` moves on a push and whether its own diff equals the compare; before one allowing rebase merges, the rebase-merge trial. Reads: at most a thousand listed; each once, twice with a binary file, again at odds.
 
 ## Why
 
-An outcome line compares each Finding's content with `final`, so `final` must be the change the pull request made. After a merge the base branch's head holds the change, so a compare from it shows none. The merge commit's first parent is the base the change landed on. The last Run's content id was rejected, since a push after that Run would be missed.
+An outcome line compares each Finding's content with `final`, so `final` must be the change the pull request made. Design 3.3 takes the diff against the base branch's head; after a merge the merge commit's first parent stands for that head. The last Run's content id would miss a later push.
 
 ## Boundaries
 
@@ -28,3 +29,9 @@ An outcome line compares each Finding's content with `final`, so `final` must be
 | A merge with no first parent, or that is its own head, has no final | `tests/test_adapters.py::EndedOn.test_a_merge_with_no_first_parent_or_that_is_its_own_head_has_no_final`, `adapters/closed.py`; mutant: "a merge that is its own head is read against its parent" |
 | A diff too large to serve is its head's content | `tests/test_adapters.py::EndedOn.test_a_diff_too_large_to_serve_is_its_heads_content`, `adapters/closed.py`; mutant: "a diff too large to serve skips its date" |
 | A final that may yet be read skips the date | `tests/test_adapters.py::EndedOn.test_a_final_that_may_yet_be_read_skips_the_date`, `adapters/closed.py`; mutant: "a final whose diff disagrees with its counts is whole" |
+| A diff twice alike and at odds with its counts has no final | `tests/test_adapters.py::EndedOn.test_a_diff_twice_alike_and_at_odds_with_its_counts_has_no_final`, `adapters/closed.py`; mutant: "a diff at odds with its counts skips its date" |
+| A diff at odds with its counts once, then whole or other, skips the date | `tests/test_adapters.py::EndedOn.test_a_diff_at_odds_with_its_counts_once_then_whole_or_other_skips_the_date`, `adapters/closed.py`; mutant: "a diff at odds with its counts once is settled" |
+| A compare gone, by its diff and its files, has no final | `tests/test_adapters.py::EndedOn.test_a_compare_gone_by_its_diff_and_its_files_has_no_final`, `adapters/closed.py`; mutant: "a compare gone skips the date" |
+| A diff refused as not found whose compare answers skips the date | `tests/test_adapters.py::EndedOn.test_a_diff_refused_as_not_found_whose_compare_answers_skips_the_date`, `adapters/closed.py`; mutant: "a diff's 404 alone is a compare gone" |
+| A binary file no row names has no final | `tests/test_adapters.py::EndedOn.test_a_binary_file_no_row_names_has_no_final_and_one_named_has`, `adapters/closed.py`; mutant: "a binary file no row names skips the date" |
+| A binary file's blob that may yet be read skips the date | `tests/test_adapters.py::EndedOn.test_a_binary_files_blob_that_may_yet_be_read_skips_the_date`, `adapters/closed.py`; mutant: "a compare's files not read leave a binary file's id as sent" |

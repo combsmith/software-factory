@@ -55,6 +55,12 @@ ENDED_BASE = ("tests.test_adapters.EndedOn.test_a_closed_pull_request_is_read_ag
 ENDED_NONE = ("tests.test_adapters.EndedOn.test_a_merge_with_no_first_parent_or_that_is_its_own_head_has_no_final",)
 ENDED_LARGE = ("tests.test_adapters.EndedOn.test_a_diff_too_large_to_serve_is_its_heads_content",)
 ENDED_SKIPS = ("tests.test_adapters.EndedOn.test_a_final_that_may_yet_be_read_skips_the_date",)
+ENDED_TWICE = ("tests.test_adapters.EndedOn.test_a_diff_twice_alike_and_at_odds_with_its_counts_has_no_final",)
+ENDED_ONCE = ("tests.test_adapters.EndedOn.test_a_diff_at_odds_with_its_counts_once_then_whole_or_other_skips_the_date",)
+ENDED_GONE = ("tests.test_adapters.EndedOn.test_a_compare_gone_by_its_diff_and_its_files_has_no_final",)
+ENDED_FOUND = ("tests.test_adapters.EndedOn.test_a_diff_refused_as_not_found_whose_compare_answers_skips_the_date",)
+ENDED_UNCUT = ("tests.test_adapters.EndedOn.test_a_binary_file_no_row_names_has_no_final_and_one_named_has",)
+ENDED_BLOB = ("tests.test_adapters.EndedOn.test_a_binary_files_blob_that_may_yet_be_read_skips_the_date",)
 MUTANTS = [
     ("a thread's outdated mark is read as never set", 'adapters/closed.py',
      'return ident, {"outdated": outdated,', 'return ident, {"outdated": False,', TRIAL),
@@ -504,11 +510,11 @@ MUTANTS = [
     ("a closed list asks pages of 50", 'adapters/closed.py',
      'LISTED, LISTED_PAGES = 100, 10', 'LISTED, LISTED_PAGES = 50, 10', LIST_READ),
     ("a pull request ended in the next day's first second is on the date", 'adapters/closed.py',
-     ' else node["closedAt"]) < until:', ' else node["closedAt"]) <= until:', ENDED_DAY),
+     ' at < until:', ' at <= until:', ENDED_DAY),
     ("a pull request ended in the day's first second is not on it", 'adapters/closed.py',
-     'if not since <= (node["mergedAt"]', 'if not since < (node["mergedAt"]', ENDED_DAY),
+     'if not since <= at', 'if not since < at', ENDED_DAY),
     ("a merged pull request is dated by its close", 'adapters/closed.py',
-     '(node["mergedAt"] if merged else node["closedAt"])', '(node["closedAt"])', ENDED_DAY),
+     'at = node["mergedAt"] if merged else node["closedAt"]', 'at = node["closedAt"]', ENDED_DAY),
     ("a date past the calendar's last raises unchecked", 'adapters/closed.py',
      'except (TypeError, ValueError, OverflowError):', 'except (TypeError, ValueError):', ENDED_DAY),
     ("a merged pull request's final is read against its base at its opening", 'adapters/closed.py',
@@ -529,13 +535,38 @@ MUTANTS = [
     ("a closed pull request's creation is not held to its form", 'adapters/closed.py',
      'if not isinstance(created, str) or not TIME.fullmatch(created) or ', 'if ', ENDED_SKIPS),
     ("a closed pull request's base branch is not read", 'adapters/closed.py',
-     ' or not isinstance(base, str) or not base:', ':', ENDED_SKIPS),
+     ' \\\n                or not isinstance(base, str) or not BRANCH.fullmatch(base):', ':', ENDED_SKIPS),
     ("a closed pull request's head is read to a line's end", 'adapters/closed.py',
      'pull.SHA.fullmatch(head)', 'pull.SHA.match(head)', ENDED_SKIPS),
     ("a closed pull request's base commit is read to a line's end", 'adapters/closed.py',
      'pull.SHA.fullmatch(base)', 'pull.SHA.match(base)', ENDED_SKIPS),
     ("a diff too large to serve skips its date", 'adapters/closed.py',
-     '    read = pull.diff(transport, shaped, base)\n',
-     '    read = pull.diff(transport, shaped, base)\n    if read["diff"]["truncated"]:\n        raise Unanswered("too large")\n',
+     '        read = pull.diff(transport, shaped, base, strict=True)\n    except',
+     '        read = pull.diff(transport, shaped, base, strict=True)\n        if read["diff"]["truncated"]:\n            raise Unanswered("too large")\n    except',
      ENDED_LARGE),
+    ("a closed pull request's files are counted as its lines", 'adapters/closed.py',
+     '"changed_files": node.get("changedFiles")', '"changed_files": node.get("additions")', ENDED_SKIPS),
+    ("a closed pull request's deleted lines are none", 'adapters/closed.py',
+     '"deletions": node.get("deletions")}', '"deletions": 0}', ENDED_SKIPS),
+    ("a closed pull request's creation is read to a line's end", 'adapters/closed.py',
+     'TIME.fullmatch(created)', 'TIME.match(created)', ENDED_SKIPS),
+    ("a merge commit's id is read to a line's end", 'adapters/closed.py',
+     'pull.SHA.fullmatch(commit["oid"])', 'pull.SHA.match(commit["oid"])', ENDED_SKIPS),
+    ("a pull request created after it ended is read", 'adapters/closed.py',
+     ' or created > at \\\n', ' \\\n', ENDED_SKIPS),
+    ("a base branch git could not name is read", 'adapters/closed.py',
+     'not BRANCH.fullmatch(base)', 'not base', ENDED_SKIPS),
+    ("a diff at odds with its counts skips its date", 'adapters/closed.py',
+     '        return None     # read twice alike', '        raise Unanswered("x")     # read twice alike', ENDED_TWICE),
+    ("a diff at odds with its counts once is settled", 'adapters/closed.py',
+     '        again = pull.diff(transport, shaped, base, strict=True)\n', '        again = read\n', ENDED_ONCE),
+    ("a compare gone skips the date", 'adapters/closed.py',
+     '        return None\n    if read.get("uncut")', '        raise Unanswered("x")\n    if read.get("uncut")', ENDED_GONE),
+    ("a diff's 404 alone is a compare gone", 'adapters/closed.py',
+     'if gone["status"] != 404:', 'if False:', ENDED_FOUND),
+    ("a compare's files not read leave a binary file's id as sent", 'adapters/closed.py',
+     '        read = pull.diff(transport, shaped, base, strict=True)\n    except', '        read = pull.diff(transport, shaped, base)\n    except',
+     ENDED_BLOB),
+    ("a binary file no row names skips the date", 'adapters/closed.py',
+     '        return None     # a binary file', '        raise Unanswered("x")     # a binary file', ENDED_UNCUT),
 ]
