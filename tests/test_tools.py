@@ -21078,6 +21078,14 @@ class QueueReadsTrial(IssueLookupTrial):
     with open(os.path.join(here, "sent"), "a") as kept:
         kept.write(json.dumps({"method": method, "url": url, "body": sent}) + "\\n")
     number = sent["variables"]["pr"] if sent else int(url.rsplit("/", 1)[1])
+    # Any follow flag, a short group holding L among them, or a read with no bound of nought, is taken to follow.
+    bound = args[args.index("--max-redirs") + 1] if "--max-redirs" in args else None
+    followed = bound != "0" or any(a.startswith("--location") or (a[:1] == "-" and a[1:2] != "-" and "L" in a) for a in args)
+    if sent is None and os.path.exists(os.path.join(here, "pull.moved")) and not followed:
+        moved = "https://api.github.com/repositories/2002/pulls/%d" % number
+        sys.stdout.write("HTTP/2 301\\r\\nlocation: %s\\r\\ncontent-type: application/json\\r\\n\\r\\n%s" % (
+            moved, json.dumps({"message": "Moved Permanently", "url": moved})))
+        sys.exit(0)
     if sent is None:
         status, answer = 200, {"number": number, "node_id": "PR_n%d" % number, "state": "open", "merged": False,
                                "head": {"sha": "a" * 40}}
@@ -21168,6 +21176,15 @@ elif "/issues/" in url:""", 1)
                 self.assertEqual({k for k in kept["asked"] if kept["asked"][k] != kept["answered"][k]}, {where})
                 self.assertEqual(kept["answered"][where], other or dict(kept["asked"]["permissions"], issues="write"))
                 self.assertNotIn(self.TOKEN, ran.stdout + ran.stderr + (self.out / "token.json").read_text())
+
+    def test_a_pull_request_answered_by_a_redirect_is_kept_as_one_and_not_followed(self):
+        (self.stand_in / "pull.moved").write_text("")
+        ran = self.run_script()
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        asked = json.loads((self.out / "requests.json").read_text())
+        self.assertEqual([a["status"] for a in asked if "call" in a], [301, 200, 200, 301, 200, 200])
+        self.assertIn("Moved Permanently", (self.out / "clean-1").read_text())
+        self.assertEqual([c["method"] for c in self.calls()][-1], "DELETE")
 
     def test_a_pull_request_of_one_digit_or_of_nine_is_taken_and_read(self):
         ran = self.run_script(self.CANARY, "1", "123456789")

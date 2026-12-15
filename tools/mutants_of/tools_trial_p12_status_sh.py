@@ -18,6 +18,8 @@ P98_EACH = "tests.test_tools.QueueReadsTrial.test_each_read_is_made_with_each_to
 P98_REFUSED = "tests.test_tools.QueueReadsTrial.test_each_refusal_comes_before_anything_is_minted"
 P98_OTHER = "tests.test_tools.QueueReadsTrial.test_a_mint_answered_other_access_than_asked_reads_nothing_and_its_token_is_revoked"
 P98_BOUNDS = "tests.test_tools.QueueReadsTrial.test_a_pull_request_of_one_digit_or_of_nine_is_taken_and_read"
+P98_MOVED = "tests.test_tools.QueueReadsTrial.test_a_pull_request_answered_by_a_redirect_is_kept_as_one_and_not_followed"
+STICKY = "tests.test_tools.OutputMadeAlone.test_an_output_directory_under_one_others_can_write_to_is_refused_unless_it_is_sticky"
 # Issue 502: the scripts that read an ACL above OUT, each named without its .sh (P-52's mutants are in its own file),
 # what they read it for, and the tests that hold the reading: the one that holds each to the same words first, as it
 # tells a change at once, then the one that runs each against an ACL.
@@ -1178,6 +1180,33 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-98 refuses a pull request of one digit", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{1,8}"', (P98_BOUNDS,)),
     ("P-98 refuses a pull request of nine digits", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{0,7}"', (P98_BOUNDS,)),
     ("P-98 holds the first number's shape alone", P98, 'for name in names:\n', 'for name in names[:1]:\n', (P98_REFUSED,)),
+    # The family's own mutants that hold each token script, held to P-98 too (issue 711).
+    ("P-98 follows a redirect", P98, '--max-redirs 0 "$@"', '-L "$@"', (P98_MOVED,)),
+    ("P-98 sends its token across a redirect", P98, '--max-redirs 0 "$@"', '--location-trusted "$@"', (P98_MOVED,)),
+    ("P-98 sets no bound on redirects", P98, '--max-redirs 0 "$@"', '"$@"', (P98_MOVED,)),
+    ("P-98 goes on past a revocation that fails", P98, '    if [ "$revoked" != 204 ]; then\n', '    if false; then\n',
+     ("tests.test_tools.QueueReadsTrial.test_a_refused_mint_or_revocation_stops_the_run_and_says_so",)),
+    ("P-98 reads a mint cut short as none", P98,
+     '    if [ "$minted_status" = 201 ] && { [ -z "$token" ] || [ "$minted_exit" != 0 ]; }; then\n', '    if false; then\n', (MINT_REFUSED,)),
+    ("P-98 trusts a mint whose transfer failed", P98, ' || [ "$minted_exit" != 0 ]', '',
+     ("tests.test_tools.QueueReadsTrial.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told",)),
+    ("P-98 loses the token a mint cut short held", P98,
+     '        token=$(token_in "$minted")\n        minted=""\n        if [ -n "$token" ]; then\n',
+     '        token=""\n        minted=""\n        if [ -n "$token" ]; then\n',
+     ("tests.test_tools.QueueReadsTrial.test_a_mint_answered_201_and_cut_short_is_revoked_and_told",)),
+    ("P-98 loses a token a refused mint's cut answer held", P98,
+     '        token=$(token_in "$minted")    # a refusal cut short', '        token=""    # a refusal cut short', (MINT_REFUSED,)),
+    ("P-98 leaves its token live on a signal", P98, "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE\n", "",
+     ("tests.test_tools.QueueReadsTrial.test_a_signal_mid_read_revokes_the_live_token",)),
+    ("P-98 may write OUT inside the repo", P98, 'case "$out/" in "$root"/*)', 'case "$out/" in /nowhere/*)', (P98_REFUSED,)),
+    ("P-98 takes an OUT another made after the check", P98, 'if ! mkdir -m 700 "$out"; then', 'if ! mkdir -p -m 700 "$out"; then',
+     ("tests.test_tools.OutputMadeAlone.test_an_output_directory_made_after_the_check_is_refused_and_nothing_is_written_through_it",)),
+    ("P-98 makes OUT under a directory its group can write to", P98,
+     '\\( -perm -0020 -o -perm -0002 \\) ! -perm -1000', '-perm -0002 ! -perm -1000', (STICKY,)),
+    ("P-98 makes OUT under a directory others can write to", P98,
+     '\\( -perm -0020 -o -perm -0002 \\) ! -perm -1000', '-perm -0020 ! -perm -1000', (STICKY,)),
+    ("P-98 makes OUT under a directory another user owns", P98, '\\( ! -user 0 ! -user "$uid" -o \\(', '\\( \\(', (STICKY,)),
+    ("P-98 takes a find that fails for a directory none can write to", P98, '        found="find failed"\n', '        found=""\n', (STICKY,)),
     ('P-98 takes a pull request named twice', P98, 'if names[0] == names[1]:', 'if False:', (P98_REFUSED,)),
     ("P-98 keeps a refused read as one answered 200", P98, '\\"status\\": $status},', '\\"status\\": 200},',
      ("tests.test_tools.QueueReadsTrial.test_the_status_kept_is_the_last_heads",)),
