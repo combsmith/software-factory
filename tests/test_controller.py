@@ -19,7 +19,6 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
-import zlib
 
 from adapters import acceptance, effects, github, keyword_spans, passes, records
 import controller.__main__ as entry
@@ -1091,10 +1090,11 @@ class Record(unittest.TestCase):
                           refused([dict(row, keyword_spans=[{"seen_at": test_issue.at(1)}])]),
                           refused([dict(row, keyword_spans=[dict(span(1), seen_by="x")])])],
                          [False, True, True, True, True, True, True, True, True])
-        # Such a record stays far under what a pass reads of one, raw and zipped (`adapters/passes.py`).
+        # Such a record stays under what a pass reads of one (`adapters/passes.py`), zipped too: its times
+        # and numbers have one width, so no record at the bound is longer, and zipping never adds much.
         raw = json.dumps(record).encode()
         self.assertLess(len(raw) * 2, passes.HELD)
-        self.assertLess(len(zlib.compress(raw)) * 4, github.PASSED)
+        self.assertLess(len(raw) * 1.01, github.PASSED)
 
 
 class Context(unittest.TestCase):
