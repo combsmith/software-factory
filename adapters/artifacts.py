@@ -62,6 +62,8 @@ def _listed(transport, repo: str, github_id: int, seen=None, name: str = NAME, f
             passing.append(github_id)
         return False
     named = [a for a in listed if isinstance(a, dict) and a.get("name") == name]
+    if len(named) != len(listed) and passing is not None:
+        passing.append(github_id)
     if len(named) != len(listed) or len(named) > 1:
         return False
     return named[0] if named else None
@@ -101,9 +103,12 @@ def read(transport, repo: str, github_id: int, seen=None, name: str = NAME, memb
             expired.append(github_id)
         return None, True
     ident, size, digest = (found or {}).get("id"), (found or {}).get("size_in_bytes"), (found or {}).get("digest")
-    if not found or found.get("expired") is not False or not isinstance(ident, int) or isinstance(ident, bool) \
-            or ident < 1 or not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= zipped_most \
-            or (digest is not None and not (isinstance(digest, str) and DIGEST.fullmatch(digest))):
+    shaped = bool(found) and found.get("expired") is False and isinstance(ident, int) and not isinstance(ident, bool) \
+        and ident > 0 and isinstance(size, int) and not isinstance(size, bool) \
+        and (digest is None or isinstance(digest, str) and DIGEST.fullmatch(digest) is not None)
+    if found and not shaped and passing is not None:
+        passing.append(github_id)
+    if not shaped or size > zipped_most:
         return None, False
     bound = STORED if zipped_most <= STORED else PASSED
     answer = transport.send(download("/repos/%s/actions/artifacts/%d/zip" % (repo, ident), bound))

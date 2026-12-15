@@ -4,7 +4,7 @@ section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel
 - `places`: each thread's `isOutdated`, `path` and `line`. Outdated means a later push changed its line; `line` is the
   head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
   a thread whose `startLine` differs has no location, since P-88 read no thread of several lines.
-- `recorded`: each Lens Run's `applied/1`, by its start; None where unread or past retention.
+- `recorded`: each Lens Run's `applied/1`, by its start; None where it will never be read, as past retention.
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
   item, and the first's reconciliation whole.
@@ -123,6 +123,8 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
     mine = [r for r in runs["runs"] if r["role"] in lenses and r["item"] == item]
     starts = [r.get("started_at") for r in mine]
     if not all(_moment(s) for s in starts) or len(set(starts)) != len(starts):
+        if any(r["status"] != "completed" for r in mine):
+            raise Unanswered("a Run of the item has not completed")
         return [{"lens": r["role"], "run": r["run"], "content_id": r.get("content_id"), "applied": None}
                 for r in sorted(mine, key=lambda r: r["run"])]
     out = []

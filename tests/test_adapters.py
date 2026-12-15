@@ -12139,14 +12139,25 @@ class Closed(unittest.TestCase):
             return found[:at + 1] if at < 2 else found
         short = applied_stored("o/r", 39100000000, lens_applied(self.RUN))
         short[0]["response"]["body"]["total_count"] = 2
+        loose = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]
+        loose[0]["response"]["body"]["artifacts"].append(dict(loose[0]["response"]["body"]["artifacts"][0], name="other"))
+        loose[0]["response"]["body"]["total_count"] = 2
+        bare = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]
+        bare[0]["response"]["body"] = []
         cases = [(listed_runs(lens_run(self.RUN)), [])]
-        cases += [(listed_runs(lens_run(self.RUN)), answered(status)) for status in (401, 403, 429, 500, 502)]
+        cases += [(listed_runs(lens_run(self.RUN)), answered(status)) for status in (401, 403, 408, 429, 500, 502)]
         cases += [(listed_runs(lens_run(self.RUN)), answered(404, at=2)), (listed_runs(lens_run(self.RUN)), short)]
+        cases += [(listed_runs(lens_run(self.RUN)), loose), (listed_runs(lens_run(self.RUN)), bare)]
         cases += [(listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, lens_applied(self.RUN), **change))
                   for change in ({"size_in_bytes": 9}, {"digest": "sha256:" + "0" * 64})]
+        for change in ({"expired": None}, {"id": True}, {"size_in_bytes": "9"}, {"digest": "md5:0"}):
+            entry = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]
+            entry[0]["response"]["body"]["artifacts"][0].update(change)
+            cases.append((listed_runs(lens_run(self.RUN)), entry))
         cases += [(listed_runs(lens_run(self.RUN, status="in_progress")),
                    applied_stored("o/r", 39100000000, lens_applied(self.RUN))),
-                  (listed_runs(lens_run(self.RUN), ids={}), [])]
+                  (listed_runs(lens_run(self.RUN), ids={}), []), (listed_runs(lens_run(self.RUN), ids={self.RUN: []}), []),
+                  (listed_runs(lens_run(self.LATER), lens_run(self.RUN, status="in_progress")), [])]
         for runs, found in cases:
             with self.assertRaises(github.Unanswered, msg=(runs, found[:1])):
                 self.recorded(runs, found)

@@ -4,22 +4,20 @@ Status: accepted. 2026-12-15, the Solution Architect; issue 1676. Extends decisi
 
 ## Decision
 
-`adapters/closed.py` tells a read that may yet be whole from one that never will be.
-
 | What | Decided |
 |---|---|
-| The test | A fault is transient only if it ends without a person. Everything else is settled. When unsure, the date is skipped. |
-| Transient | No answer; 401, 403, 429 or 5xx; GraphQL errors in a 200; a listed zip's 404; bytes not as listed; a Run not completed; any fault not named settled. |
+| The test | A fault is transient only if it ends without a person; else settled. When unsure, the date is skipped. |
+| Transient | No answer; 401, 403, 429 or 5xx; GraphQL errors in a 200; a listed zip's 404; a listing holding another name or an entry malformed; bytes not as listed; a Run not completed; any fault not named settled. |
 | Settled | Expired; a required record unlisted; a record malformed, over its bounds or another Run's; another Lens's Finding; a name used twice; threads past the pages read; a diverged or renaming compare. |
 | A 404 | A 404 on a run or a compare is settled only in the job that read the item's runs list whole. |
 | An Override | Also settled: a re-run pass, a runner clock behind GitHub's, a read in the merge's second, too many records, a side missing once the window closed. No pass yet past an open window is transient. |
 | The signal | A transient fault raises `Unanswered`, with GitHub's status where it answered, and the date is skipped. A settled one is None, written `unreadable`. |
-| Order | Runs whose starts are tied or are no time are each `unreadable`, in the order of their names. |
-| Limits | A lasting fault read as transient skips its date until the record expires at 90 days. No attempt is counted, since the job reads nothing back. |
+| Order | Runs whose starts are tied or are no time are each `unreadable`, in the order of their names, once all have completed. |
+| Limits | A lasting fault read as transient skips its date until its record expires at 90 days, or, met before expiry shows, until the date leaves the job's range unwritten. No attempt is counted. |
 
 ## Why
 
-Under write-once a line is never corrected, so an `unreadable` written for a passing fault stands for good. `recorded` gave None both for a Run past retention and for one GitHub did not answer. Counting attempts was rejected: it needs a read back, which decision 1687 refuses. Expiry already bounds the wait.
+Under write-once a line is never corrected, so an `unreadable` written for a passing fault stands for good. `recorded` gave None both for a Run past retention and for one GitHub did not answer. Counting attempts needs a read back, which decision 1687 refuses. Expiry, or the job's range, bounds the wait.
 
 ## Boundaries
 

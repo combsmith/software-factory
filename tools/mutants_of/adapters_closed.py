@@ -65,6 +65,8 @@ MUTANTS = [
      '        return {"lines_changed": False, "location": None}\n', GIVEN),
     ("a Lens Run is read out of its order", 'adapters/closed.py',
      'for record in sorted(mine, key=lambda r: r["started_at"]):', 'for record in mine:', RUNS),
+    ("runs whose order cannot be told are unreadable while one still runs", 'adapters/closed.py',
+     '        if any(r["status"] != "completed" for r in mine):\n', '        if False:\n', SKIP),
     ("two Runs that started at once are read in some order", 'adapters/closed.py',
      ' or len(set(starts)) != len(starts):', ':', TIED),
     ("a Run whose start is no moment is read", 'adapters/closed.py',
