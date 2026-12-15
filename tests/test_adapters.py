@@ -9736,7 +9736,7 @@ class Linked(unittest.TestCase):
         # Nor read short, or with a span listed.
         self.assertEqual(self.read([linked_read((), total=1)], broken), ([], False))
         self.assertEqual(self.read([linked_read((), more=True)], broken), ([], False))
-        left = [seen_by(3, [(7, True, [])]), seen_by(6, issues=[], left_out=[{"item": KeywordSpans.ITEM, "code": "facts_unanswered"}])]
+        left = [seen_by(3, [(7, True, [])]), seen_by(6, issues=[], left_out=[{"item": KeywordSpans.ITEM, "code": "not_facts"}])]
         self.assertEqual(self.read([linked_read((), [crossed("Issue")]), pull_read(7), pull_timeline(7)], left),
                          ([(7, False, [span(3)])], False))
         ended = [seen_by(12, [(7, False, [span(3)])]), seen_by(15, issues=[], left_out=left[1]["left_out"])]
@@ -9802,6 +9802,13 @@ class Linked(unittest.TestCase):
         self.assertEqual(([(p["number"], p["keyword"], p["keyword_spans"]) for p in f["linked"]], f["complete"]["linked"]),
                          ([(5, True, [span(3)]), (6, True, [span(3)])], True))
         self.assertEqual(reason(f), "merged_while_held")
+        # Three passes that left the issue unread carry the rival seen before them to the merge (issue 985).
+        records = list(both)
+        for at in (6, 9, 12):
+            copy = keyword_spans.read(records[-2:], KeywordSpans.ITEM)[0]
+            records.append(seen_by(at, issues=[], left_out=[{"item": KeywordSpans.ITEM, "code": "issue_budget",
+                                                              "spans": [{"number": n, "keyword_spans": s} for n, s in copy.items()]}]))
+        self.assertEqual(reason(facts_of(records[-2:])), "merged_while_held")
         # An edit taking the rival's keyword out after the merge moves nothing: it stays listed, the issue held,
         # also once a pass has seen the keyword gone.
         self.assertEqual(reason(facts_of(both, refs=(5,))), "merged_while_held")
@@ -9829,7 +9836,7 @@ class Linked(unittest.TestCase):
         both = lambda at, whole=True, **more: seen_by(at, [(5, True, []), (6, True, [])], whole, **more)
         # (i) A record not whole after a whole one that saw both keywords: the issue is held.
         self.assertEqual(derived([both(3), both(25, False)])["reason"], "merged_while_held")
-        left = {"item": KeywordSpans.ITEM, "code": "facts_unanswered"}
+        left = {"item": KeywordSpans.ITEM, "code": "not_facts"}
         for broken in ([both(22, False), both(25, False)],     # (i) no record at hand holds the issue whole
                        [seen_by(22, issues=[], left_out=[left]), seen_by(25, issues=[], left_out=[left])],   # (ii) left out
                        [seen_by(22, issues=[]), seen_by(25, issues=[], alerts=["issue_apps_unreadable"])],   # (iii) Apps untold
@@ -10024,10 +10031,10 @@ class KeywordSpans(unittest.TestCase):
         # told, breaks the chain, wherever it stands in `left_out`; another item left out does not.
         apps = {"alerts": ["issue_apps_unreadable"]}
         other = {"item": dict(self.ITEM, number=42), "code": "facts_unanswered"}
-        for left, more, chained in (([{"item": self.ITEM, "code": "facts_unanswered"}], {}, None),
+        for left, more, chained in (([{"item": self.ITEM, "code": "not_facts"}], {}, None),
                                     ([{"item": None, "code": "not_facts"}], {}, None), ([], apps, None),
                                     ([other], {}, True),
-                                    ([other, {"item": self.ITEM, "code": "facts_unanswered"}], {}, None),
+                                    ([other, {"item": self.ITEM, "code": "listed_twice"}], {}, None),
                                     ([other, {"item": None, "code": "not_facts"}], {}, None)):
             self.assertEqual(self.spans(older, seen_by(6, issues=[], left_out=left, **more)), ({7: [span(3)]}, chained))
             self.assertEqual(self.spans(seen_by(6, issues=[], left_out=left, **more)), ({}, chained))
@@ -10078,17 +10085,77 @@ class KeywordSpans(unittest.TestCase):
         self.assertEqual(self.spans(seen_by(6, issues=[])), ({}, True))
         self.assertEqual(keyword_spans.UNLISTED, "issue_list_unreadable")
 
+    def left(self, *rows, code="issue_budget", **more) -> dict:
+        entry = {"item": self.ITEM, "code": code, "spans": [{"number": n, "keyword_spans": spans} for n, spans in rows]}
+        return seen_by(6, issues=[], left_out=[entry], **more)
+
     def test_a_record_that_left_the_issue_out_by_its_budget_is_passed_over_for_it_alone(self):  # decision 0234, (B)
-        # The pass did not read the issue, so it saw nothing of it: the base before it stands. With every record at hand
-        # so, the chain is broken. Another issue's skip passes nothing over, and a left out for any other code breaks it.
-        older, budget = seen_by(3, [(7, True, [])]), {"item": self.ITEM, "code": "issue_budget"}
-        self.assertEqual(self.spans(older, seen_by(6, issues=[], left_out=[budget])), ({7: [span(3)]}, True))
-        self.assertEqual(self.spans(seen_by(3, issues=[], left_out=[budget]), seen_by(6, issues=[], left_out=[budget])),
-                         ({}, None))
-        other = dict(budget, item=dict(self.ITEM, number=42))
-        self.assertEqual(self.spans(seen_by(3, [(7, True, [])], left_out=[other])), ({7: [span(3)]}, True))
-        self.assertEqual(self.spans(older, seen_by(6, issues=[], left_out=[dict(budget, code="facts_unanswered")])),
-                         ({7: [span(3)]}, None))
+        # A pass that did not finish reading the issue saw nothing of it: the base before stands (issue 994).
+        older = seen_by(3, [(7, True, [])])
+        for code in ("issue_budget", "pull_moved", "facts_unanswered"):
+            unread = {"item": self.ITEM, "code": code}
+            self.assertEqual(self.spans(older, seen_by(6, issues=[], left_out=[unread])), ({7: [span(3)]}, True), code)
+            self.assertEqual(self.spans(seen_by(3, issues=[], left_out=[unread]), seen_by(6, issues=[], left_out=[unread])),
+                             ({}, None), code)
+            # What its pass broke for every issue is still told; beside a record naming no issue it is no first sight.
+            for more in ({"left_out": [unread, {"item": None, "code": "not_facts"}]}, {"left_out": [unread], "alerts": ["issue_apps_unreadable"]}):
+                self.assertEqual(self.spans(older, seen_by(6, issues=[], **more)), ({7: [span(3)]}, None), code)
+            for silent in ((seen_by(3, issues=[]), seen_by(6, issues=[], left_out=[unread])),
+                           (seen_by(3, issues=[], left_out=[unread]), seen_by(6, issues=[]))):
+                self.assertEqual(self.spans(*silent), ({}, None), code)
+            # Another issue's entry passes nothing over.
+            other = dict(unread, item=dict(self.ITEM, number=42))
+            self.assertEqual(self.spans(seen_by(3, [(7, True, [])], left_out=[other])), ({7: [span(3)]}, True), code)
+        # A fault of the facts still breaks the chain, with a copy or without.
+        for code in ("not_facts", "listed_twice"):
+            for fault in (seen_by(6, issues=[], left_out=[{"item": self.ITEM, "code": code}]), self.left((7, [span(1)]), code=code),
+                          dict(self.left((7, [span(1)])), left_out=self.left((7, [span(1)]))["left_out"]
+                               + [{"item": self.ITEM, "code": code}])):
+                self.assertEqual(self.spans(older, fault), ({7: [span(3)]}, None), code)
+                self.assertEqual(self.spans(fault), ({}, None), code)
+
+    def test_a_carried_copy_keeps_an_unread_issues_spans(self):  # issues 985 and 994
+        # Each pass that leaves the issue unread copies the spans the two records before gave; the next reads on.
+        for code in ("issue_budget", "pull_moved", "facts_unanswered"):
+            records = [seen_by(3, [(7, True, []), (8, False, [span(1)])])]
+            for at in (6, 9, 12, 15):
+                found = keyword_spans.read(records[-2:], self.ITEM)
+                self.assertEqual(found, ({7: [span(3)], 8: [span(1, 3)]}, True), (code, at))
+                entry = {"item": self.ITEM, "code": code,
+                         "spans": [{"number": n, "keyword_spans": found[0][n]} for n in sorted(found[0])]}
+                records.append(seen_by(at, issues=[], left_out=[entry]))
+            self.assertEqual(shared.errors(dict(json.loads((ROOT / "examples" / "pass.json").read_text()),
+                                                  left_out=records[-1]["left_out"]), "pass"), [])
+        # A copy is the newest base, and its record adds nothing of its own.
+        older = seen_by(3, [(7, True, []), (9, True, [])])
+        self.assertEqual(self.spans(older, self.left((7, [span(1, 2)]), (8, [span(1)]))), ({7: [span(1, 2)], 8: [span(1)]}, True))
+        # A copy with no span is a base too: first sight.
+        self.assertEqual(self.spans(self.left()), ({}, True))
+        self.assertEqual(self.spans(dict(self.left(), now=minute(2)), self.left()), ({}, True))
+        # The base's own record breaks nothing; a record after it is read as after any base.
+        apps = {"alerts": ["issue_apps_unreadable"]}
+        beside = self.left((7, [span(1)]), **apps)
+        beside["left_out"].append({"item": None, "code": "not_facts"})
+        self.assertEqual(self.spans(beside), ({7: [span(1)]}, True))
+        copied = dict(self.left((7, [span(1)])), now=minute(2))
+        self.assertEqual(self.spans(copied, seen_by(6, [(7, False, []), (8, True, [])], linked_whole=False)),
+                         ({7: [span(1)], 8: [span(6)]}, True))
+        self.assertEqual(self.spans(copied, seen_by(6, [(7, False, [span(1)])])), ({7: [span(1, 6)]}, True))
+        self.assertEqual(self.spans(copied, seen_by(6, issues=[], left_out=[{"item": self.ITEM, "code": "pull_moved"}])),
+                         ({7: [span(1)]}, True))
+        for more in ({"left_out": [{"item": None, "code": "not_facts"}]}, apps):
+            self.assertEqual(self.spans(copied, seen_by(6, issues=[], **more)), ({7: [span(1)]}, None), more)
+        # Two entries for the issue are no base, whichever carries: the record is passed over.
+        older, twice = seen_by(3, [(7, True, [])]), self.left((7, [span(1)]))
+        for second in (twice["left_out"][0], {"item": self.ITEM, "code": "pull_moved"}):
+            for both in ([twice["left_out"][0], second], [second, twice["left_out"][0]]):
+                self.assertEqual(self.spans(older, dict(twice, left_out=both)), ({7: [span(3)]}, True))
+                self.assertEqual(self.spans(dict(twice, left_out=both)), ({}, None))
+        # A malformed copy gives no time.
+        for bad in ({}, "x", [{"number": 7}], [{"number": 7, "keyword_spans": [span(1), "x"]}], [{"number": 7, "keyword_spans": [span(1)]}] * 2):
+            wrong = self.left()
+            wrong["left_out"][0]["spans"] = bad
+            self.assertEqual(self.spans(older, wrong), ({}, False), bad)
 
     def test_pass_records_that_could_not_be_read_give_no_time_and_are_not_whole(self):
         self.assertEqual(keyword_spans.read(None, self.ITEM), ({}, False))

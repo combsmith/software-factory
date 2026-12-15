@@ -35,6 +35,7 @@ import copy
 import datetime
 import re
 
+from adapters import keyword_spans
 from controller import advisory as advisory_
 from controller import credentials as credentials_
 from controller import feed as feed_
@@ -60,7 +61,7 @@ GITHUB_CAPACITY = "github_capacity"
 EPOCH = "1970-01-01T00:00:00Z"
 NOT_RUN = "not_run"
 NEVER_STARTED = "runs_never_started"
-ISSUE_APPS = "issue_apps_unreadable"
+ISSUE_APPS = reads_.ISSUE_APPS
 # The alert each issue left out for want of a read raises, once a pass: the budget spent, and the list read short.
 ISSUE_ALERTS = {reads_.BUDGET: "issue_budget_spent", reads_.UNLISTED: "issue_list_unreadable"}
 __all__ = ["Refused", "run", "rebuild", "wait_before_reading", "context_of", "issue_config"]
@@ -375,14 +376,34 @@ def last_deferral(entry: dict, last: tuple):
     return None
 
 
-def left_entry(found, code: str, last: tuple) -> dict:
+# The most a pass record carries of keyword spans: an issue's pull requests (`CANDIDATES`, `adapters/linked.py`), one's
+# spans, and a record's. An entry past any carries none (issue 985).
+SPANS_PULLS, SPANS_EACH, SPANS_RECORD = 25, 8, 10000
+
+
+def left_entry(found, code: str, last: tuple, before=None, room: int = 0) -> dict:
     """An entry of `left_out`: an issue the budget skips keeps its deferral unchanged, as a skip is no read (issue 1459)."""
     entry = {"item": reads_.item(found), "code": code}
-    held = last_deferral({"facts": {"item": entry["item"]}}, last) \
-        if code == reads_.BUDGET and entry["item"] is not None and entry["item"]["type"] == "issue" else None
+    issue_ = entry["item"] is not None and entry["item"]["type"] == "issue"
+    held = last_deferral({"facts": {"item": entry["item"]}}, last) if code == reads_.BUDGET and issue_ else None
     if held is not None:
         entry.update(deferred_since=held[0], deferred_passes=held[1])
+    # An issue not read to its end keeps its spans as the records `before` give them whole, within the record's `room`;
+    # unread, they are not whole, since an empty copy would say no pass saw a keyword (issue 985).
+    if code in reads_.CARRYING and issue_:
+        spans, whole = keyword_spans.read(before, entry["item"])
+        sizes = [len(found) for found in spans.values()]
+        if whole is True and len(sizes) <= SPANS_PULLS and all(n <= SPANS_EACH for n in sizes) and sum(sizes) <= room:
+            entry["spans"] = [{"number": number, "keyword_spans": spans[number]} for number in sorted(spans)]
     return entry
+
+
+def left_entries(left_out: list, why: list, last: tuple, before) -> list:
+    out, room = [], SPANS_RECORD
+    for found, code in zip(left_out, why):
+        out.append(left_entry(found, code, last, before, room))
+        room -= sum(len(row["keyword_spans"]) for row in out[-1].get("spans", ()))
+    return out
 
 
 def unmoved(entry: dict, before: dict, when: str) -> bool:
@@ -594,7 +615,7 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
               "reads": (copy.deepcopy(records["reads"]) if listed else [])
               + [dict(r, read="facts") if isinstance(r, dict) else r for r in reads.get("facts_reads") or []],
               "pull_requests": pull_requests, "issues": issues_,
-              "left_out": [left_entry(i, code, last) for i, code in zip(left_out, why)],
+              "left_out": left_entries(left_out, why, last, None if previous is None else before),
               "reconciliation": reconcile_.entries(found),
               "reconciled": reconcile_.carried(before, reads.get("effects"), reads.get("seen"), now, reads.get("unread") or (),
                                                reads.get("gone") or (), reads.get("unread_issues") or (),
