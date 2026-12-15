@@ -12190,7 +12190,7 @@ class Closed(unittest.TestCase):
 
     def window(self, rows, total=None):
         found = passes_listed(rows, total)
-        found["request"]["call"] = ("GET /repos/%s/actions/workflows/%s/runs?branch=main&status=completed"
+        found["request"]["call"] = ("GET /repos/%s/actions/workflows/%s/runs?branch=main"
                                     "&created=2026-10-11T11:50:00Z..2026-10-11T13:50:00Z&per_page=100" % (HOME, POLLER))
         return found
 
@@ -12283,16 +12283,20 @@ class Closed(unittest.TestCase):
             found = pass_stored(30, pass_zip(first))
             found[at]["response"]["status"] = status
             return found[:at + 1]
+        either = (pass_stored(20, pass_zip(last)), pass_stored(30, pass_zip(first)))
         short = pass_stored(30, pass_zip(first))
         short[0]["response"]["body"]["total_count"] = 2
         cases = [[], answered(404, at=1), short, pass_stored(30, pass_zip(first), size_in_bytes=9)]
         cases += [answered(status) for status in (401, 403, 429, 500, 502)]
         for found in cases:
             self.unknown(rows, pass_stored(20, pass_zip(last)), found, msg=found[:1])
+        # A pass made in the window that has not completed may yet be the first after the merge.
+        for status in ("queued", "in_progress"):
+            self.unknown(rows + [a_pass(25, created_at="2026-10-11T12:49:00Z", status=status)], *either, msg=status)
         # The window of passes listed not whole, or not answered.
-        either = (pass_stored(20, pass_zip(last)), pass_stored(30, pass_zip(first)))
         self.unknown(rows, *either, total=3)
         self.unknown(rows + rows[1:], *either)
+        self.unknown(rows, *either, total=passes.PAGE + 1)     # a page short of a count over a page
         self.unknown([dict(rows[0], created_at=None)] + rows[1:], *either)
         listing = self.window(rows)
         listing["response"]["status"] = 502
@@ -12308,6 +12312,8 @@ class Closed(unittest.TestCase):
     def test_a_window_of_more_passes_than_one_page_lists_is_none(self):
         rows = [a_pass(100 + at, created_at="2026-10-11T12:%02d:00Z" % (59 - at // 2)) for at in range(passes.PAGE)]
         self.assertIsNone(self.override(rows, total=passes.PAGE + 1))
+        # Exactly a page is read whole: here, a pass of it not completed skips the date.
+        self.unknown(rows[1:] + [dict(rows[0], status="in_progress")])
 
     def test_the_passes_of_another_run_or_past_the_records_read_are_none(self):
         rows = [a_pass(30, created_at="2026-10-11T12:53:00Z"), a_pass(20, created_at="2026-10-11T12:47:00Z")]

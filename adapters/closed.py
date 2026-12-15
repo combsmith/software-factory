@@ -1,5 +1,5 @@
 """What the outcome job reads of a pull request that merged or closed, for `controller/outcomes.at_close` (design
-section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel; a read not whole is None, never fewer.
+section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel; a read never whole is None, never fewer.
 
 - `places`: each thread's `isOutdated`, `path` and `line`. Outdated means a later push changed its line; `line` is the
   head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
@@ -183,11 +183,9 @@ def _record(transport, repo: str, row: dict):
         return passes.PASSED_OVER if row.get("conclusion") in passes.PASSED_OVER and not told else None
     try:
         record = json.loads(held.decode("utf-8"))
+        return None if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS) else record
     except (ValueError, RecursionError):
         return None
-    if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS):
-        return None
-    return record
 
 
 def _shifted(at: str, seconds: int) -> str:
@@ -204,11 +202,11 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
         since, until = _shifted(merged_at, -SPAN), _shifted(merged_at, SPAN)
     except OverflowError:
         raise Unanswered("the merge's time is past the calendar") from None
-    # A pass still running is not listed, and may be the first after the merge.
+    # A pass not yet made may be the first after the merge.
     if now < until:
         raise Unanswered("the passes around the merge may yet run")
     answer = transport.send(request(
-        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&created=%s..%s&per_page=%d"
+        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&created=%s..%s&per_page=%d"
         % (repo, poller, urllib.parse.quote(branch, safe=""), since, until, passes.PAGE),
         headers={"Cache-Control": "no-cache"}))
     if answer["status"] != 200:
@@ -222,6 +220,9 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
         raise Unanswered("the passes around the merge were not read whole")
+    # A pass made in the window, still queued or running, may yet be the first after the merge.
+    if any(passes._is_run_of(r, repo, branch, poller) and r.get("status") != "completed" for r in listed):
+        raise Unanswered("a pass around the merge has not completed")
     rows = sorted((r for r in listed if passes._is_pass(r, repo, branch, poller, 0)),
                   key=lambda r: (r["created_at"], r["id"]))
     # The poller's one queue runs passes in the order made, but a re-run reads later than it was made.
