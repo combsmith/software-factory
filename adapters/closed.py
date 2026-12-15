@@ -4,7 +4,7 @@ section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel
 - `places`: each thread's `isOutdated`, `path` and `line`. Outdated means a later push changed its line; `line` is the
   head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
   a thread whose `startLine` differs has no location, since P-88 read no thread of several lines.
-- `recorded`: each Lens Run's `applied/1`, by its start; None where unread or past retention.
+- `recorded`: each Lens Run's `applied/1`, by its start; None where it will never be read, as past retention.
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
   item, and the first's reconciliation whole.
@@ -17,7 +17,7 @@ import re
 import urllib.parse
 
 from adapters import artifacts, passes, pull
-from adapters.github import DIFF, PASSED, Unanswered, request
+from adapters.github import DIFF, PASSED, Answered, Unanswered, request
 from tools.jsonschema_lite import validate
 
 PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is not whole
@@ -113,8 +113,8 @@ def _moment(when) -> bool:
 
 
 def recorded(transport, repo: str, runs, number: int, lenses) -> list:
-    """Each Run of `lenses` on the item by start, with its `applied/1`: None where unread, unfinished, expired, named
-    twice or holding another Lens's Finding. None for a short list or tied starts."""
+    """Each Run of `lenses` on the item by start, with its `applied/1`, None where it will never be read; by name if
+    starts tie. None for a list not whole; `Unanswered` where a read may yet be whole (decision 1994)."""
     if not isinstance(runs, dict) or runs.get("complete") is not True or not isinstance(runs.get("github_ids"), dict) \
             or not isinstance(runs.get("runs"), list):
         return None
@@ -123,17 +123,26 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
     mine = [r for r in runs["runs"] if r["role"] in lenses and r["item"] == item]
     starts = [r.get("started_at") for r in mine]
     if not all(_moment(s) for s in starts) or len(set(starts)) != len(starts):
-        return None
+        if any(r["status"] != "completed" for r in mine):
+            raise Unanswered("a Run of the item has not completed")
+        return [{"lens": r["role"], "run": r["run"], "content_id": r.get("content_id"), "applied": None}
+                for r in sorted(mine, key=lambda r: r["run"])]
     out = []
     for record in sorted(mine, key=lambda r: r["started_at"]):
         named, done = runs["github_ids"].get(record["run"]), None
-        if record["status"] == "completed" and names.count(record["run"]) == 1 and isinstance(named, list) \
-                and len(named) == 1:
+        if names.count(record["run"]) == 1 and not (isinstance(named, list) and len(named) > 1):
+            if record["status"] != "completed" or not isinstance(named, list) or len(named) != 1:
+                raise Unanswered("run %s has not completed or no GitHub run names it" % record["run"])
+            passing = []
             try:
-                held, whole = artifacts.applied(transport, repo, named[0], record["run"],
+                held, whole = artifacts.applied(transport, repo, named[0], record["run"], passing=passing,
                                                 required=record["conclusion"] not in NOT_SUCCEEDED)
-            except Unanswered:
-                held, whole = None, False
+            except Answered as answered:
+                if answered.status != 404 or not answered.listing:
+                    raise
+                held, whole = None, False     # its run is gone
+            if passing:
+                raise Unanswered("the record of run %s was not read whole" % record["run"])
             if whole and held is not artifacts.EXPIRED:
                 done = held or {"findings": [], "rulings": []}
             if done is not None and any(f["source"]["lens"] != record["role"] for f in done.get("findings", ())):
