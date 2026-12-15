@@ -28,6 +28,11 @@ OUTCOME_NEVER = ("tests.test_adapters.PushedLines.test_a_later_runs_outcome_that
 PAST = ("tests.test_adapters.Closed.test_threads_past_the_pages_read_are_none",)
 PASS_SKIPS = ("tests.test_adapters.Closed.test_a_pass_record_that_may_yet_be_read_skips_the_date",)
 CROWDED = ("tests.test_adapters.Closed.test_a_window_of_more_passes_than_one_page_lists_is_none",)
+# Issue 1676, part 4: one item's reads, its Runs listed in the same call, a head for each.
+NO_HEAD = ("tests.test_adapters.PushedLines.test_a_run_given_no_head_skips_the_date",)
+ITEM = ("tests.test_adapters.ClosedItem.test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads",)
+AT_NOW = ("tests.test_adapters.ClosedItem.test_a_merged_items_override_is_read_at_the_jobs_time",)
+UNFLOORED = ("tests.test_adapters.ClosedItem.test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date",)
 
 TARGETS = ("adapters/closed.py",)
 MUTANTS = [
@@ -373,4 +378,18 @@ MUTANTS = [
      'm is None or renamed and m.group(1) != m.group(2)', 'm is None or m.group(1) != m.group(2)', NEVER_DESCENDS),
     ("a head behind itself is settled", 'adapters/closed.py', ' in SETTLED and earlier != later and', ' in SETTLED and', NEVER_DESCENDS),
     ("a compare behind by nothing is settled", 'adapters/closed.py', ' and body["behind_by"] > 0:', ':', NEVER_DESCENDS),
+    ("a Run given no head is passed over", 'adapters/closed.py',
+     '        raise Unanswered("a Run\'s head is not known")\n', '        pass\n', NO_HEAD),
+    ("a head that is no commit is taken", 'adapters/closed.py',
+     '\n           or not pull.SHA.fullmatch(heads[r["run"]]) for r in read or ()):', ' for r in read or ()):', NO_HEAD),
+    ("heads that are no map are read as one", 'adapters/closed.py',
+     'if any(not isinstance(heads, dict) or not isinstance(heads.get(', 'if any(not isinstance(heads.get(', NO_HEAD),
+    ("an item's Runs are listed past the floor", 'adapters/closed.py', 'on={"repo": repo, "type": "pull_request", "number": number}, floor=floor)',
+     'on={"repo": repo, "type": "pull_request", "number": number}, floor=None)', ITEM),
+    ("an item's Runs with no floor are listed in full", 'adapters/closed.py',
+     '        raise Unanswered("the item\'s creation or the job\'s time is not known")\n', '        pass\n', UNFLOORED),
+    ("an item's override is read at the merge's time", 'adapters/closed.py',
+     'override(transport, repo, branch, poller, number, merged_at, now)}', 'override(transport, repo, branch, poller, number, merged_at, merged_at)}', AT_NOW),
+    ("an item closed unmerged has its override read", 'adapters/closed.py',
+     '"overridden": None if merged_at is None\n            else override(', '"overridden": override(', ITEM),
 ]

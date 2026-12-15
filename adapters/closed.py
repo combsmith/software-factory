@@ -14,9 +14,10 @@ from __future__ import annotations
 import datetime
 import json
 import re
+import time
 import urllib.parse
 
-from adapters import artifacts, passes, pull
+from adapters import artifacts, passes, pull, records
 from adapters.github import DIFF, PASSED, Answered, Unanswered, request
 from tools.jsonschema_lite import validate
 
@@ -417,6 +418,10 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     Run's report over its mapped lines (decision 0185); None where settled, `Unanswered` where a read may yet be whole
     (decision 1994). `runs` is this job's."""
     # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
+    # A Run with no head given skips the date.
+    if any(not isinstance(heads, dict) or not isinstance(heads.get(r["run"]), str)
+           or not pull.SHA.fullmatch(heads[r["run"]]) for r in read or ()):
+        raise Unanswered("a Run's head is not known")
     out = {}
     for at, run in enumerate(read or ()):
         notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
@@ -462,3 +467,20 @@ def _span(where) -> tuple:
     start = where.get("start_line") if isinstance(where, dict) else None
     end = where.get("end_line", start) if isinstance(start, int) else None
     return (start, end) if isinstance(end, int) and start <= end else (None, None)
+
+
+def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, poller: str, number: int,
+         created: str, merged_at, now: str, lenses, owner: str, heads: dict, sleep=time.sleep) -> dict:
+    """`recorded`, the owner's `rulings`, `later`, `places` and `override` of one pull request, at the job's `now`;
+    `merged_at` None where it closed unmerged. `Unanswered` where a read may yet be whole (decision 1994)."""
+    floor = records.floor([created], now)
+    if floor is None:     # with no floor the list would be read past its slices, and never whole
+        raise Unanswered("the item's creation or the job's time is not known")
+    # Listed here, with the transport and repo the reads below use: only then is a 404 on a run or a compare lasting.
+    runs = records.runs(transport, repo, branch, workflows, dispatcher, sleep=sleep,
+                        on={"repo": repo, "type": "pull_request", "number": number}, floor=floor)
+    read = recorded(transport, repo, runs, number, lenses)
+    return {"runs": read, "rulings": rulings(read, owner), "later": later(transport, repo, runs, read, heads),
+            "places": places(transport, repo, number),
+            "overridden": None if merged_at is None
+            else override(transport, repo, branch, poller, number, merged_at, now)}
