@@ -12227,6 +12227,7 @@ elif method == "DELETE":
     if isinstance(revoke, list):     # each revocation in turn (issue 1338)
         revoke = revoke[[json.loads(line)["method"] for line in (here / "calls").read_text().splitlines()].count("DELETE") - 1]
     sys.stdout.write(str(revoke))
+    sys.exit(plan.get("revoke_exit", 0))     # curl's own exit after GitHub's answer (issue 1984)
 else:
     if plan.get("hang"):
         (here / "reading").write_text("")
@@ -12363,6 +12364,13 @@ else:
                          ["clean-1", "clean-2", "clean-3", "clean-4", "ran_at", "redacted-1", "redacted-2", "redacted-3",
                           "redacted-4", "requests.json"])
         self.assertIn("combsmith/x", (self.out / "clean-1").read_text())
+
+    def test_a_204_whose_transfer_then_failed_is_revoked(self):  # issue 1984
+        # GitHub's 204 is its word that the token is revoked, whatever curl's exit says after it.
+        code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}, "revoke_exit": 56})
+        self.assertEqual(code, 0, told)
+        self.assertEqual(self.revoked(calls), self.minted(calls))
+        self.assertNotIn("may be live", told)
 
     def test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told(self):
         # The answer cut short with the token in it: the token is found and revoked. Cut before it, or not JSON at all:

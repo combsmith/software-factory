@@ -1035,6 +1035,9 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-39 leaves each read's token unrevoked", "tools/trial_p39_reach.sh",
      '    revoked=$(revoke || true)\n    if [ "$revoked" != 204 ]; then\n        # The token stays set', '    revoked=204\n    if [ "$revoked" != 204 ]; then\n        # The token stays set',
      ("tests.test_tools.ReachScript.test_each_token_minted_is_revoked_and_out_holds_no_credential",)),
+    ("P-39 takes a 204 whose transfer then failed as a failed revocation", "tools/trial_p39_reach.sh",
+     '-H "$ACCEPT" -H "$VERSION" "$API/installation/token"\n}', '-H "$ACCEPT" -H "$VERSION" "$API/installation/token" || echo 000\n}',
+     ("tests.test_tools.ReachScript.test_a_204_whose_transfer_then_failed_is_revoked",)),
     # Astra and Kimi on #810: the watch keeps a call that gave no answer as one that did not succeed, the retry's ask holds
     # no part of the answer, the wait is read again at its bound, every attempt's seconds are summed, and the report and
     # the ledger hold the retries to RETRIES and a gate set's report its total.

@@ -4,17 +4,17 @@ Status: accepted. 2026-12-14, the Solution Architect ruled; issue 1984.
 
 ## Decision
 
-The thirteen sh scripts in `tools/` that mint a token, and `trial_as_app.sh`, guard against a leaked token; nine also refuse the Factory's own repository. None guards against another user of the machine. Five reader points on their shared text are declined; no script changes.
+The thirteen `/bin/sh` scripts in `tools/` that mint a token, and `trial_as_app.sh`, guard against a leaked token; nine also refuse the Factory's own repository. None guards against another user of the machine. Five reader points are declined; no script changes.
 
 | Point | Decided |
 |---|---|
-| The scratch directory's parents are unchecked | Kept. `mktemp -d` makes it for this user alone, deleted at exit unless `--keep-raw` asks. It may hold answers to writes, Actions variables, private repositories' names; never a mint's answer. |
+| The scratch directory's parents are unchecked | Kept. `mktemp -d` makes it for this user alone, deleted at exit. It may hold answers to writes, Actions variables, private repositories' names, and in P-4 and `trial_as_app.sh` a mint's answer; never a token. |
 | OUT inside the checkout is missed under another mount | Kept. No token is written to OUT: it is held in a variable and revoked before exit, or the Maintainer is told it may be live. |
-| Nothing names which repositories are trial targets | Kept. Nine scripts refuse the Factory's own repository before any mint. P-39 and P-52 take none; P-4 and P-8 read the org's by design. |
-| A mint whose transfer failed re-takes its token by a pattern | Kept. GitHub's mint answer carries one `token` field, so the pattern and the decoder give the same token. |
+| Nothing names which repositories are trial targets | Kept. Nine refuse the Factory's own before any mint. P-39 and P-52 take none; P-4 reads, and tries one write, on any given; P-8 reads the org's. |
+| A mint whose transfer failed re-takes its token by a pattern | Kept. GitHub's mint answer carries one `token` field, of letters, digits and underscores, so the pattern and the decoder give the same token. |
 | A revocation's status is read without curl's exit code | Kept. A 204 is GitHub's word; counting the exit code would report a revoked token as live. This settles point 5 of issue 1494 too. |
 
-Limits: unsafe on a shared machine or runner. `--keep-raw` keeps raw answers, and `trial_as_app.sh` its directory. The mints of P-8, P-39, P-52 and `trial_as_app.sh` reach every repository installed; `trial_as_app.sh`, P-4 and P-8 refuse none. No test holds a 204 after a failed transfer as revoked.
+Limits: unsafe on a shared machine or runner. `--keep-raw` keeps raw answers, and `trial_as_app.sh` its directory. The mints of P-8, P-39, P-52 and `trial_as_app.sh` reach every repository installed; `trial_as_app.sh`, P-4 and P-8 refuse none.
 
 ## Why
 
@@ -32,3 +32,4 @@ The Maintainer runs the scripts by hand, on his own machine. Their harm is a tok
 | The Factory's own repository is refused before anything is minted | `tests/test_tools.py::ReaderTrialScript.test_each_refusal_comes_before_anything_is_minted`, `tools/trial_reader_reads.sh`; mutant: "the reader's trial may ask the Factory's own repo" |
 | A mint answered whole by a transfer that failed is revoked and told | `tests/test_tools.py::ReaderTrialScript.test_a_mint_answered_whole_by_a_transfer_that_failed_is_revoked_and_told`, `tools/trial_reader_reads.sh`; mutant: "a mint whose transfer failed is trusted" |
 | A revocation that fails and then succeeds is noted as revoked | `tests/test_tools.py::ReachScript.test_a_revocation_that_fails_and_then_succeeds_is_noted_as_revoked`, `tools/trial_p8_cost.sh`; mutant: "trial_p8_cost.sh leaves a revocation made after a failure out of its note" |
+| A 204 whose transfer then failed is a revocation | `tests/test_tools.py::ReachScript.test_a_204_whose_transfer_then_failed_is_revoked`, `tools/trial_p39_reach.sh`; mutant: "P-39 takes a 204 whose transfer then failed as a failed revocation" |
