@@ -98,7 +98,10 @@ FITS_ITEM = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/(pull|issues)/[1-9]
 
 
 def _within(at: str, since: str, late: bool = False) -> bool:
-    """Whether a carried stamp is inside the window; one of when a record was made, `late`, by `LATE` more."""
+    """Whether a carried stamp is inside the window; one of when a record was made, `late`, by `LATE` more, and
+    then one that names no time is outside."""
+    if late and moment(at) is None:
+        return False
     return at >= since or (late and (moment(since) - moment(at)).total_seconds() <= LATE)
 
 
@@ -233,10 +236,10 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
             hand=(), taken=(), open_=(), home=None, waiting=()) -> dict:
     """What this pass's record carries for the next: what was read in the window and the keys it held, those older than the
     window dropped, and the pull requests whose writes it could not read. A key, which one write alone can match, is stamped
-    with when it was read, so it outlasts the write it records. A write matched by its item is credit any such write could
-    spend, so it is stamped with when its record was made, and kept for `LATE` after, as the writes it records are later
-    than that; so a late first read does not stretch it. So a record holds what the Effects said, not the records
-    themselves, and a pass reads only what is new (decision 0112). Each pull request `gone`, first read as left by this
+    with when it was read, so it outlasts the write it records. A credit for a write matched by its item is stamped with
+    when its Run began, and kept for `LATE` after; with no start, it is not kept. So a record holds what the Effects
+    said, not the records themselves, and a pass reads only what is new (decision 0112). Each pull request `gone`,
+    first read as left by this
     pass, is stamped with now, and one a record before stamped is kept until the window passes it (issue 787). So are
     the issues, `unread_issues` and `gone_issues`; but an issue in `served_issues`, served by this pass, keeps no stamp
     of an earlier leaving, so that it is read as left anew once it leaves again, whatever pass between could not list it
@@ -315,19 +318,18 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     for kind, docs, name in ((APPLIED, effects["applied"], "run"), (WRITTEN, effects["written"], "pass")):
         for doc in docs:
             at = stamps.get(doc[name])
-            at = at if isinstance(at, str) and STAMP.fullmatch(at) else now
             keys, items = _keys(_one(doc, kind, effects.get("items")))
             out["keys"] += [{"where": where, "type": t, "key": k, "at": now} for (where, t), found in sorted(keys.items())
                             for k in sorted(found) if FITS_KEY.fullmatch(k)]
-            out["items"] += [{"type": t, "item": item, "count": count, "at": at} for (t, item), count in sorted(items.items())
-                             if FITS_ITEM.fullmatch(item)]
+            out["items"] += [{"type": t, "item": item, "count": len(found), "at": at} for (t, item), found in sorted(items.items())
+                             if FITS_ITEM.fullmatch(item) and _stamp(at) is not None]
             out["dispatched"] += [{"run": r, "at": now} for r in sorted(_dispatched(_one(doc, kind))) if FITS_RUN.fullmatch(r)]
     return out
 
 
 def _keys(effects: dict, before=None, since=None) -> tuple:
     """`(keys, items)`: the key of every Effect recorded as landed, by where it was recorded and its type; and of a
-    write matched by its item, how many were recorded on each. Those a record before this pass carried count too."""
+    write matched by its item, each credit on each, by when its Run began. Those a record before this pass carried count too."""
     keys, items = {}, {}
     held = _last(before)
     for e in held["keys"]:
@@ -335,8 +337,9 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
             keys.setdefault((e["where"], e["type"]), set()).add(e["key"])
     for e in held["items"]:
         if since is None or _within(e["at"], since, True):
-            items[(e["type"], e["item"])] = items.get((e["type"], e["item"]), 0) + e["count"]
+            items.setdefault((e["type"], e["item"]), []).extend([e["at"]] * e["count"])
     of = effects.get("items") if isinstance(effects.get("items"), dict) else {}
+    stamps = effects.get("at") if isinstance(effects.get("at"), dict) else {}
     for done in effects["applied"]:
         once = set()
         for e in done["effects"]:
@@ -352,7 +355,7 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
                 told = isinstance(item, dict) and type(item.get("number")) is int \
                     and item.get("type") in ("pull_request", "issue") and isinstance(item.get("repo"), str)
                 slot = (e["type"], key(item) if told else "")
-                items[slot] = items.get(slot, 0) + 1
+                items.setdefault(slot, []).append(stamps.get(done["run"]))
             elif e["state"] in LANDED and e["key"] is not None:
                 keys.setdefault((APPLIED, e["type"]), set()).add(e["key"])
         # An advisory Lens's check run, shown by the Role's App beside its Effects, is the Run's too (decision 0224).
@@ -421,6 +424,31 @@ def hand_approved(w: dict, before, heads: dict) -> bool:
     return not heads.get((key(w["item"]), commit), set()) - {w["key"]}
 
 
+def _stamp(at):
+    """A time in the one format, read strictly, or None."""
+    return moment(at) if isinstance(at, str) and STAMP.fullmatch(at) else None
+
+
+def _spent(writes: list, identities: dict, items: dict) -> set:
+    """Each write matched by its item that a credit spends: once, from its Run's start to `LATE` after, oldest first;
+    none with no time (issue 1982)."""
+    asked = {}
+    for n, w in enumerate(writes):
+        where = MATCHES.get(identities.get(w["by"]), {}).get(w["kind"])
+        if where is not None and where[1] in BY_ITEM and _stamp(w["at"]) is not None:
+            asked.setdefault((where[1], key(w["item"]) if w["item"] else None), []).append(n)
+    spent = set()
+    for slot, places in asked.items():
+        credits = sorted(c for c in map(_stamp, items.get(slot, ())) if c is not None)
+        for n in sorted(places, key=lambda n: _stamp(writes[n]["at"])):
+            then = _stamp(writes[n]["at"])
+            fits = [c for c in credits if 0 <= (then - c).total_seconds() <= LATE]
+            if fits:
+                credits.remove(fits[0])
+                spent.add(n)
+    return spent
+
+
 def reconcile(seen, effects, runs, before, accounts) -> dict:
     identities, known = _identities(accounts)
     readable = seen is not None and not errors(seen, "seen")
@@ -435,7 +463,8 @@ def reconcile(seen, effects, runs, before, accounts) -> dict:
     hands, unjudged = _hands(seen, before) if readable else (set(), set())
     short = short or bool(unjudged)
     waved = []
-    for w in seen["writes"] if readable else []:
+    spent = _spent(seen["writes"], identities, items) if readable else set()
+    for n, w in enumerate(seen["writes"] if readable else []):
         if w["by"] == HAND:
             # A person's write is no Run's: it is matched to the Kernel's act alone, whatever runs on its item.
             told = {"by": w["by"], "kind": w["kind"], "item": w["item"], "key": w["key"]}
@@ -451,9 +480,7 @@ def reconcile(seen, effects, runs, before, accounts) -> dict:
             continue
         where = MATCHES.get(kind, {}).get(w["kind"])
         if where is not None and where[1] in BY_ITEM:
-            slot = (where[1], key(w["item"]) if w["item"] else None)
-            landed = items.get(slot, 0) > 0
-            items[slot] = items.get(slot, 0) - 1
+            landed = n in spent
         else:
             landed = where is not None and w["key"] is not None and w["key"] in keys.get(where, set())
         entry = None
