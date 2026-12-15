@@ -88,11 +88,11 @@ MUTANTS = [
      ':', ('tests.test_adapters',)),
     # Asked once the issues are listed, as a pass that read their Runs would: `listed` exists only after the records are read.
     ('an outcome list that cannot be read is not stamped', 'adapters/artifacts.py',
-     '    if seen is not None:\n        seen(answer)\n    listed, total = answer["body"].get("artifacts"), answer["body"].get("total_count")\n    if not isinstance(listed, list) or not isinstance(total, int) or isinstance(total, bool) or total != len(listed):\n        return False\n',
-     '    listed, total = answer["body"].get("artifacts"), answer["body"].get("total_count")\n    if not isinstance(listed, list) or not isinstance(total, int) or isinstance(total, bool) or total != len(listed):\n        return False\n    if seen is not None:\n        seen(answer)\n',
+     '    if seen is not None:\n        seen(answer)\n    listed, total = answer["body"].get("artifacts"), answer["body"].get("total_count")\n    if not isinstance(listed, list) or not isinstance(total, int) or isinstance(total, bool) or total != len(listed):\n        if passing is not None:\n            passing.append(github_id)\n        return False\n',
+     '    listed, total = answer["body"].get("artifacts"), answer["body"].get("total_count")\n    if not isinstance(listed, list) or not isinstance(total, int) or isinstance(total, bool) or total != len(listed):\n        if passing is not None:\n            passing.append(github_id)\n        return False\n    if seen is not None:\n        seen(answer)\n',
      ('tests.test_adapters.Records.test_an_outcome_is_read_once_and_kept_by_its_run_and_attempt',)),
     # Issue 709: a Run that did not succeed and lists none is looked at once more, after one wait for them all, and read.
-    ('a look at a Run asked uncached is asked as any', 'adapters/artifacts.py', 'expired=told, fresh=fresh)', 'expired=told)', WIRE_RUNS_AGAIN),
+    ('a look at a Run asked uncached is asked as any', 'adapters/artifacts.py', 'expired=told, fresh=fresh, passing=passing)', 'expired=told, passing=passing)', WIRE_RUNS_AGAIN),
     # The entry's sleep is the one each port waits by, so no test and no pass waits on the clock unasked (issue 709).
     ('a list asked uncached is asked as any', 'adapters/artifacts.py', 'headers={"Cache-Control": "no-cache"} if fresh else None))', 'headers=None))', WIRE_AGAIN),
     # Issue 757: the run record says whether a Run's Engine step started, from the outcome apply writes.
@@ -154,4 +154,15 @@ MUTANTS = [
     ("an attempt asked for of another type is matched", 'adapters/artifacts.py',
      '            or type(attempt) is not int or record["attempt"] != attempt:',
      '            or record["attempt"] != attempt:', ('tests.test_adapters.Artifacts.test_a_review_runs_advisory_cost_is_read_as_an_outcome_is_and_never_guessed',)),
+    # Decision 0000: what may yet be read whole is told apart from what never will be.
+    ("a list refused is told as a download's", 'adapters/artifacts.py',
+     '"the artifacts of run %d" % github_id, listing=True)', '"the artifacts of run %d" % github_id)', ('tests.test_adapters.Closed.test_a_runs_record_that_will_never_be_read_is_unreadable',)),
+    ("a list short of its count is told as lasting", 'adapters/artifacts.py',
+     '        if passing is not None:\n            passing.append(github_id)\n        return False\n',
+     '        return False\n', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
+    ("bytes not as listed are told as lasting", 'adapters/artifacts.py',
+     '        if passing is not None:\n            passing.append(github_id)\n        return None, False\n',
+     '        return None, False\n', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
+    ("an artifact's passing faults are not handed on", 'adapters/artifacts.py',
+     'expired=told, fresh=fresh, passing=passing)', 'expired=told, fresh=fresh)', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
 ]

@@ -25,7 +25,7 @@ import re
 import zipfile
 import zlib
 
-from adapters.github import PASSED, STORED, Unanswered, download, raw, request
+from adapters.github import PASSED, STORED, Answered, download, raw, request
 from tools.jsonschema_lite import validate
 
 NAME = "outcome"           # the artifact a Run's final step uploads
@@ -46,18 +46,20 @@ SCHEMAS = {p.name[: -len(".schema.json")]: json.loads(p.read_text())
 # An `applied/1` past the artifact retention: what its Run recorded can no longer be read (issue 346).
 EXPIRED = object()
 
-def _listed(transport, repo: str, github_id: int, seen=None, name: str = NAME, fresh: bool = False):
+def _listed(transport, repo: str, github_id: int, seen=None, name: str = NAME, fresh: bool = False, passing=None):
     """The one artifact named `name`, `outcome` unless asked, the run lists, None if it lists none, or False if the list
     cannot be read. `seen`, where given, is handed the list's answer, so the caller can record what the read cost.
     `fresh` asks for the list uncached, as the records port asks for its own (decision 0036)."""
     answer = transport.send(request("GET", "/repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100"
                                     % (repo, github_id, name), headers={"Cache-Control": "no-cache"} if fresh else None))
     if answer["status"] != 200 or not isinstance(answer["body"], dict):
-        raise Unanswered("the artifacts of run %d answered %d" % (github_id, answer["status"]))
+        raise Answered(answer["status"], "the artifacts of run %d" % github_id, listing=True)
     if seen is not None:
         seen(answer)
     listed, total = answer["body"].get("artifacts"), answer["body"].get("total_count")
     if not isinstance(listed, list) or not isinstance(total, int) or isinstance(total, bool) or total != len(listed):
+        if passing is not None:
+            passing.append(github_id)
         return False
     named = [a for a in listed if isinstance(a, dict) and a.get("name") == name]
     if len(named) != len(listed) or len(named) > 1:
@@ -85,13 +87,13 @@ def _member(zipped: bytes, member: str = MEMBER, held: int = HELD):
 
 def read(transport, repo: str, github_id: int, seen=None, name: str = NAME, member: str = MEMBER,
          zipped_most: int = ZIPPED, held_most: int = HELD, required: bool = False, expired=None,
-         fresh: bool = False) -> tuple:
+         fresh: bool = False, passing=None) -> tuple:
     """`(bytes, whole)` of the one file of the one artifact named `name` the run GitHub numbers `github_id` lists, read
     in the bounds given: None and whole for a run that lists none, or one past its retention; None and not whole for
     what cannot be read, and for a run that lists none where one is `required`. `outcome`'s bounds unless asked; a
     wider `zipped_most` is downloaded under `PASSED`. `expired`, a list, is told when the artifact is past its
     retention, so that a caller can tell it from one never uploaded (issue 346). `fresh` asks for the list uncached."""
-    found = _listed(transport, repo, github_id, seen, name, fresh)
+    found = _listed(transport, repo, github_id, seen, name, fresh, passing)
     if found is None:
         return None, not required
     if found and found.get("expired") is True:
@@ -106,9 +108,11 @@ def read(transport, repo: str, github_id: int, seen=None, name: str = NAME, memb
     bound = STORED if zipped_most <= STORED else PASSED
     answer = transport.send(download("/repos/%s/actions/artifacts/%d/zip" % (repo, ident), bound))
     if answer["status"] != 200 or not isinstance(answer["body"], str):
-        raise Unanswered("the artifact of run %d answered %d" % (github_id, answer["status"]))
+        raise Answered(answer["status"], "the artifact of run %d" % github_id)
     zipped = raw(answer["body"])
     if len(zipped) != size or (digest is not None and digest != "sha256:" + hashlib.sha256(zipped).hexdigest()):
+        if passing is not None:
+            passing.append(github_id)
         return None, False
     held = _member(zipped, member, held_most)
     return held, held is not None
@@ -167,7 +171,8 @@ def outcome(transport, repo: str, github_id: int, run: str, seen=None, started=N
     return record["outcome"], True
 
 
-def applied(transport, repo: str, github_id: int, run: str, seen=None, required: bool = False, fresh: bool = False) -> tuple:
+def applied(transport, repo: str, github_id: int, run: str, seen=None, required: bool = False, fresh: bool = False,
+            passing=None) -> tuple:
     """`(applied/1, whole)` of the Run GitHub numbers `github_id` and the Factory names `run`: None and whole for a Run
     that uploaded none, as one that wrote nothing or was killed; None and not whole for one that cannot be read, is not
     `applied/1` or is another Run's, so that reconciliation is short and never matches a write to it (decision 0061).
@@ -179,7 +184,7 @@ def applied(transport, repo: str, github_id: int, run: str, seen=None, required:
     a look that a second look must not find answered from the first's (issue 709)."""
     told = []
     held, whole = read(transport, repo, github_id, seen, APPLIED, APPLIED_MEMBER, ZIPPED, APPLIED_MOST, required,
-                       expired=told, fresh=fresh)
+                       expired=told, fresh=fresh, passing=passing)
     if told:
         return EXPIRED, True
     if held is None:

@@ -1,0 +1,34 @@
+# 0000. A read of a closed item that may yet be whole skips its date
+
+Status: accepted. 2026-12-15, the Solution Architect; issue 1676. Extends decision 1687, which stands as it is.
+
+## Decision
+
+`adapters/closed.py` tells a read that may yet be whole from one that never will be.
+
+| What | Decided |
+|---|---|
+| The test | A fault is transient only if it ends without a person. Everything else is settled. When unsure, the date is skipped. |
+| Transient | No answer; 401, 403, 429 or 5xx; GraphQL errors in a 200; a listed zip's 404; bytes not as listed; a Run not completed; any fault not named settled. |
+| Settled | Expired; a required record unlisted; a record malformed, over its bounds or another Run's; another Lens's Finding; a name used twice; threads past the pages read; a diverged or renaming compare. |
+| A 404 | A 404 on a run or a compare is settled only in the job that read the item's runs list whole. |
+| An Override | Also settled: a re-run pass, a runner clock behind GitHub's, a read in the merge's second, too many records, a side missing once the window closed. No pass yet past an open window is transient. |
+| The signal | A transient fault raises `Unanswered`, with GitHub's status where it answered, and the date is skipped. A settled one is None, written `unreadable`. |
+| Order | Runs whose starts are tied or are no time are each `unreadable`, in the order of their names. |
+| Limits | A lasting fault read as transient skips its date until the record expires at 90 days. No attempt is counted, since the job reads nothing back. |
+
+## Why
+
+Under write-once a line is never corrected, so an `unreadable` written for a passing fault stands for good. `recorded` gave None both for a Run past retention and for one GitHub did not answer. Counting attempts was rejected: it needs a read back, which decision 1687 refuses. Expiry already bounds the wait.
+
+## Boundaries
+
+| Boundary | Check |
+|---|---|
+| A Run's record GitHub did not answer, or answered with a status that passes, skips the date | `tests/test_adapters.py::Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date`, `adapters/closed.py`; mutant: "a status that passes reads as the Run gone" |
+| A listed zip that GitHub does not serve skips the date | `tests/test_adapters.py::Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date`, `adapters/closed.py`; mutant: "a zip download refused as not found reads as the Run gone" |
+| Bytes not as listed skip the date | `tests/test_adapters.py::Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date`, `adapters/closed.py`; mutant: "bytes not as listed read as unreadable" |
+| A Run not completed skips the date | `tests/test_adapters.py::Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date`, `adapters/closed.py`; mutant: "at close, a Run still running is read" |
+| A Run gone from GitHub is unreadable | `tests/test_adapters.py::Closed.test_a_runs_record_that_will_never_be_read_is_unreadable`, `adapters/closed.py`; mutant: "a Run gone from GitHub skips the date" |
+| A record past retention is unreadable | `tests/test_adapters.py::Closed.test_a_runs_record_that_will_never_be_read_is_unreadable`, `adapters/closed.py`; mutant: "a record past retention records nothing" |
+| Runs whose order cannot be told are each unreadable, by name | `tests/test_adapters.py::Closed.test_runs_whose_order_cannot_be_told_are_each_unreadable_in_the_order_of_their_names`, `adapters/closed.py`; mutant: "runs whose order cannot be told make the list none" |

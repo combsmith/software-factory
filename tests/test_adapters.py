@@ -12087,21 +12087,6 @@ class Closed(unittest.TestCase):
         bare = {k: v for k, v in lens_applied(self.RUN).items() if k != "rulings"}
         got = self.recorded(listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, bare))
         self.assertEqual(closed.rulings(got, "pr-review"), [(self.RUN, [])])
-        # Past retention, unanswered, holding another Lens's Finding, not completed, or named by two GitHub runs: unknown.
-        other = lens_applied(self.RUN, finding_on("PRRT_7", lens="astra"))
-        for runs, found in ((listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other, expired=True)[:1]),
-                            (listed_runs(lens_run(self.RUN)), []),
-                            (listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other)),
-                            (listed_runs(lens_run(self.RUN, status="in_progress")),
-                             applied_stored("o/r", 39100000000, lens_applied(self.RUN))),
-                            (listed_runs(lens_run(self.RUN), ids={self.RUN: [1, 2]}),
-                             applied_stored("o/r", 1, lens_applied(self.RUN))),
-                            (listed_runs(lens_run(self.RUN), ids={}), []),
-                            (listed_runs(lens_run(self.RUN, conclusion=None)), applied_stored("o/r", 39100000000, None)),
-                            (listed_runs(lens_run(self.RUN), lens_run(self.RUN, number=27)),
-                             applied_stored("o/r", 39100000001, lens_applied(self.RUN)))):
-            got = self.recorded(runs, found)
-            self.assertEqual([r["applied"] for r in got if r["run"] == self.RUN], [None], runs)
         got = self.recorded(listed_runs(lens_run(self.RUN), dict(lens_run(self.RUN), started_at="2026-10-21T17:00:00Z")),
                             applied_stored("o/r", 39100000001, lens_applied(self.RUN)))
         self.assertEqual([r["applied"] for r in got], [None, None])     # one Run listed twice
@@ -12111,15 +12096,60 @@ class Closed(unittest.TestCase):
         got = self.recorded(listed_runs(lens_run(self.RUN, role="astra")), applied_stored("o/r", 39100000000, None))
         self.assertEqual(([r["lens"] for r in got], closed.rulings(got, "pr-review")), (["astra"], []))
 
-    def test_the_runs_are_none_where_the_list_is_not_whole_or_their_order_cannot_be_told(self):
-        tied = dict(lens_run(self.LATER))
+    def test_the_runs_are_none_where_the_list_is_not_whole(self):
         for runs in (None, listed_runs(lens_run(self.RUN), complete=False), {"complete": True, "runs": []},
-                     {"complete": True, "github_ids": {}, "runs": {}},
-                     listed_runs(lens_run(self.RUN), tied), listed_runs(dict(lens_run(self.RUN), started_at=None)),
-                     listed_runs(dict(lens_run(self.RUN), started_at="2026-10-21T25:00:00Z")),
-                     listed_runs(dict(lens_run(self.RUN), started_at="2026-02-30T10:00:00Z"))):
+                     {"complete": True, "github_ids": {}, "runs": {}}):
             self.assertIsNone(self.recorded(runs), runs)
         self.assertIsNone(closed.rulings(None, "pr-review"))
+
+    def test_runs_whose_order_cannot_be_told_are_each_unreadable_in_the_order_of_their_names(self):
+        tied = lens_run(self.LATER)
+        for runs in (listed_runs(tied, lens_run(self.RUN)), listed_runs(dict(lens_run(self.RUN), started_at=None), tied),
+                     listed_runs(dict(lens_run(self.RUN), started_at="2026-10-21T25:00:00Z"), tied),
+                     listed_runs(dict(lens_run(self.RUN), started_at="2026-02-30T10:00:00Z"), tied)):
+            got = self.recorded(runs)
+            self.assertEqual([(r["run"], r["applied"]) for r in got], [(self.RUN, None), (self.LATER, None)], runs)
+            self.assertEqual(closed.rulings(got, "pr-review"), [(self.RUN, None), (self.LATER, None)])
+
+    def test_a_runs_record_that_will_never_be_read_is_unreadable(self):
+        # Each of these lasts, so the Run is written unreadable.
+        other = lens_applied(self.RUN, finding_on("PRRT_7", lens="astra"))
+        gone = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]
+        gone[0]["response"]["status"] = 404
+        bad = applied_stored("o/r", 39100000000, lens_applied(self.RUN))
+        bad[2]["response"]["body"] = "not a zip"
+        bad[0]["response"]["body"]["artifacts"][0].update(size_in_bytes=9, digest=None)
+        for runs, found in ((listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other, expired=True)[:1]),
+                            (listed_runs(lens_run(self.RUN)), gone),
+                            (listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other)),
+                            (listed_runs(lens_run(self.RUN), ids={self.RUN: [1, 2]}),
+                             applied_stored("o/r", 1, lens_applied(self.RUN))),
+                            (listed_runs(lens_run(self.RUN, conclusion=None)), applied_stored("o/r", 39100000000, None)),
+                            (listed_runs(lens_run(self.RUN), lens_run(self.RUN, number=27)),
+                             applied_stored("o/r", 39100000001, lens_applied(self.RUN))),
+                            (listed_runs(lens_run(self.RUN)), bad)):
+            got = self.recorded(runs, found)
+            self.assertEqual([r["applied"] for r in got if r["run"] == self.RUN], [None], runs)
+
+    def test_a_runs_record_that_may_yet_be_read_skips_the_date(self):
+        # Each of these may pass, so the date is skipped.
+        def answered(status, at=0):
+            found = applied_stored("o/r", 39100000000, lens_applied(self.RUN))
+            found[at]["response"]["status"] = status
+            return found[:at + 1] if at < 2 else found
+        short = applied_stored("o/r", 39100000000, lens_applied(self.RUN))
+        short[0]["response"]["body"]["total_count"] = 2
+        cases = [(listed_runs(lens_run(self.RUN)), [])]
+        cases += [(listed_runs(lens_run(self.RUN)), answered(status)) for status in (401, 403, 429, 500, 502)]
+        cases += [(listed_runs(lens_run(self.RUN)), answered(404, at=2)), (listed_runs(lens_run(self.RUN)), short)]
+        cases += [(listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, lens_applied(self.RUN), **change))
+                  for change in ({"size_in_bytes": 9}, {"digest": "sha256:" + "0" * 64})]
+        cases += [(listed_runs(lens_run(self.RUN, status="in_progress")),
+                   applied_stored("o/r", 39100000000, lens_applied(self.RUN))),
+                  (listed_runs(lens_run(self.RUN), ids={}), [])]
+        for runs, found in cases:
+            with self.assertRaises(github.Unanswered, msg=(runs, found[:1])):
+                self.recorded(runs, found)
 
     def window(self, rows, total=None):
         found = passes_listed(rows, total)

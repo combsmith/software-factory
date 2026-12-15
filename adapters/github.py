@@ -82,6 +82,14 @@ class RedirectRefused(Unanswered):
         self.status = status
 
 
+class Answered(Unanswered):
+    """A status the caller does not read, kept so that one that lasts is told from one that passes (decision 0000)."""
+
+    def __init__(self, status: int, what: str, listing: bool = False):
+        super().__init__("%s answered %d" % (what, status))
+        self.status, self.listing = status, listing
+
+
 # The only headers a caller may add: a read of the run records keeps no cache (decision 0036, ruling 4).
 EXTRA = {"Cache-Control", "If-None-Match"}
 

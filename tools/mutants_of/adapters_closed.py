@@ -5,7 +5,11 @@ TRIAL = ("tests.test_adapters.Closed.test_a_threads_line_changed_by_a_later_push
 GIVEN = ("tests.test_adapters.Closed.test_what_a_finding_is_given_of_a_thread_is_its_being_outdated_and_its_line_on_the_head",)
 WHOLE = ("tests.test_adapters.Closed.test_threads_places_are_whole_only_when_every_one_counted_was_read_once",)
 RUNS = ("tests.test_adapters.Closed.test_each_lens_runs_record_is_read_by_its_start_and_one_that_cannot_be_read_is_none",)
-ORDER = ("tests.test_adapters.Closed.test_the_runs_are_none_where_the_list_is_not_whole_or_their_order_cannot_be_told",)
+ORDER = ("tests.test_adapters.Closed.test_the_runs_are_none_where_the_list_is_not_whole",)
+# Decision 0000: a read that will never be whole is written unreadable; one that may yet be skips the date.
+TIED = ("tests.test_adapters.Closed.test_runs_whose_order_cannot_be_told_are_each_unreadable_in_the_order_of_their_names",)
+NEVER = ("tests.test_adapters.Closed.test_a_runs_record_that_will_never_be_read_is_unreadable",)
+SKIP = ("tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date",)
 NAMED = ("tests.test_adapters.Closed.test_a_merge_is_an_override_where_a_pass_record_beside_it_names_one",)
 NOT = ("tests.test_adapters.Closed.test_a_merge_is_not_an_override_only_where_the_pass_after_it_reconciled_it_whole",)
 SIDES = ("tests.test_adapters.Closed.test_the_passes_either_side_are_found_by_when_they_read",)
@@ -62,33 +66,47 @@ MUTANTS = [
     ("a Lens Run is read out of its order", 'adapters/closed.py',
      'for record in sorted(mine, key=lambda r: r["started_at"]):', 'for record in mine:', RUNS),
     ("two Runs that started at once are read in some order", 'adapters/closed.py',
-     ' or len(set(starts)) != len(starts):', ':', ORDER),
+     ' or len(set(starts)) != len(starts):', ':', TIED),
     ("a Run whose start is no moment is read", 'adapters/closed.py',
      '        datetime.datetime.strptime(when, "%Y-%m-%dT%H:%M:%SZ")\n    except ValueError:\n        return False\n',
-     '        pass\n    except ValueError:\n        return False\n', ORDER),
+     '        pass\n    except ValueError:\n        return False\n', TIED),
     ("at close, a list not read whole is read", 'adapters/closed.py',
      'if not isinstance(runs, dict) or runs.get("complete") is not True or',
      'if not isinstance(runs, dict) or', ORDER),
     ("a record past retention records nothing", 'adapters/closed.py',
-     'if whole and held is not artifacts.EXPIRED:', 'if whole:', RUNS),
+     'if whole and held is not artifacts.EXPIRED:', 'if whole:', NEVER),
     ("a record not read whole records nothing", 'adapters/closed.py',
-     'if whole and held is not artifacts.EXPIRED:', 'if held is not artifacts.EXPIRED:', RUNS),
+     'if whole and held is not artifacts.EXPIRED:', 'if held is not artifacts.EXPIRED:', NEVER),
     ("at close, a Run that succeeded and lists none recorded nothing", 'adapters/closed.py',
-     'required=record["conclusion"] not in NOT_SUCCEEDED)', 'required=False)', RUNS),
+     'required=record["conclusion"] not in NOT_SUCCEEDED)', 'required=False)', NEVER),
     ("a Run whose conclusion is unread is read as one that failed", 'adapters/closed.py',
-     'required=record["conclusion"] not in NOT_SUCCEEDED)', 'required=record["conclusion"] == "success")', RUNS),
+     'required=record["conclusion"] not in NOT_SUCCEEDED)', 'required=record["conclusion"] == "success")', NEVER),
     ("a Run named by two GitHub runs is read by the first", 'adapters/closed.py',
-     ' isinstance(named, list) \\\n                and len(named) == 1:', ' isinstance(named, list):', RUNS),
+     'and not (isinstance(named, list) and len(named) > 1):', 'and isinstance(named, list):', NEVER),
     ("a Run whose name is on another item is read", 'adapters/closed.py',
-     '    names = [r["run"] for r in runs["runs"]]', '    names = [r["run"] for r in runs["runs"] if r["item"] == item]', RUNS),
+     '    names = [r["run"] for r in runs["runs"]]', '    names = [r["run"] for r in runs["runs"] if r["item"] == item]', NEVER),
     ("a Run that uploaded none is unread", 'adapters/closed.py',
      'done = held or {"findings": [], "rulings": []}', 'done = held', RUNS),
     ("a record holding another Lens's Finding is read", 'adapters/closed.py',
-     'if done is not None and any(f["source"]["lens"] != record["role"]', 'if False and any(f["source"]["lens"] != record["role"]', RUNS),
+     'if done is not None and any(f["source"]["lens"] != record["role"]', 'if False and any(f["source"]["lens"] != record["role"]', NEVER),
     ("at close, a Run named twice is read", 'adapters/closed.py',
      'names.count(record["run"]) == 1 and ', '', RUNS),
     ("at close, a Run still running is read", 'adapters/closed.py',
-     'if record["status"] == "completed" and names', 'if names', RUNS),
+     'if record["status"] != "completed" or not isinstance', 'if not isinstance', SKIP),
+    ("a Run no GitHub run names is unreadable", 'adapters/closed.py',
+     'and not (isinstance(named, list) and len(named) > 1):', 'and isinstance(named, list) and len(named) < 2:', SKIP),
+    ("a status that passes reads as the Run gone", 'adapters/closed.py',
+     'if answered.status != 404 or not answered.listing:', 'if False:', SKIP),
+    ("a zip download refused as not found reads as the Run gone", 'adapters/closed.py',
+     'if answered.status != 404 or not answered.listing:', 'if answered.status != 404:', SKIP),
+    ("a Run gone from GitHub skips the date", 'adapters/closed.py',
+     'if answered.status != 404 or not answered.listing:', 'if True:', NEVER),
+    ("bytes not as listed read as unreadable", 'adapters/closed.py', '            if passing:\n', '            if False:\n', SKIP),
+    ("runs whose order cannot be told make the list none", 'adapters/closed.py',
+     '        return [{"lens": r["role"], "run": r["run"], "content_id": r.get("content_id"), "applied": None}\n',
+     '        return None\n        return [{"lens": r["role"], "run": r["run"], "content_id": r.get("content_id"), "applied": None}\n', TIED),
+    ("runs whose order cannot be told are given as listed", 'adapters/closed.py',
+     'for r in sorted(mine, key=lambda r: r["run"])]', 'for r in mine]', TIED),
     ("an unread owner Run is given as ruling nothing", 'adapters/closed.py',
      '[(r["run"], None if r["applied"] is None else', '[(r["run"], [] if r["applied"] is None else', RUNS),
     ("Runs not read whole are given as none", 'adapters/closed.py',
