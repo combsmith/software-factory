@@ -41,6 +41,8 @@ MUTANTS = [
     ('an artifact of any size is read', 'adapters/artifacts.py',
      'if not shaped or size > zipped_most:',
      'if not shaped:', ('tests.test_adapters',)),
+    ("an artifact of no bytes is downloaded", 'adapters/artifacts.py',
+     ' and size > 0 \\\n', ' \\\n', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
     ('a download of another size is read', 'adapters/artifacts.py',
      'if len(zipped) != size or (digest',
      'if (digest', ('tests.test_adapters',)),

@@ -12161,6 +12161,12 @@ class Closed(unittest.TestCase):
         for runs, found in cases:
             with self.assertRaises(github.Unanswered, msg=(runs, found[:1])):
                 self.recorded(runs, found)
+        for size in (0, -1):     # an entry of no bytes is malformed, and nothing is downloaded
+            passing = []
+            found = applied_stored("o/r", 39100000000, lens_applied(self.RUN), size_in_bytes=size)[:1]
+            self.assertEqual(artifacts.read(github.Replay(found), "o/r", 39100000000, name=artifacts.APPLIED,
+                                            passing=passing), (None, False))
+            self.assertEqual(passing, [39100000000], size)
 
     def window(self, rows, total=None):
         found = passes_listed(rows, total)

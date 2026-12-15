@@ -104,7 +104,7 @@ def read(transport, repo: str, github_id: int, seen=None, name: str = NAME, memb
         return None, True
     ident, size, digest = (found or {}).get("id"), (found or {}).get("size_in_bytes"), (found or {}).get("digest")
     shaped = bool(found) and found.get("expired") is False and isinstance(ident, int) and not isinstance(ident, bool) \
-        and ident > 0 and isinstance(size, int) and not isinstance(size, bool) \
+        and ident > 0 and isinstance(size, int) and not isinstance(size, bool) and size > 0 \
         and (digest is None or isinstance(digest, str) and DIGEST.fullmatch(digest) is not None)
     if found and not shaped and passing is not None:
         passing.append(github_id)
