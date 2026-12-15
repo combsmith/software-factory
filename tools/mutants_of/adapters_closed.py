@@ -35,6 +35,8 @@ AT_NOW = ("tests.test_adapters.ClosedItem.test_a_merged_items_override_is_read_a
 SHORT = ("tests.test_adapters.ClosedItem.test_an_item_whose_runs_were_not_listed_whole_skips_the_date",)
 OLD = ("tests.test_adapters.ClosedItem.test_an_old_items_runs_are_listed_back_to_its_creation",)
 UNFLOORED = ("tests.test_adapters.ClosedItem.test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date",)
+LENSES = ("tests.test_adapters.ClosedItem.test_each_lens_asked_has_its_runs_read_but_only_the_owners_rulings_are_given",)
+OVERRIDDEN = ("tests.test_adapters.ClosedItem.test_a_merged_items_settled_override_is_given",)
 
 TARGETS = ("adapters/closed.py",)
 MUTANTS = [
@@ -398,4 +400,10 @@ MUTANTS = [
      'override(transport, repo, branch, poller, number, merged_at, now)}', 'override(transport, repo, branch, poller, number, merged_at, merged_at)}', AT_NOW),
     ("an item closed unmerged has its override read", 'adapters/closed.py',
      '"overridden": None if merged_at is None\n            else override(', '"overridden": override(', ITEM),
+    ("an item's Runs are read of its owner's Lens alone", 'adapters/closed.py',
+     'read = recorded(transport, repo, runs, number, lenses)', 'read = recorded(transport, repo, runs, number, (owner,))',
+     LENSES),
+    ("an item's settled override is dropped", 'adapters/closed.py',
+     'override(transport, repo, branch, poller, number, merged_at, now)}',
+     'override(transport, repo, branch, poller, number, merged_at, now) and None}', OVERRIDDEN),
 ]
