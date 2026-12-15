@@ -238,7 +238,8 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
     window dropped, and the pull requests whose writes it could not read. A key, which one write alone can match, is stamped
     with when it was read, so it outlasts the write it records. A credit for a write matched by its item is stamped with
     when its Run began, and kept for `LATE` after; with no start, it is not kept. So a record holds what the Effects
-    said, not the records themselves, and a pass reads only what is new (decision 0112). Each pull request `gone`, first read as left by this
+    said, not the records themselves, and a pass reads only what is new (decision 0112). Each pull request `gone`,
+    first read as left by this
     pass, is stamped with now, and one a record before stamped is kept until the window passes it (issue 787). So are
     the issues, `unread_issues` and `gone_issues`; but an issue in `served_issues`, served by this pass, keeps no stamp
     of an earlier leaving, so that it is read as left anew once it leaves again, whatever pass between could not list it
