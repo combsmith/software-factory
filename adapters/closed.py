@@ -43,7 +43,7 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
     }
   }
 }""" % PAGE
-LISTED = 100     # closed pull requests on one page of `listed`; PAGES of them at most
+LISTED, LISTED_PAGES = 100, 10     # closed pull requests on one page of `listed`, and its pages read at most
 CLOSED = ("query ClosedPullRequests($owner: String!, $name: String!, $first: Int!, $after: String) {\n"
           "  repository(owner: $owner, name: $name) {\n"
           "    nameWithOwner\n"
@@ -529,11 +529,12 @@ def _ended(node) -> bool:
 
 def listed(transport, repo: str, since: str) -> list:
     """Every pull request of `repo` that merged or closed and was updated at or after `since`, newest updated first, as
-    GitHub gave each; `Unanswered` where the list may not be whole (decision 2010)."""
+    GitHub gave each, its number, state and times alone checked; `Unanswered` where the list may not be whole (decision
+    2010)."""
     if not isinstance(since, str) or not TIME.fullmatch(since):
         raise Unanswered("the time the closed list is read back to is no time")
-    found, seen, count, after, top, last = [], set(), None, None, None, None
-    for _ in range(PAGES):
+    found, seen, count, after, head, last = [], set(), None, None, [], None
+    for _ in range(LISTED_PAGES):
         page = _closed_page(transport, repo, LISTED, after)
         count = page["totalCount"] if count is None else count
         if page["totalCount"] != count:
@@ -541,26 +542,28 @@ def listed(transport, repo: str, since: str) -> list:
         for node in page["nodes"]:
             if not _ended(node) or node["number"] in seen or last is not None and node["updatedAt"] > last:
                 raise Unanswered("the closed pull requests of %s were not listed once each, newest first" % repo)
-            top = top or (node["number"], node["updatedAt"])
+            if not head or head[-1][1] == head[0][1]:     # the nodes tied with the top, and the one after them
+                head.append((node["number"], node["updatedAt"]))
             seen.add(node["number"])
             last = node["updatedAt"]
             if last < since:
-                return _unmoved(transport, repo, count, top, found)
+                return _unmoved(transport, repo, count, head, found)
             found.append(node)
         after = page["pageInfo"].get("endCursor")
         if not page["pageInfo"]["hasNextPage"]:
-            return _unmoved(transport, repo, count, top, found)
+            return _unmoved(transport, repo, count, head, found)
         if not isinstance(after, str) or not after:
             raise Unanswered("the closed pull requests of %s name no next page" % repo)
     raise Unanswered("the closed pull requests of %s go on past the pages read" % repo)
 
 
-def _unmoved(transport, repo: str, count: int, top, found: list) -> list:
-    """`found`, once a re-read of the list's first node gives the walk's count and top node; a pull request updated
-    during the walk moves to the top, and may have been passed over (trials/P-102.json)."""
-    page = _closed_page(transport, repo, 1, None)
-    first = page["nodes"][0] if page["nodes"] else None
-    again = (first.get("number"), first.get("updatedAt")) if isinstance(first, dict) else first
-    if page["totalCount"] != count or again != top:
+def _unmoved(transport, repo: str, count: int, head: list, found: list) -> list:
+    """`found`, once a re-read of the list's head gives the walk's count and `head`. A pull request updated during the
+    walk moves to the top, past the pages read (trials/P-102.json); in the top's second it may sit below it."""
+    if len(head) > LISTED:
+        raise Unanswered("the closed pull requests of %s tie past a page at the top" % repo)
+    page = _closed_page(transport, repo, max(1, len(head)), None)
+    again = [(n["number"], n["updatedAt"]) if _ended(n) else None for n in page["nodes"]]
+    if page["totalCount"] != count or again != head:
         raise Unanswered("the closed pull requests of %s moved while they were listed" % repo)
     return found

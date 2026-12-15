@@ -42,6 +42,7 @@ TARGETS = ("adapters/closed.py",)
 # Issue 2001: the pull requests that merged or closed, listed whole back to a time, or the date skipped.
 LIST_READ = ("tests.test_adapters.ClosedList.test_the_closed_list_is_read_page_by_page_back_to_its_time_as_the_trial_recorded",)
 LIST_MOVED = ("tests.test_adapters.ClosedList.test_a_closed_list_updated_while_it_was_walked_skips_the_date",)
+LIST_TIED = ("tests.test_adapters.ClosedList.test_a_closed_list_whose_head_tied_with_its_top_moved_skips_the_date",)
 LIST_PAGE = ("tests.test_adapters.ClosedList.test_a_closed_list_page_not_of_this_repo_or_with_errors_skips_the_date",)
 LIST_ONCE = ("tests.test_adapters.ClosedList.test_a_closed_list_counted_apart_or_naming_one_twice_skips_the_date",)
 LIST_ORDER = ("tests.test_adapters.ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date",)
@@ -425,13 +426,13 @@ MUTANTS = [
      'if not isinstance(since, str) or not TIME.fullmatch(since):',
      'if not isinstance(since, str):', LIST_PAGES),
     ('a closed list updated while it was walked is whole', 'adapters/closed.py',
-     'if page["totalCount"] != count or again != top:',
+     'if page["totalCount"] != count or again != head:',
      'if page["totalCount"] != count:', LIST_MOVED),
     ('a closed list counted apart at its re-read is whole', 'adapters/closed.py',
-     'if page["totalCount"] != count or again != top:',
-     'if again != top:', LIST_MOVED),
+     'if page["totalCount"] != count or again != head:',
+     'if again != head:', LIST_MOVED),
     ('a closed list read to its last page is not re-read', 'adapters/closed.py',
-     'if not page["pageInfo"]["hasNextPage"]:\n            return _unmoved(transport, repo, count, top, found)',
+     'if not page["pageInfo"]["hasNextPage"]:\n            return _unmoved(transport, repo, count, head, found)',
      'if not page["pageInfo"]["hasNextPage"]:\n            return found', LIST_MOVED),
     ('a closed list page of another repo is read', 'adapters/closed.py',
      'isinstance(found, dict) and found.get("nameWithOwner") == repo else None',
@@ -459,8 +460,20 @@ MUTANTS = [
      '', LIST_ORDER),
     ('a closed list past its pages is whole', 'adapters/closed.py',
      'raise Unanswered("the closed pull requests of %s go on past the pages read" % repo)',
-     'return _unmoved(transport, repo, count, top, found)', LIST_PAGES),
+     'return _unmoved(transport, repo, count, head, found)', LIST_PAGES),
     ('a closed list naming no next page reads on', 'adapters/closed.py',
      'if not isinstance(after, str) or not after:',
      'if not isinstance(after, str):', LIST_PAGES),
+    ("a closed list stopped at its time is not re-read", 'adapters/closed.py',
+     'if last < since:\n                return _unmoved(transport, repo, count, head, found)',
+     'if last < since:\n                return found', LIST_MOVED),
+    ("a closed list's re-read head is compared unchecked", 'adapters/closed.py',
+     'again = [(n["number"], n["updatedAt"]) if _ended(n) else None for n in page["nodes"]]',
+     'again = [(n["number"], n["updatedAt"]) for n in page["nodes"]]', LIST_MOVED),
+    ("a closed list's head tied past a page is re-read", 'adapters/closed.py',
+     'if len(head) > LISTED:\n        raise', 'if False:\n        raise', LIST_TIED),
+    ("a closed list re-reads its top alone", 'adapters/closed.py',
+     'if not head or head[-1][1] == head[0][1]:', 'if not head:', LIST_TIED),
+    ("a closed list re-reads past its tied head", 'adapters/closed.py',
+     'if not head or head[-1][1] == head[0][1]:', 'if not head or len(head) < 3 or head[-1][1] == head[0][1]:', LIST_READ),
 ]
