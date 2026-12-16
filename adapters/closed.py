@@ -536,7 +536,7 @@ class _Moved(Unanswered):
 
 class PastBound(Unanswered):
     """A closed list that goes on past the pages read: no walk again ends it, so its date is skipped for good unless the
-    caller tells it (decision 9999)."""
+    caller tells it (decision 2020)."""
 
 
 def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:

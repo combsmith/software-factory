@@ -1,4 +1,4 @@
-# 9999. A closed list past its bound is told apart
+# 2020. A closed list past its bound is told apart
 
 Status: accepted. 2026-12-15, the Solution Architect; issue 2011. Extends decisions 2010 and 1994, which stand as they are.
 
