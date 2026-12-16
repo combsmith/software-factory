@@ -13,7 +13,7 @@
       "const": "apps/1"
     },
     "needs": {
-      "title": "Each need, and the one GitHub permission and level that serves it, or what it waits on. An Effect of section 3.6 of the design; a write the Controller makes that is not an Effect; or a read: a field of facts/1, the Factory's run records, the Pause, or what a Task is built from.",
+      "title": "Each need, and the one GitHub permission and level that serves it, or what it waits on. An Effect of section 3.6 of the design; a write the Controller makes that is not an Effect; or a read: a field of facts/1, the Factory's run records, the Pause, what a Task is built from, or what decision 0239's grant reads.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -63,7 +63,12 @@
         "read:records.pass_record",
         "read:task.change",
         "read:task.thread_texts",
-        "read:task.issue_texts"
+        "read:task.issue_texts",
+        "read:grant.settings",
+        "read:grant.rules",
+        "read:grant.checks",
+        "read:grant.statuses",
+        "read:grant.deployments"
       ],
       "properties": {
         "effect:submit_review": {
@@ -206,6 +211,21 @@
         },
         "read:task.issue_texts": {
           "$ref": "#/$defs/mapping"
+        },
+        "read:grant.settings": {
+          "$ref": "#/$defs/mapping"
+        },
+        "read:grant.rules": {
+          "$ref": "#/$defs/mapping"
+        },
+        "read:grant.checks": {
+          "$ref": "#/$defs/mapping"
+        },
+        "read:grant.statuses": {
+          "$ref": "#/$defs/mapping"
+        },
+        "read:grant.deployments": {
+          "$ref": "#/$defs/mapping"
         }
       }
     },
@@ -262,12 +282,14 @@
       "enum": [
         "actions",
         "actions_variables",
+        "administration",
         "checks",
         "contents",
         "deployments",
         "issues",
         "metadata",
         "pull_requests",
+        "statuses",
         "workflows"
       ]
     },
@@ -342,6 +364,9 @@
             "actions_variables": {
               "$ref": "#/$defs/grant"
             },
+            "administration": {
+              "$ref": "#/$defs/grant"
+            },
             "checks": {
               "$ref": "#/$defs/grant"
             },
@@ -358,6 +383,9 @@
               "$ref": "#/$defs/grant"
             },
             "pull_requests": {
+              "$ref": "#/$defs/grant"
+            },
+            "statuses": {
               "$ref": "#/$defs/grant"
             },
             "workflows": {
@@ -429,7 +457,12 @@
               "read:records.pass_record",
               "read:task.change",
               "read:task.thread_texts",
-              "read:task.issue_texts"
+              "read:task.issue_texts",
+              "read:grant.settings",
+              "read:grant.rules",
+              "read:grant.checks",
+              "read:grant.statuses",
+              "read:grant.deployments"
             ]
           }
         }

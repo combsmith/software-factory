@@ -17,6 +17,7 @@ Solution Architect's ruling 2 of 2026-11-28). They decide nothing: what may leav
   or a check that is no plain function or cannot be called with nothing, give `NOT_PERMITTED` and ask none: a
   loop that skipped a check is the Factory's own fault, a person's. A check that gives anything but None or a code,
   lowercase words joined by `_`, gives `NOT_PERMITTED` too, so no sentence is a reason.
+- `granted(reader, repo, base, work, heads)`: decision 0239's grant of `own()`'s Apps, which nothing asks yet.
 
 Its limits: what each check reads, and which push it refuses, is the check's own, and so is a check that changes another
 while it runs; this holds only their order and that none is skipped. Which request comes next, the reads and writes of a
@@ -24,16 +25,20 @@ push in turn, is `harness/push.py`'s, held by the guard's `permits`.
 """
 from __future__ import annotations
 
+import json
+import pathlib
 import re
 
-from adapters import push as port
-from guards import push as guard
+from adapters import push as port, settings
+from guards import grant, push as guard
 
-# The checks a push passes before its first write, in the order they are asked: the repo is the Factory's own
-# (decision 0004); the patch's paths are held to the base's list at both commits (decisions 0188, 0242); the admitted
-# commit stands on the default branch (decision 0242); and the workflows read again hold no command beside a secret
-# that a work branch can start (decision 0239, as pull request 1378 narrows it).
+# The checks before a push's first write, in order: the repo is the Factory's own (decision 0004); the paths are held
+# to the base's list at both commits (0188, 0242); the commit stands on the default branch (0242); the workflows hold no
+# command beside a secret a work branch can start (0239, as 1378 narrows it).
 ORDER = ("consumer", "listed", "base", "workflows")
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+# GitHub Actions' App: a required check pinned to it is a workflow's, as `config/rulesets.json` pins this repo's.
+ACTIONS = 15368
 TREES = "/git/trees/"
 GET = "GET"
 CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
@@ -98,4 +103,42 @@ def first(checks):
         why = check()
         if why is not None:
             return why if type(why) is str and CODE.fullmatch(why) else guard.NOT_PERMITTED
+    return None
+
+
+def own() -> tuple:
+    """Actions, then each App `config/apps.json` names, read at each call: the Apps whose reports are the Factory's.
+    Empty where not read whole, which the guard refuses."""
+    try:
+        apps = json.loads((ROOT / "config" / "apps.json").read_text())["apps"]
+        return tuple(dict.fromkeys((ACTIONS,) + tuple(app["app_id"] for app in apps.values())))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ()
+
+
+def granted(reader, repo, base, work, heads):
+    """None, or the first code, a failed read's first: default setup, `base`'s rules and `work`'s by `guards/grant.py`'s
+    `refusal`, then each of `heads`' reports by its `reported` for `own()`'s Apps. A branch unnamed, or `heads` no
+    tuple or empty, is `UNREADABLE`, unread."""
+    if not (type(base) is str and base and type(work) is str and work and type(heads) is tuple and heads):
+        return grant.UNREADABLE
+    scan, why = settings.scan_setup(reader, repo)
+    if why is not None:
+        return why
+    if scan == grant.CONFIGURED:
+        return grant.SCAN
+    # No ruleset is read yet: decision 0239's ruleset row waits on issue 1967 (its Waiting test names the read).
+    for branch in (base, work):
+        rules, why = settings.branch_rules(reader, repo, branch)
+        why = why or grant.refusal(rules, scan, ACTIONS)
+        if why is not None:
+            return why
+    apps = own()
+    for sha in heads:
+        suites, why = settings.check_suites(reader, repo, sha)
+        statuses, why = (None, why) if why is not None else settings.status_count(reader, repo, sha)
+        deployers, why = (None, why) if why is not None else settings.deployers(reader, repo, sha)
+        why = why or grant.reported(suites, statuses, deployers, apps)
+        if why is not None:
+            return why
     return None

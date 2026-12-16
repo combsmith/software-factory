@@ -166,6 +166,26 @@
       "permission": "issues",
       "level": "read"
     },
+    "read:grant.settings": {
+      "permission": "administration",
+      "level": "read"
+    },
+    "read:grant.rules": {
+      "permission": "metadata",
+      "level": "read"
+    },
+    "read:grant.checks": {
+      "permission": "checks",
+      "level": "read"
+    },
+    "read:grant.statuses": {
+      "permission": "statuses",
+      "level": "read"
+    },
+    "read:grant.deployments": {
+      "permission": "deployments",
+      "level": "read"
+    },
     "write:workflow_commit_tag": {
       "permission": "workflows",
       "level": "write"

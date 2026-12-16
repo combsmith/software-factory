@@ -16,6 +16,7 @@ import unittest.mock
 from adapters import effects, identity
 from controller import __main__ as pass_main
 from harness import apply, queue_step, read
+from tools import jsonschema_lite
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APPS = json.loads((ROOT / "config" / "apps.json").read_text())
@@ -95,6 +96,9 @@ RAW = {
     "adapters.base.stands_at": {"contents": R},
     "adapters.opening._open": {"pull_requests": W}, "adapters.opening.close": {"pull_requests": W},
     "adapters.view.create": {"contents": W},
+    # Decision 0239's grant, by GitHub's "Permissions required for GitHub Apps": both settings under Administration alone.
+    "adapters.settings._field": {"administration": R}, "adapters.settings.branch_rules": {"metadata": R},
+    "adapters.settings._body": {"checks": R, "statuses": R, "deployments": R},
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -172,6 +176,7 @@ SITES = {
     "adapters.push.read_tree": 1, "adapters.rules.workflows_at": 1, "adapters.base.beyond": 1,
     "adapters.base.on_default": 1, "adapters.base.stands_at": 1, "adapters.opening._open": 3, "adapters.opening.close": 3,
     "adapters.view.create": 1,
+    "adapters.settings._field": 1, "adapters.settings.branch_rules": 1, "adapters.settings._body": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
@@ -338,19 +343,22 @@ def effects_minted() -> dict:
 
 # Each step that mints a token: its entry; the permissions it mints, from `config/apps.json` as the step mints them; and
 # the reads and writes it makes through another token than the one it mints, each with the token.
+GRANT = ("adapters.settings._field", "adapters.settings.branch_rules", "adapters.settings._body")
 STEPS = {
     "the reader": (("harness.read", "step"),
                    lambda: read.wanted({"app": APPS["apps"]["reader"], "needs": APPS["needs"]}), {}),
     "apply's read again": (("harness.apply_step", "written"),
                            lambda: identity.granted(APPS["apps"]["pr-review"], APPS["needs"], apply.READS, "read"),
-                           dict.fromkeys(("adapters.effects._check", "adapters.effects._comment", "adapters.effects._review",
-                                          "adapters.effects._threads", "adapters.opening._open", "adapters.opening.close",
-                                          "adapters.push.make_blob", "adapters.push.make_tree", "adapters.push.make_commit"),
-                                         "each Effect's own token, minted from that Effect's need (harness/apply.py)")),
-    # An issue's apply, entered where it is built today: the pass record, the issue's facts, the Runs, the Pause, and
-    # `job`'s push and opening.
+                           dict(dict.fromkeys(("adapters.effects._check", "adapters.effects._comment", "adapters.effects._review",
+                                               "adapters.effects._threads", "adapters.opening._open", "adapters.opening.close",
+                                               "adapters.push.make_blob", "adapters.push.make_tree", "adapters.push.make_commit"),
+                                              "each Effect's own token, minted from that Effect's need (harness/apply.py)"),
+                                **dict.fromkeys(GRANT, "none: this step gives `job` no `work`, so it is refused, "
+                                                       "`work_not_given`, before a push or an opening reads"))),
+    # An issue's apply, entered where it is built today: the pass record, the issue's facts, the Runs, the Pause,
+    # `job`'s push and opening, and their grant.
     "an issue's apply": ((("harness.apply", "job"), ("adapters.passes", "find"), ("adapters.issues", "read"),
-                          ("adapters.records", "runs"), ("adapters.pause", "read")),
+                          ("adapters.records", "runs"), ("adapters.pause", "read"), ("harness.push_loop", "granted")),
                          lambda: role_minted("qa-lead", apply.ISSUE_READS),
                          dict.fromkeys(("adapters.opening._open", "adapters.opening.close", "adapters.push.make_blob",
                                         "adapters.push.make_tree", "adapters.push.make_commit"),
@@ -380,7 +388,8 @@ REACH_OWED = "all"
 
 # What a step is owed, by the issue that holds it, while that step is not live: the permissions its App does not grant
 # yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
-OWED = {"an issue's apply": {"actions", "actions_variables", "checks", "contents", "issues", "metadata", "pull_requests"},
+OWED = {"an issue's apply": {"actions", "actions_variables", "administration", "checks", "contents", "deployments",
+                             "issues", "metadata", "pull_requests", "statuses"},
         "the view's files": {"contents"}}
 
 
@@ -438,6 +447,14 @@ class TokenNeeds(unittest.TestCase):
         if "the view's files" in OWED:
             self.assertNotIn("combsmith-sf-view", [app.get("name") for app in APPS["apps"].values()])
 
+    def test_applys_read_again_gives_the_job_no_work(self):
+        # With no `work`, a push or an opening is refused before the grant is read.
+        tree = ast.parse((ROOT / "harness" / "apply_step.py").read_text())
+        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and dotted_name(node.func) == ["apply", "job"]]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(([type(arg) for arg in calls[0].args if isinstance(arg, ast.Starred)], len(calls[0].args),
+                          [keyword.arg for keyword in calls[0].keywords]), ([], 8, ["held"]))
+
     def test_an_issues_apply_granted_its_reads_holds_every_read_it_reaches(self):
         # The grant the Maintainer gives qa-lead's App is apply.ISSUE_READS: each read the walk reaches is held by it,
         # at read alone (issue 1862).
@@ -448,9 +465,22 @@ class TokenNeeds(unittest.TestCase):
             app["permissions"].setdefault(need["permission"], {"level": need["level"], "needs": []})["needs"].append(name)
         held = identity.granted(app, APPS["needs"], apply.ISSUE_READS, "read")
         self.assertEqual(sorted(set().union(*[short(held, leaf) for leaf in walked(entry) - set(other)])), [])
-        self.assertEqual(sorted(held), ["actions", "actions_variables", "checks", "contents", "issues", "metadata",
-                                        "pull_requests"])
+        self.assertEqual(sorted(held), ["actions", "actions_variables", "administration", "checks", "contents",
+                                        "deployments", "issues", "metadata", "pull_requests", "statuses"])
         self.assertEqual(set(held.values()), {"read"})
+
+    def test_an_app_may_hold_each_permission_a_need_names(self):
+        # A need's permission is one an App's grant may name: an App, here the controller's, granted apply.ISSUE_READS is
+        # valid apps/1.
+        schema = json.loads((ROOT / "schemas" / "apps.schema.json").read_text())
+        self.assertEqual(set(schema["$defs"]["app"]["properties"]["permissions"]["properties"]),
+                         set(schema["$defs"]["permission"]["enum"]))
+        config = json.loads(json.dumps(APPS))
+        permissions = config["apps"]["controller"]["permissions"]
+        for name in apply.ISSUE_READS:
+            need = APPS["needs"][name]
+            permissions.setdefault(need["permission"], {"level": "read", "needs": []})["needs"].append(name)
+        self.assertEqual(jsonschema_lite.validate(config, schema), [])
 
     def test_a_write_is_held_at_its_level(self):
         # A read grant is not a write's: the level is held, not the permission's name alone.

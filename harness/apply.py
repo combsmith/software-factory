@@ -63,9 +63,11 @@ READS = ("read:facts.item", "read:facts.state", "read:facts.is_draft", "read:fac
          "read:facts.last_writer_action_at", "read:facts.reviews", "read:facts.threads", "read:facts.checks",
          "read:facts.acceptance", "read:records.runs", "read:records.artifacts", "read:pass.pause")
 # What an issue's `apply` reads through its Role's App (decision 0054, issue 1862): the issue and its linked draft with
-# that draft's checks, the work and base branches, the Runs, the Pause.
+# that draft's checks, the work and base branches, the Runs, the Pause, and what decision 0239's grant reads.
 ISSUE_READS = ("read:facts.item", "read:facts.acceptance", "read:facts.state", "read:facts.checks",
-               "read:facts.content_id", "read:pass.pause", "read:records.runs", "read:records.artifacts")
+               "read:facts.content_id", "read:pass.pause", "read:records.runs", "read:records.artifacts",
+               "read:grant.settings", "read:grant.rules", "read:grant.checks", "read:grant.statuses",
+               "read:grant.deployments")
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 # A character no path from the top of the repo holds: a control character, which a layer below could cut it at, and a
 # backslash, which another reading takes for `/` (issue 139).
