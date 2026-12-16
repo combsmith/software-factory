@@ -9,8 +9,8 @@ one transport with its caller's token (issue 1901). It decides nothing; a guard 
   of status contexts, and for each deployment the App a person's token acted through, or None.
 
 Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
-trial recorded them; a page of 100 or more is unreadable; rulesets' rules, classic protection and an App that
-builds the branches are not read; a report not yet posted is not seen."""
+trial recorded them; a page that holds 100 or names a next is unreadable; rulesets' rules, classic protection and
+an App that builds the branches are not read; an unposted report is not seen."""
 from __future__ import annotations
 
 import re
@@ -100,6 +100,8 @@ def branch_rules(transport, repo, branch) -> tuple:
         return None, RULES_UNREADABLE
     body = answer["body"]
     if answer["status"] != 200 or type(body) is not list or len(body) >= PAGE:
+        return None, RULES_UNREADABLE
+    if "next" in str(answer["headers"].get("link", "")):
         return None, RULES_UNREADABLE
     rules = []
     for rule in body:

@@ -132,6 +132,14 @@ MUTANTS = [
      'deployment.get("performed_via_github_app", False)', 'deployment.get("performed_via_github_app")', DEPLOYERS_READ),
     ("a deployment's App is read as none", 'adapters/settings.py',
      'apps.append(None if via is None else via["id"])', 'apps.append(None)', DEPLOYERS),
+    # Issue 1999: a required checks rule with no list, and a short page that names a next one.
+    ("a required checks rule with no list of checks is read as one with none", 'adapters/settings.py',
+     'listed = parameters.get(REQUIRED) if', 'listed = parameters.get(REQUIRED, []) if', READ),
+    ("a short page of branch rules that names a next page is read as whole", 'adapters/settings.py',
+     '    if "next" in str(answer["headers"].get("link", "")):\n'
+     '        return None, RULES_UNREADABLE\n', '', READ),
+    ("a branch rule page that names any link is cut", 'adapters/settings.py',
+     'if "next" in str(answer["headers"].get("link", "")):', 'if str(answer["headers"].get("link", "")):', READ),
     # Issue 1921: the repo's rulesets, each one's target and enforcement, so that one in evaluate mode is seen.
     ("a full page of rulesets is read as whole", 'adapters/settings.py',
      ' or type(listed) is not list or len(listed) >= PAGE:', ' or type(listed) is not list or len(listed) > PAGE:',

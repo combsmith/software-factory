@@ -2974,8 +2974,13 @@ class Grant(unittest.TestCase):
                       (required(("verify", ACTIONS, 1)),), (required(("", ACTIONS)),), (required((Text("v"), ACTIONS)),),
                       (required(("verify", True)),), (required(("verify", "15368")),), (required(("verify", 1.0)),),
                       (Pair(("deletion", ())),), Pair(INERT), (required(Pair(("verify", ACTIONS))),),
-                      (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),)):
-            self.assertEqual(grant.refusal(rules, "not-configured", ACTIONS), "grant_unreadable", rules)
+                      (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),),
+                      # A well-formed rule or check first, and a malformed one after it.
+                      INERT + (("", ()),), (("deletion", ()), ("deletion",)),
+                      (required(("verify", ACTIONS), ("", ACTIONS)),), (required(("verify", ACTIONS), ("verify", "1")),)):
+            # Whatever the scan says: a rule in no shape is unreadable before default setup is judged.
+            for scan in ("not-configured", "configured"):
+                self.assertEqual(grant.refusal(rules, scan, ACTIONS), "grant_unreadable", (rules, scan))
         for scan in (None, "", "Configured", "on", Text("configured"), ["configured"]):
             self.assertEqual(grant.refusal(INERT, scan, ACTIONS), "grant_unreadable", scan)
         for actions in (None, 0, -1, True, "15368", 15368.0):
