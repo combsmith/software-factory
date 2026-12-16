@@ -15,12 +15,14 @@ import io
 import json
 import os
 import pathlib
+import random
 import sys
 import tempfile
 import unittest
 import unittest.mock
+import zlib
 
-from adapters import acceptance, effects, github, keyword_spans, records
+from adapters import acceptance, effects, github, keyword_spans, passes, records
 import controller.__main__ as entry
 from controller import configuration, pass_, shared
 from controller import credentials as credentials_
@@ -751,7 +753,7 @@ class Record(unittest.TestCase):
         issue_moved = {"facts": {"item": dict(theirs)}, "title": None, "unread": "pull_moved"}
         first = passed(reads(pulls=[pr(42)], issues=[issue_moved], runs=[run()]), previous=[clean])
         self.assertEqual((first["alerts"], decisions(first), first["record"]["left_out"]),
-                         ([], decisions(alone), [{"item": theirs, "code": "pull_moved"}]))
+                         ([], decisions(alone), [{"item": theirs, "code": "pull_moved", "spans": []}]))
         self.assertEqual(shared.errors(first["record"], "pass"), [])
         again = dict(first["record"], now="2026-10-11T12:55:00Z")
         second = passed(reads(pulls=[pr(42)], issues=[issue_moved], runs=[run()]), previous=[clean, again])
@@ -1013,6 +1015,95 @@ class Record(unittest.TestCase):
         last = ({}, start, {pass_.key(skip["facts"]["item"]): [{"deferred_since": start, "deferred_passes": "2"}]})
         self.assertEqual(pass_.deferral(short(), last, True, "2026-10-11T13:40:00Z"),
                          {"deferred_since": "2026-10-11T13:40:00Z", "deferred_passes": 1})
+
+    def test_an_unread_issue_carries_its_keyword_spans(self):  # issues 985 and 994
+        item, seen = dict(test_issue.ITEM), {"seen_at": test_issue.at(50), "gone_at": None}
+        unread = lambda code, of=item: {"facts": {"item": of}, "title": None, "unread": code}
+
+        def left(read, previous, at=10):
+            out = passed(reads(pulls=[], issues=read), now="2026-10-11T13:%02d:00Z" % at, previous=previous)
+            self.assertEqual(shared.errors(out["record"], "pass"), [])
+            return out["record"]
+        first = left([an_issue(7, linked=[test_issue.pr(11), test_issue.pr(12, keyword=False)])], [], 0)
+        for code in ("issue_budget", "pull_moved", "facts_unanswered"):
+            # Three passes in a row leave the issue unread: each carries what the two records before it gave.
+            kept = [first]
+            for at in (10, 20, 30):
+                kept.append(left([unread(code)], kept[-2:], at))
+                self.assertEqual(kept[-1]["left_out"][0]["spans"], [{"number": 11, "keyword_spans": [seen]}], (code, at))
+            self.assertEqual(keyword_spans.read(kept[-2:], item), ({11: [seen]}, True), code)
+            # The records before unread, or a chain they break, carry nothing: an empty copy would say first sight.
+            self.assertNotIn("spans", left([unread(code)], None)["left_out"][0], code)
+            broken = dict(kept[1], left_out=[{"item": item, "code": "not_facts"}])
+            self.assertNotIn("spans", left([unread(code)], [first, broken], 20)["left_out"][0], code)
+            # With no record before, no pass saw a keyword: the copy is empty.
+            self.assertEqual(left([unread(code)], [])["left_out"][0]["spans"], [], code)
+            # A pull request left out so carries none, nor an entry that names no item.
+            pull = passed(reads(pulls=[unread(code, dict(support.ITEM))], issues=[unread(code, None)]),
+                          now="2026-10-11T13:10:00Z", previous=[first])
+            self.assertEqual([sorted(e) for e in pull["record"]["left_out"]], [["code", "item"]] * 2, code)
+        # Nor does an issue whose facts are no facts, or one listed twice.
+        faults = left([dict(an_issue(7), facts=dict(an_issue(7)["facts"], state="x")), an_issue(8), an_issue(8)], [first])
+        self.assertEqual([(e["code"], sorted(e)) for e in faults["left_out"]],
+                         [("not_facts", ["code", "item"])] + [("listed_twice", ["code", "item"])] * 2)
+
+    def test_carried_keyword_spans_are_bounded(self):  # issue 985
+        # An entry carries at most 25 pull requests of 8 spans each, a record 10,000 spans: one past a bound, none.
+        issue_ = lambda n: dict(test_issue.ITEM, number=n)
+        span = lambda n: {"seen_at": test_issue.at(n % 60), "gone_at": test_issue.at(n % 60)}
+
+        def before(sizes: dict) -> list:
+            return [{"issues": [], "alerts": [], "left_out": [
+                {"item": issue_(n), "code": "issue_budget",
+                 "spans": [{"number": pull + 1, "keyword_spans": [span(i) for i in range(spans)]} for pull in range(pulls)]}
+                for n, (pulls, spans) in sizes.items()]}]
+
+        def carried(pulls, spans, room=10000):
+            entry = pass_.left_entry(issue_(7), "issue_budget", ({}, None, {}), before({7: (pulls, spans)}), room)
+            return sum(len(row["keyword_spans"]) for row in entry["spans"]) if "spans" in entry else None
+        self.assertEqual((pass_.SPANS_PULLS, pass_.SPANS_EACH, pass_.SPANS_RECORD), (25, 8, 10000))
+        self.assertEqual([carried(25, 8), carried(26, 1), carried(1, 9), carried(26, 8)], [200, None, None, None])
+        self.assertEqual([carried(25, 8, 200), carried(25, 8, 199), carried(0, 0, 0)], [200, None, 0])
+        # Counted in the record's order: the fifty-first entry of 200 spans is past it; an empty one after is not.
+        sizes = {n: (25, 8) if n < 52 else (0, 0) for n in range(1, 53)}
+        entries = pass_.left_entries([issue_(n) for n in sizes], ["issue_budget"] * 52, ({}, None, {}), before(sizes))
+        self.assertEqual([n for n, e in zip(sizes, entries) if "spans" not in e], [51])
+        self.assertEqual((sum(len(row["keyword_spans"]) for e in entries for row in e.get("spans", ())), entries[51]["spans"]),
+                         (10000, []))
+        self.assertEqual(pass_.left_entries([issue_(1)], ["issue_budget"], ({}, None, {}), None), [
+            {"item": issue_(1), "code": "issue_budget"}])
+        # The room counts what each entry wrote, not the most one may: sixty entries of one span all carry.
+        small = {n: (1, 1) for n in range(1, 61)}
+        self.assertEqual(sum("spans" in e for e in pass_.left_entries(
+            [issue_(n) for n in small], ["issue_budget"] * 60, ({}, None, {}), before(small))), 60)
+        # A pull request's two spans keep their order through a skip and a read back.
+        two = pass_.left_entry(issue_(7), "issue_budget", ({}, None, {}), before({7: (1, 2)}), 10000)
+        self.assertEqual(two["spans"], [{"number": 1, "keyword_spans": [span(0), span(1)]}])
+        self.assertEqual(keyword_spans.read([{"issues": [], "alerts": [], "left_out": [two]}], issue_(7)),
+                         ({1: [span(0), span(1)]}, True))
+        # A record at the bound is held to its schema.
+        record = dict(json.loads((ROOT / "examples" / "pass.json").read_text()), left_out=entries)
+        self.assertEqual(shared.errors(record, "pass"), [])
+        row = entries[0]["spans"][0]
+        refused = lambda spans: bool(shared.errors(dict(record, left_out=[dict(entries[0], spans=spans)]), "pass"))
+        self.assertEqual([refused([row] * 25), refused([row] * 26), refused([dict(row, keyword_spans=[span(1)] * 9)]),
+                          refused([dict(row, keyword=True)]), refused([dict(row, keyword_spans=[])]),
+                          refused([{"number": 1}]), refused([{"keyword_spans": [span(1)]}]),
+                          refused([dict(row, keyword_spans=[{"seen_at": test_issue.at(1)}])]),
+                          refused([dict(row, keyword_spans=[{"gone_at": test_issue.at(1)}])]),
+                          refused([dict(row, keyword_spans=[dict(span(1), seen_by="x")])])],
+                         [False, True, True, True, True, True, True, True, True, True])
+        # Written as a pass writes it, every time and number its own, such a record stays far under what a pass reads
+        # of one (`adapters/passes.py`), raw and zipped as the upload zips it (deflate, level 6).
+        rand = random.Random(985)
+        when = lambda: (datetime.datetime(2026, 1, 1) + datetime.timedelta(seconds=rand.randrange(10 ** 8))).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        own = [dict(e, spans=[{"number": rand.randrange(10 ** 6, 10 ** 7), "keyword_spans": [
+            {"seen_at": when(), "gone_at": when()} for _ in row["keyword_spans"]]} for row in e["spans"]])
+               if "spans" in e else e for e in entries]
+        written = (json.dumps(dict(record, left_out=own), indent=2, sort_keys=True) + "\n").encode()
+        self.assertLess(len(written) * 2, passes.HELD)
+        self.assertLess(len(zlib.compress(written, 6)) * 4, github.PASSED)
 
 
 class Context(unittest.TestCase):
@@ -1924,8 +2015,8 @@ class Issues(unittest.TestCase):
         home = support.ITEM["repo"]
         budget = lambda n: {"facts": {"item": {"repo": home, "type": "issue", "number": n}}, "title": None, "unread": "issue_budget"}
         out, plain = passed(reads(issues=[an_issue(7), budget(8), budget(9)])), passed(reads(issues=[an_issue(7)]))
-        self.assertEqual(out["record"]["left_out"], [{"item": {"repo": home, "type": "issue", "number": n}, "code": "issue_budget"}
-                                                     for n in (8, 9)])
+        self.assertEqual(out["record"]["left_out"], [{"item": {"repo": home, "type": "issue", "number": n}, "code": "issue_budget",
+                                                      "spans": []} for n in (8, 9)])
         self.assertEqual(set(out["alerts"]) ^ set(plain["alerts"]), {"issue_budget_spent"})
         self.assertEqual(out["record"]["alerts"], sorted(out["alerts"]))
         self.assertEqual([d["item"]["type"] for d in decisions(out)], ["pull_request", "issue"])
@@ -2286,7 +2377,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.passes, "records", lambda *a: [before]), \
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
-                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             code, _, files, _ = self.run_entry(Hub(table))
         self.assertEqual(code, 0)
@@ -2312,7 +2403,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.passes, "records", lambda *a: [kept, dict(kept, runs=[])]), \
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
-                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.records, "runs", runs):
             code, _, files, _ = self.run_entry(Hub(table))
@@ -2373,7 +2464,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry, "reader", told), \
                     unittest.mock.patch.object(entry.seen_, "read", lambda *a: ([], [], True)), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
-                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": whole}):
                 code, _, files, _ = self.run_entry(Hub(self.table(numbers=sorted(names))))
             self.assertEqual(code, 0)
@@ -2425,7 +2516,7 @@ class Entry(unittest.TestCase):
 
         def applied_read(transport, repo, runs, since, known, sleep):
             efforts["runs"], efforts["sleeps"] = (repo, since, known), efforts.get("sleeps", []) + [sleep]
-            return {"applied": [], "read": ["r_01JA7Q"], "at": {}, "whole": True}
+            return {"applied": [], "read": ["r_01JA7Q"], "at": {}, "items": {}, "whole": True}
 
         def written_read(transport, repo, branch, poller, own, since, known, sleep):
             efforts["passes"], efforts["sleeps"] = (repo, branch, poller, own, since, known), efforts.get("sleeps", []) + [sleep]
@@ -2529,7 +2620,7 @@ class Entry(unittest.TestCase):
         dated_table[("GET", "/repos/%s/pulls/7/later" % self.HOME)] = pull
         with unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
                 unittest.mock.patch.object(entry.seen_, "read", whole), unittest.mock.patch.object(entry.seen_, "pushes", pushes), \
-                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             _, _, files, _ = self.run_entry(Hub(dated_table))
         self.assertNotIn("reconciliation_unreadable", files["pass.json"]["alerts"])
@@ -2537,7 +2628,7 @@ class Entry(unittest.TestCase):
         for runs_whole, passes_whole in ((False, True), (True, False)):
             with unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
                     unittest.mock.patch.object(entry.seen_, "read", whole), unittest.mock.patch.object(entry.seen_, "pushes", pushes), \
-                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": runs_whole}), \
+                    unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": runs_whole}), \
                     unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": passes_whole}):
                 _, _, files, _ = self.run_entry(Hub(dated_table))
             self.assertIn("reconciliation_unreadable", files["pass.json"]["alerts"], (runs_whole, passes_whole))
@@ -2641,7 +2732,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry.seen_, "read", read), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                     unittest.mock.patch.object(entry.applied, "effects",
-                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written",
                                                lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
                 code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7, 8])))
@@ -2937,7 +3028,8 @@ class Entry(unittest.TestCase):
                                                     "combsmith-sf-business-analyst[bot]"})
         item = lambda n: {"repo": self.HOME, "type": "issue", "number": n}
         self.assertEqual([e["decision"]["item"] for e in record["issues"]], [item(5)])
-        self.assertEqual(record["left_out"], [{"item": item(6), "code": "pull_moved"}, {"item": item(9), "code": "facts_unanswered"}])
+        self.assertEqual(record["left_out"], [{"item": item(6), "code": "pull_moved", "spans": []},
+                                              {"item": item(9), "code": "facts_unanswered", "spans": []}])
         self.assertIn("facts_unreadable", record["alerts"])
         self.assertEqual([r for r in record["reads"] if r["read"] == "facts"], [{"read": "facts", "date": "2026-10-12T11:59:30Z", "age": 2}])
         shown = [i for i in files["view/items.json"]["items"] if i["url"].endswith("/issues/5")]
@@ -2977,7 +3069,8 @@ class Entry(unittest.TestCase):
         # each listed is left out as unread; the pull requests are decided as ever (issue 901).
         code, printed, files = entry_with([5, 8], recorded=False)
         self.assertEqual((code, spied["read"], files["pass.json"]["issues"]), (0, [], []))
-        self.assertEqual(files["pass.json"]["left_out"], [{"item": item(n), "code": "facts_unanswered"} for n in (5, 8)])
+        self.assertEqual(files["pass.json"]["left_out"], [{"item": item(n), "code": "facts_unanswered", "spans": []}
+                                                          for n in (5, 8)])
         self.assertEqual(len(files["pass.json"]["pull_requests"]), 1)
         # They were handed to the port as none to leave out, never as unread: it cannot take that (Carbon, Kimi).
         self.assertEqual(spied["listed"], [(self.HOME, since, ())])
@@ -3006,7 +3099,7 @@ class Entry(unittest.TestCase):
         self.assertEqual((code, [n for _, n, _ in spied["read"]]), (0, [3, 5, 9]))
         self.assertEqual(spied["controller"], [(CONTROLLER["accounts"]["controller"]["id"], "Bot")] * 3)
         self.assertEqual(([e["decision"]["item"] for e in files["pass.json"]["issues"]], files["pass.json"]["left_out"]),
-                         ([item(5)], [{"item": item(9), "code": "facts_unanswered"}]))
+                         ([item(5)], [{"item": item(9), "code": "facts_unanswered", "spans": []}]))
         # With no Controller App named the port is handed none, and nothing is told as its tracking issue.
         def unnamed(root, release):
             found = served(root, release)
@@ -3223,7 +3316,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry.seen_, "read", read), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                     unittest.mock.patch.object(entry.applied, "effects", lambda *a, **k: order.append("applied") or {
-                        "applied": [], "read": [], "at": {}, "whole": True}), \
+                        "applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written", lambda *a, **k: order.append("passes") or {
                         "written": [], "read": [], "at": {}, "whole": recorded}):
                 code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7])))
@@ -3341,7 +3434,7 @@ class Entry(unittest.TestCase):
                     unittest.mock.patch.object(entry.seen_, "read", read), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                     unittest.mock.patch.object(entry.applied, "effects",
-                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                               lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                     unittest.mock.patch.object(entry.passes, "written",
                                                lambda *a, **k: {"written": tracking if tracked else [], "read": [], "at": {},
                                                                 "whole": recorded}):
@@ -3579,7 +3672,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                 unittest.mock.patch.object(entry.applied, "effects",
-                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written",
                                            lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7])))
@@ -4139,7 +4232,7 @@ class Entry(unittest.TestCase):
                 unittest.mock.patch.object(entry.seen_, "read", read), \
                 unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
                 unittest.mock.patch.object(entry.applied, "effects",
-                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "whole": True}), \
+                                           lambda *a, **k: {"applied": [], "read": [], "at": {}, "items": {}, "whole": True}), \
                 unittest.mock.patch.object(entry.passes, "written",
                                            lambda *a, **k: {"written": [], "read": [], "at": {}, "whole": True}):
             code, _, files, _ = self.run_entry(Hub(self.table(numbers=[7])))
@@ -4524,7 +4617,8 @@ class Entry(unittest.TestCase):
         def effects(transport, *args, **kwargs):
             for path in (listed, artifact, artifact):
                 transport.send({"method": "GET", "path": path})
-            return {"applied": [], "read": [], "at": {}, "whole": True}
+            return {"applied": [{"run": "r_01JA7Q"}], "read": ["r_01JA7Q"], "at": {"r_01JA7Q": "2026-10-11T05:00:00Z"},
+                    "items": {"r_01JA7Q": {"repo": "o/r", "type": "pull_request", "number": 42}}, "whole": True}
 
         def written(transport, *args, **kwargs):
             for path in (listed, listed, artifact):
@@ -4536,8 +4630,11 @@ class Entry(unittest.TestCase):
             # The passes' records are read before the issues are listed, the Runs' after the writes are seen (issue 837).
             from_passes = entry.recorded_passes(Answers(), config, 777, [], "2026-10-11T06:00:00Z", lambda s: None,
                                                 entry.Stages(ticking(), said))
-            entry.recorded_effects(Answers(), config, None, [], "2026-10-11T06:00:00Z", from_passes, lambda s: None,
-                                   entry.Stages(ticking(), said))
+            both = entry.recorded_effects(Answers(), config, None, [], "2026-10-11T06:00:00Z", from_passes, lambda s: None,
+                                          entry.Stages(ticking(), said))
+        # Each Run's item reaches reconciliation beside its record (issue 381).
+        self.assertEqual(both["items"], {"r_01JA7Q": {"repo": "o/r", "type": "pull_request", "number": 42}})
+        self.assertEqual((both["applied"], both["read"]["runs"]), ([{"run": "r_01JA7Q"}], ["r_01JA7Q"]))
         lines = [json.loads(line) for line in said.getvalue().splitlines()]
         self.assertEqual([(l["stage"], l.get("count")) for l in lines],
                          [("poller", None), ("poller_list", 2), ("poller_artifacts", 1),

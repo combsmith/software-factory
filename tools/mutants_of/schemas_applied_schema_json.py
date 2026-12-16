@@ -20,4 +20,11 @@ MUTANTS = [
      '              "token_not_minted",\n', '', ('tests.test_steps.Apply.test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run',)),
     ('applied/1 records no advisory revocation unconfirmed', 'schemas/applied.schema.json',
      '"not_read_back",\n              "token_not_revoked"\n', '"not_read_back"\n', ('tests.test_steps.Apply.test_apply_shows_each_advisory_result_held_as_its_own_neutral_check_run',)),
+    # Issue 1848: the three codes of apply's own for advice withheld and a failed dependency.
+    ('applied/1 records no advisory Result without its digest', 'schemas/applied.schema.json',
+     '              "advice_no_digest",\n', '', ('tests.test_steps.Apply.test_apply_tells_advice_withheld_and_a_failed_dependency_apart',)),
+    ('applied/1 records no advisory Result not delivered', 'schemas/applied.schema.json',
+     '              "advice_not_delivered",\n', '', ('tests.test_steps.Apply.test_apply_tells_advice_withheld_and_a_failed_dependency_apart',)),
+    ('applied/1 records no advisory Lens of a failed dependency', 'schemas/applied.schema.json',
+     '              "dependency_failed",\n', '', ('tests.test_steps.Apply.test_apply_tells_advice_withheld_and_a_failed_dependency_apart',)),
 ]

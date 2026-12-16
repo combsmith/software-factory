@@ -25,6 +25,7 @@ KNOWN = dict(ACCOUNTS, controller={"id": 5000001, "type": "Bot", "login": "combs
              lenses=[{"lens": "pr-review", "login": "combsmith-sf-pr-review[bot]", "id": 5000002}])
 # The pass job's token's account, once it is set: dispatches are reconciled from then on (ruling 2).
 TOKEN = dict(KNOWN, workflow_token={"id": 5000003, "type": "Bot"})
+QUEUED = dict(KNOWN, queue={"id": 5000009, "type": "Bot", "login": "combsmith-sf-queue[bot]"})
 
 
 def wrote(by, kind, key=None, item=ITEM, at="2026-10-11T12:00:00Z") -> dict:
@@ -49,8 +50,11 @@ def written(*writes) -> dict:
                         "reason": None} for i, (t, item, r, k, state) in enumerate(writes)]}
 
 
-def recorded(applied_=(), written_=(), whole=True) -> dict:
-    return {"applied": list(applied_), "written": list(written_), "whole": whole}
+def recorded(applied_=(), written_=(), whole=True, items=None) -> dict:
+    told = {a["run"]: ITEM for a in applied_ if isinstance(a.get("run"), str)} if items is None else items
+    # Each Run began when `wrote` says its write was made, so a credit it gave its item fits that write (issue 1982).
+    began = {a["run"]: wrote(None, None)["at"] for a in applied_ if isinstance(a.get("run"), str)}
+    return {"applied": list(applied_), "written": list(written_), "whole": whole, "items": told, "at": began}
 
 
 def records(*runs) -> list:
@@ -64,6 +68,10 @@ NOTHING = object()
 def check(s, e=NOTHING, r=NOTHING, before=(), accounts=KNOWN) -> dict:
     return reconcile.reconcile(s, recorded() if e is NOTHING else e, records() if r is NOTHING else r, list(before),
                                accounts)
+
+
+def with_queue(*given, **named) -> dict:
+    return check(*given, **dict({"accounts": QUEUED}, **named))
 
 
 def kinds(found) -> list:
@@ -106,21 +114,24 @@ class Matching(unittest.TestCase):
             done = applied() if advisory is None else dict(applied(), advisory=advisory)
             self.assertEqual(kinds(check(seen(write), recorded([done]))), [("pr-review", "check_run")], advisory)
 
-    def test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded(self):  # issue 389
-        # No Role resolves a thread: the queue App does, as the Kernel's act, which the pass records as a write. Its
-        # resolution is matched to that write by the thread's id; one the pass did not record, recorded on another
-        # thread or as not landed, alarms, and so does any Role's, whatever it recorded.
-        accounts = dict(KNOWN, queue={"id": 5000009, "type": "Bot", "login": "combsmith-sf-queue[bot]"})
-        act = written(("resolve_thread", ITEM, None, "PRRT_t", "applied"))
-        self.assertEqual(check(seen(wrote("queue", "resolution", "PRRT_t")), recorded(written_=[act]),
-                               accounts=accounts)["unmatched"], [])
-        for other in (recorded(), recorded(written_=[written(("resolve_thread", ITEM, None, "PRRT_u", "applied"))]),
-                      recorded(written_=[written(("resolve_thread", ITEM, None, "PRRT_t", "failed"))]),
+    def test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded(self):  # issue 389, decision 1966
+        # No Role resolves a thread: the queue App does, as the Kernel's act, which its own Run records. Its resolution
+        # is matched to that by the thread's id; one no Run recorded, on another thread, not landed, or that a pass
+        # alone recorded, alarms, and so does any Role's.
+        accounts = QUEUED
+        act = applied(("resolve_thread", "PRRT_t", "applied"))
+        for done in (act, applied(("resolve_thread", "PRRT_u", "failed"), ("resolve_thread", "PRRT_t", "already_applied"))):
+            found = check(seen(wrote("queue", "resolution", "PRRT_t")), recorded([done]), accounts=accounts)
+            self.assertEqual((found["unmatched"], found["short"]), ([], False), done)
+        for other in (recorded(), recorded([applied(("resolve_thread", "PRRT_u", "applied"))]),
+                      recorded([applied(("resolve_thread", "PRRT_t", "failed"))]),
+                      recorded(written_=[written(("resolve_thread", ITEM, None, "PRRT_t", "applied"))]),
                       recorded(written_=[written(("not_built", ITEM, None, None, "refused"))])):
             found = check(seen(wrote("queue", "resolution", "PRRT_t")), other, accounts=accounts)
             self.assertEqual(kinds(found), [("queue", "resolution")], other)
-        found = check(seen(wrote("pr-review", "resolution", "PRRT_t")), recorded(written_=[act]), accounts=accounts)
-        self.assertEqual(kinds(found), [("pr-review", "resolution")])
+        for by in ("pr-review", "controller"):
+            found = check(seen(wrote(by, "resolution", "PRRT_t")), recorded([act]), accounts=accounts)
+            self.assertEqual(kinds(found), [(by, "resolution")])
         # Until the queue App's account is set (issue 381) it is no identity, and leaves nothing short; once set, what
         # was seen tells its account as the queue App.
         told = dict(seen_.identities(KNOWN)[0])
@@ -141,29 +152,65 @@ class Matching(unittest.TestCase):
         for other in (None, "CR_t"):
             self.assertEqual(kinds(check(seen(wrote("controller", "check_run", other)), recorded(written_=[status]))),
                              [("controller", "check_run")], other)
-        dequeue = written(("dequeue", ITEM, None, "PR_node", "applied"))
-        self.assertEqual(check(seen(wrote("controller", "dequeue")), recorded(written_=[dequeue]))["unmatched"], [])
-        # A dequeue GitHub gives no key for is matched by its item, one recorded for each: a second alarms.
-        twice = seen(wrote("controller", "dequeue"), wrote("controller", "dequeue", at="2026-10-11T12:05:00Z"))
-        self.assertEqual(kinds(check(twice, recorded(written_=[dequeue]))), [("controller", "dequeue")])
-        self.assertEqual(check(twice, recorded(written_=[dequeue, dequeue]))["unmatched"], [])
         # A status the pass recorded as failed or refused landed nothing the pass can claim: its write is unmatched.
         for state in ("failed", "refused", "superseded"):
             not_landed = written(("status_on_item", ITEM, None, "CR_s", state))
             self.assertEqual(kinds(check(seen(wrote("controller", "check_run", "CR_s")), recorded(written_=[not_landed]))),
                              [("controller", "check_run")], state)
-            not_landed = written(("dequeue", ITEM, None, "PR_node", state))
-            self.assertEqual(kinds(check(seen(wrote("controller", "dequeue")), recorded(written_=[not_landed]))),
-                             [("controller", "dequeue")], state)
-        # A dequeue recorded for another item, or of no item; an enqueue or a label, which no write serves yet; a merge,
-        # and an act on the timeline no write makes, alarm.
-        self.assertEqual(kinds(check(seen(wrote("controller", "dequeue", item=OTHER)), recorded(written_=[dequeue]))),
-                         [("controller", "dequeue")])
-        self.assertEqual(kinds(check(seen(wrote("controller", "dequeue", item=None)), recorded(written_=[dequeue]))),
-                         [("controller", "dequeue")])
-        for kind in ("enqueue", "label", "merge", "review", "approval", "close", "dismissal", "force_push"):
-            self.assertEqual(kinds(check(seen(wrote("controller", kind)), recorded(written_=[dequeue]))),
+        # A dequeue or an enqueue, the queue App's alone; a label, which no write serves yet; a merge, and an act on
+        # the timeline no write makes, alarm.
+        dequeue = written(("dequeue", ITEM, None, "PR_node", "applied"))
+        done = applied(("dequeue", "PR_node", "applied"), ("enqueue", "PR_node", "applied"))
+        for kind in ("dequeue", "enqueue", "label", "merge", "review", "approval", "close", "dismissal", "force_push"):
+            self.assertEqual(kinds(with_queue(seen(wrote("controller", kind)), recorded([done], [dequeue]))),
                              [("controller", kind)], kind)
+
+    def test_an_enqueue_or_a_dequeue_is_the_queue_apps_matched_by_its_item_to_what_its_run_recorded(self):  # decision 1966
+        late = "2026-10-11T12:05:00Z"
+        for kind, other in (("enqueue", "dequeue"), ("dequeue", "enqueue")):
+            done, once, twice = applied((kind, "PR_node", "applied")), seen(wrote("queue", kind)), seen(
+                wrote("queue", kind), wrote("queue", kind, at=late))
+            found = with_queue(once, recorded([done]))
+            self.assertEqual((found["unmatched"], found["short"]), ([], False))
+            # It is matched by its item, one recorded for each: a second alarms.
+            self.assertEqual(kinds(with_queue(twice, recorded([done]))), [("queue", kind)])
+            both = recorded([done, dict(done, run="r_01JA7R")])
+            self.assertEqual(with_queue(twice, both)["unmatched"], [])
+            # A Run makes one act: its record of the same act twice is counted once.
+            again = recorded([applied((kind, "PR_node", "applied"), (kind, "PR_node", "applied"))])
+            self.assertEqual(kinds(with_queue(twice, again)), [("queue", kind)])
+            # Each Run's is counted on its own item: one of two Runs on another item covers one, not both.
+            apart = recorded([done, dict(done, run="r_01JA7R")], items={done["run"]: ITEM, "r_01JA7R": OTHER})
+            self.assertEqual(kinds(with_queue(twice, apart)), [("queue", kind)])
+            apart = recorded([done, dict(done, run="r_01JA7R")], items={done["run"]: OTHER, "r_01JA7R": ITEM})
+            self.assertEqual(kinds(with_queue(twice, apart)), [("queue", kind)])
+            # One not landed, of the other act, of another item's Run, or a pass's own, matches nothing.
+            # One found done already wrote nothing, so it credits no write on its item, with or without a key.
+            for state in ("already_applied", "failed", "refused", "superseded"):
+                for node in ("PR_node", None):
+                    self.assertEqual(kinds(with_queue(once, recorded([applied((kind, node, state))]))), [("queue", kind)], state)
+            written_ = written(("dequeue", ITEM, None, "PR_node", "applied"))
+            for record in (recorded(), recorded([applied((other, "PR_node", "applied"))]), recorded([done], items={done["run"]: OTHER}),
+                           recorded(written_=[written_])):
+                found = with_queue(once, record)
+                self.assertEqual((kinds(found), found["short"]), ([("queue", kind)], False), record)
+            for item in (OTHER, None):
+                self.assertEqual(kinds(with_queue(seen(wrote("queue", kind, item=item)), recorded([done]))), [("queue", kind)], item)
+            # A Run whose item is not told is short, and not counted.
+            for item in ({}, {done["run"]: None}, {done["run"]: "x"}, {done["run"]: dict(ITEM, number="42")},
+                         {done["run"]: dict(ITEM, number=True)}, {done["run"]: dict(ITEM, repo=None)}, {done["run"]: {k: ITEM[k] for k in ITEM if k != "repo"}},
+                         {done["run"]: dict(ITEM, repo=[ITEM["repo"]])},
+                         {done["run"]: dict(ITEM, type="discussion")}, {"r_01JA7R": ITEM}, None):
+                record = recorded([done], items=item) if item is not None else {"applied": [done], "written": [], "whole": True}
+                found = with_queue(once, record)
+                self.assertEqual((kinds(found), found["short"]), ([("queue", kind)], True), item)
+                self.assertEqual(with_queue(seen(), dict(record, applied=[applied((kind, "PR_node", "failed"))]))["short"], False, item)
+            # No other identity's is matched; while a Run on its item runs, it is short.
+            for by in ("controller", "pr-review", "approver"):
+                self.assertEqual(kinds(with_queue(seen(wrote(by, kind)), recorded([done]))), [(by, kind)], by)
+            running = [{"run": "r_01JA7Q", "item": ITEM, "started_at": "2026-10-10T23:59:00Z", "status": "in_progress"}]
+            found = with_queue(once, recorded(), running)
+            self.assertEqual((found["unmatched"], found["short"]), ([], True))
 
     def test_a_write_no_identity_may_make_alarms_whatever_was_recorded(self):  # decision 0005
         # The machine user only approves: a push, a review that is not an approval, a comment or a resolution alarms,
@@ -2186,8 +2233,9 @@ class Carried(unittest.TestCase):
         self.assertEqual(reconcile.waiting_long(waiting, dict(seen(), whole="yes"), ITEM["repo"]), [])
 
     def test_what_a_pass_read_matches_a_write_in_the_passes_after_it_for_the_window(self):
-        read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed")),
-                            written_=[written(("dequeue", ITEM, None, None, "applied"), ("status_on_item", ITEM, None, "S", "applied"),
+        read = self.effects(applied(("approve", "K", "applied"), ("comment", "L", "already_applied"), ("comment", "M", "failed"),
+                                    ("dequeue", "PR_n", "applied")),
+                            written_=[written(("status_on_item", ITEM, None, "S", "applied"),
                                               ("dispatch_run", ITEM, self.RUN, None, "sent"))],
                             runs=[self.RUN], passes=[{"id": 41, "attempt": 1}], at={self.RUN: self.MADE, "p_01JA7Q": self.MADE})
         held = reconcile.carried([], read, seen(), self.NOW, [7])
@@ -2207,25 +2255,34 @@ class Carried(unittest.TestCase):
         self.assertEqual(reconcile.owed(before), [7])
         # Nothing new is read, and what was carried still matches each write; a key no one recorded does not.
         writes = (wrote("approver", "approval", "K"), wrote("pr-review", "comment", "L"), wrote("controller", "check_run", "S"),
-                  wrote("controller", "dequeue"))
-        found = check(seen(*writes), self.effects(), before=before)
+                  wrote("queue", "dequeue"))
+        found = with_queue(seen(*writes), self.effects(), before=before)
         self.assertEqual((found["unmatched"], found["short"]), ([], False))
-        self.assertEqual(kinds(check(seen(wrote("pr-review", "comment", "M")), self.effects(), before=before)), [("pr-review", "comment")])
+        self.assertEqual(kinds(with_queue(seen(wrote("pr-review", "comment", "M")), self.effects(), before=before)), [("pr-review", "comment")])
         # A dequeue is matched as many times as it was recorded, what it read this pass and what was carried together.
-        self.assertEqual(kinds(check(seen(wrote("controller", "dequeue"), wrote("controller", "dequeue")), self.effects(), before=before)),
-                         [("controller", "dequeue")])
-        self.assertEqual(check(seen(wrote("controller", "dequeue"), wrote("controller", "dequeue")),
-                               self.effects(written_=[written(("dequeue", ITEM, None, None, "applied"))]), before=before)["unmatched"], [])
+        self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue"), wrote("queue", "dequeue")), self.effects(), before=before)),
+                         [("queue", "dequeue")])
+        self.assertEqual(with_queue(seen(wrote("queue", "dequeue"), wrote("queue", "dequeue")),
+                               self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: self.MADE}), before=before)["unmatched"], [])
+        # A credit whose Run's start cannot be read spends none (issue 1982).
+        self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue"), wrote("queue", "dequeue")),
+                                          self.effects(applied(("dequeue", "PR_n", "applied"))), before=before)), [("queue", "dequeue")])
+        # An enqueue is carried as a dequeue is, and matches no dequeue.
+        queued = reconcile.carried([], self.effects(applied(("enqueue", "PR_n", "applied")), at={self.RUN: self.MADE}), seen(), self.NOW)
+        self.assertEqual([(i["type"], i["count"]) for i in queued["items"]], [("enqueue", 1)])
+        then = [{"now": self.NOW, "pull_requests": [], "reconciled": queued}]
+        self.assertEqual(with_queue(seen(wrote("queue", "enqueue")), self.effects(), before=then)["unmatched"], [])
+        self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue")), self.effects(), before=then)), [("queue", "dequeue")])
         # A dispatch it read is carried too.
         run = {"run": self.RUN, "item": ITEM, "started_at": self.MADE, "status": "completed"}
-        self.assertEqual(check(seen(), self.effects(), [run], before=before, accounts=TOKEN)["unmatched"], [])
-        self.assertEqual(kinds(check(seen(), self.effects(), [dict(run, run="r_01JA7R")], before=before, accounts=TOKEN)),
+        self.assertEqual(with_queue(seen(), self.effects(), [run], before=before, accounts=TOKEN)["unmatched"], [])
+        self.assertEqual(kinds(with_queue(seen(), self.effects(), [dict(run, run="r_01JA7R")], before=before, accounts=TOKEN)),
                          [("workflow_token", "dispatch")])
         # The next pass's carries what it read after what it was handed, each kind of it, and one with nothing new carries
         # it all on, owing what it itself could not read and no more.
-        more = self.effects(applied(("comment", "N", "applied")),
-                            written_=[written(("dequeue", ITEM, None, None, "applied"), ("dispatch_run", ITEM, "r_01JA7R", None, "sent"))],
-                            runs=["r_01JA7R"], passes=[{"id": 42, "attempt": 1}])
+        more = self.effects(applied(("comment", "N", "applied"), ("dequeue", "PR_n", "applied")),
+                            written_=[written(("dispatch_run", ITEM, "r_01JA7R", None, "sent"))],
+                            runs=["r_01JA7R"], passes=[{"id": 42, "attempt": 1}], at={self.RUN: self.MADE})
         again = reconcile.carried(before, more, seen(), self.NEXT)
         self.assertEqual(again["runs"], held["runs"] + [{"id": "r_01JA7R", "at": self.NEXT}])
         self.assertEqual(again["passes"], held["passes"] + [{"id": 42, "attempt": 1, "at": self.NEXT}])
@@ -2247,31 +2304,77 @@ class Carried(unittest.TestCase):
         out = reconcile.carried(before, self.effects(), seen(), self.NOW)
         self.assertEqual((out["runs"], out["passes"], [k["key"] for k in out["keys"]], out["items"], [d["run"] for d in out["dispatched"]]),
                          ([held["runs"][1]], [held["passes"][1]], ["NEW"], [], ["r_01JA01"]))
-        self.assertEqual(check(seen(wrote("pr-review", "comment", "NEW")), self.effects(), before=before)["unmatched"], [])
-        self.assertEqual(kinds(check(seen(wrote("pr-review", "comment", "OLD")), self.effects(), before=before)), [("pr-review", "comment")])
-        self.assertEqual(kinds(check(seen(wrote("controller", "dequeue")), self.effects(), before=before)), [("controller", "dequeue")])
+        self.assertEqual(with_queue(seen(wrote("pr-review", "comment", "NEW")), self.effects(), before=before)["unmatched"], [])
+        self.assertEqual(kinds(with_queue(seen(wrote("pr-review", "comment", "OLD")), self.effects(), before=before)), [("pr-review", "comment")])
+        self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue")), self.effects(), before=before)), [("queue", "dequeue")])
         dropped = {"run": "r_01JA00", "item": ITEM, "started_at": self.MADE, "status": "completed"}
-        self.assertEqual(kinds(check(seen(), self.effects(), [dropped], before=before, accounts=TOKEN)), [("workflow_token", "dispatch")])
+        self.assertEqual(kinds(with_queue(seen(), self.effects(), [dropped], before=before, accounts=TOKEN)), [("workflow_token", "dispatch")])
         # A record first read late is dropped by when it was made: its credit does not outlast its own write. It is kept for
         # an hour past that, as the write it records came after its record's run began, and no more.
-        at = lambda when: self.effects(written_=[written(("dequeue", ITEM, None, None, "applied"))], at={"p_01JA7Q": when})
+        at = lambda when: self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: when})
         too_late = reconcile.carried([], at("2026-10-09T00:00:00Z"), seen(), self.NOW)
         self.assertEqual(reconcile.carried([{"reconciled": too_late}], self.effects(), seen(), self.NEXT)["items"], [])
         hour = "2026-10-10T23:00:00Z"
         self.assertEqual(SINCE, "2026-10-11T00:00:00Z")
         edge = reconcile.carried([], at(hour), seen(), self.NOW)
         self.assertEqual(len(reconcile.carried([{"reconciled": edge}], self.effects(), seen(), self.NEXT)["items"]), 1)
-        self.assertEqual(check(seen(wrote("controller", "dequeue")), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": edge}])["unmatched"], [])
+        self.assertEqual(with_queue(seen(wrote("queue", "dequeue", at=SINCE)), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": edge}])["unmatched"], [])
         past = reconcile.carried([], at("2026-10-10T22:59:59Z"), seen(), self.NOW)
         self.assertEqual(reconcile.carried([{"reconciled": past}], self.effects(), seen(), self.NEXT)["items"], [])
-        self.assertEqual(kinds(check(seen(wrote("controller", "dequeue")), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": past}])),
-                         [("controller", "dequeue")])
+        for at in (SINCE, "2026-10-10T23:59:59Z"):
+            self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=at)), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": past}])),
+                             [("queue", "dequeue")], at)
         # A key read long after its Run began still matches its write: it is dropped by when it was read.
         read_late = reconcile.carried([], self.effects(applied(("comment", "K", "applied")), at={self.RUN: "2026-10-09T00:00:00Z"}), seen(), self.NOW)
-        self.assertEqual(check(seen(wrote("pr-review", "comment", "K")), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": read_late}])["unmatched"], [])
-        # A stamp that is no time is read as now: it is never read as older than it is.
-        odd = reconcile.carried([], self.effects(written_=[written(("dequeue", ITEM, None, None, "applied"))], at={"p_01JA7Q": "x"}), seen(), self.NOW)
-        self.assertEqual(odd["items"][0]["at"], self.NOW)
+        self.assertEqual(with_queue(seen(wrote("pr-review", "comment", "K")), self.effects(), before=[{"now": self.NOW, "pull_requests": [], "reconciled": read_late}])["unmatched"], [])
+
+    def test_an_item_credit_is_spent_only_by_a_write_in_the_hour_from_when_its_run_began(self):  # issue 1982
+        # A credit is stamped with when its Run began, and spent only by a write on its item from then to `LATE` after.
+        # So for an enqueue; and a write at no day spends none.
+        for act in ("dequeue", "enqueue"):
+            read = reconcile.carried([], self.effects(applied((act, "PR_n", "applied")), at={self.RUN: self.MADE}), seen(), self.NOW)
+            for at, spent in ((self.MADE, True), ("2026-10-11T13:00:00Z", True), ("2026-10-11T13:00:01Z", False),
+                              ("2026-10-11T11:59:59Z", False), (None, False), ("2026-02-31T12:00:00Z", False)):
+                found = with_queue(seen(wrote("queue", act, at=at)), self.effects(),
+                                   before=[{"now": self.NOW, "pull_requests": [], "reconciled": read}])
+                self.assertEqual(kinds(found), [] if spent else [("queue", act)], (act, at))
+        read = reconcile.carried([], self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: self.MADE}), seen(), self.NOW)
+        before = [{"now": self.NOW, "pull_requests": [], "reconciled": read}]
+        # A carried `count` of two spends two writes, not three.
+        twice = [{"now": self.NOW, "pull_requests": [], "reconciled": dict(self.NONE, items=[
+            {"type": "dequeue", "item": URL, "count": 2, "at": self.MADE}])}]
+        times = [wrote("queue", "dequeue", key, at="2026-10-11T%s:00Z" % t) for key, t in (("a", "12:10"), ("b", "12:20"), ("c", "12:30"))]
+        self.assertEqual(with_queue(seen(*times[:2]), self.effects(), before=twice)["unmatched"], [])
+        self.assertEqual([u["key"] for u in with_queue(seen(*times), self.effects(), before=twice)["unmatched"]], ["c"])
+        # A Run whose start is no time, or not in the one format, has a credit that spends nothing, now or carried.
+        for start in ("x", "2026-10-11T12:0:00Z", "2026-02-31T12:00:00Z"):
+            loose = self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: start})
+            self.assertEqual(reconcile.carried([], loose, seen(), self.NOW)["items"], [], start)
+            self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=self.MADE)), loose)), [("queue", "dequeue")], start)
+        # Its event has left the window while the credit is still carried: a second event a day later does not spend it.
+        later = dict(seen(), since="2026-10-11T12:30:00Z", writes=[wrote("queue", "dequeue", at="2026-10-12T12:10:00Z")])
+        self.assertEqual(len(reconcile.carried(before, self.effects(), later, self.NEXT)["items"]), 1)
+        self.assertEqual(kinds(with_queue(later, self.effects(), before=before)), [("queue", "dequeue")])
+        # Two credits and two writes, each write fitting one at least: both are spent, whatever order the writes are seen in.
+        two = self.effects(applied(("dequeue", "PR_n", "applied")), dict(applied(("dequeue", "PR_n", "applied")), run="r_01JA7R"),
+                           at={self.RUN: self.MADE, "r_01JA7R": "2026-10-11T12:30:00Z"})
+        # Each in its turn spends the oldest credit it fits, so a later write keeps the newer one.
+        for times in (("12:40", "12:20"), ("12:40", "13:10")):
+            writes = [wrote("queue", "dequeue", at="2026-10-11T%s:00Z" % t) for t in times]
+            for runs in (two, dict(two, applied=two["applied"][::-1])):
+                for order in (writes, writes[::-1]):
+                    self.assertEqual(with_queue(seen(*order), runs)["unmatched"], [], times)
+        # One credit and two writes it fits: the earlier write spends it, whatever order they are seen in.
+        early, late = (wrote("queue", "dequeue", key, at="2026-10-11T%s:00Z" % t) for key, t in (("early", "12:20"), ("late", "12:40")))
+        for order in ((late, early), (early, late)):
+            self.assertEqual([u["key"] for u in with_queue(seen(*order), self.effects(applied(("dequeue", "PR_n", "applied")),
+                             at={self.RUN: self.MADE}))["unmatched"]], ["late"])
+        # A stamp in the one format that is no day, as 31 February or November, before the window or in it, is dropped, never read.
+        for at in ("2026-02-31T12:00:00Z", "2026-11-31T12:00:00Z"):
+            bad = [{"now": self.NOW, "pull_requests": [], "reconciled": dict(self.NONE, items=[
+                {"type": "dequeue", "item": URL, "count": 1, "at": at}])}]
+            self.assertEqual(reconcile.carried(bad, self.effects(), seen(), self.NEXT)["items"], [], at)
+            self.assertEqual(kinds(with_queue(seen(wrote("queue", "dequeue", at=SINCE)), self.effects(), before=bad)), [("queue", "dequeue")], at)
 
     def test_a_pull_request_that_left_is_kept_until_the_window_passes_it(self):  # issue 787
         # Each pull request a pass first reads as left is stamped with now, whatever else could be read; the next passes
@@ -2326,12 +2429,13 @@ class Carried(unittest.TestCase):
             self.assertNotEqual(validate(dict(record, reconciled=odd), SCHEMAS["pass"], schemas=SCHEMAS), [], odd)
 
     def test_a_record_too_wide_for_the_pass_record_leaves_it_short_and_never_refuses_a_pass(self):
-        # applied/1's key is wider than what a pass record carries, and written/1 refuses a repo a pass record cannot keep
-        # (issue 913). One record's key or repo that does not fit is not carried, so it never refuses a pass; it can match
+        # applied/1's key is wider than what a pass record carries, and a Run's item may name a repo a pass record cannot
+        # keep (issue 913). One record's key or repo that does not fit is not carried, so it never refuses a pass; it can match
         # nothing GitHub says, and reconciliation says so.
         wide = "K" * 101
         for effects in (self.effects(applied(("comment", wide, "applied")), runs=[self.RUN]),
-                        self.effects(written_=[written(("dequeue", dict(ITEM, repo="o/r x"), None, None, "applied"))])):
+                        dict(self.effects(applied(("dequeue", "PR_n", "applied")), at={self.RUN: self.MADE}),
+                             items={self.RUN: dict(ITEM, repo="o/r x")})):
             out = reconcile.carried([], effects, seen(), self.NOW)
             self.assertEqual((out["keys"], out["items"]), ([], []))
             self.assertEqual(validate(dict(json.loads((ROOT / "examples" / "pass.json").read_text()), reconciled=out), SCHEMAS["pass"], schemas=SCHEMAS), [])

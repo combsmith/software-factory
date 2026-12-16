@@ -3,7 +3,7 @@ and no network, and is handed the schemas it holds an answer and its own Result 
 transport returned, `{status, headers, body}`, and `unasked` takes the reason no answer is in hand. Each returns an
 `advice/1`: `completed` only when the call completed, the answer was not cut short, it names the pinned model and it is
 one object held to `advice-answer/1`; otherwise `incomplete` or `failed`, with one code and no Finding. A cost not
-known is never nought: the Controller counts it at the configured worst case (decision 0243, Spend).
+known is never nought: the advise step counts it at the reader's worst case (decision 1939).
 
 What the reader says is the author's diff at one remove, so nothing of it is trusted. Its severity is kept as its
 opinion, its category and criterion as hints beside its text, and its title and message under `body` alone. A Finding

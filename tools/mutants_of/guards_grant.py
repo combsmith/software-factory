@@ -11,6 +11,9 @@ REPORTED = ('tests.test_guards.Grant.test_each_report_from_outside_the_workflows
             'tests.test_guards.Grant.test_the_first_report_that_refuses_gives_its_code')
 NO_RUN = ('tests.test_guards.Grant.test_a_suite_with_no_run_reports_nothing',)
 REPORT_SHAPE = ('tests.test_guards.Grant.test_reports_in_no_shape_the_port_gives_are_unreadable',)
+# Issue 1921: the repo's rulesets (the Solution Architect's ruling of 2026-12-14).
+EVALUATED = ('tests.test_guards.Grant.test_a_branch_ruleset_neither_active_nor_disabled_refuses_the_grant',)
+RULESET_SHAPE = ('tests.test_guards.Grant.test_rulesets_in_no_shape_the_port_gives_are_unreadable',)
 
 TARGETS = ("guards/grant.py",)
 MUTANTS = [
@@ -43,6 +46,20 @@ MUTANTS = [
      ' if rule[0] == REQUIRED else rule[1] == ()', ' if rule[0] == REQUIRED else True', SHAPE),
     ("a check's App of any type is read", 'guards/grant.py',
      '        and (check[1] is None or type(check[1]) is int)', '        and True', SHAPE),
+    ("only the first rule's shape is judged", 'guards/grant.py',
+     'all(_rule(rule) for rule in rules) and', 'all(_rule(rule) for rule in rules[:1]) and', SHAPE),
+    ("only the first check's shape is judged", 'guards/grant.py',
+     'return all(_check(check) for check in rule[1]) if', 'return all(_check(check) for check in rule[1][:1]) if', SHAPE),
+    ("only the last rule's shape is judged", 'guards/grant.py',
+     'all(_rule(rule) for rule in rules) and', 'all(_rule(rule) for rule in rules[-1:]) and', SHAPE),
+    ("only the last check's shape is judged", 'guards/grant.py',
+     'return all(_check(check) for check in rule[1]) if', 'return all(_check(check) for check in rule[1][-1:]) if', SHAPE),
+    ("default setup is judged before the rules' shape", 'guards/grant.py',
+     '    if not (type(rules) is tuple and all(_rule(rule) for rule in rules) and _text(scan) and scan in SCAN_STATES\n'
+     '            and type(actions) is int and actions > 0):\n        return UNREADABLE\n    if scan == CONFIGURED:\n        return SCAN\n',
+     '    if not (_text(scan) and scan in SCAN_STATES\n'
+     '            and type(actions) is int and actions > 0):\n        return UNREADABLE\n    if scan == CONFIGURED:\n        return SCAN\n'
+     '    if not (type(rules) is tuple and all(_rule(rule) for rule in rules)):\n        return UNREADABLE\n', SHAPE),
     ("rules of any kind of sequence are read", 'guards/grant.py',
      'if not (type(rules) is tuple and all(_rule(rule) for rule in rules)', 'if not (all(_rule(rule) for rule in rules)',
      SHAPE),
@@ -74,4 +91,43 @@ MUTANTS = [
      'return type(own) is tuple and', 'return isinstance(own, tuple) and', REPORT_SHAPE),
     ("a count of statuses of any type is read", 'guards/grant.py',
      'type(statuses) is int and statuses >= 0', 'statuses is not None', REPORT_SHAPE),
+    ("a ruleset in evaluate mode is let through", 'guards/grant.py',
+     '        if target == BRANCHES and enforcement == EVALUATE:\n            return EVALUATED\n', '', EVALUATED),
+    ("an enforcement no record names is let through", 'guards/grant.py',
+     'if target not in (BRANCHES, TAGS) or enforcement not in JUDGED + (EVALUATE,):', 'if target not in (BRANCHES, TAGS):',
+     EVALUATED),
+    ("a ruleset of a target no record names is let through", 'guards/grant.py',
+     'if target not in (BRANCHES, TAGS) or enforcement not in JUDGED + (EVALUATE,):',
+     'if enforcement not in JUDGED + (EVALUATE,):', EVALUATED),
+    ("a ruleset of tags is judged as one of branches", 'guards/grant.py',
+     'if target == BRANCHES and enforcement == EVALUATE:', 'if enforcement == EVALUATE:', EVALUATED),
+    ("a ruleset of tags of an enforcement no record names is let through", 'guards/grant.py',
+     '    for target, enforcement in rulesets:\n        if target not in',
+     '    for target, enforcement in rulesets:\n        if target == TAGS:\n            continue\n        if target not in',
+     EVALUATED),
+    ("a tag ruleset in evaluate mode ends the read", 'guards/grant.py',
+     '        if target == BRANCHES and enforcement == EVALUATE:\n            return EVALUATED\n',
+     '        if enforcement == EVALUATE:\n            return EVALUATED if target == BRANCHES else None\n', EVALUATED),
+    ("a ruleset's target is compared by identity", 'guards/grant.py',
+     'if target == BRANCHES and enforcement', 'if target is BRANCHES and enforcement', EVALUATED),
+    ("a ruleset of tags refuses the grant", 'guards/grant.py',
+     'if target not in (BRANCHES, TAGS) or', 'if target not in (BRANCHES,) or', EVALUATED),
+    ("a disabled ruleset refuses the grant", 'guards/grant.py',
+     'JUDGED = ("active", "disabled")', 'JUDGED = ("active",)', EVALUATED),
+    ("a ruleset's enforcement is read in any case", 'guards/grant.py',
+     'or enforcement not in JUDGED + (EVALUATE,):', 'or enforcement.lower() not in JUDGED + (EVALUATE,):', EVALUATED),
+    ("a ruleset of another kind of tuple is read", 'guards/grant.py',
+     'return type(ruleset) is tuple and len(ruleset) == len(RULESET_PAIR)',
+     'return isinstance(ruleset, tuple) and len(ruleset) == len(RULESET_PAIR)', RULESET_SHAPE),
+    ("a ruleset's word of another type is read by the guard", 'guards/grant.py',
+     'and all(_text(word) for word in ruleset)', 'and all(word for word in ruleset)', RULESET_SHAPE),
+    ("a ruleset of more than its two words is read", 'guards/grant.py',
+     'len(ruleset) == len(RULESET_PAIR)', 'len(ruleset) >= len(RULESET_PAIR)', RULESET_SHAPE),
+    ("an active ruleset refuses the grant", 'guards/grant.py',
+     'JUDGED = ("active", "disabled")', 'JUDGED = ("disabled",)', EVALUATED),
+    ("a ruleset in evaluate mode is refused as one unknown", 'guards/grant.py',
+     'or enforcement not in JUDGED + (EVALUATE,):', 'or enforcement not in JUDGED:', EVALUATED),
+    ("rulesets in another kind of tuple are read", 'guards/grant.py',
+     'if not (type(rulesets) is tuple and all(_ruleset(ruleset) for ruleset in rulesets)):',
+     'if not (isinstance(rulesets, tuple) and all(_ruleset(ruleset) for ruleset in rulesets)):', RULESET_SHAPE),
 ]

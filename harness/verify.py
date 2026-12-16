@@ -34,11 +34,10 @@ def step(argv: list, environ: dict, base) -> str:
     reported = environ.get("RUN_DIGEST")
     if not isinstance(reported, str) or not DIGEST.fullmatch(reported):
         raise Stop("digest_unreadable")
-    try:
-        with open(steps.inside(base, os.path.join(found, "result.json")), "rb") as f:
-            data = f.read()
-    except OSError:
-        raise Stop("result_unreadable") from None
+    # The Engine's process could write this folder: a Result's bytes at most, through no link (decision 1953).
+    data = steps.bounded(base, found, "result.json", shared.RESULT_LARGEST + 1)
+    if data is None or len(data) > shared.RESULT_LARGEST:
+        raise Stop("result_unreadable")
     if "sha256:" + hashlib.sha256(data).hexdigest() != reported:
         raise Stop("result_not_the_runs")
     try:

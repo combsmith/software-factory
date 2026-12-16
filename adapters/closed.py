@@ -1,10 +1,10 @@
 """What the outcome job reads of a pull request that merged or closed, for `controller/outcomes.at_close` (design
-section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel; a read not whole is None, never fewer.
+section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel; a read never whole is None, never fewer.
 
 - `places`: each thread's `isOutdated`, `path` and `line`. Outdated means a later push changed its line; `line` is the
   head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
   a thread whose `startLine` differs has no location, since P-88 read no thread of several lines.
-- `recorded`: each Lens Run's `applied/1`, by its start; None where unread or past retention.
+- `recorded`: each Lens Run's `applied/1`, by its start; None where it will never be read, as past retention.
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
   item, and the first's reconciliation whole.
@@ -14,17 +14,21 @@ from __future__ import annotations
 import datetime
 import json
 import re
+import time
 import urllib.parse
 
-from adapters import artifacts, passes, pull
-from adapters.github import DIFF, PASSED, Unanswered, request
+from adapters import artifacts, passes, pull, records
+from adapters.github import DIFF, PASSED, Answered, Unanswered, request
 from tools.jsonschema_lite import validate
 
 PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is not whole
 SPAN = 3600                  # seconds of passes listed on each side of a merge; a pass further off is not looked for
 RECORDS = 6                  # the pass records read for one merge; more is not whole
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
+BRANCH = re.compile(r"[^\x00-\x20~^:?*\[\\\x7f]{1,255}")     # a branch's name as git allows it, roughly, and bounded
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
+SETTLED = ("diverged", "behind")     # a compare's status where the later head never will descend (decision 1994)
+FILES = 300     # a compare's files listed at most; at that many the diff cannot be checked against them (decision 1997)
 GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 HEADER = re.compile(r"@@ -([0-9]{1,10})(?:,([0-9]{1,10}))? \+([0-9]{1,10})(?:,([0-9]{1,10}))? @@")
 NONE = {"reported_later": None, "lines_changed": None}
@@ -40,6 +44,20 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
     }
   }
 }""" % PAGE
+LISTED, LISTED_PAGES = 100, 50     # closed pull requests on one page of `listed`, and its pages read at most (issue 2025)
+LISTED_TRIES, LISTED_WAIT = 3, 5     # walks of the closed list at most, and the seconds waited before each again
+CLOSED = ("query ClosedPullRequests($owner: String!, $name: String!, $first: Int!, $after: String) {\n"
+          "  repository(owner: $owner, name: $name) {\n"
+          "    nameWithOwner\n"
+          "    pullRequests(states: [MERGED, CLOSED], orderBy: {field: UPDATED_AT, direction: DESC}, "
+          "first: $first, after: $after) {\n"
+          "      totalCount\n"
+          "      pageInfo { hasNextPage endCursor }\n"
+          "      nodes { number state createdAt updatedAt closedAt mergedAt headRefOid baseRefName baseRefOid "
+          "changedFiles additions deletions mergeCommit { oid parents(first: 1) { nodes { oid } } } }\n"
+          "    }\n"
+          "  }\n"
+          "}")
 
 
 def _place(node) -> tuple:
@@ -55,38 +73,40 @@ def _place(node) -> tuple:
 
 
 def places(transport, repo: str, number: int):
-    """`{thread id: {outdated, path, line}}` of every review thread of the pull request, or None if not read whole."""
+    """`{thread id: {outdated, path, line}}` of every review thread of the pull request; None for more than are read."""
     owner, _, name = repo.partition("/")
     found, after, total, cursors = {}, None, None, set()
     for _ in range(PAGES):
         variables = {"owner": owner, "name": name, "number": number, "after": after}
-        try:
-            answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
-        except Unanswered:
-            return None
-        listed = answer["body"] if answer["status"] == 200 else None
+        answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
+        if answer["status"] != 200:
+            raise Answered(answer["status"], "the threads of %d" % number)
+        listed = answer["body"]
         for field in ("data", "repository", "pullRequest", "reviewThreads"):
             listed = listed.get(field) if isinstance(listed, dict) else None
         if not isinstance(answer["body"], dict) or answer["body"].get("errors") or not isinstance(listed, dict) \
-                or not isinstance(listed.get("nodes"), list) or not isinstance(listed.get("pageInfo"), dict):
-            return None
+                or not isinstance(listed.get("nodes"), list) or not isinstance(listed.get("pageInfo"), dict) \
+                or len(listed["nodes"]) > PAGE:
+            raise Unanswered("the threads of %d were not read whole" % number)
         counted, page = listed.get("totalCount"), listed["pageInfo"]
         total = counted if total is None else total
         if type(counted) is not int or counted != total:
-            return None
+            raise Unanswered("the threads of %d were counted twice apart" % number)
         for node in listed["nodes"]:
             held = _place(node)
             if held is None or held[0] in found:
-                return None
+                raise Unanswered("a thread of %d was not read whole" % number)
             found[held[0]] = held[1]
-        if page.get("hasNextPage") is False:
-            return found if len(found) == total else None
+        if page.get("hasNextPage") is False and len(found) == total:
+            return found
         cursor = page.get("endCursor")
         if page.get("hasNextPage") is not True or not isinstance(cursor, str) or not cursor or cursor in cursors:
-            return None
+            raise Unanswered("the threads of %d were not read whole" % number)
         cursors.add(cursor)
         after = cursor
-    return None
+    if total > PAGE * PAGES:     # threads past the pages read never are read
+        return None
+    raise Unanswered("the threads of %d were not read whole" % number)
 
 
 def answers(read, thread: str) -> dict:
@@ -113,8 +133,8 @@ def _moment(when) -> bool:
 
 
 def recorded(transport, repo: str, runs, number: int, lenses) -> list:
-    """Each Run of `lenses` on the item by start, with its `applied/1`: None where unread, unfinished, expired, named
-    twice or holding another Lens's Finding. None for a short list or tied starts."""
+    """Each Run of `lenses` on the item by start, with its `applied/1`, None where it will never be read; by name if
+    starts tie. None for a list not whole; `Unanswered` where a read may yet be whole (decision 1994)."""
     if not isinstance(runs, dict) or runs.get("complete") is not True or not isinstance(runs.get("github_ids"), dict) \
             or not isinstance(runs.get("runs"), list):
         return None
@@ -123,17 +143,26 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
     mine = [r for r in runs["runs"] if r["role"] in lenses and r["item"] == item]
     starts = [r.get("started_at") for r in mine]
     if not all(_moment(s) for s in starts) or len(set(starts)) != len(starts):
-        return None
+        if any(r["status"] != "completed" for r in mine):
+            raise Unanswered("a Run of the item has not completed")
+        return [{"lens": r["role"], "run": r["run"], "content_id": r.get("content_id"), "applied": None}
+                for r in sorted(mine, key=lambda r: r["run"])]
     out = []
     for record in sorted(mine, key=lambda r: r["started_at"]):
         named, done = runs["github_ids"].get(record["run"]), None
-        if record["status"] == "completed" and names.count(record["run"]) == 1 and isinstance(named, list) \
-                and len(named) == 1:
+        if names.count(record["run"]) == 1 and not (isinstance(named, list) and len(named) > 1):
+            if record["status"] != "completed" or not isinstance(named, list) or len(named) != 1:
+                raise Unanswered("run %s has not completed or no GitHub run names it" % record["run"])
+            passing = []
             try:
-                held, whole = artifacts.applied(transport, repo, named[0], record["run"],
+                held, whole = artifacts.applied(transport, repo, named[0], record["run"], passing=passing,
                                                 required=record["conclusion"] not in NOT_SUCCEEDED)
-            except Unanswered:
-                held, whole = None, False
+            except Answered as answered:
+                if answered.status != 404 or not answered.listing:
+                    raise
+                held, whole = None, False     # its run is gone
+            if passing:
+                raise Unanswered("the record of run %s was not read whole" % record["run"])
             if whole and held is not artifacts.EXPIRED:
                 done = held or {"findings": [], "rulings": []}
             if done is not None and any(f["source"]["lens"] != record["role"] for f in done.get("findings", ())):
@@ -154,21 +183,26 @@ def rulings(read: list, owner: str) -> list:
 
 def _record(transport, repo: str, row: dict):
     """A pass's record, `passes.PASSED_OVER` for one that lists none and says it ran no step, or None if unread."""
-    told = []
+    told, passing = [], []
     try:
         held, whole = artifacts.read(transport, repo, row["id"], name=passes.NAME, member=passes.MEMBER,
-                                     zipped_most=PASSED, held_most=passes.HELD, expired=told)
-        record = json.loads(held.decode("utf-8")) if held is not None else None
-    except (Unanswered, ValueError, RecursionError):
-        return None
-    if not whole:
+                                     zipped_most=PASSED, held_most=passes.HELD, expired=told, passing=passing)
+    except Answered as answered:
+        if not answered.listing or answered.status != 404:
+            raise
+        return None     # its run is gone: `override` listed it in this same call
+    if passing:
+        raise Unanswered("the record of pass %d was not read whole" % row["id"])
+    if not whole:     # over its bounds, or a bad zip
         return None
     if held is None:
         # Past retention or failed, it may have recorded: unread. Cancelled or stepless, the next pass reads past it.
         return passes.PASSED_OVER if row.get("conclusion") in passes.PASSED_OVER and not told else None
-    if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS):
+    try:
+        record = json.loads(held.decode("utf-8"))
+        return None if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS) else record
+    except (ValueError, RecursionError):
         return None
-    return record
 
 
 def _shifted(at: str, seconds: int) -> str:
@@ -176,25 +210,37 @@ def _shifted(at: str, seconds: int) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def override(transport, repo: str, branch: str, poller: str, number: int, merged_at: str):
-    """Whether the merge was an Override, as the pass records say; None if unread. `merged_at` is the time of the
-    timeline's `merged` event, which reconciliation reads."""
-    if not _moment(merged_at):
-        return None
+def override(transport, repo: str, branch: str, poller: str, number: int, merged_at: str, now: str):
+    """Whether the merge was an Override, as the pass records say; None where it never can be told. `merged_at` is the
+    time of the timeline's `merged` event, which reconciliation reads; `now`, the job's."""
+    if not _moment(merged_at) or not _moment(now):
+        raise Unanswered("the merge's time or the job's is not known")
     try:
-        answer = transport.send(request(
-            "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&status=completed&created=%s..%s&per_page=%d"
-            % (repo, poller, urllib.parse.quote(branch, safe=""), _shifted(merged_at, -SPAN), _shifted(merged_at, SPAN),
-               passes.PAGE), headers={"Cache-Control": "no-cache"}))
-    except (Unanswered, OverflowError):
-        return None
-    body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
+        since, until = _shifted(merged_at, -SPAN), _shifted(merged_at, SPAN)
+    except OverflowError:
+        raise Unanswered("the merge's time is past the calendar") from None
+    # A pass not yet made may be the first after the merge.
+    if now < until:
+        raise Unanswered("the passes around the merge may yet run")
+    answer = transport.send(request(
+        "GET", "/repos/%s/actions/workflows/%s/runs?branch=%s&created=%s..%s&per_page=%d"
+        % (repo, poller, urllib.parse.quote(branch, safe=""), since, until, passes.PAGE),
+        headers={"Cache-Control": "no-cache"}))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the passes around the merge")
+    body = answer["body"] if isinstance(answer["body"], dict) else {}
     listed, total = body.get("workflow_runs"), body.get("total_count")
-    if not isinstance(listed, list) or type(total) is not int or total != len(listed) \
-            or not all(isinstance(r, dict) and type(r.get("id")) is int and _moment(r.get("created_at"))
+    if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):
+        return None     # more passes than one page lists
+    if not isinstance(listed, list) or type(total) is not int or total != len(listed) or len(listed) > passes.PAGE \
+            or not all(isinstance(r, dict) and type(r.get("id")) is int and type(r.get("run_attempt")) is int
+                       and _moment(r.get("created_at"))
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
-        return None
+        raise Unanswered("the passes around the merge were not read whole")
+    # A pass made in the window, still queued or running, may yet be the first after the merge.
+    if any(passes._is_run_of(r, repo, branch, poller) and r.get("status") != "completed" for r in listed):
+        raise Unanswered("a pass around the merge has not completed")
     rows = sorted((r for r in listed if passes._is_pass(r, repo, branch, poller, 0)),
                   key=lambda r: (r["created_at"], r["id"]))
     # The poller's one queue runs passes in the order made, but a re-run reads later than it was made.
@@ -315,44 +361,68 @@ def mapped(hunks, start: int, end: int):
 
 
 def pushed(transport, repo: str, earlier: str, later: str):
-    """`changes` from head `earlier` to `later` by their compare; None unless the later descends from the earlier and
-    the JSON and the diff agree on files and counts. P-89: a force push reads `diverged`, its diff adding files whole."""
+    """`changes` from head `earlier` to `later` by their compare; None where it never can be read (P-89: a force push;
+    decision 1997). `Unanswered` where a read may yet be whole, as `Answered` for the compare's status."""
     if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):
-        return None
+        raise Unanswered("a head is not known")
     path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
-    try:
-        answer = transport.send(request("GET", path))
-        body = answer["body"] if answer["status"] == 200 and isinstance(answer["body"], dict) else {}
-        files, base = body.get("files"), body.get("merge_base_commit")
-        if body.get("status") not in DESCENDS or (body["status"] == "identical") != (earlier == later) or type(body.get("behind_by")) is not int or body["behind_by"] != 0 or not isinstance(base, dict) \
-                or base.get("sha") != earlier or not isinstance(files, list) \
-                or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
-                           and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
-                           for f in files):
-            return None
-        text = transport.send(request("GET", path, accept=DIFF))
-    except Unanswered:
+    answer = transport.send(request("GET", path))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the compare of %s" % later)
+    body = answer["body"] if isinstance(answer["body"], dict) else {}
+    files, base = body.get("files"), body.get("merge_base_commit")
+    if body.get("status") in SETTLED and earlier != later and type(body.get("behind_by")) is int and body["behind_by"] > 0:
+        return None
+    if body.get("status") not in DESCENDS or (body["status"] == "identical") != (earlier == later) or type(body.get("behind_by")) is not int or body["behind_by"] != 0 or not isinstance(base, dict) \
+            or base.get("sha") != earlier or not isinstance(files, list) \
+            or not all(isinstance(f, dict) and isinstance(f.get("filename"), str)
+                       and all(type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions"))
+                       for f in files):
+        raise Unanswered("the compare of %s was not read whole" % later)
+    if len(files) >= FILES:
+        return None
+    text = transport.send(request("GET", path, accept=DIFF))
+    if text["status"] == 406:     # a diff GitHub will not serve, too large
         return None
     if text["status"] != 200 or not isinstance(text["body"], str):
-        return None
+        raise Unanswered("the diff of %s answered %d" % (later, text["status"]))     # never settled: no Answered
     found = changes(text["body"])
-    # The JSON lists 300 files at most, and the diff every one: past 300 they disagree. A file not mapped needs no count.
+    if found is None and _lasting(text["body"], files):
+        return None
+    # Under FILES, the JSON and the diff list the same files. A file not mapped needs no count.
     if found is None or sorted(found) != sorted(f["filename"] for f in files) \
             or any(found[f["filename"]] is not None and [sum(m == k for h in found[f["filename"]] for m in h[2])
                                                          for k in "+-"] != [f["additions"], f["deletions"]] for f in files):
-        return None
+        raise Unanswered("the diff of %s was not read whole" % later)
     return found
 
 
+def _lasting(text: str, files: list) -> bool:
+    """Whether a diff names a path `changes` never reads (decision 1997), or renames a file its compare says renamed."""
+    named = [GIT.fullmatch(line) for line in text.split("\n") if line.startswith("diff --git ")]
+    renamed = any(f.get("status") == "renamed" for f in files)
+    return any(m is None or renamed and m.group(1) != m.group(2) for m in named)
+
+
 def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
-    """Whether the Run left `outcome/1` saying it succeeded: one that ended otherwise reported nothing it read."""
+    """Whether the Run left `outcome/1` saying it succeeded; `Unanswered` where the read may yet be whole."""
     named = runs["github_ids"].get(run)
-    if not isinstance(named, list) or len(named) != 1:
+    if not isinstance(named, list) or not named:
+        raise Unanswered("no GitHub run names run %s" % run)
+    if len(named) != 1:
         return False
+    passing = []
     try:
-        held, whole = artifacts.read(transport, repo, named[0])
+        held, whole = artifacts.read(transport, repo, named[0], passing=passing)
+    except Answered as answered:
+        if answered.status != 404 or not answered.listing or runs.get("complete") is not True:
+            raise
+        return False     # its run is gone
+    if passing:
+        raise Unanswered("the outcome of run %s was not read whole" % run)
+    try:
         record = json.loads(held.decode("utf-8")) if held is not None else None
-    except (Unanswered, ValueError, RecursionError):
+    except (ValueError, RecursionError):
         return False
     return whole and isinstance(record, dict) and not validate(record, artifacts.SCHEMA) and record["run"] == run \
         and record["outcome"] is None
@@ -360,8 +430,13 @@ def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
 
 def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     """`{finding id: {reported_later, lines_changed}}` of each annotation in `recorded`'s list, against its Lens's next
-    Run, which reports it again where a Finding overlaps its mapped lines (decision 0185); None where unread."""
+    Run's report over its mapped lines (decision 0185); None where settled, `Unanswered` where a read may yet be whole
+    (decision 1994). `runs` is this job's."""
     # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
+    if read is None:
+        return None
+    if not isinstance(heads, dict):     # a head not known may yet be read: no Run is settled without one (decision 1994)
+        raise Unanswered("the Runs' heads are not known")
     out = {}
     for at, run in enumerate(read or ()):
         notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
@@ -371,7 +446,12 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
         if not notes or after is None or after["content_id"] is None or run["content_id"] is None:
             out.update({f["id"]: NONE for f in notes})
             continue
-        found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
+        try:
+            found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
+        except Answered as answered:
+            if answered.status != 404 or runs.get("complete") is not True:
+                raise
+            found = None     # a head force-pushed away and collected
         shown = after["applied"]
         # A later Run shows all it found only where it uploaded applied/1, each Effect landed and it ended as it should.
         if shown is None or found is None or "effects" not in shown \
@@ -402,3 +482,232 @@ def _span(where) -> tuple:
     start = where.get("start_line") if isinstance(where, dict) else None
     end = where.get("end_line", start) if isinstance(start, int) else None
     return (start, end) if isinstance(end, int) and start <= end else (None, None)
+
+
+def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, poller: str, number: int,
+         created: str, merged_at, now: str, lenses, owner: str, heads: dict, sleep=time.sleep) -> dict:
+    """`recorded`, the owner's `rulings`, `later`, `places` and `override` of one pull request, at the job's `now`;
+    `merged_at` None where it closed unmerged. `Unanswered` where a read may yet be whole (decision 1994)."""
+    floor = records.floor([created], now)
+    if floor is None:     # with no floor the list would be read past its slices, and never whole
+        raise Unanswered("the item's creation or the job's time is not known")
+    # Listed here, with the transport and repo the reads below use: only then is a 404 on a run or a compare lasting.
+    runs = records.runs(transport, repo, branch, workflows, dispatcher, sleep=sleep, floor=floor, outcomes=False)
+    if runs.get("complete") is not True:     # a Run listed short may yet be read: no settled none is written of it
+        raise Unanswered("the item's Runs were not listed whole")
+    read = recorded(transport, repo, runs, number, lenses)
+    return {"runs": read, "rulings": rulings(read, owner), "later": later(transport, repo, runs, read, heads),
+            "places": places(transport, repo, number),
+            "overridden": None if merged_at is None
+            else override(transport, repo, branch, poller, number, merged_at, now)}
+
+
+def _closed_page(transport, repo: str, first: int, after) -> dict:
+    """One page of the closed list; `Unanswered` where it is another repo's, has errors or is not a page."""
+    owner, _, name = repo.partition("/")
+    answer = transport.send(request("POST", "/graphql", body={"query": CLOSED, "variables": {
+        "owner": owner, "name": name, "first": first, "after": after}}))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the closed pull requests of %s" % repo)
+    body = answer["body"]
+    found = body.get("data") if isinstance(body, dict) and "errors" not in body else None
+    found = found.get("repository") if isinstance(found, dict) else None
+    page = found.get("pullRequests") if isinstance(found, dict) and found.get("nameWithOwner") == repo else None
+    if not isinstance(page, dict) or type(page.get("totalCount")) is not int or not isinstance(page.get("nodes"), list) \
+            or not isinstance(page.get("pageInfo"), dict) or type(page["pageInfo"].get("hasNextPage")) is not bool \
+            or len(page["nodes"]) > first:
+        raise Unanswered("the closed pull requests of %s could not be read" % repo)
+    return page
+
+
+def _ended(node) -> bool:
+    """Whether a node is a merged or closed pull request whose times read, its update at or after its close."""
+    if not isinstance(node, dict) or type(node.get("number")) is not int or node["number"] < 1 or "mergedAt" not in node:
+        return False
+    merged = node.get("state") == "MERGED"
+    times = (node.get("updatedAt"), node.get("closedAt")) + ((node.get("mergedAt"),) if merged else ())
+    return node.get("state") in ("MERGED", "CLOSED") and (merged or node.get("mergedAt") is None) \
+        and all(isinstance(at, str) and TIME.fullmatch(at) for at in times) and times[0] >= max(times[1:])
+
+
+class _Moved(Unanswered):
+    """A closed list that moved while it was walked: a walk again may find it still."""
+
+
+class PastBound(Unanswered):
+    """A closed list that goes on past the pages read and stayed put: no walk again in the call ends it, so the date is
+    skipped, and the caller may tell it (decision 2020)."""
+
+
+# A date `ended` did not read past, the list past its pages and unmoved: its caller tells it `past_bound`.
+PAST_BOUND = object()
+
+
+def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
+    """Every pull request of `repo` that merged or closed and was updated at or after `since`, newest updated first, its
+    number, state and times alone checked; `Unanswered` where the list may not be whole (decision 2010)."""
+    found, reached = _walked(transport, repo, since, sleep)
+    if reached is not None:
+        raise PastBound("the closed pull requests of %s go on past the pages read" % repo)
+    return found
+
+
+def _walked(transport, repo: str, since: str, sleep) -> tuple:
+    """`_walk`'s `(found, reached)`, walked again while the list moved."""
+    if not isinstance(since, str) or not TIME.fullmatch(since):
+        raise Unanswered("the time the closed list is read back to is no time")
+    for tried in range(LISTED_TRIES):     # a list that moved may stay put a few seconds later (decision 2018)
+        if tried:
+            sleep(LISTED_WAIT)
+        try:
+            return _walk(transport, repo, since)
+        except _Moved:
+            if tried == LISTED_TRIES - 1:
+                raise
+    raise Unanswered("the closed list was walked no time")
+
+
+def _walk(transport, repo: str, since: str) -> tuple:
+    """One walk of `listed`: `(found, reached)`, `reached` None where it read back to `since`, else the oldest update
+    read, the list going on past the pages read; `_Moved` where the list moved while it was walked."""
+    found, seen, count, after, head, last, ended = [], set(), None, None, [], None, False
+    for _ in range(LISTED_PAGES):
+        page = _closed_page(transport, repo, LISTED, after)
+        count = page["totalCount"] if count is None else count
+        if page["totalCount"] != count or len(seen) + len(page["nodes"]) > count:
+            raise _Moved("the closed pull requests of %s were counted twice apart, or past their count" % repo)
+        for node in page["nodes"]:
+            if not _ended(node):
+                raise Unanswered("a closed pull request of %s cannot be read" % repo)
+            if node["number"] in seen or last is not None and node["updatedAt"] > last:
+                raise _Moved("the closed pull requests of %s were not listed once each, newest first" % repo)
+            if not head or head[-1][1] == head[0][1]:     # the nodes tied with the top, and the one after them
+                head.append((node["number"], node["updatedAt"]))
+            seen.add(node["number"])
+            last = node["updatedAt"]
+            ended = ended or last < since     # the rest of its page is still held to the order
+            if not ended:
+                found.append(node)
+        if ended:
+            return _unmoved(transport, repo, count, head, found), None
+        after = page["pageInfo"].get("endCursor")
+        if not page["pageInfo"]["hasNextPage"]:
+            if len(seen) != count:
+                raise _Moved("the closed pull requests of %s were fewer than counted" % repo)
+            return _unmoved(transport, repo, count, head, found), None
+        if not isinstance(after, str) or not after:
+            raise Unanswered("the closed pull requests of %s name no next page" % repo)
+    if len(seen) == LISTED * LISTED_PAGES and len(seen) < count:     # every page full, and more counted
+        return _unmoved(transport, repo, count, head, found), last
+    raise Unanswered("the closed pull requests of %s were listed short of the pages read" % repo)
+
+
+def _unmoved(transport, repo: str, count: int, head: list, found: list) -> list:
+    """`found`, once a re-read of the list's head gives the walk's count and `head`. A pull request updated during the
+    walk moves to the top, past the pages read (trials/P-102.json); in the top's second it may sit below it."""
+    if len(head) > LISTED:
+        raise Unanswered("the closed pull requests of %s tie past a page at the top" % repo)
+    page = _closed_page(transport, repo, max(1, len(head)), None)
+    again = [(n["number"], n["updatedAt"]) if _ended(n) else None for n in page["nodes"]]
+    if None in again:
+        raise Unanswered("a closed pull request of %s cannot be read again" % repo)
+    if page["totalCount"] != count or again != head:
+        raise _Moved("the closed pull requests of %s moved while they were listed" % repo)
+    return found
+
+
+def ended_on(transport, repo: str, date: str, sleep=time.sleep) -> list:
+    """`{number, created, ended, merged_at, final, head, base}` of each pull request merged, by `mergedAt`, or closed
+    unmerged, by `closedAt`, on the UTC `date`; `final` None where never read (decision 2013). `Unanswered` where a read
+    may yet be whole."""
+    got = _by_date(transport, repo, [date], sleep)[date]
+    if got is PAST_BOUND:
+        raise PastBound("the closed pull requests of %s go on past the pages read before %s" % (repo, date))
+    if isinstance(got, Unanswered):
+        raise got
+    return got
+
+
+def ended(transport, repo: str, dates: list, sleep=time.sleep) -> dict:
+    """`{date: ended_on's list, or PAST_BOUND}` of each UTC date of `dates`, from one walk to the oldest (issue
+    2025). A date that may yet be read is left out alone; `Unanswered` where the walk or a date may not be."""
+    return {date: got for date, got in _by_date(transport, repo, dates, sleep).items() if not isinstance(got, Unanswered)}
+
+
+def _by_date(transport, repo: str, dates: list, sleep) -> dict:
+    """`ended`, each date left out there given its `Unanswered`."""
+    spans = {}
+    for date in dates:
+        try:
+            day = datetime.date.fromisoformat(date)
+            if day.isoformat() != date:     # as each Python reads it: 3.11 reads more forms than 3.9
+                raise ValueError(date)
+            spans[date] = tuple("%sT00:00:00Z" % at.isoformat() for at in (day, day + datetime.timedelta(days=1)))
+        except (TypeError, ValueError, OverflowError):
+            raise Unanswered("the date the closed pull requests ended on is no date") from None
+    if not spans:
+        return {}
+    nodes, reached = _walked(transport, repo, min(since for since, _ in spans.values()), sleep)
+    # A date is whole where the walk read past its first second: an update tied with the last read may go on past it.
+    out = {date: [] if reached is None or since > reached else PAST_BOUND for date, (since, _) in spans.items()}
+    for node in nodes:
+        merged = node["state"] == "MERGED"
+        at = node["mergedAt"] if merged else node["closedAt"]
+        for date, (since, until) in spans.items():
+            if since <= at < until and isinstance(out[date], list):
+                try:
+                    out[date].append(_item(transport, repo, node, at, merged))
+                except Unanswered as unanswered:
+                    out[date] = unanswered
+    return out
+
+
+def _item(transport, repo: str, node: dict, at: str, merged: bool) -> dict:
+    created, base = node.get("createdAt"), node.get("baseRefName")
+    if not isinstance(created, str) or not TIME.fullmatch(created) or created > at \
+            or not isinstance(base, str) or not BRANCH.fullmatch(base):
+        raise Unanswered("a closed pull request's creation or base branch cannot be read")
+    return {"number": node["number"], "created": created, "ended": "merged" if merged else "closed",
+            "merged_at": node["mergedAt"], "final": _final(transport, repo, node, merged),
+            "head": node.get("headRefOid"), "base": base}
+
+
+def _final(transport, repo: str, node: dict, merged: bool):
+    """The content id of the head's diff from its merge commit's first parent, or from `baseRefOid` if unmerged; None
+    where it never can be read, by the settled faults of decision 2013."""
+    head = node.get("headRefOid")
+    if not isinstance(head, str) or not pull.SHA.fullmatch(head):
+        raise Unanswered("a closed pull request's head cannot be read")
+    if merged:
+        commit = node.get("mergeCommit", False)
+        if commit is None:
+            return None     # merged with no merge commit GitHub names
+        parents = commit.get("parents") if isinstance(commit, dict) else None
+        parents = parents.get("nodes") if isinstance(parents, dict) else None
+        if not isinstance(parents, list) or len(parents) > 1 or not isinstance(commit.get("oid"), str) \
+                or not pull.SHA.fullmatch(commit["oid"]) or not all(isinstance(p, dict) for p in parents):
+            raise Unanswered("a merged pull request's merge commit cannot be read")
+        if not parents or commit["oid"] == head:
+            return None     # no first parent to read the diff from, or the head itself merged by a fast forward
+        base = parents[0].get("oid")
+    else:
+        base = node.get("baseRefOid")
+    if not isinstance(base, str) or not pull.SHA.fullmatch(base):
+        raise Unanswered("a closed pull request's base commit cannot be read")
+    shaped = {"head": {"sha": head}, "base": {"repo": {"full_name": repo}}, "changed_files": node.get("changedFiles"),
+              "additions": node.get("additions"), "deletions": node.get("deletions")}
+    try:
+        read = pull.diff(transport, shaped, base, strict=True)
+    except Answered:     # the diff's 404, which alone a strict read raises so
+        gone = transport.send(request("GET", "/repos/%s/compare/%s...%s" % (repo, base, head)))     # as `pushed` reads it
+        if gone["status"] != 404:
+            raise Unanswered("a diff not found whose compare answers %d" % gone["status"]) from None
+        return None
+    if read.get("uncut"):
+        return None     # a binary file the compare's files, read whole, name no row of
+    if read["complete"] is not True:
+        again = pull.diff(transport, shaped, base, strict=True)
+        if again["content_id"] != read["content_id"]:
+            raise Unanswered("a closed pull request's diff disagrees with its counts, not alike twice")
+        return None     # read twice alike, and at odds with its counts
+    return read["content_id"]

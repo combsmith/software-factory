@@ -28,8 +28,8 @@ MENDED_SEED, UNMENDED_SEED, CONFIRMED_SEED = 15, 11, 31
 # its attempts held the item (test_the_seeds_serve_a_review_that_left_a_criterion_uncovered).
 HOLD_SEED, LOST_SEED, GATE_SEED, APP_SEED, LANE_SEED, ISSUE_LANE_SEED, UNCOVERED_SEED = 1, 237, 351, 57, 2, 54, 221
 # The first seed on which a Lens's review is asked again on unchanged content, the head pushed past it with the diff as
-# it was while its thread stands, and the first on which a later review of the Lens drops a thread that the queue App
-# then resolves (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
+# it was while its thread stands, and the first on which a later review of the Lens drops a thread, which stays open
+# (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
 AGAIN_SEED, DROPPED_SEED = 261, 46
 # The first seed on which a push deletes the contract, past a run of forty seeds such as the mutation check's
 # (test_the_seeds_serve_items_with_an_acceptance_contract_and_without).
@@ -1561,9 +1561,9 @@ class Simulation(unittest.TestCase):
 
     def test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped(self):  # issue 855
         # A person's push now and then leaves the diff as it was, its content the same (trials/P-29.base.json); a Lens's
-        # later review now and then drops a thread, which the queue App then resolves on no accepted ruling (decision
-        # 0212); and the Lens is asked again on unchanged content, pushed past while its thread stood. Every invariant
-        # holds throughout: the check on the act takes a dropped thread as an accepted one, and I-11 allows that review.
+        # later review now and then drops a thread, which the queue App never resolves on no accepted ruling (issue
+        # 856); and the Lens is asked again on unchanged content, pushed past while its thread stood. Every invariant
+        # holds throughout: the check on the act takes an accepted thread alone, and I-11 allows that review.
         contents, dropped, resolved, again = [], False, False, False
         for seed in sorted(set(SEEDS) | {AGAIN_SEED, DROPPED_SEED}):
             w = World(seed)
@@ -1573,19 +1573,18 @@ class Simulation(unittest.TestCase):
                 if any(line.endswith("pushed a head that leaves the diff as it was") for line in w.trace[lines:]):
                     contents.append((seed, before, w.cid()))
             dropped = dropped or any(th.get("dropped") is True for th in w.threads)
-            resolved = resolved or any(th.get("dropped") is True and th["resolved"] and th["ruling"] != "accepted"
+            resolved = resolved or any(th["resolved"] and th["ruling"] != "accepted"
                                        and th["resolved_by"] == world.QUEUE_APP for th in w.threads)
             reviews = [r["content_id"] for r in w.runs if r["intent"] == "review-change" and r["conclusion"] == "success"]
             again = again or len(reviews) != len(set(reviews))
         # Every push that left the diff as it was kept the content, on every seed.
         self.assertTrue(contents)
         self.assertEqual([c for c in contents if c[1] != c[2]], [])
-        self.assertEqual((dropped, resolved, again), (True, True, True))
+        self.assertEqual((dropped, resolved, again), (True, False, True))
 
-    def test_the_queue_app_resolves_a_dropped_thread_only_as_the_kernel_may(self):  # issue 855, decision 0212
-        # The world's check on the queue App's act takes a dropped thread as an accepted one only where the Kernel may
-        # resolve it: marked dropped, not ruled rejected, not a security Finding's, opened before the last push, with a
-        # review of its own Lens that succeeded on this content and began after that push. Each other case is refused.
+    def test_the_queue_app_resolves_no_thread_a_later_review_said_nothing_of(self):  # issue 856
+        # The world's check on the queue App's act takes a Lens's open thread only on its accepted ruling. One the port
+        # says a later review dropped, with a push before that review, breaks the world: the Kernel never asks it.
         w = World(2)
         w.minute = 30
         w.last_push = w.at(20)
@@ -1594,43 +1593,54 @@ class Simulation(unittest.TestCase):
               "dropped": True}
         review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
                   "content_id": w.cid(), "status": "completed", "conclusion": "success", "started_at": w.at(25)}
-        w.runs = [review]
-        self.assertTrue(w.dropped_since_the_push(th))
-        # Each category the Kernel knows but security's may be dropped, read from the Kernel's own list (Astra).
-        for category in (c for c in terms.CATEGORIES if c != "security"):
-            self.assertTrue(w.dropped_since_the_push(dict(th, category=category)), category)
-        # A thread opened at the push itself is no thread before it, as the Kernel reads `opened_at >= pushed`; a
-        # category the Kernel does not know, or none, and a thread no Lens opened are never dropped (the reader audit).
-        for change in ({"category": "security"}, {"ruling": "rejected"}, {"opened_at": w.at(22)}, {"dropped": False},
-                       {"opened_by": dict(th["opened_by"], name="another-lens")}, {"opened_at": w.at(20)},
-                       {"category": None}, {"category": "bogus"}, {"opened_by": dict(th["opened_by"], kind="human")},
-                       {"opened_by": dict(th["opened_by"], kind="app")}, {"dropped": "false"}, {"dropped": 1},
-                       {"dropped": False, "opened_by": {}}):
-            self.assertFalse(w.dropped_since_the_push(dict(th, **change)), change)
-        # A review that began at the push itself is no review after it, and one still running has succeeded at nothing.
-        for change in ({"started_at": w.at(15)}, {"content_id": "sha256:other"}, {"role": "another-lens"},
-                       {"conclusion": "failure"}, {"intent": "fix-findings"}, {"started_at": w.at(20)},
-                       {"status": "in_progress"}, {"item": dict(world.ITEM, number=world.ITEM["number"] + 1)}):
-            w.runs = [dict(review, **change)]
-            self.assertFalse(w.dropped_since_the_push(th), change)
-        # Through the act, the Kernel asked again saying the same: the queue App's resolution of a dropped thread is
-        # taken, and one of a security Finding's breaks the world, as the Kernel never asks it (the reader audit).
-        def resolving(thread, runs=(review,)):
-            w.runs = [dict(r) for r in runs]
+
+        def resolving(thread):
+            w.runs = [dict(review)]
             w.threads = [dict(thread)]
             d = {"outcome": "act", "action": "resolve_thread", "evidence": [thread["id"]], "content_id": w.cid()}
             with mock.patch.object(world, "decide", lambda *a: dict(d)):
                 w.apply_action(d)
             return w.threads[0]
-        self.assertEqual(resolving(th)["resolved_by"], world.QUEUE_APP)
-        # A security Finding's thread breaks it whether dropped or accepted, and a dropped thread with no review after
-        # the push does too: the act is held to the same reading as the helper (Astra).
-        for broken in (dict(th, category="security"), dict(th, category="security", ruling="accepted"),
-                       dict(th, category="security", ruling="accepted", dropped=False), dict(th, opened_at=w.last_push)):
+        for accepted in (dict(th, ruling="accepted"), dict(th, ruling="accepted", dropped=False)):
+            self.assertEqual(resolving(accepted)["resolved_by"], world.QUEUE_APP)
+        # The other side: silence or a rejected ruling, said dropped or not; a security Finding's thread whatever its
+        # ruling; an accepted thread a person who cannot write opened, which no gate holds (issue 1979); a resolved one.
+        for broken in (th, dict(th, ruling="rejected"), dict(th, dropped=False), dict(th, ruling="rejected", dropped=False),
+                       dict(th, category="security"),
+                       dict(th, ruling="accepted", opened_by=dict(th["opened_by"], kind="human")),
+                       dict(th, ruling="accepted", resolved=True),
+                       dict(th, category="security", ruling="accepted"),
+                       dict(th, category="security", ruling="accepted", dropped=False)):
             with self.assertRaises(world.Broken):
                 resolving(broken)
-        with self.assertRaises(world.Broken):
-            resolving(th, runs=())
+
+    def test_the_queue_app_resolves_no_thread_behind_a_persons_gate(self):  # issue 1979
+        w = World(2)
+        w.minute = 30
+        lens = {"id": "L", "resolved": False, "opened_by": {"kind": "lens", "name": "pr-review", "can_write": True},
+                "category": "functional", "severity": "major", "resolved_by": None, "opened_at": w.at(10),
+                "ruling": "accepted"}
+        person = {"id": "P", "resolved": False, "opened_by": dict(world.MAINTAINER), "category": "human",
+                  "severity": None, "resolved_by": None, "opened_at": w.at(12)}
+
+        def resolving(threads, asked=False):
+            w.threads, w.asked = [dict(th) for th in threads], asked
+            d = {"outcome": "act", "action": "resolve_thread", "evidence": ["L"], "content_id": w.cid()}
+            with mock.patch.object(world, "decide", lambda *a: dict(d)):
+                w.apply_action(d)
+            return w.threads[0]
+        # The person closed their own thread, opened none, or cannot write, as the Kernel reads it: the act goes ahead.
+        for clear in ([lens], [lens, dict(person, resolved=True, resolved_by=dict(world.MAINTAINER))],
+                      [lens, dict(person, opened_by=dict(world.STRANGER))]):
+            self.assertEqual(resolving(clear)["resolved_by"], world.QUEUE_APP)
+        # A person's open thread, one only the queue App resolved, or a writer's standing request breaks the world.
+        for threads, asked in (([lens, person], False), ([lens, dict(person, opened_by=dict(world.COLLEAGUE))], False),
+                               ([lens, person, dict(person, id="Q", resolved=True, resolved_by=dict(world.MAINTAINER))],
+                                False),
+                               ([lens, dict(person, resolved=True, resolved_by=dict(world.QUEUE_APP))], False),
+                               ([lens], True)):
+            with self.assertRaises(world.Broken):
+                resolving(threads, asked)
 
     def test_a_thread_the_queue_app_resolved_stays_closed_past_a_push_and_i11_allows_an_accepted_security_thread(self):
         # Issue 950, items 5 and 6. A push of new content takes the port's word "dropped" off every thread, resolved or

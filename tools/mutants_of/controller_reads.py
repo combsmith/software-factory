@@ -3,6 +3,7 @@
 F849_ALERTS = ("tests.test_controller.Issues.test_an_issue_left_unread_by_the_budget_raises_its_own_alert_and_no_other",)
 F849_UNLISTED = ("tests.test_controller.Issues.test_an_issue_list_read_short_raises_its_own_alert_and_no_other",)
 STAMPED = ("tests.test_controller.Entry.test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable",)
+CARRYING = ("tests.test_adapters.KeywordSpans.test_a_record_that_left_the_issue_out_by_its_budget_is_passed_over_for_it_alone",)
 TARGETS = ("controller/reads.py",)
 MUTANTS = [
     # Asked once the issues are listed, as a pass that read their Runs would: `listed` exists only after the records are read.
@@ -98,4 +99,11 @@ MUTANTS = [
     ('a read of any name is a read of the list', 'controller/reads.py',
      'and entry["read"] in ("runs", "outcome", "advice_cost")',
      'and isinstance(entry["read"], str)', ('tests.test_controller.Record.test_an_admitted_review_is_told_beside_its_decision_whether_the_day_admits_its_readers',)),
+    # Issue 994: each code of an issue a pass did not finish reading passes its record over for the keyword spans.
+    ("an issue the budget left unread breaks the chain of spans", 'controller/reads.py',
+     'CARRYING = (BUDGET, MOVED, UNANSWERED)', 'CARRYING = (MOVED, UNANSWERED)', CARRYING),
+    ("an issue that moved while it was read breaks the chain of spans", 'controller/reads.py',
+     'CARRYING = (BUDGET, MOVED, UNANSWERED)', 'CARRYING = (BUDGET, UNANSWERED)', CARRYING),
+    ("an issue GitHub did not answer for breaks the chain of spans", 'controller/reads.py',
+     'CARRYING = (BUDGET, MOVED, UNANSWERED)', 'CARRYING = (BUDGET, MOVED)', CARRYING),
 ]

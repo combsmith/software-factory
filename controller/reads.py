@@ -89,6 +89,9 @@ UNREAD = (MOVED, UNANSWERED)
 # read no issue at all (decision 0234). Neither is a fault of the facts: each has its own alert.
 BUDGET, UNLISTED = "issue_budget", "issue_list_unreadable"
 ISSUE_UNREAD = (BUDGET, UNLISTED)
+# The alert of a pass that served no issue; and the codes whose `left_out` entry carries an issue's spans (issue 985).
+ISSUE_APPS = "issue_apps_unreadable"
+CARRYING = (BUDGET, MOVED, UNANSWERED)
 # The one entry of `left_out` a pass whose issue list was read short writes, naming no item.
 UNLISTED_ENTRY = {"item": None, "code": UNLISTED}
 

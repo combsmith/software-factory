@@ -19,6 +19,11 @@ from harness import apply, queue_step, read
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APPS = json.loads((ROOT / "config" / "apps.json").read_text())
+# The approving token's repository grants, as the org owner read them (config/machine-user.json, issue 1018).
+TOKEN = json.loads((ROOT / "config" / "machine-user.json").read_text())["token"]
+GRANTS = TOKEN["permissions"]["repository"]
+APPROVER = next(row for row in json.loads((ROOT / "config" / "credential-ages.json").read_text())["credentials"]
+                if row["name"] == "APPROVER_TOKEN")
 PACKAGES = ("adapters", "harness", "controller", "release")
 READ, WRITE = {"level": "read"}, {"level": "write"}
 
@@ -38,6 +43,10 @@ RAW = {
     "adapters.effects._check": {"checks": W}, "adapters.effects._comment": {"pull_requests": W},
     "adapters.effects._review": {"pull_requests": W}, "adapters.effects._threads": {"pull_requests": R},
     "adapters.effects._dispatch": {"actions": W}, "adapters.effects.open_issues": {"issues": R},
+    # The approving act's own requests: the approval, sent and read back, its reviews and its pull request read; and
+    # who the token is, `GET /user`, which takes no grant of the repo's.
+    "adapters.effects.approve": {"pull_requests": W}, "adapters.effects.approval_of": {"pull_requests": R},
+    "adapters.effects._open_at": {"pull_requests": R}, "adapters.effects.approver_of": {},
     "adapters.effects.tracking": {"issues": W}, "adapters.effects.write_status": {"checks": W},
     # An installation's token, asked by the App's own key, and revoked by itself: no grant of the repo's.
     "adapters.identity.mint": {}, "adapters.identity.revoke": {},
@@ -85,6 +94,7 @@ RAW = {
     "adapters.base.beyond": {"contents": R}, "adapters.base.on_default": {"contents": R},
     "adapters.base.stands_at": {"contents": R},
     "adapters.opening._open": {"pull_requests": W}, "adapters.opening.close": {"pull_requests": W},
+    "adapters.view.create": {"contents": W},
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -94,13 +104,17 @@ SITES = {
     "adapters.artifacts.read": 1,
     "adapters.branches._opened": 1,
     "adapters.branches.work_head": 1,
-    "adapters.checks._read": 1,
+    "adapters.checks._read": 2,       # its two queries, the second with each suite's branch: the same reads
     "adapters.edits.last_edited_at": 1,
     "adapters.effects._check": 3,
     "adapters.effects._comment": 3,
     "adapters.effects._dispatch": 1,
     "adapters.effects._review": 3,
     "adapters.effects._threads": 1,
+    "adapters.effects._open_at": 1,
+    "adapters.effects.approval_of": 1,
+    "adapters.effects.approve": 2,
+    "adapters.effects.approver_of": 1,
     "adapters.effects.open_issues": 1,
     "adapters.effects.tracking": 3,
     "adapters.effects.write_status": 3,
@@ -157,6 +171,7 @@ SITES = {
     "adapters.push.read_blob": 1, "adapters.push.read_branch": 1, "adapters.push.read_commit": 1,
     "adapters.push.read_tree": 1, "adapters.rules.workflows_at": 1, "adapters.base.beyond": 1,
     "adapters.base.on_default": 1, "adapters.base.stands_at": 1, "adapters.opening._open": 3, "adapters.opening.close": 3,
+    "adapters.view.create": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
@@ -350,10 +365,23 @@ STEPS = {
                  lambda: pass_main.wanted({"app": APPS["apps"]["controller"], "needs": APPS["needs"]}), {}),
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
+    # The view's dated files, at their join: no App mints their write yet, so it is owed (issue 1686).
+    "the view's files": (("controller.publish", "publish"), lambda: {}, {}),
 }
+# The approving act's reads its token lacks, by level (issue 1018): owed, not ruled, as are private Consumers.
+APPROVING_OWED = {
+    ("adapters.artifacts._listed", "actions", R), ("adapters.artifacts.read", "actions", R),
+    ("adapters.passes.find", "actions", R), ("adapters.records._began", "actions", R),
+    ("adapters.records._below", "actions", R), ("adapters.records._slice", "actions", R),
+    ("adapters.checks._read", "actions", R), ("adapters.checks._read", "checks", R),
+}
+# The token's reach, owed too: decision 0055 says this repo alone.
+REACH_OWED = "all"
+
 # What a step is owed, by the issue that holds it, while that step is not live: the permissions its App does not grant
 # yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
-OWED = {"an issue's apply": {"actions", "actions_variables", "checks", "contents", "issues", "metadata", "pull_requests"}}
+OWED = {"an issue's apply": {"actions", "actions_variables", "checks", "contents", "issues", "metadata", "pull_requests"},
+        "the view's files": {"contents"}}
 
 
 def short(held: dict, leaf: str) -> set:
@@ -407,6 +435,8 @@ class TokenNeeds(unittest.TestCase):
             self.assertNotIn("qa-lead", APPS["apps"])
             self.assertEqual([f.name for f in (ROOT / "harness").glob("*.py")
                               if f.name != "apply.py" and "ISSUE_READS" in f.read_text()], [])
+        if "the view's files" in OWED:
+            self.assertNotIn("combsmith-sf-view", [app.get("name") for app in APPS["apps"].values()])
 
     def test_an_issues_apply_granted_its_reads_holds_every_read_it_reaches(self):
         # The grant the Maintainer gives qa-lead's App is apply.ISSUE_READS: each read the walk reaches is held by it,
@@ -446,6 +476,7 @@ class TokenNeeds(unittest.TestCase):
                          "adapters.seen._check_runs"} <= reached("controller.__main__", "main"))
         self.assertTrue({"adapters.pause._value", "adapters.effects.open_issues", "adapters.effects.write_status"}
                         <= reached("adapters.effects", "main"))
+        self.assertEqual(reached("controller.publish", "publish"), {"adapters.view.create"})
 
     def test_the_approving_act_mints_no_token(self):
         # Its reads and its one write go through the machine user's token, which the workflow gives it: no App's token is
@@ -454,6 +485,23 @@ class TokenNeeds(unittest.TestCase):
         self.assertEqual(sorted(reached("harness.approve_step", "written")), APPROVING)
         self.assertIn("adapters.identity.mint", reached("harness.read", "step"))     # as the reader's step mints one
 
+    def test_the_approving_act_is_held_to_its_tokens_grants(self):
+        # Each request the act reaches is held to its token's grants; the gap is owed exactly, by its level.
+        leaves = reached("harness.approve_step", "written")
+        self.assertEqual(leaves - set(RAW), set())
+        missing = {(leaf, permission, taken(leaf)[permission]) for leaf in leaves for _, permission in short(GRANTS, leaf)}
+        self.assertEqual(sorted(missing - APPROVING_OWED), [])
+        self.assertEqual(sorted(APPROVING_OWED - missing), [])
+        # The approval itself is a write: a read grant would not send it.
+        self.assertEqual(short({"pull_requests": "read"}, "adapters.effects.approve"),
+                         {("adapters.effects.approve", "pull_requests")})
+        # A narrowed reach is taken out of the owed reach with it.
+        self.assertEqual(TOKEN["repository_selection"], REACH_OWED)
+
+    def test_the_tokens_grants_were_read_after_its_last_rotation(self):
+        # A rotation after the read leaves the grants of a token that is gone.
+        self.assertGreaterEqual(TOKEN["read_on"], APPROVER["rotated_on"])
+        self.assertEqual(TOKEN["expires_on"], APPROVER["expires_on"])
 
 if __name__ == "__main__":
     unittest.main()

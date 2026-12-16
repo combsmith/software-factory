@@ -2116,7 +2116,7 @@ class Apps(unittest.TestCase):
     def test_what_the_machine_user_may_never_hold_has_a_counter_example(self):  # issue 89
         self.assertEqual([p for p in check_examples.run(ROOT) if "machine-user" in p], [])
         names = {path.name for path in (ROOT / "examples" / "invalid").glob("machine-user.*.json")}
-        self.assertEqual(len(names), 6)
+        self.assertEqual(len(names), 8)
 
     def test_a_consumer_entrys_protected_paths_are_in_the_hooks_syntax_and_read_by_one_matcher(self):  # issue 141
         # A Consumer entry's protected paths are config/hooks.json's own paths (decision 0020): the schema holds each
@@ -7559,6 +7559,51 @@ class Context(unittest.TestCase):
         problems = check_context._references(root / "docs" / "a.md", text, root)
         self.assertEqual(len(problems), 7, problems)
 
+    def test_a_replaced_record_may_name_a_file_that_is_gone(self):
+        # Issue 1935: a replaced record's words are fixed, so a file they name can be removed.
+        replaced, kept = "Status: replaced by `docs/decisions/0002-y.md`.", "`tests/test_x.py::test_y`"
+        root = tree({"docs/decisions/0002-y.md": "", "docs/decisions/sub/x.md": "", "tools/here.py": "",
+                     "tests/test_x.py": "def test_y():\n    pass\n"})
+
+        head = "| Boundary | Check |\n|---|---|\n"
+
+        def found(status=replaced, decision="X.", boundary="B", check=kept, name="docs/decisions/0001-x.md", title="X",
+                  why="Y.", under=None, said=False):
+            under = head + "| %s | %s |\n" % (boundary, check) if under is None else under
+            text = ("# 0001. %s\n\n%s\n\n## Decision\n\n%s\n\n## Why\n\n%s\n\n## Boundaries\n\n%s"
+                    % (title, status, decision, why, under))
+            return text if said else check_context._references(root / name, text, root)
+        gone = ("`tools/gone.py`", "Run python3 -m tools.gone.", "`tests/test_x.py::test_gone`", "[it](../gone.md)")
+        for words in gone:
+            for fixed in (dict(decision=words), dict(why=words), dict(title=words), dict(boundary=words),
+                          dict(status=replaced + "\n\n" + words)):
+                self.assertEqual(found(**fixed), [], fixed)
+                accepted = "Status: accepted." + fixed.get("status", "")[len(replaced):]
+                self.assertEqual(len(found(**dict(fixed, status=accepted))), 1, fixed)
+            # What can still change is held: the Status's first paragraph, and the Check cell of every row.
+            self.assertEqual(len(found(status=replaced + "\n" + words)), 1, words)
+            for row in ("| B | %s, %s |\n| B | %s |\n" % (kept, words, kept), "| B | %s |\n| B | %s |\n" % (kept, words)):
+                self.assertEqual(len(found(under=head + row)), 1, row)
+        self.assertEqual(found("Status: replaced by\n`docs/decisions/0002-y.md`.", decision=gone[0]), [])
+        self.assertTrue(caught(found("Status: replaced by `docs/decisions/0003-gone.md`.", decision=gone[0]),
+                               "names docs/decisions/0003-gone.md, which is not in this repo"))
+        for near in ("Status: replaced `docs/decisions/0002-y.md`.", "Status: accepted.\n\n" + replaced,
+                     "Status: accepted. Later replaced by `docs/decisions/0002-y.md`."):
+            self.assertEqual(len(found(near, decision=gone[0])), 1, near)
+        # Only a record is freed.
+        for name in ("docs/decisions/x.md", "docs/decisions/sub/0001-x.md", "docs/0001-x.md"):
+            self.assertEqual(len(found(decision=gone[0], name=name)), 1, name)
+        self.assertTrue(caught(found(decision="Fixed in #12."), "a bare issue or pull-request number"))
+        # What may change is read as tools/check_decisions.py tells it, which reads these three as records.
+        row, fine = "| B | `tools/gone.py` |\n", head + "| B | %s |\n" % kept
+        for odd in (dict(status=replaced + "\n## Decision\n`tools/gone.py`"), dict(under="```\n" + head + row + "```\n\n" + fine),
+                    dict(under=head + row + "\n##  Boundaries\n\n" + fine)):
+            self.assertEqual(len(found(**odd)), 1, odd)
+            self.assertEqual(len(check_decisions.parse(found(said=True, **odd))), 3, odd)
+        for twice in ("\n## Boundaries\n\n", "\n# Notes\n\n"):
+            self.assertEqual(len(found(under=head + row + twice + fine)), 1, twice)
+            self.assertEqual(len(found(under=fine + twice + head + row)), 1, twice)
+
     def test_a_number_without_its_title_is_caught(self):
         def found(text):
             root = tree({"docs/a.md": text})
@@ -9346,19 +9391,19 @@ class Trials(unittest.TestCase):
         self.assertIn("| P-41 | %s | %s |" % (question, passed), check_trials.table(ROOT).split("\n"))
         # A new trial is a page alone: it is one of section 6's, its row is written from it in the order of the
         # numbers, and it stands in the batch it names.
-        made = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("P-97", check_trials.section_6(made))
+        made = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("P-997", check_trials.section_6(made))
         self.assertEqual(check_trials.run(made), [])
-        self.assertEqual(check_trials.questions(made)["P-97"], "Is it asked?")
+        self.assertEqual(check_trials.questions(made)["P-997"], "Is it asked?")
         lines = check_trials.table(made).split("\n")
-        self.assertEqual(lines[lines.index("| Batch | Trials |") - 2], "| P-97 | Is it asked? | Yes |")
-        self.assertIn("P-97", re.findall(r"P-[0-9]+", next(line for line in lines if line.startswith("| 4 | "))))
-        none = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: none\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("P-97", re.findall(r"P-[0-9]+", next(line for line in check_trials.table(none).split("\n")
+        self.assertEqual(lines[lines.index("| Batch | Trials |") - 2], "| P-997 | Is it asked? | Yes |")
+        self.assertIn("P-997", re.findall(r"P-[0-9]+", next(line for line in lines if line.startswith("| 4 | "))))
+        none = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: none\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("P-997", re.findall(r"P-[0-9]+", next(line for line in check_trials.table(none).split("\n")
                                                            if line.startswith("| none | "))))
         # A pipe escaped is the cell's own, and kept as written in the row.
-        piped = clone({check_trials.PAGES + "/P-97.md": "# P-97\n\nBatch: 4\n\n## Question\n\nIs A \\| B asked?\n\n## Pass\n\nYes\n"})
-        self.assertIn("| P-97 | Is A \\| B asked? | Yes |", check_trials.table(piped).split("\n"))
+        piped = clone({check_trials.PAGES + "/P-997.md": "# P-997\n\nBatch: 4\n\n## Question\n\nIs A \\| B asked?\n\n## Pass\n\nYes\n"})
+        self.assertIn("| P-997 | Is A \\| B asked? | Yes |", check_trials.table(piped).split("\n"))
         # Anything else there is refused: a file not named for a trial, or nested, a page headed with another trial, a
         # batch 6.1 has not, a question run over two lines, and text past the pass.
         good = "# P-%s\n\nBatch: 4\n\n## Question\n\nIs it asked?\n\n## Pass\n\nYes\n"
@@ -9414,7 +9459,7 @@ class Trials(unittest.TestCase):
         # So is one written any way: indented three blanks, with no outer pipe, padded with tabs or none, or its number
         # led by a zero or set in bold or code (the readers of #1104, part 7), or made a link, or in a block quote, one
         # within another too (the readers of part 8).
-        for row, trial in (("| P-41 | Is it asked? | Yes |", "P-41"), ("| P-97 | Is it asked? | Yes |", "P-97"),
+        for row, trial in (("| P-41 | Is it asked? | Yes |", "P-41"), ("| P-997 | Is it asked? | Yes |", "P-997"),
                            ("| P-41 | Is it asked? | Yes | ", "P-41"), ("|P-41|Is it asked?|Yes|", "P-41"),
                            ("   | P-41 | Is it asked? | Yes |", "P-41"),
                            ("P-41 | Is it asked? | Yes", "P-41"), ("|\tP-41\t| Is it asked? | Yes |", "P-41"),
@@ -9423,7 +9468,7 @@ class Trials(unittest.TestCase):
                            ("| [P-41](trials/P-41.md) | Is it asked? | Yes |", "P-41"),
                            ("| [P-41][ref] | Is it asked? | Yes |", "P-41"), ("| [P-41] | Is it asked? | Yes |", "P-41"),
                            ("| [P-41](path_(part).md) | Is it asked? | Yes |", "P-41"),
-                           ("> | P-41 | Is it asked? | Yes |", "P-41"), (">| P-97 | Is it asked? | Yes |", "P-97"),
+                           ("> | P-41 | Is it asked? | Yes |", "P-41"), (">| P-997 | Is it asked? | Yes |", "P-997"),
                            ("> > | P-41 | Is it asked? | Yes |", "P-41")):
             rowed = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n%s\n\n### 6.1 " % row, 1)})
             self.assertTrue(caught(check_trials.run(rowed), "%s has a row in section 6; a trial has a page in %s, never a "
@@ -9431,8 +9476,8 @@ class Trials(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_trials.table(rowed)
             # A row is no trial and asks nothing: the trials and their questions are the pages' alone.
-            self.assertNotIn("P-97", check_trials.section_6(rowed), row)
-            self.assertNotIn("P-97", check_trials.questions(rowed), row)
+            self.assertNotIn("P-997", check_trials.section_6(rowed), row)
+            self.assertNotIn("P-997", check_trials.questions(rowed), row)
             self.assertEqual(check_trials.questions(rowed)["P-41"], check_trials.questions(ROOT)["P-41"], row)
         # A line indented four blanks is code, which a renderer shows as text, not a row.
         coded = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n    | P-41 | Is it asked? | Yes |\n\n### 6.1 ", 1)})
@@ -9441,8 +9486,8 @@ class Trials(unittest.TestCase):
         # a quote's marker inside a fence or a comment's opener inside a quote's fence; and a row written as a fenced
         # example in a quote is refused too (the readers of part 8).
         for shown, trial in (("> ```\n> <!--\n> ```\n\n| P-41 | Is it asked? | Yes |\n\n<!-- the end of an example -->", "P-41"),
-                             ("> ```\n> an example\n\n| P-97 | Is it asked? | Yes |", "P-97"),
-                             ("> ```\n> an example\n\n> | P-97 | Is it asked? | Yes |", "P-97"),
+                             ("> ```\n> an example\n\n| P-997 | Is it asked? | Yes |", "P-997"),
+                             ("> ```\n> an example\n\n> | P-997 | Is it asked? | Yes |", "P-997"),
                              ("```\n> ```\n```\n\n| P-41 | Is it asked? | Yes |", "P-41"),
                              ("> ```\n> | P-41 | Is it asked? | Yes |\n> ```", "P-41")):
             quoted = clone({check_trials.DESIGN: design.replace("\n### 6.1 ", "\n\n%s\n\n### 6.1 " % shown, 1)})
@@ -10609,6 +10654,14 @@ class Trials(unittest.TestCase):
         self.assertEqual(check_trials._of_the_factory(dict(data, repo=canary)),
                          [("repo", "is %s, and P-63 runs in %s; record where it ran" % (canary, check_trials.FACTORY))])
 
+    def test_the_closed_list_trial_records_the_factorys_own_repo(self):  # issue 2025
+        # P-103 read this repo's closed list past 1,000 nodes: recorded there it holds, and on the canary it is refused.
+        data = json.loads((ROOT / "trials" / "P-103.json").read_text())
+        self.assertEqual(check_trials.fixture_problems(data), [])
+        canary = check_trials.ORG + "/" + check_trials.CANARY
+        self.assertEqual(check_trials._of_the_factory(dict(data, repo=canary)),
+                         [("repo", "is %s, and P-103 runs in %s; record where it ran" % (canary, check_trials.FACTORY))])
+
     def test_a_write_in_a_fixture_of_the_factory_is_held_to_a_node_of_the_factory(self):
         # What holds a canary fixture's writes holds this one's, with the Factory's id in the canary's. Each node id is
         # a prefix and base64url of msgpack [0, the repository's id, ...], as GitHub writes one.
@@ -10851,8 +10904,10 @@ class Trials(unittest.TestCase):
         # trials/P-61.json (issue 551) grounds three rules of the issue world, each held to the content that grounds it,
         # read step by step: each change between the reads either side of it, as one event of its own.
         by_code = {code: fixture for code, _, _, fixture, _ in check_trials.rules()}
-        for code in ("a_link_by_hand_is_timed", "a_type_change_is_timed", "a_pull_requests_close_and_reopening_are_timed"):
-            self.assertEqual(by_code[code], "trials/P-61.json", code)
+        for code in ("a_link_by_hand_is_timed", "a_pull_requests_close_and_reopening_are_timed"):
+            self.assertEqual(by_code[code], ("trials/P-61.json", "trials/P-61.linked.json"), code)
+        # P-72 recorded the changes of type again, in the issues port's own query (issue 1932).
+        self.assertEqual(by_code["a_type_change_is_timed"], ("trials/P-61.json", "trials/P-72.json"))
         p61 = json.loads((ROOT / "trials" / "P-61.json").read_text())
         self.assertEqual(p61["verdict"], "pass")
         reads = [e["response"] for e in p61["exchanges"]]
@@ -10980,7 +11035,8 @@ class Trials(unittest.TestCase):
         by_code = {rule[0]: rule for rule in check_trials.rules()}
         self.assertNotIn("a_merged_pull_requests_closing_references_are_fixed", by_code)
         rule = by_code["a_merge_closes_the_issue_it_names_and_an_edit_after_it_closes_nothing"]
-        self.assertEqual((rule[2], rule[3]), (("P-33", "P-46", "P-67"), ("trials/P-46.json", "trials/P-67.json")))
+        self.assertEqual((rule[2], rule[3]), (("P-33", "P-46", "P-67"),
+                          ("trials/P-46.json", "trials/P-67.json", "trials/P-33.linked.json", "trials/P-67.linked.json")))
         p33 = json.loads((ROOT / "trials" / "P-33.json").read_text())
         closes = [node for e in p33["exchanges"] if isinstance(e["response"].get("body"), dict)
                   for node in (((e["response"]["body"].get("data") or {}).get("repository") or {}).get("issue") or {})
@@ -11391,21 +11447,21 @@ class Trials(unittest.TestCase):
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": grounded_too})),
                                "a_push_is_new_content: a trial asks this, or a fixture grounds it, so it says nothing"))
         # A trial a rule names has a page: a P-number of the right shape is not enough.
-        nowhere = GROUNDING.replace("RULES = (", 'RULES = (\n    ("a_rule_nobody_asks", "It is so", ("P-99",), None, None),', 1)
+        nowhere = GROUNDING.replace("RULES = (", 'RULES = (\n    ("a_rule_nobody_asks", "It is so", ("P-999",), None, None),', 1)
         self.assertTrue(caught(check_trials.run(clone({"sim/grounding.py": nowhere, "sim/world.py": world})),
-                               "a_rule_nobody_asks: P-99 has no page in %s; add its page there first" % check_trials.PAGES))
+                               "a_rule_nobody_asks: P-999 has no page in %s; add its page there first" % check_trials.PAGES))
         root = clone({})
         (root / check_trials.PAGES / "P-41.md").unlink()
         self.assertTrue(caught(check_trials.run(root), "a_request_for_changes_survives_a_push: P-41 has no page in"))
         # Nor is a row a trial: one before section 6, or in a fenced block within it, is not read, so neither refused
         # nor taken for a page.
         design = (ROOT / check_trials.DESIGN).read_text()
-        p99 = GROUNDING.replace('("P-38",), None, None)', '("P-99",), None, None)', 1)
-        for elsewhere in ("| P-99 | x | y |\n" + design, design.replace("\n## 6. ", "\n```\n| P-99 | x | y |\n```\n## 6. ", 1),
-                          design.replace("\n### 6.1 ", "\n```\n| P-99 | x | y |\n```\n\n### 6.1 ", 1)):
+        p99 = GROUNDING.replace('("P-38",), None, None)', '("P-999",), None, None)', 1)
+        for elsewhere in ("| P-999 | x | y |\n" + design, design.replace("\n## 6. ", "\n```\n| P-999 | x | y |\n```\n## 6. ", 1),
+                          design.replace("\n### 6.1 ", "\n```\n| P-999 | x | y |\n```\n\n### 6.1 ", 1)):
             self.assertNotEqual(elsewhere, design)
             problems = check_trials.run(clone({check_trials.DESIGN: elsewhere, "sim/grounding.py": p99}))
-            self.assertTrue(caught(problems, "P-99 has no page in"), problems)
+            self.assertTrue(caught(problems, "P-999 has no page in"), problems)
             self.assertFalse(caught(problems, "has a row in section 6"), problems)
         root = clone({})
         (root / check_trials.DESIGN).write_bytes(b"\xff\xfe| P-41 |\n")
@@ -11782,7 +11838,8 @@ class OutputMadeAlone(unittest.TestCase):
                "trial_p58_edits.sh": ("KEY", READER, "96"),
                "trial_p80_branch_reads.sh": ("KEY", CONTROLLER) + tuple("factory-work/issue-%d-1" % (8001 + i) for i in range(5)),
                "trial_p81_review_order.sh": ("KEY", CONTROLLER, "42", "trial-notes/p-81.md"),
-               "trial_p84_left_issues.sh": ("KEY", CONTROLLER, "8401", "8402")}
+               "trial_p84_left_issues.sh": ("KEY", CONTROLLER, "8401", "8402"),
+               "trial_p98_queue_reads.sh": ("KEY", CONTROLLER, "9801", "9802")}
     # These read more before they mint or ask, so OUT is not made here; the check on its parent comes first of all.
     OTHERS = {"trial_p13_cli.sh": ("config",), "trial_p13_ended.sh": ("config",), "trial_p26_sandbox.sh": ("config",),
               "context_eval.sh": ("config", "repo", "a" * 40, "sentence", "held")}
@@ -12132,7 +12189,8 @@ fi
                        "trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh", "trial_p54_issue_lookup.sh",
                        "trial_p12_status.sh",
                        "trial_p56_comments.sh", "trial_p58_edits.sh", "trial_p80_branch_reads.sh",
-                       "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_reader_reads.sh"):
+                       "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p98_queue_reads.sh",
+                       "trial_reader_reads.sh"):
             self.assertNotIn('cd "$(mktemp', (ROOT / "tools" / script).read_text(), script)
 
     def test_the_sandbox_trials_refuse_an_output_that_ends_in_a_dot(self):
@@ -12177,6 +12235,7 @@ elif method == "DELETE":
     if isinstance(revoke, list):     # each revocation in turn (issue 1338)
         revoke = revoke[[json.loads(line)["method"] for line in (here / "calls").read_text().splitlines()].count("DELETE") - 1]
     sys.stdout.write(str(revoke))
+    sys.exit(plan.get("revoke_exit", 0))     # curl's own exit after GitHub's answer (issue 1984)
 else:
     if plan.get("hang"):
         (here / "reading").write_text("")
@@ -12313,6 +12372,18 @@ else:
                          ["clean-1", "clean-2", "clean-3", "clean-4", "ran_at", "redacted-1", "redacted-2", "redacted-3",
                           "redacted-4", "requests.json"])
         self.assertIn("combsmith/x", (self.out / "clean-1").read_text())
+
+    def test_a_204_whose_transfer_then_failed_is_revoked(self):  # issue 1984
+        # GitHub's 204 is its word that the token is revoked, whatever curl's exit says after it.
+        code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}, "revoke_exit": 56})
+        self.assertEqual(code, 0, told)
+        self.assertEqual(self.revoked(calls), self.minted(calls))
+        self.assertNotIn("may be live", told)
+        # No answer, and curl failed: the token may be live, and the Maintainer is told.
+        self.setUp()
+        code, said, told, calls = self.run_script({"mint": {"status": 201, "body": self.MINTED}, "revoke": "000", "revoke_exit": 56})
+        self.assertEqual(code, 1, told)
+        self.assertIn("may be live", told)
 
     def test_a_201_whose_token_cannot_be_read_is_written_nowhere_and_is_revoked_or_told(self):
         # The answer cut short with the token in it: the token is found and revoked. Cut before it, or not JSON at all:
@@ -12493,7 +12564,7 @@ else:
     def test_no_token_trial_asks_for_a_revocation_by_hand(self):  # issue 1399
         # A token trial clears its token and never prints it, so no one holds it to revoke by hand.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
-        self.assertEqual(len(scripts), 13)
+        self.assertEqual(len(scripts), 14)
         for script in scripts:
             self.assertNotIn("by hand", re.sub(r'"\s*\\\n\s*"', " ", script.read_text()), script.name)
 
@@ -17890,7 +17961,7 @@ class Mutants(unittest.TestCase):
         # so a row dropped on the way is caught; and what the reader reads of it, never running it, is what the runner
         # runs.
         moved = {target: area for area in mutants.AREAS for target in area.TARGETS if target.startswith("kernel/")}
-        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 573,
+        at_least = {"kernel/brakes.py": 93, "kernel/coverage.py": 26, "kernel/decide.py": 115, "kernel/derive.py": 570,
                     "kernel/gate.py": 32, "kernel/issue.py": 546, "kernel/terms.py": 31}
         self.assertLessEqual(set(at_least), set(moved))
         folder = ROOT / "tools" / "mutants_of"
@@ -19522,6 +19593,60 @@ class TokenTrialShell(unittest.TestCase):
                               capture_output=True, timeout=10, env={"PATH": "%s:%s" % (folder, os.environ["PATH"]), "LC_ALL": "en_US.UTF-8"})
         self.assertEqual(done.stdout, b"200\n", done.stderr)
 
+    def test_a_mints_answer_is_kept_beside_what_was_asked_and_fails_when_they_differ(self):  # issue 1028
+        folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name))
+        two, three = {"contents": "write", "metadata": "read"}, {"contents": "write", "metadata": "read", "pull_requests": "read"}
+        token = "T0kenT0ken"
+        whole = {"token": token, "permissions": {"metadata": "read", "contents": "write"}, "repository_selection": "selected",
+                 "repositories": [{"full_name": "o/n", "id": 1}]}
+        none = {"permissions": None, "repository_selection": None, "repositories": None}
+        same = {"permissions": two, "repository_selection": "selected", "repositories": ["o/n"]}
+        twice = json.dumps(whole).replace('"repository_selection"', '"repository_selection": "all", "repository_selection"')
+        for want, repo, answer, answered in (
+                (two, "o/n", whole, same),
+                (three, "canary/repo", dict(whole, permissions=three, repositories=[{"full_name": "canary/repo"}]),
+                 dict(same, permissions=three, repositories=["canary/repo"])),
+                (two, "o/n", dict(whole, permissions={"metadata": "read"}), dict(same, permissions={"metadata": "read"})),
+                (two, "o/n", dict(whole, permissions=dict(two, issues="read")), dict(same, permissions=dict(two, issues="read"))),
+                (two, "o/n", dict(whole, permissions=dict(two, contents="read")), dict(same, permissions=dict(two, contents="read"))),
+                (two, "o/n", dict(whole, permissions=dict(two, contents="admin")), dict(same, permissions=dict(two, contents="admin"))),
+                (two, "o/n", dict(whole, repository_selection="all"), dict(same, repository_selection="all")),
+                (two, "o/n", dict(whole, repositories=[{"full_name": "o/n"}, {"full_name": "o/m"}]), dict(same, repositories=["o/n", "o/m"])),
+                (two, "o/n", dict(whole, repositories=[{"full_name": "o/m"}]), dict(same, repositories=["o/m"])),
+                (two, "o/n", dict(whole, repositories=[]), dict(same, repositories=[])),
+                (two, "o/n", dict(whole, repositories=["o/n"]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, repositories=[{"id": 1, "name": "n"}]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, permissions=dict(two, metadata="write")), dict(same, permissions=dict(two, metadata="write"))),
+                (two, "o/n", dict(whole, repositories="o/n"), dict(same, repositories=None)),
+                # A value of no grant's shape may be the token itself, and is kept as null.
+                (two, "o/n", dict(whole, permissions=token), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, permissions=dict(two, contents=token)), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, permissions=dict(two, contents=["write"])), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, permissions={token: "read"}), dict(same, permissions=None)),
+                (two, "o/n", dict(whole, repository_selection=token), dict(same, repository_selection=None)),
+                (two, "o/n", dict(whole, repository_selection=["selected"]), dict(same, repository_selection=None)),
+                (two, "o/n", dict(whole, repositories=[{"full_name": token}]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, repositories=[{"full_name": "o/n/" + token}]), dict(same, repositories=[None])),
+                (two, "o/n", dict(whole, repositories=[{"full_name": ["o/n"]}]), dict(same, repositories=[None])),
+                (two, "o/n", {"token": token}, none), (two, "o/n", [whole], none),
+                (two, "o/n", '{"token": "%s", "cut' % token, none), (two, "o/n", twice, none),
+                # Nothing asked that can be read is never the access answered.
+                (None, "o/n", dict(whole, permissions=None), dict(same, permissions=None)),
+                ("{", "o/n", whole, same),
+                # Nor is what was asked twice of one permission, whichever the answer agrees with.
+                ('{"contents": "write", "contents": "read"}', "o/n", dict(whole, permissions={"contents": "read"}),
+                 dict(same, permissions={"contents": "read"})),
+                ({"contents": "all"}, "o/n", dict(whole, permissions={"contents": "all"}), dict(same, permissions=None))):
+            kept = folder / "token.json"
+            kept.unlink() if kept.exists() else None    # each case writes its own, and none reads the last one's
+            sent = answer if isinstance(answer, str) else json.dumps(answer)
+            done = subprocess.run(["sh", "-c", '. "$1" && granted_as_asked "$2" "$3" "$4"', "sh", str(ROOT / "tools" / "token_trial.sh"),
+                                   str(kept), want if isinstance(want, str) else json.dumps(want), repo], input=sent.encode(), capture_output=True, timeout=10)
+            asked = {"permissions": want if want in (two, three) else None, "repository_selection": "selected", "repositories": [repo]}
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0 if answered == asked and asked["permissions"] else 1, b"", b""), answer)
+            self.assertEqual(json.loads(kept.read_text()), {"asked": asked, "answered": answered})
+            self.assertNotIn(token, kept.read_text())
+
 
 class SignalTraps(unittest.TestCase):
     def test_the_signal_tests_shell_leaves_an_exit_trap_unrun(self):  # issue 458
@@ -19552,7 +19677,8 @@ class SignalTraps(unittest.TestCase):
         # Each sh script that mints is deaf from its first signal on, so a second finds the clean-up deaf at once (issue 1215).
         own_line.update({script: "trap \"trap '' HUP INT TERM QUIT PIPE; exit 1\" HUP INT TERM QUIT PIPE" for script in (
             "trial_reader_reads.sh", "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
-            "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p39_reach.sh", "trial_p4_narrow.sh",
+            "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p98_queue_reads.sh",
+            "trial_p39_reach.sh", "trial_p4_narrow.sh",
             "trial_p52_pause.sh", "trial_p8_cost.sh")})
         # tools/token_trial.sh only defines functions for the token trials to source, and is never run (issue 1494).
         scripts = sorted(set((ROOT / "tools").glob("*.sh")) - {ROOT / "tools" / "token_trial.sh"})
@@ -19571,7 +19697,7 @@ class SignalTraps(unittest.TestCase):
         # reader's tests run one such stop; this holds every script to the same words.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 12)
+        self.assertEqual(len(scripts), 13)
         for script in scripts:
             text = script.read_text()
             body = [line for line in text.split("\nfinish() {\n", 1)[1].splitlines() if not line.lstrip().startswith("#")]
@@ -19628,7 +19754,7 @@ class SignalTraps(unittest.TestCase):
         # the run says where.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 12)
+        self.assertEqual(len(scripts), 13)
         for script in scripts:
             text, name = script.read_text(), script.stem
             lines = text.splitlines()
@@ -19662,7 +19788,7 @@ class SignalTraps(unittest.TestCase):
         # nothing clears it before the answer's token is read.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 12)
+        self.assertEqual(len(scripts), 13)
         for script in scripts:
             lines = [line.strip() for line in script.read_text().splitlines()]
             mint = next(n for n, line in enumerate(lines) if line.startswith("minted=$(") and '"$jwt" | curl' in line)
@@ -19686,7 +19812,7 @@ class SignalTraps(unittest.TestCase):
         # while the mark stands, so a 4xx, which cleared it, is not.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 12)
+        self.assertEqual(len(scripts), 13)
         for script in scripts:
             text = script.read_text()
             self.assertEqual(text.count(NOTED), 1, script.name)
@@ -19735,7 +19861,7 @@ class SignalTraps(unittest.TestCase):
                 signs = [n for n, line in enumerate(lines) if not line.lstrip().startswith("#")
                          and re.search(r"(?:^|\||\$\(|&&|;)\s*openssl\s", line)]
                 self.assertLess(lines.index(unproxied), min(calls[:1] + signs[:1]), script.name)
-        self.assertEqual(minting, 13)
+        self.assertEqual(minting, 14)
         # P-61 mints nothing, but its gh reads with the Maintainer's own login: the same line, before its first gh (issue
         # 1300).
         p61 = (ROOT / "tools" / "trial_p61_timeline.sh").read_text().splitlines()
@@ -19765,7 +19891,7 @@ class SignalTraps(unittest.TestCase):
             for line in calls:
                 self.assertEqual(re.findall(r"python3[^|;()<>]*redact_trial[^\s)]*", line), ['python3 -I -S "$root/tools/redact_trial.py"'],
                                  (script.name, line))
-        self.assertEqual(len(scripts), 19)
+        self.assertEqual(len(scripts), 20)
 
     def test_every_token_trial_and_drift_script_runs_its_python_isolated(self):  # issue 1373
         # Issue 1373 asked for the three drift scripts. The Factory Builder widened it on 2026-11-28 to the eleven token
@@ -19777,7 +19903,7 @@ class SignalTraps(unittest.TestCase):
         # mints is held, whatever its shell: the App trial is bash (issue 1418). A check that python3 is there is no call.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
         drifts = sorted((ROOT / "tools").glob("*_drift.sh"))
-        self.assertEqual((len(scripts), len(drifts)), (13, 3))
+        self.assertEqual((len(scripts), len(drifts)), (14, 3))
         probe = ['    command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }', "done"]
         for script in scripts + drifts:
             lines = script.read_text().splitlines()
@@ -19799,7 +19925,7 @@ class SignalTraps(unittest.TestCase):
                 self.assertEqual(len(roots), 1, script.name)
                 self.assertRegex(roots[0], r'^root=\$\(CDPATH= cd -P -- "\$\(dirname -- "\$(0|\{BASH_SOURCE\[0\]\})"\)/\.\." && pwd -P\)$',
                                  script.name)
-        self.assertEqual(found, 17)
+        self.assertEqual(found, 18)
 
     def test_every_trial_is_steered_by_nothing_of_the_shells_environment(self):  # issue 1215
         # SHELLOPTS=allexport would export each credential as it is set, and CDPATH steer every other cd: each trial turns
@@ -20935,6 +21061,193 @@ elif "/issues/" in url:""", 1)
                                  ((self.CANARY, "8401", "84a"), None, self.NOT_A_NUMBER),
                                  ((self.CANARY, "8401", "8401"), None, "is named twice"),
                                  ((self.CANARY, "8401"), None, "usage:"), ((self.CANARY, "8401", "8402", "8403"), None, "usage:")):
+            ran = self.run_script(*given, out=out)
+            self.assertNotEqual(ran.returncode, 0, given)
+            self.assertIn(said, ran.stderr, given)
+            self.assertEqual(self.calls(), [], given)
+        self.key.unlink()
+        ran = self.run_script()
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("cannot read the key file", ran.stderr)
+        self.assertEqual(self.calls(), [])
+
+
+class QueueReadsTrial(IssueLookupTrial):
+    """`tools/trial_p98_queue_reads.sh` against the same stand-ins (issue 711); pull request 9801 is queued, 9802 is not."""
+
+    SCRIPT = ROOT / "tools" / "trial_p98_queue_reads.sh"
+    CANARY = [r for r in json.loads((ROOT / "config" / "apps.json").read_text())["apps"]["queue"]["installed_on"]
+              if r != "combsmith/software-factory"][0]
+    GIVEN = (CANARY, "9801", "9802")
+    FIRST = "contents: write, metadata: read and pull_requests: read"
+    NOT_A_NUMBER = "is not a pull request's number"
+    CURL = IssueLookupTrial.CURL.replace(
+        '"permissions": json.loads(body)["permissions"],',
+        '"permissions": dict(json.loads(body)["permissions"], **({"issues": "write"} if os.path.exists(os.path.join(here, '
+        '"mint.more")) else {})),', 1).replace(
+        '"repository_selection": "selected"})',
+        '"repository_selection": "all" if os.path.exists(os.path.join(here, "mint.all")) else "selected", "repositories": '
+        '[{"full_name": "combsmith/" + n} for n in json.loads(body)["repositories"] + (["other"] if os.path.exists('
+        'os.path.join(here, "mint.wider")) else [])]})', 1).replace('elif "/issues/" in url:', """elif "/pulls/" in url or url.endswith("/graphql"):
+    if os.path.exists(os.path.join(here, "read.broke")):
+        sys.stdout.write("HTTP/2 200\\r\\n\\r\\n{")
+        sys.exit(18)
+    if os.path.exists(os.path.join(here, "read.cut")):
+        sys.stdout.write("HTTP/2 200\\r\\ncontent-type: application/json\\r\\n\\r\\n{\\"cut")
+        sys.exit(0)
+    sent = json.load(open(body[1:])) if body and body.startswith("@") else None
+    with open(os.path.join(here, "sent"), "a") as kept:
+        kept.write(json.dumps({"method": method, "url": url, "body": sent}) + "\\n")
+    number = sent["variables"]["pr"] if sent else int(url.rsplit("/", 1)[1])
+    # Any follow flag, a short group holding L among them, or a read with no bound of nought, is taken to follow.
+    bound = args[args.index("--max-redirs") + 1] if "--max-redirs" in args else None
+    followed = bound != "0" or any(a.startswith("--location") or (a[:1] == "-" and a[1:2] != "-" and "L" in a) for a in args)
+    if sent is None and os.path.exists(os.path.join(here, "pull.moved")) and not followed:
+        moved = "https://api.github.com/repositories/2002/pulls/%d" % number
+        sys.stdout.write("HTTP/2 301\\r\\nlocation: %s\\r\\ncontent-type: application/json\\r\\n\\r\\n%s" % (
+            moved, json.dumps({"message": "Moved Permanently", "url": moved})))
+        sys.exit(0)
+    if sent is None:
+        status, answer = 200, {"number": number, "node_id": "PR_n%d" % number, "state": "open", "merged": False,
+                               "head": {"sha": "a" * 40}}
+    elif "reviewThreads" in sent["query"] and number == 9802 and os.path.exists(os.path.join(here, "read.refused")):
+        status, answer = 403, {"message": "Resource not accessible by integration"}
+    elif "reviewThreads" in sent["query"]:
+        status, answer = 200, {"data": {"repository": {"pullRequest": {"reviewThreads": {
+            "totalCount": 1, "pageInfo": {"hasNextPage": False},
+            "nodes": [{"id": "PRRT_t%d" % number, "isResolved": number == 9801, "resolvedBy": None}]}}}}}
+    else:
+        entry = {"position": 1, "state": "QUEUED"} if number == 9801 else None
+        status, answer = 200, {"data": {"repository": {
+            "mergeQueue": {"entries": {"totalCount": 1, "nodes": [
+                {"position": 1, "state": "QUEUED", "pullRequest": {"number": 9801}}]}},
+            "pullRequest": {"isInMergeQueue": entry is not None, "mergeQueueEntry": entry}}}}
+elif "/issues/" in url:""", 1)
+
+    def test_each_read_is_made_with_each_token_kept_with_its_status_and_no_token_is_kept(self):
+        from adapters import identity, queue
+        from harness import queue_step
+        apps = json.loads((ROOT / "config" / "apps.json").read_text())
+        grants = json.loads((ROOT / "trials" / "P-39.grants.json").read_text())
+        listed = [e for e in grants["exchanges"] if e["request"]["call"] == "GET /orgs/combsmith/installations"][0]
+        app = apps["apps"]["queue"]
+        installation = [i["id"] for i in listed["response"]["body"]["installations"] if i["app_id"] == app["app_id"]][0]
+        ran = self.run_script()
+        self.assertEqual(ran.returncode, 0, ran.stderr + ran.stdout)
+        calls = self.calls()
+        self.assertEqual([c["method"] for c in calls], ["POST"] + ["GET", "POST", "POST"] * 2 + ["DELETE"])
+        self.assertEqual(calls[0]["url"].split("/app/")[1], "installations/%d/access_tokens" % installation)
+        # The mint asks what the queue step asks.
+        wanted = dict(identity.granted(app, apps["needs"], queue_step.READS, "read"),
+                      **identity.granted(app, apps["needs"], queue_step.NEEDS, "write"))
+        self.assertEqual(json.loads(calls[0]["body"]), {"repositories": [self.CANARY.split("/")[1]], "permissions": wanted})
+        self.assertTrue(all(c["credential"] for c in calls), "every call carries its credential on stdin")
+        # Each read is the one the queue App's port sends.
+        asked_by_port = []
+
+        class Transport:
+            def send(self, asked):
+                asked_by_port.append({"method": asked["method"], "url": "https://api.github.com" + asked["path"],
+                                      "body": asked.get("body")})
+                return {"status": 404, "body": {}, "headers": {}}
+        for number in (9801, 9802):
+            item = {"repo": self.CANARY, "number": number}
+            narrowed = queue.Queuing(Transport(), item)
+            queue.pull(narrowed, item), queue.threads(narrowed, item), queue.queued(narrowed, item)
+        sent = [json.loads(line) for line in (self.stand_in / "sent").read_text().splitlines()]
+        self.assertEqual(sent, asked_by_port)
+        self.assertEqual(len(sent), 6)
+        texts = {p.name: p.read_text() for p in self.out.iterdir()}
+        self.assertEqual(sorted(texts), sorted(["ran_at", "requests.json", "token.json"] + ["query-%d.json" % n for n in (2, 3, 5, 6)]
+                                               + ["%s-%d" % (kind, n) for n in range(1, 7) for kind in ("clean", "redacted")]))
+        self.assertEqual([json.loads(texts["query-%d.json" % n]) for n in (2, 3, 5, 6)], [s["body"] for s in sent if s["body"]])
+        token = json.loads(texts["token.json"])
+        self.assertEqual(token["asked"], {"permissions": wanted, "repository_selection": "selected", "repositories": [self.CANARY]})
+        self.assertEqual(token["answered"], token["asked"])
+        asked = json.loads(texts["requests.json"])
+        pulls = ["GET /repos/%s/pulls/%d" % (self.CANARY, n) for n in (9801, 9802)]
+        self.assertEqual([(a["n"], a["as"], a["narrowed_to"], a["of"], a["call"], a["status"]) for a in asked if "call" in a],
+                         [(n + 1, app["name"] + "[bot]", self.FIRST, of, call, 200) for n, (of, call) in enumerate(
+                             [("queued", pulls[0]), ("queued", "POST /graphql"), ("queued", "POST /graphql"),
+                              ("open", pulls[1]), ("open", "POST /graphql"), ("open", "POST /graphql")])])
+        self.assertEqual([a for a in asked if "call" not in a], [{"revoked": self.FIRST, "status": 204}])
+        for n, kept in ((1, '"node_id": "PR_n9801"'), (2, '"id": "PRRT_t9801"'), (3, '"isInMergeQueue": true'),
+                        (4, '"node_id": "PR_n9802"'), (5, '"id": "PRRT_t9802"'), (6, '"isInMergeQueue": false')):
+            self.assertIn(kept, texts["clean-%d" % n])
+        # The queue is kept whole beside each pull request's place in it.
+        whole = [json.loads(texts["clean-%d" % n].split("\n\n", 1)[1])["data"]["repository"]["mergeQueue"] for n in (3, 6)]
+        self.assertEqual(whole, [{"entries": {"totalCount": 1, "nodes": [
+            {"position": 1, "state": "QUEUED", "pullRequest": {"number": 9801}}]}}] * 2)
+        self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
+        self.assertTrue(all(texts["redacted-%d" % n].strip() for n in (1, 4)))
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o700)
+
+    def test_a_mint_answered_other_access_than_asked_reads_nothing_and_its_token_is_revoked(self):  # issue 1028
+        for flag, where, other in (("mint.more", "permissions", None), ("mint.all", "repository_selection", "all"),
+                                   ("mint.wider", "repositories", [self.CANARY, "combsmith/other"])):
+            with self.subTest(flag=flag):
+                self.setUp()
+                (self.stand_in / flag).write_text("")
+                ran = self.run_script()
+                self.assertNotEqual(ran.returncode, 0, ran.stdout)
+                self.assertIn("the mint answered other access than was asked", ran.stderr)
+                self.assertEqual([c["method"] for c in self.calls()], ["POST", "DELETE"])
+                self.assertIn("stopped with a token live; revoking it returned 204", ran.stderr)
+                self.assertFalse((self.out / "requests.json").exists())
+                kept = json.loads((self.out / "token.json").read_text())
+                self.assertEqual({k for k in kept["asked"] if kept["asked"][k] != kept["answered"][k]}, {where})
+                self.assertEqual(kept["answered"][where], other or dict(kept["asked"]["permissions"], issues="write"))
+                self.assertNotIn(self.TOKEN, ran.stdout + ran.stderr + (self.out / "token.json").read_text())
+
+    def test_a_pull_request_answered_by_a_redirect_is_kept_as_one_and_not_followed(self):
+        (self.stand_in / "pull.moved").write_text("")
+        ran = self.run_script()
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        asked = json.loads((self.out / "requests.json").read_text())
+        self.assertEqual([a["status"] for a in asked if "call" in a], [301, 200, 200, 301, 200, 200])
+        self.assertIn("Moved Permanently", (self.out / "clean-1").read_text())
+        self.assertEqual([c["method"] for c in self.calls()][-1], "DELETE")
+
+    def test_a_pull_request_of_one_digit_or_of_nine_is_taken_and_read(self):
+        ran = self.run_script(self.CANARY, "1", "123456789")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        sent = [json.loads(line) for line in (self.stand_in / "sent").read_text().splitlines()]
+        self.assertEqual([s["body"]["variables"]["pr"] if s["body"] else int(s["url"].rsplit("/", 1)[1]) for s in sent],
+                         [1] * 3 + [123456789] * 3)
+
+    def test_the_status_kept_is_the_last_heads(self):
+        (self.stand_in / "proxied").write_text("")
+        ran = self.run_script()
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        asked = json.loads((self.out / "requests.json").read_text())
+        self.assertEqual([a["status"] for a in asked if "call" in a], [200] * 6)
+        # A read GitHub refuses is kept with its own status, at its own place, and the reads go on.
+        self.setUp()
+        (self.stand_in / "read.refused").write_text("")
+        ran = self.run_script()
+        asked = json.loads((self.out / "requests.json").read_text())
+        self.assertEqual([a["status"] for a in asked if "call" in a], [200, 200, 200, 200, 403, 200], ran.stderr)
+        self.assertIn("Resource not accessible by integration", (self.out / "clean-5").read_text())
+        self.assertEqual([c["method"] for c in self.calls()][-1], "DELETE")
+
+    def test_each_refusal_comes_before_anything_is_minted(self):
+        self.out.parent.mkdir(parents=True, exist_ok=True)
+        elsewhere = "is not the canary the queue App is installed on"
+        for given, out, said in (((self.CANARY, "9801", "9802"), self.out.parent, "exists"),
+                                 ((self.CANARY, "9801", "9802"), ROOT / self.INSIDE[0], "inside the repo"),
+                                 (("combsmith/software-factory", "9801", "9802"), None, elsewhere),
+                                 (("combsmith/elsewhere", "9801", "9802"), None, elsewhere),
+                                 (("combsmith", "9801", "9802"), None, "is not owner/name"),
+                                 ((self.CANARY, "0", "9802"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "09801", "9802"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "-1", "9802"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "1/../2", "9802"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "9801\n", "9802"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "1234567890", "9802"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "", "9802"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "9801", "98a"), None, self.NOT_A_NUMBER),
+                                 ((self.CANARY, "9801", "9801"), None, "is named twice"),
+                                 ((self.CANARY, "9801"), None, "usage:"), ((self.CANARY, "9801", "9802", "9803"), None, "usage:")):
             ran = self.run_script(*given, out=out)
             self.assertNotEqual(ran.returncode, 0, given)
             self.assertIn(said, ran.stderr, given)

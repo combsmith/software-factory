@@ -1,4 +1,4 @@
-"""The advisory early run of the tests a change reaches, of issue 1883 (tools/reach_run.py)."""
+"""The advisory run of the tests a change reaches, of issue 1883 (tools/reach_run.py)."""
 from __future__ import annotations
 
 import ast
@@ -199,6 +199,50 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_show.py", "tests/test_named.py"),
                                               {"tests/test_show.py": {2}}), ["tests.test_named", "tests.test_show"])
 
+    def test_a_removal_after_a_test_modules_last_class_runs_the_module_whole(self):
+        lasts = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n\n\n"
+                 "class Last(unittest.TestCase):\n    def test_l(self):\n        pass\n")
+        with tree({"tests/test_lasts.py": lasts}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_lasts.py",), {"tests/test_lasts.py": {11, 12}}),
+                             ["tests.test_lasts"])
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_lasts.py",), {"tests/test_lasts.py": {11}}),
+                             ["tests.test_lasts.Last"])
+
+    def test_a_removal_between_two_adjacent_classes_runs_the_module_whole(self):
+        # A removed `SHARED = 1` stood between First and Mid; Uses reads it. The diff touches lines 6 and 7.
+        adjacent = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
+                    "class Mid(unittest.TestCase):\n    def test_m(self):\n        pass\n\n\n"
+                    "class Uses(unittest.TestCase):\n    def test_u(self):\n        self.assertEqual(SHARED, 1)\n")
+        with tree({"tests/test_adjacent.py": adjacent}) as at:
+            changed = ("tests/test_adjacent.py",)
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
+                             ["tests.test_adjacent"])
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {5, 6}}),
+                             ["tests.test_adjacent.First"])
+            # So does such a removal beside another edit, or between two classes of one name.
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7, 9}}),
+                             ["tests.test_adjacent"])
+        with tree({"tests/test_adjacent.py": adjacent.replace("class First", "class Mid")}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
+                             ["tests.test_adjacent"])
+
+    def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
+        twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
+                 "        self.assertEqual(doubled(1), 2)\n\n\nclass Inner(unittest.TestCase):\n    def test_inner(self):\n"
+                 "        from pkg.other import doubled\n        self.assertTrue(doubled)\n")
+        # A module between them, binding the name at the top and again in a function, carries both on.
+        mid = "from pkg.calc import doubled\n\n\ndef later():\n    from pkg.other import doubled\n    return doubled\n"
+        through = ("import unittest\n\nfrom pkg import mid\n\n\nclass Through(unittest.TestCase):\n    def test_it(self):\n"
+                   "        self.assertTrue(mid.later())\n")
+        files = {"pkg/other.py": "def doubled(x):\n    return x\n", "pkg/mid.py": mid, "tests/test_twice.py": twice,
+                 "tests/test_through.py": through}
+        with tree(files) as at:
+            for changed, run in (("pkg/calc.py", "tests.test_twice.Top"), ("pkg/other.py", "tests.test_twice.Inner")):
+                with self.subTest(changed=changed):
+                    selected = reach_run.select(pathlib.Path(at), (changed,), {})
+                    self.assertIn(run, selected)
+                    self.assertIn("tests.test_through.Through", selected)
+
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:
             (pathlib.Path(at) / "tests" / "test_link.py").symlink_to("test_show.py")
@@ -207,8 +251,12 @@ class Select(unittest.TestCase):
 
     def test_the_lines_a_hunk_touches_are_the_heads(self):
         diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n@@ -15 +20 @@\n-e\n+f\n"
-                "--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
-        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20}})
+                # A line "-- c" replaced by "++ d" reads as "--- c" then "+++ d": a hunk's, not a header.
+                "@@ -30 +40 @@\n--- c\n+++ d\n@@ -50 +60 @@\n-g\n+h\x0cdiff --git a/y.py b/y.py\n@@ -70 +80 @@\n-i\n+j\n"
+                # Two lines replaced by one touch the line after them too, as a removal does.
+                "@@ -90,2 +100 @@\n-k\n-l\n+m\n"
+                "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
+        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20, 40, 60, 80, 100, 101}})
 
 
 class Run(unittest.TestCase):
@@ -322,11 +370,12 @@ class Main(unittest.TestCase):
 
     def test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options(self):
         good = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 64}
-        for bad in ("-a" + "a" * 38, "a" * 39, "A" * 40, "a" * 41, ""):
-            with self.subTest(bad), mock.patch.object(reach_run.check_decisions, "_git") as called:
-                code, lines, said = ran(dict(good, HEAD_SHA=bad), pathlib.Path("."))
-                self.assertEqual((lines[0], said["unread"]), ("not selected", ["not_selected:NotSelected"]))
-                called.assert_not_called()
+        for name in ("BASE_SHA", "HEAD_SHA"):
+            for bad in ("-a" + "a" * 38, "a" * 39, "A" * 40, "a" * 41, ""):
+                with self.subTest(name=name, bad=bad), mock.patch.object(reach_run.check_decisions, "_git") as called:
+                    code, lines, said = ran(dict(good, **{name: bad}), pathlib.Path("."))
+                    self.assertEqual((lines[0], said["unread"]), ("not selected", ["not_selected:NotSelected"]))
+                    called.assert_not_called()
         with mock.patch.object(reach_run.check_decisions, "_git", side_effect=OSError) as called:
             ran(good, pathlib.Path("."))
         called.assert_called_once_with(pathlib.Path("."), "fetch", "--no-tags", "--end-of-options", "origin", "b" * 64)
@@ -348,15 +397,15 @@ class Job(unittest.TestCase):
     def test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it(self):
         body = re.sub(r"(?m)^#.*\n", "", (WORKFLOWS / "reach.yml").read_text())
         self.assertTrue(body.startswith("name: reach\non:\n  pull_request:\n  merge_group:\npermissions: {}\njobs:\n"))
-        jobs = dict(zip(*[iter(re.split(r"(?m)^  (\w+):\n", body.split("\njobs:\n")[1])[1:])] * 2))
         head = "      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}\n"
         whole = ("    runs-on: ubuntu-24.04\n    timeout-minutes: %d\n    permissions:\n      contents: read\n    env:\n"
                  "%s      EVENT: ${{ github.event_name }}\n    steps:\n"
                  "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
                  "        with:\n          persist-credentials: false\n          fetch-depth: 0\n          ref: %s\n"
                  "      - run: python3 -m tools.%s\n        timeout-minutes: %d\n")
-        self.assertEqual(jobs, {"early": whole % (8, head, BASE, "reach_early", 6),
-                                "run": whole % (10, "      BASE_SHA: %s\n%s" % (BASE, head), BASE, "reach_run", 8)})
+        # the whole text under `jobs:`, so a job of any name beside `run` fails this
+        self.assertEqual(body.split("\njobs:\n")[1],
+                         "  run:\n" + whole % (10, "      BASE_SHA: %s\n%s" % (BASE, head), BASE, "reach_run", 8))
         self.assertLessEqual(reach_run.BUDGET + reach_run.RUN_SECONDS, 7 * 60)    # a minute left to report
 
 

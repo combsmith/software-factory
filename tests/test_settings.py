@@ -17,6 +17,7 @@ OTHER = "owner/gadgets"
 TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
 SCAN = "/repos/%s/code-scanning/default-setup" % REPO
 RULES = "/repos/%s/rules/branches/main?per_page=100" % REPO
+LISTED = "/repos/%s/rulesets?includes_parents=true&per_page=100" % REPO
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
 SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
@@ -41,13 +42,13 @@ class Answers:
     """A transport that answers each path with one status and body, records what it was asked, and raises for the rest."""
 
     def __init__(self, status=200, body=None, path=None):
-        self.status, self.body, self.path, self.asked = status, body, path, []
+        self.status, self.body, self.path, self.asked, self.headers = status, body, path, [], {}
 
     def send(self, req):
         self.asked.append((req["method"], req["path"]))
         if req["path"] != self.path:
             raise github.Unanswered("not this path")
-        return {"status": self.status, "headers": {}, "body": copy.deepcopy(self.body)}
+        return {"status": self.status, "headers": dict(self.headers), "body": copy.deepcopy(self.body)}
 
 
 def recorded_ruleset() -> dict:
@@ -67,6 +68,13 @@ def recorded_rules() -> list:
     pinned = {"type": "required_status_checks", "parameters": {"required_status_checks": [
         {"context": "verify", "integration_id": 15368}]}}
     return [dict(rule, **source) for rule in rules + [pinned]]
+
+
+def ruleset(target="branch", enforcement="active", source="Repository") -> dict:
+    """A ruleset as GitHub lists one: no rule and no condition, as this repo's list answered on 2026-12-14."""
+    return {"id": 9, "name": "a ruleset", "target": target, "source_type": source,
+            "source": REPO if source == "Repository" else REPO.split("/")[0], "enforcement": enforcement, "node_id": "RRS_x", "_links": {}, "created_at": "2026-12-14T00:00:00Z",
+            "updated_at": "2026-12-14T00:00:00Z"}
 
 
 def recorded(trial: str, part: str) -> dict:
@@ -181,6 +189,7 @@ class BranchRules(unittest.TestCase):
                              (200, [{"type": None}]), (200, [{"type": Word("deletion")}]), (200, [{"type": Equal()}]),
                              (200, [{"type": "required_status_checks"}]),
                              (200, [{"type": "required_status_checks", "parameters": []}]),
+                             (200, [{"type": "required_status_checks", "parameters": {}}]),
                              (200, [{"type": "required_status_checks", "parameters": {"required_status_checks": {}}}]),
                              (200, required("verify")), (200, required({})), (200, required({"context": ""})),
                              (200, required({"context": Word("verify")})), (200, required({"context": 7})),
@@ -192,6 +201,21 @@ class BranchRules(unittest.TestCase):
             self.assertEqual(got, (None, "branch_rules_unreadable"), (status, body))
         self.assertEqual(settings.branch_rules(Answers(body=[{"type": "deletion"}] * 99, path=RULES), REPO, "main"),
                          ((("deletion", ()),) * 99, None))
+        more = Answers(body=[{"type": "deletion"}], path=RULES)
+        more.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="next"'}
+        self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"))
+        for link in ('<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="NEXT"',
+                     '<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="next", '
+                     '<https://api.github.com/repositories/1/rules/branches/main?page=5>; rel="last"'):
+            more = Answers(body=[], path=RULES)
+            more.headers = {"link": link}
+            self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"), link)
+        last = Answers(body=[{"type": "deletion"}], path=RULES)
+        last.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/main?page=1>; rel="prev"'}
+        self.assertEqual(settings.branch_rules(last, REPO, "main"), ((("deletion", ()),), None))
+        named = Answers(body=[{"type": "deletion"}], path=RULES.replace("/main?", "/next?"))
+        named.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/next?page=1>; rel="prev"'}
+        self.assertEqual(settings.branch_rules(named, REPO, "next"), ((("deletion", ()),), None))
         self.assertEqual(settings.branch_rules(Answers(path="/elsewhere"), REPO, "main"), (None, "branch_rules_unreadable"))
 
     def test_a_repo_or_branch_that_names_none_is_never_asked_for_its_rules(self):
@@ -205,6 +229,48 @@ class BranchRules(unittest.TestCase):
             self.assertEqual(asked.asked, [])
         asked = Answers(body=[], path="/repos/%s/rules/branches/%s?per_page=100" % (REPO, "a" * 255))
         self.assertEqual(settings.branch_rules(asked, REPO, "a" * 255), ((), None))
+
+
+class Rulesets(unittest.TestCase):
+    def test_a_repos_rulesets_are_read_with_each_target_and_enforcement(self):
+        body = [ruleset(), ruleset("tag"), ruleset(enforcement="evaluate", source="Organization"),
+                ruleset(enforcement="disabled"), ruleset("push", "Active")]
+        asked = Answers(body=body, path=LISTED)
+        self.assertEqual(settings.rulesets(asked, REPO), ((("branch", "active"), ("tag", "active"), ("branch", "evaluate"),
+                                                          ("branch", "disabled"), ("push", "Active")), None))
+        self.assertEqual(asked.asked, [("GET", LISTED)])
+        self.assertEqual(settings.rulesets(Answers(body=[], path=LISTED), REPO), ((), None))
+        path = LISTED.replace(REPO, OTHER)
+        self.assertEqual(settings.rulesets(Answers(body=[ruleset("tag")], path=path), OTHER), ((("tag", "active"),), None))
+
+    def test_rulesets_not_read_whole_are_unreadable(self):
+        for status, body in ((206, []), (201, []), (403, []), (404, {"message": "Not Found"}), (200, {}), (200, None),
+                             (200, (ruleset(),)), (200, [ruleset()] * 100), (200, [ruleset()] * 101), (200, ["branch"]),
+                             (200, [["branch", "active"]]), (200, [{}]), (200, [{"target": "branch"}]),
+                             (200, [{"enforcement": "active"}]), (200, [ruleset(""), ]), (200, [ruleset(None)]),
+                             (200, [ruleset(enforcement="")]), (200, [ruleset(enforcement=None)]),
+                             (200, [ruleset(enforcement=True)]), (200, [ruleset(Word("branch"))]),
+                             (200, [ruleset(enforcement=Word("active"))]), (200, [ruleset(Equal())]),
+                             (200, [ruleset(enforcement=Equal())]), (200, [ruleset(), ruleset(enforcement=7)])):
+            got = settings.rulesets(Answers(status, body, LISTED), REPO)
+            self.assertEqual(got, (None, "rulesets_unreadable"), (status, body))
+        self.assertEqual(settings.rulesets(Answers(body=[ruleset()] * 99, path=LISTED), REPO),
+                         ((("branch", "active"),) * 99, None))
+        more = Answers(body=[ruleset()], path=LISTED)
+        more.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=2>; rel="Next"'}
+        self.assertEqual(settings.rulesets(more, REPO), (None, "rulesets_unreadable"))
+        last = Answers(body=[ruleset()], path=LISTED)
+        last.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=1&next=1>; rel="prev"'}
+        self.assertEqual(settings.rulesets(last, REPO), ((("branch", "active"),), None))
+        asked = Answers(path="/elsewhere")
+        self.assertEqual(settings.rulesets(asked, REPO), (None, "rulesets_unreadable"))
+        self.assertEqual(len(asked.asked), 1)
+
+    def test_a_repo_that_names_no_repo_is_never_asked_for_its_rulesets(self):
+        for repo in (None, "", "owner", "owner/..", "owner/.", "owner/widgets/x", "owner/widgets?x=1", Word(REPO), [REPO]):
+            asked = Answers(body=[], path=LISTED)
+            self.assertEqual(settings.rulesets(asked, repo), (None, "rulesets_unreadable"), repo)
+            self.assertEqual(asked.asked, [])
 
 
 class CheckSuites(unittest.TestCase):
@@ -349,6 +415,22 @@ class Waiting(unittest.TestCase):
                  for e in json.loads(path.read_text()).get("exchanges", [])
                  if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rules/branches/main" % canary())]
         self.assertEqual([settings.branch_rules(github.Replay([e]), canary(), "main")[1] for e in found[:1]], [None])
+
+    @pending
+    def test_the_push_grant_asks_the_rulesets(self):
+        # Decision 0239: the grant refuses on a ruleset in evaluate mode once the push loop asks for them (issue 1967).
+        from harness import push_loop as loop
+        self.assertIn("rulesets", loop.granted.__code__.co_names)
+
+    @pending
+    def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
+        # Decision 0239: that the list names a ruleset in evaluate mode to a token with `metadata: read` alone is
+        # GitHub's documented word until a trial records it.
+        found = [e for path in sorted((ROOT / "trials").glob("P-*.json"))
+                 for e in json.loads(path.read_text()).get("exchanges", [])
+                 if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rulesets?" % canary())]
+        self.assertIn(("branch", "evaluate"), [pair for e in found[:1]
+                                               for pair in settings.rulesets(github.Replay([e]), canary())[0] or ()])
 
     @pending
     def test_an_installed_app_that_builds_the_branches_is_read_by_the_port(self):

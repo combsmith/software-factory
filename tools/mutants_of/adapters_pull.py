@@ -2,13 +2,16 @@
 
 from tools.mutants_of.common import INDEX_ONE
 
+STRICT_BLOB = ("tests.test_adapters.EndedOn.test_a_binary_files_blob_that_may_yet_be_read_skips_the_date",)
+STRICT_GONE = ("tests.test_adapters.EndedOn.test_a_compare_gone_by_its_diff_and_its_files_has_no_final",)
+STRICT_UNCUT = ("tests.test_adapters.EndedOn.test_a_binary_file_no_row_names_has_no_final_and_one_named_has",)
 INDEX_OWN = ("tests.test_adapters.Diff.test_only_a_files_own_index_line_is_cut",)
 
 TARGETS = ("adapters/pull.py",)
 MUTANTS = [
     # Issue 1016: a binary file's change is bound to its full blob id.
     ("a compare's files not answered make the diff unread", 'adapters/pull.py',
-     '    except Unanswered:\n        return ()\n    rows = answer["body"]', '    except ValueError:\n        return ()\n    rows = answer["body"]', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
+     '    except Unanswered:\n        if strict:\n            raise\n        return ()\n    rows', '    except ValueError:\n        if strict:\n            raise\n        return ()\n    rows', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ('a renamed binary file is bound by its new path alone', 'adapters/pull.py',
      '"diff --git a/%s b/%s" % (before, name)}', '"diff --git a/%s b/%s" % (name, name)}', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ("a renamed binary file's row is read by its new path for both", 'adapters/pull.py',
@@ -40,7 +43,7 @@ MUTANTS = [
     ("a binary file's index line is kept whatever the files say", 'adapters/pull.py',
      '        else:\n            header = _binary(header, blobs)\n', '', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ("the content id is hashed with no binary file's blob id", 'adapters/pull.py',
-     '    text = canonical(text, blobs(transport, path, text))\n', '    text = canonical(text)\n', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
+     '    text = canonical(text, blobs(transport, path, text, strict))\n', '    text = canonical(text)\n', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ("the bytes a Run is given keep a binary file's index line as GitHub sent it", 'adapters/pull.py',
      'return raw(canonical(text, blobs(transport, path, text)))', 'return raw(canonical(text))', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ("a binary file's head is written whole from a blob it does not begin", 'adapters/pull.py',
@@ -130,7 +133,7 @@ MUTANTS = [
      '    return files, added, deleted\n', ('tests.test_adapters',)),
     # GitHub's index lines of one compare, 8 characters long at one read and 9 at the next, are one content (2026-11-19).
     ('the content id is hashed from the index lines as GitHub sent them', 'adapters/pull.py',
-     '    text = canonical(text, blobs(transport, path, text))\n    whole', '    whole', INDEX_ONE),
+     '    text = canonical(text, blobs(transport, path, text, strict))\n    whole', '    whole', INDEX_ONE),
     ('the bytes a Run is given keep the index lines as GitHub sent them', 'adapters/pull.py',
      '    return raw(canonical(text, blobs(transport, path, text)))\n', '    return raw(text)\n', INDEX_ONE),
     ('an old blob id is cut to 8 characters', 'adapters/pull.py',
@@ -277,4 +280,25 @@ MUTANTS = [
     ("a renamed file's old name is dropped", 'adapters/pull.py',
      '        paths.append({"path": name, "previous": before})\n', '        paths.append({"path": name, "previous": None})\n',
      ('tests.test_adapters.ChangedPaths.test_a_renamed_file_is_read_with_its_old_name_from_a_fixture',)),
+    # Decision 2013: a strict read raises where the live one keeps a binary file's index line as GitHub sent it.
+    ("a strict compare's files not answered are none", 'adapters/pull.py',
+     '        if strict:\n            raise\n        return ()', '        return ()', STRICT_BLOB),
+    ("a strict compare's files malformed are none", 'adapters/pull.py',
+     '            raise Unanswered("the compare\'s files cannot be read")', '            return ()', STRICT_BLOB),
+    ("a strict compare's file with no path is read", 'adapters/pull.py',
+     'isinstance(row, dict) and isinstance(row.get("filename"), str)\n', 'isinstance(row, dict)\n', STRICT_BLOB),
+    ("a live compare's files malformed raise", 'adapters/pull.py',
+     '        if strict:\n            raise Unanswered', '        if True:\n            raise Unanswered', STRICT_BLOB),
+    ("a strict diff's 404 is no compare gone", 'adapters/pull.py',
+     '    if strict and answer["status"] == 404:', '    if False:', STRICT_GONE),
+    ("a binary file's id cut is uncut", 'adapters/pull.py', 'len(found.group(2)) in (40, 64)', 'len(found.group(2)) in (64,)', STRICT_UNCUT),
+    ("a binary file's id as sent is cut", 'adapters/pull.py', 'len(found.group(2)) in (40, 64)', 'len(found.group(2)) >= 7', STRICT_UNCUT),
+    ("a deleted binary file is uncut", 'adapters/pull.py',
+     '        if not (set(found.group(2)) == {"0"} and', '        if True or (set(found.group(2)) == {"0"} and', STRICT_UNCUT),
+    ("a binary file whose head is no blob is a deletion", 'adapters/pull.py',
+     ' and DELETED.search(piece) and found.group(4)', ' and found.group(4)', STRICT_UNCUT),
+    ("a binary file deleted to a blob is a deletion", 'adapters/pull.py',
+     '(set(found.group(2)) == {"0"} and DELETED', '(DELETED', STRICT_UNCUT),
+    ("a binary file deleted but named after is a deletion", 'adapters/pull.py',
+     ' and found.group(4).endswith(" and /dev/null"))', ')', STRICT_UNCUT),
 ]

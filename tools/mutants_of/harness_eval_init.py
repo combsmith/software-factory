@@ -1073,4 +1073,13 @@ MUTANTS = [
     ("a stop's tally of another type is held to TALLY", 'harness/eval/__init__.py', 'if isinstance(stop.tally, str) and TALLY', 'if TALLY', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
     ("a stop's tally holds any number", 'harness/eval/__init__.py', '( status=([1-5][0-9]{2}|none) [0-9]+)*', '( status=([0-9]+|none) [0-9]+)*', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
     ("a stop's tally holds a slash", 'harness/eval/__init__.py', '( status=([1-5][0-9]{2}|none) [0-9]+)*', '( status=([1-5][0-9]{2}|none) [0-9/]+)*', ('tests.test_evals.EvalJob.test_a_stop_prints_its_tally_only_as_codes_and_counts',)),
+    # Issue 948: a gate set measures a review with the hand-over off.
+    ("a gate set's case that carries reads is asked", 'harness/eval/__init__.py',
+     '        if isinstance(case, dict) and "advisory" in case:\n            raise Stop("not_this_set")\n',
+     '', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    ("a gate set is scored without its hold on recorded reads", 'harness/eval/__init__.py',
+     '        review = unhanded(review)\n', '', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    ("a development set is held off its replay's recorded reads too", 'harness/eval/__init__.py',
+     '    if gate_set(found):\n        review = unhanded(review)\n', '    review = unhanded(review)\n    if gate_set(found):\n',
+     ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
 ]

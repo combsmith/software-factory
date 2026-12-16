@@ -123,17 +123,25 @@ def digests(said) -> dict:
 
 def advised(base, folder: str, admit: dict, lenses: list, schemas: dict, digest: dict, kept=None):
     """`[{lens, code}]`: each Lens's Result in `folder` `held`, by its digest in `digest`, never a file beside it, or
-    why not; None with no such folder (decision 0224, issue 934). Each Result held is put in `kept` by its Lens."""
+    why not; None with no folder and no digest (decision 0224, issue 934). A Result held goes in `kept` by Lens."""
     try:
-        if not os.path.isdir(steps.inside(base, folder)):
-            return None
+        there = os.path.isdir(steps.inside(base, folder))
     except Stop:
+        there = False
+    handed = [lens for lens in lenses if isinstance(digest.get(lens), str)]
+    # A digest handed on says a reader wrote, so no folder is then advice not delivered, never none asked (issue 1848).
+    if not there and not handed:
         return None
     shown = []
     for lens in lenses:
         data = _bytes(base, os.path.join(folder, "advice.%s.json" % lens), advice_.LARGEST + 1)
         try:
-            taken, code = advice_.held(data, digest.get(lens), lens, admit, schemas)
+            if data is not None and lens not in handed:
+                taken, code = None, "advice_no_digest"
+            elif data is None and lens in handed:
+                taken, code = None, "advice_not_delivered"
+            else:
+                taken, code = advice_.held(data, digest.get(lens), lens, admit, schemas)
         except Exception:   # NOSONAR whatever one Result raises is that Lens's alone, and the Run's record stands
             taken, code = None, "advice_invalid"
         if taken is not None and kept is not None:
@@ -182,6 +190,13 @@ def show(advisory: list, why, mint, write, clock, ends) -> list:
     return [dict(a, **done.get(a["lens"], {})) for a in advisory]
 
 
+def _lenses(harness: dict) -> list:
+    """The advisory Lenses a record names: each with a reader, as advice/1 can name it, in the configuration's order."""
+    readers = harness.get("readers", {})
+    return list(dict.fromkeys(lens for lens in harness["advisory"]
+                              if lens in readers and LENS.fullmatch(lens)))[:LENSES]
+
+
 def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     """`(applied/1, outcome/1)` of the Run."""
     name, item, pass_id, found = argv[:4]
@@ -191,7 +206,13 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     parts = read_.asked(name, item, pass_id, home)
     why = needs_met(environ.get("NEEDS"))
     if why is not None:
-        return _ended(parts["run"], release, why)
+        done = _ended(parts["run"], release, why)
+        if parts["intent"] == REVIEWING and len(argv) > 5:
+            # Nothing is read, held or shown after a job that failed: each Lens's code says so (issue 1848).
+            harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
+            failed = [{"lens": lens, "code": "dependency_failed"} for lens in _lenses(harness)]
+            done = (dict(done[0], advisory=failed), done[1])
+        return done
     key, now = environ.get(KEY), int(clock())
     utc = lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(clock())))
     try:
@@ -273,11 +294,9 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             except Unanswered as err:
                 done = _ended(parts["run"], release, ("environment", shared.unread(err)))
             if admit["intent"] == REVIEWING and len(argv) > 5:
-                readers = harness.get("readers", {})
-                lenses = list(dict.fromkeys(lens for lens in harness["advisory"]
-                                            if lens in readers and LENS.fullmatch(lens)))[:LENSES]
                 kept = {}
-                shown = advised(base, argv[5], admit, lenses, shared.SCHEMAS, digests(environ.get("ADVICE_DIGESTS")), kept)
+                shown = advised(base, argv[5], admit, _lenses(harness), shared.SCHEMAS,
+                                digests(environ.get("ADVICE_DIGESTS")), kept)
                 if shown is not None:
                     # Shown only on the content admitted, read again, of a Run not superseded (decision 0224).
                     why = "item_not_read" if "item" not in held else "superseded" \

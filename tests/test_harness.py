@@ -6,6 +6,7 @@ its arguments, its environment and where it ran. Nothing here reaches the networ
 """
 from __future__ import annotations
 
+import ast
 import base64
 import copy
 import hashlib
@@ -632,7 +633,7 @@ class Handed(unittest.TestCase):
 
     def test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link(self):
         handed = (ROOT / "roles" / "pr-review" / "advisory-handed.md").read_text(encoding="utf-8")
-        for harness, told in ((ON, True), ({}, False)):
+        for harness, told in ((ON, True), ({}, False), ({"advisory_hand_over": "false"}, False)):
             with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(run.steps, "bounded", wraps=run.steps.bounded) as read:
                 where = pathlib.Path(d)
                 (where / "advice").mkdir()
@@ -671,12 +672,40 @@ class Handed(unittest.TestCase):
             said = self.job(pathlib.Path(d), ON)
             self.assertNotIn(FOUND, said)
         # A Result one byte past the largest is no read, though what it starts with holds to its digest.
+        data = advised()[0]
+        data += b" " * (run.advice.LARGEST - len(data))
+        for written, told in ((data, True), (data + b" ", False)):
+            with tempfile.TemporaryDirectory() as d:
+                (pathlib.Path(d) / "advice").mkdir()
+                self.wrote(pathlib.Path(d) / "advice", written, "sha256:" + hashlib.sha256(data).hexdigest())
+                self.assertEqual(FOUND in self.job(pathlib.Path(d), ON), told)
+        # A digest file with its digest and more after it is no digest, read through the job as through digest_of.
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "advice").mkdir()
-            data = advised()[0]
-            data += b" " * (run.advice.LARGEST - len(data))
-            self.wrote(pathlib.Path(d) / "advice", data + b" ", "sha256:" + hashlib.sha256(data).hexdigest())
+            data, digest = advised()
+            self.wrote(pathlib.Path(d) / "advice", data, digest)
+            with open(pathlib.Path(d) / "advice" / "advice.astra.sha256", "ab") as f:
+                f.write(b"x" * 200)
             self.assertNotIn(FOUND, self.job(pathlib.Path(d), ON))
+        # A folder the caller names is the one read.
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "there").mkdir()
+            self.wrote(pathlib.Path(d) / "there", *advised())
+            self.assertIn(FOUND, self.job(pathlib.Path(d), ON, folder="there"))
+        # A folder on the way swapped for a link after the check is not followed.
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as elsewhere:
+            (pathlib.Path(d) / "stage" / "out").mkdir(parents=True)
+            (pathlib.Path(elsewhere) / "out").mkdir()
+            (pathlib.Path(elsewhere) / "out" / "y").write_bytes(b"y")
+            checked = run.steps.inside
+
+            def swapped(base, path):
+                real = checked(base, path)
+                os.rename(pathlib.Path(d) / "stage", pathlib.Path(d) / "gone")
+                (pathlib.Path(d) / "stage").symlink_to(elsewhere)
+                return real
+            with unittest.mock.patch.object(run.steps, "inside", swapped):
+                self.assertIsNone(run.steps.bounded(d, "stage/out", "y", 10))
         # A digest file that is not text is no digest.
         self.assertEqual((run.digest_of(b"sha256:ab\n"), run.digest_of(b"\xff"), run.digest_of(None)),
                          ("sha256:ab", None, None))
@@ -2088,6 +2117,32 @@ class Job(unittest.TestCase):
         with self.assertRaises(task.Refused):
             run.handed_over(dict(whole, effects={"push_commits": [push, dict(push, id="e2")]}))
 
+    def test_the_job_writes_no_result_larger_than_verify_takes(self):     # issue 1938
+        def ran(most=None) -> tuple:
+            with tempfile.TemporaryDirectory() as d:
+                where = pathlib.Path(d)
+                paths = self.files(where)
+                role = manifest(effects=("push_commits",), tier="deep")
+                role["intents"][0]["name"] = "fix-findings"
+                (where / "role.json").write_text(json.dumps(role))
+                (where / "record.json").write_text(json.dumps(record(admit=dict(REVIEW, intent="fix-findings"))))
+                with unittest.mock.patch.object(shared, "RESULT_LARGEST", shared.RESULT_LARGEST if most is None else most):
+                    digest = run.job(paths, JOB, run.configuration(), call=CLI(said=answer(result=pushed(PATCH))),
+                                     clock=Clock(), session=SESSION, base=where)
+                data = (where / "out" / "result.json").read_bytes()
+                self.assertEqual((digest, (where / "out" / "result.sha256").read_text()), (sha(data), sha(data) + "\n"))
+                return data, sorted(p.name for p in (where / "out").iterdir())
+        whole, names = ran()
+        self.assertEqual((json.loads(whole)["status"], names), ("completed", ["bundle.patch", "result.json", "result.sha256"]))
+        # A Result of the most bytes verify takes is written as it is, and its patch beside it.
+        self.assertEqual(ran(len(whole)), (whole, names))
+        # One byte more and the job writes that the Result is invalid, with the usage the Run spent and no patch.
+        over, names = ran(len(whole) - 1)
+        over = json.loads(over)
+        self.assertEqual((over["status"], over["reason"], over["effects"], over["usage"], names),
+                         ("failed", "result_invalid", {}, json.loads(whole)["usage"], ["result.json", "result.sha256"]))
+        self.assertEqual(shared.errors(over, "result"), [])
+
     def test_the_log_carries_the_digest_alone(self):  # section 3.10
         import contextlib
         import io
@@ -3416,7 +3471,6 @@ class Push(unittest.TestCase):
 
 def importers(dotted: str) -> list:
     """Each file of Python outside `tests/` that imports module `dotted`, `harness.push` say, in any form."""
-    import ast
     package_name, _, leaf = dotted.rpartition(".")
     callers = []
     for path in walk.files(ROOT):
@@ -4359,14 +4413,53 @@ class StructureCost(unittest.TestCase):
         self.assertIn("tests: tests/test_p.py\n", self.shown)
 
     def test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count(self):
-        # Each case looked up in a list of the others took about 25 s on the desk.
+        # Each case looked up in a list of the others took about 25 s on the desk. Counted, not timed: a list makes n * n / 2
+        # comparisons, a set none.
+        n, compared, reached = 1000, [0], [0]
+
+        class Name(str):
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                compared[0] += 1
+                return str.__eq__(self, other)
+
+            def __ne__(self, other):
+                compared[0] += 1
+                return str.__ne__(self, other)
+
+        def named(text, most):
+            tree, tokens = parse(text, most)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name.startswith("test"):
+                    node.name = Name(node.name)
+            return tree, tokens
+        parse, pattern = structure._parse, structure.NAME
+
+        class Plain:
+            def fullmatch(self, text):
+                reached[0] += type(text) is Name        # so a name copied on its way to the lookup fails, not passes
+                return pattern.fullmatch(text)
+        files = {"p.py": "def f():\n    pass\n",
+                 "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
+        with unittest.mock.patch.multiple(structure, _parse=named, NAME=Plain()):
+            self.shown = structure.text(files, change("p.py", 2, "+    pass\n"))
+        self.assertEqual(reached[0], n)
+        self.assertLessEqual(compared[0], n)
+        self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
+        self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
+
+    @support.wall_clock
+    def test_many_test_cases_that_each_reach_a_change_are_read_in_seconds(self):
+        # The whole read, so a lookup on names copied from the cases, which no comparison above counts, is held too.
         n = 64000
         files = {"p.py": "def f():\n    pass\n",
                  "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
         with unittest.mock.patch.multiple(structure, FILE_TOKENS=structure.TOKENS):      # 768,000 tokens
-            self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
-        self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
-        self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
+            start = time.monotonic()
+            shown = structure.text(files, change("p.py", 2, "+    pass\n"))
+            self.assertLess(time.monotonic() - start, 6)
+        self.assertIn(", and %d more\n" % (n - structure.NAMED), shown)
 
     def test_an_fstring_of_many_fields_costs_no_more_than_its_length(self):
         # Python 3.9 looks for each field from the string's start, and CI's 3.12.3 copies the line for each token:

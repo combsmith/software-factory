@@ -19,4 +19,14 @@ MUTANTS = [
     ('verify takes a Result of another Release', 'harness/verify.py',
      '    if result["release"] != release:\n        raise Stop("release_differs")\n',
      '', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
+    # Decision 1953: verify reads no more of the Result's file than a Result may be (issue 1938).
+    ('verify takes a Result of any size', 'harness/verify.py',
+     '    if data is None or len(data) > shared.RESULT_LARGEST:', '    if data is None:', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
+    ('verify refuses a Result of the most bytes', 'harness/verify.py',
+     '    if data is None or len(data) > shared.RESULT_LARGEST:', '    if data is None or len(data) >= shared.RESULT_LARGEST:', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
+    ('a Result a byte too large is cut to the bound and read', 'harness/verify.py',
+     '"result.json", shared.RESULT_LARGEST + 1)', '"result.json", shared.RESULT_LARGEST)', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
+    ('verify follows a link at the Result\'s name', 'harness/verify.py',
+     '    data = steps.bounded(base, found, "result.json", shared.RESULT_LARGEST + 1)\n',
+     '    with open(steps.inside(base, os.path.join(found, "result.json")), "rb") as f:\n        data = f.read(shared.RESULT_LARGEST + 1)\n', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
 ]

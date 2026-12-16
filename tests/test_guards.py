@@ -2974,8 +2974,14 @@ class Grant(unittest.TestCase):
                       (required(("verify", ACTIONS, 1)),), (required(("", ACTIONS)),), (required((Text("v"), ACTIONS)),),
                       (required(("verify", True)),), (required(("verify", "15368")),), (required(("verify", 1.0)),),
                       (Pair(("deletion", ())),), Pair(INERT), (required(Pair(("verify", ACTIONS))),),
-                      (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),)):
-            self.assertEqual(grant.refusal(rules, "not-configured", ACTIONS), "grant_unreadable", rules)
+                      (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),),
+                      # A malformed rule or check beside a well-formed one, after it and before it.
+                      INERT + (("", ()),), (("deletion", ()), ("deletion",)), (("", ()), ("deletion", ())),
+                      (required(("verify", ACTIONS), ("", ACTIONS)),), (required(("verify", ACTIONS), ("verify", "1")),),
+                      (required(("", ACTIONS), ("verify", ACTIONS)),)):
+            # Whatever the scan says: a rule in no shape is unreadable before default setup is judged.
+            for scan in ("not-configured", "configured"):
+                self.assertEqual(grant.refusal(rules, scan, ACTIONS), "grant_unreadable", (rules, scan))
         for scan in (None, "", "Configured", "on", Text("configured"), ["configured"]):
             self.assertEqual(grant.refusal(INERT, scan, ACTIONS), "grant_unreadable", scan)
         for actions in (None, 0, -1, True, "15368", 15368.0):
@@ -3020,6 +3026,38 @@ class Grant(unittest.TestCase):
             self.assertEqual(grant.reported((), 0, deployers, (ACTIONS,)), "grant_unreadable", deployers)
         for own in (None, (), [ACTIONS], ACTIONS, (0,), (True,), ("15368",), (ACTIONS, None), Pair((ACTIONS,))):
             self.assertEqual(grant.reported((), 0, (), own), "grant_unreadable", own)
+
+    def test_a_branch_ruleset_neither_active_nor_disabled_refuses_the_grant(self):
+        active, off, tags = ("branch", "active"), ("branch", "disabled"), ("tag", "active")
+        for rulesets in ((), (active,), (off,), (active, off, tags), (("tag", "evaluate"),), (("tag", "disabled"),)):
+            self.assertIsNone(grant.evaluated(rulesets), rulesets)
+        for rulesets, code in ((((("branch", "evaluate"),)), "grant_ruleset_evaluated"),
+                               ((active, tags, ("branch", "evaluate")), "grant_ruleset_evaluated"),
+                               ((("branch", "Evaluate"),), "grant_ruleset_unknown"),
+                               ((("branch", "active "),), "grant_ruleset_unknown"),
+                               ((("branch", "new"),), "grant_ruleset_unknown"),
+                               ((("push", "active"),), "grant_ruleset_unknown"),
+                               ((("push", "disabled"),), "grant_ruleset_unknown"),
+                               ((("Tag", "active"),), "grant_ruleset_unknown"),
+                               ((("tag", "new"),), "grant_ruleset_unknown"),
+                               ((("tag", "Evaluate"),), "grant_ruleset_unknown"),
+                               ((tags, ("tag", "new"), ("branch", "evaluate")), "grant_ruleset_unknown"),
+                               ((("tag", "evaluate"), ("tag", "new")), "grant_ruleset_unknown"),
+                               ((("tag", "evaluate"), ("branch", "evaluate")), "grant_ruleset_evaluated"),
+                               ((("branch", "evaluate"), ("tag", "new")), "grant_ruleset_evaluated"),
+                               ((("".join(("br", "anch")), "evaluate"),), "grant_ruleset_evaluated"),
+                               ((("repository", "evaluate"),), "grant_ruleset_unknown"),
+                               ((("branch", "evaluate"), ("push", "active")), "grant_ruleset_evaluated"),
+                               ((("push", "active"), ("branch", "evaluate")), "grant_ruleset_unknown")):
+            self.assertEqual(grant.evaluated(rulesets), code, rulesets)
+
+    def test_rulesets_in_no_shape_the_port_gives_are_unreadable(self):
+        for rulesets in (None, [], [("branch", "active")], ("branch", "active"), (("branch",),), (("branch", "active", "x"),),
+                         (["branch", "active"],), (Pair(("branch", "active")),), Pair((("branch", "active"),)),
+                         (("", "active"),), (("branch", ""),), ((None, "active"),), (("branch", None),),
+                         ((Text("branch"), "active"),), (("branch", Text("active")),), (("tag", Text("active")),),
+                         (("tag", 7),), (("branch", "active"), ("branch", True)), (("branch", "evaluate"), None)):
+            self.assertEqual(grant.evaluated(rulesets), "grant_unreadable", rulesets)
 
 
 if __name__ == "__main__":

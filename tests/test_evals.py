@@ -815,6 +815,21 @@ class TheSet(unittest.TestCase):
         del answer["category"]
         self.assertTrue(caught(check_authority.run(case=case), "a held-out case's expected Finding carries no category"))
 
+    def test_a_case_pins_its_heads_tarball_and_tree_both_or_neither(self):
+        known = eval_result.schemas()
+        pinned = load("examples/eval-case.with-pins.json")
+        bare = copy.deepcopy(pinned)
+        del bare["pins"]
+        for case in (pinned, bare):
+            self.assertEqual(validate(case, known["eval-case"], schemas=known), [])
+        head, tree = pinned["pins"]["head_sha256"], pinned["pins"]["tree_sha256"]
+        wrong = [{"head_sha256": head}, {"tree_sha256": tree}, dict(pinned["pins"], at=head), head]
+        for key, pin in (("head_sha256", head), ("tree_sha256", tree)):
+            for value in (pin[:63], pin + "a", pin.upper(), "g" * 64, "sha256:" + pin[7:], pin + "\n", None):
+                wrong.append(dict(pinned["pins"], **{key: value}))
+        for pins in wrong:
+            self.assertEqual(len(validate(dict(pinned, pins=pins), known["eval-case"], schemas=known)), 1, pins)
+
     def test_the_eval_jobs_name_is_reserved(self):
         from tests.test_tools import clone, caught, GOOD
         from tools import check_workflows
@@ -2684,6 +2699,97 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(asked["env"]["CLAUDE_CODE_OAUTH_TOKEN"], live.TOKEN)
         self.assertFalse([k for k in asked["env"] if k.startswith("HELDOUT")])
         self.assertNotIn("a-stand-in-held-out-token", json.dumps(cli.calls))
+
+    def test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is(self):  # issue 948
+        # A replay's case carries each reader's read of its head, recorded for another Run.
+        from harness import engine, task
+        from harness import eval as job
+        from harness.eval import run as step
+        from tests import test_harness as th
+        case, live = self.reviewed()
+
+        def recorded_for(lens):
+            said = json.loads(th.advised(lens=lens, run="r_0000000000000OLD")[0])
+            return dict(said, release="factory/v0.0.9")
+        replayed = dict(case, advisory={"astra": recorded_for("astra"), "kimi": recorded_for("kimi")})
+        self.assertEqual(validate(replayed, eval_result.schemas()["eval-case"], schemas=eval_result.schemas()), [])
+        # A recording that breaks advice/1, read or not, makes the case unreadable.
+        for broken in ({"astra": 17}, {"astra": {k: v for k, v in recorded_for("astra").items() if k != "run"}},
+                       {"coderabbit": 17}):
+            self.assertNotEqual(validate(dict(case, advisory=broken), eval_result.schemas()["eval-case"],
+                                         schemas=eval_result.schemas()), [], broken)
+        handed = (ROOT / "roles" / "pr-review" / "advisory-handed.md").read_text(encoding="utf-8").split("\n")[0]
+
+        def asked_with(one):
+            cli = live.CLI(said=live.answer(live.judged(findings=[], effects={})))
+            env = dict(live.JOB, HELDOUT_TOKEN="a-stand-in-held-out-token", HELDOUT_OWNER="o")
+            ids = iter(["r_00000000000000A1", "r_00000000000000A2"])      # a second mint would name another Run
+            with mock.patch.object(step, "run_id", lambda: next(ids)):
+                reviewed(env, "factory/v0.1.0", 0, cli, live.Clock(0.0, 1.0, 2.0))(one)
+            asked, = cli.asked()
+            return json.loads(asked["args"][2].split(engine.TASK, 1)[1]), json.dumps(asked["args"])
+        given, args = asked_with(replayed)
+        self.assertEqual(given["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
+                                             {"lens": "kimi", "status": "completed", "reason": None}])
+        self.assertEqual(sorted(t["source"] for t in given["texts"] if t["trust"] == "advisory"), ["astra", "kimi"])
+        self.assertIn(json.dumps(handed)[1:-1], args)
+        # A case with none, an empty map, or only Lenses no reader is configured for, is a plain case.
+        for plain_case in (case, dict(case, advisory={}), dict(case, advisory={"coderabbit": recorded_for("astra")})):
+            plain, plain_args = asked_with(plain_case)
+            self.assertNotIn("advisory", plain)
+            self.assertNotIn(json.dumps(handed)[1:-1], plain_args)
+        # The switch is set on a copy: the configuration handed in is as it was.
+        config = {"release": "factory/v0.1.0", "harness": {"advisory": ["astra"], "readers": {"astra": {}}}}
+        advised, told = step.recorded(replayed, "r_00000000000000A1", config)
+        self.assertEqual((sorted(advised), told["harness"][task.HAND_OVER], config),
+                         (["astra"], True, {"release": "factory/v0.1.0", "harness": {"advisory": ["astra"], "readers": {"astra": {}}}}))
+        self.assertIsNot(json.loads((ROOT / "config" / "harness.json").read_text()).get(task.HAND_OVER), True)
+        # What is handed is the recording as it was, but for its Run and Release.
+        self.assertEqual(json.loads(advised["astra"][0]),
+                         dict(recorded_for("astra"), run="r_00000000000000A1", release="factory/v0.1.0"))
+        # A reader configured but not asked for is not read either.
+        narrow = {"release": "factory/v0.1.0", "harness": {"advisory": ["astra"], "readers": {"astra": {}, "kimi": {}}}}
+        only_kimi = dict(case, advisory={"kimi": recorded_for("kimi")})
+        self.assertEqual(step.recorded(only_kimi, "r_00000000000000A1", narrow), (None, narrow))
+        # Only the Lenses the Task reads are: one past them switches nothing on.
+        many = [str(n) for n in range(task.READS)] + ["astra"]
+        wide = {"release": "factory/v0.1.0", "harness": {"advisory": many, "readers": {lens: {} for lens in many}}}
+        self.assertEqual(step.recorded(replayed, "r_00000000000000A1", wide), (None, wide))
+        # A recorded read that does not hold is unread, and says why; the case is still reviewed.
+        other = recorded_for("astra")
+        other["findings"] = [dict(f, content_id="sha256:" + "0" * 64) for f in other["findings"]]
+        bad = dict(case, advisory={"astra": other})
+        self.assertEqual(asked_with(bad)[0]["advisory"][0], {"lens": "astra", "status": "unread", "reason": "advice_not_the_content"})
+        # A gate set's case that carries reads is not its case, and is not asked.
+        asked = []
+        gated = job.unhanded(lambda one: asked.append(one) or "asked")
+        for carried in (replayed, dict(case, advisory={})):
+            with self.assertRaises(job.Stop) as stopped:
+                gated(carried)
+            self.assertEqual(stopped.exception.code, "not_this_set")
+        self.assertEqual((gated(case), asked), ("asked", [case]))
+        # And a gate set is scored only through it.
+        given = []
+        with mock.patch.object(job, "_planned", return_value=([], {}, None)), mock.patch.object(job, "_read", return_value={}), \
+                mock.patch.object(job, "gate_set", return_value=True), mock.patch.object(job, "written_out", return_value="out"), \
+                mock.patch.object(job, "gate_scored", side_effect=lambda kept, found, place, review, *rest: given.append(review) or ()):
+            self.assertEqual(job.score({}, ROOT, ROOT, lambda one: "asked"), "out")
+        with self.assertRaises(job.Stop) as stopped:
+            given[0](replayed)
+        self.assertEqual(stopped.exception.code, "not_this_set")
+        # A development set is scored through the review itself, so its replay's case is asked.
+
+        def held(found, fetched, place, review, *rest):
+            given.append(review)
+            raise KeyError("scored")
+        with mock.patch.object(job, "_planned", return_value=([], {}, None)), mock.patch.object(job, "_read", return_value={}), \
+                mock.patch.object(job, "gate_set", return_value=False), mock.patch.object(job, "assess", side_effect=held), \
+                self.assertRaises(KeyError):
+            job.score({}, ROOT, ROOT, lambda one: "asked")
+        self.assertEqual(given[-1](replayed), "asked")
+        # Nothing on the eval path reaches a reader.
+        source = (ROOT / "harness" / "eval" / "run.py").read_text()
+        self.assertFalse(any(name in source for name in ("adapters import azure", "import advise", "azure.Live")))
 
     def test_every_code_the_scorer_gives_is_one_the_report_may_carry(self):  # decision 0120
         # A code the enum lacks would make the whole report unreadable, and the run would say so and nothing else.

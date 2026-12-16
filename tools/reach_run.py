@@ -45,7 +45,7 @@ OUTPUT_BYTES = 1 << 20  # what is read of a run's output
 HEX = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 SAFE = re.compile(r"(?!\.\.?(/|$))[A-Za-z0-9._-]+(/(?!\.\.?(/|$))[A-Za-z0-9._-]+)*")
 DOTTED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
-HUNK = re.compile(r"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@", re.M)
+HUNK = re.compile(r"^@@ -[0-9]+(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@", re.M)
 # unittest's line for a failed test: its name, then its id, which before Python 3.11 ends at the class.
 FAILED = re.compile(r"^(?:FAIL|ERROR): (\S+) \(([^)\s]+)\)", re.M)
 SILENCE = ("Silence is not clean: this job runs only the tests it finds that import a changed module or name a "
@@ -61,15 +61,21 @@ def module_of(rel: str) -> str:
     return name[:-len(".__init__")] if name.endswith(".__init__") else name
 
 
-def imports(tree: ast.AST, rel: str) -> dict:
-    """{the name an import in `tree` binds: the dotted module it names}, relative imports read from `rel`'s package."""
+def imports(tree: ast.AST, rel: str, every: bool = False) -> dict:
+    """{the name an import in `tree` binds: the dotted module it names}, relative imports read from `rel`'s package.
+    With `every`, {name: each module any scope binds it to}, since one name may be two modules in two scopes."""
     package = module_of(rel) if rel.endswith("/__init__.py") else rel.rpartition("/")[0].replace("/", ".")
-    bound = {}
+    bound, each = {}, {}
+
+    def bind(name: str, module: str, weak: bool = False) -> None:
+        if not (weak and name in bound):
+            bound[name] = module
+        each.setdefault(name, set()).add(module)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                bound[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
-                bound.setdefault(alias.name, alias.name)    # `import a.b` reaches a.b, not a alone
+                bind(alias.asname or alias.name.split(".")[0], alias.name if alias.asname else alias.name.split(".")[0])
+                bind(alias.name, alias.name, weak=True)    # `import a.b` reaches a.b, not a alone
         elif isinstance(node, ast.ImportFrom):
             parts = package.split(".") if package else []
             if node.level > len(parts):
@@ -77,8 +83,8 @@ def imports(tree: ast.AST, rel: str) -> dict:
             stem = parts[:len(parts) - node.level + 1] if node.level else []
             base = ".".join(stem + ([node.module] if node.module else []))
             for alias in node.names:
-                bound[alias.asname or alias.name] = base + "." + alias.name
-    return bound
+                bind(alias.asname or alias.name, base + "." + alias.name)
+    return each if every else bound
 
 
 def _prefixes(dotted: str) -> list:
@@ -112,7 +118,7 @@ def reached(trees: dict, changed: tuple, tests: dict = None) -> set:
     todo = [module_of(rel) for rel in changed if rel.endswith(".py")]
     files = tuple(rel for rel in changed if not rel.endswith(".py"))    # a script is named from a test class alone
     for rel, tree in list(trees.items()) + list((tests or {}).items()):
-        for named in imports(tree, rel).values():
+        for named in set().union(*imports(tree, rel, every=True).values()):
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(rel))
         if rel in trees and files and _names_a_file(_strings(tree), files):
@@ -214,16 +220,20 @@ def _cases(parsed: dict) -> tuple:
 
 def touched(diff: str) -> dict:
     """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds or stands after} for each file in it."""
-    found, rel, before = {}, None, ""
-    for line in diff.splitlines():
-        if line.startswith("+++ ") and before.startswith("--- "):     # a header, not an added "++" line
-            rel = line[6:] if line.startswith("+++ b/") else None
+    found, rel, header = {}, None, False
+    for line in diff.split("\n"):     # a diff's lines end at a newline alone, never at a form feed in one
+        if line.startswith("diff --git "):      # a file's header begins; no line of a hunk begins so
+            rel, header = None, True
             continue
-        before = line
+        if header and line.startswith("+++ "):      # the header's, never an added "++" line of a hunk
+            rel, header = (line[6:] if line.startswith("+++ b/") else None), False
+            continue
         head = HUNK.match(line)
         if head and rel is not None:
-            start, count = int(head.group(1)), int(head.group(2) if head.group(2) is not None else 1)
-            found.setdefault(rel, set()).update(range(start, start + count) if count else (start, start + 1))
+            old, start, count = (int(n) if n is not None else 1 for n in head.groups())
+            # A hunk that removes more lines than it adds touches the line after it too, as a pure removal does.
+            after = start + count + (old > count)
+            found.setdefault(rel, set()).update(range(start, after) if count else (start, start + 1))
     return found
 
 
@@ -257,8 +267,11 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         if rel in changed and not slow:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
-            if parsed is None or not edited or any(not any(at in span for _, span in spans) for at in edited
-                                                   if at <= len((tree / rel).read_text().splitlines())):
+            owner = {at: node for node, span in spans for at in span}    # two classes may share a name
+            # A module that does not parse, a line outside every class (as past the end), or a run of touched lines
+            # that crosses from one class to the next runs the module whole: lines it removed may reach any class.
+            if not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) is not owner[at]
+                                 for at in edited):
                 first.append(dotted)
                 whole.add(rel)    # a subclass elsewhere names this module, so reaches it already
                 continue
@@ -266,8 +279,8 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             first += [dotted + "." + node.name for node, span in spans if span & edited]
         if parsed is None:
             continue
-        bound = imports(parsed, rel)
-        names = {name for name, named in bound.items() if any(p in modules for p in _prefixes(named))}
+        bound = imports(parsed, rel, every=True)
+        names = {name for name, named in bound.items() if any(p in modules for m in named for p in _prefixes(m))}
         helpers, grown = set(), True
         while grown:    # a helper at the top that reaches a change carries it to whatever calls it
             more = {name for node in parsed.body if (rel, getattr(node, "name", "")) not in cases
@@ -420,7 +433,7 @@ def report(found: dict, seconds: float) -> tuple:
     findings = found["findings"]
     named = lambda ids: ", ".join("`%s`" % t for t in ids if DOTTED.fullmatch(t)) or "none"
     log = ["::warning file=%s,line=%d::%s" % (f["path"], f["line"], f["code"]) for f in findings]
-    summary = ["## reach early: tests (advisory)", "", SILENCE, ""]
+    summary = ["## reach: tests (advisory)", "", SILENCE, ""]
     if found.get("unread"):
         summary += ["Unread: %s" % ", ".join(found["unread"])]
     else:

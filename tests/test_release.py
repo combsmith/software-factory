@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILL = ROOT / ".claude" / "skills" / "cut-a-release" / "SKILL.md"
 # The skill's section "When the Factory cannot approve", word for word (decision 0198): what it says of who approves,
 # and by what, changes only with this line.
-CANNOT_APPROVE_SHA256 = "88296669125a4df7c4d0e88087574860301f1651a99150535cc681a97b479b81"
+CANNOT_APPROVE_SHA256 = "56da0259997aece1f9d98a1902ba4552bc21ee64c4459e9594083f4e6d678a78"
 REPO = "combsmith/software-factory"
 A, B, C, D = ("a" * 40, "b" * 40, "c" * 40, "d" * 40)
 NEXT, STABLE = "factory/v0-next", "factory/v0-stable"
@@ -1563,9 +1563,24 @@ class Skill(unittest.TestCase):
         # The Pause is a person's, the approval is the Maintainer's hand as the machine user, and no token is stored.
         self.assertIn("1. **Pause.** The Maintainer sets the repo variable `FACTORY_PAUSED` to `true`.", section)
         self.assertIn("he approves the head by hand as the machine user, in a browser\nsigned in to that account", section)
-        self.assertIn("It needs no Release, no Run and no stored token;", section)
-        self.assertIn("A session stops before the hand approval and hands him the steps", section)
-        self.assertIn("It approves nothing, signs in to no account, and sets no variable.", section)
+        self.assertIn("His own needs no Release, no Run and no stored token;", section)
+        # A session approves as his delegate in one case, by one write the identity hook holds, and nowhere else
+        # (the decision of the delegation); what it may never do, it does in neither.
+        self.assertIn("gives the hand approval for him in one case", section)
+        self.assertIn("which the last pass read as `model_lens_input_needs_person` at the head it approves", section)
+        self.assertIn("The session did\nnot write the change.", section)
+        self.assertIn("and another model family's\nread of that head is done and triaged, and it approves a head once", section)
+        self.assertIn("that one commit, here, the whole of its command, its body opening", section)
+        self.assertIn("refuses every other write it knows as one, not every write, and the session alone "
+                      "holds the conditions above.", section)
+        self.assertIn("and back at\nonce, in commands of their own", section)
+        self.assertIn("shows no token, and puts none in the environment", section)
+        self.assertIn("An approval the next pass reads as `write_unmatched` stops it, and it tells him.", section)
+        self.assertIn("Everything else is his alone: a Release that cannot approve, with its Pause and its rollback; a path "
+                      "only a person\ndecides, `path_needs_person`; and a change to the delegation itself", section)
+        self.assertIn("There a session stops\nbefore the hand approval and hands him the steps", section)
+        self.assertIn("It approves nothing there, and anywhere it signs in to no account, sets no variable and rotates "
+                      "no token.", section)
         # A change the Factory may not approve is taken out of the queue by the Kernel's own Decision; the section
         # says when a Pause is needed for it, on either side of the day a queue account is named.
         self.assertIn("While `accounts.queue` in\n`config/controller.json` is null, nothing carries that Decision out", section)
