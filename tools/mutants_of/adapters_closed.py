@@ -49,6 +49,8 @@ LIST_ONCE = ("tests.test_adapters.ClosedList.test_a_closed_list_counted_apart_or
 LIST_ORDER = ("tests.test_adapters.ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date",)
 LIST_PAGES = ("tests.test_adapters.ClosedList.test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date",)
 # Issue 2001, part 2: the pull requests that ended on a date, each with its final content against its base.
+LIST_AGAIN = ("tests.test_adapters.ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put",)
+ENDED_AGAIN = ("tests.test_adapters.EndedOn.test_a_date_whose_list_moved_while_it_was_walked_is_walked_again",)
 ENDED_READ = ("tests.test_adapters.EndedOn.test_the_pull_requests_ended_on_a_date_are_read_with_their_final_content_as_the_trial_recorded",)
 ENDED_DAY = ("tests.test_adapters.EndedOn.test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day",)
 ENDED_BASE = ("tests.test_adapters.EndedOn.test_a_closed_pull_request_is_read_against_its_base_and_a_merged_one_against_its_first_parent",)
@@ -469,8 +471,8 @@ MUTANTS = [
     ('a closed list holding more than its count is whole', 'adapters/closed.py',
      ' or len(seen) + len(page["nodes"]) > count:', ':', LIST_ONCE),
     ('a closed list naming one twice is whole', 'adapters/closed.py',
-     'if not _ended(node) or node["number"] in seen or last',
-     'if not _ended(node) or last', LIST_ONCE),
+     'if node["number"] in seen or last is not None',
+     'if last is not None', LIST_ONCE),
     ('a closed list out of order is whole', 'adapters/closed.py',
      ' or last is not None and node["updatedAt"] > last:',
      ':', LIST_ORDER),
@@ -513,6 +515,37 @@ MUTANTS = [
     ("a closed list's re-read compares numbers alone", 'adapters/closed.py',
      'again = [(n["number"], n["updatedAt"]) if _ended(n) else None for n in page["nodes"]]',
      'again = [(n["number"], h[1]) if _ended(n) else None for n, h in zip(page["nodes"], head)]', LIST_MOVED),
+    # Issue 2011: a closed list that moved while it was walked is walked again, a bounded number of times.
+    ("a closed list that moved is walked once", 'adapters/closed.py',
+     'LISTED_TRIES, LISTED_WAIT = 3, 5', 'LISTED_TRIES, LISTED_WAIT = 1, 5', LIST_AGAIN),
+    ("a closed list is walked again one time fewer", 'adapters/closed.py',
+     'LISTED_TRIES, LISTED_WAIT = 3, 5', 'LISTED_TRIES, LISTED_WAIT = 2, 5', LIST_AGAIN),
+    ("a closed list is walked again with no wait", 'adapters/closed.py',
+     '        if tried:\n            sleep(LISTED_WAIT)\n', '', LIST_MOVED),
+    ("a closed list waits before its first walk", 'adapters/closed.py',
+     '        if tried:\n            sleep(LISTED_WAIT)\n', '        sleep(LISTED_WAIT)\n', LIST_AGAIN),
+    ("a closed list waits after its last walk", 'adapters/closed.py',
+     '            if tried == LISTED_TRIES - 1:\n                raise\n',
+     '            if tried == LISTED_TRIES - 1:\n                sleep(LISTED_WAIT)\n                raise\n', LIST_MOVED),
+    ("a closed list page refused is walked again", 'adapters/closed.py',
+     '        except _Moved:\n', '        except (_Moved, Answered):\n', LIST_AGAIN),
+    ("a closed list that cannot be read is walked again", 'adapters/closed.py',
+     '        except _Moved:\n', '        except Unanswered:\n', LIST_ORDER),
+    ("a closed node that cannot be read is walked again", 'adapters/closed.py',
+     'raise Unanswered("a closed pull request of %s cannot be read" % repo)',
+     'raise _Moved("a closed pull request of %s cannot be read" % repo)', LIST_ORDER),
+    ("a closed list's head that cannot be read again is walked again", 'adapters/closed.py',
+     '    if None in again:\n        raise Unanswered(', '    if None in again:\n        raise _Moved(', LIST_MOVED),
+    ("a closed list counted apart is not walked again", 'adapters/closed.py',
+     'raise _Moved("the closed pull requests of %s were counted twice apart', 'raise Unanswered("the closed pull requests of %s were counted twice apart', LIST_ONCE),
+    ("a closed list out of order is not walked again", 'adapters/closed.py',
+     'raise _Moved("the closed pull requests of %s were not listed once each', 'raise Unanswered("the closed pull requests of %s were not listed once each', LIST_ORDER),
+    ("a closed list short of its count is not walked again", 'adapters/closed.py',
+     'raise _Moved("the closed pull requests of %s were fewer than counted"', 'raise Unanswered("the closed pull requests of %s were fewer than counted"', LIST_END),
+    ("a closed list whose head moved is not walked again", 'adapters/closed.py',
+     'raise _Moved("the closed pull requests of %s moved while', 'raise Unanswered("the closed pull requests of %s moved while', LIST_MOVED),
+    ("a date's list waits in real time", 'adapters/closed.py',
+     'listed(transport, repo, since, sleep):', 'listed(transport, repo, since):', ENDED_AGAIN),
     ("a closed list asks pages of 50", 'adapters/closed.py',
      'LISTED, LISTED_PAGES = 100, 10', 'LISTED, LISTED_PAGES = 50, 10', LIST_READ),
     ("a pull request ended in the next day's first second is on the date", 'adapters/closed.py',
