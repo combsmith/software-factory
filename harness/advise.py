@@ -9,9 +9,9 @@ per host family, named in `KEYS`. It writes `advice.<lens>.json`, an `advice/1`,
 whose settings build one; any other is not asked.
 
 `advice-cost.json`, all the Controller reads, is true wherever the step stops (the Factory Builder, 2026-11-19): two
-asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, null where one
-gave no count. A signal that runs no `finally` leaves the first. An existing OUT is taken only holding the first step's
-file alone, saying no ask (2026-12-02).
+asks a reader to be asked and a null cost before the first request, then the asks sent and their cost, the worst
+case where one gave none. A signal that runs no `finally` leaves the first. An existing
+OUT is taken only holding the first step's file, saying no ask (2026-12-02).
 
 The yes grants the first attempt alone: a later one, as `GITHUB_RUN_ATTEMPT` names it, asks no reader, each Result
 `rerun`, the cost nought (the Solution Architect, 2026-11-28); an unreadable one asks nobody and writes nothing.
@@ -53,9 +53,11 @@ WHOLE = 1440
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
 # for the last, which run-jobs.yml's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
 DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
-# What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises.
-UNSTORED, DELETED = "stored nothing", "deleted"
+# What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises,
+# and an answer not the pinned model's, which its Result cannot always say.
+UNSTORED, DELETED, ANOTHER = "stored nothing", "deleted", "another model"
 POLL = 10               # seconds between two reads of a response still running
+DEAREST = 100000        # advice-cost/1's most
 LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
 RUNNING = ("queued", "in_progress")
 ENDED = ("completed", "incomplete", "failed", "cancelled")      # a response in any other state may still be billed
@@ -196,6 +198,21 @@ def worst_of(reader: dict) -> float:
     return (reader["prompt_characters"] * prices["input"] + reader["output_tokens"] * prices["output"]) / 1000000
 
 
+def worst_millionths(reader: dict) -> tuple:
+    """`worst_of` in millionths, exact as `(numerator, denominator)` from each price's own ratio, as
+    `adapters/advice.py` counts a bill."""
+    prices = reader["usd_per_million"]
+    (inp, inq), (outp, outq) = prices["input"].as_integer_ratio(), prices["output"].as_integer_ratio()
+    return reader["prompt_characters"] * inp * outq + reader["output_tokens"] * outp * inq, inq * outq
+
+
+def billed_millionths(cost) -> int:
+    """A billed cost in whole millionths: the adapter writes it as one, so the nearest is its own; else ValueError."""
+    if type(cost) not in (int, float) or not cost >= 0:
+        raise ValueError(cost)
+    return round(cost * 1000000)
+
+
 def within(ceiling, readers: list) -> int:
     """How many of `readers`, from the first, fit `ceiling` together, to the millionth: none for a ceiling not above
     nought nor within the schema's most, and none from a worst case unread or not finite and of nought or more."""
@@ -258,6 +275,9 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         status = answer.get("status")
         if request["act"] == "create" and type(status) is int and 400 <= status < 500:     # a 5xx may have stored it
             sent.append(UNSTORED)
+        body = answer.get("body")
+        if isinstance(body, dict) and body.get("model", told["model"]) != told["model"]:
+            sent.append(ANOTHER)    # any answer, ended or not: no prices for it
         return answer
 
     def remove(ident) -> None:
@@ -333,13 +353,28 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str) ->
     return told, DATA % {"code": code, "rules": held, "diff": diff}
 
 
+def counted(sent: list, usage, reader, finished: bool) -> tuple:
+    """A reader's `(usage, reader)` for `cost_of`. One shown another model at any ask has no cost and bounds none."""
+    if ANOTHER in sent:
+        return {"asks": usage["asks"] if usage else asks_of(sent), "cost_usd": None}, None
+    return usage or {"asks": asks_of(sent), "cost_usd": None}, reader if usage or finished else None
+
+
 def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
-    """The Run's `advice-cost/1` from each reader's usage; the cost is null where an asked reader gave none."""
-    asked_ = [usage for usage in spent if usage["asks"] > 0]
-    known = all(usage["cost_usd"] is not None for usage in asked_)
-    cost = round(sum(usage["cost_usd"] for usage in asked_), 6) if known else None
+    """The Run's `advice-cost/1`: an asked reader with no cost counts its worst case, or the cost is null with no
+    bound (decision 1939)."""
+    cost = (0, 1)   # millionths, exact as `(numerator, denominator)` and counted up once: no float's noise is billed
+    for usage, reader in spent:
+        if usage["asks"] > 0 and cost is not None:
+            try:
+                n, d = worst_millionths(reader) if usage["cost_usd"] is None else (billed_millionths(usage["cost_usd"]), 1)
+            except Exception:       # NOSONAR no bound, so no cost
+                n = d = None
+            cost = (cost[0] * d + n * cost[1], cost[1] * d) if type(n) is int and n >= 0 else None
+    whole = None if cost is None else -(-cost[0] // cost[1])
+    cost = (whole and whole / 1000000) if whole is not None and whole <= DEAREST * 1000000 else None
     return {"schema": "advice-cost/1", "run": run, "attempt": attempt, "release": release,
-            "asks": sum(usage["asks"] for usage in spent), "cost_usd": cost}
+            "asks": sum(usage["asks"] for usage, _ in spent), "cost_usd": cost}
 
 
 def unasked_in(folder: steps.Folder) -> bool:
@@ -460,7 +495,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             sent, ended, told, began = [], [], tolds[lens], clock()
             if told is None:
                 return
-            spent = [sent, None]
+            spent = [sent, None, readers[lens]]
             ledger.append(spent)
             try:
                 reader = readers[lens]
@@ -476,6 +511,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
+            if result["reason"] == "not_the_model":
+                spent[2] = None     # another model's prices: no bound
             try:
                 if result["usage"]["undeleted"]:
                     print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
@@ -506,12 +543,14 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             lanes.setdefault(keys[lens][0], []).append(lens)
         apart([lambda members=members: lane(members) for members in lanes.values()])
         written.sort(key=lambda pair: names.index(pair[0]))
+    finished = []
     try:
         ask()
+        finished.append(True)
     finally:
-        # All the pass reads of the Run: the asks sent and their cost, from counted tokens and configured prices.
+        # All the pass reads of the Run. A step stopped while a reader had no Result bounds none.
         replace(made, unasked.COST, cost_of(run, attempt, release, [
-            usage or {"asks": asks_of(sent), "cost_usd": None} for sent, usage in ledger]))
+            counted(sent, usage, reader, bool(finished)) for sent, usage, reader in ledger]))
         if running and reserved[0]:
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None))
     return written

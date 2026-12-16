@@ -862,7 +862,7 @@ class Advise(unittest.TestCase):
             self.assertEqual(codes(results), {"astra": want, "kimi": ("completed", None, 0, 1)})
             self.assertEqual([sent["act"] for sent in azure_.sent], ["create", "read", "read", "cancel", "chat"])
             self.assertEqual((azure_.sent[3], clock.slept), (azure.cancel("resp_1"), [10, 10]))
-            self.assertEqual(spent(azure_), (2, None))
+            self.assertEqual(spent(azure_), (2, round(4.78 + results["kimi"]["usage"]["cost_usd"], 6)))
         # So is one in a state this step does not know to have ended; one that ended is not.
         results, azure_, _ = advised([response("paused", ""), DOWN, completion()])
         self.assertEqual((codes(results)["astra"], azure_.sent[1]), (("failed", "transport", 0, 1), azure.cancel("resp_1")))
@@ -974,13 +974,12 @@ class Advise(unittest.TestCase):
         self.assertEqual(spent(azure_), (3, round(sum(results[lens]["usage"]["cost_usd"] for lens in results), 6)))
         for made in ({"ask": False}, {"drop": ("diff",)}, {"run": "r_01JA7X"}):
             self.assertEqual(spent(advised([], **made)[1]), (0, 0), made)
-        # A reader that was asked and gives no count makes the Run's cost unknown, never the others' sum or nought:
-        # each ask is counted, and so is the ask of a reader whose read raised what no one foresaw.
-        self.assertEqual(spent(advised([LIMITED, response(), LIMITED, LIMITED])[1]), (4, None))
-        self.assertEqual(spent(advised([RuntimeError("boom"), completion()])[1]), (2, None))
+        # Each ask is counted, and so is the ask of a reader whose read raised what no one foresaw.
+        self.assertEqual(spent(advised([LIMITED, response(), LIMITED, LIMITED])[1])[0], 4)
+        self.assertEqual(spent(advised([RuntimeError("boom"), completion()])[1])[0], 2)
         # A reader whose ask after a rate limit's wait raised has sent two asks, and both are counted.
         results, azure_, _ = advised([LIMITED, RuntimeError("boom"), completion()])
-        self.assertEqual((codes(results)["astra"], spent(azure_)), (("failed", "transport", 0, 2), (3, None)))
+        self.assertEqual((codes(results)["astra"], spent(azure_)[0]), (("failed", "transport", 0, 2), 3))
         with tempfile.TemporaryDirectory() as where:
             base = pathlib.Path(where)
             # A step stopped from outside while a reader is asked has counted the ask, at a cost not known.
@@ -1104,6 +1103,72 @@ class Advise(unittest.TestCase):
                 return real
             with mock.patch.object(steps, "inside", swapped), self.assertRaisesRegex(steps.Stop, "^out_exists$"):
                 advise.folder_of(where, "stage/advice")
+
+    def test_a_reader_that_gives_no_cost_counts_its_own_worst_case(self):     # issue 933
+        astra, kimi = (advise.worst_of(config()["readers"][lens]) for lens in ("astra", "kimi"))
+        known = advised([response(), completion()])[0]
+        billed = {lens: known[lens]["usage"]["cost_usd"] for lens in known}
+        # A reader that was asked and gives no count is its own worst case in the Run's cost, beside what the others
+        # were billed: never the Run's cost unknown, the others' sum alone, or nought.
+        refused = response("incomplete", "")
+        refused["body"].update(incomplete_details={"reason": "content_filter"}, usage={"input_tokens": 0, "output_tokens": 0})
+        results, azure_, _ = advised([refused, completion()])       # the refusal trial P-76 recorded, at no tokens
+        self.assertEqual((codes(results)["astra"], results["astra"]["usage"]["cost_usd"]), (("incomplete", "refused", 0, 1), None))
+        self.assertEqual(spent(azure_), (2, round(astra + billed["kimi"], 6)))
+        self.assertEqual(spent(advised([LIMITED, response(), LIMITED, LIMITED])[1]), (4, round(billed["astra"] + kimi, 6)))
+        self.assertEqual(spent(advised([RuntimeError("boom"), completion()])[1]), (2, round(astra + billed["kimi"], 6)))
+        self.assertEqual(spent(advised([LIMITED, LIMITED, LIMITED, LIMITED])[1]), (4, round(astra + kimi, 6)))
+        # So is a reader that was asked and has no Result, once the step has ended.
+        with mock.patch.object(advise.advice, "unasked", side_effect=[mock.DEFAULT] * 2 + [ValueError("none")]):
+            self.assertEqual(spent(advised([RuntimeError("boom"), completion()])[1]), (2, round(astra + billed["kimi"], 6)))
+        # The cost is unknown where a worst case cannot be read or is no finite figure of nought or more, whatever a
+        # later reader was billed, and where the sum is past what advice-cost/1 holds.
+        reader, unknown = config()["readers"]["kimi"], {"asks": 1, "cost_usd": None}
+
+        def cost(*spent_) -> tuple:
+            return spent(advise.cost_of(RUN, 1, "factory/v0.3.1", list(spent_)))
+        self.assertEqual(cost((unknown, reader), ({"asks": 2, "cost_usd": 0.5}, None)), (3, round(kimi + 0.5, 6)))
+        for prices in ({"input": float("inf"), "output": 1}, {"input": float("nan"), "output": 1}, {"input": -9, "output": 0}, {}):
+            self.assertEqual(cost((unknown, dict(reader, usd_per_million=prices)), ({"asks": 1, "cost_usd": 20}, None)),
+                             (2, None), prices)
+        self.assertEqual(cost((unknown, None)), (1, None))
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 60000}, None), ({"asks": 1, "cost_usd": 40000}, None)), (2, 100000))
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 60000}, None), ({"asks": 1, "cost_usd": 40000.01}, None)), (2, None))
+        # A reader that asked nothing counts nothing, known or not.
+        self.assertEqual(cost(({"asks": 0, "cost_usd": None}, None)), (0, 0))
+        # The sum is counted up once to a whole millionth, never down: a worst case under one counts one.
+        small = dict(reader, prompt_characters=1, output_tokens=0, usd_per_million={"input": 0.1, "output": 0})
+        self.assertEqual(cost((unknown, small)), (1, 0.000001))
+        self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.25}, None)), (2, 0.250001))
+        # Each billed cost is summed at its own whole millionths, so a float's noise in the sum is never billed.
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)), (2, 0.3))
+        self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)),
+                         (3, 0.300001))
+        # Worst cases are summed exactly before the sum is counted up: two halves of a millionth are one.
+        half = dict(small, usd_per_million={"input": 0.5, "output": 0})
+        self.assertEqual(cost((unknown, half), (unknown, half)), (2, 0.000001))
+        # A billed cost that is no number of nought or more is no bound, however near nought it is.
+        for wrong in (-0.0000001, True, "0.1", float("nan"), float("inf")):
+            self.assertEqual(cost(({"asks": 1, "cost_usd": wrong}, None)), (1, None), wrong)
+        # An answer from another model is priced at prices nobody configured: its reader's worst case bounds nothing,
+        # whether the answer was whole, cut short, names a model no Result holds, completed naming none, or was stopped.
+        nameless, down = response(), {"status": 500, "headers": {}, "body": {"error": {"code": "server_error"}}}
+        del nameless["body"]["model"]
+        for other in ([response(model="another-model")], [response("incomplete", "", model="another-model")],
+                      [response(model="another model")], [response("incomplete", "", model="another model")], [nameless],
+                      [response("queued", "", model="another-model"), down, response("cancelled", "")]):
+            results, azure_, _ = advised(other + [completion()])
+            self.assertIsNone(results["astra"]["usage"]["cost_usd"], other)
+            self.assertEqual(spent(azure_), (2, None), other)
+        other = completion()
+        other["body"]["model"] = "another model"
+        self.assertEqual(spent(advised([response(), other])[1]), (2, None))     # a chat answer, after a billed reader
+        # So is a reader shown another model before its answer named its own, or that has no Result after it.
+        self.assertEqual(spent(advised([response("queued", "", model="another-model"), response(), completion()])[1]),
+                         (2, None))
+        with mock.patch.object(advise.advice, "unasked", side_effect=[mock.DEFAULT] * 2 + [ValueError("none")]):
+            self.assertEqual(spent(advised([response("queued", "", model="another-model"), RuntimeError("boom"),
+                                            response("cancelled", ""), completion()])[1]), (2, None))
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
