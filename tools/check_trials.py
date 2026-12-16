@@ -72,8 +72,8 @@ STARRED = re.compile(r"^[A-Z]+ /user/starred/([^/?,\s]+)/([^/?,\s]+)(?:[?,\s]|$)
 TRIALS_OF_FORKS = {"P-27"}
 TRIALS_OF_REACH = {"P-4"}
 # A trial that can only run in the Factory's own repo, and records it: P-30 cuts a Release under its tag ruleset, P-63
-# runs the eval job from its environment, and P-103 reads its closed list past 1,000; the canary has none. Each is held to every rule of a fixture of the canary, with this repo in the canary's place, and
-# no other trial records this repo.
+# runs the eval job from its environment, and P-103 reads its closed list past 1,000; the canary has none. Each is held
+# to every rule of a fixture of the canary, with this repo in the canary's place, and no other trial records this repo.
 FACTORY = ORG + "/software-factory"
 TRIALS_OF_THE_FACTORY = {"P-30", "P-63", "P-103"}
 # A command-line read names a repo by --repo, -R or GH_REPO, with or without a space, an equals sign, quotes or the
