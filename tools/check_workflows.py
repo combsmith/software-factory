@@ -1150,9 +1150,9 @@ def lint(text: str, required: bool = False) -> list:
                  for s in steps if s["key"] == "run"]
         # A uses: step's limit, where given, is spent from its job's too (issue 1938).
         given += [e["value"] for s in steps if s["key"] == "uses" for e in steps
-                  if e["step"] == s["step"] and e["key"] == "timeout-minutes" and MINUTES.match(e["value"])]
+                  if e["step"] == s["step"] and e["key"] == "timeout-minutes"]
         if not all(MINUTES.match(minutes) for minutes in given):
-            found.append(("timeout", "a run: step of job %s has no timeout-minutes of its own" % job["key"]))
+            found.append(("timeout", "a step of job %s has no timeout-minutes of its own in whole minutes" % job["key"]))
         elif given and MINUTES.match(inside.get("timeout-minutes", {}).get("value", "")) and \
                 sum(map(int, given)) + MARGIN > int(inside["timeout-minutes"]["value"]):
             found.append(("timeout", "the limited steps of job %s are given %d minutes together, more than its %s less the %d "

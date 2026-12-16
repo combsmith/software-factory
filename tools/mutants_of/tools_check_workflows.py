@@ -149,6 +149,8 @@ MUTANTS = [
     ("a uses: step's limit is not spent from its job's", "tools/check_workflows.py",
      "        given += [e[\"value\"] for s in steps if s[\"key\"] == \"uses\" for e in steps\n",
      "        _ = [e[\"value\"] for s in steps if s[\"key\"] == \"uses\" for e in steps\n", LIMITED),
+    ("a uses: step's limit counts a minute whatever it says", "tools/check_workflows.py",
+     "        given += [e[\"value\"] for s in steps", "        given += [\"1\" for s in steps", LIMITED),
     ("a job keeps a minute for its other steps", "tools/check_workflows.py", "MARGIN = 2\n", "MARGIN = 1\n", LIMITED),
     ("a job's run: steps are not counted together", "tools/check_workflows.py",
      'sum(map(int, given)) + MARGIN > int(', 'max(map(int, given)) + MARGIN > int(', LIMITED),
