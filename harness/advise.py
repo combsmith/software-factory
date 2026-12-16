@@ -353,6 +353,13 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str) ->
     return told, DATA % {"code": code, "rules": held, "diff": diff}
 
 
+def counted(sent: list, usage, reader, finished: bool) -> tuple:
+    """A reader's `(usage, reader)` for `cost_of`. One shown another model at any ask has no cost and bounds none."""
+    if ANOTHER in sent:
+        return {"asks": usage["asks"] if usage else asks_of(sent), "cost_usd": None}, None
+    return usage or {"asks": asks_of(sent), "cost_usd": None}, reader if usage or finished else None
+
+
 def cost_of(run: str, attempt: int, release: str, spent: list) -> dict:
     """The Run's `advice-cost/1`: an asked reader with no cost counts its worst case, or the cost is null with no
     bound (decision 1939)."""
@@ -504,7 +511,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
-            if result["reason"] == "not_the_model" or ANOTHER in sent:
+            if result["reason"] == "not_the_model":
                 spent[2] = None     # another model's prices: no bound
             try:
                 if result["usage"]["undeleted"]:
@@ -543,8 +550,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     finally:
         # All the pass reads of the Run. A step stopped while a reader had no Result bounds none.
         replace(made, unasked.COST, cost_of(run, attempt, release, [
-            (usage or {"asks": asks_of(sent), "cost_usd": None}, reader if usage or finished else None)
-            for sent, usage, reader in ledger]))
+            counted(sent, usage, reader, bool(finished)) for sent, usage, reader in ledger]))
         if running and reserved[0]:
             replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None))
     return written

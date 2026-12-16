@@ -1151,7 +1151,7 @@ class Advise(unittest.TestCase):
         for wrong in (-0.0000001, True, "0.1", float("nan"), float("inf")):
             self.assertEqual(cost(({"asks": 1, "cost_usd": wrong}, None)), (1, None), wrong)
         # An answer from another model is priced at prices nobody configured: its reader's worst case bounds nothing,
-        # whether the answer was whole, cut short, names a model no Result holds or none, or was stopped once named.
+        # whether the answer was whole, cut short, names a model no Result holds, completed naming none, or was stopped.
         nameless, down = response(), {"status": 500, "headers": {}, "body": {"error": {"code": "server_error"}}}
         del nameless["body"]["model"]
         for other in ([response(model="another-model")], [response("incomplete", "", model="another-model")],
@@ -1160,6 +1160,15 @@ class Advise(unittest.TestCase):
             results, azure_, _ = advised(other + [completion()])
             self.assertIsNone(results["astra"]["usage"]["cost_usd"], other)
             self.assertEqual(spent(azure_), (2, None), other)
+        other = completion()
+        other["body"]["model"] = "another model"
+        self.assertEqual(spent(advised([response(), other])[1]), (2, None))     # a chat answer, after a billed reader
+        # So is a reader shown another model before its answer named its own, or that has no Result after it.
+        self.assertEqual(spent(advised([response("queued", "", model="another-model"), response(), completion()])[1]),
+                         (2, None))
+        with mock.patch.object(advise.advice, "unasked", side_effect=[mock.DEFAULT] * 2 + [ValueError("none")]):
+            self.assertEqual(spent(advised([response("queued", "", model="another-model"), RuntimeError("boom"),
+                                            response("cancelled", ""), completion()])[1]), (2, None))
 
     def test_a_rerun_asks_no_reader_and_its_cost_is_nought(self):
         # The yes is a grant for the Run's first attempt: that attempt asks.
