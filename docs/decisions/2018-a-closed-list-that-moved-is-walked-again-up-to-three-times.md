@@ -1,4 +1,4 @@
-# 9999. A closed list that moved is walked again, up to three times
+# 2018. A closed list that moved is walked again, up to three times
 
 Status: accepted. 2026-12-15, the Solution Architect; issue 2011. Extends decision 2010, which stands as it is.
 
