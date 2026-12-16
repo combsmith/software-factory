@@ -212,10 +212,18 @@ class Select(unittest.TestCase):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
                  "        self.assertEqual(doubled(1), 2)\n\n\nclass Inner(unittest.TestCase):\n    def test_inner(self):\n"
                  "        from pkg.other import doubled\n        self.assertTrue(doubled)\n")
-        with tree({"pkg/other.py": "def doubled(x):\n    return x\n", "tests/test_twice.py": twice}) as at:
-            for changed in ("pkg/calc.py", "pkg/other.py"):
+        # A module between them, binding the name at the top and again in a function, carries both on.
+        mid = "from pkg.calc import doubled\n\n\ndef later():\n    from pkg.other import doubled\n    return doubled\n"
+        through = ("import unittest\n\nfrom pkg import mid\n\n\nclass Through(unittest.TestCase):\n    def test_it(self):\n"
+                   "        self.assertTrue(mid.later())\n")
+        files = {"pkg/other.py": "def doubled(x):\n    return x\n", "pkg/mid.py": mid, "tests/test_twice.py": twice,
+                 "tests/test_through.py": through}
+        with tree(files) as at:
+            for changed, run in (("pkg/calc.py", "tests.test_twice.Top"), ("pkg/other.py", "tests.test_twice.Inner")):
                 with self.subTest(changed=changed):
-                    self.assertIn("tests.test_twice.Top", reach_run.select(pathlib.Path(at), (changed,), {}))
+                    selected = reach_run.select(pathlib.Path(at), (changed,), {})
+                    self.assertIn(run, selected)
+                    self.assertIn("tests.test_through.Through", selected)
 
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:

@@ -151,7 +151,7 @@ def _reaches(node: ast.AST, names: set, modules: set, data: tuple) -> bool:
         if isinstance(inner, ast.Constant) and inner.value in modules:
             return True
         if isinstance(inner, (ast.Import, ast.ImportFrom)) and any(
-                p in modules for m in set().union(*imports(inner, "", every=True).values()) for p in _prefixes(m)):
+                p in modules for m in imports(inner, "").values() for p in _prefixes(m)):
             return True
     return bool(data) and _names_a_file(_strings(node), data)
 
