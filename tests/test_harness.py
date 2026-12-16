@@ -4361,15 +4361,28 @@ class StructureCost(unittest.TestCase):
         self.shown = structure.text(files, diff)     # held too, so a file skipped by a bound never passes for fast
         return time.monotonic() - start
 
+    @support.wall_clock
     def test_a_long_dotted_chain_costs_no_more_than_its_length(self):
         # Read link by link, these chains took about 20 s on the desk; a link to a line keeps each line short.
         files = {"a.py": "def f():\n    pass\n",
                  "b.py": "".join("x%d = (a%s)\n" % (i, "\n.a" * 9000) for i in range(6)) + "from a import f\nf()\n"}
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("called from: b.py\n", self.shown)
-        index = structure.index(structure.parse(files["b.py"]), "b.py")
+
+    def test_a_long_dotted_chain_is_read_once_from_its_outermost_link(self):
+        # Counted, not timed: read from each link in place of its outermost one, a chain is read once a link.
+        read, real = [], structure._chain
+
+        def counted(node):
+            read.append(node)
+            return real(node)
+        tree = structure.parse("".join("x%d = (a%s)\n" % (i, "\n.a" * (structure.CHAIN + 5)) for i in range(6)))
+        with unittest.mock.patch.object(structure, "_chain", counted):
+            index = structure.index(tree, "b.py")
+        self.assertEqual(sorted(map(id, read)), sorted(id(line.value) for line in tree.body))
         self.assertEqual(max(len(chain.split(".")) for chain in index["chain"]), structure.CHAIN)
 
+    @support.wall_clock
     def test_a_long_module_name_is_never_joined_to_each_name_imported_from_it(self):
         # Joined to each name, such a file took 6.6 s on the desk, and distinct names held a copy each.
         names = "(\n" + ("b," * 999 + "\n") * 150 + ")\n"
@@ -4377,6 +4390,8 @@ class StructureCost(unittest.TestCase):
         self.assertLess(len(files["b.py"]), structure.FILE_BYTES)
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("called from: b.py\n", self.shown)
+
+    def test_an_import_binds_only_from_a_module_measured_short_enough_and_unbinds_only_what_it_renames(self):
         tree = structure.parse("from %s import %s\n" % ("a" * 100000, ", ".join("b%d" % i for i in range(200))))
         self.assertEqual(structure.imports(tree, ""), {})
         shadowed = "from a import f\nfrom %s import g as f\n" % ("z" * 201)
@@ -4403,6 +4418,7 @@ class StructureCost(unittest.TestCase):
             self.assertEqual(structure.imports(tree, "p"), left)
             self.assertLess(time.monotonic() - start, 3)
 
+    @support.wall_clock
     def test_many_test_cases_each_cost_no_more_than_their_own_lines(self):
         # Each case searching every use took about 10 s on the desk.
         n = 16000
@@ -4461,6 +4477,7 @@ class StructureCost(unittest.TestCase):
             self.assertLess(time.monotonic() - start, 6)
         self.assertIn(", and %d more\n" % (n - structure.NAMED), shown)
 
+    @support.wall_clock
     def test_an_fstring_of_many_fields_costs_no_more_than_its_length(self):
         # Python 3.9 looks for each field from the string's start, and CI's 3.12.3 copies the line for each token:
         # uncharged, these took about 10 s on the desk's 3.9 and 12 s on CI.
@@ -4475,6 +4492,7 @@ class StructureCost(unittest.TestCase):
                       " too deep or too large to parse, so not searched.\n"
                       % (past, structure.FILES, structure.BYTES, structure.TOKENS, deep), self.shown)
 
+    @support.wall_clock
     def test_a_long_line_or_the_fields_before_a_long_text_cost_no_more_than_the_text_they_scan(self):
         # Uncharged, Python 3.12.3 took 13 s to read the line of tokens and 2 s the non-ASCII one, and every 3.12 about 4 s
         # to parse the fields and 15 s the `!=` marks.
@@ -4487,6 +4505,7 @@ class StructureCost(unittest.TestCase):
         self.assertTrue(self.shown.endswith("Left out: %d other files too deep or too large to parse, so not searched.\n"
                                             % (2 if sys.version_info < (3, 12) else 4)))
 
+    @support.wall_clock
     def test_a_long_number_costs_no_more_than_its_length(self):
         # Python 3.9 turns a decimal literal into an int in time quadratic in its digits: this took about 8 s on the desk.
         files = {"a.py": "def f():\n    pass\n", "b.py": "x = " + "1" * 1000000 + "\n",
@@ -4494,6 +4513,7 @@ class StructureCost(unittest.TestCase):
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertTrue(self.shown.endswith("Left out: 2 other files too deep or too large to parse, so not searched.\n"))
 
+    @support.wall_clock
     def test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room(self):
         # Uncharged, these took about 17 s on the desk's Python 3.9 at any bound of tokens, up to 28 s each alone; lines
         # of tabs, 5 s.
@@ -4505,6 +4525,7 @@ class StructureCost(unittest.TestCase):
             self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("Left out: 10 files past the bound", self.shown)
 
+    @support.wall_clock
     def test_blanks_before_a_token_python_3_9_cannot_read_cost_no_more_than_the_trees_room(self):
         # Uncharged, each file took about 7 s on the desk's Python 3.9.
         shapes = ["x = (\n" + " " * 1000000 + "?\n)\n", "x = 1" + "\t" * 1000000 + "?\n"]
@@ -4512,6 +4533,7 @@ class StructureCost(unittest.TestCase):
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("a.py:1 f (function)\n", self.shown)
 
+    @support.wall_clock
     def test_blanks_before_a_quote_left_open_cost_no_more_than_the_trees_room(self):
         # Python 3.9 scans the rest of the line again from each blank: charged its run alone, each took 0.5 s.
         shapes = ["x =" + " " * 16 + "'" + "a" * 1000000 + "\n", "x =" + " " * 16 + '"' + "\\a" * 500000 + "\n"]
@@ -4519,6 +4541,7 @@ class StructureCost(unittest.TestCase):
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("a.py:1 f (function)\n", self.shown)
 
+    @support.wall_clock
     def test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length(self):
         # NFKC sorts marks out of order in time quadratic in their run: on the desk's Python 3.9 the f-strings took
         # about 27 s unrefused. A name is held by its line's charge (issue 1843); one file took 105 s before.
@@ -4531,6 +4554,7 @@ class StructureCost(unittest.TestCase):
         self.assertIn("called from" if sys.version_info >= (3, 12) else "Left out: 7 other files too deep", self.shown)
         self.assertEqual("Left out" in self.shown, sys.version_info < (3, 12))
 
+    @support.wall_clock
     def test_files_refused_in_the_token_pass_cost_no_more_than_the_trees_room(self):
         # Each refused near its own bound, uncharged, these took about 7 s on the desk; at the real bounds, 80 s.
         body = "a\n" * 24400 + "x = " + "1" * (structure.DIGITS + 1) + "\n"
