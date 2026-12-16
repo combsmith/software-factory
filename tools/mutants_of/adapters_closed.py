@@ -51,6 +51,7 @@ LIST_PAGES = ("tests.test_adapters.ClosedList.test_a_closed_list_past_its_pages_
 # Issue 2011: a closed list that moved is walked again.
 LIST_AGAIN = ("tests.test_adapters.ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put",)
 ENDED_AGAIN = ("tests.test_adapters.EndedOn.test_a_date_whose_list_moved_while_it_was_walked_is_walked_again",)
+ENDED_PAST = ("tests.test_adapters.EndedOn.test_a_date_past_the_lists_bound_is_told_so_and_not_walked_again",)
 # Issue 2001, part 2: the pull requests that ended on a date, each with its final content against its base.
 ENDED_READ = ("tests.test_adapters.EndedOn.test_the_pull_requests_ended_on_a_date_are_read_with_their_final_content_as_the_trial_recorded",)
 ENDED_DAY = ("tests.test_adapters.EndedOn.test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day",)
@@ -484,7 +485,7 @@ MUTANTS = [
      ' and (merged or node.get("mergedAt") is None)',
      '', LIST_ORDER),
     ('a closed list past its pages is whole', 'adapters/closed.py',
-     'raise Unanswered("the closed pull requests of %s go on past the pages read" % repo)',
+     'raise PastBound("the closed pull requests of %s go on past the pages read" % repo)',
      'return _unmoved(transport, repo, count, head, found)', LIST_PAGES),
     ('a closed list naming no next page reads on', 'adapters/closed.py',
      'if not isinstance(after, str) or not after:',
@@ -613,4 +614,13 @@ MUTANTS = [
      ENDED_BLOB),
     ("a binary file no row names skips the date", 'adapters/closed.py',
      '        return None     # a binary file', '        raise Unanswered("x")     # a binary file', ENDED_UNCUT),
+    # Issue 2011, part 2: a closed list past its bound is told apart, and not walked again.
+    ("a closed list past its pages is told as any other", 'adapters/closed.py',
+     'raise PastBound("the closed pull requests of %s go on past the pages read" % repo)',
+     'raise Unanswered("the closed pull requests of %s go on past the pages read" % repo)', LIST_PAGES + ENDED_PAST),
+    ("a closed list naming no next page is told past its bound", 'adapters/closed.py',
+     'raise Unanswered("the closed pull requests of %s name no next page" % repo)',
+     'raise PastBound("the closed pull requests of %s name no next page" % repo)', LIST_PAGES),
+    ("a closed list past its pages is walked again", 'adapters/closed.py',
+     'class PastBound(Unanswered):', 'class PastBound(_Moved):', LIST_PAGES),
 ]

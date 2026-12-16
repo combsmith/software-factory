@@ -534,6 +534,11 @@ class _Moved(Unanswered):
     """A closed list that moved while it was walked: a walk again may find it still."""
 
 
+class PastBound(Unanswered):
+    """A closed list that goes on past the pages read: no walk again ends it, so its date is skipped for good unless the
+    caller tells it (decision 9999)."""
+
+
 def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
     """Every pull request of `repo` that merged or closed and was updated at or after `since`, newest updated first, as
     GitHub gave each, its number, state and times alone checked; `Unanswered` where the list may not be whole (decision
@@ -580,7 +585,7 @@ def _walk(transport, repo: str, since: str) -> list:
             return _unmoved(transport, repo, count, head, found)
         if not isinstance(after, str) or not after:
             raise Unanswered("the closed pull requests of %s name no next page" % repo)
-    raise Unanswered("the closed pull requests of %s go on past the pages read" % repo)
+    raise PastBound("the closed pull requests of %s go on past the pages read" % repo)
 
 
 def _unmoved(transport, repo: str, count: int, head: list, found: list) -> list:
