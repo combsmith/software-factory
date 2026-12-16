@@ -9,8 +9,12 @@ MUTANTS = [
      'if trial in TRIALS_OF_THE_FACTORY and repo != FACTORY:', 'if False:', ("tests.test_tools.Trials.test_a_cost_measurements_exchanges_name_each_repo_they_span",)),
     # Issue 309, decision 0173: the eval job's trial records this repo, beside P-30.
     ("the eval job's trial is no trial of the Factory", "tools/check_trials.py",
-     'TRIALS_OF_THE_FACTORY = {"P-30", "P-63"}', 'TRIALS_OF_THE_FACTORY = {"P-30"}',
+     'TRIALS_OF_THE_FACTORY = {"P-30", "P-63", "P-103"}', 'TRIALS_OF_THE_FACTORY = {"P-30", "P-103"}',
      ("tests.test_tools.Trials.test_the_eval_jobs_trial_records_the_factorys_own_repo",)),
+    # Issue 2025, decision 2030: the closed-list trial reads this repo past 1,000.
+    ("the closed-list trial is no trial of the Factory", "tools/check_trials.py",
+     'TRIALS_OF_THE_FACTORY = {"P-30", "P-63", "P-103"}', 'TRIALS_OF_THE_FACTORY = {"P-30", "P-63"}',
+     ("tests.test_tools.Trials.test_the_closed_list_trial_records_the_factorys_own_repo",)),
     ("a fixture of the Factory's repo is held to no repo it names", "tools/check_trials.py",
      'data.get("repo") in ("%s/%s" % (ORG, CANARY), FACTORY):', 'data.get("repo") == "%s/%s" % (ORG, CANARY):', ("tests.test_tools.Trials.test_a_cost_measurements_exchanges_name_each_repo_they_span",)),
     ("an App in a fixture of the Factory's repo is held to no reach", "tools/check_trials.py",

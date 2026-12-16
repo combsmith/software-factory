@@ -10654,6 +10654,14 @@ class Trials(unittest.TestCase):
         self.assertEqual(check_trials._of_the_factory(dict(data, repo=canary)),
                          [("repo", "is %s, and P-63 runs in %s; record where it ran" % (canary, check_trials.FACTORY))])
 
+    def test_the_closed_list_trial_records_the_factorys_own_repo(self):  # issue 2025
+        # P-103 read this repo's closed list past its 1,000th node: recorded there it holds, and on the canary it is refused.
+        data = json.loads((ROOT / "trials" / "P-103.json").read_text())
+        self.assertEqual(check_trials.fixture_problems(data), [])
+        canary = check_trials.ORG + "/" + check_trials.CANARY
+        self.assertEqual(check_trials._of_the_factory(dict(data, repo=canary)),
+                         [("repo", "is %s, and P-103 runs in %s; record where it ran" % (canary, check_trials.FACTORY))])
+
     def test_a_write_in_a_fixture_of_the_factory_is_held_to_a_node_of_the_factory(self):
         # What holds a canary fixture's writes holds this one's, with the Factory's id in the canary's. Each node id is
         # a prefix and base64url of msgpack [0, the repository's id, ...], as GitHub writes one.
