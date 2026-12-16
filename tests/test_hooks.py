@@ -2287,7 +2287,7 @@ class Identity(unittest.TestCase):
                    ("pulls/7/reviews", "pulls/7/reviews --input review.json"), ("pulls/7/reviews", "pulls/7/reviews --jq .id"),
                    ("pulls/7/reviews", "pulls/7/reviews -H 'X-Other: 1'"), ("pulls/7/reviews", "pulls/7/reviews pulls/8/reviews"),
                    ("-f event=APPROVE", "-f event=APPROVE -f event=APPROVE"), (marked, "body='looks good"),
-                   (": verify green", ": $(cat note)"), (": verify green", ": `cat note`"), (": verify green", ": ${NOTE}"), (": verify green", ": $GH_TOKEN"), ("open'", "open '$EXTRA"),
+                   (": verify green", ": $(cat note)"), (": verify green", ": `cat note`"), (": verify green", ": ${NOTE}"), (": verify green", ": $GH_TOKEN"), (": verify green", ": {a,b} verify green"), ("open'", "open '$EXTRA"),
                    ("no thread open'", "no thread open'*"), ("no thread open'", "no thread open'[ab]")]
         for old, new in changes:
             command = self.APPROVAL.replace(old, new)
