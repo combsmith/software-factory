@@ -4361,7 +4361,7 @@ class StructureCost(unittest.TestCase):
     def test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count(self):
         # Each case looked up in a list of the others took about 25 s on the desk. Counted, not timed: a list makes n * n / 2
         # comparisons, a set none.
-        n, compared = 1000, [0]
+        n, compared, reached = 1000, [0], [0]
 
         class Name(str):
             __hash__ = str.__hash__
@@ -4376,14 +4376,32 @@ class StructureCost(unittest.TestCase):
                 if isinstance(node, ast.FunctionDef):
                     node.name = Name(node.name)
             return tree, tokens
-        parse = structure._parse
+        parse, pattern = structure._parse, structure.NAME
+
+        class Plain:
+            def fullmatch(self, text):
+                reached[0] += type(text) is Name        # so a name copied on its way to the lookup fails, not passes
+                return pattern.fullmatch(text)
         files = {"p.py": "def f():\n    pass\n",
                  "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
-        with unittest.mock.patch.object(structure, "_parse", named):
+        with unittest.mock.patch.multiple(structure, _parse=named, NAME=Plain()):
             self.shown = structure.text(files, change("p.py", 2, "+    pass\n"))
+        self.assertEqual(reached[0], n)
         self.assertLessEqual(compared[0], n)
         self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
         self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
+
+    @support.wall_clock
+    def test_many_test_cases_that_each_reach_a_change_are_read_in_seconds(self):
+        # The whole read, so a lookup on names copied from the cases, which no comparison above counts, is held too.
+        n = 64000
+        files = {"p.py": "def f():\n    pass\n",
+                 "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
+        with unittest.mock.patch.multiple(structure, FILE_TOKENS=structure.TOKENS):      # 768,000 tokens
+            start = time.monotonic()
+            shown = structure.text(files, change("p.py", 2, "+    pass\n"))
+            self.assertLess(time.monotonic() - start, 6)
+        self.assertIn(", and %d more\n" % (n - structure.NAMED), shown)
 
     def test_an_fstring_of_many_fields_costs_no_more_than_its_length(self):
         # Python 3.9 looks for each field from the string's start, and CI's 3.12.3 copies the line for each token:
