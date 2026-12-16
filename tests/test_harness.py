@@ -4370,10 +4370,14 @@ class StructureCost(unittest.TestCase):
                 compared[0] += 1
                 return str.__eq__(self, other)
 
+            def __ne__(self, other):
+                compared[0] += 1
+                return str.__ne__(self, other)
+
         def named(text, most):
             tree, tokens = parse(text, most)
             for node in ast.walk(tree):
-                if isinstance(node, ast.FunctionDef):
+                if isinstance(node, ast.FunctionDef) and node.name.startswith("test"):
                     node.name = Name(node.name)
             return tree, tokens
         parse, pattern = structure._parse, structure.NAME
