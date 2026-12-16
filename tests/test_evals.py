@@ -815,6 +815,21 @@ class TheSet(unittest.TestCase):
         del answer["category"]
         self.assertTrue(caught(check_authority.run(case=case), "a held-out case's expected Finding carries no category"))
 
+    def test_a_case_pins_its_heads_tarball_and_tree_both_or_neither(self):
+        known = eval_result.schemas()
+        pinned = load("examples/eval-case.with-pins.json")
+        bare = copy.deepcopy(pinned)
+        del bare["pins"]
+        for case in (pinned, bare):
+            self.assertEqual(validate(case, known["eval-case"], schemas=known), [])
+        head, tree = pinned["pins"]["head_sha256"], pinned["pins"]["tree_sha256"]
+        wrong = [{"head_sha256": head}, {"tree_sha256": tree}, dict(pinned["pins"], at=head), head]
+        for key, pin in (("head_sha256", head), ("tree_sha256", tree)):
+            for value in (pin[:63], pin + "a", pin.upper(), "g" * 64, "sha256:" + pin[7:], pin + "\n", None):
+                wrong.append(dict(pinned["pins"], **{key: value}))
+        for pins in wrong:
+            self.assertEqual(len(validate(dict(pinned, pins=pins), known["eval-case"], schemas=known)), 1, pins)
+
     def test_the_eval_jobs_name_is_reserved(self):
         from tests.test_tools import clone, caught, GOOD
         from tools import check_workflows

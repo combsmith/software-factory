@@ -3,6 +3,7 @@
 from tools.mutants_of.common import ALSO_AT
 
 TARGETS = ("schemas/eval-case.schema.json",)
+PINS = ('tests.test_evals.TheSet.test_a_case_pins_its_heads_tarball_and_tree_both_or_neither',)
 MUTANTS = [
     # Issue 886, decision 0228: an eval case shows a review its Lens's open Findings and scores each ruling.
     ('a case may show a Finding of a category no Role owns', 'schemas/eval-case.schema.json',
@@ -58,4 +59,24 @@ MUTANTS = [
      ("tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught", "tests.test_evals.Scoring.test_a_finding_at_any_place_the_case_gives_is_at_the_place")),
     ("a case's other place may be a whole file", 'schemas/eval-case.schema.json',
      '      "required": [\n        "path",\n        "start_line"\n      ],', '      "required": [\n        "path"\n      ],', ALSO_AT),
+    # Issue 611: a case may pin its head's tarball and tree, both or neither; the record comes with the switch.
+    ("a case may pin its head and not its tree", 'schemas/eval-case.schema.json',
+     '        "head_sha256",\n        "tree_sha256"\n      ],', '        "head_sha256"\n      ],', PINS),
+    ("a case may pin its tree and not its head", 'schemas/eval-case.schema.json',
+     '        "head_sha256",\n        "tree_sha256"\n      ],', '        "tree_sha256"\n      ],', PINS),
+    ("a case's head pin may be cut short", 'schemas/eval-case.schema.json',
+     'tarball, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}$"',
+     'tarball, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{4,64}$"', PINS),
+    ("a case's tree pin may be cut short", 'schemas/eval-case.schema.json',
+     '0142, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}$"',
+     '0142, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{4,64}$"', PINS),
+    ("a case's head pin may run long", 'schemas/eval-case.schema.json',
+     'tarball, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}$"',
+     'tarball, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}"', PINS),
+    ("a case's tree pin may be in upper case", 'schemas/eval-case.schema.json',
+     '0142, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}$"',
+     '0142, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-fA-F]{64}$"', PINS),
+    ("a case's pins may hold any other field", 'schemas/eval-case.schema.json',
+     '      "type": "object",\n      "additionalProperties": false,\n      "required": [\n        "head_sha256",',
+     '      "type": "object",\n      "required": [\n        "head_sha256",', PINS),
 ]
