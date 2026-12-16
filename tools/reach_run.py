@@ -265,9 +265,11 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         if rel in changed and not slow:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
-            # A module that does not parse has no class, and a line past the end, as a removal after the last line
-            # gives, is outside every class: either runs the module whole.
-            if not edited or any(not any(at in span for _, span in spans) for at in edited):
+            owner = {at: node.name for node, span in spans for at in span}
+            # A module that does not parse, a line outside every class (as past the end), or a removal between two
+            # adjacent classes, touching both, runs the module whole: the lines it removed may reach any class.
+            if not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) != owner[at]
+                                 for at in edited):
                 first.append(dotted)
                 whole.add(rel)    # a subclass elsewhere names this module, so reaches it already
                 continue

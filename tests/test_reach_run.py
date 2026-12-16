@@ -208,6 +208,18 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_lasts.py",), {"tests/test_lasts.py": {11}}),
                              ["tests.test_lasts.Last"])
 
+    def test_a_removal_between_two_adjacent_classes_runs_the_module_whole(self):
+        # A removed `SHARED = 1` stood between First and Mid; Uses reads it. The diff touches lines 6 and 7.
+        adjacent = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
+                    "class Mid(unittest.TestCase):\n    def test_m(self):\n        pass\n\n\n"
+                    "class Uses(unittest.TestCase):\n    def test_u(self):\n        self.assertEqual(SHARED, 1)\n")
+        with tree({"tests/test_adjacent.py": adjacent}) as at:
+            changed = ("tests/test_adjacent.py",)
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
+                             ["tests.test_adjacent"])
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {5, 6}}),
+                             ["tests.test_adjacent.First"])
+
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
                  "        self.assertEqual(doubled(1), 2)\n\n\nclass Inner(unittest.TestCase):\n    def test_inner(self):\n"
