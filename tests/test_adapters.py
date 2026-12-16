@@ -13241,6 +13241,8 @@ class ClosedWalk(unittest.TestCase):
         pages = [e["response"]["body"]["data"]["repository"]["pullRequests"] for e in found[1:-1]]
         numbers = [n["number"] for page in pages for n in page["nodes"]]
         cursors = {100 * (k + 1): page["pageInfo"]["endCursor"] for k, page in enumerate(pages)}
+        self.assertEqual([(len(p["nodes"]), p["pageInfo"]["hasNextPage"], p["totalCount"]) for p in pages],
+                         [(100, True, 1123)] * 11 + [(23, False, 1123)])     # as recorded: past the tenth page
         listed = Listed(numbers, minutes("2026-12-16T07:00:33Z", len(numbers)), cursors)
         got = closed.listed(listed, FACTORY, "2026-01-01T00:00:00Z", sleep=self.fail)
         self.assertEqual(([n["number"] for n in got], len(got)), (numbers, 1123))
@@ -13275,12 +13277,14 @@ class ClosedWalk(unittest.TestCase):
                 return replay.send(req)
         transport = Counted()
         with mock.patch.object(closed, "LISTED", 50):
-            got = closed.ended(transport, canary(), ["2026-12-16", "2026-12-15", "2026-12-16"], sleep=self.fail)
+            got = closed.ended(transport, canary(), ["2026-12-15", "2026-12-16", "2026-12-16"], sleep=self.fail)
         self.assertEqual((sorted(got), got["2026-12-16"], [n["number"] for n in got["2026-12-15"]], len(sent)),
                          (["2026-12-15", "2026-12-16"], [], [150, 151, 149], 5))
         self.assertEqual(closed.ended(transport, canary(), [], sleep=self.fail), {})
         with self.assertRaises(github.Unanswered):
             closed.ended(transport, canary(), ["2026-12-15", "2026-02-30"], sleep=self.fail)
+        with self.assertRaises(github.Unanswered):     # a walk that may not be whole is no date's
+            closed.ended(github.Replay([]), canary(), ["2026-12-16", "2026-12-15"], sleep=self.fail)
 
     def test_past_its_bound_the_dates_the_walk_read_past_are_whole_and_the_rest_past_bound(self):
         # The 5,000th node, the last read, is at 12-13's first second, and a 5,001st goes on: an update tied with it may
@@ -13293,6 +13297,10 @@ class ClosedWalk(unittest.TestCase):
                          {"2026-12-16": 680, "2026-12-15": 1440, "2026-12-14": 1440,
                           "2026-12-13": closed.PAST_BOUND, "2026-12-12": closed.PAST_BOUND})
         self.assertEqual(len(listed.asked), 51)
+        # The 50th page crosses 12-14's first second: read past it, 12-14 is whole.
+        crossed = closed.ended(Listed(range(5001, 0, -1), minutes("2026-12-17T11:18:00Z", 5001)), FACTORY,
+                               ["2026-12-14", "2026-12-13"], sleep=self.fail)
+        self.assertEqual((len(crossed["2026-12-14"]), crossed["2026-12-13"]), (1440, closed.PAST_BOUND))
         with self.assertRaises(closed.PastBound):
             closed.ended_on(Listed(range(5001, 0, -1), minutes("2026-12-16T11:19:00Z", 5001)), FACTORY, "2026-12-13",
                             sleep=self.fail)
