@@ -4465,7 +4465,7 @@ class Workflows(unittest.TestCase):
                 with self.subTest(command=command, given=given):
                     self.assertEqual(rules(text), ["timeout"] if broken else [], text)
         problems = check_workflows.lint(unlimited, required=True)
-        self.assertIn(("timeout", "a run: step of job checks has no timeout-minutes of its own"), problems)
+        self.assertIn(("timeout", "a step of job checks has no timeout-minutes of its own in whole minutes"), problems)
         # A uses: step needs none, and a run: step's limit is read wherever among its keys it stands.
         moved = GOOD.replace("      - run: make tests\n        timeout-minutes: 22\n",
                              "      - timeout-minutes: 22\n        run: make tests\n")
@@ -4477,9 +4477,23 @@ class Workflows(unittest.TestCase):
         self.assertEqual(rules(two), [])
         more = two.replace("timeout-minutes: 11\n      - run: make fast", "timeout-minutes: 12\n      - run: make fast")
         self.assertEqual(rules(more), ["timeout"])
-        self.assertIn(("timeout", "the run: steps of job checks are given 29 minutes together, more than its 30 less the "
+        self.assertIn(("timeout", "the limited steps of job checks are given 29 minutes together, more than its 30 less the "
                                   "2 its other steps keep"), check_workflows.lint(more, required=True))
         self.assertEqual(check_workflows.MARGIN, 2)
+        # A limit a uses: step is given is spent from its job's too (issue 1938): 28 and one more leave the job one.
+        checkout = "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+        limited = GOOD.replace(checkout, checkout + "        timeout-minutes: 1\n", 1)
+        self.assertIn(("timeout", "the limited steps of job checks are given 29 minutes together, more than its 30 less "
+                                  "the 2 its other steps keep"), check_workflows.lint(limited, required=True))
+        # Each limit counts at its own minutes: the commits job's 7 and one more leave it two, and 7 and 2 do not.
+        before, commits, after = GOOD.partition("  commits:\n")
+        for given, broken in (("1", False), ("2", True), ("0", True), ("1.5", True), ("\u00b2", True)):
+            text = before + commits + after.replace(checkout, checkout + "        timeout-minutes: %s\n" % given, 1)
+            with self.subTest(given=given):
+                self.assertEqual(rules(text), ["timeout"] if broken else [], text)
+        # The verify job's 5 and 3 more fill its 10 with the margin.
+        before, verify, after = GOOD.partition("  verify:\n")
+        self.assertEqual(rules(before + verify + after.replace(checkout, checkout + "        timeout-minutes: 3\n", 1)), [])
         # A job's own limit is held the same way.
         for job in ("0", "\u00b2"):
             self.assertIn(("timeout", "job checks has no timeout-minutes"),
