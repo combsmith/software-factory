@@ -94,6 +94,10 @@ class Create(unittest.TestCase):
         self.assertEqual(hub.sent, [github.request("PUT", "/repos/%s/contents/%s" % (REPO, PATH), body={
             "message": "view: " + PATH, "content": base64.b64encode(TEXT.encode()).decode(), "branch": "main"})])
         self.assertNotIn("sha", hub.sent[0]["body"])
+        # The branch sent is the one asked, never the default.
+        hub = Hub()
+        self.assertEqual(create(hub, branch="view-1/days"), ("created", None))
+        self.assertEqual(hub.sent[0]["body"]["branch"], "view-1/days")
         # An empty day is an empty file (P-101), and text that is not ASCII is sent as UTF-8.
         for text in ("", "é\n", "???"):
             hub = Hub()
@@ -142,6 +146,10 @@ class Create(unittest.TestCase):
                         None, ["retry-after"], "retry-after"):
             with self.subTest(headers=headers):
                 self.assertEqual(create(Hub(403, {}, headers=headers)), ("failed", "token_refused"))
+        # A 403 whose answer holds no headers at all is a token refused, and never raises.
+        hub = Hub()
+        hub.send = lambda req: hub.sent.append(req) or {"status": 403, "body": {}}
+        self.assertEqual((create(hub), len(hub.sent)), (("failed", "token_refused"), 1))
         # Under another status the same headers change nothing.
         for status, code in ((401, "token_refused"), (404, "token_refused"), (409, "conflict"), (400, "unexpected")):
             self.assertEqual(create(Hub(status, {}, headers={"retry-after": "60", "x-ratelimit-remaining": "0"})),
@@ -169,10 +177,10 @@ class Create(unittest.TestCase):
                      # A day a calendar holds, and a repo's two names within GitHub's lengths.
                      {"path": "view/outcomes/2026-02-29.jsonl"}, {"path": "view/later/2026-13-01.jsonl"},
                      {"path": "view/outcomes/2026-00-10.jsonl"}, {"path": "view/outcomes/2026-04-31.jsonl"},
-                     {"repo": "a" * 40 + "/r"}, {"repo": "a/" + "r" * 101},
+                     {"repo": "a" * 40 + "/r"}, {"repo": "a/" + "r" * 101}, {"repo": "-a/r"}, {"repo": "a-/r"},
                      # Text alone, and no subclass of it, which may write itself as another path.
                      {"path": Other(PATH)}, {"repo": Other(REPO)}, {"branch": Other("main")}, {"content": Other(TEXT)},
-                     {"content": None}, {"content": TEXT.encode()}, {"content": ["x"]}, {"content": "\ud800"},
+                     {"content": None}, {"content": TEXT.encode()}, {"content": ["x"]}, {"content": "\ud800"}, {"content": "\udcff"},
                      {"content": "a" * (view.LARGEST + 1)}, {"content": "é" * (view.LARGEST // 2 + 1)}):
             with self.subTest(over=over):
                 hub = Hub()
@@ -184,13 +192,15 @@ class Create(unittest.TestCase):
         for over in ({"path": "view/later/2026-12-04.jsonl"}, {"branch": "a" * 100}, {"branch": "a/b/c/d"},
                      {"path": "view/outcomes/2028-02-29.jsonl"}, {"repo": "a" * 39 + "/r"}, {"repo": "a/" + "r" * 100},
                      {"content": "a" * view.LARGEST}, {"content": "é" * (view.LARGEST // 2)},
-                     {"repo": "combsmith/control-room"}):
+                     {"repo": "combsmith/control-room"}, {"repo": "a-b/r"},
+                     {"repo": "ab/r"}):
             with self.subTest(over=over):
                 hub = Hub(path=over.get("path", PATH))
                 self.assertEqual(create(hub, **over), ("created", None))
                 self.assertEqual(len(hub.sent), 1)
                 self.assertEqual((hub.sent[0]["method"], hub.sent[0]["path"]), ("PUT", "/repos/%s/contents/%s" % (
                     over.get("repo", REPO), over.get("path", PATH))))
+                self.assertEqual(hub.sent[0]["body"]["branch"], over.get("branch", "main"))
 
 
 if __name__ == "__main__":
