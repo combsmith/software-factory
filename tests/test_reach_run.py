@@ -234,9 +234,9 @@ class Select(unittest.TestCase):
     def test_the_lines_a_hunk_touches_are_the_heads(self):
         diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n@@ -15 +20 @@\n-e\n+f\n"
                 # A line "-- c" replaced by "++ d" reads as "--- c" then "+++ d": a hunk's, not a header.
-                "@@ -30 +40 @@\n--- c\n+++ d\n@@ -50 +60 @@\n-g\n+h\n"
+                "@@ -30 +40 @@\n--- c\n+++ d\n@@ -50 +60 @@\n-g\n+h\x0cdiff --git a/y.py b/y.py\n@@ -70 +80 @@\n-i\n+j\n"
                 "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
-        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20, 40, 60}})
+        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20, 40, 60, 80}})
 
 
 class Run(unittest.TestCase):

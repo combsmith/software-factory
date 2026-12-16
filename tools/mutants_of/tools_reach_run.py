@@ -93,6 +93,8 @@ MUTANTS = [
     ("a test module that binds a name in two scopes is reached by only the later", "tools/reach_run.py",
      "        bound = imports(parsed, rel, every=True)\n", "        bound = {k: {v} for k, v in imports(parsed, rel).items()}\n",
      SCOPES),
+    ("a form feed in an added line ends it", "tools/reach_run.py",
+     '    for line in diff.split("\\n"):', "    for line in diff.splitlines():", HUNKS),
     ("a name bound in two scopes reaches only the first module", "tools/reach_run.py",
      "    return each if every else bound\n", "    return {name: {module} for name, module in bound.items()}\n", SCOPES),
     ("a removal past a test module's last line runs no class", "tools/reach_run.py",
