@@ -193,7 +193,7 @@ MUTANTS = [
      '    except (ValueError, RecursionError):\n        return None\n\n\ndef _shifted',
      '    except (ValueError, RecursionError):\n        raise Unanswered("")\n\n\ndef _shifted',
      SIDES),
-    ("a pass record too deep to decode ends the read", 'adapters/closed.py',
+    ("a pass record too deep to decode raises out of the read", 'adapters/closed.py',
      '    except (ValueError, RecursionError):\n        return None\n\n\ndef _shifted',
      '    except ValueError:\n        return None\n\n\ndef _shifted', SIDES),
     ("a pass gone from GitHub skips the date", 'adapters/closed.py',
