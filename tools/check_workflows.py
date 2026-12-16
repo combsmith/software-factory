@@ -465,6 +465,7 @@ jobs:
           fetch-tags: true
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.artifact }}
           path: result
@@ -484,7 +485,7 @@ jobs:
       - verify
     if: always() && needs.run.outputs.commit != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 11
     environment: factory-apply
     permissions:
       contents: read
@@ -496,18 +497,21 @@ jobs:
           ref: ${{ needs.run.outputs.commit }}
           fetch-tags: true
           persist-credentials: false
-      - if: always() && needs.run.outputs.artifact != ''
+      - if: always() && needs.run.outputs.artifact != '' && needs.verify.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.artifact }}
           path: result
       - if: always() && needs.run.outputs.reader != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.reader }}
           path: reader-outcome
       - if: always() && needs.run.outputs.advice != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.advice }}
           path: advice
@@ -1139,16 +1143,19 @@ def lint(text: str, required: bool = False) -> list:
             found.append(("timeout", "job %s has no timeout-minutes" % job["key"]))
         # A job GitHub stops at its own timeout concludes cancelled, as its check run does, which no required check or
         # Run reads as a failure; a step stopped at its own fails, and its job with it (trials/P-42.step-timeout.json).
-        # So each run: step has a limit of its own, and the run: steps together leave their job MARGIN minutes for its
-        # other steps, which have none (issue 388).
+        # So each run: step has a limit of its own, and the steps' limits together leave their job MARGIN minutes for
+        # its other steps (issue 388).
         steps = under("jobs", job["key"], "steps")
         given = [next((e["value"] for e in steps if e["step"] == s["step"] and e["key"] == "timeout-minutes"), "")
                  for s in steps if s["key"] == "run"]
+        # A uses: step's limit, where given, is spent from its job's too (issue 1938).
+        given += [e["value"] for s in steps if s["key"] == "uses" for e in steps
+                  if e["step"] == s["step"] and e["key"] == "timeout-minutes"]
         if not all(MINUTES.match(minutes) for minutes in given):
-            found.append(("timeout", "a run: step of job %s has no timeout-minutes of its own" % job["key"]))
+            found.append(("timeout", "a step of job %s has no timeout-minutes of its own in whole minutes" % job["key"]))
         elif given and MINUTES.match(inside.get("timeout-minutes", {}).get("value", "")) and \
                 sum(map(int, given)) + MARGIN > int(inside["timeout-minutes"]["value"]):
-            found.append(("timeout", "the run: steps of job %s are given %d minutes together, more than its %s less the %d "
+            found.append(("timeout", "the limited steps of job %s are given %d minutes together, more than its %s less the %d "
                           "its other steps keep" % (job["key"], sum(map(int, given)), inside["timeout-minutes"]["value"],
                                                     MARGIN)))
         if "environment" in inside and events != {"workflow_call"}:

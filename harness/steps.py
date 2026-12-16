@@ -56,7 +56,8 @@ def held(path: str) -> Folder:
 
 
 def _down(root: str, above: list) -> int:
-    """The folder `above` names, opened name by name from `root`, none through a link; the caller closes it."""
+    """The folder `above` names, opened name by name from `root`, none through a link; the caller closes it. `root`, the
+    step's directory, is trusted and opened by its real path, which the caller resolved (issue 1950)."""
     at = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for part in above:

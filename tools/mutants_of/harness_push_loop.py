@@ -6,6 +6,9 @@ READ_AFTER = ('tests.test_harness.PushLoop.test_a_branch_write_is_followed_by_on
 PERMITS = ('tests.test_harness.PushLoop.test_a_request_leaves_only_as_the_guard_permits_it_by_the_pushs_own_sender',)
 TREES = ('tests.test_harness.PushLoop.test_a_trees_answer_is_the_ports_listing_or_its_code',)
 ORDERED = ('tests.test_harness.PushLoop.test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped',)
+GRANT = ('tests.test_harness.PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins',)
+JUDGED = ('tests.test_harness.PushLoop.test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing',)
+OWN = ('tests.test_harness.PushLoop.test_the_factorys_own_apps_are_actions_and_each_app_the_configuration_names',)
 LOOP_PY = 'harness/push_loop.py'
 
 TARGETS = (LOOP_PY,)
@@ -139,4 +142,50 @@ MUTANTS = [
     ("checks of another kind are read", LOOP_PY,
      '    checks = tuple(checks) if type(checks) is list or type(checks) is tuple else ()\n',
      '    checks = tuple(checks)\n', ORDERED),
+    # The grant read again (decision 0239; the Solution Architect, 2026-12-14).
+    ("default setup is not read", LOOP_PY,
+     '    scan, why = settings.scan_setup(reader, repo)\n',
+     '    scan, why = "not-configured", None\n', GRANT),
+    ("the work branch's rules are not read", LOOP_PY,
+     '    for branch in (base, work):\n',
+     '    for branch in (base,):\n', GRANT),
+    ("the default branch's rules are not read", LOOP_PY,
+     '    for branch in (base, work):\n',
+     '    for branch in (work,):\n', GRANT),
+    ("default setup, configured, is refused only after a branch's rules are read", LOOP_PY,
+     '    if scan == grant.CONFIGURED:\n',
+     '    if False:\n', GRANT),
+    ("a grant with no commit to judge stands", LOOP_PY,
+     'type(heads) is tuple and heads):\n',
+     'type(heads) is tuple):\n', JUDGED),
+    ("commits in no tuple are judged", LOOP_PY,
+     'type(heads) is tuple and heads):\n',
+     'heads):\n', JUDGED),
+    ("a default branch that is no name is judged", LOOP_PY,
+     '    if not (type(base) is str and base and ',
+     '    if not (', JUDGED),
+    ("a work branch that is no name is judged", LOOP_PY,
+     'type(work) is str and work and ',
+     '', JUDGED),
+    ("a branch's rules are read and not judged", LOOP_PY,
+     '        why = why or grant.refusal(rules, scan, ACTIONS)\n',
+     '        why = why\n', GRANT),
+    ("only the first commit's reports are read", LOOP_PY,
+     '    for sha in heads:\n',
+     '    for sha in heads[:1]:\n', GRANT),
+    ("a commit's reports are read and not judged", LOOP_PY,
+     '        why = why or grant.reported(suites, statuses, deployers, apps)\n',
+     '        why = why\n', GRANT),
+    ("a commit's statuses unread are taken as none", LOOP_PY,
+     'else settings.status_count(reader, repo, sha)\n',
+     'else (0, None)\n', GRANT),
+    ("CodeQL's uploads are taken as the Factory's own", LOOP_PY,
+     '        return tuple(dict.fromkeys((ACTIONS,) + ',
+     '        return tuple(dict.fromkeys((ACTIONS, 57789) + ', OWN),
+    ("the configured Apps' reports are taken as outside", LOOP_PY,
+     '        return tuple(dict.fromkeys((ACTIONS,) + tuple(app["app_id"] for app in apps.values())))\n',
+     '        return (ACTIONS,)\n', OWN),
+    ("a configuration not read whole admits only Actions", LOOP_PY,
+     '        return ()\n',
+     '        return (ACTIONS,)\n', OWN),
 ]
