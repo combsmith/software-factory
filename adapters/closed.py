@@ -25,6 +25,7 @@ PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is 
 SPAN = 3600                  # seconds of passes listed on each side of a merge; a pass further off is not looked for
 RECORDS = 6                  # the pass records read for one merge; more is not whole
 NOT_SUCCEEDED = ("failure", "cancelled", "timed_out")     # a Run that may have uploaded no record
+BRANCH = re.compile(r"[^\x00-\x20~^:?*\[\\\x7f]{1,255}")     # a branch's name as git allows it, roughly, and bounded
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
 SETTLED = ("diverged", "behind")     # a compare's status where the later head never will descend (decision 1994)
 FILES = 300     # a compare's files listed at most; at that many the diff cannot be checked against them (decision 1997)
@@ -572,3 +573,71 @@ def _unmoved(transport, repo: str, count: int, head: list, found: list) -> list:
     if page["totalCount"] != count or again != head:
         raise Unanswered("the closed pull requests of %s moved while they were listed" % repo)
     return found
+
+
+def ended_on(transport, repo: str, date: str) -> list:
+    """`{number, created, ended, merged_at, final, head, base}` of each pull request merged, by `mergedAt`, or closed
+    unmerged, by `closedAt`, on the UTC `date`; `final` None where never read (decision 2013). `Unanswered` where a read
+    may yet be whole."""
+    try:
+        day = datetime.date.fromisoformat(date)
+        if day.isoformat() != date:     # as each Python reads it: 3.11 reads more forms than 3.9
+            raise ValueError(date)
+        since, until = ("%sT00:00:00Z" % at.isoformat() for at in (day, day + datetime.timedelta(days=1)))
+    except (TypeError, ValueError, OverflowError):
+        raise Unanswered("the date the closed pull requests ended on is no date") from None
+    out = []
+    for node in listed(transport, repo, since):
+        merged = node["state"] == "MERGED"
+        at = node["mergedAt"] if merged else node["closedAt"]
+        if not since <= at < until:
+            continue
+        created, base = node.get("createdAt"), node.get("baseRefName")
+        if not isinstance(created, str) or not TIME.fullmatch(created) or created > at \
+                or not isinstance(base, str) or not BRANCH.fullmatch(base):
+            raise Unanswered("a closed pull request's creation or base branch cannot be read")
+        out.append({"number": node["number"], "created": created, "ended": "merged" if merged else "closed",
+                    "merged_at": node["mergedAt"], "final": _final(transport, repo, node, merged),
+                    "head": node.get("headRefOid"), "base": base})
+    return out
+
+
+def _final(transport, repo: str, node: dict, merged: bool):
+    """The content id of the head's diff from its merge commit's first parent, or from `baseRefOid` if unmerged; None
+    where it never can be read, by the settled faults of decision 2013."""
+    head = node.get("headRefOid")
+    if not isinstance(head, str) or not pull.SHA.fullmatch(head):
+        raise Unanswered("a closed pull request's head cannot be read")
+    if merged:
+        commit = node.get("mergeCommit", False)
+        if commit is None:
+            return None     # merged with no merge commit GitHub names
+        parents = commit.get("parents") if isinstance(commit, dict) else None
+        parents = parents.get("nodes") if isinstance(parents, dict) else None
+        if not isinstance(parents, list) or len(parents) > 1 or not isinstance(commit.get("oid"), str) \
+                or not pull.SHA.fullmatch(commit["oid"]) or not all(isinstance(p, dict) for p in parents):
+            raise Unanswered("a merged pull request's merge commit cannot be read")
+        if not parents or commit["oid"] == head:
+            return None     # no first parent to read the diff from, or the head itself merged by a fast forward
+        base = parents[0].get("oid")
+    else:
+        base = node.get("baseRefOid")
+    if not isinstance(base, str) or not pull.SHA.fullmatch(base):
+        raise Unanswered("a closed pull request's base commit cannot be read")
+    shaped = {"head": {"sha": head}, "base": {"repo": {"full_name": repo}}, "changed_files": node.get("changedFiles"),
+              "additions": node.get("additions"), "deletions": node.get("deletions")}
+    try:
+        read = pull.diff(transport, shaped, base, strict=True)
+    except Answered:     # the diff's 404, which alone a strict read raises so
+        gone = transport.send(request("GET", "/repos/%s/compare/%s...%s" % (repo, base, head)))     # as `pushed` reads it
+        if gone["status"] != 404:
+            raise Unanswered("a diff not found whose compare answers %d" % gone["status"]) from None
+        return None
+    if read.get("uncut"):
+        return None     # a binary file the compare's files, read whole, name no row of
+    if read["complete"] is not True:
+        again = pull.diff(transport, shaped, base, strict=True)
+        if again["content_id"] != read["content_id"]:
+            raise Unanswered("a closed pull request's diff disagrees with its counts, not alike twice")
+        return None     # read twice alike, and at odds with its counts
+    return read["content_id"]

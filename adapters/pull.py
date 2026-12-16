@@ -13,7 +13,7 @@ import hashlib
 import re
 import urllib.parse
 
-from adapters.github import DIFF, Unanswered, raw, request
+from adapters.github import DIFF, Answered, Unanswered, raw, request
 from harness import task
 
 COMPARED = 300      # the files a compare lists at most, as GitHub documents it, unverified; more is read short
@@ -273,10 +273,10 @@ def _binary(part: str, blobs) -> str:
     return part[:found.start()] + "index %s..%s%s" % (base[:7], whole, mode) + part[found.end(3):]
 
 
-def blobs(transport, path: str, text: str) -> tuple:
+def blobs(transport, path: str, text: str, strict: bool = False) -> tuple:
     """Each file the compare at `path` lists, by the path it had, its path and its head's full blob id, read only
     where `text`, that compare's diff, holds a binary file's part: what `canonical` writes such a file's index line from (issue 1016). A compare
-    whose files cannot be read, its read not answered among them, gives none, and a binary file's index line is then kept as GitHub sent it, a content
+    whose files cannot be read gives none, or with `strict` raises, and a binary file's index line is then kept as GitHub sent it, a content
     that may move, never one taken for another."""
     starts = [found.start() for found in FILE.finditer(text)]
     if not any(BINARY_FILE.search(text[start:end]) for start, end in zip(starts, starts[1:] + [len(text)])):
@@ -284,9 +284,14 @@ def blobs(transport, path: str, text: str) -> tuple:
     try:
         answer = transport.send(request("GET", path))
     except Unanswered:
+        if strict:
+            raise
         return ()
     rows = answer["body"].get("files") if answer["status"] == 200 and isinstance(answer["body"], dict) else None
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or strict and not all(isinstance(row, dict) and isinstance(row.get("filename"), str)
+                                                         for row in rows):
+        if strict:
+            raise Unanswered("the compare's files cannot be read")
         return ()
     return tuple((row["previous_filename"] if isinstance(row.get("previous_filename"), str) else row["filename"],
                   row["filename"], row["sha"]) for row in rows if isinstance(row, dict)
@@ -316,7 +321,7 @@ def _compare(pull: dict, base_head: str) -> str:
     return "/repos/%s/compare/%s...%s" % (pull["base"]["repo"]["full_name"], base_head, head)
 
 
-def diff(transport, pull: dict, base_head: str) -> dict:
+def diff(transport, pull: dict, base_head: str, strict: bool = False) -> dict:
     """`diff`, `content_id` and `complete.diff`, from the diff of the head commit against its merge base with the base
     branch's head, `GET /repos/{repo}/compare/{base_head}...{head}`, pinned to the head of the pull request's first read
     (issue 284). P-29 shows those bytes equal the pull request's own diff (`trials/P-29.base.json`), so the content id is
@@ -327,16 +332,17 @@ def diff(transport, pull: dict, base_head: str) -> dict:
     index line's ids cut to 7 characters (`canonical`), and `characters` their length as a Task carries them, numbered
     and escaped as JSON, so the Kernel holds what no Task can carry whole (issue 327); bytes that are no UTF-8 have none, as no Task carries them. A 406
     `too_large` is GitHub's whole answer that it will not serve the diff: `truncated`, read whole, which holds the pull
-    request as too large; its `content_id` is the head commit's, so any push is new content and nothing is read as
-    unchanged (decision 0002). P-29 grounds that answer for a pull request's diff; compare's is read the same,
-    unverified. A 404, a head no longer there, refuses the snapshot. Any other 406 is refused. No read is built from
-    `patch`."""
+    request as too large; its `content_id` is the head commit's, so no push is read as unchanged (decision 0002). P-29 grounds it for a pull request's diff; compare's is
+    unverified. A 404, a head no longer there, refuses the snapshot; `strict` raises it as `Answered` and gives
+    `uncut` (decision 2013). Any other 406 is refused. No read is built from `patch`."""
     files, added, deleted = pull.get("changed_files"), pull.get("additions"), pull.get("deletions")
     if not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in (files, added, deleted)):
         raise Unanswered("the pull request's counts cannot be read")
     path = _compare(pull, base_head)
     head = str(pull["head"]["sha"])
     answer = transport.send(request("GET", path, accept=DIFF))
+    if strict and answer["status"] == 404:
+        raise Answered(404, "the diff")
     size = {"files": files, "lines": added + deleted}
     if answer["status"] == 406:
         errors = (answer["body"] or {}).get("errors") if isinstance(answer["body"], dict) else None
@@ -347,8 +353,9 @@ def diff(transport, pull: dict, base_head: str) -> dict:
     text = _ok(answer, "the diff")
     if not isinstance(text, str):
         raise Unanswered("the diff is not text")
-    text = canonical(text, blobs(transport, path, text))
+    text = canonical(text, blobs(transport, path, text, strict))
     whole = _counts(text) == (files, added, deleted)
+    uncut = {"uncut": _uncut(text)} if strict else {}
     # Counted as harness/task.py counts the Task's diff, numbered (decision 0137) and escaped as JSON, so the Kernel's
     # bound and the Harness's are one (issue 327). Bytes that are no UTF-8 are no Task at all: their length is not
     # given, and the Kernel holds them.
@@ -358,7 +365,21 @@ def diff(transport, pull: dict, base_head: str) -> dict:
     except UnicodeDecodeError:
         counted = {}
     return {"diff": dict(size, truncated=False, **counted),
-            "content_id": "sha256:" + hashlib.sha256(raw(text)).hexdigest(), "complete": whole}
+            "content_id": "sha256:" + hashlib.sha256(raw(text)).hexdigest(), "complete": whole, **uncut}
+
+
+def _uncut(text: str) -> bool:
+    """Whether a canonical diff keeps a binary file's head blob id abbreviated, but a deletion's, as `_binary` tells
+    one: a file no row of `blobs` named. A strict `diff` gives it (decision 2013)."""
+    starts = [found.start() for found in FILE.finditer(text)]
+    for start, end in zip(starts, starts[1:] + [len(text)]):
+        piece = text[start:end]
+        found = BINARY_FILE.search(piece)
+        if not found or len(found.group(2)) in (40, 64):
+            continue
+        if not (set(found.group(2)) == {"0"} and DELETED.search(piece) and found.group(4).endswith(" and /dev/null")):
+            return True
+    return False
 
 
 def change(transport, pull: dict, base_head: str) -> bytes:
