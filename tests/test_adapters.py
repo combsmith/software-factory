@@ -13200,5 +13200,116 @@ class EndedOn(unittest.TestCase):
             self.assertEqual(pull.blobs(Once([files]), "/x", self.BINARY), ())
 
 
+FACTORY = "combsmith/software-factory"
+
+
+class Listed:
+    """The closed list as GitHub answers the port's own `CLOSED` query, from nodes made here: `numbers` newest updated
+    first, each merged with no merge commit at its time of `times`. `cursors` names each page's end, by its offset."""
+
+    def __init__(self, numbers, times, cursors=None):
+        self.nodes = [{"number": n, "state": "MERGED", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": at,
+                       "closedAt": at, "mergedAt": at, "headRefOid": "03148e5762b383564f847e871b71433ced3245a0",
+                       "baseRefName": "main", "baseRefOid": None, "changedFiles": 1, "additions": 1, "deletions": 0,
+                       "mergeCommit": None} for n, at in zip(numbers, times)]
+        self.cursors, self.asked = cursors or {}, []
+
+    def send(self, req: dict) -> dict:
+        asked = req["body"]["variables"]
+        assert req["body"]["query"] == closed.CLOSED, "the port's own query"
+        start = 0 if asked["after"] is None else [k for k, c in self.cursors.items() if c == asked["after"]][0]
+        self.asked.append((asked["first"], start))
+        end = start + asked["first"]
+        self.cursors.setdefault(end, "cursor-%d" % end)
+        page = {"totalCount": len(self.nodes), "nodes": copy.deepcopy(self.nodes[start:end]),
+                "pageInfo": {"hasNextPage": end < len(self.nodes), "endCursor": self.cursors[end]}}
+        return {"status": 200, "headers": {}, "body": {"data": {"repository": {
+            "nameWithOwner": FACTORY, "pullRequests": page}}}}
+
+
+def minutes(top: str, count: int) -> list:
+    """`count` times a minute apart, back from `top`."""
+    at = datetime.datetime.strptime(top, "%Y-%m-%dT%H:%M:%SZ")
+    return [(at - datetime.timedelta(minutes=n)).strftime("%Y-%m-%dT%H:%M:%SZ") for n in range(count)]
+
+
+class ClosedWalk(unittest.TestCase):
+    """One walk of the closed list, to its bound of 50 pages of 100, for every date of a run (issue 2025)."""
+
+    def test_a_walk_past_ten_pages_reads_whole_its_pages_and_numbers_as_the_trial_read_them(self):
+        found = exchanges("P-103")
+        pages = [e["response"]["body"]["data"]["repository"]["pullRequests"] for e in found[1:-1]]
+        numbers = [n["number"] for page in pages for n in page["nodes"]]
+        cursors = {100 * (k + 1): page["pageInfo"]["endCursor"] for k, page in enumerate(pages)}
+        listed = Listed(numbers, minutes("2026-12-16T07:00:33Z", len(numbers)), cursors)
+        got = closed.listed(listed, FACTORY, "2026-01-01T00:00:00Z", sleep=self.fail)
+        self.assertEqual(([n["number"] for n in got], len(got)), (numbers, 1123))
+        # Twelve pages, each after the one before by the cursor the trial was given, then the head read again.
+        self.assertEqual(listed.asked, [(100, 100 * k) for k in range(12)] + [(2, 0)])
+        self.assertEqual([e["request"]["body"]["variables"]["after"] for e in found[2:-1]],
+                         [cursors[100 * k] for k in range(1, 12)])
+        with mock.patch.object(closed, "LISTED_PAGES", 10), self.assertRaises(closed.PastBound):
+            closed.listed(Listed(numbers, minutes("2026-12-16T07:00:33Z", len(numbers))), FACTORY,
+                          "2026-01-01T00:00:00Z", sleep=self.fail)
+
+    def test_the_fiftieth_page_is_read_and_no_fifty_first(self):
+        for count, bound in ((5000, False), (5001, True)):
+            listed = Listed(range(count, 0, -1), minutes("2026-12-16T00:00:00Z", count))
+            if bound:
+                with self.assertRaises(closed.PastBound):
+                    closed.listed(listed, FACTORY, "2026-01-01T00:00:00Z", sleep=self.fail)
+            else:
+                self.assertEqual(len(closed.listed(listed, FACTORY, "2026-01-01T00:00:00Z", sleep=self.fail)), 5000)
+            # 51 requests a walk at most: 50 pages, the last at 4,900, and the head read again.
+            self.assertEqual(listed.asked, [(100, 100 * k) for k in range(50)] + [(2, 0)], count)
+
+    def test_each_date_of_a_run_is_taken_from_one_walk_back_to_the_oldest(self):
+        # #150, #151 and #149 ended on 12-15 (trials/P-102.json); 12-16 holds none. One walk, then their three finals.
+        found = EndedOn.pages()
+        finals = [copy.deepcopy(exchanges("P-102")[EndedOn.FINALS[n]]) for n in (150, 151, 149)]
+        replay, sent = github.Replay(found + finals), []
+
+        class Counted:
+            def send(self, req):
+                sent.append(req)
+                return replay.send(req)
+        transport = Counted()
+        with mock.patch.object(closed, "LISTED", 50):
+            got = closed.ended(transport, canary(), ["2026-12-16", "2026-12-15", "2026-12-16"], sleep=self.fail)
+        self.assertEqual((sorted(got), got["2026-12-16"], [n["number"] for n in got["2026-12-15"]], len(sent)),
+                         (["2026-12-15", "2026-12-16"], [], [150, 151, 149], 5))
+        self.assertEqual(closed.ended(transport, canary(), [], sleep=self.fail), {})
+        with self.assertRaises(github.Unanswered):
+            closed.ended(transport, canary(), ["2026-12-15", "2026-02-30"], sleep=self.fail)
+
+    def test_past_its_bound_the_dates_the_walk_read_past_are_whole_and_the_rest_past_bound(self):
+        # The 5,000th node, the last read, is at 12-13's first second, and a 5,001st goes on: an update tied with it may
+        # be past the bound, so 12-13 is not whole, and 12-14 is.
+        dates = ["2026-12-16", "2026-12-15", "2026-12-14", "2026-12-13", "2026-12-12"]
+        listed = Listed(range(5001, 0, -1), minutes("2026-12-16T11:19:00Z", 5001))
+        self.assertEqual(listed.nodes[4999]["updatedAt"], "2026-12-13T00:00:00Z")
+        got = closed.ended(listed, FACTORY, dates, sleep=self.fail)
+        self.assertEqual({d: v if v is closed.PAST_BOUND else len(v) for d, v in got.items()},
+                         {"2026-12-16": 680, "2026-12-15": 1440, "2026-12-14": 1440,
+                          "2026-12-13": closed.PAST_BOUND, "2026-12-12": closed.PAST_BOUND})
+        self.assertEqual(len(listed.asked), 51)
+        with self.assertRaises(closed.PastBound):
+            closed.ended_on(Listed(range(5001, 0, -1), minutes("2026-12-16T11:19:00Z", 5001)), FACTORY, "2026-12-13",
+                            sleep=self.fail)
+        self.assertEqual(len(closed.ended_on(Listed(range(5001, 0, -1), minutes("2026-12-16T11:19:00Z", 5001)), FACTORY,
+                                             "2026-12-14", sleep=self.fail)), 1440)
+
+    def test_an_item_that_may_yet_be_read_skips_its_own_date_alone(self):
+        listed = Listed(range(3000, 0, -1), minutes("2026-12-16T11:19:00Z", 3000))
+        listed.nodes[1000]["baseRefName"] = "a branch"     # on 12-15
+        got = closed.ended(listed, FACTORY, ["2026-12-16", "2026-12-15", "2026-12-14"], sleep=self.fail)
+        self.assertEqual({d: len(v) for d, v in got.items()}, {"2026-12-16": 680, "2026-12-14": 880})
+        listed = Listed(range(3000, 0, -1), minutes("2026-12-16T11:19:00Z", 3000))
+        listed.nodes[1000]["baseRefName"] = "a branch"
+        with self.assertRaises(github.Unanswered) as refused:
+            closed.ended_on(listed, FACTORY, "2026-12-15", sleep=self.fail)
+        self.assertNotIsInstance(refused.exception, closed.PastBound)
+
+
 if __name__ == "__main__":
     unittest.main()

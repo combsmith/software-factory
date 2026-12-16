@@ -44,7 +44,7 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
     }
   }
 }""" % PAGE
-LISTED, LISTED_PAGES = 100, 10     # closed pull requests on one page of `listed`, and its pages read at most
+LISTED, LISTED_PAGES = 100, 50     # closed pull requests on one page of `listed`, and its pages read at most (issue 2025)
 LISTED_TRIES, LISTED_WAIT = 3, 5     # walks of the closed list at most, and the seconds waited before each again
 CLOSED = ("query ClosedPullRequests($owner: String!, $name: String!, $first: Int!, $after: String) {\n"
           "  repository(owner: $owner, name: $name) {\n"
@@ -539,10 +539,21 @@ class PastBound(Unanswered):
     skipped, and the caller may tell it (decision 2020)."""
 
 
+# A date `ended` did not walk back to, the list past its pages and unmoved: its caller tells it `past_bound`.
+PAST_BOUND = object()
+
+
 def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
-    """Every pull request of `repo` that merged or closed and was updated at or after `since`, newest updated first, as
-    GitHub gave each, its number, state and times alone checked; `Unanswered` where the list may not be whole (decision
-    2010)."""
+    """Every pull request of `repo` that merged or closed and was updated at or after `since`, newest updated first, its
+    number, state and times alone checked; `Unanswered` where the list may not be whole (decision 2010)."""
+    found, reached = _walked(transport, repo, since, sleep)
+    if reached is not None:
+        raise PastBound("the closed pull requests of %s go on past the pages read" % repo)
+    return found
+
+
+def _walked(transport, repo: str, since: str, sleep) -> tuple:
+    """`_walk`'s `(found, reached)`, walked again while the list moved."""
     if not isinstance(since, str) or not TIME.fullmatch(since):
         raise Unanswered("the time the closed list is read back to is no time")
     for tried in range(LISTED_TRIES):     # a list that moved may stay put a few seconds later (decision 2018)
@@ -556,9 +567,9 @@ def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
     raise Unanswered("the closed list was walked no time")
 
 
-def _walk(transport, repo: str, since: str) -> list:
-    """One walk of `listed`; `_Moved` where the list moved while it was walked, `PastBound` where it goes on past the
-    pages read."""
+def _walk(transport, repo: str, since: str) -> tuple:
+    """One walk of `listed`: `(found, reached)`, `reached` None where it read back to `since`, else the oldest update
+    read, the list going on past the pages read; `_Moved` where the list moved while it was walked."""
     found, seen, count, after, head, last, ended = [], set(), None, None, [], None, False
     for _ in range(LISTED_PAGES):
         page = _closed_page(transport, repo, LISTED, after)
@@ -578,17 +589,16 @@ def _walk(transport, repo: str, since: str) -> list:
             if not ended:
                 found.append(node)
         if ended:
-            return _unmoved(transport, repo, count, head, found)
+            return _unmoved(transport, repo, count, head, found), None
         after = page["pageInfo"].get("endCursor")
         if not page["pageInfo"]["hasNextPage"]:
             if len(seen) != count:
                 raise _Moved("the closed pull requests of %s were fewer than counted" % repo)
-            return _unmoved(transport, repo, count, head, found)
+            return _unmoved(transport, repo, count, head, found), None
         if not isinstance(after, str) or not after:
             raise Unanswered("the closed pull requests of %s name no next page" % repo)
     if len(seen) == LISTED * LISTED_PAGES and len(seen) < count:     # every page full, and more counted
-        _unmoved(transport, repo, count, head, found)
-        raise PastBound("the closed pull requests of %s go on past the pages read" % repo)
+        return _unmoved(transport, repo, count, head, found), last
     raise Unanswered("the closed pull requests of %s were listed short of the pages read" % repo)
 
 
@@ -610,27 +620,56 @@ def ended_on(transport, repo: str, date: str, sleep=time.sleep) -> list:
     """`{number, created, ended, merged_at, final, head, base}` of each pull request merged, by `mergedAt`, or closed
     unmerged, by `closedAt`, on the UTC `date`; `final` None where never read (decision 2013). `Unanswered` where a read
     may yet be whole."""
-    try:
-        day = datetime.date.fromisoformat(date)
-        if day.isoformat() != date:     # as each Python reads it: 3.11 reads more forms than 3.9
-            raise ValueError(date)
-        since, until = ("%sT00:00:00Z" % at.isoformat() for at in (day, day + datetime.timedelta(days=1)))
-    except (TypeError, ValueError, OverflowError):
-        raise Unanswered("the date the closed pull requests ended on is no date") from None
-    out = []
-    for node in listed(transport, repo, since, sleep):
+    got = _by_date(transport, repo, [date], sleep)[date]
+    if got is PAST_BOUND:
+        raise PastBound("the closed pull requests of %s go on past the pages read before %s" % (repo, date))
+    if isinstance(got, Unanswered):
+        raise got
+    return got
+
+
+def ended(transport, repo: str, dates: list, sleep=time.sleep) -> dict:
+    """`{date: ended_on's list, or PAST_BOUND}` of each UTC date of `dates`, from one walk to the oldest (issue
+    2025). A date that may yet be read whole is left out, costing no other; `Unanswered` where the walk may not be."""
+    return {date: got for date, got in _by_date(transport, repo, dates, sleep).items() if not isinstance(got, Unanswered)}
+
+
+def _by_date(transport, repo: str, dates: list, sleep) -> dict:
+    """`ended`, each date left out there given its `Unanswered`."""
+    spans = {}
+    for date in dates:
+        try:
+            day = datetime.date.fromisoformat(date)
+            if day.isoformat() != date:     # as each Python reads it: 3.11 reads more forms than 3.9
+                raise ValueError(date)
+            spans[date] = tuple("%sT00:00:00Z" % at.isoformat() for at in (day, day + datetime.timedelta(days=1)))
+        except (TypeError, ValueError, OverflowError):
+            raise Unanswered("the date the closed pull requests ended on is no date") from None
+    if not spans:
+        return {}
+    nodes, reached = _walked(transport, repo, min(since for since, _ in spans.values()), sleep)
+    # A date is whole where the walk read past its first second: an update tied with the last read may go on past it.
+    out = {date: [] if reached is None or since > reached else PAST_BOUND for date, (since, _) in spans.items()}
+    for node in nodes:
         merged = node["state"] == "MERGED"
         at = node["mergedAt"] if merged else node["closedAt"]
-        if not since <= at < until:
-            continue
-        created, base = node.get("createdAt"), node.get("baseRefName")
-        if not isinstance(created, str) or not TIME.fullmatch(created) or created > at \
-                or not isinstance(base, str) or not BRANCH.fullmatch(base):
-            raise Unanswered("a closed pull request's creation or base branch cannot be read")
-        out.append({"number": node["number"], "created": created, "ended": "merged" if merged else "closed",
-                    "merged_at": node["mergedAt"], "final": _final(transport, repo, node, merged),
-                    "head": node.get("headRefOid"), "base": base})
+        for date, (since, until) in spans.items():
+            if since <= at < until and isinstance(out[date], list):
+                try:
+                    out[date].append(_item(transport, repo, node, at, merged))
+                except Unanswered as unanswered:
+                    out[date] = unanswered
     return out
+
+
+def _item(transport, repo: str, node: dict, at: str, merged: bool) -> dict:
+    created, base = node.get("createdAt"), node.get("baseRefName")
+    if not isinstance(created, str) or not TIME.fullmatch(created) or created > at \
+            or not isinstance(base, str) or not BRANCH.fullmatch(base):
+        raise Unanswered("a closed pull request's creation or base branch cannot be read")
+    return {"number": node["number"], "created": created, "ended": "merged" if merged else "closed",
+            "merged_at": node["mergedAt"], "final": _final(transport, repo, node, merged),
+            "head": node.get("headRefOid"), "base": base}
 
 
 def _final(transport, repo: str, node: dict, merged: bool):

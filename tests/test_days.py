@@ -56,6 +56,20 @@ class Due(unittest.TestCase):
         self.assertEqual(days.due("later", "2027-01-12T06:00:00Z", "2026-11-11", "2026-12-04"),
                          ["2026-11-11", "2026-11-12"])
 
+    def test_a_date_past_the_horizon_is_not_walked_and_is_named_past_retention(self):     # issue 2025
+        # 12-04's 89th day ends at 03-03 06:00 in `ready`'s measure, its 90th then begins: in each stage alike.
+        for stage in ("close", "later"):
+            self.assertEqual((days.due(stage, "2027-03-04T05:59:59Z", DATE, DATE),
+                              days.past(stage, "2027-03-04T05:59:59Z", DATE, DATE)), ([DATE], []), stage)
+            self.assertEqual((days.due(stage, "2027-03-04T06:00:00Z", DATE, DATE),
+                              days.past(stage, "2027-03-04T06:00:00Z", DATE, DATE)), ([], [DATE]), stage)
+        self.assertEqual(days.due("later", "2027-03-04T06:00:00Z", "2026-12-03", "2026-12-07"),
+                         ["2026-12-05", "2026-12-06", "2026-12-07"])
+        self.assertEqual(days.past("later", "2027-03-04T06:00:00Z", "2026-12-03", "2026-12-07"), ["2026-12-03", DATE])
+        self.assertEqual(days.past("close", NOW, "2026-11-01", DATE), [])     # dates not yet due are no one's
+        self.assertEqual((days.past("close", None, DATE, DATE), days.past("close", NOW, None, DATE)), ([], []))
+        self.assertEqual((days.HORIZON, days.PAST_RETENTION), (89, "past_retention"))
+
     def test_a_file_is_named_for_its_stage_and_date(self):
         self.assertEqual(days.path("close", DATE), "view/outcomes/2026-12-04.jsonl")
         self.assertEqual(days.path("later", DATE), "view/later/2026-12-04.jsonl")
