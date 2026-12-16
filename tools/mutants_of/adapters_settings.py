@@ -132,6 +132,17 @@ MUTANTS = [
      'deployment.get("performed_via_github_app", False)', 'deployment.get("performed_via_github_app")', DEPLOYERS_READ),
     ("a deployment's App is read as none", 'adapters/settings.py',
      'apps.append(None if via is None else via["id"])', 'apps.append(None)', DEPLOYERS),
+    # Issue 1999: a required checks rule with no list, and a short page that names a next one.
+    ("a required checks rule with no list of checks is read as one with none", 'adapters/settings.py',
+     'listed = parameters.get(REQUIRED) if', 'listed = parameters.get(REQUIRED, []) if', READ),
+    ("a short page of branch rules that names a next page is read as whole", 'adapters/settings.py',
+     '    if _more(answer):\n        return None, RULES_UNREADABLE\n', '', READ),
+    ("a page that names any link is cut", 'adapters/settings.py',
+     """    return 'rel="next"' in str(""", "    return '' < str(", READ),
+    ("a page whose next relation is not in lower case is read as whole", 'adapters/settings.py',
+     '.get("link", "")).lower()\n', '.get("link", ""))\n', READ + LISTED_READ),
+    ("a page whose link names next anywhere is cut", 'adapters/settings.py',
+     """    return 'rel="next"' in str(""", """    return 'next' in str(""", READ + LISTED_READ),
     # Issue 1921: the repo's rulesets, each one's target and enforcement, so that one in evaluate mode is seen.
     ("a full page of rulesets is read as whole", 'adapters/settings.py',
      ' or type(listed) is not list or len(listed) >= PAGE:', ' or type(listed) is not list or len(listed) > PAGE:',
@@ -143,8 +154,8 @@ MUTANTS = [
      'if got["status"] != 200 or type(listed) is not list', 'if got["status"] != 200 or not isinstance(listed, (list, tuple))',
      LISTED_READ),
     ("a short page of rulesets that names a next page is read as whole", 'adapters/settings.py',
-     '    if "next" in str(got["headers"].get("link", "")):   # a next page, however short this one\n'
-     '        return None, RULESETS_UNREADABLE\n', '', LISTED_READ),
+     '    if _more(got):   # a next page, however short this one\n        return None, RULESETS_UNREADABLE\n', '',
+     LISTED_READ),
     ("rulesets never answered raise", 'adapters/settings.py',
      '    except Unanswered:\n        return None, RULESETS_UNREADABLE\n', '    except ZeroDivisionError:\n        return None, RULESETS_UNREADABLE\n',
      LISTED_READ),

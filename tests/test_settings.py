@@ -189,6 +189,7 @@ class BranchRules(unittest.TestCase):
                              (200, [{"type": None}]), (200, [{"type": Word("deletion")}]), (200, [{"type": Equal()}]),
                              (200, [{"type": "required_status_checks"}]),
                              (200, [{"type": "required_status_checks", "parameters": []}]),
+                             (200, [{"type": "required_status_checks", "parameters": {}}]),
                              (200, [{"type": "required_status_checks", "parameters": {"required_status_checks": {}}}]),
                              (200, required("verify")), (200, required({})), (200, required({"context": ""})),
                              (200, required({"context": Word("verify")})), (200, required({"context": 7})),
@@ -200,6 +201,21 @@ class BranchRules(unittest.TestCase):
             self.assertEqual(got, (None, "branch_rules_unreadable"), (status, body))
         self.assertEqual(settings.branch_rules(Answers(body=[{"type": "deletion"}] * 99, path=RULES), REPO, "main"),
                          ((("deletion", ()),) * 99, None))
+        more = Answers(body=[{"type": "deletion"}], path=RULES)
+        more.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="next"'}
+        self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"))
+        for link in ('<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="NEXT"',
+                     '<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="next", '
+                     '<https://api.github.com/repositories/1/rules/branches/main?page=5>; rel="last"'):
+            more = Answers(body=[], path=RULES)
+            more.headers = {"link": link}
+            self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"), link)
+        last = Answers(body=[{"type": "deletion"}], path=RULES)
+        last.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/main?page=1>; rel="prev"'}
+        self.assertEqual(settings.branch_rules(last, REPO, "main"), ((("deletion", ()),), None))
+        named = Answers(body=[{"type": "deletion"}], path=RULES.replace("/main?", "/next?"))
+        named.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/next?page=1>; rel="prev"'}
+        self.assertEqual(settings.branch_rules(named, REPO, "next"), ((("deletion", ()),), None))
         self.assertEqual(settings.branch_rules(Answers(path="/elsewhere"), REPO, "main"), (None, "branch_rules_unreadable"))
 
     def test_a_repo_or_branch_that_names_none_is_never_asked_for_its_rules(self):
@@ -241,8 +257,11 @@ class Rulesets(unittest.TestCase):
         self.assertEqual(settings.rulesets(Answers(body=[ruleset()] * 99, path=LISTED), REPO),
                          ((("branch", "active"),) * 99, None))
         more = Answers(body=[ruleset()], path=LISTED)
-        more.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=2>; rel="next"'}
+        more.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=2>; rel="Next"'}
         self.assertEqual(settings.rulesets(more, REPO), (None, "rulesets_unreadable"))
+        last = Answers(body=[ruleset()], path=LISTED)
+        last.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=1&next=1>; rel="prev"'}
+        self.assertEqual(settings.rulesets(last, REPO), ((("branch", "active"),), None))
         asked = Answers(path="/elsewhere")
         self.assertEqual(settings.rulesets(asked, REPO), (None, "rulesets_unreadable"))
         self.assertEqual(len(asked.asked), 1)

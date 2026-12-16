@@ -9,8 +9,8 @@ one transport with its caller's token (issue 1901). It decides nothing; a guard 
   of status contexts, and for each deployment the App a person's token acted through, or None.
 
 Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
-trial recorded them; a page of 100 or more is unreadable; rulesets' rules, classic protection and an App that
-builds the branches are not read; a report not yet posted is not seen."""
+trial recorded them; a page that holds 100 or names a next is unreadable; rulesets' rules, classic protection and
+an App that builds the branches are not read; an unposted report is not seen."""
 from __future__ import annotations
 
 import re
@@ -90,6 +90,11 @@ def _checks(rule: dict):
     return tuple(checks)
 
 
+def _more(answer: dict) -> bool:
+    """Whether `answer`'s link header names a next page: its relation in any case, never a word of its targets."""
+    return 'rel="next"' in str(answer["headers"].get("link", "")).lower()
+
+
 def branch_rules(transport, repo, branch) -> tuple:
     """`(rules, None)`, the rules active on `branch` of `repo` as `(type, checks)` pairs; or `(None, code)`."""
     if not (_askable(repo) and _named(branch)):
@@ -100,6 +105,8 @@ def branch_rules(transport, repo, branch) -> tuple:
         return None, RULES_UNREADABLE
     body = answer["body"]
     if answer["status"] != 200 or type(body) is not list or len(body) >= PAGE:
+        return None, RULES_UNREADABLE
+    if _more(answer):
         return None, RULES_UNREADABLE
     rules = []
     for rule in body:
@@ -123,7 +130,7 @@ def rulesets(transport, repo) -> tuple:
     listed = got["body"]
     if got["status"] != 200 or type(listed) is not list or len(listed) >= PAGE:
         return None, RULESETS_UNREADABLE
-    if "next" in str(got["headers"].get("link", "")):   # a next page, however short this one
+    if _more(got):   # a next page, however short this one
         return None, RULESETS_UNREADABLE
     found = []
     for ruleset in listed:

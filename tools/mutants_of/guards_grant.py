@@ -46,6 +46,20 @@ MUTANTS = [
      ' if rule[0] == REQUIRED else rule[1] == ()', ' if rule[0] == REQUIRED else True', SHAPE),
     ("a check's App of any type is read", 'guards/grant.py',
      '        and (check[1] is None or type(check[1]) is int)', '        and True', SHAPE),
+    ("only the first rule's shape is judged", 'guards/grant.py',
+     'all(_rule(rule) for rule in rules) and', 'all(_rule(rule) for rule in rules[:1]) and', SHAPE),
+    ("only the first check's shape is judged", 'guards/grant.py',
+     'return all(_check(check) for check in rule[1]) if', 'return all(_check(check) for check in rule[1][:1]) if', SHAPE),
+    ("only the last rule's shape is judged", 'guards/grant.py',
+     'all(_rule(rule) for rule in rules) and', 'all(_rule(rule) for rule in rules[-1:]) and', SHAPE),
+    ("only the last check's shape is judged", 'guards/grant.py',
+     'return all(_check(check) for check in rule[1]) if', 'return all(_check(check) for check in rule[1][-1:]) if', SHAPE),
+    ("default setup is judged before the rules' shape", 'guards/grant.py',
+     '    if not (type(rules) is tuple and all(_rule(rule) for rule in rules) and _text(scan) and scan in SCAN_STATES\n'
+     '            and type(actions) is int and actions > 0):\n        return UNREADABLE\n    if scan == CONFIGURED:\n        return SCAN\n',
+     '    if not (_text(scan) and scan in SCAN_STATES\n'
+     '            and type(actions) is int and actions > 0):\n        return UNREADABLE\n    if scan == CONFIGURED:\n        return SCAN\n'
+     '    if not (type(rules) is tuple and all(_rule(rule) for rule in rules)):\n        return UNREADABLE\n', SHAPE),
     ("rules of any kind of sequence are read", 'guards/grant.py',
      'if not (type(rules) is tuple and all(_rule(rule) for rule in rules)', 'if not (all(_rule(rule) for rule in rules)',
      SHAPE),
