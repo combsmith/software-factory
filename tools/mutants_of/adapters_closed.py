@@ -622,5 +622,11 @@ MUTANTS = [
      'raise Unanswered("the closed pull requests of %s name no next page" % repo)',
      'raise PastBound("the closed pull requests of %s name no next page" % repo)', LIST_PAGES),
     ("a closed list past its pages is walked again", 'adapters/closed.py',
-     'class PastBound(Unanswered):', 'class PastBound(_Moved):', LIST_PAGES),
+     'class PastBound(Unanswered):', 'class PastBound(_Moved):', LIST_PAGES + ENDED_PAST),
+    ("a closed list of short pages is told past its bound", 'adapters/closed.py',
+     'if len(seen) == LISTED * LISTED_PAGES and len(seen) < count:', 'if len(seen) < count:', LIST_PAGES),
+    ("a closed list read to its count is told past its bound", 'adapters/closed.py',
+     'if len(seen) == LISTED * LISTED_PAGES and len(seen) < count:', 'if len(seen) == LISTED * LISTED_PAGES:', LIST_PAGES),
+    ("a closed list that moved at its bound is told past it", 'adapters/closed.py',
+     '        _unmoved(transport, repo, count, head, found)\n        raise PastBound(', '        raise PastBound(', LIST_PAGES),
 ]

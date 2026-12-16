@@ -535,8 +535,8 @@ class _Moved(Unanswered):
 
 
 class PastBound(Unanswered):
-    """A closed list that goes on past the pages read: no walk again ends it, so its date is skipped for good unless the
-    caller tells it (decision 2020)."""
+    """A closed list that goes on past the pages read and stayed put: no walk again in the call ends it, so the date is
+    skipped, and the caller may tell it (decision 2020)."""
 
 
 def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
@@ -557,7 +557,8 @@ def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
 
 
 def _walk(transport, repo: str, since: str) -> list:
-    """One walk of `listed`; `_Moved` where the list moved while it was walked."""
+    """One walk of `listed`; `_Moved` where the list moved while it was walked, `PastBound` where it goes on past the
+    pages read."""
     found, seen, count, after, head, last, ended = [], set(), None, None, [], None, False
     for _ in range(LISTED_PAGES):
         page = _closed_page(transport, repo, LISTED, after)
@@ -585,7 +586,10 @@ def _walk(transport, repo: str, since: str) -> list:
             return _unmoved(transport, repo, count, head, found)
         if not isinstance(after, str) or not after:
             raise Unanswered("the closed pull requests of %s name no next page" % repo)
-    raise PastBound("the closed pull requests of %s go on past the pages read" % repo)
+    if len(seen) == LISTED * LISTED_PAGES and len(seen) < count:     # every page full, and more counted
+        _unmoved(transport, repo, count, head, found)
+        raise PastBound("the closed pull requests of %s go on past the pages read" % repo)
+    raise Unanswered("the closed pull requests of %s were listed short of the pages read" % repo)
 
 
 def _unmoved(transport, repo: str, count: int, head: list, found: list) -> list:

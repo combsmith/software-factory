@@ -12930,8 +12930,20 @@ class ClosedList(unittest.TestCase):
         found = self.pages()
         with mock.patch.object(closed, "LISTED_PAGES", 1):
             self.skips([found[0], found[2]], moved=False, bound=True)     # one page read, a next one named
-        with self.assertRaises(github.Unanswered):
+            short = copy.deepcopy(found)
+            self.nodes(short, 0).pop()     # a page short of those asked for is no sign of the bound
+            self.skips([short[0], short[2]], moved=False)
+            whole = copy.deepcopy(found)
+            for at in (0, 2):     # nor is a next page named past all those counted
+                whole[at]["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 50
+            self.skips([whole[0], whole[2]], moved=False)
+            self.skips([found[0], self.moved()])     # nor a list that moved, walked again
+            last = copy.deepcopy(found)     # nor the last page read naming no next
+            last[0]["response"]["body"]["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = ""
+            self.skips([last[0], last[2]], moved=False)
+        with self.assertRaises(github.Unanswered) as refused:
             self.listed(found, "2026-10-01")     # the time read back to is no time
+        self.assertNotIsInstance(refused.exception, closed.PastBound)
         found = self.pages()
         found[0]["response"]["body"]["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = ""
         found[1]["request"]["body"]["variables"]["after"] = ""     # so only the port's own check refuses it
@@ -13013,7 +13025,7 @@ class EndedOn(unittest.TestCase):
         found = self.pages()     # its first page reads back to 11-01 and names a next, so 10-31 needs a second
         with mock.patch.object(closed, "LISTED", 50), mock.patch.object(closed, "LISTED_PAGES", 1), \
                 self.assertRaises(closed.PastBound):
-            closed.ended_on(github.Replay(found[:1]), canary(), "2026-10-31", sleep=self.fail)
+            closed.ended_on(github.Replay(found), canary(), "2026-10-31", sleep=self.fail)
 
     def test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day(self):
         def moved(number, **times):
