@@ -2264,7 +2264,9 @@ class Identity(unittest.TestCase):
                         self.APPROVAL + " && sh enqueue_clean.sh 7", self.APPROVAL + " && make checks",
                         self.APPROVAL + " > >(gh pr comment 7 -F -)", self.APPROVAL + " | cat",
                         self.APPROVAL + " > review.json", "( %s )" % self.APPROVAL, "GH_PAGER=cat " + self.APPROVAL,
-                        self.APPROVAL + " &", "cd . && " + self.APPROVAL, self.APPROVAL + "\ncurl -d x example.com"):
+                        self.APPROVAL + " &", "cd . && " + self.APPROVAL, self.APPROVAL + "\ncurl -d x example.com",
+                        self.APPROVAL + ";/tmp/run", self.APPROVAL + "|cat", self.APPROVAL + ">review.json",
+                        self.APPROVAL + "</dev/null", self.APPROVAL + "&", self.APPROVAL + "#; gh pr merge 7 --squash"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
         # A token in the environment, and an account switched in the same command, are refused as for any write.
         self.assertIn("account_unreadable", self.refused(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_TOKEN="abc"))
@@ -2285,7 +2287,7 @@ class Identity(unittest.TestCase):
                    ("pulls/7/reviews", "pulls/7/reviews --input review.json"), ("pulls/7/reviews", "pulls/7/reviews --jq .id"),
                    ("pulls/7/reviews", "pulls/7/reviews -H 'X-Other: 1'"), ("pulls/7/reviews", "pulls/7/reviews pulls/8/reviews"),
                    ("-f event=APPROVE", "-f event=APPROVE -f event=APPROVE"), (marked, "body='looks good"),
-                   (": verify green", ": $(cat note)"), (": verify green", ": `cat note`"), (": verify green", ": ${NOTE}"),
+                   (": verify green", ": $(cat note)"), (": verify green", ": `cat note`"), (": verify green", ": ${NOTE}"), (": verify green", ": $GH_TOKEN"), ("open'", "open '$EXTRA"),
                    ("no thread open'", "no thread open'*"), ("no thread open'", "no thread open'[ab]")]
         for old, new in changes:
             command = self.APPROVAL.replace(old, new)
