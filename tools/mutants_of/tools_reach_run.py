@@ -88,6 +88,8 @@ MUTANTS = [
      "    return first + then\n", "    return then + first\n", EDITED),
     ("a removal touches no line", "tools/reach_run.py",
      "if count else (start, start + 1))", "if count else ())", HUNKS),
+    ("a hunk that removes more lines than it adds touches only its own", "tools/reach_run.py",
+     "            after = start + count + (old > count)\n", "            after = start + count\n", HUNKS),
     ("a removed file is read as touched", "tools/reach_run.py",
      '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
     ("a module that binds a name in two scopes carries a change to only the later", "tools/reach_run.py",
