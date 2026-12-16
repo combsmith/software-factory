@@ -12171,7 +12171,7 @@ class Closed(unittest.TestCase):
         cases = [(listed_runs(lens_run(self.RUN)), [])]
         cases += [(listed_runs(lens_run(self.RUN)), answered(status)) for status in (401, 403, 408, 429, 500, 502)]
         cases += [(listed_runs(lens_run(self.RUN)), answered(404, at=2)), (listed_runs(lens_run(self.RUN)), short)]
-        cases += [(listed_runs(lens_run(self.RUN)), loose), (listed_runs(lens_run(self.RUN)), bare)]
+        cases += [(listed_runs(lens_run(self.RUN)), bare)]
         cases += [(listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, lens_applied(self.RUN), **change))
                   for change in ({"size_in_bytes": 9}, {"digest": "sha256:" + "0" * 64})]
         cases += [(listed_runs(lens_run(self.RUN, status="in_progress")),
@@ -12181,14 +12181,16 @@ class Closed(unittest.TestCase):
         for runs, found in cases:
             with self.assertRaises(github.Unanswered, msg=(runs, found[:1])):
                 self.recorded(runs, found)
-        # A malformed entry may pass: its Run is handed on, and nothing is downloaded, as no answer is recorded.
+        # A malformed entry, or one of another name, may pass: its Run is handed on, and nothing is downloaded, as no
+        # answer is recorded.
         for change in ({"size_in_bytes": 0}, {"size_in_bytes": -1}, {"expired": None}, {"id": True},
-                       {"size_in_bytes": "9"}, {"digest": "md5:0"}):
+                       {"size_in_bytes": "9"}, {"digest": "md5:0"}, None):
             passing = []
-            found = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]
-            found[0]["response"]["body"]["artifacts"][0].update(change)
+            found = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1] if change else loose
+            if change:
+                found[0]["response"]["body"]["artifacts"][0].update(change)
             self.assertEqual(artifacts.read(github.Replay(found), "o/r", 39100000000, name=artifacts.APPLIED,
-                                            passing=passing), (None, False))
+                                            passing=passing), (None, False), change)
             self.assertEqual(passing, [39100000000], change)
 
     def window(self, rows, total=None):
