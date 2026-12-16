@@ -12264,6 +12264,7 @@ class Closed(unittest.TestCase):
                            (cancelled, pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], pass_stored(25, b"{", expired=False)),
                            (rows[1], pass_stored(25, pass_zip(b"{"))),
+                           (rows[1], pass_stored(25, pass_zip(b"[" * 4000))),     # too deep to decode
                            (rows[1], pass_stored(25, pass_zip(b"\xff"))),
                            (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
@@ -12595,6 +12596,7 @@ class PushedLines(unittest.TestCase):
         bad[2]["response"]["body"] = "not a zip"
         bad[0]["response"]["body"]["artifacts"][0].update(size_in_bytes=9, digest=None)
         for found in (gone, bad, stored(self.REPO, 39100000000, None), stored(self.REPO, 39100000000, outcome_zip("{")),
+                      stored(self.REPO, 39100000000, outcome_zip("[" * 4000)),     # too deep to decode, short of HELD
                       self.outcome(39100000000, self.RUN),
                       self.outcome(39100000000, self.LATER, said="item"),
                       self.outcome(39100000000, self.LATER, expired=True)[:1]):
