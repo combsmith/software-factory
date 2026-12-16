@@ -119,7 +119,7 @@
       }
     },
     "advisory": {
-      "description": "What apply took of each advisory Lens's Result, in the order harness.json lists the Lenses: shown as its check run, or why not (decision 0224); held is an earlier Release's. Only a review-change Run's record whose job downloaded the advisory Results has it; none was read without it",
+      "description": "What apply took of each advisory Lens's Result, in the order harness.json lists the Lenses: shown as its check run, or why not (decision 0224); held is an earlier Release's. Only a review-change Run's record has it, where its job downloaded the advisory Results, was handed a digest of one, or followed a job that failed (issue 1848); none was read without it",
       "type": "array",
       "maxItems": 8,
       "items": {
@@ -138,6 +138,9 @@
             "enum": [
               "held",
               "advice_missing",
+              "advice_no_digest",
+              "advice_not_delivered",
+              "dependency_failed",
               "advice_digest_differs",
               "advice_invalid",
               "advice_not_the_runs",
