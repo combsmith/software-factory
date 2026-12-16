@@ -773,6 +773,25 @@ class Verify(unittest.TestCase):
             pathlib.Path(d, "result", "result.json").write_bytes(b"{}")
             self.assertEqual(ran(verify.step, ["result", "v3"], {"RUN_DIGEST": "sha256:" + hashlib.sha256(b"{}").hexdigest(),
                                                                  "RELEASE": result["release"]}, d), (1, "result_unreadable\n"))
+            # No more of the file is read than a Result may be (issue 1938): one of the most bytes is taken, and one a
+            # byte larger is not, though its digest is the one the Run reported.
+            for more, want in ((0, (0, "")), (1, (1, "result_unreadable\n"))):
+                padded = data.ljust(shared.RESULT_LARGEST + more)
+                pathlib.Path(d, "result", "result.json").write_bytes(padded)
+                environ = dict(ok, RUN_DIGEST="sha256:" + hashlib.sha256(padded).hexdigest())
+                code, said = ran(verify.step, ["result", "most%d" % more], environ, d)
+                self.assertEqual((code, said if code else ""), want, more)
+            # Nor is a link at the Result's name followed.
+            os.unlink(os.path.join(d, "result", "result.json"))
+            pathlib.Path(d, "elsewhere.json").write_bytes(data)
+            os.symlink(os.path.join(d, "elsewhere.json"), os.path.join(d, "result", "result.json"))
+            self.assertEqual(ran(verify.step, ["result", "v6"], ok, d), (1, "result_unreadable\n"))
+            # Nor is the Result read from a folder that is a link.
+            os.mkdir(os.path.join(d, "real"))
+            pathlib.Path(d, "real", "result.json").write_bytes(data)
+            os.symlink(os.path.join(d, "real"), os.path.join(d, "linked"))
+            self.assertEqual(ran(verify.step, ["real", "v7"], ok, d)[0], 0)
+            self.assertEqual(ran(verify.step, ["linked", "v8"], ok, d), (1, "result_unreadable\n"))
 
 
 NEEDS = json.dumps({"run": {"result": "success", "outputs": {}}, "verify": {"result": "success", "outputs": {}}})

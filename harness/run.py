@@ -161,13 +161,19 @@ def job(paths: list, job_env: dict, config: dict, call=None, clock=time.monotoni
     # (issue 1409). It is its own user's alone to read, as every step's files are (`harness/steps.py`).
     out = steps.new_folder(inside, os.path.relpath(out, inside))
     result, patch = handed_over(answer(the_task, job_env, config, call, clock, session or str(uuid.uuid4()), head))
-    data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
+    data = written(result)
+    if len(data) > shared.RESULT_LARGEST:   # `verify` takes none larger, so the Run says why (decision 1953)
+        patch, data = None, written(engine.failed(the_task, "result_invalid", result["usage"]))
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     steps.write(out, "result.json", data)
     steps.write(out, "result.sha256", (digest + "\n").encode())
     if patch is not None:
         steps.write(out, shared.BUNDLE_FILE, patch)
     return digest
+
+
+def written(result: dict) -> bytes:
+    return (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
 
 
 def digest_of(data):

@@ -2089,6 +2089,32 @@ class Job(unittest.TestCase):
         with self.assertRaises(task.Refused):
             run.handed_over(dict(whole, effects={"push_commits": [push, dict(push, id="e2")]}))
 
+    def test_the_job_writes_no_result_larger_than_verify_takes(self):     # issue 1938
+        def ran(most=None) -> tuple:
+            with tempfile.TemporaryDirectory() as d:
+                where = pathlib.Path(d)
+                paths = self.files(where)
+                role = manifest(effects=("push_commits",), tier="deep")
+                role["intents"][0]["name"] = "fix-findings"
+                (where / "role.json").write_text(json.dumps(role))
+                (where / "record.json").write_text(json.dumps(record(admit=dict(REVIEW, intent="fix-findings"))))
+                with unittest.mock.patch.object(shared, "RESULT_LARGEST", shared.RESULT_LARGEST if most is None else most):
+                    digest = run.job(paths, JOB, run.configuration(), call=CLI(said=answer(result=pushed(PATCH))),
+                                     clock=Clock(), session=SESSION, base=where)
+                data = (where / "out" / "result.json").read_bytes()
+                self.assertEqual((digest, (where / "out" / "result.sha256").read_text()), (sha(data), sha(data) + "\n"))
+                return data, sorted(p.name for p in (where / "out").iterdir())
+        whole, names = ran()
+        self.assertEqual((json.loads(whole)["status"], names), ("completed", ["bundle.patch", "result.json", "result.sha256"]))
+        # A Result of the most bytes verify takes is written as it is, and its patch beside it.
+        self.assertEqual(ran(len(whole)), (whole, names))
+        # One byte more and the job writes that the Result is invalid, with the usage the Run spent and no patch.
+        over, names = ran(len(whole) - 1)
+        over = json.loads(over)
+        self.assertEqual((over["status"], over["reason"], over["effects"], over["usage"], names),
+                         ("failed", "result_invalid", {}, json.loads(whole)["usage"], ["result.json", "result.sha256"]))
+        self.assertEqual(shared.errors(over, "result"), [])
+
     def test_the_log_carries_the_digest_alone(self):  # section 3.10
         import contextlib
         import io
