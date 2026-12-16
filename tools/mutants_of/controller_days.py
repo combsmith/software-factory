@@ -1,6 +1,8 @@
 """The mutants of `controller/days.py`: tools/mutants.py runs them."""
 
 TARGETS = ("controller/days.py",)
+# Issue 2025.
+HORIZON = ("tests.test_days.Due.test_a_date_past_the_horizon_is_not_walked_and_is_named_past_retention",)
 MUTANTS = [
     # Design section 8.7 and decision 1687: a date's file, written once (issue 1676).
     ("a close file is due on its own date", 'controller/days.py',
@@ -36,6 +38,26 @@ MUTANTS = [
     ("a range gives dates that are not due", 'controller/days.py',
      'return [day for day in days if ready(stage, day, now)]', 'return days',
      ("tests.test_days.Due.test_a_range_gives_its_due_dates_oldest_first_and_both_ends",)),
+    # Issue 2025: a date past the horizon of design section 8.7 is not walked, and is named for its caller.
+    ("a date past the horizon is walked", 'controller/days.py',
+     'return [day for day in _range(stage, now, first, last) if not _past(day, now)]',
+     'return _range(stage, now, first, last)', HORIZON),
+    ("a date on the horizon's 90th day is walked", 'controller/days.py',
+     'HORIZON, PAST_RETENTION = 89, "past_retention"', 'HORIZON, PAST_RETENTION = 90, "past_retention"', HORIZON),
+    ("a date on the horizon's 89th day is not walked", 'controller/days.py',
+     '- _day(date)).days > HORIZON', '- _day(date)).days >= HORIZON', HORIZON),
+    ("the horizon is counted from the day's end", 'controller/days.py',
+     'return ((moment(now) - MARGIN).date() - _day(date))', 'return (moment(now).date() - _day(date))', HORIZON),
+    ("a date past the horizon is named for no one", 'controller/days.py',
+     'return [day for day in _range(stage, now, first, last) if _past(day, now)]', 'return []', HORIZON),
+    ("a date past the horizon is told by another code", 'controller/days.py',
+     '89, "past_retention"', '89, "past_bound"', HORIZON),
+    ("a date not past the horizon is named past it", 'controller/days.py',
+     'return [day for day in _range(stage, now, first, last) if _past(day, now)]', 'return _range(stage, now, first, last)',
+     HORIZON),
+    ("a date past the horizon has a file", 'controller/days.py',
+     'if ready(stage, date, now) and not _past(date, now))', 'if ready(stage, date, now))',
+     ("tests.test_days.Files.test_a_date_past_the_horizon_has_no_file_though_read_whole",)),
     ("a file is named for what is no date", 'controller/days.py',
      '    if _day(date) is None:\n        raise Refused("finding-outcome: a file named for no date")\n', '',
      ("tests.test_days.Due.test_a_file_is_named_for_its_stage_and_date",)),
@@ -96,11 +118,12 @@ MUTANTS = [
      'return "\\n".join(json.dumps(_stated(line), sort_keys=True, separators=(",", ":")) for line in ordered)',
      ("tests.test_days.File.test_a_file_holds_a_line_to_an_item_by_repo_and_number",)),
     ("a date not due has a file", 'controller/days.py',
-     'for date in sorted(date for date in days if ready(stage, date, now)):', 'for date in sorted(days):',
+     'for date in sorted(date for date in days if ready(stage, date, now) and not _past(date, now)):',
+     'for date in sorted(date for date in days if not _past(date, now)):',
      ("tests.test_days.Files.test_a_date_not_due_or_not_read_whole_is_left_for_a_later_run",)),
     ("the files are in the order their dates were read", 'controller/days.py',
-     'for date in sorted(date for date in days if ready(stage, date, now)):',
-     'for date in [date for date in days if ready(stage, date, now)]:',
+     'sorted(date for date in days if ready(stage, date, now) and not _past(date, now))',
+     '[date for date in days if ready(stage, date, now) and not _past(date, now)]',
      ("tests.test_days.Files.test_a_view_rebuilt_over_a_range_equals_the_one_written_day_by_day",)),
     ("a date refused costs every date its file", 'controller/days.py',
      '        except Refused:\n            refused.append(date)\n            continue\n',

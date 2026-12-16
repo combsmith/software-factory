@@ -10655,7 +10655,7 @@ class Trials(unittest.TestCase):
                          [("repo", "is %s, and P-63 runs in %s; record where it ran" % (canary, check_trials.FACTORY))])
 
     def test_the_closed_list_trial_records_the_factorys_own_repo(self):  # issue 2025
-        # P-103 read this repo's closed list past its 1,000th node: recorded there it holds, and on the canary it is refused.
+        # P-103 read this repo's closed list past 1,000 nodes: recorded there it holds, and on the canary it is refused.
         data = json.loads((ROOT / "trials" / "P-103.json").read_text())
         self.assertEqual(check_trials.fixture_problems(data), [])
         canary = check_trials.ORG + "/" + check_trials.CANARY

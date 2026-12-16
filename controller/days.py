@@ -12,6 +12,9 @@ from controller.shared import Refused, errors, moment
 STAGES = {"close": ("view/outcomes", 1), "later": ("view/later", 61)}
 # A day is read this long after it ends: a search may lag, and a file is written once.
 MARGIN = datetime.timedelta(hours=6)
+# The days after a date, in `ready`'s measure, past which its Runs' records may have expired (design section 8.7): such a
+# date is not walked, and its caller tells it by PAST_RETENTION (issue 2025).
+HORIZON, PAST_RETENTION = 89, "past_retention"
 
 
 def _day(text):
@@ -30,13 +33,29 @@ def ready(stage: str, date: str, now: str) -> bool:
     return ((at - MARGIN).date() - day).days >= STAGES[stage][1]
 
 
-def due(stage: str, now: str, first: str, last: str) -> list:
-    """The dates from `first` to `last`, both counted, whose file may be written at `now`, oldest first."""
+def _past(date: str, now: str) -> bool:
+    """Whether a date `ready` holds due at `now` is past the horizon."""
+    return ((moment(now) - MARGIN).date() - _day(date)).days > HORIZON
+
+
+def _range(stage: str, now: str, first: str, last: str) -> list:
     start, end = _day(first), _day(last)
     if start is None or end is None:
         return []
     days = [(start + datetime.timedelta(days=n)).isoformat() for n in range((end - start).days + 1)]
     return [day for day in days if ready(stage, day, now)]
+
+
+def due(stage: str, now: str, first: str, last: str) -> list:
+    """The dates from `first` to `last`, both counted, whose file may be written at `now` and that are not past the
+    horizon, oldest first."""
+    return [day for day in _range(stage, now, first, last) if not _past(day, now)]
+
+
+def past(stage: str, now: str, first: str, last: str) -> list:
+    """The dates from `first` to `last` that would be due at `now` but are past the horizon, oldest first: none is
+    walked, and the caller tells each by PAST_RETENTION."""
+    return [day for day in _range(stage, now, first, last) if _past(day, now)]
 
 
 def path(stage: str, date: str) -> str:
@@ -76,9 +95,9 @@ def file(stage: str, date: str, lines: list, whole: bool):
 
 def files(stage: str, now: str, days: dict) -> tuple:
     """Each file to write at `now`, path to text, from `days`: a date to its `(lines, whole)`; and the dates
-    refused, which cost no other date its file. A date with no file is tried again by a later run."""
+    refused, which cost no other date its file. A date with no file, not past the horizon, is tried later."""
     found, refused = {}, []
-    for date in sorted(date for date in days if ready(stage, date, now)):
+    for date in sorted(date for date in days if ready(stage, date, now) and not _past(date, now)):
         lines, whole = days[date]
         try:
             text = file(stage, date, lines, whole)

@@ -2,7 +2,8 @@
 
 TARGETS = ("tools/check_trials.py",)
 MUTANTS = [
-    # P-30 and P-63 run in the Factory's own repo, the only trials that record it, each held as a canary fixture is.
+    # P-30, P-63 and P-103 run in the Factory's own repo, the trials alone that record it, each held as a canary
+    # fixture is.
     ("any trial may record the Factory's own repo", "tools/check_trials.py",
      'if repo == FACTORY and trial not in TRIALS_OF_THE_FACTORY:', 'if False:', ("tests.test_tools.Trials.test_a_cost_measurements_exchanges_name_each_repo_they_span",)),
     ("a trial of the Factory may record the canary", "tools/check_trials.py",
