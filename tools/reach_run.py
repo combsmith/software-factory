@@ -61,15 +61,21 @@ def module_of(rel: str) -> str:
     return name[:-len(".__init__")] if name.endswith(".__init__") else name
 
 
-def imports(tree: ast.AST, rel: str) -> dict:
-    """{the name an import in `tree` binds: the dotted module it names}, relative imports read from `rel`'s package."""
+def imports(tree: ast.AST, rel: str, every: bool = False) -> dict:
+    """{the name an import in `tree` binds: the dotted module it names}, relative imports read from `rel`'s package.
+    With `every`, {name: each module any scope binds it to}, since one name may be two modules in two scopes."""
     package = module_of(rel) if rel.endswith("/__init__.py") else rel.rpartition("/")[0].replace("/", ".")
-    bound = {}
+    bound, each = {}, {}
+
+    def bind(name: str, module: str, weak: bool = False) -> None:
+        if not (weak and name in bound):
+            bound[name] = module
+        each.setdefault(name, set()).add(module)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                bound[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
-                bound.setdefault(alias.name, alias.name)    # `import a.b` reaches a.b, not a alone
+                bind(alias.asname or alias.name.split(".")[0], alias.name if alias.asname else alias.name.split(".")[0])
+                bind(alias.name, alias.name, weak=True)    # `import a.b` reaches a.b, not a alone
         elif isinstance(node, ast.ImportFrom):
             parts = package.split(".") if package else []
             if node.level > len(parts):
@@ -77,8 +83,8 @@ def imports(tree: ast.AST, rel: str) -> dict:
             stem = parts[:len(parts) - node.level + 1] if node.level else []
             base = ".".join(stem + ([node.module] if node.module else []))
             for alias in node.names:
-                bound[alias.asname or alias.name] = base + "." + alias.name
-    return bound
+                bind(alias.asname or alias.name, base + "." + alias.name)
+    return each if every else bound
 
 
 def _prefixes(dotted: str) -> list:
@@ -112,7 +118,7 @@ def reached(trees: dict, changed: tuple, tests: dict = None) -> set:
     todo = [module_of(rel) for rel in changed if rel.endswith(".py")]
     files = tuple(rel for rel in changed if not rel.endswith(".py"))    # a script is named from a test class alone
     for rel, tree in list(trees.items()) + list((tests or {}).items()):
-        for named in imports(tree, rel).values():
+        for named in set().union(*imports(tree, rel, every=True).values()):
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(rel))
         if rel in trees and files and _names_a_file(_strings(tree), files):
@@ -145,7 +151,7 @@ def _reaches(node: ast.AST, names: set, modules: set, data: tuple) -> bool:
         if isinstance(inner, ast.Constant) and inner.value in modules:
             return True
         if isinstance(inner, (ast.Import, ast.ImportFrom)) and any(
-                p in modules for m in imports(inner, "").values() for p in _prefixes(m)):
+                p in modules for m in set().union(*imports(inner, "", every=True).values()) for p in _prefixes(m)):
             return True
     return bool(data) and _names_a_file(_strings(node), data)
 
@@ -214,12 +220,14 @@ def _cases(parsed: dict) -> tuple:
 
 def touched(diff: str) -> dict:
     """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds or stands after} for each file in it."""
-    found, rel, before = {}, None, ""
+    found, rel, header = {}, None, False
     for line in diff.splitlines():
-        if line.startswith("+++ ") and before.startswith("--- "):     # a header, not an added "++" line
-            rel = line[6:] if line.startswith("+++ b/") else None
+        if line.startswith("diff --git "):      # a file's header begins; no line of a hunk begins so
+            rel, header = None, True
             continue
-        before = line
+        if header and line.startswith("+++ "):      # the header's, never an added "++" line of a hunk
+            rel, header = (line[6:] if line.startswith("+++ b/") else None), False
+            continue
         head = HUNK.match(line)
         if head and rel is not None:
             start, count = int(head.group(1)), int(head.group(2) if head.group(2) is not None else 1)
@@ -257,8 +265,9 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         if rel in changed and not slow:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
-            if parsed is None or not edited or any(not any(at in span for _, span in spans) for at in edited
-                                                   if at <= len((tree / rel).read_text().splitlines())):
+            # A module that does not parse has no class, and a line past the end, as a removal after the last line
+            # gives, is outside every class: either runs the module whole.
+            if not edited or any(not any(at in span for _, span in spans) for at in edited):
                 first.append(dotted)
                 whole.add(rel)    # a subclass elsewhere names this module, so reaches it already
                 continue
@@ -266,8 +275,8 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             first += [dotted + "." + node.name for node, span in spans if span & edited]
         if parsed is None:
             continue
-        bound = imports(parsed, rel)
-        names = {name for name, named in bound.items() if any(p in modules for p in _prefixes(named))}
+        bound = imports(parsed, rel, every=True)
+        names = {name for name, named in bound.items() if any(p in modules for m in named for p in _prefixes(m))}
         helpers, grown = set(), True
         while grown:    # a helper at the top that reaches a change carries it to whatever calls it
             more = {name for node in parsed.body if (rel, getattr(node, "name", "")) not in cases
