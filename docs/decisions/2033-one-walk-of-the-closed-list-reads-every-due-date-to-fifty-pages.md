@@ -1,4 +1,4 @@
-# 9999. One walk of the closed list reads every due date, to fifty pages
+# 2033. One walk of the closed list reads every due date, to fifty pages
 
 Status: accepted. 2026-12-16, the Solution Architect, the Maintainer taking the ruling; issue 2025. Extends decisions 2010 and 2020, which stand as they are, and walks again as decision 2018 holds.
 
