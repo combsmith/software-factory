@@ -12140,6 +12140,9 @@ class Closed(unittest.TestCase):
         bad = applied_stored("o/r", 39100000000, lens_applied(self.RUN))
         bad[2]["response"]["body"] = "not a zip"
         bad[0]["response"]["body"]["artifacts"][0].update(size_in_bytes=9, digest=None)
+        twice = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]     # two artifacts of the name
+        twice[0]["response"]["body"]["artifacts"].append(dict(twice[0]["response"]["body"]["artifacts"][0], id=2))
+        twice[0]["response"]["body"]["total_count"] = 2
         for runs, found in ((listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other, expired=True)[:1]),
                             (listed_runs(lens_run(self.RUN)), gone),
                             (listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other)),
@@ -12148,7 +12151,7 @@ class Closed(unittest.TestCase):
                             (listed_runs(lens_run(self.RUN, conclusion=None)), applied_stored("o/r", 39100000000, None)),
                             (listed_runs(lens_run(self.RUN), lens_run(self.RUN, number=27)),
                              applied_stored("o/r", 39100000001, lens_applied(self.RUN))),
-                            (listed_runs(lens_run(self.RUN)), bad)):
+                            (listed_runs(lens_run(self.RUN)), bad), (listed_runs(lens_run(self.RUN)), twice)):
             got = self.recorded(runs, found)
             self.assertEqual([r["applied"] for r in got if r["run"] == self.RUN], [None], runs)
 
@@ -12171,10 +12174,6 @@ class Closed(unittest.TestCase):
         cases += [(listed_runs(lens_run(self.RUN)), loose), (listed_runs(lens_run(self.RUN)), bare)]
         cases += [(listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, lens_applied(self.RUN), **change))
                   for change in ({"size_in_bytes": 9}, {"digest": "sha256:" + "0" * 64})]
-        for change in ({"expired": None}, {"id": True}, {"size_in_bytes": "9"}, {"digest": "md5:0"}):
-            entry = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]
-            entry[0]["response"]["body"]["artifacts"][0].update(change)
-            cases.append((listed_runs(lens_run(self.RUN)), entry))
         cases += [(listed_runs(lens_run(self.RUN, status="in_progress")),
                    applied_stored("o/r", 39100000000, lens_applied(self.RUN))),
                   (listed_runs(lens_run(self.RUN), ids={}), []), (listed_runs(lens_run(self.RUN), ids={self.RUN: []}), []),
@@ -12182,12 +12181,15 @@ class Closed(unittest.TestCase):
         for runs, found in cases:
             with self.assertRaises(github.Unanswered, msg=(runs, found[:1])):
                 self.recorded(runs, found)
-        for size in (0, -1):     # an entry of no bytes is malformed, and nothing is downloaded
+        # A malformed entry may pass: its Run is handed on, and nothing is downloaded, as no answer is recorded.
+        for change in ({"size_in_bytes": 0}, {"size_in_bytes": -1}, {"expired": None}, {"id": True},
+                       {"size_in_bytes": "9"}, {"digest": "md5:0"}):
             passing = []
-            found = applied_stored("o/r", 39100000000, lens_applied(self.RUN), size_in_bytes=size)[:1]
+            found = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]
+            found[0]["response"]["body"]["artifacts"][0].update(change)
             self.assertEqual(artifacts.read(github.Replay(found), "o/r", 39100000000, name=artifacts.APPLIED,
                                             passing=passing), (None, False))
-            self.assertEqual(passing, [39100000000], size)
+            self.assertEqual(passing, [39100000000], change)
 
     def window(self, rows, total=None):
         found = passes_listed(rows, total)

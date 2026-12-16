@@ -171,4 +171,11 @@ MUTANTS = [
      '    if len(named) != len(listed) and passing is not None:\n', '    if False:\n', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
     ("an artifact listed malformed is told as lasting", 'adapters/artifacts.py',
      '    if found and not shaped and passing is not None:\n', '    if False:\n', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
+    ("a run listing two artifacts of the name is told as passing", 'adapters/artifacts.py',
+     '    if found and not shaped and passing is not None:\n', '    if not shaped and passing is not None:\n',
+     ('tests.test_adapters.Closed.test_a_runs_record_that_will_never_be_read_is_unreadable',)),
+    ("an artifact's digest of another form is downloaded", 'adapters/artifacts.py',
+     ' and (digest is None or isinstance(digest, str) and DIGEST.fullmatch(digest) is not None)',
+     ' and (digest is None or isinstance(digest, str))',
+     ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
 ]
