@@ -53,8 +53,9 @@ WHOLE = 1440
 # A stored response is deleted by its id, once, on its own wait: kept from the turn before a share, past WHOLE
 # for the last, which run-jobs.yml's limit adds. Only a 200 saying `deleted` of it counts (record 0224).
 DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
-# What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises.
-UNSTORED, DELETED = "stored nothing", "deleted"
+# What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises,
+# and an answer not the pinned model's, which its Result cannot always say.
+UNSTORED, DELETED, ANOTHER = "stored nothing", "deleted", "another model"
 POLL = 10               # seconds between two reads of a response still running
 DEAREST = 100000        # advice-cost/1's most
 LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
@@ -274,6 +275,9 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         status = answer.get("status")
         if request["act"] == "create" and type(status) is int and 400 <= status < 500:     # a 5xx may have stored it
             sent.append(UNSTORED)
+        body = answer.get("body")
+        if isinstance(body, dict) and body.get("model", told["model"]) != told["model"]:
+            sent.append(ANOTHER)    # any answer, ended or not: no prices for it
         return answer
 
     def remove(ident) -> None:
@@ -500,7 +504,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
-            if result["reason"] == "not_the_model" or spent[1]["answering_model"] not in (None, spent[1]["model"]):
+            if result["reason"] == "not_the_model" or ANOTHER in sent:
                 spent[2] = None     # another model's prices: no bound
             try:
                 if result["usage"]["undeleted"]:

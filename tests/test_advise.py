@@ -1151,10 +1151,13 @@ class Advise(unittest.TestCase):
         for wrong in (-0.0000001, True, "0.1", float("nan"), float("inf")):
             self.assertEqual(cost(({"asks": 1, "cost_usd": wrong}, None)), (1, None), wrong)
         # An answer from another model is priced at prices nobody configured: its reader's worst case bounds nothing,
-        # whether the answer was whole, cut short, or names a model no Result holds.
-        for other in (response(model="another-model"), response("incomplete", "", model="another-model"),
-                      response(model="another model")):
-            results, azure_, _ = advised([other, completion()])
+        # whether the answer was whole, cut short, names a model no Result holds or none, or was stopped once named.
+        nameless, down = response(), {"status": 500, "headers": {}, "body": {"error": {"code": "server_error"}}}
+        del nameless["body"]["model"]
+        for other in ([response(model="another-model")], [response("incomplete", "", model="another-model")],
+                      [response(model="another model")], [response("incomplete", "", model="another model")], [nameless],
+                      [response("queued", "", model="another-model"), down, response("cancelled", "")]):
+            results, azure_, _ = advised(other + [completion()])
             self.assertIsNone(results["astra"]["usage"]["cost_usd"], other)
             self.assertEqual(spent(azure_), (2, None), other)
 
