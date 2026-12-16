@@ -24,6 +24,8 @@ STDLIB = STDLIB | {"base64"}
 STDLIB = STDLIB | {"urllib"}
 # concurrent and signal: tools/mutants.py runs one mutant to a CPU, and ends a run that hangs.
 STDLIB = STDLIB | {"concurrent", "signal"}
+# threading: harness/advise.py runs its lanes on threads that hold up no exit, which concurrent's workers do.
+STDLIB = STDLIB | {"threading"}
 # marshal: tests/test_transitions.py copies plain facts many thousand times, faster than copy or json can.
 STDLIB = STDLIB | {"marshal"}
 # difflib: tools/context_eval.py counts the lines a fresh agent's run added and removed, by file.
