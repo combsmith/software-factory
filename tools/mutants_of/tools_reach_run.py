@@ -18,6 +18,8 @@ AWAY = ("tests.test_reach_run.Run.test_a_process_that_leaves_the_runs_session_do
 GONE = ("tests.test_reach_run.Run.test_a_session_already_gone_still_gives_the_runs_status",)
 CUT = ("tests.test_reach_run.Run.test_a_run_past_its_time_is_cut_and_its_session_killed",)
 LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
+LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_class_runs_the_module_whole",)
+SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 SHAS = ("tests.test_reach_run.Main.test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options",)
 FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_line",)
 MAIN = ("tests.test_reach_run.Main.test_a_change_s_red_test_is_named_and_the_job_stays_green",)
@@ -38,7 +40,7 @@ MUTANTS = [
      "        if chain and any(p in modules for p in _prefixes(chain)):\n",
      "        if False and any(p in modules for p in _prefixes(chain)):\n", THROUGH),
     ("a dotted import reaches only its first part", "tools/reach_run.py",
-     "                bound.setdefault(alias.name, alias.name)", "                pass", BOUND),
+     "                bind(alias.name, alias.name, weak=True)", "                pass", BOUND),
     ("a name assigned at the top does not carry a change", "tools/reach_run.py",
      "    targets = node.targets if isinstance(node, ast.Assign) else", "    targets = [] if isinstance(node, ast.Assign) else",
      BOUND),
@@ -73,20 +75,33 @@ MUTANTS = [
     ("a path ending in a script's whole path inside a longer folder names it", "tools/reach_run.py",
      'text.endswith("/" + rel)', "text.endswith(rel)", SCRIPT),
     ("a touched line outside the classes runs only the classes", "tools/reach_run.py",
-     "            if parsed is None or not edited or any(not any(",
-     "            if parsed is None or not edited or False and any(not any(", EDITED),
-    ("a test module that does not parse runs nothing", "tools/reach_run.py",
-     "            if parsed is None or not edited or any(not any(", "            if not edited or any(not any(", EDITED),
+     "            if not edited or any(not any(",
+     "            if not edited or False and any(not any(", EDITED),
     ("a changed test module with no lines read runs no class", "tools/reach_run.py",
-     "            if parsed is None or not edited or any(not", "            if parsed is None or any(not", EDITED),
+     "            if not edited or any(not", "            if any(not", EDITED),
     ("an added line that reads as a header ends the file's hunks", "tools/reach_run.py",
-     '        if line.startswith("+++ ") and before.startswith("--- "):', '        if line.startswith("+++ "):', HUNKS),
+     '        if header and line.startswith("+++ "):', '        if line.startswith("+++ "):', HUNKS),
     ("the edited classes run last", "tools/reach_run.py",
      "    return first + then\n", "    return then + first\n", EDITED),
     ("a removal touches no line", "tools/reach_run.py",
      "if count else (start, start + 1))", "if count else ())", HUNKS),
     ("a removed file is read as touched", "tools/reach_run.py",
-     '            rel = line[6:] if line.startswith("+++ b/") else None\n', "            rel = line[6:]\n", HUNKS),
+     '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
+    ("a module that binds a name in two scopes carries a change to only the later", "tools/reach_run.py",
+     "        for named in set().union(*imports(tree, rel, every=True).values()):",
+     "        for named in imports(tree, rel).values():", SCOPES),
+    ("a test module that binds a name in two scopes is reached by only the later", "tools/reach_run.py",
+     "        bound = imports(parsed, rel, every=True)\n", "        bound = {k: {v} for k, v in imports(parsed, rel).items()}\n",
+     SCOPES),
+    ("a form feed in an added line ends it", "tools/reach_run.py",
+     '    for line in diff.split("\\n"):', "    for line in diff.splitlines():", HUNKS),
+    ("a name bound in two scopes reaches only the first module", "tools/reach_run.py",
+     "    return each if every else bound\n", "    return {name: {module} for name, module in bound.items()}\n", SCOPES),
+    ("a removal past a test module's last line runs no class", "tools/reach_run.py",
+     "            edited = lines.get(rel, set())\n",
+     "            edited = {at for at in lines.get(rel, set()) if at <= len((tree / rel).read_text().splitlines())}\n", LAST),
+    ("only the head's commit is read whole", "tools/reach_run.py",
+     'HEX.fullmatch(sha or "") for sha in (base, head)', 'HEX.fullmatch(sha or "") for sha in (head,)', SHAS),
     ("a run begins past the budget", "tools/reach_run.py",
      "        if clock() > deadline:\n", "        if False:\n", BUDGET),
     ("a run that was cut is said as run", "tools/reach_run.py",

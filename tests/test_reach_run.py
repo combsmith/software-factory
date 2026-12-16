@@ -199,6 +199,32 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_show.py", "tests/test_named.py"),
                                               {"tests/test_show.py": {2}}), ["tests.test_named", "tests.test_show"])
 
+    def test_a_removal_after_a_test_modules_last_class_runs_the_module_whole(self):
+        lasts = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n\n\n"
+                 "class Last(unittest.TestCase):\n    def test_l(self):\n        pass\n")
+        with tree({"tests/test_lasts.py": lasts}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_lasts.py",), {"tests/test_lasts.py": {11, 12}}),
+                             ["tests.test_lasts"])
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_lasts.py",), {"tests/test_lasts.py": {11}}),
+                             ["tests.test_lasts.Last"])
+
+    def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
+        twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
+                 "        self.assertEqual(doubled(1), 2)\n\n\nclass Inner(unittest.TestCase):\n    def test_inner(self):\n"
+                 "        from pkg.other import doubled\n        self.assertTrue(doubled)\n")
+        # A module between them, binding the name at the top and again in a function, carries both on.
+        mid = "from pkg.calc import doubled\n\n\ndef later():\n    from pkg.other import doubled\n    return doubled\n"
+        through = ("import unittest\n\nfrom pkg import mid\n\n\nclass Through(unittest.TestCase):\n    def test_it(self):\n"
+                   "        self.assertTrue(mid.later())\n")
+        files = {"pkg/other.py": "def doubled(x):\n    return x\n", "pkg/mid.py": mid, "tests/test_twice.py": twice,
+                 "tests/test_through.py": through}
+        with tree(files) as at:
+            for changed, run in (("pkg/calc.py", "tests.test_twice.Top"), ("pkg/other.py", "tests.test_twice.Inner")):
+                with self.subTest(changed=changed):
+                    selected = reach_run.select(pathlib.Path(at), (changed,), {})
+                    self.assertIn(run, selected)
+                    self.assertIn("tests.test_through.Through", selected)
+
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:
             (pathlib.Path(at) / "tests" / "test_link.py").symlink_to("test_show.py")
@@ -207,8 +233,10 @@ class Select(unittest.TestCase):
 
     def test_the_lines_a_hunk_touches_are_the_heads(self):
         diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n@@ -15 +20 @@\n-e\n+f\n"
-                "--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
-        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20}})
+                # A line "-- c" replaced by "++ d" reads as "--- c" then "+++ d": a hunk's, not a header.
+                "@@ -30 +40 @@\n--- c\n+++ d\n@@ -50 +60 @@\n-g\n+h\x0cdiff --git a/y.py b/y.py\n@@ -70 +80 @@\n-i\n+j\n"
+                "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
+        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20, 40, 60, 80}})
 
 
 class Run(unittest.TestCase):
@@ -322,11 +350,12 @@ class Main(unittest.TestCase):
 
     def test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options(self):
         good = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 64}
-        for bad in ("-a" + "a" * 38, "a" * 39, "A" * 40, "a" * 41, ""):
-            with self.subTest(bad), mock.patch.object(reach_run.check_decisions, "_git") as called:
-                code, lines, said = ran(dict(good, HEAD_SHA=bad), pathlib.Path("."))
-                self.assertEqual((lines[0], said["unread"]), ("not selected", ["not_selected:NotSelected"]))
-                called.assert_not_called()
+        for name in ("BASE_SHA", "HEAD_SHA"):
+            for bad in ("-a" + "a" * 38, "a" * 39, "A" * 40, "a" * 41, ""):
+                with self.subTest(name=name, bad=bad), mock.patch.object(reach_run.check_decisions, "_git") as called:
+                    code, lines, said = ran(dict(good, **{name: bad}), pathlib.Path("."))
+                    self.assertEqual((lines[0], said["unread"]), ("not selected", ["not_selected:NotSelected"]))
+                    called.assert_not_called()
         with mock.patch.object(reach_run.check_decisions, "_git", side_effect=OSError) as called:
             ran(good, pathlib.Path("."))
         called.assert_called_once_with(pathlib.Path("."), "fetch", "--no-tags", "--end-of-options", "origin", "b" * 64)
