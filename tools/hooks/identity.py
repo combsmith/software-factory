@@ -590,7 +590,7 @@ def _approval(words: list):
     """The owner/repo whose pull request a `gh api` approves by hand, else None. One spelling is read: POST, the
     reviews path, and by -f or --raw-field, once each, event, commit_id and a body opening with APPROVAL_OPENS."""
     path, method, fields, i = None, None, {}, 1
-    if any(mark in word for word in words for mark in "$`{"):
+    if any(mark in word for word in words for mark in "$`{*?["):    # the shell expands these; the hook does not
         return None
     while i < len(words):
         word, value = words[i], words[i + 1] if i + 1 < len(words) else None

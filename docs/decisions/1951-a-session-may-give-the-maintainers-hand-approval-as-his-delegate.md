@@ -1,6 +1,6 @@
 # 1951. A session may give the Maintainer's hand approval as his delegate
 
-Status: accepted. He ruled 2026-12-14 (relayed), confirmed 2026-12-16: "You are handling handling PR approvals for me, proceed". Shaped by the Solution Architect. Amends 0198's rows "The Maintainer's own approval" and "What a session does"; 0005, 0191, 0241, 0052's Kernel rule stand.
+Status: accepted. He ruled 2026-12-14 (relayed), confirmed 2026-12-16: "You are handling handling [sic] PR approvals for me, proceed". Shaped by the Solution Architect. Amends 0198's "The Maintainer's own approval" and "What a session does"; 0005, 0191, 0241, 0052's Kernel rule stand.
 
 ## Decision
 
