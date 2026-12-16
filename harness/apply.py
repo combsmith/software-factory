@@ -9,9 +9,9 @@ give (decision 0146), not completed, uncovered (decision
 0049), asking for an Effect the Task does not permit or naming one twice, an opening's draft `harness/draft.py`
 refuses or one on no issue's Run, posting a raised Finding other than once, a
 Finding that does not gate on a thread or one that gates on an annotation, a Finding where it has no place, on a path
-the change does not hold, or adopted from a reviewer the configuration does not name advisory or from a surface other
-than that reviewer's thread on this item (decision 0145); a Disposition that gives neither half or both, or the half this
-Run's Role may not make; a `security` Finding accepted before its author's proposal can be read; and last, unless asked
+the change does not hold, or adopted from a reviewer the configuration does not name advisory or from neither
+that reviewer's thread here nor its Result held (decision 0145); a Disposition that gives neither half or both, or
+the half this Run's Role may not make; a `security` Finding accepted before its author's proposal can be read; and last, unless asked
 to leave it out, a posted Finding on lines no hunk of its file holds on the head's side (decision 0146), the one check
 that needs the diff, so that `job` reads the diff only for a Result every other check let through (decision 0148). Each
 is the Role's (`item`), but a failed Result for a reason not in
@@ -304,7 +304,7 @@ def _sent(work: dict, transport, kind: str, req: dict, written: list, write) -> 
     return write(transport, kind, req)
 
 
-def _effects(task: dict, result: dict, facts: dict, advisory):
+def _effects(task: dict, result: dict, facts: dict, advisory, adoptable: dict):
     effects = result["effects"]
     if any(kind not in task["permitted_effects"] for kind in effects if effects[kind]):
         return "effect_not_permitted"
@@ -360,7 +360,11 @@ def _effects(task: dict, result: dict, facts: dict, advisory):
             if adopted["lens"] not in advisory:
                 return "adopted_lens_not_advisory"
             surface = adopted["surface"]
-            if surface["type"] != "thread" or not any(
+            # An annotation is adopted only by the id of a Finding of its Lens's Result held in this Run (issue 1931).
+            if surface["type"] == "annotation":
+                if surface["key"] not in adoptable.get(adopted["lens"], ()):
+                    return "adopted_surface_not_on_item"
+            elif surface["type"] != "thread" or not any(
                     th["id"] == surface["key"] and _opened_by(th, adopted["lens"]) for th in facts["threads"]):
                 return "adopted_surface_not_on_item"
     return None
@@ -493,12 +497,13 @@ def _findings_of(facts: dict, thread: str) -> list:
 
 
 def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, kernel: dict, now: str, role: dict,
-            rubric, authority: dict, advisory, github_run=None, lines: bool = True) -> tuple:
+            rubric, authority: dict, advisory, github_run=None, lines: bool = True, adoptable=None) -> tuple:
     """`(fault, reason)` why nothing may be written, or None. `rubric` is the Intent's when it reviews, else None;
     `advisory` the reviewers the configuration names advisory; `github_run` is this job's own `GITHUB_RUN_ID`. With
     `lines` false, every check but a Finding's lines is made, which needs no diff; by default that one is made too, of
     the Task's diff, so a caller that forgets fails closed: of a Task that carries no diff, as `admitted` gives one,
     the refusal is the Factory's, `diff_not_given` (decision 0148)."""
+    # `adoptable`: each advisory Lens's Finding ids of its Result held in this Run, none where not given (issue 1931).
     moved = _superseded(task, facts, runs, context, kernel, now, github_run)
     if moved:
         return "superseded", moved
@@ -515,7 +520,7 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
         said, _ = covered(rubric, result["coverage"], result["findings"], facts["changed_paths"])
         if said != "covered":
             return ("item", "uncovered") if said == "uncovered" else ("environment", "coverage_unreadable")
-    why = _effects(task, result, facts, advisory) or _dispositions(task, result, facts, role, authority)
+    why = _effects(task, result, facts, advisory, adoptable or {}) or _dispositions(task, result, facts, role, authority)
     if why is None and lines:
         # A Finding's lines are held of the Task's diff: a Task that carries none was handed in without it, which is
         # the Factory's slip, never the Role's, and nothing is written (decision 0148).
@@ -678,7 +683,8 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     # the diff is read again only for a Result they all let through, so no read of it can hide a change under the Run or
     # turn the Result's own refusal into the environment's (decisions 0146 and 0148).
     why = refusal(admit, result, facts, runs, context, config["kernel"], now, role, config["rubric"],
-                  config["authority"], config["advisory"], config["github_run"], lines=False)
+                  config["authority"], config["advisory"], config["github_run"], lines=False,
+                  adoptable=config.get("adoptable"))
     if why is not None:
         record = applied(admit, result, [], role, refused=why[1])
         return record, outcome(admit, record, why)

@@ -923,6 +923,33 @@ class Apply(unittest.TestCase):
             code, printed, ended, calls = self.go(advice=files("astra", astra))
         self.assertNotIn("advisory", calls["applied"])
 
+    def test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held(self):  # issue 1931
+        astra, kimi = advice_of("astra"), advice_of("kimi")
+        both = dict(files("astra", astra), **files("kimi", kimi))
+        harness = json.loads((ROOT / "config" / "harness.json").read_text())
+        read_json = steps.read_json
+
+        def adoptable(over, advice=both, admitted=None):
+            given = dict(harness, **over)
+            with unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path:
+                                            given if path.endswith("harness.json") else read_json(root, path)), \
+                    unittest.mock.patch.object(apply_step.apply, "admitted", admitted or apply_step.apply.admitted):
+                code, printed, ended, calls = self.go(advice=advice)
+            (_, _, config), = calls["job"]
+            return config["adoptable"]
+        ids = lambda data: {f["id"] for f in json.loads(data)["findings"]}
+        self.assertTrue(ids(astra))
+        self.assertEqual(adoptable({"advisory_hand_over": True}), {"astra": ids(astra), "kimi": ids(kimi)})
+        # A Result not held gives nothing to adopt.
+        self.assertEqual(adoptable({"advisory_hand_over": True}, dict(files("astra", astra, "sha256:" + "0" * 64),
+                                                                      **files("kimi", kimi))), {"kimi": ids(kimi)})
+        # With the reads not handed over, or of another Intent's Run, nothing may be adopted through an annotation.
+        for over in ({"advisory_hand_over": False}, {"advisory_hand_over": 1}, {}):
+            self.assertEqual(adoptable(over), {}, over)
+        admitted = apply_step.apply.admitted
+        self.assertEqual(adoptable({"advisory_hand_over": True},
+                                   admitted=lambda *a: dict(admitted(*a), intent="fix-findings")), {})
+
     def test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it(self):  # issue 934
         # The Engine's step could write the folder before its upload: a Result and a digest beside it replaced together
         # are refused, and a Result with no digest handed on is not held, whatever the folder holds.
