@@ -4491,6 +4491,9 @@ class Workflows(unittest.TestCase):
             text = before + commits + after.replace(checkout, checkout + "        timeout-minutes: %s\n" % given, 1)
             with self.subTest(given=given):
                 self.assertEqual(rules(text), ["timeout"] if broken else [], text)
+        # The verify job's 5 and 3 more fill its 10 with the margin.
+        before, verify, after = GOOD.partition("  verify:\n")
+        self.assertEqual(rules(before + verify + after.replace(checkout, checkout + "        timeout-minutes: 3\n", 1)), [])
         # A job's own limit is held the same way.
         for job in ("0", "\u00b2"):
             self.assertIn(("timeout", "job checks has no timeout-minutes"),

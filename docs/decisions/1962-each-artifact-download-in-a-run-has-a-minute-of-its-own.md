@@ -13,7 +13,7 @@ Each artifact download in `.github/workflows/run-jobs.yml` has one minute.
 | `apply`'s Result | `apply` downloads it only where `verify` succeeded; otherwise the outcome is `run_failed` or `verify_failed`. |
 
 Limits:
-- A step with no limit of its own, such as a checkout, is held only by its job's margin of two minutes.
+- A step with no limit of its own, such as a checkout, is held only by its job's; the check keeps it two minutes of the budget.
 - An upload has only its job's limit: a hung upload of the outcome leaves none.
 - Cut, the reader's outcome's download makes a superseded Run `environment`; the advice's leaves the Result applied without advice and its failed job read as an attempt (issue 1964).
 - That a `uses:` step's limit fails as a `run:` step's did in trial P-42 is inferred; P-100 is owed.
