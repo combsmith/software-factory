@@ -178,4 +178,10 @@ MUTANTS = [
      ' and (digest is None or isinstance(digest, str) and DIGEST.fullmatch(digest) is not None)',
      ' and (digest is None or isinstance(digest, str))',
      ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
+    ("an artifact's digest of the right prefix alone is downloaded", 'adapters/artifacts.py',
+     'DIGEST.fullmatch(digest) is not None)', 'digest.startswith("sha256:"))',
+     ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
+    ("an artifact's size given as true is downloaded", 'adapters/artifacts.py',
+     ' and isinstance(size, int) and not isinstance(size, bool) and size > 0', ' and isinstance(size, int) and size > 0',
+     ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
 ]

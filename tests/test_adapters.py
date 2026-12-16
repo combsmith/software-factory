@@ -12143,6 +12143,9 @@ class Closed(unittest.TestCase):
         twice = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1]     # two artifacts of the name
         twice[0]["response"]["body"]["artifacts"].append(dict(twice[0]["response"]["body"]["artifacts"][0], id=2))
         twice[0]["response"]["body"]["total_count"] = 2
+        stale = applied_stored("o/r", 39100000000, lens_applied(self.RUN))     # and one of them past its retention
+        stale[0]["response"]["body"]["artifacts"].append(dict(stale[0]["response"]["body"]["artifacts"][0], id=2, expired=True))
+        stale[0]["response"]["body"]["total_count"] = 2
         for runs, found in ((listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other, expired=True)[:1]),
                             (listed_runs(lens_run(self.RUN)), gone),
                             (listed_runs(lens_run(self.RUN)), applied_stored("o/r", 39100000000, other)),
@@ -12151,7 +12154,8 @@ class Closed(unittest.TestCase):
                             (listed_runs(lens_run(self.RUN, conclusion=None)), applied_stored("o/r", 39100000000, None)),
                             (listed_runs(lens_run(self.RUN), lens_run(self.RUN, number=27)),
                              applied_stored("o/r", 39100000001, lens_applied(self.RUN))),
-                            (listed_runs(lens_run(self.RUN)), bad), (listed_runs(lens_run(self.RUN)), twice)):
+                            (listed_runs(lens_run(self.RUN)), bad), (listed_runs(lens_run(self.RUN)), twice),
+                            (listed_runs(lens_run(self.RUN)), stale)):
             got = self.recorded(runs, found)
             self.assertEqual([r["applied"] for r in got if r["run"] == self.RUN], [None], runs)
 
@@ -12184,7 +12188,8 @@ class Closed(unittest.TestCase):
         # A malformed entry, or one of another name, may pass: its Run is handed on, and nothing is downloaded, as no
         # answer is recorded.
         for change in ({"size_in_bytes": 0}, {"size_in_bytes": -1}, {"expired": None}, {"id": True},
-                       {"size_in_bytes": "9"}, {"digest": "md5:0"}, None):
+                       {"size_in_bytes": "9"}, {"size_in_bytes": True}, {"digest": "md5:0"}, {"digest": "sha256:" + "g" * 64},
+                       None):
             passing = []
             found = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1] if change else loose
             if change:
