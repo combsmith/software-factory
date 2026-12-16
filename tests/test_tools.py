@@ -18570,8 +18570,8 @@ class Mutants(unittest.TestCase):
             def measures(function) -> bool:
                 """Whether a helper subtracts one clock reading from another, or judges a spend. A poll to a deadline fails
                 only on a hang (record 0027). Missed: a helper returning a reading for its caller to subtract."""
-                held = {t.id for n in ast.walk(function) if isinstance(n, ast.Assign) and read(n.value)
-                        for t in n.targets if isinstance(t, ast.Name)}
+                held = {t.id for n in ast.walk(function) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value and read(n.value)
+                        for t in getattr(n, "targets", [getattr(n, "target", None)]) if isinstance(t, ast.Name)}
                 return any((isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub)
                             and all(read(side) or (isinstance(side, ast.Name) and side.id in held) for side in (n.left, n.right)))
                            or (isinstance(n, ast.Call) and clocked(n)) for n in ast.walk(function))
@@ -18620,8 +18620,13 @@ class Mutants(unittest.TestCase):
         planted, found = """
             import time
 
+            from tests.support import within
+
+            def judged():
+                within(None, None, 3)
+
             def lapse():
-                start = time.monotonic()
+                start: float = time.monotonic()
                 end = time.monotonic()
                 return end - start
 
@@ -18648,6 +18653,9 @@ class Mutants(unittest.TestCase):
                 def test_helper_through_a_helper(self):
                     through()
 
+                def test_judged(self):
+                    judged()
+
                 def test_polled(self):
                     poll(lambda: True)
 
@@ -18657,7 +18665,7 @@ class Mutants(unittest.TestCase):
             """, set()
         scan("p.py", ast.parse("\n".join(line[12:] for line in planted.splitlines())), set(), found)
         self.assertEqual(found, {("p.py", "T", test) for test in ("test_inherited", "test_module_function",
-                                                                  "test_helper_through_a_helper")})
+                                                                  "test_helper_through_a_helper", "test_judged")})
         self.assertIn(("test_harness.py", "StructureCost", "test_a_long_dotted_chain_costs_no_more_than_its_length"), reads,
                       "a test timed through a helper of its class reads the clock")
         self.assertNotIn(("test_tools.py", "AppCleanUp", "test_a_signal_during_the_mint_says_a_token_may_be_live"), reads,

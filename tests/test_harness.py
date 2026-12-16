@@ -4325,7 +4325,7 @@ class StructureCost(unittest.TestCase):
         tree = structure.parse("".join("x%d = (a%s)\n" % (i, "\n.a" * (structure.CHAIN + 5)) for i in range(6)))
         with unittest.mock.patch.object(structure, "_chain", counted):
             index = structure.index(tree, "b.py")
-        self.assertEqual(len(read), 6)
+        self.assertEqual(sorted(map(id, read)), sorted(id(line.value) for line in tree.body))
         self.assertEqual(max(len(chain.split(".")) for chain in index["chain"]), structure.CHAIN)
 
     @support.wall_clock
