@@ -19,6 +19,7 @@ GONE = ("tests.test_reach_run.Run.test_a_session_already_gone_still_gives_the_ru
 CUT = ("tests.test_reach_run.Run.test_a_run_past_its_time_is_cut_and_its_session_killed",)
 LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
 LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_class_runs_the_module_whole",)
+BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 SHAS = ("tests.test_reach_run.Main.test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options",)
 FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_line",)
@@ -75,16 +76,22 @@ MUTANTS = [
     ("a path ending in a script's whole path inside a longer folder names it", "tools/reach_run.py",
      'text.endswith("/" + rel)', "text.endswith(rel)", SCRIPT),
     ("a touched line outside the classes runs only the classes", "tools/reach_run.py",
-     "            if not edited or any(not any(",
-     "            if not edited or False and any(not any(", EDITED),
+     "            if not edited or any(at not in owner or",
+     "            if not edited or False and any(at not in owner or", EDITED),
     ("a changed test module with no lines read runs no class", "tools/reach_run.py",
-     "            if not edited or any(not", "            if any(not", EDITED),
+     "            if not edited or any(at not", "            if any(at not", EDITED),
+    ("a removal between two adjacent classes runs only those two", "tools/reach_run.py",
+     " or at + 1 in edited and owner.get(at + 1) is not owner[at]\n", "\n", BETWEEN),
+    ("two classes of one name are one class", "tools/reach_run.py",
+     "            owner = {at: node for node, span", "            owner = {at: node.name for node, span", BETWEEN),
     ("an added line that reads as a header ends the file's hunks", "tools/reach_run.py",
      '        if header and line.startswith("+++ "):', '        if line.startswith("+++ "):', HUNKS),
     ("the edited classes run last", "tools/reach_run.py",
      "    return first + then\n", "    return then + first\n", EDITED),
     ("a removal touches no line", "tools/reach_run.py",
      "if count else (start, start + 1))", "if count else ())", HUNKS),
+    ("a hunk that removes more lines than it adds touches only its own", "tools/reach_run.py",
+     "            after = start + count + (old > count)\n", "            after = start + count\n", HUNKS),
     ("a removed file is read as touched", "tools/reach_run.py",
      '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
     ("a module that binds a name in two scopes carries a change to only the later", "tools/reach_run.py",

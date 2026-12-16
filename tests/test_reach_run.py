@@ -208,6 +208,24 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_lasts.py",), {"tests/test_lasts.py": {11}}),
                              ["tests.test_lasts.Last"])
 
+    def test_a_removal_between_two_adjacent_classes_runs_the_module_whole(self):
+        # A removed `SHARED = 1` stood between First and Mid; Uses reads it. The diff touches lines 6 and 7.
+        adjacent = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
+                    "class Mid(unittest.TestCase):\n    def test_m(self):\n        pass\n\n\n"
+                    "class Uses(unittest.TestCase):\n    def test_u(self):\n        self.assertEqual(SHARED, 1)\n")
+        with tree({"tests/test_adjacent.py": adjacent}) as at:
+            changed = ("tests/test_adjacent.py",)
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
+                             ["tests.test_adjacent"])
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {5, 6}}),
+                             ["tests.test_adjacent.First"])
+            # So does such a removal beside another edit, or between two classes of one name.
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7, 9}}),
+                             ["tests.test_adjacent"])
+        with tree({"tests/test_adjacent.py": adjacent.replace("class First", "class Mid")}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
+                             ["tests.test_adjacent"])
+
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
                  "        self.assertEqual(doubled(1), 2)\n\n\nclass Inner(unittest.TestCase):\n    def test_inner(self):\n"
@@ -235,8 +253,10 @@ class Select(unittest.TestCase):
         diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n@@ -15 +20 @@\n-e\n+f\n"
                 # A line "-- c" replaced by "++ d" reads as "--- c" then "+++ d": a hunk's, not a header.
                 "@@ -30 +40 @@\n--- c\n+++ d\n@@ -50 +60 @@\n-g\n+h\x0cdiff --git a/y.py b/y.py\n@@ -70 +80 @@\n-i\n+j\n"
+                # Two lines replaced by one touch the line after them too, as a removal does.
+                "@@ -90,2 +100 @@\n-k\n-l\n+m\n"
                 "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
-        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20, 40, 60, 80}})
+        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20, 40, 60, 80, 100, 101}})
 
 
 class Run(unittest.TestCase):

@@ -45,7 +45,7 @@ OUTPUT_BYTES = 1 << 20  # what is read of a run's output
 HEX = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 SAFE = re.compile(r"(?!\.\.?(/|$))[A-Za-z0-9._-]+(/(?!\.\.?(/|$))[A-Za-z0-9._-]+)*")
 DOTTED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
-HUNK = re.compile(r"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@", re.M)
+HUNK = re.compile(r"^@@ -[0-9]+(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@", re.M)
 # unittest's line for a failed test: its name, then its id, which before Python 3.11 ends at the class.
 FAILED = re.compile(r"^(?:FAIL|ERROR): (\S+) \(([^)\s]+)\)", re.M)
 SILENCE = ("Silence is not clean: this job runs only the tests it finds that import a changed module or name a "
@@ -230,8 +230,10 @@ def touched(diff: str) -> dict:
             continue
         head = HUNK.match(line)
         if head and rel is not None:
-            start, count = int(head.group(1)), int(head.group(2) if head.group(2) is not None else 1)
-            found.setdefault(rel, set()).update(range(start, start + count) if count else (start, start + 1))
+            old, start, count = (int(n) if n is not None else 1 for n in head.groups())
+            # A hunk that removes more lines than it adds touches the line after it too, as a pure removal does.
+            after = start + count + (old > count)
+            found.setdefault(rel, set()).update(range(start, after) if count else (start, start + 1))
     return found
 
 
@@ -265,9 +267,11 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         if rel in changed and not slow:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
-            # A module that does not parse has no class, and a line past the end, as a removal after the last line
-            # gives, is outside every class: either runs the module whole.
-            if not edited or any(not any(at in span for _, span in spans) for at in edited):
+            owner = {at: node for node, span in spans for at in span}    # two classes may share a name
+            # A module that does not parse, a line outside every class (as past the end), or a run of touched lines
+            # that crosses from one class to the next runs the module whole: lines it removed may reach any class.
+            if not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) is not owner[at]
+                                 for at in edited):
                 first.append(dotted)
                 whole.add(rel)    # a subclass elsewhere names this module, so reaches it already
                 continue
