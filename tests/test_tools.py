@@ -4477,9 +4477,14 @@ class Workflows(unittest.TestCase):
         self.assertEqual(rules(two), [])
         more = two.replace("timeout-minutes: 11\n      - run: make fast", "timeout-minutes: 12\n      - run: make fast")
         self.assertEqual(rules(more), ["timeout"])
-        self.assertIn(("timeout", "the run: steps of job checks are given 29 minutes together, more than its 30 less the "
+        self.assertIn(("timeout", "the limited steps of job checks are given 29 minutes together, more than its 30 less the "
                                   "2 its other steps keep"), check_workflows.lint(more, required=True))
         self.assertEqual(check_workflows.MARGIN, 2)
+        # A limit a uses: step is given is spent from its job's too (issue 1938): 28 and one more leave the job one.
+        checkout = "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+        limited = GOOD.replace(checkout, checkout + "        timeout-minutes: 1\n", 1)
+        self.assertIn(("timeout", "the limited steps of job checks are given 29 minutes together, more than its 30 less "
+                                  "the 2 its other steps keep"), check_workflows.lint(limited, required=True))
         # A job's own limit is held the same way.
         for job in ("0", "\u00b2"):
             self.assertIn(("timeout", "job checks has no timeout-minutes"),
