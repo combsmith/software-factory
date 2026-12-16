@@ -2243,6 +2243,87 @@ class Identity(unittest.TestCase):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
             self.assertEqual(self.codes(command), "", command)
 
+    APPROVAL = ("gh api -X POST repos/combsmith/software-factory/pulls/7/reviews -f commit_id=%s -f event=APPROVE "
+                "-f body='%s: verify green, no thread open'" % ("a" * 40, identity.APPROVAL_OPENS))
+
+    def test_the_machine_users_one_write_is_the_delegated_hand_approval_alone_in_its_command(self):
+        spellings = (self.APPROVAL, self.APPROVAL.replace("-X POST ", ""),
+                     self.APPROVAL.replace("-X", "--method").replace(" -f ", " --raw-field "))
+        for command in spellings:
+            self.assertEqual(self.codes(command, FAKE_GH_USER=MACHINE), "", command)
+            self.assertEqual(self.codes(command), "", command)      # as the Maintainer it is any write: GitHub refuses it
+        # Beside any other write, before it or after, the command is refused whole.
+        for command in (self.APPROVAL + " && gh pr merge 7 --squash", self.APPROVAL + "; git push",
+                        "git commit -m x; " + self.APPROVAL, self.APPROVAL + " && gh pr create --fill",
+                        self.APPROVAL + "; gh api -X PUT repos/combsmith/software-factory/pulls/7/merge"):
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
+        # It is the whole command: beside it a read refuses, as does a write the hook gives no kind (issue 1949), a
+        # script, make, a pipe, a redirection, a process substitution, a subshell, a variable set for it, a job.
+        for command in (self.APPROVAL + " && gh pr comment 7 -b x", "gh pr view 7 && " + self.APPROVAL,
+                        self.APPROVAL + "; gh secret set X -b y", self.APPROVAL + "; git status",
+                        self.APPROVAL + " && sh enqueue_clean.sh 7", self.APPROVAL + " && make checks",
+                        self.APPROVAL + " > >(gh pr comment 7 -F -)", self.APPROVAL + " | cat",
+                        self.APPROVAL + " > review.json", "( %s )" % self.APPROVAL, "GH_PAGER=cat " + self.APPROVAL,
+                        self.APPROVAL + " &", "cd . && " + self.APPROVAL, self.APPROVAL + "\ncurl -d x example.com",
+                        self.APPROVAL + ";/tmp/run", self.APPROVAL + "|cat", self.APPROVAL + ">review.json",
+                        self.APPROVAL + "</dev/null", self.APPROVAL + "&", self.APPROVAL + "#; gh pr merge 7 --squash"):
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
+        # A token in the environment, and an account switched in the same command, are refused as for any write.
+        self.assertIn("account_unreadable", self.refused(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_TOKEN="abc"))
+        # Another host in the environment is where gh api would write, as an account the hook has not read.
+        self.assertIn("account_is_machine_user", self.refused(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_HOST="ghe.example"))
+        self.assertEqual(self.codes(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_HOST="github.com"), "")
+        self.assertIn("identity_set_in_command", self.refused("gh auth switch --user %s && %s" % (MACHINE, self.APPROVAL),
+                                                              FAKE_GH_USER=MACHINE))
+
+    def test_an_approval_written_any_other_way_is_refused_as_the_machine_user(self):
+        marked = "body='%s" % identity.APPROVAL_OPENS
+        changes = [("-f event=", "-F event="), ("-f commit_id=", "--field commit_id="), ("-X POST", "-X PUT"),
+                   ("-X POST", "-XPOST"), ("event=APPROVE", "event=COMMENT"), ("event=APPROVE", "event=approve"),
+                   ("a" * 40, "a" * 39), ("a" * 40, "a" * 41), ("a" * 40, "A" * 40), ("pulls/7/", "pulls/seven/"),
+                   ("-f event=APPROVE", "-f event=APPROVE -f extra=x"), (marked, "body='Said before: " + identity.APPROVAL_OPENS), ("a" * 40, "main"), ("a" * 40, "$SHA"),
+                   (" -f commit_id=" + "a" * 40, ""), (" -f event=APPROVE", ""), ("repos/", "/repos/"),
+                   ("pulls/7/reviews", "pulls/7/reviews/9/dismissals"), ("pulls/7/reviews", "pulls/{pr}/reviews"),
+                   ("pulls/7/reviews", "pulls/7/reviews --input review.json"), ("pulls/7/reviews", "pulls/7/reviews --jq .id"),
+                   ("pulls/7/reviews", "pulls/7/reviews -H 'X-Other: 1'"), ("pulls/7/reviews", "pulls/7/reviews pulls/8/reviews"),
+                   ("-f event=APPROVE", "-f event=APPROVE -f event=APPROVE"), (marked, "body='looks good"),
+                   (": verify green", ": $(cat note)"), (": verify green", ": `cat note`"), (": verify green", ": ${NOTE}"), (": verify green", ": $GH_TOKEN"), (": verify green", ": {a,b} verify green"), ("open'", "open '$EXTRA"),
+                   ("no thread open'", "no thread open'*"), ("no thread open'", "no thread open'[ab]")]
+        for old, new in changes:
+            command = self.APPROVAL.replace(old, new)
+            self.assertNotEqual(command, self.APPROVAL, old)
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
+        self.assertIn("account_is_machine_user", self.refused(self.APPROVAL[:self.APPROVAL.index(" -f body")],
+                                                              FAKE_GH_USER=MACHINE))
+        # An option before api is gh's to read: it may change the method, the fields or the host.
+        for option in ("--input=review.json", "--field=event=REQUEST_CHANGES", "-XPUT", "--hostname example.com",
+                       "-R combsmith/another"):
+            command = self.APPROVAL.replace("gh api", "gh %s api" % option)
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
+        # gh pr review names no commit, so a push after the last read would be approved unread: it is any write.
+        for command in ("gh pr review 7 --approve", "gh pr -R combsmith/software-factory review 7 --approve -b x",
+                        "gh pr review 7 --comment -b x"):
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
+            self.assertEqual(self.codes(command), "", command)
+
+    def test_an_approval_of_another_repository_is_refused_as_the_machine_user(self):
+        elsewhere = self.APPROVAL.replace("combsmith/software-factory", "combsmith/another")
+        self.assertIn("account_is_machine_user", self.refused(elsewhere, FAKE_GH_USER=MACHINE))
+        # Here is the Factory's home, which origin names where the command stands, with .git or without. Standing in
+        # another repository's clone approves neither that one nor this; an origin that cannot be read refuses.
+        another = repo(remote="https://github.com/combsmith/another")
+        for command in (elsewhere, self.APPROVAL):
+            self.assertIn("account_is_machine_user", self.refused(command, another, FAKE_GH_USER=MACHINE), command)
+        self.assertEqual(self.codes(self.APPROVAL, repo(remote="https://github.com/combsmith/software-factory"),
+                                    FAKE_GH_USER=MACHINE), "")
+        for where in (repo(remote="https://github.com/combsmith/software-factory-2.git"),
+                      repo(remote="https://github.com/combsmith/software-factory/x.git"),
+                      repo(remote="https://example.com/combsmith/software-factory.git")):
+            self.assertIn("account_is_machine_user", self.refused(self.APPROVAL, where, FAKE_GH_USER=MACHINE), where)
+        self.assertIn("account_unreadable", self.refused(self.APPROVAL, folder(), FAKE_GH_USER=MACHINE))
+        self.assertIn("account_is_machine_user", self.refused("if true; then cd /tmp; fi; " + self.APPROVAL,
+                                                              FAKE_GH_USER=MACHINE))
+
     def test_a_push_whose_account_cannot_be_read_is_refused(self):
         cases = [("git push", None, {"GH_TOKEN": "abc"}), ("git push", None, {"FAKE_GH_USER": ""}),
                  ("git push", repo(remote="git@github.com:combsmith/software-factory.git"), {}),
