@@ -161,7 +161,7 @@ the first approval of that head alone, by a pass whose reads are whole. Any othe
 raises the alert `write_unmatched` (decisions 0061 and 0241), and its merge may read `merged_by_override`. He
 matches each entry of either kind to the approval he gave: that match is what tells his own act from another's use
 of the login, since the login used on such a pull request reads as information too. A delegate's approval, below,
-opens its body with words his own never carries, and the Builder's log holds it, so he matches it the same way. The alert is one however many
+opens its body with words his own never carries, and the Builder's log holds it, so he matches it as his own. The alert is one however many
 writes it holds, and each entry stands, so every entry is read for as long as it stands. An entry that is not his
 approval is another's use of the login, and asks for the token's rotation. The match clears nothing else: the design
 asks for that rotation on any reconciliation alert, his own entry's among them, and the rule stands until he says
