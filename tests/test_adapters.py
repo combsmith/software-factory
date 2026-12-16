@@ -12921,7 +12921,7 @@ class EndedOn(unittest.TestCase):
     FINALS = {150: 23, 151: 24, 149: 22}     # each one's compare after it ended, in trials/P-102.json
 
     @staticmethod
-    def walk(change=None):
+    def pages(change=None):
         """Page 1 of the trial's walk, which ends on 12-14, and a re-read of its head, after `change(nodes by number)`."""
         page = copy.deepcopy(exchanges("P-102")[19])
         nodes = page["response"]["body"]["data"]["repository"]["pullRequests"]["nodes"]
@@ -12939,7 +12939,7 @@ class EndedOn(unittest.TestCase):
             return closed.ended_on(github.Replay(found + finals), canary(), date)
 
     def test_the_pull_requests_ended_on_a_date_are_read_with_their_final_content_as_the_trial_recorded(self):
-        got = self.read(self.walk())
+        got = self.read(self.pages())
         base = "trial/p-102-base"
         self.assertEqual([{k: v for k, v in item.items() if k != "final"} for item in got], [
             {"number": 150, "created": "2026-12-15T19:00:35Z", "ended": "merged", "merged_at": "2026-12-15T19:00:51Z",
@@ -12961,23 +12961,23 @@ class EndedOn(unittest.TestCase):
         def moved(number, **times):
             return lambda nodes: nodes[number].update(times)
         late = "2026-12-16T00:00:00Z"     # the next day's first second
-        self.assertEqual([n["number"] for n in self.read(self.walk(moved(150, updatedAt=late, closedAt=late, mergedAt=late)),
+        self.assertEqual([n["number"] for n in self.read(self.pages(moved(150, updatedAt=late, closedAt=late, mergedAt=late)),
                                                          (151, 149))], [151, 149])
         early = "2026-12-15T00:00:00Z"     # the day's first second
-        self.assertEqual([n["number"] for n in self.read(self.walk(moved(149, createdAt="2026-12-14T23:00:00Z", closedAt=early, mergedAt=early)))],
+        self.assertEqual([n["number"] for n in self.read(self.pages(moved(149, createdAt="2026-12-14T23:00:00Z", closedAt=early, mergedAt=early)))],
                          [150, 151, 149])
-        self.assertEqual([n["number"] for n in self.read(self.walk(moved(150, closedAt="2026-12-14T23:59:59Z")))],
+        self.assertEqual([n["number"] for n in self.read(self.pages(moved(150, closedAt="2026-12-14T23:59:59Z")))],
                          [150, 151, 149])     # merged on the day, whatever its close says
-        self.assertEqual([n["number"] for n in self.read(self.walk(moved(151, closedAt="2026-12-14T23:59:59Z")),
+        self.assertEqual([n["number"] for n in self.read(self.pages(moved(151, closedAt="2026-12-14T23:59:59Z")),
                                                          (150, 149))], [150, 149])
-        self.assertEqual(self.read(self.walk(), (), "2026-12-16"), [])     # read back to 12-16: the walk's top alone
+        self.assertEqual(self.read(self.pages(), (), "2026-12-16"), [])     # read back to 12-16: the walk's top alone
         for date in ("2026-02-30", "2026-12-15T00:00:00Z", 20261215, "20261215", "9999-12-31"):
             with self.assertRaises(github.Unanswered, msg=date):
-                self.read(self.walk(), (), date)
+                self.read(self.pages(), (), date)
 
     def test_a_closed_pull_request_is_read_against_its_base_and_a_merged_one_against_its_first_parent(self):
         parent = "e6d83dc2116b430b160d510fa12348cd357e82f3"     # #150's first parent, not its baseRefOid
-        found = self.walk(lambda nodes: nodes[151].update(baseRefOid=parent))
+        found = self.pages(lambda nodes: nodes[151].update(baseRefOid=parent))
         asked = copy.deepcopy(exchanges("P-102")[24])
         asked["request"]["call"] = asked["request"]["call"].replace("88cba1082463f015c5d911541d18350790316735", parent)
         with mock.patch.object(closed, "LISTED", 50):
@@ -12991,11 +12991,11 @@ class EndedOn(unittest.TestCase):
         for commit in (lambda node: node.update(mergeCommit=None),
                        lambda node: node["mergeCommit"]["parents"].update(nodes=[]),
                        lambda node: node["mergeCommit"].update(oid=node["headRefOid"])):
-            got = self.read(self.walk(change(commit)), (151, 149))
+            got = self.read(self.pages(change(commit)), (151, 149))
             self.assertEqual([(n["number"], n["final"] is None) for n in got], [(150, True), (151, False), (149, False)])
 
     def test_a_diff_too_large_to_serve_is_its_heads_content(self):
-        found = self.walk() + [copy.deepcopy(exchanges("P-102")[23])]
+        found = self.pages() + [copy.deepcopy(exchanges("P-102")[23])]
         found[2]["response"].update(status=406, body={"errors": [{"code": "too_large"}]})
         with mock.patch.object(closed, "LISTED", 50):
             got = closed.ended_on(github.Replay(found + [copy.deepcopy(exchanges("P-102")[n]) for n in (24, 22)]),
@@ -13022,25 +13022,25 @@ class EndedOn(unittest.TestCase):
                        lambda node: node.update(changedFiles=2),
                        lambda node: node.update(deletions=1)):
             with self.assertRaises(github.Unanswered):
-                self.read(self.walk(lambda nodes: change(nodes[150])))
+                self.read(self.pages(lambda nodes: change(nodes[150])))
         with self.assertRaises(github.Unanswered):     # closed against a base no commit
-            self.read(self.walk(lambda nodes: nodes[151].update(baseRefOid=None)))
+            self.read(self.pages(lambda nodes: nodes[151].update(baseRefOid=None)))
         diff = exchanges("P-102")[23]["response"]
 
         class Compares:     # the walk as the trial read it, and any compare answered as #150's was
             def __init__(self, found):
-                self.walk = github.Replay(found)
+                self.pages = github.Replay(found)
 
             def send(self, req):
-                return copy.deepcopy(diff) if "/compare/" in req["path"] else self.walk.send(req)
+                return copy.deepcopy(diff) if "/compare/" in req["path"] else self.pages.send(req)
         for change in (lambda node: node.update(headRefOid=node["headRefOid"] + "\n"),
                        lambda node: node["mergeCommit"]["parents"]["nodes"][0].update(oid=sha + "\n")):
             with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered):
-                closed.ended_on(Compares(self.walk(lambda nodes: change(nodes[150]))), canary(), self.DATE)
+                closed.ended_on(Compares(self.pages(lambda nodes: change(nodes[150]))), canary(), self.DATE)
         with mock.patch.object(closed, "LISTED", 50):
-            self.assertEqual(len(closed.ended_on(Compares(self.walk()), canary(), self.DATE)), 3)
+            self.assertEqual(len(closed.ended_on(Compares(self.pages()), canary(), self.DATE)), 3)
         for status, body in ((404, None), (502, None), (406, {"errors": [{"code": "not_available"}]})):
-            found = self.walk() + [copy.deepcopy(exchanges("P-102")[n]) for n in (23, 24, 22)]     # the others whole
+            found = self.pages() + [copy.deepcopy(exchanges("P-102")[n]) for n in (23, 24, 22)]     # the others whole
             found[2]["response"].update(status=status, body=body)
             with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered, msg=status):
                 closed.ended_on(github.Replay(found), canary(), self.DATE)
@@ -13053,16 +13053,16 @@ class EndedOn(unittest.TestCase):
 
         class Compares:
             def __init__(self, found):
-                self.walk = github.Replay(found)
+                self.pages = github.Replay(found)
 
             def send(self, req):
                 if not req["path"].endswith("...03148e5762b383564f847e871b71433ced3245a0"):
-                    return self.walk.send(req)
+                    return self.pages.send(req)
                 answer = next(later)
                 if isinstance(answer, Exception):
                     raise answer
                 return dict(copy.deepcopy(exchanges("P-102")[23]["response"]), **answer)
-        found = self.walk(lambda nodes: (change or (lambda node: None))(nodes[150]))
+        found = self.pages(lambda nodes: (change or (lambda node: None))(nodes[150]))
         finals = [copy.deepcopy(exchanges("P-102")[self.FINALS[n]]) for n in (151, 149)]
         with mock.patch.object(closed, "LISTED", 50):
             got = closed.ended_on(Compares(found + finals), canary(), self.DATE)
