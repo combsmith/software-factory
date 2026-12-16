@@ -1,6 +1,6 @@
 # 1951. A session may give the Maintainer's hand approval as his delegate
 
-Status: accepted. The Maintainer's ruling of 2026-12-14, as the Factory Builder relayed it, shaped by the Solution Architect. It amends 0198's rows "The Maintainer's own approval" and "What a session does"; 0005, 0191, 0241 and 0052's Kernel rule stand.
+Status: accepted. He ruled 2026-12-14 (relayed), confirmed 2026-12-16: "You are handling handling PR approvals for me, proceed". Shaped by the Solution Architect. Amends 0198's rows "The Maintainer's own approval" and "What a session does"; 0005, 0191, 0241, 0052's Kernel rule stand.
 
 ## Decision
 
@@ -15,7 +15,7 @@ Status: accepted. The Maintainer's ruling of 2026-12-14, as the Factory Builder 
 | The credential | gh's keyring holds the login, by his own sign-in. A session never shows it, and stops on `write_unmatched`. |
 | Unchanged | The Kernel counts no machine-user approval here (0052); reconciliation (0241) and rotation (0198) stand. |
 
-Limits: the hook is a helper (0041). It reads no condition above: the session alone holds them. A write gh gives no kind still passes alone (issue 1949), and `GH_PAGER=cat gh pr review` now refuses, `identity_set_in_command`. Still his to rule: a token that only approves here, and whether a delegate's matched alert asks for rotation.
+Limits: the hook is a helper (0041). It reads no condition above: the session alone holds them. A write gh gives no kind still passes alone (issue 1949), and `GH_PAGER=cat gh pr review` now refuses, `identity_set_in_command`. His 2026-12-16 "proceed" kept the keyring login, not a token that only approves, and the rotation rule as written.
 
 ## Why
 
