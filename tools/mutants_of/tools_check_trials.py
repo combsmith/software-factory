@@ -11,7 +11,7 @@ MUTANTS = [
     ("the eval job's trial is no trial of the Factory", "tools/check_trials.py",
      'TRIALS_OF_THE_FACTORY = {"P-30", "P-63", "P-103"}', 'TRIALS_OF_THE_FACTORY = {"P-30", "P-103"}',
      ("tests.test_tools.Trials.test_the_eval_jobs_trial_records_the_factorys_own_repo",)),
-    # Issue 2025, the record this mutant's pull request adds: the closed-list trial reads this repo past 1,000.
+    # Issue 2025, decision 2030: the closed-list trial reads this repo past 1,000.
     ("the closed-list trial is no trial of the Factory", "tools/check_trials.py",
      'TRIALS_OF_THE_FACTORY = {"P-30", "P-63", "P-103"}', 'TRIALS_OF_THE_FACTORY = {"P-30", "P-63"}',
      ("tests.test_tools.Trials.test_the_closed_list_trial_records_the_factorys_own_repo",)),

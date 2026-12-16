@@ -1,4 +1,4 @@
-# 9999. The closed-list trial records the Factory's own repo
+# 2030. The closed-list trial records the Factory's own repo
 
 Status: accepted. 2026-12-16, the Solution Architect, the Maintainer taking the ruling; issue 2025. Amends decision 0113's row "Which trials may", as decision 0173 did; nothing else changes.
 
