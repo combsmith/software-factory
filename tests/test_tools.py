@@ -18533,9 +18533,7 @@ class Mutants(unittest.TestCase):
                 head = dotted(node.value)
                 return head + "." + node.attr if head else ""
             return ""
-        marked, reads = set(), set()
-        for path in sorted((ROOT / "tests").glob("test_*.py")):
-            module = ast.parse(path.read_text())
+        def scan(file: str, module: ast.Module, marked: set, reads: set) -> None:
             # time under any name it is imported as, and any of its clocks imported on their own
             modules = {a.asname or a.name for n in ast.walk(module) if isinstance(n, ast.Import) for a in n.names
                        if a.name == "time"}
@@ -18556,7 +18554,7 @@ class Mutants(unittest.TestCase):
                         or (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in judging
                             and dotted(n.func.value) in supports))
             functions = {n.name: n for n in module.body if isinstance(n, ast.FunctionDef)}
-            classes = {n.name: n for n in ast.walk(module) if isinstance(n, ast.ClassDef)}
+            classes = {n.name: n for n in module.body if isinstance(n, ast.ClassDef)}
 
             def methods(owner, below=()) -> dict:
                 """A class's methods by name, its bases' in this module under its own."""
@@ -18570,26 +18568,31 @@ class Mutants(unittest.TestCase):
                 return isinstance(n, ast.Call) and clocked(n.func) and dotted(n.func).rpartition(".")[2] != "sleep"
 
             def measures(function) -> bool:
-                """Whether a helper measures an elapsed time: subtracts a clock read, or a name bound from one, or judges a
-                spend. A helper that sleeps or polls to a deadline does not: only a hang fails it (record 0027)."""
+                """Whether a helper subtracts one clock reading from another, or judges a spend. A poll to a deadline fails
+                only on a hang (record 0027). Missed: a helper returning a reading for its caller to subtract."""
                 held = {t.id for n in ast.walk(function) if isinstance(n, ast.Assign) and read(n.value)
                         for t in n.targets if isinstance(t, ast.Name)}
                 return any((isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub)
-                            and any(read(side) or (isinstance(side, ast.Name) and side.id in held) for side in (n.left, n.right)))
+                            and all(read(side) or (isinstance(side, ast.Name) and side.id in held) for side in (n.left, n.right)))
                            or (isinstance(n, ast.Call) and clocked(n)) for n in ast.walk(function))
 
             def timed_in(function, own: dict, seen: set) -> bool:
-                """Whether a test reads the clock, or calls a helper that measures an elapsed time: a method of its class,
-                as self.timed(...), or a function of its module, followed through the helpers they call (issue 2043)."""
-                if (any(clocked(n) for n in ast.walk(function)) if not seen else measures(function)):
+                """Whether a test reads the clock, or calls a method or module function that measures one (issue 2043)."""
+                if not seen:
+                    if any(clocked(n) for n in ast.walk(function)):
+                        return True
+                elif measures(function):
                     return True
                 seen.add(function)
+                bound = ({n.id for n in ast.walk(function) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+                         | {n.arg for n in ast.walk(function) if isinstance(n, ast.arg)}
+                         | {n.name for n in ast.walk(function) if isinstance(n, ast.FunctionDef) and n is not function})
                 for n in ast.walk(function):
                     called = n.func if isinstance(n, ast.Call) else None
                     if (isinstance(called, ast.Attribute) and isinstance(called.value, ast.Name)
                             and called.value.id in ("self", "cls") and called.attr in own):
                         callee = own[called.attr]
-                    elif isinstance(called, ast.Name) and called.id in functions:
+                    elif isinstance(called, ast.Name) and called.id in functions and called.id not in bound:
                         callee = functions[called.id]
                     else:
                         continue
@@ -18601,16 +18604,60 @@ class Mutants(unittest.TestCase):
                 for node in owner.body:
                     if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
                         continue
-                    where = (path.name, owner.name, node.name)
+                    where = (file, owner.name, node.name)
                     if any("wall_clock" in ast.dump(d) for d in node.decorator_list):
                         marked.add(where)
                     if timed_in(node, own, set()):
                         reads.add(where)
+        marked, reads = set(), set()
+        for path in sorted((ROOT / "tests").glob("test_*.py")):
+            scan(path.name, ast.parse(path.read_text()), marked, reads)
         # The order of the runs is told by a stand-in that sleeps: that test reads no clock of its own.
         timed = reads | {("test_tools.py", "Mutants", "test_mutants_are_reported_in_their_order_however_their_runs_finish")}
         self.assertEqual(marked, timed, "mark @wall_clock, from tests/support.py, the tests timed by it and no other")
         self.assertIn(("test_hooks.py", "ProtectedPaths", "test_a_wildcard_that_would_backtrack_is_read_within_the_budget"),
                       marked)
+        planted, found = """
+            import time
+
+            def lapse():
+                start = time.monotonic()
+                end = time.monotonic()
+                return end - start
+
+            def through():
+                return lapse()
+
+            def poll(seen):
+                deadline = time.monotonic() + 30
+                while not seen() and deadline - time.monotonic() > 0:
+                    time.sleep(0.05)
+
+            class Base:
+                def timed(self):
+                    start = time.monotonic()
+                    return time.monotonic() - start
+
+            class T(Base):
+                def test_inherited(self):
+                    self.timed()
+
+                def test_module_function(self):
+                    lapse()
+
+                def test_helper_through_a_helper(self):
+                    through()
+
+                def test_polled(self):
+                    poll(lambda: True)
+
+                def test_bound_locally(self):
+                    lapse = print
+                    lapse()
+            """, set()
+        scan("p.py", ast.parse("\n".join(line[12:] for line in planted.splitlines())), set(), found)
+        self.assertEqual(found, {("p.py", "T", test) for test in ("test_inherited", "test_module_function",
+                                                                  "test_helper_through_a_helper")})
         self.assertIn(("test_harness.py", "StructureCost", "test_a_long_dotted_chain_costs_no_more_than_its_length"), reads,
                       "a test timed through a helper of its class reads the clock")
         self.assertNotIn(("test_tools.py", "AppCleanUp", "test_a_signal_during_the_mint_says_a_token_may_be_live"), reads,

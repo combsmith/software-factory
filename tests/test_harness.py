@@ -4307,22 +4307,22 @@ class StructureCost(unittest.TestCase):
         self.shown = structure.text(files, diff)     # held too, so a file skipped by a bound never passes for fast
         return time.monotonic() - start
 
-    CHAINED = "".join("x%d = (a%s)\n" % (i, "\n.a" * 9000) for i in range(6)) + "from a import f\nf()\n"
-
     @support.wall_clock
     def test_a_long_dotted_chain_costs_no_more_than_its_length(self):
         # Read link by link, these chains took about 20 s on the desk; a link to a line keeps each line short.
-        files = {"a.py": "def f():\n    pass\n", "b.py": self.CHAINED}
+        files = {"a.py": "def f():\n    pass\n",
+                 "b.py": "".join("x%d = (a%s)\n" % (i, "\n.a" * 9000) for i in range(6)) + "from a import f\nf()\n"}
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("called from: b.py\n", self.shown)
 
     def test_a_long_dotted_chain_is_read_once_from_its_outermost_link(self):
+        # Counted, not timed: read from each link in place of its outermost one, a chain is read once a link.
         read, real = [], structure._chain
 
         def counted(node):
             read.append(node)
             return real(node)
-        tree = structure.parse(self.CHAINED)
+        tree = structure.parse("".join("x%d = (a%s)\n" % (i, "\n.a" * (structure.CHAIN + 5)) for i in range(6)))
         with unittest.mock.patch.object(structure, "_chain", counted):
             index = structure.index(tree, "b.py")
         self.assertEqual(len(read), 6)
@@ -4337,7 +4337,7 @@ class StructureCost(unittest.TestCase):
         self.assertLess(self.timed(files, change("a.py", 2, "+    pass\n")), 3)
         self.assertIn("called from: b.py\n", self.shown)
 
-    def test_an_import_from_a_module_too_long_binds_nothing_and_unbinds_only_what_it_renames(self):
+    def test_an_import_binds_only_from_a_module_measured_short_enough_and_unbinds_only_what_it_renames(self):
         tree = structure.parse("from %s import %s\n" % ("a" * 100000, ", ".join("b%d" % i for i in range(200))))
         self.assertEqual(structure.imports(tree, ""), {})
         shadowed = "from a import f\nfrom %s import g as f\n" % ("z" * 201)
