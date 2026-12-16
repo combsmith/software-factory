@@ -16,7 +16,7 @@ Status: accepted. 2026-12-15, the Solution Architect; issue 2011. Extends decisi
 
 ## Why
 
-Decision 2010 skips a date whenever one comment lands during the walk, so a single timed comment held it. A walk again a few seconds later turns that into sustained commenting, and ends a chance collision. Nothing is read back between runs, so decision 1994's "no attempt is counted" holds. Ports already wait with an injected sleep (decisions 0036 and 0190). A refused status is never walked again, as decision 1138 holds. At worst a date costs 33 list reads and ten seconds.
+Decision 2010 skips a date whenever one comment lands during the walk, so a single timed comment held it. A walk again a few seconds later turns that into sustained commenting, and ends a chance collision. Nothing is read back between runs, so decision 1994's "no attempt is counted" holds. Ports already wait with an injected sleep (decisions 0036 and 0190). A refused status is never walked again, as decision 1138 holds. At worst a date costs 33 list reads and ten seconds of waiting.
 
 ## Boundaries
 
@@ -24,6 +24,8 @@ Decision 2010 skips a date whenever one comment lands during the walk, so a sing
 |---|---|
 | A list that moved is walked again, waiting first, and read once it stays put | `tests/test_adapters.py::ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put`, `adapters/closed.py`; mutant: "a closed list is walked again one time fewer" |
 | A list that moved on every walk skips the date after the third, with two waits | `tests/test_adapters.py::ClosedList.test_a_closed_list_updated_while_it_was_walked_skips_the_date`, `adapters/closed.py`; mutant: "a closed list waits after its last walk" |
+| A list that moved on every walk is walked no more than three times | `tests/test_adapters.py::ClosedList.test_a_closed_list_updated_while_it_was_walked_skips_the_date`, `adapters/closed.py`; mutant: "a closed list is walked again one time more" |
+| The wait before a walk again is five seconds | `tests/test_adapters.py::ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put`, `adapters/closed.py`; mutant: "a closed list waits longer before a walk again" |
 | A page refused is not walked again | `tests/test_adapters.py::ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put`, `adapters/closed.py`; mutant: "a closed list page refused is walked again" |
 | A pull request that cannot be read is not walked again | `tests/test_adapters.py::ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date`, `adapters/closed.py`; mutant: "a closed node that cannot be read is walked again" |
 | A date's list is walked again with the caller's sleep | `tests/test_adapters.py::EndedOn.test_a_date_whose_list_moved_while_it_was_walked_is_walked_again`, `adapters/closed.py`; mutant: "a date's list waits in real time" |

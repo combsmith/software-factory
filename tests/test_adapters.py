@@ -12803,9 +12803,9 @@ class ClosedList(unittest.TestCase):
         before each walk again, and once where it did not."""
         walks, slept = Walks(found), []
         with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered):
-            closed.listed(walks, canary(), since, sleep=slept.append)
-        tries = closed.LISTED_TRIES if moved else 1
-        self.assertEqual((walks.walks, slept), (tries, [closed.LISTED_WAIT] * (tries - 1)), found[-1:])
+            closed.listed(walks, canary(), since, sleep=lambda seconds: slept.append((walks.walks, seconds)))
+        tries = 3 if moved else 1     # each wait after its walk, and before the next
+        self.assertEqual((walks.walks, slept), (tries, [(walk, 5) for walk in range(1, tries)]), found[-1:])
 
     def test_the_closed_list_is_read_page_by_page_back_to_its_time_as_the_trial_recorded(self):
         found = self.pages()
@@ -12844,10 +12844,12 @@ class ClosedList(unittest.TestCase):
 
     def test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put(self):
         found = self.pages()
-        moved, slept = found[:2] + [self.moved()], []
+        moved, slept = copy.deepcopy(found[:2]) + [self.moved()], []
+        for node in self.nodes(moved, 0) + self.nodes(moved, 1):
+            node["moved"] = True     # what the walks that moved gave is not kept
         with mock.patch.object(closed, "LISTED", 50):
             got = closed.listed(github.Replay(moved + moved + found), canary(), self.SINCE, sleep=slept.append)
-        self.assertEqual((len(got), slept), (95, [closed.LISTED_WAIT] * 2))
+        self.assertEqual((len(got), slept, [n for n in got if "moved" in n]), (95, [5, 5], []))
         found[1]["response"]["status"] = 502     # a page refused is not walked again
         walks = Walks(found)
         with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Answered):
@@ -12943,9 +12945,14 @@ class Walks:
 
     def send(self, req: dict) -> dict:
         asked = req["body"]["variables"] if isinstance(req.get("body"), dict) else {}
-        if asked.get("after") is None and asked.get("first") == closed.LISTED:
-            self.walks += 1
-            self.replay = github.Replay(copy.deepcopy(self.found))
+        if self.replay is not None:
+            try:
+                return self.replay.send(req)
+            except github.Unanswered:     # a first page the walk's own exchanges do not hold next starts a walk again
+                if asked.get("after") is not None or asked.get("first") != closed.LISTED:
+                    raise
+        self.walks += 1
+        self.replay = github.Replay(copy.deepcopy(self.found))
         return self.replay.send(req)
 
 
@@ -12999,7 +13006,7 @@ class EndedOn(unittest.TestCase):
         finals = [copy.deepcopy(exchanges("P-102")[self.FINALS[n]]) for n in (150, 151, 149)]
         with mock.patch.object(closed, "LISTED", 50):
             got = closed.ended_on(github.Replay(moved + found + finals), canary(), self.DATE, sleep=slept.append)
-        self.assertEqual(([n["number"] for n in got], slept), ([150, 151, 149], [closed.LISTED_WAIT]))
+        self.assertEqual(([n["number"] for n in got], slept), ([150, 151, 149], [5]))
 
     def test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day(self):
         def moved(number, **times):

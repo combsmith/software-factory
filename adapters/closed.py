@@ -540,7 +540,7 @@ def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
     2010)."""
     if not isinstance(since, str) or not TIME.fullmatch(since):
         raise Unanswered("the time the closed list is read back to is no time")
-    for tried in range(LISTED_TRIES):     # a list that moved may stay put a few seconds later (issue 2011)
+    for tried in range(LISTED_TRIES):     # a list that moved may stay put a few seconds later (decision 2018)
         if tried:
             sleep(LISTED_WAIT)
         try:

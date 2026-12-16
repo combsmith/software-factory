@@ -48,9 +48,10 @@ LIST_PAGE = ("tests.test_adapters.ClosedList.test_a_closed_list_page_not_of_this
 LIST_ONCE = ("tests.test_adapters.ClosedList.test_a_closed_list_counted_apart_or_naming_one_twice_skips_the_date",)
 LIST_ORDER = ("tests.test_adapters.ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date",)
 LIST_PAGES = ("tests.test_adapters.ClosedList.test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date",)
-# Issue 2001, part 2: the pull requests that ended on a date, each with its final content against its base.
+# Issue 2011: a closed list that moved is walked again.
 LIST_AGAIN = ("tests.test_adapters.ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put",)
 ENDED_AGAIN = ("tests.test_adapters.EndedOn.test_a_date_whose_list_moved_while_it_was_walked_is_walked_again",)
+# Issue 2001, part 2: the pull requests that ended on a date, each with its final content against its base.
 ENDED_READ = ("tests.test_adapters.EndedOn.test_the_pull_requests_ended_on_a_date_are_read_with_their_final_content_as_the_trial_recorded",)
 ENDED_DAY = ("tests.test_adapters.EndedOn.test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day",)
 ENDED_BASE = ("tests.test_adapters.EndedOn.test_a_closed_pull_request_is_read_against_its_base_and_a_merged_one_against_its_first_parent",)
@@ -520,6 +521,10 @@ MUTANTS = [
      'LISTED_TRIES, LISTED_WAIT = 3, 5', 'LISTED_TRIES, LISTED_WAIT = 1, 5', LIST_AGAIN),
     ("a closed list is walked again one time fewer", 'adapters/closed.py',
      'LISTED_TRIES, LISTED_WAIT = 3, 5', 'LISTED_TRIES, LISTED_WAIT = 2, 5', LIST_AGAIN),
+    ("a closed list is walked again one time more", 'adapters/closed.py',
+     'LISTED_TRIES, LISTED_WAIT = 3, 5', 'LISTED_TRIES, LISTED_WAIT = 4, 5', LIST_MOVED),
+    ("a closed list waits longer before a walk again", 'adapters/closed.py',
+     'LISTED_TRIES, LISTED_WAIT = 3, 5', 'LISTED_TRIES, LISTED_WAIT = 3, 6', LIST_AGAIN),
     ("a closed list is walked again with no wait", 'adapters/closed.py',
      '        if tried:\n            sleep(LISTED_WAIT)\n', '', LIST_MOVED),
     ("a closed list waits before its first walk", 'adapters/closed.py',
