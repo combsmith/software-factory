@@ -12798,12 +12798,13 @@ class ClosedList(unittest.TestCase):
     def waited(self, seconds):
         self.fail("a list that did not move was walked again")
 
-    def skips(self, found, since=SINCE, moved=True):
+    def skips(self, found, since=SINCE, moved=True, bound=False):
         """`listed` refused, each walk answered by `found`: walked `LISTED_TRIES` times where the list moved, waiting
-        before each walk again, and once where it did not."""
+        before each walk again, and once where it did not; told past its bound only where `bound`."""
         walks, slept = Walks(found), []
-        with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered):
+        with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered) as refused:
             closed.listed(walks, canary(), since, sleep=lambda seconds: slept.append((walks.walks, seconds)))
+        self.assertIs(isinstance(refused.exception, closed.PastBound), bound, found[-1:])
         tries = 3 if moved else 1     # each wait after its walk, and before the next
         self.assertEqual((walks.walks, slept), (tries, [(walk, 5) for walk in range(1, tries)]), found[-1:])
 
@@ -12928,9 +12929,21 @@ class ClosedList(unittest.TestCase):
     def test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date(self):
         found = self.pages()
         with mock.patch.object(closed, "LISTED_PAGES", 1):
-            self.skips([found[0], found[2]], moved=False)     # one page read, a next one named
-        with self.assertRaises(github.Unanswered):
+            self.skips([found[0], found[2]], moved=False, bound=True)     # one page read, a next one named
+            short = copy.deepcopy(found)
+            self.nodes(short, 0).pop()     # a page short of those asked for is no sign of the bound
+            self.skips([short[0], short[2]], moved=False)
+            whole = copy.deepcopy(found)
+            for at in (0, 2):     # nor is a next page named past all those counted
+                whole[at]["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 50
+            self.skips([whole[0], whole[2]], moved=False)
+            self.skips([found[0], self.moved()])     # nor a list that moved, walked again
+            last = copy.deepcopy(found)     # nor the last page read naming no next
+            last[0]["response"]["body"]["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = ""
+            self.skips([last[0], last[2]], moved=False)
+        with self.assertRaises(github.Unanswered) as refused:
             self.listed(found, "2026-10-01")     # the time read back to is no time
+        self.assertNotIsInstance(refused.exception, closed.PastBound)
         found = self.pages()
         found[0]["response"]["body"]["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = ""
         found[1]["request"]["body"]["variables"]["after"] = ""     # so only the port's own check refuses it
@@ -13007,6 +13020,12 @@ class EndedOn(unittest.TestCase):
         with mock.patch.object(closed, "LISTED", 50):
             got = closed.ended_on(github.Replay(moved + found + finals), canary(), self.DATE, sleep=slept.append)
         self.assertEqual(([n["number"] for n in got], slept), ([150, 151, 149], [5]))
+
+    def test_a_date_past_the_lists_bound_is_told_so_and_not_walked_again(self):
+        found = self.pages()     # its first page reads back to 11-01 and names a next, so 10-31 needs a second
+        with mock.patch.object(closed, "LISTED", 50), mock.patch.object(closed, "LISTED_PAGES", 1), \
+                self.assertRaises(closed.PastBound):
+            closed.ended_on(github.Replay(found), canary(), "2026-10-31", sleep=self.fail)
 
     def test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day(self):
         def moved(number, **times):
