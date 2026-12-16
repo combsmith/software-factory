@@ -12264,6 +12264,7 @@ class Closed(unittest.TestCase):
                            (cancelled, pass_stored(25, pass_zip(named), expired=True)[:1]),
                            (rows[1], pass_stored(25, b"{", expired=False)),
                            (rows[1], pass_stored(25, pass_zip(b"{"))),
+                           (rows[1], pass_stored(25, pass_zip(b"[" * 1000000))),     # too deep to decode
                            (rows[1], pass_stored(25, pass_zip(b"\xff"))),
                            (rows[1], pass_stored(25, pass_zip({"schema": "pass/1"}))),
                            (rows[1], pass_stored(25, pass_zip(named), expired=True)[:1]),
@@ -12600,6 +12601,10 @@ class PushedLines(unittest.TestCase):
                       self.outcome(39100000000, self.LATER, expired=True)[:1]):
             self.assertFalse(self.reviewed(found), found[:1])
         self.assertTrue(self.reviewed(self.outcome(39100000000, self.LATER)))
+        # One too deep to decode. Within HELD only a Python before 3.12 raises so, so the decode is made to.
+        with mock.patch.object(closed.json, "loads", side_effect=RecursionError) as decoded:
+            self.assertFalse(self.reviewed(self.outcome(39100000000, self.LATER)))
+        decoded.assert_called_once()
 
     def test_a_later_head_that_may_yet_be_read_skips_the_date(self):
         gone = copy.deepcopy(exchanges("P-89")[4])
