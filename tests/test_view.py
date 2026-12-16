@@ -148,8 +148,8 @@ class Create(unittest.TestCase):
                 self.assertEqual(create(Hub(403, {}, headers=headers)), ("failed", "token_refused"))
         # A 403 whose answer holds no headers at all is a token refused, and never raises.
         hub = Hub()
-        hub.send = lambda req: {"status": 403, "body": {}}
-        self.assertEqual(create(hub), ("failed", "token_refused"))
+        hub.send = lambda req: hub.sent.append(req) or {"status": 403, "body": {}}
+        self.assertEqual((create(hub), len(hub.sent)), (("failed", "token_refused"), 1))
         # Under another status the same headers change nothing.
         for status, code in ((401, "token_refused"), (404, "token_refused"), (409, "conflict"), (400, "unexpected")):
             self.assertEqual(create(Hub(status, {}, headers={"retry-after": "60", "x-ratelimit-remaining": "0"})),
@@ -180,7 +180,7 @@ class Create(unittest.TestCase):
                      {"repo": "a" * 40 + "/r"}, {"repo": "a/" + "r" * 101}, {"repo": "-a/r"}, {"repo": "a-/r"},
                      # Text alone, and no subclass of it, which may write itself as another path.
                      {"path": Other(PATH)}, {"repo": Other(REPO)}, {"branch": Other("main")}, {"content": Other(TEXT)},
-                     {"content": None}, {"content": TEXT.encode()}, {"content": ["x"]}, {"content": "\ud800"},
+                     {"content": None}, {"content": TEXT.encode()}, {"content": ["x"]}, {"content": "\ud800"}, {"content": "\udcff"},
                      {"content": "a" * (view.LARGEST + 1)}, {"content": "é" * (view.LARGEST // 2 + 1)}):
             with self.subTest(over=over):
                 hub = Hub()
@@ -192,7 +192,8 @@ class Create(unittest.TestCase):
         for over in ({"path": "view/later/2026-12-04.jsonl"}, {"branch": "a" * 100}, {"branch": "a/b/c/d"},
                      {"path": "view/outcomes/2028-02-29.jsonl"}, {"repo": "a" * 39 + "/r"}, {"repo": "a/" + "r" * 100},
                      {"content": "a" * view.LARGEST}, {"content": "é" * (view.LARGEST // 2)},
-                     {"repo": "combsmith/control-room"}, {"repo": "a-b/r"}):
+                     {"repo": "combsmith/control-room"}, {"repo": "a-b/r"},
+                     {"repo": "ab/r"}):
             with self.subTest(over=over):
                 hub = Hub(path=over.get("path", PATH))
                 self.assertEqual(create(hub, **over), ("created", None))
