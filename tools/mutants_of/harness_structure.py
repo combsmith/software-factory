@@ -13,8 +13,8 @@ NOTHING = 'tests.test_harness.Structure.test_a_change_to_no_python_or_a_file_rem
 DEEP = 'tests.test_harness.Structure.test_a_changed_file_too_deep_to_parse_is_left_out_and_named'
 PLAIN = 'tests.test_harness.Structure.test_a_path_or_a_name_that_is_not_plain_is_never_shown'
 BOUND = 'tests.test_harness.Structure.test_each_bound_leaves_out_what_is_past_it_and_says_so'
-CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_costs_no_more_than_its_length'
-JOINED = 'tests.test_harness.StructureCost.test_a_long_module_name_is_never_joined_to_each_name_imported_from_it'
+CHAINS = 'tests.test_harness.StructureCost.test_a_long_dotted_chain_is_read_once_from_its_outermost_link'
+JOINED = 'tests.test_harness.StructureCost.test_an_import_from_a_module_too_long_binds_nothing_and_unbinds_only_what_it_renames'
 PAST = 'tests.test_harness.Structure.test_a_changed_file_past_the_bounds_is_named_where_nothing_else_was_found'
 CASES = 'tests.test_harness.StructureCost.test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count'
 LEVEL = 'tests.test_harness.Structure.test_a_relative_import_past_the_top_package_binds_nothing'
@@ -25,12 +25,8 @@ DUNDER = 'tests.test_harness.Structure.test_a_dunder_method_is_used_where_its_cl
 FIELDS = 'tests.test_harness.Structure.test_a_python_3_9_fstring_is_charged_its_length_for_each_field'
 LINES = 'tests.test_harness.Structure.test_a_tokens_line_and_an_fstrings_fields_are_charged_the_text_they_scan'
 READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens'
-UNMADE = 'tests.test_harness.StructureCost.test_long_numbers_or_lines_that_make_no_token_cost_no_more_than_the_trees_room'
 MARKED = 'tests.test_harness.Structure.test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused'
-NFKC = 'tests.test_harness.StructureCost.test_combining_marks_in_names_and_fstrings_cost_no_more_than_their_length'
 ERRORS = 'tests.test_harness.Structure.test_each_errortoken_is_charged_the_run_of_blanks_it_starts'
-QUOTED = 'tests.test_harness.StructureCost.test_blanks_before_a_quote_left_open_cost_no_more_than_the_trees_room'
-BLANKED = 'tests.test_harness.StructureCost.test_blanks_before_a_token_python_3_9_cannot_read_cost_no_more_than_the_trees_room'
 MUTANTS = [
     ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
      (LINES,)),
@@ -267,8 +263,7 @@ MUTANTS = [
     ('a run of digits in an f-string of exactly the bound is refused', T,
      'if any(run.end() - run.start() > DIGITS for run', 'if any(run.end() - run.start() >= DIGITS for run', (P,)),
     ("a file refused in the token pass spends none of the trees' room", T, '        err.tokens = tokens\n        raise\n',
-     '        raise\n', ('tests.test_harness.StructureCost.test_files_refused_in_the_token_pass_cost_no_more_than_the_trees_room',
-                       TOKEN)),
+     '        raise\n', (TOKEN,)),
     ("a run of underscores alone in an f-string is a number", T, 'RUN = re.compile("[0-9][0-9_]*")', 'RUN = re.compile("[0-9_]+")',
      (P,)),
     ("an f-string's underscores split its run of digits", T, 'RUN = re.compile("[0-9][0-9_]*")', 'RUN = re.compile("[0-9]+")', (P,)),
@@ -281,10 +276,10 @@ MUTANTS = [
     ('a file that is no Python, at a low room, is said past the bound', T,
      'past if str(err) == "too many tokens" and room', 'past if room', (TOKEN,)),
     ("a line read costs nothing", T, '        tokens += (read != "") + (len(read)', '        tokens += 0 + (len(read)',
-     (READ, UNMADE)),
+     (READ,)),
     ("the end of the text is charged as a line", T, 'tokens += (read != "") + (len(read)', 'tokens += 1 + (len(read)', (READ,)),
     ("a line's indentation costs nothing", T, ' + (len(read) - len(read.lstrip(" \\t\\f"))) // INDENT + ', ' + ',
-     (READ, UNMADE)),
+     (READ,)),
     ("a line's tabs and form feeds cost nothing", T, 'read.lstrip(" \\t\\f")', 'read.lstrip(" ")', (READ,)),
     ("a line's indentation is charged at half its scan", T, 'INDENT = 16\n', 'INDENT = 32\n', (READ,)),
     ("a line's newline is charged as indentation", T, 'read.lstrip(" \\t\\f")', 'read.lstrip()', (READ,)),
@@ -293,10 +288,10 @@ MUTANTS = [
     ("an ERRORTOKEN's run of blanks costs nothing", T, 'tokens += spaces + (len', 'tokens += 0 + (len', (ERRORS,)),
     ("a blank ERRORTOKEN costs nothing beyond a token", T,
      '                tokens += spaces + (len(token.line) - token.start[1]) // RESCAN if spaces else 0\n', '                pass\n',
-     (ERRORS, BLANKED, QUOTED)),
+     (ERRORS,)),
     ("a run of blanks holds spaces only", T, 'BLANK = re.compile("[ \\t\\f]*")', 'BLANK = re.compile("[ ]*")', (ERRORS,)),
     ("a blank ERRORTOKEN's rest of its line costs nothing", T, ' + (len(token.line) - token.start[1]) // RESCAN if spaces',
-     ' if spaces', (ERRORS, QUOTED)),
+     ' if spaces', (ERRORS,)),
     ("a blank ERRORTOKEN's rest of its line is charged from the line's start", T,
      '(len(token.line) - token.start[1]) // RESCAN', 'len(token.line) // RESCAN', (ERRORS,)),
     ("a blank ERRORTOKEN's rest of its line is charged at half its scan", T, 'RESCAN = 8\n', 'RESCAN = 16\n', (ERRORS,)),
@@ -316,10 +311,10 @@ MUTANTS = [
     ("an NL token is charged beside its line", T, 'ENDS = (tokenize.NEWLINE, tokenize.NL)', 'ENDS = (tokenize.NEWLINE,)', (READ,)),
     ("a number's digits cost nothing beyond a token", T,
      '                tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES\n',
-     '                pass\n', (READ, UNMADE)),
+     '                pass\n', (READ,)),
     ("a number is charged its own characters, not the run it starts", T,
      'tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES',
-     'tokens += len(token.string) // FIGURES', (READ, UNMADE)),
+     'tokens += len(token.string) // FIGURES', (READ,)),
     ("a number's digits are charged at half their scan", T, 'FIGURES = 4\n', 'FIGURES = 8\n', (READ,)),
     ("a NEWLINE or NL token is not charged its line", T, 'tokens += (token.type not in ENDS) + width // SCAN',
      'tokens += (token.type not in ENDS) + (token.type not in ENDS) * width // SCAN', (READ,)),
@@ -331,7 +326,7 @@ MUTANTS = [
      '                if len(token.string) > DIGITS:\n                    raise Unparsed("too long a number")\n'
      '                tokens += max(len(token.string), run.end() - token.start[1] if run else 0) // FIGURES\n', (READ,)),
     ("a 3.9 f-string of any run of combining marks is parsed", T,
-     '                if not token.string.isascii() and _marked(token.string):\n', '                if False:\n', (MARKED, NFKC)),
+     '                if not token.string.isascii() and _marked(token.string):\n', '                if False:\n', (MARKED,)),
     ("a run of combining marks is bounded at twice its count", T, 'MARKS = 32\n', 'MARKS = 64\n', (MARKED,)),
     ("a run of exactly the bound of combining marks is refused", T, '            if run > MARKS:\n', '            if run >= MARKS:\n',
      (MARKED,)),
@@ -344,7 +339,7 @@ MUTANTS = [
      '                if not token.string.isascii() and _marked(token.string):\n                    raise Unparsed("too many marks")\n'
      '                tokens += len(token.string) + len(token.string) * token.string.count("{") // FIELD_SCAN\n', (MARKED,)),
     ("a letter that splits into marks is counted as none", T, 'for part in unicodedata.normalize("NFKD", char):',
-     'for part in char:', (MARKED, NFKC)),
+     'for part in char:', (MARKED,)),
     ("a precomposed letter is counted as one character", T, 'for part in unicodedata.normalize("NFKD", char):',
      'for part in unicodedata.normalize("NFKC", char):', (MARKED,)),
     ("a 3.9 f-string's marks are refused before its fields are charged", T,

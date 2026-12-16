@@ -18548,25 +18548,73 @@ class Mutants(unittest.TestCase):
                          and n.module == "tests" for a in n.names if a.name == "support"}
                         | {a.asname or a.name for n in ast.walk(module) if isinstance(n, ast.Import) for a in n.names
                            if a.name == "tests.support"})     # `import tests.support` is read as tests.support (Codex)
+
+            def clocked(n) -> bool:
+                return ((isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in modules
+                         and n.attr in clock) or (isinstance(n, ast.Name) and n.id in bare)
+                        or (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in judges)
+                        or (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in judging
+                            and dotted(n.func.value) in supports))
+            functions = {n.name: n for n in module.body if isinstance(n, ast.FunctionDef)}
+            classes = {n.name: n for n in ast.walk(module) if isinstance(n, ast.ClassDef)}
+
+            def methods(owner, below=()) -> dict:
+                """A class's methods by name, its bases' in this module under its own."""
+                found = {}
+                for base in reversed(owner.bases):
+                    if isinstance(base, ast.Name) and base.id in classes and base.id not in below:
+                        found.update(methods(classes[base.id], below + (owner.name,)))
+                return dict(found, **{n.name: n for n in owner.body if isinstance(n, ast.FunctionDef)})
+
+            def read(n) -> bool:
+                return isinstance(n, ast.Call) and clocked(n.func) and dotted(n.func).rpartition(".")[2] != "sleep"
+
+            def measures(function) -> bool:
+                """Whether a helper measures an elapsed time: subtracts a clock read, or a name bound from one, or judges a
+                spend. A helper that sleeps or polls to a deadline does not: only a hang fails it (record 0027)."""
+                held = {t.id for n in ast.walk(function) if isinstance(n, ast.Assign) and read(n.value)
+                        for t in n.targets if isinstance(t, ast.Name)}
+                return any((isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub)
+                            and any(read(side) or (isinstance(side, ast.Name) and side.id in held) for side in (n.left, n.right)))
+                           or (isinstance(n, ast.Call) and clocked(n)) for n in ast.walk(function))
+
+            def timed_in(function, own: dict, seen: set) -> bool:
+                """Whether a test reads the clock, or calls a helper that measures an elapsed time: a method of its class,
+                as self.timed(...), or a function of its module, followed through the helpers they call (issue 2043)."""
+                if (any(clocked(n) for n in ast.walk(function)) if not seen else measures(function)):
+                    return True
+                seen.add(function)
+                for n in ast.walk(function):
+                    called = n.func if isinstance(n, ast.Call) else None
+                    if (isinstance(called, ast.Attribute) and isinstance(called.value, ast.Name)
+                            and called.value.id in ("self", "cls") and called.attr in own):
+                        callee = own[called.attr]
+                    elif isinstance(called, ast.Name) and called.id in functions:
+                        callee = functions[called.id]
+                    else:
+                        continue
+                    if callee not in seen and timed_in(callee, own, seen):
+                        return True
+                return False
             for owner in [n for n in ast.walk(module) if isinstance(n, ast.ClassDef)]:
+                own = methods(owner)
                 for node in owner.body:
                     if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
                         continue
                     where = (path.name, owner.name, node.name)
                     if any("wall_clock" in ast.dump(d) for d in node.decorator_list):
                         marked.add(where)
-                    if any((isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in modules
-                            and n.attr in clock) or (isinstance(n, ast.Name) and n.id in bare)
-                           or (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in judges)
-                           or (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in judging
-                               and dotted(n.func.value) in supports)
-                           for n in ast.walk(node)):
+                    if timed_in(node, own, set()):
                         reads.add(where)
         # The order of the runs is told by a stand-in that sleeps: that test reads no clock of its own.
         timed = reads | {("test_tools.py", "Mutants", "test_mutants_are_reported_in_their_order_however_their_runs_finish")}
         self.assertEqual(marked, timed, "mark @wall_clock, from tests/support.py, the tests timed by it and no other")
         self.assertIn(("test_hooks.py", "ProtectedPaths", "test_a_wildcard_that_would_backtrack_is_read_within_the_budget"),
                       marked)
+        self.assertIn(("test_harness.py", "StructureCost", "test_a_long_dotted_chain_costs_no_more_than_its_length"), reads,
+                      "a test timed through a helper of its class reads the clock")
+        self.assertNotIn(("test_tools.py", "AppCleanUp", "test_a_signal_during_the_mint_says_a_token_may_be_live"), reads,
+                         "a helper that only polls to a deadline times nothing")
 
         def test_x():
             pass
