@@ -12793,7 +12793,19 @@ class ClosedList(unittest.TestCase):
 
     def listed(self, found, since=SINCE):
         with mock.patch.object(closed, "LISTED", 50):
-            return closed.listed(github.Replay(found), canary(), since)
+            return closed.listed(github.Replay(found), canary(), since, sleep=self.waited)
+
+    def waited(self, seconds):
+        self.fail("a list that did not move was walked again")
+
+    def skips(self, found, since=SINCE, moved=True):
+        """`listed` refused, each walk answered by `found`: walked `LISTED_TRIES` times where the list moved, waiting
+        before each walk again, and once where it did not."""
+        walks, slept = Walks(found), []
+        with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered):
+            closed.listed(walks, canary(), since, sleep=lambda seconds: slept.append((walks.walks, seconds)))
+        tries = 3 if moved else 1     # each wait after its walk, and before the next
+        self.assertEqual((walks.walks, slept), (tries, [(walk, 5) for walk in range(1, tries)]), found[-1:])
 
     def test_the_closed_list_is_read_page_by_page_back_to_its_time_as_the_trial_recorded(self):
         found = self.pages()
@@ -12806,7 +12818,7 @@ class ClosedList(unittest.TestCase):
         alone["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 45
         again = self.reread(self.nodes([alone], 0)[:2])
         again["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 45
-        self.assertEqual(len(closed.listed(github.Replay([alone, again]), canary(), self.SINCE)), 45)
+        self.assertEqual(len(closed.listed(github.Replay([alone, again]), canary(), self.SINCE, sleep=self.waited)), 45)
         # Back to the first second of 12-14: the walk stops on page 1 at the first node updated before it.
         got = self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
         self.assertEqual([n["number"] for n in got], [150, 151, 149, 147, 148, 145, 144])
@@ -12817,24 +12829,32 @@ class ClosedList(unittest.TestCase):
     def test_a_closed_list_updated_while_it_was_walked_skips_the_date(self):
         # trials/P-102.json: a comment on #151 after the walk moved it to the top of the re-read, its count the same.
         found = self.pages()
-        with self.assertRaises(github.Unanswered):
-            self.listed(found[:2] + [self.moved()])
+        self.skips(found[:2] + [self.moved()])
         listed = found[2]["response"]["body"]["data"]["repository"]["pullRequests"]
         listed["totalCount"] = 96     # one more closed during the walk, its top the same
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found)
         found = self.pages()
         self.nodes(found, 2)[0]["number"] = 150.0     # its top no pull request's number, though equal to one
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found, moved=False)
         found = self.pages()
         self.nodes(found, 2)[0]["updatedAt"] = "2026-12-15T19:00:56Z"     # #150 again, updated since
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
-        with self.assertRaises(github.Unanswered):     # not re-read at all
-            self.listed(found[:2])
-        with self.assertRaises(github.Unanswered):     # stopped on page 1 at its time, then moved
-            self.listed([found[0], self.moved()], "2026-12-14T00:00:00Z")
+        self.skips(found)
+        self.skips(found[:2], moved=False)     # not re-read at all
+        self.skips([found[0], self.moved()], "2026-12-14T00:00:00Z")     # stopped on page 1 at its time, then moved
+
+    def test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put(self):
+        found = self.pages()
+        moved, slept = copy.deepcopy(found[:2]) + [self.moved()], []
+        for node in self.nodes(moved, 0) + self.nodes(moved, 1):
+            node["moved"] = True     # what the walks that moved gave is not kept
+        with mock.patch.object(closed, "LISTED", 50):
+            got = closed.listed(github.Replay(moved + moved + found), canary(), self.SINCE, sleep=slept.append)
+        self.assertEqual((len(got), slept, [n for n in got if "moved" in n]), (95, [5, 5], []))
+        found[1]["response"]["status"] = 502     # a page refused is not walked again
+        walks = Walks(found)
+        with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Answered):
+            closed.listed(walks, canary(), self.SINCE, sleep=self.waited)
+        self.assertEqual(walks.walks, 1)
 
     def test_a_closed_list_whose_head_tied_with_its_top_moved_skips_the_date(self):
         found = self.pages()
@@ -12843,12 +12863,10 @@ class ClosedList(unittest.TestCase):
         self.assertEqual(len(self.listed(found[:2] + [self.reread(tied)])), 95)
         passed = copy.deepcopy(self.nodes(found, 0)[3])
         passed["updatedAt"] = "2026-12-15T19:00:55Z"     # #147 updated in the top's second, below it
-        with self.assertRaises(github.Unanswered):
-            self.listed(found[:2] + [self.reread(tied[:2] + [passed])])
+        self.skips(found[:2] + [self.reread(tied[:2] + [passed])])
         for node in self.nodes(found, 0):     # a whole page tied with its top: its head is past a page
             node.update(updatedAt="2026-12-15T19:00:55Z")
-        with self.assertRaises(github.Unanswered):
-            self.listed(found[:2] + [self.reread(self.nodes(found, 0) + self.nodes(found, 1)[:1])])
+        self.skips(found[:2] + [self.reread(self.nodes(found, 0) + self.nodes(found, 1)[:1])], moved=False)
 
     def test_a_closed_list_page_not_of_this_repo_or_with_errors_skips_the_date(self):
         for break_it in (lambda body: body["data"]["repository"].update(nameWithOwner="o/r"),
@@ -12856,8 +12874,7 @@ class ClosedList(unittest.TestCase):
                          lambda body: body["data"]["repository"]["pullRequests"]["pageInfo"].pop("hasNextPage")):
             found = self.pages()
             break_it(found[1]["response"]["body"])
-            with self.assertRaises(github.Unanswered):
-                self.listed(found)
+            self.skips(found, moved=False)
         found = self.pages()
         found[1]["response"]["status"] = 502
         with self.assertRaises(github.Answered) as caught:
@@ -12867,69 +12884,76 @@ class ClosedList(unittest.TestCase):
     def test_a_closed_list_counted_apart_or_naming_one_twice_skips_the_date(self):
         found = self.pages()
         found[1]["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 96
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found)
         found = self.pages()
         self.nodes(found, 0)[2]["number"] = 150     # on the page the walk stops on, so before any count is held
-        with self.assertRaises(github.Unanswered):
-            self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
+        self.skips([found[0], found[2]], "2026-12-14T00:00:00Z")
         found = self.pages()     # more on the page the walk stops on than the list counts, and its re-read agreeing
         for at in (0, 2):
             found[at]["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = 49
-        with self.assertRaises(github.Unanswered):
-            self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
+        self.skips([found[0], found[2]], "2026-12-14T00:00:00Z")
 
     def test_a_closed_list_read_to_its_end_short_of_its_count_skips_the_date(self):
         found = self.pages()
         self.nodes(found, 1).pop()
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found)
         found = self.pages()     # a page holding more than were asked for
         self.nodes(found, 0).append(copy.deepcopy(self.nodes(found, 1)[0]))
         self.nodes(found, 1).pop(0)
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found, moved=False)
 
     def test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date(self):
         found = self.pages()     # out of order after the node the walk stops at, on the same page
         self.nodes(found, 0)[8]["updatedAt"] = "2026-12-14T00:00:01Z"
-        with self.assertRaises(github.Unanswered):
-            self.listed([found[0], found[2]], "2026-12-14T00:00:00Z")
+        self.skips([found[0], found[2]], "2026-12-14T00:00:00Z")
         found = self.pages()
         self.nodes(found, 0)[1].pop("mergedAt")     # #151's merge time not given, rather than given as none
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found, moved=False)
         found = self.pages()
         for at in (0, 2):
             self.nodes(found, at)[0]["updatedAt"] = "not-a-time"
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found, moved=False)
         found = self.pages()
         self.nodes(found, 1)[0]["updatedAt"] = "2026-12-01T00:00:00Z"     # later than page 1's last
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found)
         for field in ("closedAt", "mergedAt"):
             found = self.pages()
             self.nodes(found, 0)[0][field] = "2026-12-15T19:00:56Z"     # after #150's update
-            with self.assertRaises(github.Unanswered, msg=field):
-                self.listed(found)
+            self.skips(found, moved=False)
         for state, merged in (("CLOSED", "2026-12-15T19:00:51Z"), ("MERGED", None), ("OPEN", None)):
             found = self.pages()
             self.nodes(found, 0)[0].update(state=state, mergedAt=merged)
-            with self.assertRaises(github.Unanswered, msg=state):
-                self.listed(found)
+            self.skips(found, moved=False)
 
     def test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date(self):
         found = self.pages()
-        with mock.patch.object(closed, "LISTED_PAGES", 1), self.assertRaises(github.Unanswered):
-            self.listed([found[0], found[2]])     # one page read, a next one named
+        with mock.patch.object(closed, "LISTED_PAGES", 1):
+            self.skips([found[0], found[2]], moved=False)     # one page read, a next one named
         with self.assertRaises(github.Unanswered):
             self.listed(found, "2026-10-01")     # the time read back to is no time
         found = self.pages()
         found[0]["response"]["body"]["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = ""
         found[1]["request"]["body"]["variables"]["after"] = ""     # so only the port's own check refuses it
-        with self.assertRaises(github.Unanswered):
-            self.listed(found)
+        self.skips(found, moved=False)
+
+
+class Walks:
+    """The closed list's exchanges answered afresh at each walk: a walk asks its first page again, and starts them over."""
+
+    def __init__(self, found: list):
+        self.found, self.walks, self.replay = found, 0, None
+
+    def send(self, req: dict) -> dict:
+        asked = req["body"]["variables"] if isinstance(req.get("body"), dict) else {}
+        if self.replay is not None:
+            try:
+                return self.replay.send(req)
+            except github.Unanswered:     # a first page the walk's own exchanges do not hold next starts a walk again
+                if asked.get("after") is not None or asked.get("first") != closed.LISTED:
+                    raise
+        self.walks += 1
+        self.replay = github.Replay(copy.deepcopy(self.found))
+        return self.replay.send(req)
 
 
 class EndedOn(unittest.TestCase):
@@ -12974,6 +12998,15 @@ class EndedOn(unittest.TestCase):
                                                       "88cba1082463f015c5d911541d18350790316735")["content_id"])
         self.assertEqual([item["final"][:15] for item in got], ["sha256:0c321d72", "sha256:47d0957d", "sha256:16177d0f"])
         self.assertEqual(got[1]["final"], "sha256:" + hashlib.sha256(exchanges("P-102")[24]["response"]["body"].encode()).hexdigest())
+
+    def test_a_date_whose_list_moved_while_it_was_walked_is_walked_again(self):
+        found, slept = self.pages(), []
+        moved = copy.deepcopy(found)
+        moved[1]["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] += 1     # one closed since
+        finals = [copy.deepcopy(exchanges("P-102")[self.FINALS[n]]) for n in (150, 151, 149)]
+        with mock.patch.object(closed, "LISTED", 50):
+            got = closed.ended_on(github.Replay(moved + found + finals), canary(), self.DATE, sleep=slept.append)
+        self.assertEqual(([n["number"] for n in got], slept), ([150, 151, 149], [5]))
 
     def test_a_pull_request_is_dated_by_its_merge_or_unmerged_by_its_close_in_its_utc_day(self):
         def moved(number, **times):

@@ -45,6 +45,7 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
   }
 }""" % PAGE
 LISTED, LISTED_PAGES = 100, 10     # closed pull requests on one page of `listed`, and its pages read at most
+LISTED_TRIES, LISTED_WAIT = 3, 5     # walks of the closed list at most, and the seconds waited before each again
 CLOSED = ("query ClosedPullRequests($owner: String!, $name: String!, $first: Int!, $after: String) {\n"
           "  repository(owner: $owner, name: $name) {\n"
           "    nameWithOwner\n"
@@ -529,21 +530,40 @@ def _ended(node) -> bool:
         and all(isinstance(at, str) and TIME.fullmatch(at) for at in times) and times[0] >= max(times[1:])
 
 
-def listed(transport, repo: str, since: str) -> list:
+class _Moved(Unanswered):
+    """A closed list that moved while it was walked: a walk again may find it still."""
+
+
+def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
     """Every pull request of `repo` that merged or closed and was updated at or after `since`, newest updated first, as
     GitHub gave each, its number, state and times alone checked; `Unanswered` where the list may not be whole (decision
     2010)."""
     if not isinstance(since, str) or not TIME.fullmatch(since):
         raise Unanswered("the time the closed list is read back to is no time")
+    for tried in range(LISTED_TRIES):     # a list that moved may stay put a few seconds later (decision 2018)
+        if tried:
+            sleep(LISTED_WAIT)
+        try:
+            return _walk(transport, repo, since)
+        except _Moved:
+            if tried == LISTED_TRIES - 1:
+                raise
+    raise Unanswered("the closed list was walked no time")
+
+
+def _walk(transport, repo: str, since: str) -> list:
+    """One walk of `listed`; `_Moved` where the list moved while it was walked."""
     found, seen, count, after, head, last, ended = [], set(), None, None, [], None, False
     for _ in range(LISTED_PAGES):
         page = _closed_page(transport, repo, LISTED, after)
         count = page["totalCount"] if count is None else count
         if page["totalCount"] != count or len(seen) + len(page["nodes"]) > count:
-            raise Unanswered("the closed pull requests of %s were counted twice apart, or past their count" % repo)
+            raise _Moved("the closed pull requests of %s were counted twice apart, or past their count" % repo)
         for node in page["nodes"]:
-            if not _ended(node) or node["number"] in seen or last is not None and node["updatedAt"] > last:
-                raise Unanswered("the closed pull requests of %s were not listed once each, newest first" % repo)
+            if not _ended(node):
+                raise Unanswered("a closed pull request of %s cannot be read" % repo)
+            if node["number"] in seen or last is not None and node["updatedAt"] > last:
+                raise _Moved("the closed pull requests of %s were not listed once each, newest first" % repo)
             if not head or head[-1][1] == head[0][1]:     # the nodes tied with the top, and the one after them
                 head.append((node["number"], node["updatedAt"]))
             seen.add(node["number"])
@@ -556,7 +576,7 @@ def listed(transport, repo: str, since: str) -> list:
         after = page["pageInfo"].get("endCursor")
         if not page["pageInfo"]["hasNextPage"]:
             if len(seen) != count:
-                raise Unanswered("the closed pull requests of %s were fewer than counted" % repo)
+                raise _Moved("the closed pull requests of %s were fewer than counted" % repo)
             return _unmoved(transport, repo, count, head, found)
         if not isinstance(after, str) or not after:
             raise Unanswered("the closed pull requests of %s name no next page" % repo)
@@ -570,12 +590,14 @@ def _unmoved(transport, repo: str, count: int, head: list, found: list) -> list:
         raise Unanswered("the closed pull requests of %s tie past a page at the top" % repo)
     page = _closed_page(transport, repo, max(1, len(head)), None)
     again = [(n["number"], n["updatedAt"]) if _ended(n) else None for n in page["nodes"]]
+    if None in again:
+        raise Unanswered("a closed pull request of %s cannot be read again" % repo)
     if page["totalCount"] != count or again != head:
-        raise Unanswered("the closed pull requests of %s moved while they were listed" % repo)
+        raise _Moved("the closed pull requests of %s moved while they were listed" % repo)
     return found
 
 
-def ended_on(transport, repo: str, date: str) -> list:
+def ended_on(transport, repo: str, date: str, sleep=time.sleep) -> list:
     """`{number, created, ended, merged_at, final, head, base}` of each pull request merged, by `mergedAt`, or closed
     unmerged, by `closedAt`, on the UTC `date`; `final` None where never read (decision 2013). `Unanswered` where a read
     may yet be whole."""
@@ -587,7 +609,7 @@ def ended_on(transport, repo: str, date: str) -> list:
     except (TypeError, ValueError, OverflowError):
         raise Unanswered("the date the closed pull requests ended on is no date") from None
     out = []
-    for node in listed(transport, repo, since):
+    for node in listed(transport, repo, since, sleep):
         merged = node["state"] == "MERGED"
         at = node["mergedAt"] if merged else node["closedAt"]
         if not since <= at < until:
