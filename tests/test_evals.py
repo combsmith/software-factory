@@ -823,9 +823,11 @@ class TheSet(unittest.TestCase):
         for case in (pinned, bare):
             self.assertEqual(validate(case, known["eval-case"], schemas=known), [])
         head, tree = pinned["pins"]["head_sha256"], pinned["pins"]["tree_sha256"]
-        for pins in ({"head_sha256": head}, {"tree_sha256": tree}, dict(pinned["pins"], head_sha256=head[:63]),
-                     dict(pinned["pins"], tree_sha256=tree[:63]), dict(pinned["pins"], head_sha256=head.upper()),
-                     dict(pinned["pins"], tree_sha256="sha256:" + tree[7:]), dict(pinned["pins"], at=head), head):
+        wrong = [{"head_sha256": head}, {"tree_sha256": tree}, dict(pinned["pins"], at=head), head]
+        for key, pin in (("head_sha256", head), ("tree_sha256", tree)):
+            for value in (pin[:63], pin + "a", pin.upper(), "g" * 64, "sha256:" + pin[7:], pin + "\n", None):
+                wrong.append(dict(pinned["pins"], **{key: value}))
+        for pins in wrong:
             self.assertEqual(len(validate(dict(pinned, pins=pins), known["eval-case"], schemas=known)), 1, pins)
 
     def test_the_eval_jobs_name_is_reserved(self):
