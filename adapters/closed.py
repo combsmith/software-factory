@@ -539,7 +539,7 @@ class PastBound(Unanswered):
     skipped, and the caller may tell it (decision 2020)."""
 
 
-# A date `ended` did not walk back to, the list past its pages and unmoved: its caller tells it `past_bound`.
+# A date `ended` did not read past, the list past its pages and unmoved: its caller tells it `past_bound`.
 PAST_BOUND = object()
 
 
@@ -630,7 +630,7 @@ def ended_on(transport, repo: str, date: str, sleep=time.sleep) -> list:
 
 def ended(transport, repo: str, dates: list, sleep=time.sleep) -> dict:
     """`{date: ended_on's list, or PAST_BOUND}` of each UTC date of `dates`, from one walk to the oldest (issue
-    2025). A date that may yet be read whole is left out, costing no other; `Unanswered` where the walk may not be."""
+    2025). A date that may yet be read is left out alone; `Unanswered` where the walk or a date may not be."""
     return {date: got for date, got in _by_date(transport, repo, dates, sleep).items() if not isinstance(got, Unanswered)}
 
 

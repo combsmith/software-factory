@@ -13310,6 +13310,22 @@ class ClosedWalk(unittest.TestCase):
             closed.ended_on(listed, FACTORY, "2026-12-15", sleep=self.fail)
         self.assertNotIsInstance(refused.exception, closed.PastBound)
 
+    def test_a_date_whose_diff_is_refused_costs_one_request_and_no_more(self):
+        # Every diff answers 403, as at the rate limit: each date sends one diff, then reads none of its other items.
+        listed, diffs = Listed(range(3000, 0, -1), minutes("2026-12-16T11:19:00Z", 3000)), []
+        for node in listed.nodes:
+            node["mergeCommit"] = {"oid": "a" * 40, "parents": {"nodes": [{"oid": "b" * 40}]}}
+        walk = listed.send
+
+        def send(req):
+            if req["body"] is not None:
+                return walk(req)
+            diffs.append(req["path"])
+            return {"status": 403, "headers": {}, "body": None}
+        listed.send = send
+        self.assertEqual(closed.ended(listed, FACTORY, ["2026-12-16", "2026-12-15", "2026-12-14"], sleep=self.fail), {})
+        self.assertEqual((len(listed.asked), len(diffs)), (31, 3))
+
 
 if __name__ == "__main__":
     unittest.main()

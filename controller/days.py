@@ -95,9 +95,9 @@ def file(stage: str, date: str, lines: list, whole: bool):
 
 def files(stage: str, now: str, days: dict) -> tuple:
     """Each file to write at `now`, path to text, from `days`: a date to its `(lines, whole)`; and the dates
-    refused, which cost no other date its file. A date with no file is tried again by a later run."""
+    refused, which cost no other date its file. A date with no file, not past the horizon, is tried later."""
     found, refused = {}, []
-    for date in sorted(date for date in days if ready(stage, date, now)):
+    for date in sorted(date for date in days if ready(stage, date, now) and not _past(date, now)):
         lines, whole = days[date]
         try:
             text = file(stage, date, lines, whole)

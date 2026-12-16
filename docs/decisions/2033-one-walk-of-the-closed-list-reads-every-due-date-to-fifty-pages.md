@@ -6,19 +6,19 @@ Status: accepted. 2026-12-16, the Solution Architect, the Maintainer taking the 
 
 | What | Decided |
 |---|---|
-| The bound | `LISTED_PAGES` is 50 pages of 100: 5,000 nodes and 51 requests at most a try. |
-| One walk | `closed.ended` walks the list once, back to the oldest date given, and takes every date from it. `ended_on` is its one-date case. |
+| The bound | `LISTED_PAGES` is 50 pages of 100: 5,000 nodes and 51 requests a try, of three tries (decision 2018): 153 and two waits at worst. |
+| One walk | `closed.ended` walks the list once, back to the oldest date given, for every date. `ended_on` is its one-date case. |
 | Past the bound | A date whose first second is later than the oldest update read is whole; any other is `closed.PAST_BOUND`, a sentinel as `artifacts.EXPIRED` is. `listed` and `ended_on` raise `PastBound`. |
-| Per date | An item that may yet be read leaves out its own date alone, for a later run. |
-| The horizon | `controller/days.py` `HORIZON` is 89 days in `ready`'s measure. `due` leaves out a date past it and `past` names it; none is walked. |
+| Per date | An item that may yet be read leaves out its own date alone; its date sends no other diff. |
+| The horizon | `controller/days.py` `HORIZON` is 89 days in `ready`'s measure. `due` leaves out a date past it and `past` names it; none is walked, and `files` writes none. |
 | Codes | Past the horizon is `past_retention`, here; past the bound is `past_bound`, by issue 2004's reader. |
 | A person called | A date `past_bound` on its day 76 or later and not past the horizon raises `past_bound_expiring` and calls a person, in decision 1239's form. |
 
-Limits: the alert waits on issue 2004; until then a date past the bound is seen by no one, as under decision 2020. Order past the 1,000th node rests on the port's own check at run time (decision 2030).
+Limits: no caller reads `ended`, `due` or `past` before issue 2004's job, so until then neither code nor the alert is told, as under decision 2020. Order past the 1,000th node rests on the port's own check at run time (decision 2030).
 
 ## Why
 
-The `later` stage reads dates 61 days old (decision 1687, design section 8.7); this repo's first 1,000 closed pull requests reach back about 55 days, read from page 10's last cursor (`trials/P-103.json`). Fifty pages reach about 275 days. One walk costs the reads of the oldest date alone. Section 8.7 puts a record's expiry between 61 and about 89 days, so a date past 89 could not be read whole anyway.
+The `later` stage reads dates 61 days old (decision 1687, design section 8.7); this repo's first 1,000 closed pull requests reach back about 55 days, read from page 10's last cursor (`trials/P-103.json`). Fifty pages reach about 275 days. One walk costs the reads of the oldest date alone. Section 8.7's Retention row reads a Run between 61 and about 89 days after the merge, as records expire at 90, so a date past 89 could not be read whole anyway.
 
 ## Boundaries
 
@@ -30,3 +30,5 @@ The `later` stage reads dates 61 days old (decision 1687, design section 8.7); t
 | Past the bound, a date the walk read past is whole, one at the last update read is not | `tests/test_adapters.py::ClosedWalk.test_past_its_bound_the_dates_the_walk_read_past_are_whole_and_the_rest_past_bound`, `adapters/closed.py`; mutant: "a date at the last update read past the bound is whole" |
 | An item that may yet be read costs its own date alone | `tests/test_adapters.py::ClosedWalk.test_an_item_that_may_yet_be_read_skips_its_own_date_alone`, `adapters/closed.py`; mutant: "an item that may yet be read skips every date" |
 | A date past the horizon is not walked, and is named `past_retention` | `tests/test_days.py::Due.test_a_date_past_the_horizon_is_not_walked_and_is_named_past_retention`, `controller/days.py`; mutant: "a date past the horizon is walked" |
+| A date whose diff is refused sends one diff, then no other | `tests/test_adapters.py::ClosedWalk.test_a_date_whose_diff_is_refused_costs_one_request_and_no_more`, `adapters/closed.py`; mutant: "a date whose diff is refused reads its other items" |
+| A date past the horizon has no file, though read whole | `tests/test_days.py::Files.test_a_date_past_the_horizon_has_no_file_though_read_whole`, `controller/days.py`; mutant: "a date past the horizon has a file" |

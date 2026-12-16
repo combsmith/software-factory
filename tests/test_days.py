@@ -57,7 +57,7 @@ class Due(unittest.TestCase):
                          ["2026-11-11", "2026-11-12"])
 
     def test_a_date_past_the_horizon_is_not_walked_and_is_named_past_retention(self):     # issue 2025
-        # 12-04's 89th day ends at 03-03 06:00 in `ready`'s measure, its 90th then begins: in each stage alike.
+        # 12-04's 89th day, 03-03 in `ready`'s measure, ends at 03-04 06:00 and its 90th begins: in each stage alike.
         for stage in ("close", "later"):
             self.assertEqual((days.due(stage, "2027-03-04T05:59:59Z", DATE, DATE),
                               days.past(stage, "2027-03-04T05:59:59Z", DATE, DATE)), ([DATE], []), stage)
@@ -160,6 +160,11 @@ class Files(unittest.TestCase):
                          ({"view/later/2026-12-04.jsonl": days.file("later", DATE, [later()], True)}, []))
         for whole in ("no", 1, None):
             self.assertEqual(days.files("close", NOW, {DATE: ([], whole)}), ({}, []), whole)
+
+    def test_a_date_past_the_horizon_has_no_file_though_read_whole(self):     # issue 2025
+        given = {"2026-12-03": ([line(6, date="2026-12-03")], True), DATE: ([line(7)], True)}
+        self.assertEqual(list(days.files("close", "2027-03-04T05:59:59Z", given)[0]), ["view/outcomes/2026-12-04.jsonl"])
+        self.assertEqual(days.files("close", "2027-03-04T06:00:00Z", given), ({}, []))
 
     def test_a_date_refused_costs_no_other_date_its_file(self):
         given = {"2026-12-02": ([line(5, date="2026-12-02")], True), "2026-12-03": ([line(6)], True),
