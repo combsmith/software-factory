@@ -13315,11 +13315,11 @@ class ClosedWalk(unittest.TestCase):
         listed, diffs = Listed(range(3000, 0, -1), minutes("2026-12-16T11:19:00Z", 3000)), []
         for node in listed.nodes:
             node["mergeCommit"] = {"oid": "a" * 40, "parents": {"nodes": [{"oid": "b" * 40}]}}
-        walk = listed.send
+        listing = listed.send
 
         def send(req):
             if req["body"] is not None:
-                return walk(req)
+                return listing(req)
             diffs.append(req["path"])
             return {"status": 403, "headers": {}, "body": None}
         listed.send = send
