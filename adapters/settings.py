@@ -90,6 +90,11 @@ def _checks(rule: dict):
     return tuple(checks)
 
 
+def _more(answer: dict) -> bool:
+    """Whether `answer`'s link header names a next page: its relation in any case, never a word of its targets."""
+    return 'rel="next"' in str(answer["headers"].get("link", "")).lower()
+
+
 def branch_rules(transport, repo, branch) -> tuple:
     """`(rules, None)`, the rules active on `branch` of `repo` as `(type, checks)` pairs; or `(None, code)`."""
     if not (_askable(repo) and _named(branch)):
@@ -101,7 +106,7 @@ def branch_rules(transport, repo, branch) -> tuple:
     body = answer["body"]
     if answer["status"] != 200 or type(body) is not list or len(body) >= PAGE:
         return None, RULES_UNREADABLE
-    if "next" in str(answer["headers"].get("link", "")):
+    if _more(answer):
         return None, RULES_UNREADABLE
     rules = []
     for rule in body:
@@ -125,7 +130,7 @@ def rulesets(transport, repo) -> tuple:
     listed = got["body"]
     if got["status"] != 200 or type(listed) is not list or len(listed) >= PAGE:
         return None, RULESETS_UNREADABLE
-    if "next" in str(got["headers"].get("link", "")):   # a next page, however short this one
+    if _more(got):   # a next page, however short this one
         return None, RULESETS_UNREADABLE
     found = []
     for ruleset in listed:

@@ -2975,9 +2975,10 @@ class Grant(unittest.TestCase):
                       (required(("verify", True)),), (required(("verify", "15368")),), (required(("verify", 1.0)),),
                       (Pair(("deletion", ())),), Pair(INERT), (required(Pair(("verify", ACTIONS))),),
                       (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),),
-                      # A well-formed rule or check first, and a malformed one after it.
-                      INERT + (("", ()),), (("deletion", ()), ("deletion",)),
-                      (required(("verify", ACTIONS), ("", ACTIONS)),), (required(("verify", ACTIONS), ("verify", "1")),)):
+                      # A malformed rule or check beside a well-formed one, after it and before it.
+                      INERT + (("", ()),), (("deletion", ()), ("deletion",)), (("", ()), ("deletion", ())),
+                      (required(("verify", ACTIONS), ("", ACTIONS)),), (required(("verify", ACTIONS), ("verify", "1")),),
+                      (required(("", ACTIONS), ("verify", ACTIONS)),)):
             # Whatever the scan says: a rule in no shape is unreadable before default setup is judged.
             for scan in ("not-configured", "configured"):
                 self.assertEqual(grant.refusal(rules, scan, ACTIONS), "grant_unreadable", (rules, scan))
