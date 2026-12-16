@@ -6,6 +6,7 @@ its arguments, its environment and where it ran. Nothing here reaches the networ
 """
 from __future__ import annotations
 
+import ast
 import base64
 import copy
 import hashlib
@@ -3416,7 +3417,6 @@ class Push(unittest.TestCase):
 
 def importers(dotted: str) -> list:
     """Each file of Python outside `tests/` that imports module `dotted`, `harness.push` say, in any form."""
-    import ast
     package_name, _, leaf = dotted.rpartition(".")
     callers = []
     for path in walk.files(ROOT):
@@ -4359,12 +4359,29 @@ class StructureCost(unittest.TestCase):
         self.assertIn("tests: tests/test_p.py\n", self.shown)
 
     def test_many_test_cases_that_each_reach_a_change_cost_no_more_than_their_count(self):
-        # Each case looked up in a list of the others took about 25 s on the desk.
-        n = 64000
+        # Each case looked up in a list of the others took about 25 s on the desk. Counted, not timed: a list makes n * n / 2
+        # comparisons, a set none.
+        n, compared = 1000, [0]
+
+        class Name(str):
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                compared[0] += 1
+                return str.__eq__(self, other)
+
+        def named(text, most):
+            tree, tokens = parse(text, most)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef):
+                    node.name = Name(node.name)
+            return tree, tokens
+        parse = structure._parse
         files = {"p.py": "def f():\n    pass\n",
                  "tests/test_p.py": "from p import f\n" + "".join("def test_%d():\n    f()\n" % i for i in range(n))}
-        with unittest.mock.patch.multiple(structure, FILE_TOKENS=structure.TOKENS):      # 768,000 tokens
-            self.assertLess(self.timed(files, change("p.py", 2, "+    pass\n")), 6)
+        with unittest.mock.patch.object(structure, "_parse", named):
+            self.shown = structure.text(files, change("p.py", 2, "+    pass\n"))
+        self.assertLessEqual(compared[0], n)
         self.assertIn("tests: tests/test_p.py::test_0, ", self.shown)
         self.assertIn(", and %d more\n" % (n - structure.NAMED), self.shown)
 
