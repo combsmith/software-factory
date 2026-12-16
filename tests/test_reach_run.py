@@ -219,6 +219,12 @@ class Select(unittest.TestCase):
                              ["tests.test_adjacent"])
             self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {5, 6}}),
                              ["tests.test_adjacent.First"])
+            # So does such a removal beside another edit, or between two classes of one name.
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7, 9}}),
+                             ["tests.test_adjacent"])
+        with tree({"tests/test_adjacent.py": adjacent.replace("class First", "class Mid")}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
+                             ["tests.test_adjacent"])
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"

@@ -267,10 +267,10 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         if rel in changed and not slow:
             spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
             edited = lines.get(rel, set())
-            owner = {at: node.name for node, span in spans for at in span}
+            owner = {at: node for node, span in spans for at in span}    # two classes may share a name
             # A module that does not parse, a line outside every class (as past the end), or a run of touched lines
             # that crosses from one class to the next runs the module whole: lines it removed may reach any class.
-            if not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) != owner[at]
+            if not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) is not owner[at]
                                  for at in edited):
                 first.append(dotted)
                 whole.add(rel)    # a subclass elsewhere names this module, so reaches it already
