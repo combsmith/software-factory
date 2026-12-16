@@ -633,7 +633,7 @@ class Handed(unittest.TestCase):
 
     def test_the_run_step_reads_the_advise_steps_results_only_where_the_switch_is_on_and_never_through_a_link(self):
         handed = (ROOT / "roles" / "pr-review" / "advisory-handed.md").read_text(encoding="utf-8")
-        for harness, told in ((ON, True), ({}, False)):
+        for harness, told in ((ON, True), ({}, False), ({"advisory_hand_over": "false"}, False)):
             with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(run.steps, "bounded", wraps=run.steps.bounded) as read:
                 where = pathlib.Path(d)
                 (where / "advice").mkdir()
@@ -672,12 +672,40 @@ class Handed(unittest.TestCase):
             said = self.job(pathlib.Path(d), ON)
             self.assertNotIn(FOUND, said)
         # A Result one byte past the largest is no read, though what it starts with holds to its digest.
+        data = advised()[0]
+        data += b" " * (run.advice.LARGEST - len(data))
+        for written, told in ((data, True), (data + b" ", False)):
+            with tempfile.TemporaryDirectory() as d:
+                (pathlib.Path(d) / "advice").mkdir()
+                self.wrote(pathlib.Path(d) / "advice", written, "sha256:" + hashlib.sha256(data).hexdigest())
+                self.assertEqual(FOUND in self.job(pathlib.Path(d), ON), told)
+        # A digest file with its digest and more after it is no digest, read through the job as through digest_of.
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "advice").mkdir()
-            data = advised()[0]
-            data += b" " * (run.advice.LARGEST - len(data))
-            self.wrote(pathlib.Path(d) / "advice", data + b" ", "sha256:" + hashlib.sha256(data).hexdigest())
+            data, digest = advised()
+            self.wrote(pathlib.Path(d) / "advice", data, digest)
+            with open(pathlib.Path(d) / "advice" / "advice.astra.sha256", "ab") as f:
+                f.write(b"x" * 200)
             self.assertNotIn(FOUND, self.job(pathlib.Path(d), ON))
+        # A folder the caller names is the one read.
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "there").mkdir()
+            self.wrote(pathlib.Path(d) / "there", *advised())
+            self.assertIn(FOUND, self.job(pathlib.Path(d), ON, folder="there"))
+        # A folder on the way swapped for a link after the check is not followed.
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as elsewhere:
+            (pathlib.Path(d) / "stage" / "out").mkdir(parents=True)
+            (pathlib.Path(elsewhere) / "out").mkdir()
+            (pathlib.Path(elsewhere) / "out" / "y").write_bytes(b"y")
+            checked = run.steps.inside
+
+            def swapped(base, path):
+                real = checked(base, path)
+                os.rename(pathlib.Path(d) / "stage", pathlib.Path(d) / "gone")
+                (pathlib.Path(d) / "stage").symlink_to(elsewhere)
+                return real
+            with unittest.mock.patch.object(run.steps, "inside", swapped):
+                self.assertIsNone(run.steps.bounded(d, "stage/out", "y", 10))
         # A digest file that is not text is no digest.
         self.assertEqual((run.digest_of(b"sha256:ab\n"), run.digest_of(b"\xff"), run.digest_of(None)),
                          ("sha256:ab", None, None))
