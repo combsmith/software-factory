@@ -2737,7 +2737,8 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(sorted(t["source"] for t in given["texts"] if t["trust"] == "advisory"), ["astra", "kimi"])
         self.assertIn(json.dumps(handed)[1:-1], args)
         # A case with none, an empty map, or only Lenses no reader is configured for, is a plain case.
-        for plain_case in (case, dict(case, advisory={}, **tie), dict(case, advisory={"coderabbit": recorded_for("astra")}, **tie)):
+        for plain_case in (case, dict(case, advisory={}, **tie), dict(case, advisory={"coderabbit": recorded_for("astra")}, **tie),
+                           dict(case, advisory={"coderabbit": recorded_for("astra")}, advisory_content_id="sha256:" + "0" * 64)):
             plain, plain_args = asked_with(plain_case)
             self.assertNotIn("advisory", plain)
             self.assertNotIn(json.dumps(handed)[1:-1], plain_args)
@@ -2774,10 +2775,13 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(given["advisory"], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
                                              for lens in ("astra", "kimi")])
         self.assertIn(json.dumps(handed)[1:-1], args)
-        given, _ = asked_with(dict(replayed, advisory_content_id="sha256:" + "0" * 64))
+        given, args = asked_with(dict(replayed, advisory_content_id="sha256:" + "0" * 64))
+        self.assertEqual(given["advisory"], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
+                                             for lens in ("astra", "kimi")])
         self.assertEqual([t for t in given["texts"] if t["trust"] == "advisory"], [])
+        self.assertIn(json.dumps(handed)[1:-1], args)
         # A case that carries reads, an empty map included, and names no content they are of is not of this set.
-        for untied in (dict(case, advisory=reads), dict(case, advisory={})):
+        for untied in (dict(case, advisory={}), dict(case, advisory=reads)):
             with self.assertRaises(job.Stop) as stopped:
                 asked_with(untied)
             self.assertEqual(stopped.exception.code, "not_this_set")
