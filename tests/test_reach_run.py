@@ -228,12 +228,36 @@ class Select(unittest.TestCase):
 
     def test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one(self):  # issue 2107
         low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    def test_low(self):\n        self.assertTrue(self.PATH)\n"
-        # The later binding of `Low`, in a function, is a class that is no TestCase.
-        sub = ("from tests.test_low import Low\n\n\nclass Sub(Low):\n    PATH = 'config/sub.json'\n\n\n"
-               "def later():\n    from pkg.other import Low\n    return Low\n")
-        files = {"tests/test_low.py": low, "tests/test_sub.py": sub, "pkg/other.py": "class Low:\n    pass\n"}
-        with tree(files) as at:
-            self.assertEqual(reach_run.select(pathlib.Path(at), ("config/sub.json",), {}), ["tests.test_sub.Sub"])
+        # The later binding of `Low`, in a function, is a class that is no TestCase, in a module named before the
+        # TestCase's or after it.
+        for package in ("pkg", "zpkg"):
+            sub = ("from tests.test_low import Low\n\n\nclass Sub(Low):\n    PATH = 'config/sub.json'\n\n\n"
+                   "def later():\n    from %s.other import Low\n    return Low\n" % package)
+            files = {"tests/test_low.py": low, "tests/test_sub.py": sub, package + "/other.py": "class Low:\n    pass\n"}
+            with self.subTest(package=package), tree(files) as at:
+                self.assertEqual(reach_run.select(pathlib.Path(at), ("config/sub.json",), {}), ["tests.test_sub.Sub"])
+
+    def test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files(self):  # issue 2107
+        # A's base is test_b's TestCase or, through a function never called, test_c's Base, which derives from A.
+        a = ("def later():\n    from tests.test_c import Base\n    return Base\n\n\n"
+             "if True:\n    from tests.test_b import Base\n\n\nclass A(Base):\n    def test_a(self):\n        pass\n")
+        b = "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n"
+        c = "from tests.test_a import A\n\n\nclass Base(A):\n    def test_c(self):\n        pass\n"
+        files = {"tests/test_a.py": a, "tests/test_b.py": b, "tests/test_c.py": c}
+        rels = list(files)
+        for order in [rels[n:] + rels[:n] for n in range(3)] + [(rels[n:] + rels[:n])[::-1] for n in range(3)]:
+            with self.subTest(order=order):
+                cases, _ = reach_run._cases({rel: ast.parse(files[rel]) for rel in order})
+                self.assertEqual(cases, {("tests/test_a.py", "A"), ("tests/test_c.py", "Base")})
+
+    def test_a_base_named_in_more_scopes_than_are_read_may_be_a_case(self):  # issue 2107
+        for scopes, case in ((reach_run.BINDINGS, False), (reach_run.BINDINGS + 1, True)):
+            text = "".join("def f%d():\n    from unittest.m%d import Mixin\n\n\n" % (n, n) for n in range(scopes))
+            with self.subTest(scopes=scopes):
+                cases, bases = reach_run._cases({"tests/test_many.py": ast.parse(
+                    text + "class Many(Mixin):\n    def test_it(self):\n        pass\n")})
+                self.assertEqual(cases, {("tests/test_many.py", "Many")} if case else set())
+                self.assertEqual(len(bases[("tests/test_many.py", "Many")]), 1 if case else scopes)
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"

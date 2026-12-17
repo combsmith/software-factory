@@ -37,6 +37,7 @@ BUDGET = 4 * 60         # seconds from the start after which no new run of the t
 RUN_SECONDS = 3 * 60    # one run's own limit: a run cut there is said as cut, never as red
 WORKERS = 4             # runs at once, a hosted runner's cores
 SECONDS = 300           # for the export
+BINDINGS = 8            # the modules a base's name is read through
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
 UNITTEST = "import os, sys\nsys.path.append(os.getcwd())\nimport unittest\nunittest.main(module=None)\n"
 # The only names of the environment the head's tests are given, beside AS_THE_SHARDS and a TMPDIR of their own.
@@ -187,7 +188,11 @@ def _cases(parsed: dict) -> tuple:
             if first not in bound:    # a name bound some other way, or a call, may be a TestCase; object is not
                 found[key].append("" if chain == "object" else (None, chain))
                 continue
-            # A name bound in two scopes may be either module: each is a base, so the class is a case if one is.
+            # A name bound in two scopes may be either module: each is a base, so the class is a case if one is. Past
+            # BINDINGS, it is unknown.
+            if len(bound[first]) > BINDINGS:
+                found[key].append((None, chain))
+                continue
             for named in sorted(bound[first]):
                 module, _, name = (named + ("." + rest if rest else "")).rpartition(".")
                 if module.split(".")[0] == "unittest":
@@ -199,22 +204,21 @@ def _cases(parsed: dict) -> tuple:
         return found[key]
 
     # (whether a class derives from a TestCase, whether it has a test method). An imported base not found may be a
-    # TestCase; one on a cycle, or a unittest non-TestCase, is not. A stack, so long chains cannot fail.
+    # TestCase; a unittest non-TestCase is not. Carried to subclasses until fixed, so no cycle hides one (issue 2107).
+    subclasses, waiting = {}, list(classes)
     for key in classes:
-        stack, open_ = [key], set()
-        while stack:
-            top = stack[-1]
-            if top in known:
-                stack.pop()
-            elif top not in open_:
-                open_.add(top)
-                stack += [base for base in bases(top) if base in classes and base not in known and base not in open_]
-            else:
-                both = [known.get(base, (base != "" and base not in classes, False)) for base in bases(top)]
-                known[top] = (any(case for case, _ in both), any(tests for _, tests in both) or any(
-                    isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
-                    for item in classes[top].body))
-                stack.pop()
+        for base in bases(key):
+            subclasses.setdefault(base, []).append(key)
+        known[key] = (any(base != "" and base not in classes for base in bases(key)), any(
+            isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
+            for item in classes[key].body))
+    while waiting:
+        base = waiting.pop()
+        for key in subclasses.get(base, ()):
+            carried = (known[key][0] or known[base][0], known[key][1] or known[base][1])
+            if carried != known[key]:
+                known[key] = carried
+                waiting.append(key)
     return {key for key in classes if all(known[key])}, found
 
 

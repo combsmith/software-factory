@@ -22,6 +22,8 @@ LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_cl
 BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 BASES = ("tests.test_reach_run.Select.test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one",)
+CYCLE = ("tests.test_reach_run.Select.test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files",)
+MANY = ("tests.test_reach_run.Select.test_a_base_named_in_more_scopes_than_are_read_may_be_a_case",)
 SHAS = ("tests.test_reach_run.Main.test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options",)
 FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_line",)
 MAIN = ("tests.test_reach_run.Main.test_a_change_s_red_test_is_named_and_the_job_stays_green",)
@@ -201,7 +203,7 @@ MUTANTS = [
     ("an edited base does not carry its edit to its subclasses", "tools/reach_run.py",
      "and (node.name in edits or _reaches(", "and (_reaches(", INHERITED),
     ("a test method only a base defines is not seen", "tools/reach_run.py",
-     "any(tests for _, tests in both) or any(", "False or any(", CLASSES),
+     "known[key][1] or known[base][1])", "known[key][1])", CLASSES),
     ("a class of test methods that is no TestCase is named", "tools/reach_run.py",
      "    return {key for key in classes if all(known[key])}, found\n",
      "    return {key for key in classes if known[key][1]}, found\n", CLASSES),
@@ -211,9 +213,9 @@ MUTANTS = [
     ("a base in another test module is not found", "tools/reach_run.py",
      "found[key].append((paths.get(module), name))", "found[key].append((None, name))", CLASSES),
     ("a base not found is a TestCase", "tools/reach_run.py",
-     'known.get(base, (base != "" and base not in classes, False))', "known.get(base, (True, False))", CLASSES),
+     'any(base != "" and base not in classes for base in', "any(base not in classes for base in", CLASSES),
     ("a base not found is no TestCase, though its class has its own test", "tools/reach_run.py",
-     'known.get(base, (base != "" and base not in classes, False))', 'known.get(base, (base == "unittest", False))', CLASSES),
+     'any(base != "" and base not in classes for base in', 'any(base == "unittest" for base in', CLASSES),
     ("an async test method is not seen", "tools/reach_run.py",
      "isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))", "isinstance(item, ast.FunctionDef)", CLASSES),
     ("a class named as the base it imports is its own base", "tools/reach_run.py",
@@ -234,4 +236,14 @@ MUTANTS = [
      "read.setdefault(rel, {n: {m} for n, m in imports(parsed[rel], rel).items()})", BASES),
     ("a class's base named in two scopes is read as one of its modules", "tools/reach_run.py",
      "            for named in sorted(bound[first]):\n", "            for named in sorted(bound[first])[:1]:\n", BASES),
+    ("a class's base named in two scopes is read as the last of its modules", "tools/reach_run.py",
+     "            for named in sorted(bound[first]):\n", "            for named in sorted(bound[first])[-1:]:\n", BASES),
+    ("a class is answered before its bases' answers have all reached it", "tools/reach_run.py",
+     "                waiting.append(key)\n", "                pass\n", CYCLE),
+    ("a TestCase base in the tests makes no subclass a case", "tools/reach_run.py",
+     "known[key][0] or known[base][0],", "known[key][0],", CYCLE),
+    ("a name bound in any number of scopes is read through each", "tools/reach_run.py",
+     "            if len(bound[first]) > BINDINGS:\n", "            if False:\n", MANY),
+    ("a name bound in as many scopes as are read is unknown", "tools/reach_run.py",
+     "            if len(bound[first]) > BINDINGS:\n", "            if len(bound[first]) >= BINDINGS:\n", MANY),
 ]
