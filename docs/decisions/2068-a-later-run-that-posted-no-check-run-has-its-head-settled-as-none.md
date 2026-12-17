@@ -6,18 +6,18 @@ Status: accepted. 2026-12-17, the Solution Architect; issue 2002. Extends decisi
 
 | What | Decided |
 |---|---|
-| The read | A Run's head is the commit of the check run its apply landed, read by the check run's node id (trial P-90). Only a Run `later` compares is read, as decision 1994 needs no head of another. |
+| The read | A Run's head is the commit of the check run its apply landed, read by the check run's node id (trial P-90). Only a Run `later` compares is read. |
 | Settled none | A Run whose `applied/1` is none, as `recorded` settled it, or holds no `create_check_run` applied or already applied, has the head none. |
-| Not known | A check run the record names that GitHub does not answer whole raises `Unanswered`, so the date is skipped. Two heads for one Run do too. |
+| Not known | A check run GitHub does not answer whole skips the date. So do two heads for one Run and a landed check run with no node id: neither is named settled, so each is transient (decision 1994). |
 | The earlier Run | A Run with annotations posted them on its check run, so its head settled as none skips the date. |
 | The later Run | A later Run whose head is none is compared with nothing: its annotations' answers are none, as after a force push. |
 | The amended row | A head absent from the map skips the date; a later Run's head given as none maps nothing. |
 
-`adapters/closed.py` `posted_on` and `later` hold the exact form. Limits: a Run with no effects is exactly a Run that acted on nothing or dropped its Findings. So for most of those, what became of an earlier annotation is never read. A head kept by apply itself is issue 2064.
+`adapters/closed.py` `posted_on` and `later` hold the exact form. Limits: a Run that landed no check run is mostly one that acted on nothing or dropped its Findings. So most of their outcomes are never read. The later Run is the first of the next content, even where a re-run of that content landed a check run. A head kept by apply itself is issue 2064.
 
 ## Why
 
-Since decision 1994, a Run given no head skipped its date. A later Run posts a check run only when it lands a non-gating Finding, so most later Runs never have one. Of five review Runs on 2026-12-17, four landed no effect and one only a review. No other record names a head, so those dates would never be written. A second route, the review's commit, was rejected: no trial grounds it.
+Since decision 1994, a Run given no head skipped its date. A later Run posts a check run only when it lands a non-gating Finding, so most later Runs never have one. Of five review Runs on 2026-12-17, none landed a check run, so those dates would never be written. A second route, the review's commit, was rejected: no trial grounds it.
 
 ## Boundaries
 
@@ -26,6 +26,9 @@ Since decision 1994, a Run given no head skipped its date. A later Run posts a c
 | A Run's head is its landed check run's commit, as the trial read it after a force push | `tests/test_adapters.py::PushedLines.test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it`, `adapters/closed.py`; mutant: "a check run named twice by one Run is read twice" |
 | Only a Run that is compared has its head read | `tests/test_adapters.py::PushedLines.test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it`, `adapters/closed.py`; mutant: "every Run's head is read, compared or not" |
 | A check run already applied has landed | `tests/test_adapters.py::PushedLines.test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it`, `adapters/closed.py`; mutant: "a check run already applied is read as not landed" |
+| An annotation on a check run that did not land is not the Run's own | `tests/test_adapters.py::PushedLines.test_a_run_that_landed_no_check_run_has_its_head_settled_as_none`, `adapters/closed.py`; mutant: "an annotation on a check run that did not land is the Run's own" |
+| Two heads or more for one Run skip the date | `tests/test_adapters.py::PushedLines.test_a_check_run_github_does_not_answer_whole_skips_the_date`, `adapters/closed.py`; mutant: "a Run's check runs on three heads give one" |
+| A check run's answer must echo its id and give a full commit | `tests/test_adapters.py::PushedLines.test_a_check_run_github_does_not_answer_whole_skips_the_date`, `adapters/closed.py`; mutant: "a check run's answer with no id is read as its own" |
 | Two check runs of one Run on one head give it | `tests/test_adapters.py::PushedLines.test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it`, `adapters/closed.py`; mutant: "two check runs of one Run on one head skip the date" |
 | The read asks for the check run's commit | `tests/test_adapters.py::PushedLines.test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it`, `adapters/closed.py`; mutant: "a check run's commit is not asked for" |
 | A Run compared twice has its head read once | `tests/test_adapters.py::PushedLines.test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it`, `adapters/closed.py`; mutant: "a Run compared twice has its head read twice" |

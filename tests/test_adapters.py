@@ -12744,9 +12744,12 @@ class PushedLines(unittest.TestCase):
         found = [check_run_read(posted["id"], posted), check_run_read("CR_kwDOA8", check_run_on("CR_kwDOA8", self.SECOND)),
                  check_run_read("CR_kwDOAA", check_run_on("CR_kwDOAA", self.THIRD)),
                  check_run_read("CR_kwDOAB", check_run_on("CR_kwDOAB", self.THIRD))]
-        self.assertEqual(closed.posted_on(github.Replay(found), read),
-                         {self.RUN: body("P-90", 1)["head"]["sha"], self.LATER: self.SECOND, "r_01JA8Z": self.THIRD})
-        self.assertIn("checkSuite { commit { oid } }", closed.CHECK_RUN)     # the field the fixture answers is asked for
+        asked = github.Replay(found)
+        self.assertEqual((closed.posted_on(asked, read), asked._left),
+                         ({self.RUN: body("P-90", 1)["head"]["sha"], self.LATER: self.SECOND, "r_01JA8Z": self.THIRD}, []))
+        # The fields the fixture answers are those asked for.
+        self.assertIn("node(id: $id) { __typename ... on CheckRun { id checkSuite { commit { oid } } } }",
+                      " ".join(closed.CHECK_RUN.split()))
         self.assertEqual(closed.posted_on(Silent(self), None), {})
 
     def test_a_run_that_landed_no_check_run_has_its_head_settled_as_none(self):
@@ -12760,6 +12763,10 @@ class PushedLines(unittest.TestCase):
             found = github.Replay([check_run_read("CR_kwDOA7", check_run_on("CR_kwDOA7", self.FIRST))])
             self.assertEqual(closed.posted_on(found, self.pair("CR_kwDOA7", later)),
                              {self.RUN: self.FIRST, self.LATER: None}, later)
+        # An annotation on a check run that did not land is not the Run's: it is compared with nothing, and no head read.
+        read = [self.landed(self.RUN, ("create_check_run", "failed", "CR_kwDOA7")), self.pair(None)[1]]
+        self.assertEqual((closed.posted_on(Silent(self), read), closed.later(Silent(self), self.REPO, {}, read, {})),
+                         ({}, {}))
 
     def test_a_check_run_github_does_not_answer_whole_skips_the_date(self):
         on = check_run_on("CR_kwDOA7", self.FIRST)
@@ -12768,6 +12775,8 @@ class PushedLines(unittest.TestCase):
                   check_run_read("CR_kwDOA7", None), check_run_read("CR_kwDOA7", on, more={"errors": [{}]}),
                   check_run_read("CR_kwDOA7", dict(on, __typename="CheckSuite")),
                   check_run_read("CR_kwDOA7", dict(on, id="CR_kwDOA8")),
+                  check_run_read("CR_kwDOA7", {k: v for k, v in on.items() if k != "id"}),
+                  check_run_read("CR_kwDOA7", dict(on, checkSuite={"commit": {"oid": "g" * 40}})),
                   check_run_read("CR_kwDOA7", dict(on, checkSuite={"commit": {"oid": self.FIRST[:7]}})),
                   check_run_read("CR_kwDOA7", dict(on, checkSuite={"commit": None})),
                   dict(check_run_read("CR_kwDOA7", on), response={"status": 200, "headers": {}, "body": "x"})]
@@ -12785,6 +12794,13 @@ class PushedLines(unittest.TestCase):
         with self.assertRaises(github.Unanswered):     # two check runs of one Run on two heads
             closed.posted_on(asked, [self.landed(self.RUN, ("create_check_run", "applied", "CR_kwDOA7"),
                                                  ("create_check_run", "applied", "CR_kwDOA8")), self.pair(None)[1]])
+        self.assertEqual(asked._left, [])
+        asked = github.Replay([check_run_read("CR_kwDOA7", on),
+                               check_run_read("CR_kwDOA8", check_run_on("CR_kwDOA8", self.SECOND)),
+                               check_run_read("CR_kwDOA9", check_run_on("CR_kwDOA9", self.THIRD))])
+        with self.assertRaises(github.Unanswered):     # three, on three heads
+            closed.posted_on(asked, [self.landed(self.RUN, *[("create_check_run", "applied", "CR_kwDOA%d" % n)
+                                                            for n in (7, 8, 9)]), self.pair(None)[1]])
         self.assertEqual(asked._left, [])
 
 

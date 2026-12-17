@@ -537,8 +537,10 @@ def _answers(where, found, shown) -> dict:
 
 
 def _owned(applied) -> list:
-    """A Run's own Findings: each by its derived id, an annotation on a check run it posted (issue 2075)."""
-    posted = {e["key"] for e in (applied or {}).get("effects", ()) if e["type"] == "create_check_run"}
+    """A Run's own Findings: each by its derived id, an annotation on a check run it posted (issue 2075), one that
+    landed (decision 2068)."""
+    posted = {e["key"] for e in (applied or {}).get("effects", ())
+              if e["type"] == "create_check_run" and e["state"] in LANDED}
     return [f for f in (applied or {}).get("findings", ()) if f["id"] == finding_id(f["source"]["lens"], f["surface"])
             and (f["surface"]["type"] != "annotation" or f["surface"]["key"].rpartition(":")[0] in posted)]
 
