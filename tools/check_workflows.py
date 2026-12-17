@@ -1653,11 +1653,16 @@ def release_problems(text: str, root: pathlib.Path = ROOT) -> list:
     `factory-release`, granted `contents: read` alone, one at a time; its steps RELEASE_ORDER, each given exactly what
     RELEASE_GIVEN says. Every other spelling is refused: a check reads what it names, never what it can guess."""
     try:
-        maintainer = json.loads((root / "config" / "controller.json").read_text())["accounts"]["maintainer"]["id"]
-    except (OSError, ValueError, KeyError, TypeError):
-        maintainer = None
-    if type(maintainer) is not int:
+        accounts = json.loads((root / "config" / "controller.json").read_text())["accounts"]
+        maintainer = accounts["maintainer"]["id"]
+        others = [one.get("id") for name, held in accounts.items() if name != "maintainer"
+                  for one in (held if isinstance(held, list) else [held]) if isinstance(one, dict)]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        maintainer, others = None, []
+    if type(maintainer) is not int or maintainer < 1:
         return ["config/controller.json names no Maintainer's account, so no dispatcher of a release can be held"]
+    if maintainer in others:
+        return ["config/controller.json gives the Maintainer another account's id, so no dispatcher of a release can be held"]
     entries, bad = read(text)
     if bad:
         return ["line %d is not in the narrow form" % bad[0]]

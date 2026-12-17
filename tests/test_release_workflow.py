@@ -15,6 +15,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIVE = (ROOT / ".github" / "workflows" / "release.yml").read_text()
 STEP_ENV = "          RELEASE_TOKEN: ${{ steps.mint.outputs.token }}\n"
 UPLOAD_STEP = "      - if: always()\n        uses: actions/upload-artifact@"
+ACCOUNTS = json.loads((ROOT / "config" / "controller.json").read_text())["accounts"]
+DISPATCHER = "github.actor_id == '%d'" % ACCOUNTS["maintainer"]["id"]
 
 
 def caught(problems: list, words: str) -> bool:
@@ -70,10 +72,9 @@ class Shape(unittest.TestCase):
                                     "only when FACTORY_RELEASE_AUTO is true"),
             # Record 2113: a dispatch is the Maintainer's account's alone, by its id, and the job runs on a first
             # attempt alone, for a re-run keeps the dispatcher's id; a refused dispatch reaches no schedule.
-            "a dispatch by any account": (LIVE.replace(" && github.actor_id == '36422719'", ""),
-                                          "on the Maintainer's dispatch"),
-            "a dispatch by the workflow's own token": (LIVE.replace("github.actor_id == '36422719'",
-                                                                    "github.actor_id == '41898282'"),
+            "a dispatch by any account": (LIVE.replace(" && " + DISPATCHER, ""), "on the Maintainer's dispatch"),
+            "a dispatch by the workflow's own token": (LIVE.replace(DISPATCHER, "github.actor_id == '%d'"
+                                                                    % ACCOUNTS["workflow_token"]["id"]),
                                                        "on the Maintainer's dispatch"),
             "a re-run": (LIVE.replace("github.run_attempt == '1' && ", ""), "on a first attempt"),
             "a refused dispatch on the schedule's branch": (LIVE.replace("(github.event_name == 'schedule' && ", "("),
@@ -153,21 +154,35 @@ class Shape(unittest.TestCase):
                                 (why, check_workflows.release_problems(text)))
 
     def test_the_dispatcher_is_the_maintainer_the_configuration_names(self):
-        # Record 2113: the id is read from config/controller.json, so another Maintainer there refuses the live file,
-        # and a configuration that names none refuses any.
-        with tempfile.TemporaryDirectory() as d:
-            root = pathlib.Path(d)
-            (root / "config").mkdir()
-            (root / ".github" / "workflows").mkdir(parents=True)
-            (root / ".github" / "workflows" / "release.yml").write_text(LIVE)
-            held = json.loads((ROOT / "config" / "controller.json").read_text())
-            for maintainer, said in ((held["accounts"]["maintainer"]["id"] + 1, "on the Maintainer's dispatch"),
-                                     (None, "names no Maintainer's account")):
-                with self.subTest(maintainer=maintainer):
-                    held["accounts"]["maintainer"]["id"] = maintainer
-                    (root / "config" / "controller.json").write_text(json.dumps(held))
+        # Record 2113: the id is read from config/controller.json. Another Maintainer there passes a file that names
+        # him and refuses the live file; an id that is none, no account's or another account's refuses any.
+        mine = ACCOUNTS["maintainer"]["id"]
+        cases = [(mine + 1, None, None), (mine + 1, LIVE, "on the Maintainer's dispatch"),
+                 (None, None, "names no Maintainer's account"), (0, None, "names no Maintainer's account"),
+                 (True, None, "names no Maintainer's account"),
+                 (ACCOUNTS["workflow_token"]["id"], None, "another account's id"),
+                 (ACCOUNTS["approver"]["id"], None, "another account's id"),
+                 (ACCOUNTS["lenses"][0]["id"], None, "another account's id"),
+                 ("{", None, "names no Maintainer's account"), ("", None, "names no Maintainer's account")]
+        for maintainer, release, said in cases:
+            with self.subTest(maintainer=maintainer, said=said):
+                with tempfile.TemporaryDirectory() as d:
+                    root = pathlib.Path(d)
+                    (root / "config").mkdir()
+                    (root / ".github" / "workflows").mkdir(parents=True)
+                    named = LIVE.replace(DISPATCHER, "github.actor_id == '%s'" % maintainer)
+                    (root / ".github" / "workflows" / "release.yml").write_text(LIVE if release else named)
+                    if maintainer == "{":
+                        (root / "config" / "controller.json").write_text("{")
+                    elif maintainer != "":       # "" leaves the file out
+                        held = json.loads((ROOT / "config" / "controller.json").read_text())
+                        held["accounts"]["maintainer"]["id"] = maintainer
+                        (root / "config" / "controller.json").write_text(json.dumps(held))
                     found = [p for p in check_workflows.run(root) if p.startswith(".github/workflows/release.yml: ")]
-                    self.assertTrue(caught(found, said), found)
+                    if said is None:
+                        self.assertEqual(found, [])
+                    else:
+                        self.assertTrue(caught(found, said), found)
 
     def test_only_release_yml_names_the_release_jobs_environment_key_token_or_step(self):
         with tempfile.TemporaryDirectory() as d:
