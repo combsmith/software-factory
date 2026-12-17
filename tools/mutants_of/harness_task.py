@@ -269,4 +269,7 @@ MUTANTS = [
     ("a replay's read of another content is told as missing", 'harness/task.py',
      '"status": "unread", "reason": OTHER_CONTENT}',
      '"status": "unread", "reason": "advice_missing"}', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    ("a replay's refused read is told by the string it was handed", 'harness/task.py',
+     '"status": "unread", "reason": OTHER_CONTENT}',
+     '"status": "unread", "reason": advised[lens]}', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
 ]

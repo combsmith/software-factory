@@ -2771,10 +2771,20 @@ class EvalJob(unittest.TestCase):
         given, args = asked_with(dict(case, advisory=reads, **tie))
         self.assertEqual(given["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
                                              {"lens": "kimi", "status": "incomplete", "reason": "cut_short"}])
-        given, args = asked_with(dict(case, advisory=reads, advisory_content_id="sha256:" + "0" * 64))
+        ours = case["facts"]["content_id"]
+        near = ours[:-1] + ("1" if ours[-1] == "0" else "0")
+        given, args = asked_with(dict(case, advisory=reads, advisory_content_id=near))
         self.assertEqual(given["advisory"], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
                                              for lens in ("astra", "kimi")])
         self.assertIn(json.dumps(handed)[1:-1], args)
+        # Only a Lens with a recording is refused; one with none is missing, as it would be in any case.
+        given, _ = asked_with(dict(case, advisory={"astra": empty}, advisory_content_id=near))
+        self.assertEqual(given["advisory"], [{"lens": "astra", "status": "unread", "reason": "advice_not_the_content"},
+                                             {"lens": "kimi", "status": "unread", "reason": "advice_missing"}])
+        # The Task tells a refused Lens by the code alone, whatever string it is handed.
+        self.assertEqual(task.advisory_of({"astra": "advice_missing"}, ["astra"], {"content_id": ours}, "r_00000000000000A1",
+                                          "factory/v0.1.0"),
+                         ([], [{"lens": "astra", "status": "unread", "reason": "advice_not_the_content"}]))
         given, args = asked_with(dict(replayed, advisory_content_id="sha256:" + "0" * 64))
         self.assertEqual(given["advisory"], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
                                              for lens in ("astra", "kimi")])
