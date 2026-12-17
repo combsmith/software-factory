@@ -2566,8 +2566,8 @@ class Job(unittest.TestCase):
                            ("opening_unowned", "environment")):
             with Dispatch(recovers=why) as sent:
                 record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
-            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
-                             ((fault, why if why != "opening_unowned" else "refusal_unowned"), [], []), why)
+            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order, record["effects"][0]["reason"]),
+                             ((fault, why if why != "opening_unowned" else "refusal_unowned"), [], [], why), why)
         # With no work branch, nothing was pushed: the Role's attempt, and no recovery is asked (decision 2079).
         with Dispatch() as sent:
             record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]),

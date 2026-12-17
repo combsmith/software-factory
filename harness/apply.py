@@ -296,7 +296,7 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         said, why = open_draft.recovered(work["reader"], dict(said, commit=work["branch_head"]),
                                          _others(work["runs"], admit["run"], github_run), role["name"])
         if why is not None:
-            return None, _owned(why)
+            return None, _owned(why) + (why,)
         told[OPENED] = said
     return told, None
 
@@ -730,8 +730,8 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
             return record, outcome(admit, record, pushed)
     told, refused = _dispatch(admit, result, head, work, role, config["github_run"])
     if refused is not None:
-        record = applied(admit, result, [], role, refused=refused[1])
-        return record, outcome(admit, record, refused)
+        record = applied(admit, result, [], role, refused=refused[-1])
+        return record, outcome(admit, record, refused[:2])
     # When the Run began: its record's start, or, while it is listed before its name, its run's creation (decision
     # 0036). Neither read, a comment on the item cannot be recovered, and is refused as unreadable.
     since = next((r["started_at"] for r in runs if r["run"] == admit["run"]), None)
