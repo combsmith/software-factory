@@ -1,4 +1,4 @@
-# 9999. The identity hook reads every gh command but a known read as a write
+# 2134. The identity hook reads every gh command but a known read as a write
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 1949. Amends the Limits of decision 1951: a write gh gives no kind no longer passes alone. 0005 and 0041 stand.
 
