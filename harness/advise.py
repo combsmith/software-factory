@@ -279,7 +279,9 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         if request["act"] == "create" and type(status) is int and 400 <= status < 500:     # a 5xx may have stored it
             sent.append(UNSTORED)
         body = answer.get("body")
-        if isinstance(body, dict) and body.get("model", told["model"]) != told["model"]:
+        # An ended answer that names no model is not shown to be the pinned one's, whatever its reason (issue 2083).
+        named = None if advice.has_ended(told, answer) else told["model"]
+        if isinstance(body, dict) and body.get("model", named) != told["model"]:
             sent.append(ANOTHER)    # any answer, ended or not: no prices for it
         return answer
 
@@ -532,8 +534,6 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
-            if result["reason"] == "not_the_model":
-                spent[2] = None     # another model's prices: no bound
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
             with gate:

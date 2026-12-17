@@ -1194,6 +1194,16 @@ class Advise(unittest.TestCase):
         other = completion()
         other["body"]["model"] = "another model"
         self.assertEqual(spent(advised([response(), other])[1]), (2, None))     # a chat answer, after a billed reader
+        # So is an ended answer that names no model, though it was cut short (issue 2083).
+        short, long_ = response("incomplete", ""), completion()
+        del short["body"]["model"], long_["body"]["model"]
+        long_["body"]["choices"][0]["finish_reason"] = "length"
+        for unnamed, lens in (([short, completion()], "astra"), ([response(), long_], "kimi")):
+            results, azure_, _ = advised(unnamed)
+            self.assertEqual((results[lens]["reason"], spent(azure_)), ("cut_short", (2, None)), unnamed)
+        # Not an answer that has not ended: a rate limit that names no model is the pinned reader's, whatever it says.
+        limited = dict(LIMITED, body=dict(LIMITED["body"], status="completed"))
+        self.assertEqual(spent(advised([limited, response(), completion()])[1]), (3, round(billed["astra"] + billed["kimi"], 6)))
         # So is a reader shown another model before its answer named its own, or that has no Result after it.
         self.assertEqual(spent(advised([response("queued", "", model="another-model"), response(), completion()])[1]),
                          (2, None))
