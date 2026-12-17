@@ -1393,12 +1393,14 @@ class Advise(unittest.TestCase):
         free, over = concurrent.futures.Future(), concurrent.futures.Future()
         self.addCleanup(lambda: free.done() or free.set_result(None))
         self.assertIs(advise.together([lambda: None, lambda: free.result(timeout=5)], 0.05), False)
-        self.assertIs(advise.together([lambda: None], 0), True)
+        self.assertIs(advise.together([lambda: None]), True)
+        asked = threading.Event()
 
         def stuck(request: dict):
             # Kimi's host never answers its first ask; astra is answered. Freed, kimi is told to ask again.
             if request["act"] != "chat":
                 return response()
+            asked.set()
             free.result(timeout=30)
             return dict(LIMITED, body={"usage": {"total_tokens": 0}})
 
@@ -1410,7 +1412,10 @@ class Advise(unittest.TestCase):
                     over.set_result(None)
             waited.append(seconds)
             lanes[0]()      # astra's lane ends first, however slow the machine: the wait is for kimi's alone
-            return advise.together([last], 0.05)
+            # Kimi's lane has sent its first ask before the wait begins, however late its thread starts.
+            threading.Thread(target=last, daemon=True).start()
+            self.assertTrue(asked.wait(30))
+            return advise.together([lambda: over.result(timeout=30)], 0.05)
         with tempfile.TemporaryDirectory() as where:
             base, waited, clock = pathlib.Path(where), [], Clock()
             folder(base)
@@ -1433,6 +1438,37 @@ class Advise(unittest.TestCase):
         # A step whose lanes all ended is not closed, whatever its runner answers but False.
         results, _, _ = advised([response(), completion()], apart=lambda lanes, _: [lane() for lane in lanes] and None)
         self.assertEqual(codes(results), BOTH)
+
+    def test_lanes_that_never_end_are_waited_for_once_in_all(self):  # issue 2050
+        # Each lane is waited for only what is left of one shared wait, so hung lanes cannot hold the step past it.
+        def waits(seconds, *lasts, late=0) -> tuple:
+            now, joined, left = [100.0], [], list(lasts)
+
+            class Lane:
+                def __init__(self, target, args, daemon):
+                    self.ends, self.started = None if left[0] is None else now[0] + left[0], False
+                    left.pop(0)
+
+                def start(self) -> None:
+                    self.started = True
+
+                def join(self, timeout) -> None:
+                    joined.append(timeout if self.started else "not started")
+                    # The lane runs on a stand-in clock for its seconds, None for ever; the step wakes `late` after.
+                    now[0] = min(now[0] + timeout, float("inf") if self.ends is None else max(now[0], self.ends)) + late
+
+                def is_alive(self) -> bool:
+                    return self.ends is None or now[0] < self.ends
+            with mock.patch.object(advise, "threading", mock.Mock(Thread=Lane)), \
+                    mock.patch.object(advise, "time", mock.Mock(monotonic=lambda: now[0])):
+                return advise.together([lambda: None] * len(lasts), seconds), joined, now[0] - 100
+        self.assertEqual(waits(10, None, None), (False, [10, 0], 10))
+        self.assertEqual(waits(10, 4, None), (False, [10, 6], 10))
+        self.assertEqual(waits(10, 4.5, None, None), (False, [10, 5.5, 0], 10))
+        self.assertEqual(waits(10, None, None, late=2), (False, [10, 0], 14))
+        # A wait of nought closes on a lane still running, and on none that has ended.
+        self.assertEqual(waits(0, None), (False, [0], 0))
+        self.assertEqual(waits(0, 0, 0), (True, [0, 0], 0))
 
     def test_a_result_larger_than_apply_takes_is_not_written(self):  # issue 1846
         # A Result of exactly LARGEST bytes is written; one a byte longer is that reader's loss alone, its ask counted.
