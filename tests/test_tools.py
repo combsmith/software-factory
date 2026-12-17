@@ -21100,7 +21100,11 @@ elif "/issues/" in url:""", 1)
         listed = [e for e in grants["exchanges"] if e["request"]["call"] == "GET /orgs/combsmith/installations"][0]
         app = json.loads((ROOT / "config" / "apps.json").read_text())["apps"]["controller"]
         installation = [i["id"] for i in listed["response"]["body"]["installations"] if i["app_id"] == app["app_id"]][0]
-        ran = self.run_script()
+        was = os.umask(0o002)     # a loose umask, so OUT is private only by its own mode (issue 1988)
+        try:
+            ran = self.run_script()
+        finally:
+            os.umask(was)
         self.assertEqual(ran.returncode, 0, ran.stderr + ran.stdout)
         calls = self.calls()
         self.assertEqual([c["method"] for c in calls], ["POST"] + ["GET"] * 8 + ["DELETE"])
@@ -21142,7 +21146,7 @@ elif "/issues/" in url:""", 1)
         self.assertIn('"id": 3', texts["clean-7"])
         self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
         self.assertTrue(all(texts["redacted-%d" % n].strip() for n in range(1, 9)))
-        self.assertEqual(self.out.stat().st_mode & 0o777, 0o700)     # OUT is its user's alone (issue 1988)
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o700)     # OUT is its user's alone
 
     def test_an_issue_of_one_digit_or_of_nine_is_taken_and_read(self):
         # The bounds the refusals hold from outside, held from inside: each number is read as given.
