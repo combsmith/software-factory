@@ -18634,17 +18634,18 @@ class Mutants(unittest.TestCase):
             def measures(function, kept: set) -> bool:
                 """Whether a helper subtracts one clock reading from another, or judges a spend. A poll to a deadline fails
                 only on a hang (record 0027). Missed: a helper returning a reading for its caller to subtract."""
-                held = holds(function) | kept     # `kept`: what any method of the test's class holds on self
+                # `kept`: what any method of the test's class holds on self. Missed: a test subtracting them itself.
+                held = holds(function) | kept
                 return any((isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub)
                             and all(read(side) or dotted(side) in held for side in (n.left, n.right)))
                            or (isinstance(n, ast.Call) and clocked(n)) for n in ast.walk(function))
 
-            def timed_in(function, own: dict, seen: set) -> bool:
+            def timed_in(function, own: dict, kept: set, seen: set) -> bool:
                 """Whether a test reads the clock, or calls a method or module function that measures one (issue 2043)."""
                 if not seen:
                     if any(clocked(n) for n in ast.walk(function)):
                         return True
-                elif measures(function, {h for m in own.values() for h in holds(m) if h.startswith("self.")}):
+                elif measures(function, kept):
                     return True
                 seen.add(function)
                 bound = ({n.id for n in ast.walk(function) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
@@ -18659,18 +18660,19 @@ class Mutants(unittest.TestCase):
                         callee = functions[called.id]
                     else:
                         continue
-                    if callee not in seen and timed_in(callee, own, seen):
+                    if callee not in seen and timed_in(callee, own, kept, seen):
                         return True
                 return False
             for owner in [n for n in ast.walk(module) if isinstance(n, ast.ClassDef)]:
                 own = methods(owner)
+                kept = {h for m in own.values() for h in holds(m) if h.startswith("self.")}
                 for node in owner.body:
                     if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
                         continue
                     where = (file, owner.name, node.name)
                     if any("wall_clock" in ast.dump(d) for d in node.decorator_list):
                         marked.add(where)
-                    if timed_in(node, own, set()):
+                    if timed_in(node, own, kept, set()):
                         reads.add(where)
         marked, reads = set(), set()
         for path in sorted((ROOT / "tests").glob("test_*.py")):
@@ -18716,6 +18718,9 @@ class Mutants(unittest.TestCase):
                 def since(self):
                     return time.monotonic() - self.begun
 
+                def gap(self, start):
+                    return time.monotonic() - start
+
                 def windowed(self):
                     self.at = time.monotonic()
                     self.window = 5
@@ -18736,6 +18741,9 @@ class Mutants(unittest.TestCase):
 
                 def test_a_duration_on_self(self):
                     self.windowed()
+
+                def test_a_parameter_named_like_a_reading(self):
+                    self.gap(0)
 
                 def test_helper_through_a_helper(self):
                     through()
