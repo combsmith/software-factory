@@ -16,7 +16,7 @@ A push or an opening that is refused ends as its code's owner's fault, never as 
 | An opening that pushes nothing | Its recovery's code is read through `WHOSE` too, before any token |
 | Where the codes live | `adapters/base.py` holds the push's and the opening's own, `adapters/rules.py` `push_protected`, `adapters/effects.py` `token_refused` |
 
-Limits: a module that gives a new code is added to the test's table by hand. A later refusal that follows from the first is in `applied/1` alone.
+Limits: a module that gives a new code is added to the test's table by hand. A settings read in no shape stays the port's, as a read with no answer: one code holds both. A later refusal that follows from the first is in `applied/1` alone.
 
 ## Why
 

@@ -2423,16 +2423,21 @@ class Job(unittest.TestCase):
 
     def test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed(self):  # 2056
         data = a_bundle(changed("docs/a.md"))
-        for back, fault, code in (({"state": "refused", "reason": "opening_base_elsewhere"}, "person", None),
-                                  ({"state": "refused", "reason": "grant_check_outside"}, "person", None),
-                                  ({"state": "refused", "reason": "opening_base_moved"}, "superseded", None),
-                                  ({"state": "refused", "reason": "token_refused"}, "environment", None),
-                                  ({"state": "failed", "reason": "opening_closed"}, "environment", "effect_failed")):
+        later = ["submit_review", "create_check_run"]
+        # The same code ends as its owner's when refused, and as an Effect that failed when it failed; a refused
+        # credential sends nothing after it.
+        for back, fault, code, sent_after in (
+                ({"state": "refused", "reason": "opening_base_elsewhere"}, "person", None, later),
+                ({"state": "refused", "reason": "grant_check_outside"}, "person", None, later),
+                ({"state": "refused", "reason": "opening_base_moved"}, "superseded", None, later),
+                ({"state": "failed", "reason": "opening_base_moved"}, "environment", "effect_failed", later),
+                ({"state": "refused", "reason": "token_refused"}, "environment", None, []),
+                ({"state": "failed", "reason": "opening_closed"}, "environment", "effect_failed", later)):
             with Dispatch(opens=back) as sent:
                 record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
                                                     ("open_pull_request", [Opening().opening()]), work=a_work(data))
-            self.assertEqual((sent.order, ended["outcome"], ended["reason"]),
-                             (["push", "open"], fault, code or back["reason"]), back)
+            self.assertEqual((sent.order, ended["outcome"], ended["reason"], [k for _, k, _ in calls["written"]]),
+                             (["push", "open"], fault, code or back["reason"], sent_after), back)
 
     def test_the_bundle_is_taken_again_by_its_digest_before_anything_is_minted(self):  # issues 838, 314
         data = a_bundle(changed("docs/a.md"))
@@ -2526,6 +2531,10 @@ class Job(unittest.TestCase):
                 record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
                              ((fault, why), [], []), why)
+        # An opening recovered whole and refused at its write ends as that code's owner's too.
+        with Dispatch(opens={"state": "refused", "reason": "opening_base_moved"}) as sent:
+            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+        self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["open"], "superseded", "opening_base_moved"))
 
     def test_an_owners_ruling_is_recorded_whatever_its_result_writes(self):  # issue 389
         # The owner's ruling Run on the author's answer: its decision is recorded in applied/1, as the ruling the Kernel

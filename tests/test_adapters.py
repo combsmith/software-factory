@@ -11464,26 +11464,27 @@ class Push(unittest.TestCase):
         self.assertTrue(replay(moving, moved[9:10])["landed"])
 
     def test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is(self):
-        from adapters import settings
+        from adapters import opening, settings
         from guards import grant, judged, workflows
-        # Each module that gives a push's or an opening's code, and its codes' letters: every code is in the table, and
+        from harness import open_draft, push_loop, push as pushing
+        # Each module that gives a push's or an opening's code: every code with these letters is in the table, and
         # nothing else, so none is read with a default.
-        coded = {patch: r"(?:push|patch|bundle)_[a-z_]+", guard: r"push_[a-z_]+", push: r"push_[a-z_]+",
-                 grant: r"grant_[a-z_]+", workflows: r"settings_[a-z_]+", settings: r"[a-z_]+_unreadable",
-                 rules: r"push_list_unreadable|workflows_unreadable|push_protected",
-                 judged: r"contract_unreadable|consumer_manifest_unread", base: r"(?:push|opening)_[a-z_]+"}
-        codes = {value for module, letters in coded.items() for value in vars(module).values()
+        letters = r"(?:push|patch|bundle|opening|grant|settings|token|contract|consumer)_[a-z_]+|[a-z_]+_unread(?:able)?"
+        coded = (patch, guard, push, grant, workflows, settings, rules, judged, base)
+        codes = {value for module in coded for value in vars(module).values()
                  if type(value) is str and re.fullmatch(letters, value)}
-        self.assertEqual(set(push.WHOSE), codes | {effects.TOKEN_REFUSED})
-        # No code is written in place in any of them, where the table would not see it.
+        self.assertEqual(set(push.WHOSE), codes)
+        # No code is written in place in any of them, nor in the opening or a step that hands a code on, but three
+        # an opening fails on, which no table reads.
         import ast
-        for module, letters in coded.items():
+        failed = {"pulls_unreadable", open_draft.CLOSED, open_draft.NOT_CLOSED}
+        for module in coded + (opening, open_draft, push_loop, pushing):
             tree = ast.parse(pathlib.Path(module.__file__).read_text())
             written = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and type(node.value) is str
                        and re.fullmatch(letters, node.value)}
-            self.assertLessEqual(written, codes, module.__name__)
-        # Each code's owner, by its letters: a read in no shape is a person's Hold, never the Role's attempt, nor the
-        # environment's fault, which is a read with no answer alone.
+            self.assertLessEqual(written, codes | failed, module.__name__)
+        # Each code's owner, by its letters: the push's own tree read in no shape is a person's Hold, never the Role's
+        # attempt, nor the environment's fault, which is a read with no answer alone.
         self.assertEqual({code: owner for code, owner in push.WHOSE.items() if not code.startswith("grant_")}, {
             "bundle_unreadable": "role", "patch_does_not_apply": "role", "push_not_a_file": "role",
             "push_path_collision": "role", "push_reads_too_large": "role", "push_tree_unreadable": "person",
