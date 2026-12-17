@@ -2243,6 +2243,48 @@ class Identity(unittest.TestCase):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
             self.assertEqual(self.codes(command), "", command)
 
+    def test_every_gh_command_but_a_known_read_is_a_write_made_as_the_maintainer(self):
+        for command in ("gh pr comment 7 -b x", "gh pr close 7", "gh pr edit 7 --title x", "gh pr ready 7",
+                        "gh pr reopen 7", "gh issue create -t x -b y", "gh issue comment 7 -b x", "gh issue close 7",
+                        "gh issue edit 7 --add-label x", "gh label create x", "gh secret set X -b y",
+                        "gh workflow run x.yml", "gh run rerun 1", "gh repo edit --description x", "gh co 7",
+                        "gh alias set x 'pr comment'", "gh extension install o/r", "gh verb-gh-adds-later x",
+                        "gh -X PUT api repos/o/r/pulls/7/merge", "gh --method=PUT api repos/o/r/pulls/7/merge",
+                        "gh -R o/r api -X POST repos/o/r/issues", "gh api repos/o/r/issues -f title=x",
+                        # An option the hook does not know may take the next word: the verb after it is a write.
+                        "gh --body status pr comment 7", "gh pr --body view comment 7", "gh -X GET api repos/o/r"):
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
+            self.assertIn("account_not_maintainer", self.refused(command, FAKE_GH_USER="someone-else"), command)
+            self.assertEqual(self.codes(command), "", command)
+
+    def test_a_gh_command_that_writes_nothing_to_github_passes_as_the_machine_user(self):
+        for command in ("gh pr view 7", "gh pr list", "gh pr checks 7", "gh pr diff 7", "gh pr status",
+                        "gh issue view 7", "gh issue list", "gh issue status", "gh run view 1", "gh run list",
+                        "gh run watch 1", "gh release view v1", "gh release list", "gh repo view", "gh repo list",
+                        "gh workflow view x.yml", "gh workflow list", "gh label list", "gh auth status",
+                        "gh gist view 1", "gh gist list", "gh secret list", "gh variable list", "gh variable get X",
+                        "gh ruleset list", "gh ruleset view 1", "gh ruleset check", "gh cache list", "gh org list",
+                        "gh auth switch --user %s" % WHO["login"], "gh config get user -h github.com", "gh help pr",
+                        "gh version", "gh completion -s zsh", "gh search prs x", "gh status", "gh browse -n",
+                        "gh", "gh --version", "gh api repos/o/r", "gh pr --repo o/r view 7", "gh -R o/r pr view 7",
+                        "gh pr -Ro/r list", "gh --repo=o/r issue view 7", "gh --hostname github.com auth status"):
+            self.assertEqual(self.codes(command, FAKE_GH_USER=MACHINE), "", command)
+
+    def test_a_gh_write_to_another_host_is_refused_whoever_writes(self):
+        for command, extra in (("gh --hostname ghe.example api -X POST repos/o/r/issues", {}),
+                               ("gh api --hostname=ghe.example -X POST repos/o/r/issues", {}),
+                               ("gh pr comment -R ghe.example/o/r 7 -b x", {}),
+                               ("gh pr comment -Rghe.example/o/r 7 -b x", {}),
+                               ("gh pr comment --repo=https://ghe.example/o/r 7 -b x", {}),
+                               ("gh pr comment 7 -b x", {"GH_HOST": "ghe.example"}),
+                               ("gh pr comment 7 -b x", {"GH_REPO": "ghe.example/o/r"})):
+            self.assertIn("account_unreadable", self.refused(command, **extra), command)
+        for command, extra in (("gh pr comment -R o/r 7 -b x", {}), ("gh pr comment -R github.com/o/r 7 -b x", {}),
+                               ("gh --hostname GitHub.com api -X POST repos/o/r/issues", {}),
+                               ("gh pr comment 7 -b x", {"GH_HOST": "github.com", "GH_REPO": "o/r"}),
+                               ("gh pr view -R ghe.example/o/r 7", {}), ("gh pr view 7", {"GH_HOST": "ghe.example"})):
+            self.assertEqual(self.codes(command, **extra), "", command)
+
     APPROVAL = ("gh api -X POST repos/combsmith/software-factory/pulls/7/reviews -f commit_id=%s -f event=APPROVE "
                 "-f body='%s: verify green, no thread open'" % ("a" * 40, identity.APPROVAL_OPENS))
 
