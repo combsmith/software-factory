@@ -25,6 +25,9 @@ MUTANTS = [
      '              "advice_no_digest",\n', '', ('tests.test_steps.Apply.test_apply_tells_advice_withheld_and_a_failed_dependency_apart',)),
     ('applied/1 records no advisory Result not delivered', 'schemas/applied.schema.json',
      '              "advice_not_delivered",\n', '', ('tests.test_steps.Apply.test_apply_tells_advice_withheld_and_a_failed_dependency_apart',)),
+    # Issue 2046: a Result delivered with its digest but past what apply reads.
+    ('applied/1 records no advisory Result too large', 'schemas/applied.schema.json',
+     '              "advice_too_large",\n', '', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     ('applied/1 records no advisory Lens of a failed dependency', 'schemas/applied.schema.json',
      '              "dependency_failed",\n', '', ('tests.test_steps.Apply.test_apply_tells_advice_withheld_and_a_failed_dependency_apart',)),
 ]

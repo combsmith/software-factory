@@ -140,6 +140,7 @@
               "advice_missing",
               "advice_no_digest",
               "advice_not_delivered",
+              "advice_too_large",
               "dependency_failed",
               "advice_digest_differs",
               "advice_invalid",

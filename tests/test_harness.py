@@ -678,7 +678,8 @@ class Handed(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 (pathlib.Path(d) / "advice").mkdir()
                 self.wrote(pathlib.Path(d) / "advice", written, "sha256:" + hashlib.sha256(data).hexdigest())
-                self.assertEqual(FOUND in self.job(pathlib.Path(d), ON), told)
+                said = self.job(pathlib.Path(d), ON)
+                self.assertEqual((FOUND in said, '"reason": "advice_too_large"' in said), (told, not told))
         # A digest file with its digest and more after it is no digest, read through the job as through digest_of.
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "advice").mkdir()

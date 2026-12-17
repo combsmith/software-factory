@@ -395,11 +395,14 @@ MUTANTS = [
      '    if state in ("queued", "in_progress", "cancelled"):\n', ADVICE_TRIAL),
     # Decision 0224: apply takes each advisory Result by the digest advise wrote, and holds it to the admitted Run.
     ("apply takes an advisory Result of any size", ADVICE,
-     ' or not isinstance(digest, str) or len(data) > LARGEST:', ' or not isinstance(digest, str):', ADVICE_HELD),
+     '    if len(data) > LARGEST:', '    if False:', ADVICE_HELD),
     ("apply refuses an advisory Result of the most it reads", ADVICE,
-     ' or len(data) > LARGEST:', ' or len(data) >= LARGEST:', ADVICE_HELD),
+     '    if len(data) > LARGEST:', '    if len(data) >= LARGEST:', ADVICE_HELD),
     ("apply takes an advisory Result with no digest", ADVICE,
-     ' or not isinstance(digest, str) or ', ' or ', ADVICE_HELD),
+     ' or not isinstance(digest, str):\n', ':\n', ADVICE_HELD),
+    # Issue 2046: a Result delivered with its digest but past what apply reads has its own code.
+    ("an oversized advisory Result is recorded as missing", ADVICE,
+     'return None, "advice_too_large"', 'return None, "advice_missing"', ADVICE_HELD),
     ("apply takes an advisory Result that gives a key twice", ADVICE,
      'result = json.loads(data.decode("utf-8"), object_pairs_hook=_once)', 'result = json.loads(data.decode("utf-8"))',
      ADVICE_HELD),
