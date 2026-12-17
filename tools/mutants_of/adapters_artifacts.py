@@ -118,7 +118,8 @@ MUTANTS = [
     # a Lens thread's category and severity joined from its one Finding the Lens owns.
     ('a run listing none where one is required is whole', 'adapters/artifacts.py',
      '        return None, not required\n',
-     '        return None, True\n', ('tests.test_adapters.Recorded.test_a_lens_runs_applied_record_is_read_by_the_one_github_run_its_name_names',)),
+     '        return None, True\n', ('tests.test_adapters.Recorded.test_a_lens_runs_applied_record_is_read_by_the_one_github_run_its_name_names',
+                                  'tests.test_adapters.Artifacts.test_a_record_apply_uploaded_then_deleted_is_read_on_the_safe_side')),
     ('a record nested past what Python parses ends the pass', 'adapters/artifacts.py',
      '    except (ValueError, RecursionError):\n        return None, False\n',
      '    except ValueError:\n        return None, False\n', ('tests.test_adapters.Recorded.test_what_a_lens_recorded_that_cannot_be_read_is_not_whole',)),

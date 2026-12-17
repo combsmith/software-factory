@@ -2905,6 +2905,24 @@ class Artifacts(unittest.TestCase):
         expired = stored("o/r", 7, zipped, expired=True)[:1]
         self.assertEqual(artifacts.outcome(github.Replay(expired), "o/r", 7, self.RUN), (None, True))
 
+    def test_a_record_apply_uploaded_then_deleted_is_read_on_the_safe_side(self):  # decision 9071, issue 2071
+        # A finished job's token can still delete an artifact by name; the list then answers as P-104's did after it.
+        gone = exchanges("P-104")[8]
+
+        def listing(name: str):
+            found = copy.deepcopy(gone)
+            words = found["request"]["call"].split()
+            found["request"]["call"] = " ".join(
+                [words[0], "/repos/o/r/actions/runs/7/artifacts?name=%s&per_page=100" % name] + words[2:])
+            return github.Replay([found])
+        for name, read, want in (
+                (artifacts.ADVICE_COST, lambda t: artifacts.advice_cost(t, "o/r", 7, self.RUN, 1), (None, True)),
+                (artifacts.NAME, lambda t: artifacts.outcome(t, "o/r", 7, self.RUN), (None, True)),
+                (artifacts.APPLIED, lambda t: artifacts.applied(t, "o/r", 7, self.RUN, required=True), (None, False)),
+                (artifacts.APPLIED, lambda t: artifacts.applied(t, "o/r", 7, self.RUN, required=False), (None, True))):
+            with self.subTest(name=name, want=want):
+                self.assertEqual(read(listing(name)), want)
+
     def test_a_review_runs_advisory_cost_is_read_as_an_outcome_is_and_never_guessed(self):  # decision 0224
         # The same requests and the same bounds as an outcome's, with another name and another file inside: the list,
         # the download's redirect, the storage's answer. Only the artifact's name and its file differ from the shapes
