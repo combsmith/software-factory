@@ -165,4 +165,8 @@ MUTANTS = [
      'return type(said) is tuple and all(', 'return isinstance(said, tuple) and all(', SHAPE),
     ("only a rule's first name is judged", 'guards/grant.py',
      'all(_text(word) for word in said)', 'all(_text(word) for word in said[:1])', SHAPE),
+    ("only a rule's last parameter is judged", 'guards/grant.py',
+     'for named, names in RECORDED for key in keys)', 'for named, names in RECORDED for key in keys[-1:])', REFUSES),
+    ("only a scanning rule's last tool is judged", 'guards/grant.py',
+     'any(tool != CODEQL for tool in tools)', 'any(tool != CODEQL for tool in tools[-1:])', REFUSES),
 ]

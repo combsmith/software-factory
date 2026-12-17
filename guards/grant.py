@@ -5,13 +5,13 @@ Architect, 2026-12-13 and 2026-12-14).
 seen only where pinned to the Actions App. Default setup, configured, refuses whatever the rules.
 
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
-`reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits. A status names
-no App, so any refuses; a suite with no run reported nothing.
+`reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits. Any status refuses,
+naming no App; a suite with no run reported nothing.
 `evaluated(rulesets)`: the port's rulesets (issue 1921): unknown words refuse, else evaluate-mode branches.
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'
-values are not read; classic protection waits for part 4.
+values are not read but a tool's name; classic protection waits for part 4.
 """
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def _rule(rule) -> bool:
 
 def refusal(rules, scan, actions):
     """None where `rules` and `scan` let the push grant stand, or the code of default setup or the first refusing rule. A
-    parameter `RECORDED` leaves out refuses, and so does a scanning tool but CodeQL."""
+    parameter `RECORDED` leaves out of its type's refuses, and so does a scanning tool but CodeQL."""
     if not (type(rules) is tuple and all(_rule(rule) for rule in rules) and _text(scan) and scan in SCAN_STATES
             and type(actions) is int and actions > 0):
         return UNREADABLE

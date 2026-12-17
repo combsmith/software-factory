@@ -174,7 +174,7 @@ class BranchRules(unittest.TestCase):
                                 ("required_status_checks", (("verify", 15368),), ("required_status_checks",), ())), None))
         self.assertIn("required_reviewers", keys[2])
         scanned = {"type": "code_scanning", "parameters": {"code_scanning_tools": [
-            {"tool": "CodeQL", "security_alerts_threshold": "all", "alerts_threshold": "errors"}, {"tool": "Semgrep"}]}}
+            {"tool": "CodeQL", "security_alerts_threshold": "all", "alerts_threshold": "errors"}, {"tool": "Semgrep"}], "x": True}}
         body = [{"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml", "repository_id": 7}]}},
                 {"type": "required_status_checks", "parameters": {"required_status_checks": []}}, scanned,
                 {"type": "Deletion"}, {"type": "required_status_checks", "parameters": {"required_status_checks": [
@@ -185,7 +185,7 @@ class BranchRules(unittest.TestCase):
         asked = Answers(body=body, path=path)
         self.assertEqual(settings.branch_rules(asked, OTHER, "release/v1.2"),
                          ((("workflows", (), ("workflows",), ()), ("required_status_checks", (), ("required_status_checks",), ()),
-                           ("code_scanning", (), ("code_scanning_tools",), ("CodeQL", "Semgrep")), ("Deletion", (), (), ()),
+                           ("code_scanning", (), ("code_scanning_tools", "x"), ("CodeQL", "Semgrep")), ("Deletion", (), (), ()),
                            ("required_status_checks", (("verify", 15368), ("ci/outside", 7)), ("required_status_checks",), ()),
                            ("pull_request", (), ("automatic_copilot_code_review_enabled", "z"), ()),
                            ("code_scanning", (), ("code_scanning_tools",), ())), None))
@@ -213,6 +213,7 @@ class BranchRules(unittest.TestCase):
                              (200, required({"context": "verify", "integration_id": 15368}, {"integration_id": 15368})),
                              # A rule's parameters not an object, or a name no text; a scanning rule's tools unlisted.
                              (200, [{"type": "deletion", "parameters": None}]), (200, [{"type": "pull_request", "parameters": []}]),
+                             (200, [{"type": "pull_request"}]), (200, [{"type": "merge_queue"}]),
                              (200, [{"type": "merge_queue", "parameters": {"": 1}}]),
                              (200, [{"type": "merge_queue", "parameters": {Word("x"): 1}}]),
                              (200, [{"type": "merge_queue", "parameters": {7: 1}}]),

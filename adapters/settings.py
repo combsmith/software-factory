@@ -29,6 +29,7 @@ TOKEN_DEFAULTS = ("read", "write")
 SCAN_STATES = ("configured", "not-configured")
 REQUIRED = "required_status_checks"
 SCANNING = "code_scanning"
+PARAMETERED = ("pull_request", "merge_queue", SCANNING, REQUIRED)   # GitHub gives each its parameters, so none is unread
 PAGE = 100          # the items asked for at once; a page that holds as many may have been cut
 BRANCH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -91,9 +92,9 @@ def _checks(rule: dict):
     return tuple(checks)
 
 
-def _keys(rule: dict):
-    """The names of a rule's parameters, sorted, or None if malformed; a rule with no parameters has none."""
-    parameters = rule.get("parameters", {})
+def _keys(rule: dict, kind: str):
+    """The names of a rule's parameters, sorted, or None if malformed; a rule of another type may have none."""
+    parameters = rule.get("parameters") if kind in PARAMETERED else rule.get("parameters", {})
     if type(parameters) is not dict or not all(type(key) is str and key for key in parameters):
         return None
     return tuple(sorted(parameters))
@@ -131,7 +132,7 @@ def branch_rules(transport, repo, branch) -> tuple:
     for rule in body:
         kind = rule.get("type") if type(rule) is dict else None
         checks = (_checks(rule) if kind == REQUIRED else ()) if type(kind) is str and kind else None
-        keys = _keys(rule) if checks is not None else None
+        keys = _keys(rule, kind) if checks is not None else None
         tools = (_tools(rule) if kind == SCANNING else ()) if keys is not None else None
         if tools is None:
             return None, RULES_UNREADABLE

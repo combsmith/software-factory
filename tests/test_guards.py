@@ -2932,7 +2932,7 @@ def recorded_rules() -> list:
     root = LIVE.parent.parent
     main = json.loads((root / "config" / "rulesets.json").read_text())["rulesets"]["main"]["rules"]
     found = json.loads((root / "trials" / "P-57.json").read_text())["exchanges"]
-    canary = next(e for e in found if "/rulesets/" in e["request"]["call"])["response"]["body"]["rules"]
+    canary = [rule for e in found if "/rulesets/" in e["request"]["call"] for rule in e["response"]["body"]["rules"]]
     return list(main.items()) + [(rule["type"], rule.get("parameters", {})) for rule in canary]
 
 
@@ -2967,6 +2967,10 @@ class Grant(unittest.TestCase):
                                   ((("deletion ", (), (), ()),), "not-configured", "grant_rule_unknown"),
                                   ((("pull_request", (), PULL + ("automatic_copilot_code_review_enabled",), ()),),
                                    "not-configured", "grant_parameter_unknown"),
+                                  ((("pull_request", (), tuple(sorted(PULL + ("automatic_copilot_code_review_enabled",))),
+                                     ()),), "not-configured", "grant_parameter_unknown"),
+                                  ((("code_scanning", (), ("code_scanning_tools",), ("Semgrep", "CodeQL")),),
+                                   "not-configured", "grant_scan_tool_outside"),
                                   ((("pull_request", (), ("Merge_method",), ()),), "not-configured",
                                    "grant_parameter_unknown"),
                                   ((("merge_queue", (), QUEUE + ("x",), ()),), "not-configured", "grant_parameter_unknown"),
@@ -2999,9 +3003,10 @@ class Grant(unittest.TestCase):
     def test_the_parameters_held_are_those_this_repos_ruleset_and_p57_record(self):
         union = {}
         for kind, parameters in recorded_rules():
-            if kind in dict(grant.RECORDED):
+            if parameters and kind not in ("required_status_checks", "update"):
                 union[kind] = tuple(sorted(set(union.get(kind, ())) | set(parameters)))
         self.assertEqual(union, dict(grant.RECORDED))
+        self.assertEqual(set(union), {"pull_request", "merge_queue", "code_scanning"})
 
     def test_default_setup_configured_refuses_the_grant_whatever_the_rules(self):
         for rules in ((), INERT, (required(),), (required(("verify", ACTIONS)),), (("code_scanning", (), (), ()),),
