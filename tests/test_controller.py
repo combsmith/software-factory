@@ -5368,5 +5368,104 @@ class OutcomesAtClose(unittest.TestCase):
             self.assertEqual([f["raised_elsewhere"] for f in line["findings"]], said)
 
 
+
+class OutcomesFound(unittest.TestCase):
+    """`controller/outcomes.found`: a closed item's Lens-Run Findings, assembled for `at_close` from
+    `adapters/closed.item`'s reads (issue 2003)."""
+
+    A, B, FINAL = "sha256:0e01", "sha256:0e02", "sha256:f1a1"
+    LENSES = ("pr-review", "astra", "verify")
+
+    @staticmethod
+    def report(lens="pr-review", kind="role", surface=("thread", "PRRT_a"), **change) -> dict:
+        from harness.apply import finding_id
+        place = {"type": surface[0], "key": surface[1]}
+        said = {"schema": "finding/1", "id": finding_id(lens, place), "source": {"lens": lens, "kind": kind, "actor": "a"},
+                "surface": place, "category": "functional", "severity": "major", "criterion": "PR-3",
+                "content_id": OutcomesFound.A, "location": {"path": "a.py", "start_line": 3, "end_line": 5}}
+        return dict(said, **change)
+
+    @staticmethod
+    def ran(name, *findings, lens="pr-review", content="sha256:0e01", unread=False) -> dict:
+        return {"lens": lens, "run": name, "content_id": content,
+                "applied": None if unread else {"findings": list(findings), "rulings": []}}
+
+    def read(self, runs, later=None, places=None, rulings=()) -> dict:
+        return {"runs": runs, "rulings": list(rulings), "later": later or {}, "places": places or {},
+                "overridden": False}
+
+    def found(self, read) -> list:
+        from controller import outcomes
+        return outcomes.found(read)
+
+    def test_each_lens_runs_finding_gives_one_finding_of_its_fields(self):
+        from controller import outcomes
+        thread, note, check = self.report(), self.report("astra", "advisory", ("annotation", "c:1"), criterion=None), \
+            self.report("verify", "tool", ("check", "verify"), location=None)
+        adopter = self.report(surface=("thread", "PRRT_b"),
+                              adopted_from={"lens": "coderabbit", "surface": {"type": "thread", "key": "PRRT_c"}})
+        runs = [self.ran("r_01JA61", thread, adopter), self.ran("r_01JA62", note, lens="astra"), self.ran("r_01JA63", check, lens="verify")]
+        later = {note["id"]: {"reported_later": False, "lines_changed": True}}
+        places = {"PRRT_a": {"outdated": False, "path": "a.py", "line": 4, "start": None, "side": "RIGHT"}}
+        findings, owner = self.found(self.read(runs, later, places, [("r_01JA61", [])]))
+        self.assertEqual(owner, [("r_01JA61", [])])
+        self.assertEqual(findings[0], {"lens": "pr-review", "kind": "role", "surface": thread["surface"],
+                                       "category": "functional", "severity": "major", "criterion": "PR-3",
+                                       "content_id": self.A, "run": "r_01JA61", "location": thread["location"],
+                                       "adopted_from": None, "reported_later": None, "lines_changed": False})
+        self.assertEqual(findings[1]["adopted_from"], adopter["adopted_from"])
+        self.assertEqual([(f["lens"], f["kind"], f["run"], f["criterion"]) for f in findings[2:]],
+                         [("astra", "advisory", "r_01JA62", None), ("verify", "tool", "r_01JA63", "PR-3")])
+        self.assertEqual((findings[2]["reported_later"], findings[2]["lines_changed"]), (False, True))
+        self.assertEqual((findings[3]["location"], findings[3]["reported_later"], findings[3]["lines_changed"]),
+                         (None, None, None))
+        line = outcomes.at_close({"repo": "combsmith/software-factory", "number": 42}, "2026-12-04", "merged",
+                                 self.FINAL, False, findings, owner, self.LENSES)
+        self.assertEqual((shared.errors(line, "finding-outcome"), outcomes.unsuited(line)), ([], []))
+        self.assertEqual([f["outcome"] for f in line["findings"]], ["standing", "standing", "acted", "not_scored"])
+
+    def test_a_finding_reported_again_takes_its_run_from_the_first_report_and_all_else_from_the_last(self):
+        again = self.report(content_id=self.B, category="security", severity="minor", criterion="PR-5",
+                            location={"path": "b.py", "start_line": 8})
+        findings, _ = self.found(self.read([self.ran("r_01JA61", self.report()), self.ran("r_01JA62", again, content=self.B)]))
+        self.assertEqual(len(findings), 1)
+        self.assertEqual({k: findings[0][k] for k in ("run", "content_id", "category", "severity", "criterion",
+                                                      "location")},
+                         {"run": "r_01JA61", "content_id": self.B, "category": "security", "severity": "minor",
+                          "criterion": "PR-5", "location": {"path": "b.py", "start_line": 8}})
+
+    def test_an_annotation_is_given_its_answers_from_later(self):
+        note = self.report("astra", "advisory", ("annotation", "c:1"))
+        for said in ({"reported_later": True, "lines_changed": None}, {"reported_later": None, "lines_changed": None}):
+            findings, _ = self.found(self.read([self.ran("r_01JA61", note, lens="astra")], {note["id"]: said}))
+            self.assertEqual((findings[0]["reported_later"], findings[0]["lines_changed"]),
+                             (said["reported_later"], said["lines_changed"]))
+
+    def test_a_thread_is_given_lines_changed_by_its_place_and_keeps_its_last_reports_location(self):
+        place = {"outdated": True, "path": "z.py", "line": None, "start": None, "side": "RIGHT"}
+        for places, changed in (({"PRRT_a": place}, True), ({"PRRT_a": dict(place, outdated=False, line=9)}, False),
+                                ({"PRRT_b": place}, None), (None, None)):
+            read = self.read([self.ran("r_01JA61", self.report())], places=places)
+            read["places"] = places     # None where more threads were held than are read
+            findings, _ = self.found(read)
+            self.assertEqual((findings[0]["lines_changed"], findings[0]["reported_later"], findings[0]["location"]),
+                             (changed, None, {"path": "a.py", "start_line": 3, "end_line": 5}), places)
+
+    def test_an_unread_run_gives_no_finding(self):
+        runs = [self.ran("r_01JA61", unread=True), self.ran("r_01JA62", self.report("astra", "advisory"), lens="astra",
+                                                         unread=True), self.ran("r_01JA63", self.report(), content=self.B)]
+        findings, owner = self.found(self.read(runs, rulings=[("r_01JA61", None), ("r_01JA63", [])]))
+        self.assertEqual([f["run"] for f in findings], ["r_01JA63"])
+        self.assertEqual(owner, [("r_01JA61", None), ("r_01JA63", [])])
+
+    def test_a_persons_finding_in_a_runs_record_is_left_out(self):
+        person = self.report("pr-review", "human", ("thread", "PRRT_h"))
+        findings, _ = self.found(self.read([self.ran("r_01JA61", person, self.report())]))
+        self.assertEqual([f["kind"] for f in findings], ["role"])
+
+    def test_runs_not_read_whole_give_no_findings(self):
+        self.assertIsNone(self.found({"runs": None, "rulings": None, "later": None, "places": {}, "overridden": None}))
+
+
 if __name__ == "__main__":
     unittest.main()

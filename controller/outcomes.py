@@ -1,8 +1,9 @@
 """The dated outcome files (design section 8.7): how a line at close is derived, and what the writer refuses to write.
-Pure: it reads no clock and nothing outside what it is given. The reads and the daily job that writes the files come
-later (issue 1676)."""
+Pure: it reads no clock and nothing outside what it is given. `found` assembles a line's Findings from
+`adapters/closed.item`'s reads; the daily job that writes the files comes later (issue 1676)."""
 from __future__ import annotations
 
+from adapters.closed import answers
 from harness.apply import finding_id
 
 HUMAN = "human"
@@ -40,6 +41,37 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
     return {"schema": "finding-outcome/1", "stage": "close", "date": date,
             "item": {"repo": item["repo"], "number": item["number"]}, "ended": ended, "findings": lines,
             "fix_forward": None, "events": None}
+
+
+def found(read: dict):
+    """`(findings, runs)` for `at_close` from `adapters/closed.item`'s reads of one item: the Findings of its Lens Runs
+    alone, a third party's or a person's left to their own read (issue 2062). None where the Runs were not read whole."""
+    if read["runs"] is None:
+        return None
+    first, last = {}, {}
+    for run in read["runs"]:
+        for f in (run["applied"] or {}).get("findings", ()):     # an unread Run gives no Finding
+            if f["source"]["kind"] == HUMAN:     # a Run is no person
+                continue
+            first.setdefault(f["id"], run["run"])
+            last[f["id"]] = f
+    # One line a Finding: its Run is its first report's, all else its last's. A thread's location is its last report's,
+    # with that report's content (design 8.7, "Raised by no other Lens"; decision 0185); its place gives lines_changed.
+    findings = []
+    for fid, run in first.items():
+        f = last[fid]
+        surface = f["surface"]
+        if surface["type"] == "annotation":
+            told = dict(read["later"][fid])     # `later` answers each annotation, its last report's last
+        elif surface["type"] == "thread":
+            told = {"reported_later": None, "lines_changed": answers(read["places"], surface["key"])["lines_changed"]}
+        else:
+            told = {"reported_later": None, "lines_changed": None}
+        findings.append(dict({"lens": f["source"]["lens"], "kind": f["source"]["kind"], "surface": surface, "run": run,
+                              "category": f["category"], "severity": f["severity"], "criterion": f["criterion"],
+                              "content_id": f["content_id"], "location": f.get("location"),
+                              "adopted_from": f.get("adopted_from")}, **told))
+    return findings, list(read["rulings"])
 
 
 def _named(finding: dict, lenses) -> str:
