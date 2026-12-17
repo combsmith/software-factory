@@ -1762,7 +1762,8 @@ class Simulation(unittest.TestCase):
         for tid, ruling in (("taken", None), ("ruled", "accepted")):
             # The dropped one is superseded, which the gate takes as closed on the content that review read.
             w.threads.append(dict(lens[0], id=tid, resolved=True, resolved_by=dict(world.QUEUE_APP), ruling=ruling,
-                                  superseded=ruling is None, category="functional"))
+                                  superseded=ruling is None, expired=ruling is None,
+                                  category=ruling and "functional", severity=ruling and lens[0]["severity"]))
         w.threads.append(dict(w.threads[-1], id="secure", category="security"))
         # So does one the gate does not take as closed, whoever resolved it: one without write access, or an App but the
         # queue App on an accepted ruling (Muse).

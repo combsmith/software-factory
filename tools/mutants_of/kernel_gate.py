@@ -141,4 +141,8 @@ MUTANTS = [
     ("an informational security Finding's thread the queue App resolved closes", 'kernel/gate.py',
      'if by["kind"] == "queue" and th.get("category") == SECURITY:',
      'if by["kind"] == "queue" and th.get("category") == SECURITY and th["severity"] != "info":', ('tests.test_decide.OnlyAPersonEnds.test_a_security_findings_thread_the_queue_app_resolved_stays_open',)),
+    ("a gating security Finding's thread the queue App resolved closes", 'kernel/gate.py',
+     'if by["kind"] == "queue" and th.get("category") == SECURITY:',
+     'if by["kind"] == "queue" and th.get("category") == SECURITY and th["severity"] not in GATING_SEVERITIES:',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_security_findings_thread_the_queue_app_resolved_stays_open',)),
 ]
