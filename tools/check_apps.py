@@ -2,9 +2,9 @@
 
 A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `write:` is a write
 the Controller makes that is not an Effect; `read:` is something read. The table in
-`config/apps.json` maps each need to one GitHub permission and level, or says what it waits on.
+`config/apps.json` maps each need to one permission and level, or says what it waits on.
 No App holds `workflows` or `security_events` (NEVER), but the release App holds `workflows` (EXCEPT).
-A write permission serves a read of the same permission too, since GitHub's write includes read.
+No App holds `administration` at write (READ_ONLY). A write serves a read too: GitHub's write includes read.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
 org's installations as GitHub listed them, and the repos each installation reaches. Each fixture's verdict is
@@ -41,6 +41,8 @@ NEVER = ("workflows", "security_events")
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
 # (decision 0114).
 EXCEPT = {"workflows": "release"}
+# Held at read at most: at write, `administration` changes the repo's settings and rulesets (issue 1955).
+READ_ONLY = ("administration",)
 REPO = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*$")
 # What trial P-39 recorded: in trials/P-39.json or a fixture of it, as P-39.grants.json and P-39.reach.json. Each read
 # is found by its call: the org's installations, an App's registration, and the repos an installation reaches.
@@ -411,6 +413,9 @@ def run(root: pathlib.Path = ROOT) -> list:
             if name in NEVER and EXCEPT.get(name) != app:
                 problems.append("%s: holds %s; no Factory App %smay, at any level: take it out"
                                 % (app, name, "but the %s App " % EXCEPT[name] if name in EXCEPT else ""))
+            if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":
+                problems.append("%s: holds %s at write, which changes the repo's settings and rulesets; no Factory "
+                                "App may, so make it read" % (app, name))
             problems += _grant(app, name, grant, needs)
             for need in grant.get("needs", []) if isinstance(grant, dict) else []:
                 if isinstance(need, str) and need.startswith(WRITES):
