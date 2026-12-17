@@ -1,4 +1,4 @@
-# 0000. A uses step stopped at its own minute fails as a run step does
+# 2085. A uses step stopped at its own minute fails as a run step does
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 1957. Amends the Limits of `docs/decisions/1962-each-artifact-download-in-a-run-has-a-minute-of-its-own.md`: its last limit is no longer inferred; nothing else changes.
 
