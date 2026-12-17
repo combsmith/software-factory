@@ -2907,7 +2907,9 @@ class Artifacts(unittest.TestCase):
 
     def test_a_runs_record_deleted_after_its_upload_is_read_as_one_never_written(self):  # decision 2128, issue 2071
         # A finished job's token can still delete an artifact by name; the list then answers as P-104's did after it.
+        # The port cannot tell a record deleted from one never written: each reads as the second.
         gone = exchanges("P-104")[8]
+        self.assertIn("/runs/50143919025/artifacts?name=p104-victim&", gone["request"]["call"])
 
         def listing(name: str):
             found = copy.deepcopy(gone)
