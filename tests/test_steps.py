@@ -470,10 +470,13 @@ class Reader(unittest.TestCase):
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
             self.assertIn({"id": "finding:" + all_three[2], "by": LENS, "body": "What it said on PRRT_kw15."},
                           json.loads(kept["texts.json"]))
-        # Marks that cannot be made are none: the facts are read as they came.
-        with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
-            code, printed, files, kept, calls = self.go(threads=threads + [dropped], runs=[later])
-        self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
+        # Marks that cannot be made are none, and an arriving mark is dropped all the same (issue 1971).
+        for mark in (None, True):
+            last = dropped if mark is None else dict(dropped, superseded=mark)
+            with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
+                code, printed, files, kept, calls = self.go(threads=threads + [last], runs=[later])
+            self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
+            self.assertIs(json.loads(kept["facts.json"])["threads"][-1].get("superseded"), mark)
         # With none to show, nothing is asked of the texts port for it.
         self.assertNotIn("findings", self.go(threads=threads[1:3])[4])
         # A thread whose words are not its Lens's own, an edited comment's among them, is the item's own state, which
