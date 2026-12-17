@@ -2427,6 +2427,10 @@ class Job(unittest.TestCase):
             record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
                                                 ("open_pull_request", [Opening().opening()]), work=a_work(data))
         self.assertEqual((sent.order, ended["outcome"], ended["reason"]), ([], "person", "push_not_sent"))
+        # A push with no opening beside it ends as its code's owner's too.
+        with Dispatch(landed=None, why="grant_deployment_outside") as sent:
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+        self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["push"], "person", "grant_deployment_outside"))
 
     def test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed(self):  # 2056
         data = a_bundle(changed("docs/a.md"))
@@ -2544,6 +2548,9 @@ class Job(unittest.TestCase):
                 record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
                              ((fault, why), [], []), why)
+        # A recovery's code with no owner is read with no default, before any mint.
+        with Dispatch(recovers="opening_unowned"), self.assertRaises(KeyError):
+            self.opening(("open_pull_request", [Opening().opening()]), work=work)
         # With no work branch, nothing was pushed: the Role's attempt, and no recovery is asked (decision 2079).
         with Dispatch() as sent:
             record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]),
