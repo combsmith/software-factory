@@ -4,7 +4,8 @@ A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `w
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
 No App holds `workflows` or `security_events` (NEVER), but the release App holds `workflows` (EXCEPT).
-No App holds `administration` or `actions_variables` at write (READ_ONLY). A write serves a read too: GitHub's write includes read.
+No App holds `administration` or `actions_variables` at write (READ_ONLY).
+A write serves a read too: GitHub's write includes read.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
 org's installations as GitHub listed them, and the repos each installation reaches. Each fixture's verdict is

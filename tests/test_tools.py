@@ -2534,15 +2534,17 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                     self.apps[app]["permissions"]["actions_variables"] = {"level": level, "needs": ["read:pass.pause"]}
                     said = "%s: holds actions_variables at write" % app
                     self.assertEqual(caught(self.check(), said), level == "write")
-        self.setUp()
-        self.assertEqual(self.check(), [])
         name = "combsmith-sf-controller"
-        self.needs["write:pause"] = {"permission": "actions_variables", "level": "write"}
-        self.apps["controller"]["permissions"]["actions_variables"] = {"level": "write", "needs": ["write:pause"]}
-        self.installed[name]["permissions"]["actions_variables"] = "write"
-        self.registered[name]["permissions"]["actions_variables"] = "write"
-        self.assertEqual(self.check(), ["controller: holds actions_variables at write, which sets or clears the Pause and "
-                                        "the release switch; no Factory App may, so make it read"])
+        for level, need in (("read", "read:pass.pause"), ("write", "write:pause")):
+            with self.subTest(need=need):
+                self.setUp()
+                self.needs[need] = {"permission": "actions_variables", "level": level}
+                self.apps["controller"]["permissions"]["actions_variables"] = {"level": level, "needs": [need]}
+                self.installed[name]["permissions"]["actions_variables"] = level
+                self.registered[name]["permissions"]["actions_variables"] = level
+                self.assertEqual(self.check(), [] if level == "read" else [
+                    "controller: holds actions_variables at write, which sets or clears the Pause and the release "
+                    "switch; no Factory App may, so make it read"])
 
     def test_only_the_release_app_holds_workflows_and_it_holds_security_events_as_little_as_any(self):
         # Ruling 4′ of issue 197: a tag on a commit that touches .github/workflows/ needs `workflows`. The exception is
