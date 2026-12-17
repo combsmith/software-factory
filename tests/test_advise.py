@@ -1151,6 +1151,9 @@ class Advise(unittest.TestCase):
         # A billed cost of nought and a worst case of nought are each a bound, so the Run's cost is a known nought.
         free = dict(reader, usd_per_million={"input": 0, "output": 0})
         self.assertEqual(cost(({"asks": 2, "cost_usd": 0.0}, None), (unknown, free)), (3, 0))
+        self.assertEqual((cost((unknown, free)), cost(({"asks": 1, "cost_usd": 0.0}, reader))), ((1, 0), (1, 0)))
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 5}, None), (unknown, free)), (2, 5))
+        self.assertIs(type(advise.cost_of(RUN, 1, "factory/v0.3.1", [(unknown, free)])["cost_usd"]), int)
         # A step stopped after a reader whose Result gives no cost still counts that reader's worst case.
         self.assertEqual(advise.counted([], unknown, reader, False), (unknown, reader))
         # The sum is counted up once to a whole millionth, never down: a worst case under one counts one.
@@ -1168,6 +1171,10 @@ class Advise(unittest.TestCase):
         tenth = dict(reader, prompt_characters=1000000, output_tokens=0, usd_per_million={"input": 0.1, "output": 0})
         fifth = dict(tenth, usd_per_million={"input": 0.2, "output": 0})
         self.assertEqual(cost((unknown, tenth), (unknown, fifth)), (2, 0.300001))
+        # Summed in dollars, a worst case of 2**-54 dollars beside one of a dollar would be lost.
+        dollar = dict(tenth, usd_per_million={"input": 1.0, "output": 0})
+        tiny = dict(tenth, usd_per_million={"input": 2.0 ** -54, "output": 0})
+        self.assertEqual(cost((unknown, dollar), (unknown, tiny)), (2, 1.000001))
         # A billed cost that is no number of nought or more is no bound, however near nought it is.
         for wrong in (-0.0000001, True, False, "0.1", float("nan"), float("inf")):
             self.assertEqual(cost(({"asks": 1, "cost_usd": wrong}, None)), (1, None), wrong)
