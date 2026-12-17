@@ -170,6 +170,11 @@ MUTANTS = [
      'if not repos:\n    sys.exit("trial_as_app: the Apps are installed on %d repos beyond the Factory, not one" % len(repos))\n'
      "print(min(repos))\n",
      ("tests.test_tools.AppThreads.test_apps_installed_on_more_than_one_repo_or_none_beyond_the_factory_refuse_even_the_canary",)),
+    ("the App's trial reads the first App's installs alone", "tools/trial_as_app.sh",
+     'for app in apps for repo in app["installed_on"]}', 'for app in list(apps)[:1] for repo in app["installed_on"]}',
+     ("tests.test_tools.AppThreads.test_apps_installed_on_more_than_one_repo_or_none_beyond_the_factory_refuse_even_the_canary",)),
+    ("the App's trial hands an exported repo, REPO in it, to each child", "tools/trial_as_app.sh", "\nunset repo\n", "\n",
+     ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
     ("the App's trial does not take the Factory's own repo out of the Apps' installs", "tools/trial_as_app.sh",
      ' - {"combsmith/software-factory"}\n', "\n",
      ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
