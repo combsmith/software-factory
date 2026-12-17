@@ -19,9 +19,10 @@ never none.
   reads its reply as its first comment (trials/P-49.json), so a deletion shows as an opener that is now someone
   else, and a thread that is gone as a missing one. Either leaves the threads read not whole, and the Kernel defers.
   The Lens's own reply read as the opener is still the Lens's: the thread gates, though its Finding's text is lost.
-- A Lens's thread takes its category and severity from that Lens's one Finding on it, never from its text. One that
-  matches none, matches two, or names a category the authority table does not give that Lens has neither, and the
-  Kernel defers on a required Lens's open thread as it does today (`kernel/derive.py`'s `unreadable_thread`).
+- A Lens's thread takes its category and severity from that Lens's one Finding on it, not its text. One
+  matching none or two, or naming a category the authority table does not give that Lens has neither, and the
+  Kernel defers on a required Lens's open thread, or one the queue App resolved (`kernel/derive.py`'s
+  `unreadable_thread`).
 
 - A Lens's thread takes its ruling from that Lens's own record too (issue 389): the result, accepted or rejected, of
   its latest Run that ruled on the thread's Finding, by when the Run started: a ruling on another Finding is none of

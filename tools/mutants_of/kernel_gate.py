@@ -138,4 +138,7 @@ MUTANTS = [
     ("anyone's resolution of a security Finding's thread its Lens accepted closes nothing", 'kernel/gate.py',
      'if by["kind"] == "queue" and th.get("category") == SECURITY:',
      'if th["ruling"] == "accepted" and th.get("category") == SECURITY:', ('tests.test_decide.OnlyAPersonEnds.test_a_security_findings_thread_the_queue_app_resolved_stays_open',)),
+    ("an informational security Finding's thread the queue App resolved closes", 'kernel/gate.py',
+     'if by["kind"] == "queue" and th.get("category") == SECURITY:',
+     'if by["kind"] == "queue" and th.get("category") == SECURITY and th["severity"] != "info":', ('tests.test_decide.OnlyAPersonEnds.test_a_security_findings_thread_the_queue_app_resolved_stays_open',)),
 ]

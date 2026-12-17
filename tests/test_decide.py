@@ -1191,12 +1191,17 @@ class OnlyAPersonEnds(unittest.TestCase):
     def test_a_security_findings_thread_the_queue_app_resolved_stays_open(self):  # issue 1972
         # No security Finding's thread is the Kernel's to resolve (decision 1954), so the queue App's resolution of one
         # closes nothing, whatever ruling the facts carry; a person's still closes it. Before, an accepted ruling closed it.
-        for ruling in ("accepted", None, "rejected"):
-            th = thread(category="security", severity="minor", resolved=True, resolved_by=QUEUE_APP, ruling=ruling)
+        for ruling, severity in (("accepted", "minor"), ("accepted", "info"), (None, "minor"), ("rejected", "minor")):
+            th = thread(category="security", severity=severity, resolved=True, resolved_by=QUEUE_APP, ruling=ruling)
             d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
-            self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), ruling)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), th)
             d = go(facts(queue=True, reviews=APPROVED, threads=[th]), REVIEWED)
-            self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), ruling)
+            self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), th)
+        # Still open, its severity is read too.
+        th = thread(category="security", severity=None, resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
+        for queue in (False, True):
+            d = go(facts(queue=queue, reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), queue)
         # Whether the queue App's resolution closes a thread turns on its category, so one it cannot read defers.
         for category in ("Security", " security", "SECURITY", None, 1, "bogus"):
             th = thread(category=category, resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
@@ -1209,7 +1214,8 @@ class OnlyAPersonEnds(unittest.TestCase):
         # person resolved, is closed.
         for th in (thread(category="functional", resolved=True, resolved_by=QUEUE_APP, ruling="accepted"),
                    thread(category="security", resolved=True, resolved_by=MAINTAINER, ruling=None),
-                   thread(category="security", resolved=True, resolved_by=MAINTAINER, ruling="accepted")):
+                   thread(category="security", resolved=True, resolved_by=MAINTAINER, ruling="accepted"),
+                   thread(category="security", resolved=True, resolved_by=COLLEAGUE, ruling="rejected")):
             d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
             self.assertEqual((d["state"], d["reason"], d.get("action")), ("converged", "approved", "enqueue"), th)
 
