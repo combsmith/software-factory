@@ -258,7 +258,9 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
 def _python(code: str) -> list:
     """A child Python that runs `code` isolated, its working directory on the path after the standard library: a file
     at a tree's top named for a standard module is never imported in its place (issue 1612)."""
-    return [sys.executable, "-I", "-S", "-c", "import os, sys\nsys.path.append(os.getcwd())\n" + code]
+    # It writes no bytecode: a pycache_prefix, as Apple's Python sets, kept every temporary copy's .pyc files after the
+    # copy went (issue 2057). Isolated, it reads no PYTHONDONTWRITEBYTECODE; its callers set it for what a test starts.
+    return [sys.executable, "-I", "-S", "-B", "-c", "import os, sys\nsys.path.append(os.getcwd())\n" + code]
 
 
 NAMING = """import json, sys
@@ -276,7 +278,8 @@ def _missing_apart(tests: list, root: pathlib.Path = ROOT) -> dict:
     if names:
         try:
             said = subprocess.run(_python(NAMING), cwd=str(root), input=json.dumps(names),
-                                  capture_output=True, text=True, timeout=TIMEOUT)
+                                  capture_output=True, text=True, timeout=TIMEOUT,
+                                  env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
             found = json.loads(said.stdout.strip().splitlines()[-1]) if said.stdout.strip() else {}
         except (OSError, ValueError, subprocess.TimeoutExpired):
             found = {}
@@ -319,11 +322,13 @@ def _missing(test: str) -> str:
 
 
 UNITTEST = "import unittest\nunittest.main(module=None)\n"      # what `python3 -m unittest` runs
+# What a child that runs or lists the tests is given beyond the runner's own environment.
+CHILD_ENV = {"SIM_SEEDS": "40", "MUTATING": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def _unittest(cwd: pathlib.Path, timeout: float, args: list) -> tuple:
     """(exit status, output) of one run of unittest in `cwd`, the status None if it timed out."""
-    env = dict(os.environ, SIM_SEEDS="40", MUTATING="1")
+    env = dict(os.environ, **CHILD_ENV)
     with subprocess.Popen(_python(UNITTEST) + args, cwd=str(cwd),
                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           start_new_session=True) as run:
@@ -645,7 +650,7 @@ def read_cases(tests: tuple, root: pathlib.Path) -> tuple:
     try:
         listed = subprocess.run(_python(LISTING), cwd=str(root), input=json.dumps(list(tests)),
                                 capture_output=True, text=True, timeout=TIMEOUT,
-                                env=dict(os.environ, SIM_SEEDS="40", MUTATING="1"))
+                                env=dict(os.environ, **CHILD_ENV))
         said = json.loads(listed.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         said = None

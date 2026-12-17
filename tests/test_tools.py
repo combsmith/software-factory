@@ -17280,13 +17280,14 @@ class Verify(unittest.TestCase):
         # simulators' tests a second time as the shards do, in a process of its own, and its failure is the leg's.
         started, run = [], subprocess.run
         with mock.patch.object(mutants.subprocess, "Popen") as popen, mock.patch.dict(os.environ):
-            for name in ("SIM_SEEDS", "MUTATING"):      # as the mutation check itself sets them when it runs this test
+            for name in ("SIM_SEEDS", "MUTATING", "PYTHONDONTWRITEBYTECODE"):   # as the mutation check sets them
                 os.environ.pop(name, None)
             popen.return_value.__enter__.return_value.communicate.return_value = (b"", None)
             mutants._unittest(ROOT, 5, ["tests.test_simulator"])
             shards = popen.call_args.kwargs["env"]
             added = {name: said for name, said in shards.items() if os.environ.get(name) != said}
-        self.assertEqual(added, verify.AS_THE_SHARDS)
+        # The shards also write no bytecode (issue 2057), which changes no test's outcome, so the second run need not.
+        self.assertEqual(added, dict(verify.AS_THE_SHARDS, PYTHONDONTWRITEBYTECODE="1"))
         self.assertEqual(verify.AS_THE_SHARDS["SIM_SEEDS"], "40")
         # Every test module that reads the seeds runs the seeded simulation, and is run again (two readers' finding).
         seeded = {".".join(p.relative_to(ROOT).with_suffix("").parts) for p in walk.files(ROOT, "tests")
@@ -18122,6 +18123,25 @@ class Mutants(unittest.TestCase):
         said = subprocess.run([sys.executable, "-I", "-S", "-c", order], cwd=str(root), capture_output=True, text=True,
                               timeout=mutants.TIMEOUT)
         self.assertEqual(said.stdout.strip(), "True", said.stderr)
+
+    def test_no_python_the_runner_starts_writes_bytecode(self):
+        # Issue 2057: a pycache_prefix kept every temporary copy's .pyc files, 21 GiB on the desk. A child that reads
+        # or runs the tests writes none, nor does a Python a test starts.
+        mark = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "wrote"
+        probe = ("import os, subprocess, sys, unittest\n"
+                 "said = (sys.flags.dont_write_bytecode, subprocess.run([sys.executable, '-c', 'import sys; "
+                 "print(sys.flags.dont_write_bytecode)'], capture_output=True, text=True).stdout.strip())\n"
+                 "if said != (1, '1'):\n    open(%r, 'a').write(repr(said))\n"
+                 "class T(unittest.TestCase):\n    def test_it(self):\n        pass\n" % str(mark))
+        root = clone({"tests/test_one.py": probe})
+        with mock.patch.dict(os.environ):
+            os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
+            self.assertEqual(mutants._missing_apart(["tests.test_one.T.test_it"], root), {"tests.test_one.T.test_it": ""})
+            self.assertEqual(mutants.read_cases(("tests.test_one",), root), (("tests.test_one.T.test_it",), True))
+            self.assertEqual(mutants._unittest(root, mutants.TIMEOUT, ["tests.test_one"])[0], 0)
+        self.assertFalse(mark.exists(), mark.exists() and mark.read_text())
+        # Apple's Python, isolated, writes none whatever it is told; elsewhere only the flag stops the child writing.
+        self.assertIn("-B", mutants._python("pass")[:-1])
 
     def test_slow_modules_run_last(self):
         # Issue 217: the fallback after the tests a mutant names ran the modules alphabetically, so a mutant in tools/
