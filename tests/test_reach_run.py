@@ -243,12 +243,17 @@ class Select(unittest.TestCase):
              "if True:\n    from tests.test_b import Base\n\n\nclass A(Base):\n    def test_a(self):\n        pass\n")
         b = "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n"
         c = "from tests.test_a import A\n\n\nclass Base(A):\n    def test_c(self):\n        pass\n"
-        files = {"tests/test_a.py": a, "tests/test_b.py": b, "tests/test_c.py": c}
-        rels = list(files)
-        for order in [rels[n:] + rels[:n] for n in range(3)] + [(rels[n:] + rels[:n])[::-1] for n in range(3)]:
-            with self.subTest(order=order):
-                cases, _ = reach_run._cases({rel: ast.parse(files[rel]) for rel in order})
-                self.assertEqual(cases, {("tests/test_a.py", "A"), ("tests/test_c.py", "Base")})
+        # Or the TestCase is A's other base, and test_b's Base a mixin that brings A its test later.
+        mixed = (a.replace("class A(Base):\n    def test_a(self):\n        pass\n", "class A(Base, unittest.TestCase):\n"
+                           "    pass\n").replace("if True:", "import unittest\n\n\nif True:"),
+                 "class Base:\n    def test_b(self):\n        pass\n", c.replace("def test_c", "def helper"))
+        for a, b, c in ((a, b, c), mixed):
+            files = {"tests/test_a.py": a, "tests/test_b.py": b, "tests/test_c.py": c}
+            rels = list(files)
+            for order in [rels[n:] + rels[:n] for n in range(3)] + [(rels[n:] + rels[:n])[::-1] for n in range(3)]:
+                with self.subTest(a=a, order=order):
+                    cases, _ = reach_run._cases({rel: ast.parse(files[rel]) for rel in order})
+                    self.assertEqual(cases, {("tests/test_a.py", "A"), ("tests/test_c.py", "Base")})
 
     def test_a_base_named_in_more_scopes_than_are_read_may_be_a_case(self):  # issue 2107
         for scopes, case in ((reach_run.BINDINGS, False), (reach_run.BINDINGS + 1, True)):
@@ -258,6 +263,12 @@ class Select(unittest.TestCase):
                     text + "class Many(Mixin):\n    def test_it(self):\n        pass\n")})
                 self.assertEqual(cases, {("tests/test_many.py", "Many")} if case else set())
                 self.assertEqual(len(bases[("tests/test_many.py", "Many")]), 1 if case else scopes)
+        # Past them, a test module named still carries its tests to a class that has none of its own.
+        low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    def test_low(self):\n        pass\n"
+        text = "".join("def f%d():\n    from unittest.m%d import Low\n\n\n" % (n, n) for n in range(reach_run.BINDINGS))
+        cases, _ = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_many.py": ast.parse(
+            text + "from tests.test_low import Low\n\n\nclass Many(Low):\n    pass\n")})
+        self.assertIn(("tests/test_many.py", "Many"), cases)
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"

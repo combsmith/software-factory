@@ -171,7 +171,7 @@ def _cases(parsed: dict) -> tuple:
     classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
-    known, read, found = {}, {}, {}
+    known, read, found, held = {}, {}, {}, {}
 
     def bases(key) -> list:
         if key in found:
@@ -189,11 +189,14 @@ def _cases(parsed: dict) -> tuple:
                 found[key].append("" if chain == "object" else (None, chain))
                 continue
             # A name bound in two scopes may be either module: each is a base, so the class is a case if one is. Past
-            # BINDINGS, it is unknown.
+            # BINDINGS, it is unknown but for the test modules it names, read once a name.
+            each = sorted(bound[first]) if len(bound[first]) <= BINDINGS else held.get((rel, chain))
+            if each is None:
+                each = held.setdefault((rel, chain), [named for named in sorted(bound[first]) if (
+                    named + ("." + rest if rest else "")).rpartition(".")[0] in paths])
             if len(bound[first]) > BINDINGS:
                 found[key].append((None, chain))
-                continue
-            for named in sorted(bound[first]):
+            for named in each:
                 module, _, name = (named + ("." + rest if rest else "")).rpartition(".")
                 if module.split(".")[0] == "unittest":
                     found[key].append("unittest" if name.endswith("TestCase") else "")
