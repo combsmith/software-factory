@@ -24,6 +24,7 @@ NEXTS = ('<https://api.github.com/repositories/1/x?page=2>; rel="next last"',
          '<https://api.github.com/repositories/1/x?page=2>; rel=next',
          '<https://api.github.com/repositories/1/x?page=2>;REL = Next',
          '<https://api.github.com/repositories/1/x?page=2>; title="<"; rel="next"; note=">"',
+         '<https://api.github.com/repositories/1/x?page=2>; title="a, <"; rel="next"; note=">"',
          '<https://docs.github.com/en/rest>; rel="deprecation"; type="text/html", '
          '<https://api.github.com/repositories/1/x?page=2>; rel="next"')
 SHA = "a" * 40

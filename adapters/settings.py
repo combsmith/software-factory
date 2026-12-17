@@ -34,8 +34,8 @@ PAGE = 100          # the items asked for at once; a page that holds as many may
 BRANCH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 SHA = re.compile(r"[0-9a-f]{40}")
 # A link header names a next page by `next` in its relation, quoted or not and among others (issue 2099), never by a
-# target `<...>` at a link's start, which may name a branch `next`.
-TARGET = re.compile(r"(?:^|,)\s*<[^<>]*>")
+# target `<...>`, which may name a branch `next`; a target holds no quote, so spans no parameter.
+TARGET = re.compile(r'<[^<>"]*>')
 NEXT = "next"
 
 
@@ -116,7 +116,7 @@ def _tools(rule: dict):
 
 def _more(answer: dict) -> bool:
     """Whether `answer`'s link header names a next page: `next` in any case outside its links' targets."""
-    return NEXT in TARGET.sub(",", str(answer["headers"].get("link", "")).lower())
+    return NEXT in TARGET.sub("", str(answer["headers"].get("link", "")).lower())
 
 
 def branch_rules(transport, repo, branch) -> tuple:
