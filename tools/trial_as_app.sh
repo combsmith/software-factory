@@ -68,15 +68,17 @@ root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 . "$root/tools/token_trial.sh"
 # A trial runs in the canary (decision 0113), named once in tools/check_trials.py and taken from there by the root
 # this script found, never by the working directory. The trial-author App is not in config/apps.json, so its grant
-# alone would let a mistyped REPO through. REPO is not echoed: a wrong variable could hold a credential.
-if ! python3 -I -S -c '
+# alone would let a mistyped REPO through. REPO is neither echoed nor handed to another command: a wrong variable could
+# hold a credential. A canary that cannot be read refuses every REPO.
+canary=$(python3 -I -S -c '
 import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from tools.check_trials import CANARY, ORG
-if sys.argv[2] != ORG + "/" + CANARY:
-    sys.exit("trial_as_app: REPO is not the canary; a trial runs in the canary alone")
-' "$root" "$repo"; then
+print(ORG + "/" + CANARY)
+' "$root") || exit 2
+if [ "$repo" != "$canary" ]; then
+    echo "trial_as_app: REPO is not the canary; a trial runs in the canary alone" >&2
     exit 2
 fi
 # Its own line: inside the cd, a failed mktemp would be read as the directory this stands in, which the clean-up removes.

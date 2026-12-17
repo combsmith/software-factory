@@ -13114,7 +13114,7 @@ esac
         self.assertNotIn("is not the canary", ran.stderr)
         self.assertTrue((bin_ / "signed").exists())
         for repo in ("combsmith/software-factory", "combsmith/elsewhere", "someone/" + check_trials.CANARY,
-                     "COMBSMITH/" + check_trials.CANARY.upper()):
+                     "COMBSMITH/" + check_trials.CANARY.upper(), "combsmith/" + check_trials.CANARY + "-backup"):
             self.REPO = repo
             bin_, ran = self.run_threads()
             self.assertEqual(ran.returncode, 2, repo)
