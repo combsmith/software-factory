@@ -20,7 +20,7 @@ on:
 permissions: {}
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' || (vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false'))
+    if: github.run_attempt == '1' && ((github.event_name == 'workflow_dispatch' && github.actor_id == '36422719') || (github.event_name == 'schedule' && vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: factory-release

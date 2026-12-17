@@ -3,6 +3,7 @@
 live file changed in one way, and the check names that way."""
 from __future__ import annotations
 
+import json
 import pathlib
 import tempfile
 import unittest
@@ -62,11 +63,21 @@ class Shape(unittest.TestCase):
             "a step more": (LIVE + "      - run: make verify\n", "its steps are mint, checkout, step"),
             "the step given more": (LIVE.replace(STEP_ENV, STEP_ENV + "          GH_TOKEN: ${{ steps.mint.outputs.token }}\n"),
                                     "its step step is given under env"),
-            "the schedule ungated": (LIVE.replace(" || (vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' "
-                                                  "|| vars.FACTORY_PAUSED == 'false'))", " || true"),
+            "the schedule ungated": (LIVE.replace(" && vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' "
+                                                  "|| vars.FACTORY_PAUSED == 'false')", ""),
                                      "only when FACTORY_RELEASE_AUTO is true"),
             "a cut under a Pause": (LIVE.replace(" && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')", ""),
                                     "only when FACTORY_RELEASE_AUTO is true"),
+            # Record 0000: a dispatch is the Maintainer's account's alone, by its id, and the job runs on a first
+            # attempt alone, for a re-run keeps the dispatcher's id; a refused dispatch reaches no schedule.
+            "a dispatch by any account": (LIVE.replace(" && github.actor_id == '36422719'", ""),
+                                          "on the Maintainer's dispatch"),
+            "a dispatch by the workflow's own token": (LIVE.replace("github.actor_id == '36422719'",
+                                                                    "github.actor_id == '41898282'"),
+                                                       "on the Maintainer's dispatch"),
+            "a re-run": (LIVE.replace("github.run_attempt == '1' && ", ""), "on a first attempt"),
+            "a refused dispatch on the schedule's branch": (LIVE.replace("(github.event_name == 'schedule' && ", "("),
+                                                            "on the Maintainer's dispatch"),
             "one cancelling another": (LIVE.replace("cancel-in-progress: false", "cancel-in-progress: true"),
                                        "never cancels one in progress"),
             "an input more": (LIVE.replace("      to:\n", "      force:\n        required: false\n        type: string\n"
@@ -140,6 +151,23 @@ class Shape(unittest.TestCase):
                 self.assertNotEqual(text, LIVE, why)
                 self.assertTrue(caught(check_workflows.release_problems(text), words),
                                 (why, check_workflows.release_problems(text)))
+
+    def test_the_dispatcher_is_the_maintainer_the_configuration_names(self):
+        # Record 0000: the id is read from config/controller.json, so another Maintainer there refuses the live file,
+        # and a configuration that names none refuses any.
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "config").mkdir()
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / ".github" / "workflows" / "release.yml").write_text(LIVE)
+            held = json.loads((ROOT / "config" / "controller.json").read_text())
+            for maintainer, said in ((held["accounts"]["maintainer"]["id"] + 1, "on the Maintainer's dispatch"),
+                                     (None, "names no Maintainer's account")):
+                with self.subTest(maintainer=maintainer):
+                    held["accounts"]["maintainer"]["id"] = maintainer
+                    (root / "config" / "controller.json").write_text(json.dumps(held))
+                    found = [p for p in check_workflows.run(root) if p.startswith(".github/workflows/release.yml: ")]
+                    self.assertTrue(caught(found, said), found)
 
     def test_only_release_yml_names_the_release_jobs_environment_key_token_or_step(self):
         with tempfile.TemporaryDirectory() as d:

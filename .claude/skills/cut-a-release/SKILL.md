@@ -14,8 +14,10 @@ next, and roll back in one action".
 ## Who does what
 
 - **The cut and the move are the release workflow's**, release.yml under .github/workflows/, run by its App,
-  `combsmith-sf-release`, in the environment `factory-release`. The Maintainer dispatches it, or the schedule does once
-  he sets the repo variable `FACTORY_RELEASE_AUTO` to `true` and no Pause is set. Its job mints the App's token for
+  `combsmith-sf-release`, in the environment `factory-release`. The Maintainer dispatches it from his own account, whose
+  id `config/controller.json` names, on a first attempt alone: a re-run is refused, so he dispatches again (record
+  0000). Or the schedule does, once he sets the repo variable `FACTORY_RELEASE_AUTO` to `true` and no Pause is set. A
+  dispatch reads neither. Its job mints the App's token for
   this repo alone, checks out the commit the run is of, `main`'s head, and runs `python3 -m release.move`, which cuts
   that commit. Until the App is registered and its key is in the environment, nothing can cut.
 - **A session never** mints a credential, runs `gh auth token` or anything with `--show-token`, opens the App's key,
