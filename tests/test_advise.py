@@ -1147,6 +1147,12 @@ class Advise(unittest.TestCase):
         self.assertEqual(cost(({"asks": 1, "cost_usd": 60000}, None), ({"asks": 1, "cost_usd": 40000.01}, None)), (2, None))
         # A reader that asked nothing counts nothing, known or not.
         self.assertEqual(cost(({"asks": 0, "cost_usd": None}, None)), (0, 0))
+        self.assertEqual(cost(({"asks": 0, "cost_usd": 0.5}, None), ({"asks": 0, "cost_usd": None}, reader)), (0, 0))
+        # A billed cost of nought and a worst case of nought are each a bound, so the Run's cost is a known nought.
+        free = dict(reader, usd_per_million={"input": 0, "output": 0})
+        self.assertEqual(cost(({"asks": 2, "cost_usd": 0.0}, None), (unknown, free)), (3, 0))
+        # A step stopped after a reader whose Result gives no cost still counts that reader's worst case.
+        self.assertEqual(advise.counted([], unknown, reader, False), (unknown, reader))
         # The sum is counted up once to a whole millionth, never down: a worst case under one counts one.
         small = dict(reader, prompt_characters=1, output_tokens=0, usd_per_million={"input": 0.1, "output": 0})
         self.assertEqual(cost((unknown, small)), (1, 0.000001))
@@ -1158,8 +1164,12 @@ class Advise(unittest.TestCase):
         # Worst cases are summed exactly before the sum is counted up: two halves of a millionth are one.
         half = dict(small, usd_per_million={"input": 0.5, "output": 0})
         self.assertEqual(cost((unknown, half), (unknown, half)), (2, 0.000001))
+        # Summed in floats, a tenth's and a fifth's worst cases would lose the part of a millionth that counts up.
+        tenth = dict(reader, prompt_characters=1000000, output_tokens=0, usd_per_million={"input": 0.1, "output": 0})
+        fifth = dict(tenth, usd_per_million={"input": 0.2, "output": 0})
+        self.assertEqual(cost((unknown, tenth), (unknown, fifth)), (2, 0.300001))
         # A billed cost that is no number of nought or more is no bound, however near nought it is.
-        for wrong in (-0.0000001, True, "0.1", float("nan"), float("inf")):
+        for wrong in (-0.0000001, True, False, "0.1", float("nan"), float("inf")):
             self.assertEqual(cost(({"asks": 1, "cost_usd": wrong}, None)), (1, None), wrong)
         # An answer from another model is priced at prices nobody configured: its reader's worst case bounds nothing,
         # whether the answer was whole, cut short, names a model no Result holds, completed naming none, or was stopped.
