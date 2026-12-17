@@ -191,6 +191,10 @@ class BranchRules(unittest.TestCase):
                            ("code_scanning", (), ("code_scanning_tools",), ())), None))
         self.assertEqual(asked.asked, [("GET", path)])
         self.assertEqual(settings.branch_rules(Answers(body=[], path=RULES), REPO, "main"), ((), None))
+        # A parameter's name is read with its case: the grant refuses one no record names (issue 2070).
+        queued = [{"type": "merge_queue", "parameters": {"merge_method": "SQUASH", "Merge_method": "MERGE"}}]
+        self.assertEqual(settings.branch_rules(Answers(body=queued, path=RULES), REPO, "main"),
+                         ((("merge_queue", (), ("Merge_method", "merge_method"), ()),), None))
 
     def test_branch_rules_not_read_whole_are_unreadable(self):
         def required(*checks):

@@ -177,6 +177,8 @@ MUTANTS = [
      'rules.append((kind, checks, keys, tools))', 'rules.append((kind, checks, (), tools))', RULES),
     ("a rule's parameters are read in GitHub's order", 'adapters/settings.py',
      '    return tuple(sorted(parameters))\n', '    return tuple(parameters)\n', RULES),
+    ("a rule's parameter names are read in lower case", 'adapters/settings.py',
+     '    return tuple(sorted(parameters))\n', '    return tuple(sorted(k.lower() for k in parameters))\n', RULES),
     ("a scanning rule's tools are read as none", 'adapters/settings.py',
      '(_tools(rule) if kind == SCANNING else ())', '(() if kind == SCANNING else ())', RULES),
     ("parameters that are no object are read as none", 'adapters/settings.py',
