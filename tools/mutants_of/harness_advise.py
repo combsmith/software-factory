@@ -30,6 +30,7 @@ ADVISE_CEILING = ("tests.test_advise.Advise.test_a_runs_readers_are_asked_in_ord
 ADVISE_LANES = ("tests.test_advise.Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own",)
 ADVISE_CLOSES = ("tests.test_advise.Advise.test_the_step_closes_on_a_lane_that_has_not_ended_and_writes_nothing_after",)
 ADVISE_LARGEST = ("tests.test_advise.Advise.test_a_result_larger_than_apply_takes_is_not_written",)
+ADVISE_DEADLINE = ("tests.test_advise.Advise.test_lanes_that_never_end_are_waited_for_once_in_all",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -590,6 +591,8 @@ MUTANTS = [
     # Issue 1846: the step closes before its limit, on a lane that has not ended, and writes bounded files alone.
     ("a lane that has not ended is waited for without end", 'harness/advise.py',
      'thread.join(None if due is None else max(0.0, due - time.monotonic()))', 'thread.join()', ADVISE_CLOSES),
+    ("each lane is waited for the whole wait of its own", 'harness/advise.py',  # issue 2050
+     'thread.join(None if due is None else max(0.0, due - time.monotonic()))', 'thread.join(seconds)', ADVISE_DEADLINE),
     ("a lane left running is said to have ended", 'harness/advise.py',
      '    if any(thread.is_alive() for thread in threads):\n', '    if False:\n', ADVISE_CLOSES),
     ("the step waits its whole time alone, with no grace", 'harness/advise.py',
