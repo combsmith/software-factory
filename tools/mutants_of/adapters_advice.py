@@ -541,4 +541,8 @@ MUTANTS = [
     ("an annotation's title is GitHub's bound and one more", ADVICE,
      'HEADLINE = 255 ',
      'HEADLINE = 256 ', ('tests.test_advisory.Shown.test_shown_holds_githubs_bounds_and_the_gravest_first',)),
+    # Issue 2083: an answer of another status has not ended, whatever its body says, so it may name no model.
+    ("an answer of any status has ended", ADVICE,
+     '    known = isinstance(body, dict) and answer.get("status") == 200\n', '    known = isinstance(body, dict)\n',
+     ('tests.test_advise.Advise.test_a_reader_that_gives_no_cost_counts_its_own_worst_case',)),
 ]

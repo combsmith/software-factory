@@ -304,7 +304,7 @@ def _findings(told: dict, answer: dict) -> tuple:
 
 
 def has_ended(told: dict, answer) -> bool:
-    """Whether an answer has ended, and so may name the model that answered: the harness's step holds the same."""
+    """Whether an answer has ended, and so may name the model that answered: `send` in `harness/advise.py` holds the same."""
     body = answer.get("body") if isinstance(answer, dict) else None
     known = isinstance(body, dict) and answer.get("status") == 200
     # What a response says of its tokens while it is still running, or once it is cancelled, is not what it cost:
