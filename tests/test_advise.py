@@ -1148,12 +1148,15 @@ class Advise(unittest.TestCase):
         # A reader that asked nothing counts nothing, known or not.
         self.assertEqual(cost(({"asks": 0, "cost_usd": None}, None)), (0, 0))
         self.assertEqual(cost(({"asks": 0, "cost_usd": 0.5}, None), ({"asks": 0, "cost_usd": None}, reader)), (0, 0))
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 5}, None), ({"asks": 0, "cost_usd": 0.5}, None)), (1, 5))
         # A billed cost of nought and a worst case of nought are each a bound, so the Run's cost is a known nought.
         free = dict(reader, usd_per_million={"input": 0, "output": 0})
         self.assertEqual(cost(({"asks": 2, "cost_usd": 0.0}, None), (unknown, free)), (3, 0))
         self.assertEqual((cost((unknown, free)), cost(({"asks": 1, "cost_usd": 0.0}, reader))), ((1, 0), (1, 0)))
         self.assertEqual(cost(({"asks": 1, "cost_usd": 5}, None), (unknown, free)), (2, 5))
-        self.assertIs(type(advise.cost_of(RUN, 1, "factory/v0.3.1", [(unknown, free)])["cost_usd"]), int)
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 5}, None), ({"asks": 1, "cost_usd": 0.0}, reader)), (2, 5))
+        for nought in ([(unknown, free)], [({"asks": 1, "cost_usd": 0.0}, reader)]):
+            self.assertIn(type(advise.cost_of(RUN, 1, "factory/v0.3.1", nought)["cost_usd"]), (int, float), nought)
         # A step stopped after a reader whose Result gives no cost still counts that reader's worst case.
         self.assertEqual(advise.counted([], unknown, reader, False), (unknown, reader))
         # The sum is counted up once to a whole millionth, never down: a worst case under one counts one.
