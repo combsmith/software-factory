@@ -1,4 +1,4 @@
-# 9999. An unread Lens Run leaves unknown whether another Lens raised it
+# 2111. An unread Lens Run leaves unknown whether another Lens raised it
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 2063. Extends decision 1687, which stands as it is.
 
