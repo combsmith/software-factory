@@ -66,15 +66,17 @@ root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 [ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
 # The shell the token trials share, written once (issue 1494).
 . "$root/tools/token_trial.sh"
-# A trial runs in the canary (decision 0113): REPO must be a repo the Apps' data installs an App on, other than the
-# Factory's own. The trial-author App is not in that data, so its grant alone would let a mistyped REPO through.
-if ! (cd "$root" && python3 -I -S -c '
-import json, sys
-apps = json.load(open("config/apps.json"))["apps"].values()
-canaries = {repo for app in apps for repo in app["installed_on"]} - {"combsmith/software-factory"}
-if sys.argv[1] not in canaries:
-    sys.exit("trial_as_app: %s is not the canary; a trial runs in the canary alone" % sys.argv[1])
-' "$repo"); then
+# A trial runs in the canary (decision 0113), named once in tools/check_trials.py and taken from there by the root
+# this script found, never by the working directory. The trial-author App is not in config/apps.json, so its grant
+# alone would let a mistyped REPO through. REPO is not echoed: a wrong variable could hold a credential.
+if ! python3 -I -S -c '
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from tools.check_trials import CANARY, ORG
+if sys.argv[2] != ORG + "/" + CANARY:
+    sys.exit("trial_as_app: REPO is not the canary; a trial runs in the canary alone")
+' "$root" "$repo"; then
     exit 2
 fi
 # Its own line: inside the cd, a failed mktemp would be read as the directory this stands in, which the clean-up removes.

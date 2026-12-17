@@ -12981,6 +12981,7 @@ class AppThreads(unittest.TestCase):
     SCRIPT = ROOT / "tools" / "trial_as_app.sh"
     TOKEN = "ghs_" + "S" * 36
     REPO = "combsmith/" + check_trials.CANARY
+    CWD = None
     # The stand-in gh: what the App's installation is answered, from the state it keeps beside itself.
     GH = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -13087,7 +13088,8 @@ esac
         env = {"PATH": "%s:/usr/bin:/bin" % bin_, "HOME": str(bin_), "LANG": "C", "STANDIN_REPO": self.REPO,
                "TMPDIR": str(pathlib.Path(SCRATCH.name).resolve()), **extra}
         ran = subprocess.run(["bash", str(self.SCRIPT), "threads", str(key), self.REPO, "trial/p-threads", "trial-notes/threads.md"],
-                             capture_output=True, text=True, env=env, timeout=120, stdin=subprocess.DEVNULL)
+                             capture_output=True, text=True, env=env, timeout=120, stdin=subprocess.DEVNULL,
+                             cwd=self.CWD)
         return bin_, ran
 
     def test_a_head_github_never_moves_is_read_five_times_and_said_so(self):
@@ -13105,13 +13107,22 @@ esac
         self.assertFalse((bin_ / "calls").exists())
 
     def test_any_repo_but_the_canary_is_refused_before_the_key_is_used(self):  # issue 1991
-        for repo in ("combsmith/software-factory", "combsmith/elsewhere", "COMBSMITH/" + check_trials.CANARY.upper()):
+        self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
+        # The canary is found by the script's root: run from elsewhere, it is taken and the key is used.
+        self.CWD = tempfile.mkdtemp(dir=SCRATCH.name)
+        bin_, ran = self.run_threads()
+        self.assertNotIn("is not the canary", ran.stderr)
+        self.assertTrue((bin_ / "signed").exists())
+        for repo in ("combsmith/software-factory", "combsmith/elsewhere", "someone/" + check_trials.CANARY,
+                     "COMBSMITH/" + check_trials.CANARY.upper()):
             self.REPO = repo
             bin_, ran = self.run_threads()
             self.assertEqual(ran.returncode, 2, repo)
-            self.assertIn("trial_as_app: %s is not the canary; a trial runs in the canary alone" % repo, ran.stderr)
-            self.assertFalse((bin_ / "calls").exists(), repo)
-            self.assertFalse((bin_ / "curl-calls").exists(), repo)
+            self.assertIn("trial_as_app: REPO is not the canary; a trial runs in the canary alone", ran.stderr)
+            self.assertNotIn(repo, ran.stderr)
+            self.assertEqual(ran.stdout, "", repo)
+            for made in ("signed", "calls", "curl-calls"):
+                self.assertFalse((bin_ / made).exists(), (repo, made))
 
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub

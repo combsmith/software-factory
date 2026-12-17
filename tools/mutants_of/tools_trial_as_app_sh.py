@@ -149,8 +149,10 @@ MUTANTS = [
      ("tests.test_tools.SignalTraps.test_a_gh_call_past_its_deadline_is_killed_and_fails",)),
     ("a gh call that fails in time passes", "tools/trial_as_app.sh", "timeout=30).returncode)", "timeout=30).returncode * 0)", ("tests.test_tools.SignalTraps.test_a_gh_call_past_its_deadline_is_killed_and_fails",)),
     # Issue 1991: any repo but the canary is refused before the key is used.
-    ("the App's trial runs in any repo", "tools/trial_as_app.sh", "if sys.argv[1] not in canaries:", "if False:",
+    ("the App's trial runs in any repo", "tools/trial_as_app.sh", 'if sys.argv[2] != ORG + "/" + CANARY:', "if False:",
      ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
-    ("the App's trial runs in the Factory's own repo", "tools/trial_as_app.sh", ' - {"combsmith/software-factory"}\n', "\n",
-     ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
+    ("the App's trial runs in the canary's name under any owner", "tools/trial_as_app.sh",
+     'if sys.argv[2] != ORG + "/" + CANARY:', 'if not sys.argv[2].endswith("/" + CANARY):', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
+    ("the App's trial finds the canary by the working directory", "tools/trial_as_app.sh",
+     "sys.path.insert(0, sys.argv[1])", 'sys.path.insert(0, ".")', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
 ]
