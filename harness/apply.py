@@ -282,6 +282,9 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         if paths is not None:
             told[OPENED] = dict(said, paths=list(paths[0]), previous=list(paths[1]))
             continue
+        if work["branch_head"] is None:
+            # No work branch: the Role asked to open with nothing pushed, its own attempt (decision 2079).
+            return None, (FAULT[sending.WHOSE[open_draft.NOT_PUSHED]], open_draft.NOT_PUSHED)
         said, why = open_draft.recovered(work["reader"], dict(said, commit=work["branch_head"]),
                                          _others(work["runs"], admit["run"], github_run), role["name"])
         if why is not None:

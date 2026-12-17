@@ -13,7 +13,7 @@ A push or an opening that is refused ends as its code's owner's fault, never as 
 | The settings port's `*_unreadable`, `workflows_unreadable`, `push_list_unreadable`, `consumer_manifest_unread`, `*_base_unread`, `opening_branch_unread`, `opening_pushes_unread`, `token_refused` | The port's, an environment fault |
 | `push_protected`, `contract_unreadable`, `opening_title_bytes`, `opening_body_bytes`, `opening_unreadable`, `opening_not_pushed` | The Role's, counted as its attempt |
 | Which Effect | The first push or opening that did not land. A refused one gives its owner's fault; a failed one stays `environment`, `effect_failed`, as decision 0054 has it |
-| An opening that pushes nothing | Its recovery's code is read through `WHOSE` too, before any token |
+| An opening that pushes nothing | Its recovery's code is read through `WHOSE` too, before any token. Where no work branch exists, it ends as `opening_not_pushed`, the Role's, before the recovery is asked |
 | Where the codes live | `adapters/base.py` holds the push's and the opening's own, `adapters/rules.py` `push_protected`, `adapters/effects.py` `token_refused` |
 
 Limits: a module that gives a new code is added to the test's table by hand. A settings read in no shape stays the port's, as a read with no answer: one code holds both. A later refusal that follows from the first is in `applied/1` alone.
@@ -32,3 +32,4 @@ A Release's own deployment on the default head refused every push as `grant_depl
 | A push to a path on the list is the Role's | `tests/test_adapters.py::Push.test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is`, `tests/test_apply.py::Job.test_a_push_not_applied_leaves_the_opening_refused_and_never_sent`, `adapters/push.py`; mutant: "a push to a path on the list is a person's" |
 | A work branch at another commit is a person's | `tests/test_adapters.py::Push.test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is`, `tests/test_apply.py::Job.test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out`, `adapters/push.py`; mutant: "a work branch at another commit is the Role's attempt" |
 | An opening refused ends as its owner's, and one that failed as `effect_failed` | `tests/test_apply.py::Job.test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed`, `harness/apply.py`; mutant: "an opening's refusal ends as an Effect that failed" |
+| An opening with nothing pushed and no work branch is the Role's attempt | `tests/test_apply.py::Job.test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out`, `harness/apply.py`; mutant: "an opening with no work branch is told wrongly" |
