@@ -270,12 +270,12 @@ class Select(unittest.TestCase):
                 # A line "-- c" replaced by "++ d" reads as "--- c" then "+++ d": a hunk's, not a header.
                 "@@ -30 +40 @@\n--- c\n+++ d\n@@ -50 +60 @@\n-g\n+h\x0cdiff --git a/y.py b/y.py\n@@ -70 +80 @@\n-i\n+j\n"
                 # A hunk that removes a line touches the line on each side of it too, as a removal does.
-                "@@ -90,2 +100 @@\n-k\n-l\n+m\n@@ -110 +120,2 @@\n-n\n+o\n+p\n"
+                "@@ -90,2 +100 @@\n-k\n-l\n+m\n@@ -110 +120,2 @@\n-n\n+o\n+p\n@@ -130,2 +140,2 @@\n-t\n-u\n+v\n+w\n"
                 # At a file's first line, the line before it is 0, as a removal's there is.
                 "diff --git a/w.py b/w.py\n--- a/w.py\n+++ b/w.py\n@@ -1,2 +1 @@\n-q\n-r\n+s\n"
                 "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
         self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 19, 20, 21, 39, 40, 41, 59, 60, 61,
-                                                                79, 80, 81, 99, 100, 101, 119, 120, 121, 122},
+                                                                79, 80, 81, 99, 100, 101, 119, 120, 121, 122, 139, 140, 141, 142},
                                                        "w.py": {0, 1, 2}})
 
 

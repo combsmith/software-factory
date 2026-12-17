@@ -98,6 +98,8 @@ MUTANTS = [
      "            sides = 1 if old else 0\n", "            sides = 1 if old > count else 0\n", HUNKS + FOLDED),
     ("only a hunk that removes at least as many lines as it adds touches its sides", "tools/reach_run.py",
      "            sides = 1 if old else 0\n", "            sides = 1 if old >= count else 0\n", HUNKS + FOLDED),
+    ("only a hunk with one line on a side touches its sides", "tools/reach_run.py",
+     "            sides = 1 if old else 0\n", "            sides = int(min(old, count) == 1)\n", HUNKS),
     ("a hunk that removes a line touches no line before it", "tools/reach_run.py",
      "range(start - sides, start + count + sides)", "range(start, start + count + sides)", HUNKS + FOLDED),
     ("a hunk at a file's first line touches no line before it", "tools/reach_run.py",
