@@ -1198,6 +1198,10 @@ class OnlyAPersonEnds(unittest.TestCase):
             self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), th)
             d = go(facts(queue=True, reviews=APPROVED, threads=[th]), REVIEWED)
             self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), th)
+        # Nor does its own Lens's: only a person's does.
+        th = thread(category="security", severity="major", resolved=True, resolved_by=REVIEWER_APP, ruling="accepted")
+        d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
+        self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]))
         # Still open, its severity is read too.
         th = thread(category="security", severity=None, resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
         for queue in (False, True):
@@ -1211,8 +1215,12 @@ class OnlyAPersonEnds(unittest.TestCase):
         th = thread(resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
         d = go(facts(reviews=APPROVED, threads=[{k: v for k, v in th.items() if k != "category"}]), REVIEWED)
         self.assertEqual(d["reason"], "thread_unreadable")
-        d = go(facts(reviews=APPROVED, threads=[dict(th, category=None, severity=None)]), REVIEWED)
-        self.assertEqual((d["state"], d["reason"], d.get("action")), (None, "thread_unreadable", None))
+        # So does one its category or severity leaves unread, queued or not.
+        for th in (dict(th, category=None, severity=None), dict(th, category="functional", severity=None, ruling="rejected")):
+            for queue in (False, True):
+                d = go(facts(queue=queue, reviews=APPROVED, threads=[th]), REVIEWED)
+                self.assertEqual((d["state"], d["reason"], d.get("action")),
+                                 (None, "thread_unreadable", "dequeue" if queue else None), th)
         # The other side: another category's thread the queue App resolved on its accepted ruling, or a security one a
         # person resolved, is closed.
         for th in (thread(category="functional", resolved=True, resolved_by=QUEUE_APP, ruling="accepted"),
@@ -1451,7 +1459,7 @@ class OnlyAPersonEnds(unittest.TestCase):
             self.assertEqual((d["state"], d["reason"]), (None, "facts_incomplete"), odd)
         # A mark the facts arrive with is no fact: only the Kernel's reading makes one, of each thread by its place, so a
         # thread that shares an expired one's id takes none of its marks.
-        rejected = thread(tid="T8", category="security", severity="minor", ruling="rejected", resolved=True,
+        rejected = thread(tid="T8", category="functional", severity="major", ruling="rejected", resolved=True,
                           resolved_by=dict(QUEUE_APP))
         for marks in ({"superseded": True}, {"expired": True, "superseded": True}):
             d = go(facts(threads=[dict(rejected, **marks)]), [old, fresh])

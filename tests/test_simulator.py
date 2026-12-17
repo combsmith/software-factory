@@ -1756,11 +1756,11 @@ class Simulation(unittest.TestCase):
         lens = [th for th in w.threads if th["opened_by"]["kind"] == "lens" and not th["resolved"]]
         self.assertTrue(lens and w.waits_for_its_author(last))
         self.assertFalse(w.waits_on_what_came_after_the_mend(last))
-        # A thread the queue App resolved on a review's dropped word is closed only on the content that review read, so
+        # An expired Run's thread the queue App resolved on a review's dropped word is closed only on what it read, so
         # the person takes it; one on the Lens's accepted ruling stays the queue App's, save a security Finding's. A Lens's
         # thread another person resolved stays theirs, and a person's thread is no Lens's: the mend leaves it open.
         for tid, ruling in (("taken", None), ("ruled", "accepted")):
-            # The dropped one is superseded, which the gate takes as closed on the content that review read.
+            # The dropped one is an expired Run's, superseded, which the gate takes as closed on the content that review read.
             w.threads.append(dict(lens[0], id=tid, resolved=True, resolved_by=dict(world.QUEUE_APP), ruling=ruling,
                                   superseded=ruling is None, expired=ruling is None,
                                   category=ruling and "functional", severity=ruling and lens[0]["severity"]))
