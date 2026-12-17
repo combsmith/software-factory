@@ -19,6 +19,7 @@ import urllib.parse
 
 from adapters import artifacts, passes, pull, records
 from adapters.github import DIFF, PASSED, Answered, Unanswered, request
+from harness.apply import finding_id
 from tools.jsonschema_lite import validate
 
 PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is not whole
@@ -439,7 +440,9 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
         raise Unanswered("the Runs' heads are not known")
     out = {}
     for at, run in enumerate(read or ()):
-        notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
+        # An id not its Lens and surface's answers nothing (issue 2075).
+        notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"
+                 and f["id"] == finding_id(f["source"]["lens"], f["surface"])]
         # The next content its Lens read: a re-run on the same content is passed over; an unread content tells nothing.
         after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]
                       and r["content_id"] != run["content_id"]), None)

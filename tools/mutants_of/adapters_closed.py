@@ -673,4 +673,8 @@ MUTANTS = [
      '.items() if not isinstance(got, Unanswered)}', '.items()}', WALK_ITEM),
     ("a date that may yet be read is given to the caller of ended_on", 'adapters/closed.py',
      '    if isinstance(got, Unanswered):\n        raise got\n', '', WALK_ITEM + ENDED_SKIPS),
+    # Issue 2075: an annotation's answers are keyed by the id its Lens and surface give.
+    ("an annotation is keyed by its record's own id", 'adapters/closed.py',
+     ' == "annotation"\n                 and f["id"] == finding_id(f["source"]["lens"], f["surface"])]',
+     ' == "annotation"]', ("tests.test_adapters.PushedLines.test_an_annotation_whose_id_is_not_its_lens_and_surfaces_is_left_out_and_overwrites_nothing",)),
 ]

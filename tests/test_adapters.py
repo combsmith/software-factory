@@ -12496,9 +12496,19 @@ class PushedLines(unittest.TestCase):
                          {"x": [(1, 1, ["-", "+"])]})
         self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n+b\n+c\n"), {"x": None})   # a line past its hunk
 
-    def annotation(self, ident, path, start, end=None):
-        return dict(finding_on("CR_kwDOA7:n1", lens="astra", surface="annotation"), id=ident,
+    @staticmethod
+    def ident(name: str) -> str:
+        """The id apply gives astra's annotation on comment `name`."""
+        return apply.finding_id("astra", {"type": "annotation", "key": name})
+
+    def annotation(self, name, path, start, end=None):
+        return dict(finding_on(name, lens="astra", surface="annotation"), id=self.ident(name),
                     location={"path": path, "start_line": start, "end_line": start if end is None else end})
+
+    def named(self, answers):
+        """`later`'s answers by the comment each annotation is on, as the tests name them."""
+        names = {self.ident(n): n for n in ("f_5", "f_6", "f_7", "f_b", "f_c", "f_x", "f_y")}
+        return answers if answers is None else {names[k]: v for k, v in answers.items()}
 
     def outcome(self, github_id, run, said=None, **listed):
         record = {"schema": "outcome/1", "run": run, "release": "factory/v0.3.1", "outcome": said,
@@ -12521,7 +12531,7 @@ class PushedLines(unittest.TestCase):
                      "applied": None if later is None else shown})
         heads = dict({r["run"]: self.THIRD for r in between}, **{self.RUN: self.FIRST, self.LATER: self.SECOND}) \
             if heads is None else heads
-        return closed.later(github.Replay([e for f in found for e in f]), self.REPO, runs, read, heads)
+        return self.named(closed.later(github.Replay([e for f in found for e in f]), self.REPO, runs, read, heads))
 
     def test_an_annotation_is_reported_later_where_its_lenss_next_run_reports_over_its_lines_mapped(self):
         compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
@@ -12648,13 +12658,26 @@ class PushedLines(unittest.TestCase):
                                                        self.LATER: self.SECOND})
             self.assertEqual((got["f_5"], got["f_7"]), (none, none), contents)
 
+    def test_an_annotation_whose_id_is_not_its_lens_and_surfaces_is_left_out_and_overwrites_nothing(self):  # issue 2075
+        compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
+        forged = dict(self.annotation("f_x", "p89/a.md", 9), id=self.ident("f_5"))     # f_5's id, on another comment
+        later = {"lens": "astra", "run": self.LATER, "content_id": "sha256:5d0d",
+                 "applied": lens_applied(self.LATER, forged, dict(self.annotation("f_y", "p89/c.md", 4), id="f_y"))}
+        read = [{"lens": "astra", "run": self.RUN, "content_id": "sha256:5d0c",
+                 "applied": lens_applied(self.RUN, self.annotation("f_5", "p89/a.md", 5))}, later]
+        runs = listed_runs(dict(lens_run(self.RUN, role="astra"), started_at="2026-10-21T15:00:00Z"),
+                           lens_run(self.LATER, role="astra"))
+        got = closed.later(github.Replay(compare + self.outcome(39100000001, self.LATER)), self.REPO, runs, read,
+                           {self.RUN: self.FIRST, self.LATER: self.SECOND})
+        self.assertEqual(got, {self.ident("f_5"): {"reported_later": False, "lines_changed": False}})
+
     def test_a_compared_run_given_no_head_skips_the_date(self):
         read = [{"lens": "astra", "run": self.RUN, "content_id": "sha256:5d0c", "applied": lens_applied(
             self.RUN, self.annotation("f_5", "p89/a.md", 5))}]
         runs = listed_runs(lens_run(self.RUN, role="astra"))
         none = {"f_5": {"reported_later": None, "lines_changed": None}}
         for heads in ({}, {self.RUN: None}, {self.RUN: self.FIRST}):     # a Run no compare reads needs no head
-            self.assertEqual(closed.later(Silent(self), self.REPO, runs, read, heads), none, msg=heads)
+            self.assertEqual(self.named(closed.later(Silent(self), self.REPO, runs, read, heads)), none, msg=heads)
         self.assertIsNone(closed.later(Silent(self), self.REPO, runs, None, {}))     # a list never read is settled
         with self.assertRaises(github.Unanswered):
             closed.later(Silent(self), self.REPO, runs, read, [self.FIRST])
