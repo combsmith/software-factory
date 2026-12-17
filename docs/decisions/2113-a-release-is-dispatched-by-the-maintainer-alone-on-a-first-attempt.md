@@ -1,4 +1,4 @@
-# 0000. A release is dispatched by the Maintainer's account alone, on a first attempt
+# 2113. A release is dispatched by the Maintainer alone, on a first attempt
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 2095. Extends decision 0076, which stands as it is.
 
@@ -6,7 +6,7 @@ Status: accepted. 2026-12-17, the Solution Architect; issue 2095. Extends decisi
 
 | What | Decided |
 |---|---|
-| Who dispatches | The release job runs on a `workflow_dispatch` only when `github.actor_id` is the Maintainer's account's id, `accounts.maintainer.id` in `config/controller.json`. This is an allow-list of one id, never a refusal of the workflow's own token, which would pass the machine user and any App later granted `actions: write` |
+| Who dispatches | A `workflow_dispatch` runs the job only when `github.actor_id` is `accounts.maintainer.id` in `config/controller.json`: an allow-list of one id, never a refusal of the workflow's own token, which would pass the machine user and any App granted `actions: write` |
 | The Pause and the switch | A dispatch reads neither `FACTORY_PAUSED` nor `FACTORY_RELEASE_AUTO`, for any command, so a rollback needs no exemption. The schedule's branch names its own event and reads both, as decision 0076 has it |
 | A re-run | The job runs on a first attempt alone. A re-run keeps the dispatcher's id (`docs/standards/shims.md`), so a token with `actions: write` could otherwise re-run a past dispatch. The Maintainer dispatches again in place of a re-run |
 | The check | `release_problems` fills `RELEASE_IF` with the configured id. If the configuration names none, no `.github/workflows/release.yml` is right |

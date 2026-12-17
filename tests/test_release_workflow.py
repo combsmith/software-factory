@@ -68,7 +68,7 @@ class Shape(unittest.TestCase):
                                      "only when FACTORY_RELEASE_AUTO is true"),
             "a cut under a Pause": (LIVE.replace(" && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')", ""),
                                     "only when FACTORY_RELEASE_AUTO is true"),
-            # Record 0000: a dispatch is the Maintainer's account's alone, by its id, and the job runs on a first
+            # Record 2113: a dispatch is the Maintainer's account's alone, by its id, and the job runs on a first
             # attempt alone, for a re-run keeps the dispatcher's id; a refused dispatch reaches no schedule.
             "a dispatch by any account": (LIVE.replace(" && github.actor_id == '36422719'", ""),
                                           "on the Maintainer's dispatch"),
@@ -153,7 +153,7 @@ class Shape(unittest.TestCase):
                                 (why, check_workflows.release_problems(text)))
 
     def test_the_dispatcher_is_the_maintainer_the_configuration_names(self):
-        # Record 0000: the id is read from config/controller.json, so another Maintainer there refuses the live file,
+        # Record 2113: the id is read from config/controller.json, so another Maintainer there refuses the live file,
         # and a configuration that names none refuses any.
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)

@@ -872,7 +872,7 @@ RELEASE_ON = """on:
 """
 RELEASE_RUNNER = {"runs-on": "ubuntu-24.04", "timeout-minutes": "15"}
 # Its job runs on a first attempt, on the Maintainer's dispatch by his id, which reads neither the Pause nor the
-# switch, or on the schedule only as they allow (record 0000): a refused dispatch reaches no schedule.
+# switch, or on the schedule only as they allow (record 2113): a refused dispatch reaches no schedule.
 RELEASE_IF = ("github.run_attempt == '1' && ((github.event_name == 'workflow_dispatch' && github.actor_id == '%d') || "
               "(github.event_name == 'schedule' && vars.FACTORY_RELEASE_AUTO == 'true' && "
               "(vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')))")
