@@ -41,6 +41,19 @@ AHEAD, BEHIND, APART = "ahead", "behind", "diverged"    # GitHub's words for a h
 ONE_UNREAD = "opening_branch_unread"    # the work's commit could not be compared with the default branch's head
 NOT_ONE = "opening_branch_not_one"      # or it is not one commit, of one parent, beyond it
 ELSEWHERE = "opening_branch_elsewhere"  # or the work branch stands at another commit, or at none
+# The other codes a push's or an opening's checks give, here so that `adapters/push.py`'s `WHOSE` names their owners.
+PUSH_BASE_UNREAD = "push_base_unread"        # the default head could not be read, or where the admitted commit stands
+PUSH_OFF_DEFAULT = "push_base_off_default"   # at the first push, the admitted commit is no commit of the default head
+PUSH_BASE_MOVED = "push_base_moved"          # the default head moved between the checks and the branch's write
+OPENING_TOLD_WRONGLY = "opening_told_wrongly"
+OPENING_BASE_UNREAD = "opening_base_unread"
+OPENING_BASE_MOVED = "opening_base_moved"
+OPENING_BASE_ELSEWHERE = "opening_base_elsewhere"
+OPENING_PUSHES_UNREAD = "opening_pushes_unread"
+OPENING_NOT_PUSHED = "opening_not_pushed"
+OPENING_TITLE_BYTES = "opening_title_bytes"
+OPENING_BODY_BYTES = "opening_body_bytes"
+OPENING_UNREADABLE = "opening_unreadable"
 
 
 def _sha(said) -> bool:

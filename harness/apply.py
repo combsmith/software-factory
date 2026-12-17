@@ -36,6 +36,8 @@ import re
 from adapters import github, identity
 from adapters import push as sending
 from adapters.applied import LANDED, OPENED, PUSHED
+from adapters.effects import TOKEN_REFUSED
+from adapters.rules import PROTECTED
 from adapters.rules import UNREADABLE as LIST_UNREADABLE
 from guards import judged
 from harness import bundle, engine, open_draft, shared
@@ -114,13 +116,13 @@ def push_refusal(paths, previous_paths, protected_list):
             or not all(derive.readable_pattern(p) and not UNREADABLE_PATH.search(p) for p in protected_list):
         return LIST_UNREADABLE
     if not isinstance(paths, (list, tuple)) or not isinstance(previous_paths, (list, tuple)):
-        return "push_protected"
+        return PROTECTED
     every = protected.entries([(pattern, "") for pattern in protected_list])
     for path in list(paths) + [p for p in previous_paths if p is not None]:
         names = path.split("/") if isinstance(path, str) else None
         if names is None or not all(names) or any(n in (".", "..") for n in names) or UNREADABLE_PATH.search(path) \
                 or any(whole.match(path.casefold()) for _, _, _, whole in every):
-            return "push_protected"
+            return PROTECTED
     return None
 
 
@@ -283,7 +285,7 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         said, why = open_draft.recovered(work["reader"], dict(said, commit=work["branch_head"]),
                                          _others(work["runs"], admit["run"], github_run), role["name"])
         if why is not None:
-            return None, ("environment" if why.endswith("_unread") else "item", why)
+            return None, (FAULT[sending.WHOSE[why]], why)
         told[OPENED] = said
     return told, None
 
@@ -292,7 +294,7 @@ def _sent(work: dict, transport, kind: str, req: dict, written: list, write) -> 
     """One Effect's read-back: a push by `harness/push.py`, an opening by `harness/open_draft.py`, others by `write`."""
     if kind == PUSHED:
         sender = sending.transport(transport, req["repo"], req["branch"])
-        landed, why = pushing.push(work["reader"], sender, req) if sender is not None else (None, "push_not_sent")
+        landed, why = pushing.push(work["reader"], sender, req) if sender is not None else (None, sending.NOT_SENT)
         if why is not None:
             return {"state": "refused", "reason": why}
         # Only a commit on the branch it was told has landed.
@@ -748,8 +750,8 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
                 written.append((effect_id, kind, {"state": "refused", "reason": NOT_APPLIED}))
                 continue
             # A credential GitHub would not take ends every later write on it.
-            if any(back.get("reason") == "token_refused" for _, _, back in written):
-                written.append((effect_id, kind, {"state": "refused", "reason": "token_refused"}))
+            if any(back.get("reason") == TOKEN_REFUSED for _, _, back in written):
+                written.append((effect_id, kind, {"state": "refused", "reason": TOKEN_REFUSED}))
                 continue
             # A comment on the item is recovered by its place, so none is sent after one that was not written.
             if kind == "comment" and req["on"] == "item" and any(
@@ -768,8 +770,10 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     # A token GitHub did not confirm revoked may still write: the Run is the Factory's to look at.
     if revoked is not True:
         return record, outcome(admit, record, ("environment", "token_not_revoked"))
-    # A push refused on a code `WHOSE` names ends as that code's owner's, a person's never as another fault.
-    code = next((back["reason"] for _, k, back in written if k == PUSHED and back.get("reason") in sending.WHOSE), None)
+    # The first push or opening that did not land names the outcome: refused, as its code's owner's, a person's never as
+    # another fault; failed, an Effect that failed (decision 0054). A later refusal follows from it.
+    stop = next((back for _, k, back in written if k in (PUSHED, OPENED) and back.get("state") not in LANDED), None)
+    code = stop["reason"] if stop is not None and stop.get("state") == "refused" else None
     return record, outcome(admit, record, (FAULT[sending.WHOSE[code]], code) if code is not None else None)
 
 

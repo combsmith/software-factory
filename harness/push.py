@@ -47,11 +47,11 @@ from harness import apply, push_loop
 TOLD = ("repo", "branch", "parent", "head", "message", "patch", "judged")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The default branch's head could not be read, or where the admitted commit stands on it: the port's.
-BASE_UNREAD = "push_base_unread"
+BASE_UNREAD = base.PUSH_BASE_UNREAD
 # At the first push, the admitted commit is no commit of the default branch's head, before the write or after it.
-OFF_DEFAULT = "push_base_off_default"
+OFF_DEFAULT = base.PUSH_OFF_DEFAULT
 # The default branch's head moved between the checks and the branch's write: the checks read another base.
-BASE_MOVED = "push_base_moved"
+BASE_MOVED = base.PUSH_BASE_MOVED
 BLOB = "blob"
 
 

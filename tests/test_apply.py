@@ -1786,8 +1786,8 @@ class Dispatch:
     """`harness/push.py`'s push, `harness/open_draft.py`'s opening and its recovery, each recorded as `job` called it,
     and when: each is tested whole in its own module (tests/test_harness.py)."""
 
-    def __init__(self, landed=(PUSHED, WORK), why=None, recovers=None):
-        self.landed, self.why, self.recovers = landed, why, recovers
+    def __init__(self, landed=(PUSHED, WORK), why=None, recovers=None, opens=None):
+        self.landed, self.why, self.recovers, self.opens = landed, why, recovers, opens
         self.order, self.pushed, self.opened, self.recovered = [], [], [], []
 
     def __enter__(self):
@@ -1800,7 +1800,7 @@ class Dispatch:
             self.order.append("open")
             self.opened.append((reader, sender, told))
             return apply.opened(told["effect"], told["issue"], told["branch"],
-                                {"state": "applied", "number": 7, "head": told["branch"]})
+                                self.opens or {"state": "applied", "number": 7, "head": told["branch"]})
 
         def recovered(reader, told, runs, role):
             self.recovered.append((reader, told, runs, role, list(self.order)))
@@ -2400,24 +2400,39 @@ class Job(unittest.TestCase):
 
     def test_a_push_not_applied_leaves_the_opening_refused_and_never_sent(self):  # issue 838
         data = a_bundle(changed("docs/a.md"))
-        for landed, why, state, fault in ((None, "push_base_moved", "refused", "environment"),
+        for landed, why, state, fault in ((None, "push_base_moved", "refused", "superseded"),
                                           (None, None, "failed", "environment"), (("", WORK), None, "failed", "environment"),
                                           ((None, WORK), None, "failed", "environment"),
                                           (None, "push_tree_unreadable", "refused", "person"),
                                           (None, "patch_does_not_apply", "refused", "item"),
                                           (None, "push_branch_moved", "refused", "superseded"),
                                           (None, "push_rate_limited", "refused", "github_capacity"),
-                                          (None, "push_tree_unfetched", "refused", "environment")):
+                                          (None, "push_tree_unfetched", "refused", "environment"),
+                                          (None, "grant_status_reported", "refused", "person"),
+                                          (None, "push_protected", "refused", "item")):
             with Dispatch(landed=landed, why=why) as sent:
                 record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
                                                     ("open_pull_request", [Opening().opening()]), work=a_work(data))
             self.assertEqual([(e["type"], e["state"], e["reason"]) for e in record["effects"]][:2],
                              [("push_commits", state, why or "not_read_back"),
                               ("open_pull_request", "refused", "push_not_applied")], why)
-            # A code `adapters/push.py` names ends as its owner's, and keeps the code (decisions 1222, 1224).
-            code = why if why in apply.sending.WHOSE else "effect_failed"
-            self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["push"], fault, code), why)
+            # A push refused ends as its code's owner's, and keeps the code (decisions 1222, 1224): never the opening's
+            # refusal that follows from it.
+            self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["push"], fault, why or "effect_failed"), why)
             self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
+
+    def test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed(self):  # 2056
+        data = a_bundle(changed("docs/a.md"))
+        for back, fault, code in (({"state": "refused", "reason": "opening_base_elsewhere"}, "person", None),
+                                  ({"state": "refused", "reason": "grant_check_outside"}, "person", None),
+                                  ({"state": "refused", "reason": "opening_base_moved"}, "superseded", None),
+                                  ({"state": "refused", "reason": "token_refused"}, "environment", None),
+                                  ({"state": "failed", "reason": "opening_closed"}, "environment", "effect_failed")):
+            with Dispatch(opens=back) as sent:
+                record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                    ("open_pull_request", [Opening().opening()]), work=a_work(data))
+            self.assertEqual((sent.order, ended["outcome"], ended["reason"]),
+                             (["push", "open"], fault, code or back["reason"]), back)
 
     def test_the_bundle_is_taken_again_by_its_digest_before_anything_is_minted(self):  # issues 838, 314
         data = a_bundle(changed("docs/a.md"))
@@ -2505,7 +2520,8 @@ class Job(unittest.TestCase):
                          (["open"], dict(told, paths=["docs/a.md"], previous=[]), "7"))
         # A recovery refused refuses the Result before any token: a read that failed is the Factory's, else the Role's.
         for why, fault in (("opening_pushes_unread", "environment"), ("opening_base_unread", "environment"),
-                           ("opening_not_pushed", "item"), ("opening_told_wrongly", "item")):
+                           ("opening_not_pushed", "item"), ("opening_told_wrongly", "person"),
+                           ("opening_branch_elsewhere", "person"), ("opening_branch_unread", "environment")):
             with Dispatch(recovers=why) as sent:
                 record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),

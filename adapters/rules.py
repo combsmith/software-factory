@@ -29,6 +29,7 @@ DEFAULTS = "config/defaults.json"
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}")
 SHA = re.compile(r"[0-9a-f]{40}")
 UNREADABLE = "push_list_unreadable"
+PROTECTED = "push_protected"    # a push or an opening that changes a path on the list
 FOLDER = ".github/workflows"
 WORKFLOWS_UNREADABLE = "workflows_unreadable"
 ENTRIES = 1000      # GitHub lists at most this many entries of a folder: a listing of as many may have been cut

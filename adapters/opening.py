@@ -34,15 +34,16 @@ from __future__ import annotations
 
 import re
 
+from adapters import base
 from adapters.github import Unanswered, request
 from adapters.push import REPO, WORK
 
 TITLE_MOST = 256        # GitHub's bound on a pull request's title, here in bytes of UTF-8
 BODY_MOST = 65536       # and on its body
-TITLE_BYTES = "opening_title_bytes"
-BODY_BYTES = "opening_body_bytes"
-UNREADABLE = "opening_unreadable"
-TOLD_WRONGLY = "opening_told_wrongly"   # a repo, a branch, a base, a commit or a login in no shape this sends
+TITLE_BYTES = base.OPENING_TITLE_BYTES
+BODY_BYTES = base.OPENING_BODY_BYTES
+UNREADABLE = base.OPENING_UNREADABLE
+TOLD_WRONGLY = base.OPENING_TOLD_WRONGLY   # a repo, a branch, a base, a commit or a login in no shape this sends
 # A branch the draft opens to: a ref's name as git allows it, read plainly.
 BASE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,254}")
 SHA = re.compile(r"[0-9a-f]{40}")

@@ -46,9 +46,10 @@ import base64
 import hashlib
 import re
 
-from adapters.effects import Allowed
+from adapters import base, rules, settings
+from adapters.effects import TOKEN_REFUSED, Allowed
 from adapters.github import JSON, LARGEST, Unanswered, request
-from guards import patch
+from guards import grant, judged, patch, workflows
 from guards import push as guard
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -95,17 +96,35 @@ SURROGATES = ("\ud800", "\udfff")
 # The port's codes. A read cut short or of no shape is `guards/patch.py`'s `TREE_UNREAD`.
 READS_TOO_LARGE = "push_reads_too_large"
 TREE_UNFETCHED = "push_tree_unfetched"
+NOT_SENT = "push_not_sent"    # no sender `transport` would make for the push: the Factory told it wrongly
 ROLE, PERSON, PORT, SUPERSEDED, GITHUB = "role", "person", "port", "superseded", "github_capacity"
 # Whose each code of the patch guard, the push guard and this port is: the Role's, counted as its attempt; a person's, a Hold on
 # the item, since the same commit reads the same way again; the port's, an environment fault; or none's, the Run
 # overtaken, `superseded`, where someone else wrote the work branch. GitHub's limit on the token has its own code and
-# its own fault, `github_capacity`, which defers the Runs that push (decision 1269). Every code is here,
-# and none is read with a default: `WHOSE[code]`. A code's letters begin `push_`, `patch_` or `bundle_`: a test finds
-# every code of the three modules by them.
+# its own fault, `github_capacity`, which defers the Runs that push (decision 1269). Every code a push or an opening
+# is refused on is here, and none is read with a default: `WHOSE[code]`. A test finds them by their letters.
 WHOSE = {patch.UNREADABLE: ROLE, patch.NOT_APPLIED: ROLE, patch.NOT_A_FILE: ROLE, patch.PATH_TWIN: ROLE,
          patch.TREE_UNREAD: PERSON, READS_TOO_LARGE: ROLE, TREE_UNFETCHED: PORT, guard.NOT_PERMITTED: PERSON,
          guard.BRANCH_MOVED: SUPERSEDED, guard.ANSWER_REFUSED: PERSON, guard.UNANSWERED: PORT,
-         guard.RATE_LIMITED: GITHUB}
+         guard.RATE_LIMITED: GITHUB,
+         # The repo's settings or reports refuse it, or the Factory told it wrongly: the same read refuses it again.
+         grant.UNREADABLE: PERSON, grant.UNKNOWN: PERSON, grant.UNPINNED: PERSON, grant.OUTSIDE: PERSON,
+         grant.WORKFLOWS: PERSON, grant.SCAN: PERSON, grant.SUITE: PERSON, grant.STATUS: PERSON,
+         grant.DEPLOYMENT: PERSON, grant.EVALUATED: PERSON, grant.RULESET: PERSON, grant.PARAMETER: PERSON,
+         grant.SCAN_TOOL: PERSON, workflows.UNREADABLE: PERSON, workflows.UNLISTED: PERSON,
+         workflows.STARTED: PERSON, base.PUSH_OFF_DEFAULT: PERSON, base.OPENING_BASE_ELSEWHERE: PERSON,
+         base.NOT_ONE: PERSON, base.ELSEWHERE: PERSON, base.OPENING_TOLD_WRONGLY: PERSON, NOT_SENT: PERSON,
+         # The default head moved under the checks: the next pass reads it afresh.
+         base.PUSH_BASE_MOVED: SUPERSEDED, base.OPENING_BASE_MOVED: SUPERSEDED,
+         # A read with no answer, or a credential refused: the environment's.
+         settings.TOKEN_UNREADABLE: PORT, settings.SCAN_UNREADABLE: PORT, settings.RULES_UNREADABLE: PORT,
+         settings.RULESETS_UNREADABLE: PORT, settings.SUITES_UNREADABLE: PORT, settings.STATUSES_UNREADABLE: PORT,
+         settings.DEPLOYMENTS_UNREADABLE: PORT, rules.UNREADABLE: PORT, rules.WORKFLOWS_UNREADABLE: PORT,
+         judged.CONSUMER: PORT, base.PUSH_BASE_UNREAD: PORT, base.OPENING_BASE_UNREAD: PORT, base.ONE_UNREAD: PORT,
+         base.OPENING_PUSHES_UNREAD: PORT, TOKEN_REFUSED: PORT,
+         # What the Role's own work asks for: the list's paths, its contract, its draft's text, a commit it never pushed.
+         rules.PROTECTED: ROLE, judged.UNREADABLE: ROLE, base.OPENING_TITLE_BYTES: ROLE, base.OPENING_BODY_BYTES: ROLE,
+         base.OPENING_UNREADABLE: ROLE, base.OPENING_NOT_PUSHED: ROLE}
 
 
 def _plain(value) -> bool:
