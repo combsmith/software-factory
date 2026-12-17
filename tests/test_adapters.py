@@ -12191,7 +12191,9 @@ class Closed(unittest.TestCase):
         # answer is recorded. The record then skips the date.
         for change in ({"size_in_bytes": 0}, {"size_in_bytes": -1}, {"expired": None}, {"id": True},
                        {"size_in_bytes": "9"}, {"size_in_bytes": True}, {"digest": "md5:0"}, {"digest": "sha256:" + "g" * 64},
-                       {"digest": "sha256:" + "0" * 63}, {"digest": "sha512:" + "0" * 64}, None):
+                       {"digest": "sha256:" + "0" * 63}, {"digest": "sha512:" + "0" * 64},
+                       {"digest": "sha256:" + "0" * 65}, {"digest": "sha256:" + "0" * 64 + "x"},
+                       {"digest": "sha256:" + "A" * 64}, None):
             passing = []
             found = applied_stored("o/r", 39100000000, lens_applied(self.RUN))[:1] if change else copy.deepcopy(loose)
             if change:

@@ -15,6 +15,13 @@ MUTANTS = [
     ("a digest in the form a trial recorded is refused", 'adapters/artifacts.py',
      'DIGEST = re.compile(r"sha256:[0-9a-f]{64}")',
      'DIGEST = re.compile(r"sha512:[0-9a-f]{64}")', ('tests.test_adapters.Records.test_the_port_reads_the_artifact_a_trial_recorded_and_the_helper_is_in_its_shapes',)),
+    # Issue 2110: a digest is held whole and in lower case, before any download.
+    ("a digest is held only at its start", 'adapters/artifacts.py',
+     'DIGEST.fullmatch(digest)', 'DIGEST.match(digest)',
+     ("tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date",)),
+    ("a digest may be in upper case", 'adapters/artifacts.py',
+     'DIGEST = re.compile(r"sha256:[0-9a-f]{64}")', 'DIGEST = re.compile(r"sha256:[0-9a-fA-F]{64}")',
+     ("tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date",)),
     # Issue 346: a Lens review whose applied/1 is past retention on an open pull request is asked for again.
     ("an applied/1 past retention is one never uploaded", 'adapters/artifacts.py',
      '    if told:\n        return EXPIRED, True\n', '', ('tests.test_adapters',)),
