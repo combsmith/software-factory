@@ -1,16 +1,17 @@
-"""Whether a branch's rules and a commit's reports let decision 0239 grant `push_commits` (issue 1901, parts 2-3; the
-Solution Architect, 2026-12-13 and 2026-12-14).
+"""Whether a branch's rules and a commit's reports let decision 0239 grant `push_commits` (issue 1901; the Solution
+Architect, 2026-12-13 and 2026-12-14).
 
 0239 grants no push where anything the workflows' read cannot see builds or reports on the branch. A required check is
 seen only where pinned to the Actions App. Default setup, configured, refuses whatever the rules.
 
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
-`reported(suites, statuses, deployers, own)`: one commit's reports from the port, `own` the Apps the caller admits. A
-status names no App, so any refuses; a suite with no run reported nothing.
-`evaluated(rulesets)`: the port's rulesets (issue 1921); each in turn: unknown words refuse, else evaluate-mode branches.
+`reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits. Any status refuses,
+naming no App; a suite with no run reported nothing.
+`evaluated(rulesets)`: the port's rulesets (issue 1921): unknown words refuse, else evaluate-mode branches.
 Each gives None or the first refusing code.
 
-Limits: an Actions check no job reports passes; a scanning rule passes while default setup is off; classic protection waits for part 4.
+Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'
+values are not read but a tool's name; classic protection waits for part 4.
 """
 from __future__ import annotations
 
@@ -25,6 +26,8 @@ STATUS = "grant_status_reported"        # a status, which names no App
 DEPLOYMENT = "grant_deployment_outside" # a deployment no admitted App acted for, an App's own token's among them
 EVALUATED = "grant_ruleset_evaluated"   # a ruleset of branches in evaluate mode, its rules in no read of active rules
 RULESET = "grant_ruleset_unknown"       # a ruleset of a target or an enforcement that no record names
+PARAMETER = "grant_parameter_unknown"   # a parameter no record names, which may bring in a reader the read cannot see
+SCAN_TOOL = "grant_scan_tool_outside"   # a scanning rule's tool other than CodeQL, whose results an outside scanner uploads
 
 # The types `config/rulesets.json` and P-57 record that build and report nothing.
 INERT = ("creation", "update", "deletion", "non_fast_forward", "pull_request", "merge_queue")
@@ -33,7 +36,19 @@ WORKFLOW = "workflows"
 SCANNING = "code_scanning"
 SCAN_STATES = ("configured", "not-configured")
 CONFIGURED = "configured"
-RULE = ("type", "checks")
+# The parameter names `config/rulesets.json` and P-57 record, Copilot's review not among them (issue 1922). Another
+# type's parameters, `update`'s among them, are not read.
+RECORDED = (
+    ("pull_request", ("allowed_merge_methods", "dismiss_stale_reviews_on_push", "dismissal_restriction",
+                      "require_code_owner_review", "require_extra_approval_for_unattributed_changes",
+                      "require_last_push_approval", "required_approving_review_count",
+                      "required_review_thread_resolution", "required_reviewers")),
+    ("merge_queue", ("check_response_timeout_minutes", "grouping_strategy", "max_entries_to_build",
+                     "max_entries_to_merge", "merge_method", "min_entries_to_merge", "min_entries_to_merge_wait_minutes")),
+    ("code_scanning", ("code_scanning_tools",)),
+)
+CODEQL = "CodeQL"
+RULE = ("type", "checks", "keys", "tools")
 CHECK = ("context", "app")
 SUITE_PAIR = ("app", "runs")
 RULESET_PAIR = ("target", "enforcement")
@@ -53,21 +68,30 @@ def _check(check) -> bool:
         and (check[1] is None or type(check[1]) is int)
 
 
+def _words(said) -> bool:
+    return type(said) is tuple and all(_text(word) for word in said)
+
+
 def _rule(rule) -> bool:
-    """Whether `rule` is a `(type, checks)` pair, with checks only on a required checks rule."""
+    """Whether `rule` is a `(type, checks, keys, tools)` tuple, with checks only on a required checks rule and tools
+    only on a scanning rule."""
     if not (type(rule) is tuple and len(rule) == len(RULE) and _text(rule[0]) and type(rule[1]) is tuple):
+        return False
+    _, _, keys, tools = rule
+    if not (_words(keys) and _words(tools)) or (tools and rule[0] != SCANNING):
         return False
     return all(_check(check) for check in rule[1]) if rule[0] == REQUIRED else rule[1] == ()
 
 
 def refusal(rules, scan, actions):
-    """None where `rules` and `scan` let the push grant stand, or the code of default setup or the first refusing rule."""
+    """None where `rules` and `scan` let the push grant stand, or the code of default setup or the first refusing rule. A
+    parameter `RECORDED` leaves out of its type's refuses, and so does a scanning tool but CodeQL."""
     if not (type(rules) is tuple and all(_rule(rule) for rule in rules) and _text(scan) and scan in SCAN_STATES
             and type(actions) is int and actions > 0):
         return UNREADABLE
     if scan == CONFIGURED:
         return SCAN
-    for kind, checks in rules:
+    for kind, checks, keys, tools in rules:
         for _, app in checks:
             if app is None:
                 return UNPINNED
@@ -77,6 +101,10 @@ def refusal(rules, scan, actions):
             return WORKFLOWS
         if kind not in INERT + (REQUIRED, SCANNING):
             return UNKNOWN
+        if any(kind == named and key not in names for named, names in RECORDED for key in keys):
+            return PARAMETER
+        if any(tool != CODEQL for tool in tools):
+            return SCAN_TOOL
     return None
 
 

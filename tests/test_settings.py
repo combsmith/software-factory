@@ -166,24 +166,38 @@ class ScanSetup(unittest.TestCase):
 class BranchRules(unittest.TestCase):
     def test_a_branchs_rules_are_read_in_githubs_order_with_each_checks_app(self):
         got = settings.branch_rules(Answers(body=recorded_rules(), path=RULES), REPO, "main")
-        self.assertEqual(got, ((("deletion", ()), ("non_fast_forward", ()), ("pull_request", ()), ("merge_queue", ()),
-                                ("required_status_checks", (("p2-queue-check", None),)),
-                                ("required_status_checks", (("verify", 15368),))), None))
+        rules = recorded_rules()
+        keys = [tuple(sorted(rule.get("parameters", {}))) for rule in rules]
+        self.assertEqual(got, ((("deletion", (), (), ()), ("non_fast_forward", (), (), ()), ("pull_request", (), keys[2], ()),
+                                ("merge_queue", (), keys[3], ()),
+                                ("required_status_checks", (("p2-queue-check", None),), keys[4], ()),
+                                ("required_status_checks", (("verify", 15368),), ("required_status_checks",), ())), None))
+        self.assertIn("required_reviewers", keys[2])
+        scanned = {"type": "code_scanning", "parameters": {"code_scanning_tools": [
+            {"tool": "CodeQL", "security_alerts_threshold": "all", "alerts_threshold": "errors"}, {"tool": "Semgrep"}], "x": True}}
         body = [{"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml", "repository_id": 7}]}},
-                {"type": "required_status_checks", "parameters": {"required_status_checks": []}}, {"type": "code_scanning"},
+                {"type": "required_status_checks", "parameters": {"required_status_checks": []}}, scanned,
                 {"type": "Deletion"}, {"type": "required_status_checks", "parameters": {"required_status_checks": [
-                    {"context": "verify", "integration_id": 15368}, {"context": "ci/outside", "integration_id": 7}]}}]
+                    {"context": "verify", "integration_id": 15368}, {"context": "ci/outside", "integration_id": 7}]}},
+                {"type": "pull_request", "parameters": {"z": 1, "automatic_copilot_code_review_enabled": False}},
+                {"type": "code_scanning", "parameters": {"code_scanning_tools": []}}]
         path = "/repos/%s/rules/branches/release%%2Fv1.2?per_page=100" % OTHER
         asked = Answers(body=body, path=path)
         self.assertEqual(settings.branch_rules(asked, OTHER, "release/v1.2"),
-                         ((("workflows", ()), ("required_status_checks", ()), ("code_scanning", ()), ("Deletion", ()),
-                           ("required_status_checks", (("verify", 15368), ("ci/outside", 7)))), None))
+                         ((("workflows", (), ("workflows",), ()), ("required_status_checks", (), ("required_status_checks",), ()),
+                           ("code_scanning", (), ("code_scanning_tools", "x"), ("CodeQL", "Semgrep")), ("Deletion", (), (), ()),
+                           ("required_status_checks", (("verify", 15368), ("ci/outside", 7)), ("required_status_checks",), ()),
+                           ("pull_request", (), ("automatic_copilot_code_review_enabled", "z"), ()),
+                           ("code_scanning", (), ("code_scanning_tools",), ())), None))
         self.assertEqual(asked.asked, [("GET", path)])
         self.assertEqual(settings.branch_rules(Answers(body=[], path=RULES), REPO, "main"), ((), None))
 
     def test_branch_rules_not_read_whole_are_unreadable(self):
         def required(*checks):
             return [{"type": "required_status_checks", "parameters": {"required_status_checks": list(checks)}}]
+
+        def scanning(*tools):
+            return [{"type": "code_scanning", "parameters": {"code_scanning_tools": list(tools)}}]
         for status, body in ((206, []), (403, []), (404, {"message": "Not Found"}), (200, {}), (200, None),
                              (200, [{"type": "deletion"}] * 100), (200, [{"type": "deletion"}] * 101), (200, ["deletion"]), (200, [{}]), (200, [{"type": ""}]),
                              (200, [{"type": None}]), (200, [{"type": Word("deletion")}]), (200, [{"type": Equal()}]),
@@ -196,11 +210,24 @@ class BranchRules(unittest.TestCase):
                              (200, required({"context": "verify", "integration_id": "15368"})),
                              (200, required({"context": "verify", "integration_id": True})),
                              (200, required({"context": "verify", "integration_id": 1.5})),
-                             (200, required({"context": "verify", "integration_id": 15368}, {"integration_id": 15368}))):
+                             (200, required({"context": "verify", "integration_id": 15368}, {"integration_id": 15368})),
+                             # A rule's parameters not an object, or a name no text; a scanning rule's tools unlisted.
+                             (200, [{"type": "deletion", "parameters": None}]), (200, [{"type": "pull_request", "parameters": []}]),
+                             (200, [{"type": "pull_request"}]), (200, [{"type": "merge_queue"}]),
+                             (200, [{"type": "merge_queue", "parameters": {"": 1}}]),
+                             (200, [{"type": "merge_queue", "parameters": {Word("x"): 1}}]),
+                             (200, [{"type": "merge_queue", "parameters": {7: 1}}]),
+                             (200, [{"type": "merge_queue", "parameters": {"x": 1, "": 2}}]),
+                             (200, [{"type": "merge_queue", "parameters": {"": 1, "x": 2}}]),
+                             (200, [{"type": "code_scanning"}]), (200, [{"type": "code_scanning", "parameters": {}}]),
+                             (200, [{"type": "code_scanning", "parameters": {"code_scanning_tools": {}}}]),
+                             (200, scanning("CodeQL")), (200, scanning({})), (200, scanning({"tool": ""})),
+                             (200, scanning({"tool": 7})), (200, scanning({"tool": Word("CodeQL")})),
+                             (200, scanning({"tool": "CodeQL"}, {"tool": None})), (200, scanning({"tool": None}, {"tool": "CodeQL"}))):
             got = settings.branch_rules(Answers(status, body, RULES), REPO, "main")
             self.assertEqual(got, (None, "branch_rules_unreadable"), (status, body))
         self.assertEqual(settings.branch_rules(Answers(body=[{"type": "deletion"}] * 99, path=RULES), REPO, "main"),
-                         ((("deletion", ()),) * 99, None))
+                         ((("deletion", (), (), ()),) * 99, None))
         more = Answers(body=[{"type": "deletion"}], path=RULES)
         more.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="next"'}
         self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"))
@@ -212,10 +239,10 @@ class BranchRules(unittest.TestCase):
             self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"), link)
         last = Answers(body=[{"type": "deletion"}], path=RULES)
         last.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/main?page=1>; rel="prev"'}
-        self.assertEqual(settings.branch_rules(last, REPO, "main"), ((("deletion", ()),), None))
+        self.assertEqual(settings.branch_rules(last, REPO, "main"), ((("deletion", (), (), ()),), None))
         named = Answers(body=[{"type": "deletion"}], path=RULES.replace("/main?", "/next?"))
         named.headers = {"link": '<https://api.github.com/repositories/1/rules/branches/next?page=1>; rel="prev"'}
-        self.assertEqual(settings.branch_rules(named, REPO, "next"), ((("deletion", ()),), None))
+        self.assertEqual(settings.branch_rules(named, REPO, "next"), ((("deletion", (), (), ()),), None))
         self.assertEqual(settings.branch_rules(Answers(path="/elsewhere"), REPO, "main"), (None, "branch_rules_unreadable"))
 
     def test_a_repo_or_branch_that_names_none_is_never_asked_for_its_rules(self):
