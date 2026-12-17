@@ -248,11 +248,10 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 done = _ended(parts["run"], release, why)
             except task.Refused:
                 done = _ended(parts["run"], release, ("superseded", "no_decision"))
-        try:
-            with open(steps.inside(base, os.path.join(found, "result.json")), "rb") as f:
-                result = apply.taken(f.read(), environ.get("RUN_DIGEST"))
-        except (OSError, Stop):
-            result = None
+        # No more of the Result's file than `verify` reads, through no link (decision 1953).
+        data = steps.bounded(base, found, "result.json", shared.RESULT_LARGEST + 1)
+        fits = data is not None and len(data) <= shared.RESULT_LARGEST
+        result = apply.taken(data, environ.get("RUN_DIGEST")) if fits else None
         held = {}
 
         def read():
