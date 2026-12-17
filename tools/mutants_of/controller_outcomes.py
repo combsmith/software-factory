@@ -190,7 +190,7 @@ MUTANTS = [
      'if named[other] == named[at] or', ('tests.test_controller.OutcomesAtClose.test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content',)),
     ('an unread Run leaves no Lens elsewhere', 'controller/outcomes.py',
      'return False if known else None',
-     'return False', ('tests.test_controller.OutcomesAtClose.test_raised_elsewhere_is_unknown_where_an_unread_run_may_hold_another_lens',)),
+     'return False', ('tests.test_controller.OutcomesAtClose.test_raised_elsewhere_is_unknown_where_an_owners_run_is_unread',)),
     ('an item carries what it is given', 'controller/outcomes.py',
      '"item": {"repo": item["repo"], "number": item["number"]},',
      '"item": dict(item),', ('tests.test_controller.OutcomesAtClose.test_a_close_line_carries_no_later_measure_and_the_item_by_its_repo_and_number_alone',)),

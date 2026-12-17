@@ -11,7 +11,7 @@ Status: accepted. 2026-12-17, the Solution Architect; issue 2063. Extends decisi
 | A match stands | A Finding another Lens raised at overlapping lines stays true, whatever Run is unread. |
 | Told by | `found` says whether every Lens Run was read, and `at_close` is given it beside the owner's Runs. |
 
-Design section 8.7, row "Raised by no other Lens", holds the rule; `controller/outcomes.py` holds the form. Limits: a true match read from a stale last report stays true.
+Design section 8.7, row "Raised by no other Lens", holds the rule; `controller/outcomes.py` holds the form. Limits: a true match read from a stale last report stays true. Only the Runs of the Lenses `closed.item` was given are told, so its caller gives `at_close` the same Lenses.
 
 ## Why
 

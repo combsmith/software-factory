@@ -2784,7 +2784,7 @@ the strong form of "later proved right", with `changed` the weak form; both are 
 | Measure | Computed as |
 |---|---|
 | Acted on | `acted` over the Lens's scored Findings |
-| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185); a Finding adopted from it (`adopted_from`) is not another Lens raising it, nor is a person. A Finding with no lines, or of an item one of whose Lens Runs was not read, is null and counted beside it (decision 2111) |
+| Raised by no other Lens | Findings with `raised_elsewhere` false, over those with lines. The same Finding is the same item, content and path, with overlapping lines (decision 0185); a Finding adopted from it (`adopted_from`) is not another Lens raising it, nor is a person. A Finding with no lines is null, as is one no other Lens matched on an item one of whose Lens Runs was not read (decision 2111); a match found stays true. Each null is counted beside it |
 | Cost per Finding acted on | The cost of all the Lens's Runs on the merged items, those that found nothing included, over its Findings acted on; null, never zero, where the Factory sees no cost or none was acted on |
 | Missed | Escaped defects missed over those shown, the two kinds together and each merge once; a share for one kind alone only where it reaches the least sample. Counts of `reverted` and `fixed_forward` always shown apart. A miss has no criterion: it is counted in the Lens's row over all its criteria alone |
 | Not acted on, later changed | Findings not acted on whose later code is `changed`, shown apart from escaped defects |

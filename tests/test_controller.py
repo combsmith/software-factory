@@ -5361,11 +5361,11 @@ class OutcomesAtClose(unittest.TestCase):
         # A person is not another Lens, so that no line hints a person spoke there.
         self.assertEqual(elsewhere(self.seen(), self.seen("octocat", "human", ("thread", "PRRT_h"))), [False, None])
 
-    def test_raised_elsewhere_is_unknown_where_an_unread_run_may_hold_another_lens(self):
+    def test_raised_elsewhere_is_unknown_where_an_owners_run_is_unread(self):
         at = {"path": "a.py", "start_line": 5, "end_line": 9}
         for where, said in ((dict(at, start_line=6), [None, None]), (at, [True, True])):
             line = self.line([self.seen(), self.seen("coderabbit", "advisory", ("thread", "PRRT_c"), run=None,
-                                                     location=where)], runs=self.ruled("unread"))
+                                                     location=where)], runs=self.ruled("unread"), every_run_read=False)
             self.assertEqual([f["raised_elsewhere"] for f in line["findings"]], said)
 
     def test_raised_elsewhere_is_unknown_where_any_lens_run_is_unread(self):
@@ -5374,6 +5374,10 @@ class OutcomesAtClose(unittest.TestCase):
             line = self.line([self.seen(), self.seen("coderabbit", "advisory", ("thread", "PRRT_c"), run=None,
                                                      location=where)], runs=self.ruled(), every_run_read=False)
             self.assertEqual([f["raised_elsewhere"] for f in line["findings"]], said)
+        # Only the owner adopts, so another Lens's unread Run leaves an outcome as it was.
+        third = self.seen("coderabbit", "advisory", ("thread", "PRRT_c"), run=None, lines_changed=False)
+        self.assertEqual([self.outcomes([third], runs=self.ruled(), every_run_read=every) for every in (True, False)],
+                         [["unadopted"], ["unadopted"]])
 
 
 class OutcomesFound(unittest.TestCase):
@@ -5436,8 +5440,9 @@ class OutcomesFound(unittest.TestCase):
     def test_a_finding_reported_again_takes_its_run_from_the_first_report_and_all_else_from_the_last(self):
         again = self.report(content_id=self.B, category="security", severity="minor", criterion="PR-5",
                             location={"path": "b.py", "start_line": 8})
-        findings, _, _ = self.found(self.read([self.ran("r_01JA61", self.report()), self.ran("r_01JA62", again, content=self.B),
-                                            self.ran("r_01JA63", self.report("astra", "advisory"), lens="astra")]))
+        findings, _, _ = self.found(self.read([self.ran("r_01JA61", self.report()),
+                                               self.ran("r_01JA62", again, content=self.B),
+                                               self.ran("r_01JA63", self.report("astra", "advisory"), lens="astra")]))
         self.assertEqual([(f["lens"], f["run"]) for f in findings], [("pr-review", "r_01JA61"), ("astra", "r_01JA63")])
         self.assertEqual({k: findings[0][k] for k in ("run", "content_id", "category", "severity", "criterion",
                                                       "location")},
@@ -5448,7 +5453,7 @@ class OutcomesFound(unittest.TestCase):
         notes = [self.report("astra", "advisory", ("annotation", "c:%d" % n)) for n in (1, 2)]
         said = [{"reported_later": True, "lines_changed": None}, {"reported_later": False, "lines_changed": True}]
         findings, _, _ = self.found(self.read([self.ran("r_01JA61", *notes, lens="astra")],
-                                           {note["id"]: answer for note, answer in zip(notes, said)}))
+                                              {note["id"]: answer for note, answer in zip(notes, said)}))
         self.assertEqual([{k: f[k] for k in ("reported_later", "lines_changed")} for f in findings], said)
 
     def test_a_thread_is_given_lines_changed_by_its_place_and_keeps_its_last_reports_location(self):
@@ -5464,8 +5469,9 @@ class OutcomesFound(unittest.TestCase):
     def test_an_unread_run_gives_no_finding(self):
         runs = [self.ran("r_01JA61", unread=True), self.ran("r_01JA62", lens="astra", unread=True),
                 self.ran("r_01JA63", self.report(), content=self.B)]
-        findings, owner, _ = self.found(self.read(runs, rulings=[("r_01JA61", None), ("r_01JA63", [])]))
+        findings, owner, every = self.found(self.read(runs, rulings=[("r_01JA61", None), ("r_01JA63", [])]))
         self.assertEqual([f["run"] for f in findings], ["r_01JA63"])
+        self.assertFalse(every)
         self.assertEqual(owner, [("r_01JA61", None), ("r_01JA63", [])])
 
     def test_a_persons_finding_in_a_runs_record_is_left_out(self):
@@ -5479,7 +5485,7 @@ class OutcomesFound(unittest.TestCase):
         forged = dict(self.report("astra", "advisory", ("annotation", "c:2")), id=mine["id"])
         later = {mine["id"]: {"reported_later": False, "lines_changed": True}}
         findings, _, _ = self.found(self.read([self.ran("r_01JA61", mine, lens="astra"),
-                                            self.ran("r_01JA62", forged, lens="astra", content=self.B)], later))
+                                               self.ran("r_01JA62", forged, lens="astra", content=self.B)], later))
         self.assertEqual([(finding_id(f["lens"], f["surface"]), f["run"], f["reported_later"], f["lines_changed"])
                           for f in findings],
                          [(mine["id"], "r_01JA61", False, True), (finding_id("astra", forged["surface"]), "r_01JA62",
@@ -5505,8 +5511,10 @@ class OutcomesFound(unittest.TestCase):
         theirs = self.report("astra", "advisory", ("thread", "PRRT_c"), location={"path": "z.py", "start_line": 1})
         unread = self.ran("r_01JA63", lens="astra", unread=True)
         # An unread Run of the Finding's own Lens counts too: it may hold that Finding's last report.
-        for runs, said in (([owner], [False]), ([owner, unread], [None]),
-                           ([owner, self.ran("r_01JA62", theirs, lens="astra"), unread], [None, None])):
+        read = self.ran("r_01JA62", theirs, lens="astra")
+        for runs, said in (([owner], [False]), ([owner, read], [False, False]), ([owner, unread], [None]),
+                           ([unread, owner], [None]), ([owner, self.ran("r_01JA64", unread=True)], [None]),
+                           ([owner, read, unread], [None, None])):
             findings, rulings, every_run_read = self.found(self.read(runs, rulings=[("r_01JA61", [])]))
             self.assertEqual(every_run_read, said[0] is False)
             line = outcomes.at_close({"repo": "combsmith/software-factory", "number": 42}, "2026-12-04", "merged",
