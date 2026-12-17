@@ -29,4 +29,9 @@ MUTANTS = [
     ('verify follows a link at the Result\'s name', 'harness/verify.py',
      '    data = steps.bounded(base, found, "result.json", shared.RESULT_LARGEST + 1)\n',
      '    with open(steps.inside(base, os.path.join(found, "result.json")), "rb") as f:\n        data = f.read(shared.RESULT_LARGEST + 1)\n', ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
+    # Issue 2042: only the linked-folder case of the test kills it.
+    ('verify reads the Result through a linked folder', 'harness/verify.py',
+     '    data = steps.bounded(base, found, "result.json"',
+     '    data = steps.bounded(base, os.path.relpath(steps.inside(base, found), os.path.realpath(str(base))), "result.json"',
+     ('tests.test_steps.Verify.test_verify_takes_the_results_digest',)),
 ]
