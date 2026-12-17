@@ -1210,6 +1210,11 @@ class Advise(unittest.TestCase):
         self.assertEqual(spent(advised([queued, short, completion()])[1]), (2, None))
         del queued["body"]["model"]
         self.assertEqual(spent(advised([queued, response(), completion()])[1]), (2, round(billed["astra"] + billed["kimi"], 6)))
+        # A poll that has not ended and names no model is the pinned reader's too.
+        polled = response("in_progress", "")
+        del polled["body"]["model"]
+        self.assertEqual(spent(advised([response("queued", ""), polled, response(), completion()])[1]),
+                         (2, round(billed["astra"] + billed["kimi"], 6)))
         # So is a reader shown another model before its answer named its own, or that has no Result after it.
         self.assertEqual(spent(advised([response("queued", "", model="another-model"), response(), completion()])[1]),
                          (2, None))
