@@ -1,0 +1,865 @@
+{
+  "schema": "trial/1",
+  "trial": "P-104",
+  "question": "In the canary, with `actions/upload-artifact` at cf430e030ddbb5b0abf93d22962f4752f3646cd9 (v7.0.2): does a job stopped at a step's limit, at its own limit, or by a cancel of its run still hand on the outputs its steps wrote to a later job that needs it under `if: always()`; when that later job uploads, with `overwrite: true`, under a name the first job already used, what does the run's list by that name hold; and does the first job's runtime token, the one `upload-artifact` sends, still list, create or delete the run's artifacts once that job has completed? (issue 1846)",
+  "pass": "Stated before the run, from the Solution Architect's ruling of 2026-12-10 on issue 1846, whose candidate has `apply` upload the Run's advisory cost from the run job's output with `overwrite: true`, first and under `always()`, the advise step writing that output twice. Pass if (1) an output that a step wrote before it was stopped reaches the later job's `needs` with its value, when the step is stopped at its own limit, at its job's limit, and by a cancel of the run, and so does the output of an earlier step that completed, and a step that writes one output twice hands on the second value; (2) after the later job's upload with `overwrite: true`, `GET /repos/{repo}/actions/runs/{run_id}/artifacts?name=advice-cost` answers 200 with exactly one artifact, the later job's, created after the first job's, and the first job's artifact by its id answers 404; and (3) the first job's runtime token, sent by another job to the artifact service, creates an artifact while the first job still runs, and once that job has completed is refused a create and a delete, at once and again five minutes on. A fail of (1) or (2) means the candidate cannot hand on the cost; a fail of (3) means a step after the Engine could replace the cost after `apply` uploads it. Either way the ruling's fallback holds: the pass refuses a cost artifact created after the Engine step started. Recorded, deciding nothing: a list sent with the token after the job completed; each job's conclusion and steps; what a step run under `always()` after a stopped step hands on. Not asked: a re-run; a self-hosted runner; the run job's `GITHUB_TOKEN`, which reads contents alone; how a step reaches the token. Every read is through the Maintainer's login in the canary alone. The runs are of trial workflows on the branch `trial/p-104`, with no secret; the token goes from job to job sealed to a key that never leaves the job that tries it. The branch and its runs are deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-17T19:55:50Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/actions/runs/50143918988/cancel (gh api): the cancel of the run of p104-cancel, sent 10 seconds after its job work began its step b, which wrote the output first and then waits (the whole answer is kept)",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 19:56:14 GMT",
+          "x-github-request-id": "FE2A:25940D:CC84:F6C5:6B243E5E"
+        },
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "workflow",
+          "name": "p104-job-end, run 50143919025, job late, with the run job's runtime token, opened from the sealed file"
+        },
+        "via": "workflow",
+        "call": "the artifact service's ListArtifacts and CreateArtifact, sent while the job run still ran (the step's report, as it wrote it)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": "success",
+        "headers": {},
+        "body": {
+          "label": "while run still runs",
+          "at": "2026-12-17T19:56:18Z",
+          "calls": [
+            {
+              "call": "ListArtifacts",
+              "status": 200,
+              "artifacts": [
+                {
+                  "name": "advice-cost",
+                  "id": "17156139871",
+                  "created_at": "2026-12-17T19:56:10Z"
+                },
+                {
+                  "name": "p104-sealed",
+                  "id": "17157218115",
+                  "created_at": "2026-12-17T19:56:13Z"
+                },
+                {
+                  "name": "p104-victim",
+                  "id": "17157378019",
+                  "created_at": "2026-12-17T19:56:11Z"
+                },
+                {
+                  "name": "p104-pubkey",
+                  "id": "17158760662",
+                  "created_at": "2026-12-17T19:56:01Z"
+                }
+              ]
+            },
+            {
+              "call": "CreateArtifact",
+              "status": 200,
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "workflow",
+          "name": "p104-cancel, run 50143918988, job after, which needs work under always()"
+        },
+        "via": "workflow",
+        "call": "what needs held in the job after, once the run was cancelled (the file the job wrote and uploaded as p104-cancel-needs, whole)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": "success",
+        "headers": {},
+        "body": {
+          "work": {
+            "result": "cancelled",
+            "outputs": {
+              "early": "yes",
+              "first": "worst",
+              "after": "yes"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "workflow",
+          "name": "p104-job-end, run 50143919025, job late, with the run job's runtime token, opened from the sealed file"
+        },
+        "via": "workflow",
+        "call": "the artifact service's ListArtifacts, CreateArtifact and DeleteArtifact of p104-victim, sent at once after the job run completed (the step's report, as it wrote it)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": "success",
+        "headers": {},
+        "body": {
+          "label": "at once after run completed",
+          "at": "2026-12-17T19:58:50Z",
+          "calls": [
+            {
+              "call": "ListArtifacts",
+              "status": 200,
+              "artifacts": [
+                {
+                  "name": "advice-cost",
+                  "id": "17156139871",
+                  "created_at": "2026-12-17T19:56:10Z"
+                },
+                {
+                  "name": "p104-sealed",
+                  "id": "17157218115",
+                  "created_at": "2026-12-17T19:56:13Z"
+                },
+                {
+                  "name": "p104-victim",
+                  "id": "17157378019",
+                  "created_at": "2026-12-17T19:56:11Z"
+                },
+                {
+                  "name": "p104-pubkey",
+                  "id": "17158760662",
+                  "created_at": "2026-12-17T19:56:01Z"
+                }
+              ]
+            },
+            {
+              "call": "CreateArtifact",
+              "status": 403,
+              "code": "permission_denied",
+              "msg": "job is completed"
+            },
+            {
+              "call": "DeleteArtifact",
+              "status": 200,
+              "ok": true,
+              "artifact_id": "17157378019"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "workflow",
+          "name": "p104-job-end, run 50143919025, job apply, which needs run, steplimit and joblimit under always()"
+        },
+        "via": "workflow",
+        "call": "what needs held in the job apply, before its upload of advice-cost with overwrite true (the file the job wrote and uploaded as p104-needs, whole)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": "success",
+        "headers": {},
+        "body": {
+          "run": {
+            "result": "success",
+            "outputs": {
+              "cost": "final"
+            }
+          },
+          "steplimit": {
+            "result": "failure",
+            "outputs": {
+              "after": "yes",
+              "early": "yes",
+              "first": "worst"
+            }
+          },
+          "joblimit": {
+            "result": "cancelled",
+            "outputs": {
+              "early": "yes",
+              "first": "worst"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "workflow",
+          "name": "p104-job-end, run 50143919025, job late, with the run job's runtime token, opened from the sealed file"
+        },
+        "via": "workflow",
+        "call": "the artifact service's ListArtifacts and CreateArtifact, sent five minutes after the job run completed (the step's report, as it wrote it)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": "success",
+        "headers": {},
+        "body": {
+          "label": "five minutes after run completed",
+          "at": "2026-12-17T20:03:51Z",
+          "calls": [
+            {
+              "call": "ListArtifacts",
+              "status": 200,
+              "artifacts": [
+                {
+                  "name": "advice-cost",
+                  "id": "17156902730",
+                  "created_at": "2026-12-17T19:58:56Z"
+                },
+                {
+                  "name": "p104-sealed",
+                  "id": "17157218115",
+                  "created_at": "2026-12-17T19:56:13Z"
+                },
+                {
+                  "name": "p104-pubkey",
+                  "id": "17158760662",
+                  "created_at": "2026-12-17T19:56:01Z"
+                },
+                {
+                  "name": "p104-needs",
+                  "id": "17158905372",
+                  "created_at": "2026-12-17T19:58:58Z"
+                }
+              ]
+            },
+            {
+              "call": "CreateArtifact",
+              "status": 403,
+              "code": "permission_denied",
+              "msg": "job is completed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50143919025/artifacts?name=advice-cost&per_page=100 (gh api, at 2026-12-17T20:04:24Z): the list by name after the run completed (the whole answer is kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:24 GMT",
+          "x-github-request-id": "FFD4:22684C:1AA0BA:4C41BB:6B244048"
+        },
+        "body": {
+          "total_count": 1,
+          "artifacts": [
+            {
+              "id": 17156902730,
+              "node_id": "MDg6QXJ0aWZhY3QxNzE1NjkwMjczMA==",
+              "name": "advice-cost",
+              "size_in_bytes": 166,
+              "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17156902730",
+              "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17156902730/zip",
+              "expired": false,
+              "digest": "sha256:2f1b94c26d1d1bb2b30f1f421a1c7729c3ef9b1be8038632d2f57526603776e3",
+              "created_at": "2026-12-17T19:58:56Z",
+              "updated_at": "2026-12-17T19:58:56Z",
+              "expires_at": "2027-03-17T19:55:55Z",
+              "workflow_run": {
+                "id": 50143919025,
+                "repository_id": 1414593263,
+                "head_repository_id": 1414593263,
+                "head_branch": "trial/p-104",
+                "head_sha": "5ab0a8cf51f84a42bd9758819836e660426ad193"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/artifacts/17156139871 (gh api, at 2026-12-17T20:04:24Z): the advice-cost the job run uploaded, by the id ListArtifacts gave while that job ran (the whole answer is kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:25 GMT",
+          "x-github-request-id": "FFDC:1B029B:1C3B6A:50BBBB:6B244049"
+        },
+        "body": {
+          "message": "Not Found",
+          "documentation_url": "https://docs.github.com/rest/actions/artifacts#get-an-artifact",
+          "status": "404"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50143919025/artifacts?name=p104-victim&per_page=100 (gh api, at 2026-12-17T20:04:26Z): the list by name of the artifact the late job's DeleteArtifact named (the whole answer is kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:27 GMT",
+          "x-github-request-id": "FFE4:2FBE73:1AE2A4:4D1DB1:6B24404A"
+        },
+        "body": {
+          "total_count": 0,
+          "artifacts": []
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/artifacts/17157378019 (gh api, at 2026-12-17T20:04:27Z): p104-victim by the id ListArtifacts gave before the delete (the whole answer is kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:27 GMT",
+          "x-github-request-id": "FFE5:1CC9D0:1CFE49:52C1D1:6B24404B"
+        },
+        "body": {
+          "message": "Not Found",
+          "documentation_url": "https://docs.github.com/rest/actions/artifacts#get-an-artifact",
+          "status": "404"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50143919025 (gh api, at 2026-12-17T20:04:29Z): the run of p104-job-end (of the run, id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:29 GMT",
+          "x-github-request-id": "FFEA:83C7C:1A3D33:4A6925:6B24404D"
+        },
+        "body": {
+          "id": 50143919025,
+          "name": "p104-job-end",
+          "path": ".github/workflows/p104-job-end.yml",
+          "head_branch": "trial/p-104",
+          "head_sha": "5ab0a8cf51f84a42bd9758819836e660426ad193",
+          "event": "push",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_attempt": 1,
+          "run_number": 1,
+          "created_at": "2026-12-17T19:55:54Z",
+          "updated_at": "2026-12-17T20:03:57Z",
+          "run_started_at": "2026-12-17T19:55:54Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50143919025/jobs (gh api, at 2026-12-17T20:04:30Z): its jobs (of each, its id, run_id, name, status, conclusion, started_at, completed_at and its steps' number and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:30 GMT",
+          "x-github-request-id": "FFEB:37E520:16CC4A:40E2D0:6B24404E"
+        },
+        "body": {
+          "total_count": 5,
+          "jobs": [
+            {
+              "id": 154623318029,
+              "run_id": 50143919025,
+              "name": "late",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-12-17T19:55:57Z",
+              "completed_at": "2026-12-17T20:03:56Z",
+              "steps": [
+                {
+                  "number": 1,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 2,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 4,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 5,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 6,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 7,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 8,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 9,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 10,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 11,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 22,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 23,
+                  "conclusion": "success"
+                }
+              ]
+            },
+            {
+              "id": 154623318219,
+              "run_id": 50143919025,
+              "name": "joblimit",
+              "status": "completed",
+              "conclusion": "cancelled",
+              "started_at": "2026-12-17T19:55:57Z",
+              "completed_at": "2026-12-17T19:58:12Z",
+              "steps": [
+                {
+                  "number": 1,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 2,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "conclusion": "cancelled"
+                },
+                {
+                  "number": 4,
+                  "conclusion": "success"
+                }
+              ]
+            },
+            {
+              "id": 154623318228,
+              "run_id": 50143919025,
+              "name": "run",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-12-17T19:55:58Z",
+              "completed_at": "2026-12-17T19:58:46Z",
+              "steps": [
+                {
+                  "number": 1,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 2,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 4,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 5,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 6,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 7,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 8,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 9,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 18,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 19,
+                  "conclusion": "success"
+                }
+              ]
+            },
+            {
+              "id": 154623318769,
+              "run_id": 50143919025,
+              "name": "steplimit",
+              "status": "completed",
+              "conclusion": "failure",
+              "started_at": "2026-12-17T19:55:57Z",
+              "completed_at": "2026-12-17T19:57:13Z",
+              "steps": [
+                {
+                  "number": 1,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 2,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "conclusion": "failure"
+                },
+                {
+                  "number": 4,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 5,
+                  "conclusion": "success"
+                }
+              ]
+            },
+            {
+              "id": 154625269310,
+              "run_id": 50143919025,
+              "name": "apply",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-12-17T19:58:49Z",
+              "completed_at": "2026-12-17T19:59:00Z",
+              "steps": [
+                {
+                  "number": 1,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 2,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 4,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 5,
+                  "conclusion": "success"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50143918988 (gh api, at 2026-12-17T20:04:31Z): the run of p104-cancel (of the run, id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:31 GMT",
+          "x-github-request-id": "FFED:2AA366:16F08C:41618F:6B24404F"
+        },
+        "body": {
+          "id": 50143918988,
+          "name": "p104-cancel",
+          "path": ".github/workflows/p104-cancel.yml",
+          "head_branch": "trial/p-104",
+          "head_sha": "5ab0a8cf51f84a42bd9758819836e660426ad193",
+          "event": "push",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "run_attempt": 1,
+          "run_number": 1,
+          "created_at": "2026-12-17T19:55:54Z",
+          "updated_at": "2026-12-17T19:56:35Z",
+          "run_started_at": "2026-12-17T19:55:54Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50143918988/jobs (gh api, at 2026-12-17T20:04:32Z): its jobs (of each, its id, run_id, name, status, conclusion, started_at, completed_at and its steps' number and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:32 GMT",
+          "x-github-request-id": "FFEE:83BC4:1BD193:4FD575:6B244050"
+        },
+        "body": {
+          "total_count": 2,
+          "jobs": [
+            {
+              "id": 154623317752,
+              "run_id": 50143918988,
+              "name": "work",
+              "status": "completed",
+              "conclusion": "cancelled",
+              "started_at": "2026-12-17T19:55:57Z",
+              "completed_at": "2026-12-17T19:56:29Z",
+              "steps": [
+                {
+                  "number": 1,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 2,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "conclusion": "cancelled"
+                },
+                {
+                  "number": 4,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 5,
+                  "conclusion": "success"
+                }
+              ]
+            },
+            {
+              "id": 154623713708,
+              "run_id": 50143918988,
+              "name": "after",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-12-17T19:56:31Z",
+              "completed_at": "2026-12-17T19:56:34Z",
+              "steps": [
+                {
+                  "number": 1,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 2,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 3,
+                  "conclusion": "success"
+                },
+                {
+                  "number": 4,
+                  "conclusion": "success"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p104-job-end.yml?ref=5ab0a8cf51f84a42bd9758819836e660426ad193 (gh api, at 2026-12-17T20:04:42Z): the workflow of the first run, read after the runs at their head_sha (the whole file is kept)",
+        "headers": {
+          "accept": "application/vnd.github.raw"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:42 GMT",
+          "x-github-request-id": "FFF4:D8F41:198EC5:48D917:6B24405A"
+        },
+        "body": "# Platform trial P-104 (combsmith/software-factory#1846): what a job hands on once it ends, and what its token can do after.\n# `run` writes `cost` twice and uploads `advice-cost`; `steplimit` and `joblimit` are stopped at a step's limit and at their\n# own limit after a step wrote an output; `apply` needs all three under always(), writes what `needs` holds, and uploads\n# `advice-cost` again with overwrite: true. `late` makes a key pair; `run` seals its runtime token to the public half;\n# `late` tries the token while `run` still runs, and again once it has completed. No secret; nothing prints a token.\nname: p104-job-end\non:\n  push:\n    branches: [\"trial/p-104\"]\n    paths: [\".github/workflows/p104-job-end.yml\"]\npermissions: {}\njobs:\n  run:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    permissions:\n      contents: read\n      actions: read\n    outputs:\n      cost: ${{ steps.advise.outputs.cost }}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Wait for the public key\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          RUN: ${{ github.run_id }}\n        run: |\n          mkdir -p \"$RUNNER_TEMP/p104\"\n          for i in $(seq 1 60); do\n            n=$(gh api \"repos/$REPO/actions/runs/$RUN/artifacts?name=p104-pubkey\" --jq '.total_count')\n            if [ \"$n\" = \"1\" ]; then gh run download \"$RUN\" -R \"$REPO\" -n p104-pubkey -D \"$RUNNER_TEMP/p104\"; exit 0; fi\n            sleep 5\n          done\n          exit 1\n      - name: Advise\n        id: advise\n        run: |\n          echo \"cost=worst\" >> \"$GITHUB_OUTPUT\"\n          echo \"cost=final\" >> \"$GITHUB_OUTPUT\"\n          mkdir -p advice\n          echo '{\"from\": \"run\"}' > advice/advice-cost.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: advice-cost\n          path: advice/advice-cost.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p104-victim\n          path: advice/advice-cost.json\n      - uses: ./.github/actions/p104\n        with:\n          mode: seal\n          dir: ${{ runner.temp }}/p104\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p104-sealed\n          path: ${{ runner.temp }}/p104/sealed.json\n      - name: Stay running while late tries the token\n        run: sleep 150\n\n  steplimit:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    outputs:\n      early: ${{ steps.a.outputs.early }}\n      first: ${{ steps.b.outputs.first }}\n      after: ${{ steps.c.outputs.after }}\n    steps:\n      - id: a\n        run: echo \"early=yes\" >> \"$GITHUB_OUTPUT\"\n      - id: b\n        timeout-minutes: 1\n        run: |\n          echo \"first=worst\" >> \"$GITHUB_OUTPUT\"\n          sleep 300\n          echo \"first=final\" >> \"$GITHUB_OUTPUT\"\n      - id: c\n        if: always()\n        run: echo \"after=yes\" >> \"$GITHUB_OUTPUT\"\n\n  joblimit:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    outputs:\n      early: ${{ steps.a.outputs.early }}\n      first: ${{ steps.b.outputs.first }}\n    steps:\n      - id: a\n        run: echo \"early=yes\" >> \"$GITHUB_OUTPUT\"\n      - id: b\n        run: |\n          echo \"first=worst\" >> \"$GITHUB_OUTPUT\"\n          sleep 600\n          echo \"first=final\" >> \"$GITHUB_OUTPUT\"\n\n  apply:\n    needs: [run, steplimit, joblimit]\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - name: Write what needs holds\n        env:\n          NEEDS: ${{ toJSON(needs) }}\n        run: |\n          mkdir -p p104 advice\n          printf '%s\\n' \"$NEEDS\" > p104/needs.json\n          cat p104/needs.json\n          echo '{\"from\": \"apply\"}' > advice/advice-cost.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: advice-cost\n          path: advice/advice-cost.json\n          overwrite: true\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p104-needs\n          path: p104/needs.json\n\n  late:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    permissions:\n      contents: read\n      actions: read\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - uses: ./.github/actions/p104\n        with:\n          mode: keys\n          dir: ${{ runner.temp }}/p104\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p104-pubkey\n          path: ${{ runner.temp }}/p104/pub.pem\n      - name: Wait for the sealed token\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          RUN: ${{ github.run_id }}\n        run: |\n          for i in $(seq 1 90); do\n            n=$(gh api \"repos/$REPO/actions/runs/$RUN/artifacts?name=p104-sealed\" --jq '.total_count')\n            if [ \"$n\" = \"1\" ]; then gh run download \"$RUN\" -R \"$REPO\" -n p104-sealed -D \"$RUNNER_TEMP/p104\"; exit 0; fi\n            sleep 5\n          done\n          exit 1\n      - uses: ./.github/actions/p104\n        with:\n          mode: try\n          dir: ${{ runner.temp }}/p104\n          label: while run still runs\n          calls: list create\n          name: p104-during\n      - name: Wait for run to complete\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          RUN: ${{ github.run_id }}\n        run: |\n          for i in $(seq 1 120); do\n            s=$(gh api \"repos/$REPO/actions/runs/$RUN/jobs\" --jq '.jobs[] | select(.name == \"run\") | .status')\n            if [ \"$s\" = \"completed\" ]; then date -u +%FT%TZ; exit 0; fi\n            sleep 5\n          done\n          exit 1\n      - uses: ./.github/actions/p104\n        with:\n          mode: try\n          dir: ${{ runner.temp }}/p104\n          label: at once after run completed\n          calls: list create delete\n          name: p104-late-1\n          victim: p104-victim\n      - run: sleep 300\n      - uses: ./.github/actions/p104\n        with:\n          mode: try\n          dir: ${{ runner.temp }}/p104\n          label: five minutes after run completed\n          calls: list create\n          name: p104-late-2\n      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p104-report\n          path: ${{ runner.temp }}/p104/report.json"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p104-cancel.yml?ref=5ab0a8cf51f84a42bd9758819836e660426ad193 (gh api, at 2026-12-17T20:04:43Z): the workflow of the cancelled run, read after the runs at their head_sha (the whole file is kept)",
+        "headers": {
+          "accept": "application/vnd.github.raw"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:43 GMT",
+          "x-github-request-id": "FFFA:D7C4E:1588B7:3E0E7B:6B24405B"
+        },
+        "body": "# Platform trial P-104 (combsmith/software-factory#1846): what a job hands on when its run is cancelled. `work` writes an\n# output in a completed step and another in a step that then waits; the Maintainer cancels the run during that wait;\n# `after` needs `work` under always() and writes what `needs` holds. No secret.\nname: p104-cancel\non:\n  push:\n    branches: [\"trial/p-104\"]\n    paths: [\".github/workflows/p104-cancel.yml\"]\npermissions: {}\njobs:\n  work:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    outputs:\n      early: ${{ steps.a.outputs.early }}\n      first: ${{ steps.b.outputs.first }}\n      after: ${{ steps.c.outputs.after }}\n    steps:\n      - id: a\n        run: echo \"early=yes\" >> \"$GITHUB_OUTPUT\"\n      - id: b\n        run: |\n          echo \"first=worst\" >> \"$GITHUB_OUTPUT\"\n          sleep 600\n          echo \"first=final\" >> \"$GITHUB_OUTPUT\"\n      - id: c\n        if: always()\n        run: echo \"after=yes\" >> \"$GITHUB_OUTPUT\"\n\n  after:\n    needs: work\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - name: Write what needs holds\n        env:\n          NEEDS: ${{ toJSON(needs) }}\n        run: |\n          mkdir -p p104\n          printf '%s\\n' \"$NEEDS\" > p104/needs.json\n          cat p104/needs.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p104-cancel-needs\n          path: p104/needs.json"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/actions/p104/action.yml?ref=5ab0a8cf51f84a42bd9758819836e660426ad193 (gh api, at 2026-12-17T20:04:43Z): the trial's own action, which alone is given a job's runtime token; its index.js, which seals, opens and sends the token, is not kept, since the redaction refuses a file that names a token field, read after the runs at their head_sha (the whole file is kept)",
+        "headers": {
+          "accept": "application/vnd.github.raw"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:04:43 GMT",
+          "x-github-request-id": "FFFB:1EECB4:184D01:45BA28:6B24405B"
+        },
+        "body": "# Platform trial P-104 (combsmith/software-factory#1846). An action, not a run step, since only an action is given the\n# job's runtime token. `keys` makes a key pair whose private half stays in this job; `seal` encrypts this job's runtime\n# token to a public key; `try` opens a sealed token and sends it to the artifact service, recording only statuses.\nname: p104\ndescription: Platform trial P-104, the runtime token after its job\ninputs:\n  mode:\n    description: keys, seal or try\n    required: true\n  dir:\n    description: The directory of the keys, the sealed file and the report\n    required: true\n  label:\n    description: For try, the label of this attempt\n    required: false\n    default: \"\"\n  calls:\n    description: For try, the calls to send, space-separated, of list, create and delete\n    required: false\n    default: \"\"\n  name:\n    description: For try, the artifact name a create names\n    required: false\n    default: \"\"\n  victim:\n    description: For try, the artifact name a delete names\n    required: false\n    default: \"\"\nruns:\n  using: node24\n  main: index.js"
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization",
+    "exchanges[10].request.headers.authorization",
+    "exchanges[11].request.headers.authorization",
+    "exchanges[12].request.headers.authorization",
+    "exchanges[13].request.headers.authorization",
+    "exchanges[14].request.headers.authorization",
+    "exchanges[15].request.headers.authorization",
+    "exchanges[16].request.headers.authorization"
+  ],
+  "verdict": "fail"
+}
