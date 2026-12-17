@@ -259,7 +259,7 @@ def _python(code: str) -> list:
     """A child Python that runs `code` isolated, its working directory on the path after the standard library: a file
     at a tree's top named for a standard module is never imported in its place (issue 1612)."""
     # It writes no bytecode: a pycache_prefix, as Apple's Python sets, kept every temporary copy's .pyc files after the
-    # copy went (issue 2057). Isolated, it reads no PYTHONDONTWRITEBYTECODE; CHILD_ENV gives that to what tests start.
+    # copy went (issue 2057). Isolated, it reads no PYTHONDONTWRITEBYTECODE; its callers set it for what a test starts.
     return [sys.executable, "-I", "-S", "-B", "-c", "import os, sys\nsys.path.append(os.getcwd())\n" + code]
 
 
