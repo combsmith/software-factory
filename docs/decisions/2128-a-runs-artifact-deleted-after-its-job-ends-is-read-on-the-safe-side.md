@@ -1,4 +1,4 @@
-# 9071. A Run's artifact deleted after its job ends is read on the safe side
+# 2128. A Run's artifact deleted after its job ends is read on the safe side
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 2071. Adds a limit to `docs/decisions/0069-what-a-lens-recorded-holds-its-threads-and-gives-each-its-category.md` and to the run job's row of `docs/decisions/0224-a-second-model-family-reads-a-change-as-an-advisory-lens-inside-the-reviews-run-and-pr-review-adopts-only-what-it-checked.md`; nothing else changes.
 
