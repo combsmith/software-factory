@@ -189,11 +189,11 @@ def _cases(parsed: dict) -> tuple:
                 found[key].append("" if chain == "object" else (None, chain))
                 continue
             # A name bound in two scopes may be either module: each is a base, so the class is a case if one is. Past
-            # BINDINGS, it is unknown but for the test modules it names, read once a name.
-            each = sorted(bound[first]) if len(bound[first]) <= BINDINGS else held.get((rel, chain))
+            # BINDINGS, it is unknown but for at most BINDINGS modules of the tree.
+            each = sorted(bound[first]) if len(bound[first]) <= BINDINGS else held.get((rel, first))
             if each is None:
-                each = held.setdefault((rel, chain), [named for named in sorted(bound[first]) if (
-                    named + ("." + rest if rest else "")).rpartition(".")[0] in paths])
+                each = [n for n in sorted(bound[first]) if any(p in paths for p in _prefixes(n))]
+                held[(rel, first)] = each = each if len(each) <= BINDINGS else []
             if len(bound[first]) > BINDINGS:
                 found[key].append((None, chain))
             for named in each:

@@ -263,12 +263,24 @@ class Select(unittest.TestCase):
                     text + "class Many(Mixin):\n    def test_it(self):\n        pass\n")})
                 self.assertEqual(cases, {("tests/test_many.py", "Many")} if case else set())
                 self.assertEqual(len(bases[("tests/test_many.py", "Many")]), 1 if case else scopes)
-        # Past them, a test module named still carries its tests to a class that has none of its own.
-        low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    def test_low(self):\n        pass\n"
-        text = "".join("def f%d():\n    from unittest.m%d import Low\n\n\n" % (n, n) for n in range(reach_run.BINDINGS))
-        cases, _ = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_many.py": ast.parse(
-            text + "from tests.test_low import Low\n\n\nclass Many(Low):\n    pass\n")})
-        self.assertIn(("tests/test_many.py", "Many"), cases)
+        # Past them, a module of the tree named still carries its tests to a class that has none of its own, and the
+        # name, still unknown, may be its TestCase.
+        low = "class Low:\n    def test_low(self):\n        pass\n"
+        # Each name is read alone, its other modules here named before the tree's, and a dotted base through its module.
+        text = "".join("def f%d():\n    from aaa.m%d import Low\n    from aaa.k%d import mod\n    from aaa.h%d import Mixin\n"
+                       "\n\n" % (n, n, n, n) for n in range(reach_run.BINDINGS - 1))
+        text += ("def g():\n    from tests.test_aaa import Low\n    from aaa.k import mod\n    from aaa.h import Mixin\n\n\n"
+                 "def h():\n    from aaa.i import Mixin\n\n\nfrom tests.test_low import Low\nfrom tests import test_low as mod\n\n\n"
+                 "class First(Mixin):\n    pass\n\n\nclass Many(Low):\n    pass\n\n\nclass Dotted(mod.Low):\n    pass\n")
+        cases, _ = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_aaa.py": ast.parse(
+            "class Low:\n    pass\n"), "tests/test_many.py": ast.parse(text)})
+        self.assertEqual(cases, {("tests/test_many.py", "Many"), ("tests/test_many.py", "Dotted")})
+        # And past them in the tree too, it is unknown alone, so a crafted module costs no square of its classes.
+        text = "".join("def f%d():\n    from tests.test_low import A%d as Low\n\n\n" % (n, n)
+                       for n in range(reach_run.BINDINGS + 1))
+        _, bases = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_many.py": ast.parse(
+            text + "class Many(Low):\n    def test_it(self):\n        pass\n")})
+        self.assertEqual(bases[("tests/test_many.py", "Many")], [(None, "Low")])
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
