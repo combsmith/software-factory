@@ -12982,6 +12982,7 @@ class AppThreads(unittest.TestCase):
     TOKEN = "ghs_" + "S" * 36
     REPO = "combsmith/" + check_trials.CANARY
     CWD = None
+    PYTHON3 = None     # a stand-in python3 for the canary's lookup (issue 1991), or none
     # The stand-in gh: what the App's installation is answered, from the state it keeps beside itself.
     GH = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -13080,7 +13081,9 @@ esac
 
     def run_threads(self, **extra) -> tuple:
         bin_ = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
-        for name, text in (("gh", self.GH), ("curl", self.CURL), ("openssl", self.OPENSSL)):
+        for name, text in (("gh", self.GH), ("curl", self.CURL), ("openssl", self.OPENSSL), ("python3", self.PYTHON3)):
+            if text is None:
+                continue
             (bin_ / name).write_text(text)
             (bin_ / name).chmod(0o755)
         key = bin_ / "key.pem"
@@ -13113,8 +13116,11 @@ esac
         bin_, ran = self.run_threads()
         self.assertNotIn("is not the canary", ran.stderr)
         self.assertTrue((bin_ / "signed").exists())
+        # Each python3 the refusal runs writes down what it was given: REPO, which could be a credential, is never among it.
+        self.PYTHON3 = '#!/bin/sh\nprintf "%%s\\n" "$@" >> "$(dirname "$0")/python-argv"\nexec %s "$@"\n' % shlex.quote(sys.executable)
         for repo in ("combsmith/software-factory", "combsmith/elsewhere", "someone/" + check_trials.CANARY,
-                     "COMBSMITH/" + check_trials.CANARY.upper(), "combsmith/" + check_trials.CANARY + "-backup"):
+                     "COMBSMITH/" + check_trials.CANARY.upper(), "combsmith/" + check_trials.CANARY + "-backup",
+                     "combsmith/not the canary"):
             self.REPO = repo
             bin_, ran = self.run_threads()
             self.assertEqual(ran.returncode, 2, repo)
@@ -13123,6 +13129,19 @@ esac
             self.assertEqual(ran.stdout, "", repo)
             for made in ("signed", "calls", "curl-calls"):
                 self.assertFalse((bin_ / made).exists(), (repo, made))
+            self.assertIn("check_trials", (bin_ / "python-argv").read_text(), repo)
+            self.assertNotIn(repo, (bin_ / "python-argv").read_text())
+
+    def test_a_canary_that_cannot_be_read_refuses_even_the_canary(self):  # issue 1991
+        self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
+        # The lookup prints the canary and then fails: what it printed is not taken, and the key is not used.
+        real = shlex.quote(sys.executable)
+        self.PYTHON3 = '#!/bin/sh\ncase "$*" in *check_trials*) %s "$@"; exit 1 ;; esac\nexec %s "$@"\n' % (real, real)
+        bin_, ran = self.run_threads()
+        self.assertEqual(ran.returncode, 2, ran.stderr)
+        self.assertEqual(ran.stdout, "")
+        for made in ("signed", "calls", "curl-calls"):
+            self.assertFalse((bin_ / made).exists(), made)
 
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub

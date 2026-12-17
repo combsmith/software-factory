@@ -157,4 +157,10 @@ MUTANTS = [
      'if [ "$repo" != "$canary" ]; then', 'if [ "${repo#"$canary"}" = "$repo" ]; then', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
     ("the App's trial finds the canary by the working directory", "tools/trial_as_app.sh",
      "sys.path.insert(0, sys.argv[1])", 'sys.path.insert(0, ".")', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
+    ("the App's trial splits REPO into words where it compares it", "tools/trial_as_app.sh",
+     'if [ "$repo" != "$canary" ]; then', 'if [ $repo != "$canary" ]; then', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
+    ("the App's trial hands REPO to the canary's lookup", "tools/trial_as_app.sh", "' \"$root\") || exit 2\n",
+     "' \"$root\" \"$repo\") || exit 2\n", ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
+    ("the App's trial goes on when the canary cannot be read", "tools/trial_as_app.sh", "' \"$root\") || exit 2\n",
+     "' \"$root\") || :\n", ("tests.test_tools.AppThreads.test_a_canary_that_cannot_be_read_refuses_even_the_canary",)),
 ]
