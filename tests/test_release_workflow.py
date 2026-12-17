@@ -163,6 +163,7 @@ class Shape(unittest.TestCase):
                  (ACCOUNTS["workflow_token"]["id"], None, "another account's id"),
                  (ACCOUNTS["approver"]["id"], None, "another account's id"),
                  (ACCOUNTS["lenses"][0]["id"], None, "another account's id"),
+                 ("role", None, "another account's id"), ("lens", None, "another account's id"),
                  ("{", None, "names no Maintainer's account"), ("", None, "names no Maintainer's account")]
         for maintainer, release, said in cases:
             with self.subTest(maintainer=maintainer, said=said):
@@ -176,6 +177,14 @@ class Shape(unittest.TestCase):
                         (root / "config" / "controller.json").write_text("{")
                     elif maintainer != "":       # "" leaves the file out
                         held = json.loads((ROOT / "config" / "controller.json").read_text())
+                        if maintainer in ("role", "lens"):  # an id held alone in a dict, or a list, of accounts
+                            if maintainer == "role":
+                                held["accounts"]["roles"]["a-role"] = {"id": mine + 2}
+                            else:
+                                held["accounts"]["lenses"].append({"lens": "a-lens", "id": mine + 2})
+                            maintainer = mine + 2
+                            named = LIVE.replace(DISPATCHER, "github.actor_id == '%s'" % maintainer)
+                            (root / ".github" / "workflows" / "release.yml").write_text(named)
                         held["accounts"]["maintainer"]["id"] = maintainer
                         (root / "config" / "controller.json").write_text(json.dumps(held))
                     found = [p for p in check_workflows.run(root) if p.startswith(".github/workflows/release.yml: ")]

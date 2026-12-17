@@ -1656,7 +1656,8 @@ def release_problems(text: str, root: pathlib.Path = ROOT) -> list:
         accounts = json.loads((root / "config" / "controller.json").read_text())["accounts"]
         maintainer = accounts["maintainer"]["id"]
         others = [one.get("id") for name, held in accounts.items() if name != "maintainer"
-                  for one in (held if isinstance(held, list) else [held]) if isinstance(one, dict)]
+                  for one in (held if isinstance(held, list) else list(held.values())
+                              if isinstance(held, dict) and "id" not in held else [held]) if isinstance(one, dict)]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         maintainer, others = None, []
     if type(maintainer) is not int or maintainer < 1:
