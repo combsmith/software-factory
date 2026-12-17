@@ -21142,6 +21142,7 @@ elif "/issues/" in url:""", 1)
         self.assertIn('"id": 3', texts["clean-7"])
         self.assertNotIn("gh" + "s_", "".join(texts.values()) + ran.stdout + ran.stderr)
         self.assertTrue(all(texts["redacted-%d" % n].strip() for n in range(1, 9)))
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o700)     # OUT is its user's alone (issue 1988)
 
     def test_an_issue_of_one_digit_or_of_nine_is_taken_and_read(self):
         # The bounds the refusals hold from outside, held from inside: each number is read as given.
