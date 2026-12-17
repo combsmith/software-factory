@@ -52,4 +52,8 @@ MUTANTS = [
     ("a reader's share of a whole minute is refused", 'schemas/harness.schema.json',
      '"type": "integer",\n            "minimum": 60,\n            "maximum": 1440',
      '"type": "integer",\n            "minimum": 61,\n            "maximum": 1440', ('tests.test_tools.Repo.test_a_reader_pins_its_model_and_its_deployment_at_their_own_paths_and_nowhere_else',)),
+    # Issue 2087: the pin is a model's id no longer than result/1 holds.
+    ("the pin may be a model's id of any length", 'schemas/harness.schema.json',
+     '"pattern": "^(?=.{1,128}$)claude-', '"pattern": "^claude-',
+     ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
 ]
