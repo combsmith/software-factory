@@ -1,4 +1,4 @@
-# 0000. Every code a push or an opening is refused on names its owner
+# 2079. Every code a push or an opening is refused on names its owner
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 2056. Extends decision 1225 and the push port's `WHOSE` of decision 1222.
 
