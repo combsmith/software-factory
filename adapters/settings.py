@@ -1,10 +1,10 @@
-"""A repo's settings and a commit's reports that decision 0239's grant of `push_commits` rests on, read through the
-one transport with its caller's token (issue 1901). It decides nothing; a guard judges.
+"""A repo's settings and a commit's reports that decision 0239's grant of `push_commits` rests on, read with its
+caller's token (issue 1901). A guard judges them.
 
 - `token_default(transport, repo)`: `actions/permissions/workflow`, `read` or `write`.
 - `scan_setup(transport, repo)`: `code-scanning/default-setup` as P-36 recorded it, `configured` or `not-configured`.
-- `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule as `(type, checks)` in GitHub's
-  order, a check as `(context, integration_id or None)`.
+- `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule in order as `(type, checks,
+  keys, tools)`: checks as `(context, integration_id or None)`, its parameters' names, a scanning rule's tools.
 - `check_suites`, `status_count`, `deployers(transport, repo, sha)`: a commit's suites as `(app_id, runs)`, its count
   of status contexts, and for each deployment the App a person's token acted through, or None.
 
@@ -28,6 +28,7 @@ DEPLOYMENTS_UNREADABLE = "deployments_unreadable"
 TOKEN_DEFAULTS = ("read", "write")
 SCAN_STATES = ("configured", "not-configured")
 REQUIRED = "required_status_checks"
+SCANNING = "code_scanning"
 PAGE = 100          # the items asked for at once; a page that holds as many may have been cut
 BRANCH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -90,13 +91,31 @@ def _checks(rule: dict):
     return tuple(checks)
 
 
+def _keys(rule: dict):
+    """The names of a rule's parameters, sorted, or None if malformed; a rule with no parameters has none."""
+    parameters = rule.get("parameters", {})
+    if type(parameters) is not dict or not all(type(key) is str and key for key in parameters):
+        return None
+    return tuple(sorted(parameters))
+
+
+def _tools(rule: dict):
+    """A `code_scanning` rule's tools by name, in order, or None if malformed."""
+    parameters = rule.get("parameters")
+    listed = parameters.get("code_scanning_tools") if type(parameters) is dict else None
+    if type(listed) is not list:
+        return None
+    names = tuple(tool.get("tool") if type(tool) is dict else None for tool in listed)
+    return names if all(type(name) is str and name for name in names) else None
+
+
 def _more(answer: dict) -> bool:
     """Whether `answer`'s link header names a next page: its relation in any case, never a word of its targets."""
     return 'rel="next"' in str(answer["headers"].get("link", "")).lower()
 
 
 def branch_rules(transport, repo, branch) -> tuple:
-    """`(rules, None)`, the rules active on `branch` of `repo` as `(type, checks)` pairs; or `(None, code)`."""
+    """`(rules, None)`, the rules active on `branch` of `repo` as `(type, checks, keys, tools)`; or `(None, code)`."""
     if not (_askable(repo) and _named(branch)):
         return None, RULES_UNREADABLE
     try:
@@ -112,9 +131,11 @@ def branch_rules(transport, repo, branch) -> tuple:
     for rule in body:
         kind = rule.get("type") if type(rule) is dict else None
         checks = (_checks(rule) if kind == REQUIRED else ()) if type(kind) is str and kind else None
-        if checks is None:
+        keys = _keys(rule) if checks is not None else None
+        tools = (_tools(rule) if kind == SCANNING else ()) if keys is not None else None
+        if tools is None:
             return None, RULES_UNREADABLE
-        rules.append((kind, checks))
+        rules.append((kind, checks, keys, tools))
     return tuple(rules), None
 
 

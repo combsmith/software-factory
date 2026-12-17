@@ -3014,7 +3014,8 @@ class PushLoop(unittest.TestCase):
                 (lambda name, _: (None, settings.SCAN_UNREADABLE) if name == "scan_setup" else None, settings.SCAN_UNREADABLE, 1),
                 # Default setup, configured, refuses before a branch's rules are read.
                 (lambda name, _: ("configured", None) if name == "scan_setup" else None, grant.SCAN, 1),
-                (lambda name, at: (((settings.REQUIRED, (("ci", None),)),), None) if at == "main" else None, grant.UNPINNED, 2),
+                (lambda name, at: (((settings.REQUIRED, (("ci", None),), (), ()),), None) if at == "main" else None,
+                 grant.UNPINNED, 2),
                 (lambda name, at: (None, settings.RULES_UNREADABLE) if at == "work" else None, settings.RULES_UNREADABLE, 3),
                 (lambda name, at: (((57789, 1),), None) if (name, at) == ("check_suites", a) else None, grant.SUITE, 6),
                 (lambda name, at: (None, settings.SUITES_UNREADABLE) if at == a else None, settings.SUITES_UNREADABLE, 4),

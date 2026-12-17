@@ -2919,12 +2919,26 @@ class Gated(unittest.TestCase):
 
 
 ACTIONS = 15368
-INERT = (("deletion", ()), ("non_fast_forward", ()), ("pull_request", ()), ("merge_queue", ()), ("creation", ()),
-         ("update", ()))
+INERT = (("deletion", (), (), ()), ("non_fast_forward", (), (), ()), ("pull_request", (), (), ()),
+         ("merge_queue", (), (), ()), ("creation", (), (), ()), ("update", (), (), ()))
 
 
 def required(*checks) -> tuple:
-    return ("required_status_checks", tuple(checks))
+    return ("required_status_checks", tuple(checks), (), ())
+
+
+def recorded_rules() -> list:
+    """The rules of this repo's ruleset of `main` and of P-57's canary ruleset, as `(type, parameters)` pairs."""
+    root = LIVE.parent.parent
+    main = json.loads((root / "config" / "rulesets.json").read_text())["rulesets"]["main"]["rules"]
+    found = json.loads((root / "trials" / "P-57.json").read_text())["exchanges"]
+    canary = next(e for e in found if "/rulesets/" in e["request"]["call"])["response"]["body"]["rules"]
+    return list(main.items()) + [(rule["type"], rule.get("parameters", {})) for rule in canary]
+
+
+PULL = dict(grant.RECORDED)["pull_request"]
+QUEUE = dict(grant.RECORDED)["merge_queue"]
+SCANNED = ("code_scanning", (), ("code_scanning_tools",), ("CodeQL",))
 
 
 class Grant(unittest.TestCase):
@@ -2933,7 +2947,10 @@ class Grant(unittest.TestCase):
 
     def test_rules_that_build_and_report_nothing_unseen_let_the_grant_stand(self):
         for rules in ((), INERT, INERT + (required(("verify", ACTIONS), ("lint", ACTIONS)),), (required(),),
-                      (("code_scanning", ()),) + INERT):
+                      (("code_scanning", (), (), ()),) + INERT, (SCANNED, ("pull_request", (), PULL, ()),
+                      ("merge_queue", (), QUEUE, ())), (("pull_request", (), PULL[:1], ()), ("update", (), ("x",), ())),
+                      (("code_scanning", (), ("code_scanning_tools",), ("CodeQL", "CodeQL")),),
+                      (("required_status_checks", (("verify", ACTIONS),), ("required_status_checks", "x"), ()),)):
             self.assertIsNone(grant.refusal(rules, "not-configured", ACTIONS), rules)
         self.assertIsNone(grant.refusal((required(("verify", 7)),), "not-configured", 7))
         self.assertIsNone(grant.refusal((required(("verify", 1)),), "not-configured", 1))
@@ -2943,40 +2960,75 @@ class Grant(unittest.TestCase):
                                   ((required(("ci/outside", 7)),), "not-configured", "grant_check_outside"),
                                   ((required(("verify", ACTIONS), ("ci", ACTIONS + 1)),), "not-configured",
                                    "grant_check_outside"),
-                                  ((("workflows", ()),), "not-configured", "grant_workflow_rule"),
-                                  ((("required_deployments", ()),), "not-configured", "grant_rule_unknown"),
-                                  ((("file_path_restriction", ()),), "not-configured", "grant_rule_unknown"),
-                                  ((("Deletion", ()),), "not-configured", "grant_rule_unknown"),
-                                  ((("deletion ", ()),), "not-configured", "grant_rule_unknown")):
+                                  ((("workflows", (), (), ()),), "not-configured", "grant_workflow_rule"),
+                                  ((("required_deployments", (), (), ()),), "not-configured", "grant_rule_unknown"),
+                                  ((("file_path_restriction", (), (), ()),), "not-configured", "grant_rule_unknown"),
+                                  ((("Deletion", (), (), ()),), "not-configured", "grant_rule_unknown"),
+                                  ((("deletion ", (), (), ()),), "not-configured", "grant_rule_unknown"),
+                                  ((("pull_request", (), PULL + ("automatic_copilot_code_review_enabled",), ()),),
+                                   "not-configured", "grant_parameter_unknown"),
+                                  ((("pull_request", (), ("Merge_method",), ()),), "not-configured",
+                                   "grant_parameter_unknown"),
+                                  ((("merge_queue", (), QUEUE + ("x",), ()),), "not-configured", "grant_parameter_unknown"),
+                                  ((("merge_queue", (), PULL[:1], ()),), "not-configured", "grant_parameter_unknown"),
+                                  ((("code_scanning", (), ("code_scanning_tools", "x"), ("CodeQL",)),), "not-configured",
+                                   "grant_parameter_unknown"),
+                                  ((("code_scanning", (), ("code_scanning_tools",), ("Semgrep",)),), "not-configured",
+                                   "grant_scan_tool_outside"),
+                                  ((("code_scanning", (), ("code_scanning_tools",), ("CodeQL", "codeql")),),
+                                   "not-configured", "grant_scan_tool_outside")):
             self.assertEqual(grant.refusal(INERT + rules, scan, ACTIONS), code, rules)
 
     def test_the_first_rule_that_refuses_gives_its_code(self):
         unpinned, outside = required(("a", None)), required(("b", 7))
-        for rules, code in (((("workflows", ()), unpinned), "grant_workflow_rule"),
-                            ((unpinned, ("workflows", ())), "grant_check_unpinned"),
+        for rules, code in (((("workflows", (), (), ()), unpinned), "grant_workflow_rule"),
+                            ((unpinned, ("workflows", (), (), ())), "grant_check_unpinned"),
                             ((outside, unpinned), "grant_check_outside"),
                             ((required(("a", None), ("b", 7)),), "grant_check_unpinned"),
                             ((required(("b", 7), ("a", None)),), "grant_check_outside"),
-                            ((("code_scanning", ()), ("workflows", ())), "grant_workflow_rule"),
-                            ((("x", ()), ("code_scanning", ())), "grant_rule_unknown")):
+                            ((("code_scanning", (), (), ()), ("workflows", (), (), ())), "grant_workflow_rule"),
+                            ((("x", (), (), ()), ("code_scanning", (), (), ())), "grant_rule_unknown"),
+                            ((("merge_queue", (), ("x",), ()), ("code_scanning", (), (), ("x",))),
+                             "grant_parameter_unknown"),
+                            ((("code_scanning", (), (), ("x",)), ("merge_queue", (), ("x",), ())),
+                             "grant_scan_tool_outside"),
+                            ((("code_scanning", (), ("x",), ("x",)),), "grant_parameter_unknown"),
+                            ((("merge_queue", (), ("x",), ()), ("workflows", (), (), ())), "grant_parameter_unknown")):
             self.assertEqual(grant.refusal(rules, "not-configured", ACTIONS), code, rules)
 
+    def test_the_parameters_held_are_those_this_repos_ruleset_and_p57_record(self):
+        union = {}
+        for kind, parameters in recorded_rules():
+            if kind in dict(grant.RECORDED):
+                union[kind] = tuple(sorted(set(union.get(kind, ())) | set(parameters)))
+        self.assertEqual(union, dict(grant.RECORDED))
+
     def test_default_setup_configured_refuses_the_grant_whatever_the_rules(self):
-        for rules in ((), INERT, (required(),), (required(("verify", ACTIONS)),), (("code_scanning", ()),),
-                      (("workflows", ()),), (required(("ci", 7)),), (("x", ()),)):
+        for rules in ((), INERT, (required(),), (required(("verify", ACTIONS)),), (("code_scanning", (), (), ()),),
+                      (("workflows", (), (), ()),), (required(("ci", 7)),), (("x", (), (), ()),)):
             self.assertEqual(grant.refusal(rules, "configured", ACTIONS), "grant_scan_configured", rules)
 
     def test_what_is_in_no_shape_the_port_gives_is_unreadable(self):
-        for rules in (None, [], list(INERT), ((),), (("deletion",),), (("deletion", (), ()),), (("deletion", []),),
-                      (["deletion", ()],), (("", ()),), ((Text("deletion"), ()),), ((None, ()),),
-                      (("deletion", (("verify", ACTIONS),)),), (required(["verify", ACTIONS]),), (required(("verify",)),),
-                      (("required_status_checks", [("verify", ACTIONS)]),),
+        for rules in (None, [], list(INERT), ((),), (("deletion",),), (("deletion", (), ()),), (("deletion", [], (), ()),),
+                      (["deletion", (), (), ()],), (("", (), (), ()),), ((Text("deletion"), (), (), ()),),
+                      ((None, (), (), ()),), (("deletion", (("verify", ACTIONS),), (), ()),),
+                      (required(["verify", ACTIONS]),), (required(("verify",)),),
+                      (("required_status_checks", [("verify", ACTIONS)], (), ()),),
+                      (("deletion", (), (), (), ()),), (("pull_request", (), ["merge_method"], ()),),
+                      (("pull_request", (), ("",), ()),), (("pull_request", (), (Text("merge_method"),), ()),),
+                      (("pull_request", (), (None,), ()),), (("pull_request", (), Pair(("merge_method",)), ()),),
+                      (("code_scanning", (), (), ["CodeQL"]),), (("code_scanning", (), (), ("",)),),
+                      (("code_scanning", (), (), (Text("CodeQL"),)),), (("code_scanning", (), (), (None,)),),
+                      (("deletion", (), (), ("CodeQL",)),), (("required_status_checks", (), (), ("CodeQL",)),),
                       (required(("verify", ACTIONS, 1)),), (required(("", ACTIONS)),), (required((Text("v"), ACTIONS)),),
                       (required(("verify", True)),), (required(("verify", "15368")),), (required(("verify", 1.0)),),
-                      (Pair(("deletion", ())),), Pair(INERT), (required(Pair(("verify", ACTIONS))),),
-                      (("required_status_checks", Pair((("verify", ACTIONS),))),), (("deletion", Pair(())),),
+                      (Pair(("deletion", (), (), ())),), Pair(INERT), (required(Pair(("verify", ACTIONS))),),
+                      (("required_status_checks", Pair((("verify", ACTIONS),)), (), ()),),
+                      (("deletion", Pair(()), (), ()),),
                       # A malformed rule or check beside a well-formed one, after it and before it.
-                      INERT + (("", ()),), (("deletion", ()), ("deletion",)), (("", ()), ("deletion", ())),
+                      INERT + (("", (), (), ()),), (("deletion", (), (), ()), ("deletion",)),
+                      (("", (), (), ()), ("deletion", (), (), ())),
+                      (("pull_request", (), ("merge_method", ""), ()),), (("code_scanning", (), (), ("CodeQL", "")),),
                       (required(("verify", ACTIONS), ("", ACTIONS)),), (required(("verify", ACTIONS), ("verify", "1")),),
                       (required(("", ACTIONS), ("verify", ACTIONS)),)):
             # Whatever the scan says: a rule in no shape is unreadable before default setup is judged.

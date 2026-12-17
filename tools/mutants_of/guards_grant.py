@@ -14,6 +14,8 @@ REPORT_SHAPE = ('tests.test_guards.Grant.test_reports_in_no_shape_the_port_gives
 # Issue 1921: the repo's rulesets (the Solution Architect's ruling of 2026-12-14).
 EVALUATED = ('tests.test_guards.Grant.test_a_branch_ruleset_neither_active_nor_disabled_refuses_the_grant',)
 RULESET_SHAPE = ('tests.test_guards.Grant.test_rulesets_in_no_shape_the_port_gives_are_unreadable',)
+# Issue 1922: a rule's parameters and a scanning rule's tools (the Solution Architect's ruling of 2026-12-14).
+PINNED = ('tests.test_guards.Grant.test_the_parameters_held_are_those_this_repos_ruleset_and_p57_record',)
 
 TARGETS = ("guards/grant.py",)
 MUTANTS = [
@@ -130,4 +132,37 @@ MUTANTS = [
     ("rulesets in another kind of tuple are read", 'guards/grant.py',
      'if not (type(rulesets) is tuple and all(_ruleset(ruleset) for ruleset in rulesets)):',
      'if not (isinstance(rulesets, tuple) and all(_ruleset(ruleset) for ruleset in rulesets)):', RULESET_SHAPE),
+    ("an unrecorded parameter is let through", 'guards/grant.py',
+     '        if any(kind == named and key not in names for named, names in RECORDED for key in keys):\n            return PARAMETER\n', '',
+     REFUSES),
+    ("a scanner other than CodeQL is let through", 'guards/grant.py',
+     '        if any(tool != CODEQL for tool in tools):\n            return SCAN_TOOL\n', '', REFUSES),
+    ("a parameter recorded for another type is let through", 'guards/grant.py',
+     'any(kind == named and key not in names for', 'any(kind == named and all(key not in other for _, other in RECORDED) for',
+     REFUSES),
+    ("only a rule's first parameter is judged", 'guards/grant.py',
+     'for named, names in RECORDED for key in keys)', 'for named, names in RECORDED for key in keys[:1])', REFUSES),
+    ("only a scanning rule's first tool is judged", 'guards/grant.py',
+     'any(tool != CODEQL for tool in tools)', 'any(tool != CODEQL for tool in tools[:1])', REFUSES),
+    ("a scanning tool's name is read in any case", 'guards/grant.py',
+     'any(tool != CODEQL for tool in tools)', 'any(tool.lower() != CODEQL.lower() for tool in tools)', REFUSES),
+    ("a scanning rule's tools are judged before its parameters", 'guards/grant.py',
+     '        if any(kind == named and key not in names for named, names in RECORDED for key in keys):\n            return PARAMETER\n'
+     '        if any(tool != CODEQL for tool in tools):\n            return SCAN_TOOL\n',
+     '        if any(tool != CODEQL for tool in tools):\n            return SCAN_TOOL\n'
+     '        if any(kind == named and key not in names for named, names in RECORDED for key in keys):\n            return PARAMETER\n', REFUSES),
+    ("a scanning rule's recorded parameter is refused", 'guards/grant.py',
+     '("code_scanning", ("code_scanning_tools",))', '("code_scanning", ())', PINNED),
+    ("a rule's parameter names of any kind are read", 'guards/grant.py',
+     'if not (_words(keys) and _words(tools)) or', 'if not _words(tools) or', SHAPE),
+    ("a rule's tools of any kind are read", 'guards/grant.py',
+     'if not (_words(keys) and _words(tools)) or', 'if not _words(keys) or', SHAPE),
+    ("tools on a rule that scans nothing are read", 'guards/grant.py',
+     ' or (tools and rule[0] != SCANNING):', ':', SHAPE),
+    ("a name of another type is read", 'guards/grant.py',
+     'return type(said) is tuple and all(_text(word) for word in said)', 'return type(said) is tuple', SHAPE),
+    ("names in another kind of tuple are read", 'guards/grant.py',
+     'return type(said) is tuple and all(', 'return isinstance(said, tuple) and all(', SHAPE),
+    ("only a rule's first name is judged", 'guards/grant.py',
+     'all(_text(word) for word in said)', 'all(_text(word) for word in said[:1])', SHAPE),
 ]
