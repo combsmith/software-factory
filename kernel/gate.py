@@ -26,9 +26,10 @@ def closed(th: dict) -> bool:
 
     A person's thread is closed only by that person. A Lens's is closed by a person, or by the queue App doing the
     Kernel's act: on that Lens's accepted ruling (issue 389), or once a later review by that Lens superseded an expired
-    Run's thread (issue 420). Only a person closes a security Finding's thread, whatever its ruling (decision 1954).
-    No Role closes a Finding on its own work: not the author agent, nor the Lens's own App. Anyone else's resolution
-    leaves a thread open. A thread that gates nothing is closed by whoever resolves it.
+    Run's thread, with no ruling, since its Finding is gone (issue 420). Only a person closes a security Finding's
+    thread a Lens opened, whatever its ruling (decision 1954). So no Role decides a Finding about its own work: not the
+    author agent, nor the Lens's own App. Anyone else's resolution leaves a thread open. A thread that gates nothing is
+    closed by whoever resolves it.
     """
     if not th["resolved"]:
         return False
