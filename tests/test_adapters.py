@@ -12497,12 +12497,12 @@ class PushedLines(unittest.TestCase):
         self.assertEqual(closed.changes(modified + "@@ -1 +1 @@\n-a\n+b\n+c\n"), {"x": None})   # a line past its hunk
 
     @staticmethod
-    def ident(name: str) -> str:
-        """The id apply gives astra's annotation on comment `name`."""
-        return apply.finding_id("astra", {"type": "annotation", "key": name})
+    def ident(name: str, check: str = "CR_kwDOA7") -> str:
+        """The id apply gives astra's annotation `name` on check run `check`."""
+        return apply.finding_id("astra", {"type": "annotation", "key": "%s:%s" % (check, name)})
 
-    def annotation(self, name, path, start, end=None):
-        return dict(finding_on(name, lens="astra", surface="annotation"), id=self.ident(name),
+    def annotation(self, name, path, start, end=None, check="CR_kwDOA7"):
+        return dict(finding_on("%s:%s" % (check, name), lens="astra", surface="annotation"), id=self.ident(name, check),
                     location={"path": path, "start_line": start, "end_line": start if end is None else end})
 
     def named(self, answers):
@@ -12658,17 +12658,26 @@ class PushedLines(unittest.TestCase):
                                                        self.LATER: self.SECOND})
             self.assertEqual((got["f_5"], got["f_7"]), (none, none), contents)
 
-    def test_an_annotation_whose_id_is_not_its_lens_and_surfaces_is_left_out_and_overwrites_nothing(self):  # issue 2075
-        compare = [exchanges("P-89")[4], exchanges("P-89")[5]]
-        forged = dict(self.annotation("f_x", "p89/a.md", 9), id=self.ident("f_5"))     # f_5's id, on another comment
-        later = {"lens": "astra", "run": self.LATER, "content_id": "sha256:5d0d",
-                 "applied": lens_applied(self.LATER, forged, dict(self.annotation("f_y", "p89/c.md", 4), id="f_y"))}
+    def test_an_annotation_not_its_runs_own_is_left_out_and_overwrites_nothing(self):     # issue 2075
+        # A middle Run with a next Run names f_5 three ways not its own: its id on another comment, a raw id, and its
+        # key and id on a check run the middle Run never posted.
+        middle = "r_01JA6Z5"
+        # Nor, over f_5's lines mapped, are they reported again.
+        posted = lens_applied(middle, dict(self.annotation("f_x", "p89/a.md", 6, check="CR_kwDOB8"), id=self.ident("f_5")),
+                              dict(self.annotation("f_y", "p89/a.md", 6, check="CR_kwDOB8"), id="f_y"),
+                              self.annotation("f_5", "p89/b.md", 3))
+        posted["effects"][1]["key"] = "CR_kwDOB8"
         read = [{"lens": "astra", "run": self.RUN, "content_id": "sha256:5d0c",
-                 "applied": lens_applied(self.RUN, self.annotation("f_5", "p89/a.md", 5))}, later]
+                 "applied": lens_applied(self.RUN, self.annotation("f_5", "p89/a.md", 5))},
+                {"lens": "astra", "run": middle, "content_id": "sha256:5d0d", "applied": posted},
+                {"lens": "astra", "run": self.LATER, "content_id": "sha256:5d0e", "applied": lens_applied(self.LATER)}]
         runs = listed_runs(dict(lens_run(self.RUN, role="astra"), started_at="2026-10-21T15:00:00Z"),
+                           dict(lens_run(middle, role="astra"), started_at="2026-10-21T15:30:00Z"),
                            lens_run(self.LATER, role="astra"))
-        got = closed.later(github.Replay(compare + self.outcome(39100000001, self.LATER)), self.REPO, runs, read,
-                           {self.RUN: self.FIRST, self.LATER: self.SECOND})
+        found = [exchanges("P-89")[at] for at in (4, 5)] + self.outcome(39100000001, middle) \
+            + [exchanges("P-89")[at] for at in (10, 11)] + self.outcome(39100000002, self.LATER)
+        got = closed.later(github.Replay(found), self.REPO, runs, read,
+                           {self.RUN: self.FIRST, middle: self.SECOND, self.LATER: self.THIRD})
         self.assertEqual(got, {self.ident("f_5"): {"reported_later": False, "lines_changed": False}})
 
     def test_a_compared_run_given_no_head_skips_the_date(self):

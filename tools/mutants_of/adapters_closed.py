@@ -673,8 +673,13 @@ MUTANTS = [
      '.items() if not isinstance(got, Unanswered)}', '.items()}', WALK_ITEM),
     ("a date that may yet be read is given to the caller of ended_on", 'adapters/closed.py',
      '    if isinstance(got, Unanswered):\n        raise got\n', '', WALK_ITEM + ENDED_SKIPS),
-    # Issue 2075: an annotation's answers are keyed by the id its Lens and surface give.
-    ("an annotation is keyed by its record's own id", 'adapters/closed.py',
-     ' == "annotation"\n                 and f["id"] == finding_id(f["source"]["lens"], f["surface"])]',
-     ' == "annotation"]', ("tests.test_adapters.PushedLines.test_an_annotation_whose_id_is_not_its_lens_and_surfaces_is_left_out_and_overwrites_nothing",)),
+    # Issue 2075: a Run's own Findings alone answer, or are read as reported again.
+    ("a Finding is a Run's by its record's own id", 'adapters/closed.py',
+     ' if f["id"] == finding_id(f["source"]["lens"], f["surface"])\n            and (', ' if (', ("tests.test_adapters.PushedLines.test_an_annotation_not_its_runs_own_is_left_out_and_overwrites_nothing",)),
+    ("an annotation is a Run's on a check run it never posted", 'adapters/closed.py',
+     ' or f["surface"]["key"].rpartition(":")[0] in posted)]', ' or True)]', ("tests.test_adapters.PushedLines.test_an_annotation_not_its_runs_own_is_left_out_and_overwrites_nothing",)),
+    ("a Finding not the later Run's is read as reported again", 'adapters/closed.py',
+     '        shown = shown and {"findings": _owned(shown)}\n', '', ("tests.test_adapters.PushedLines.test_an_annotation_not_its_runs_own_is_left_out_and_overwrites_nothing",)),
+    ("a Finding not the Run's is given answers", 'adapters/closed.py',
+     'notes = [f for f in _owned(run["applied"]) if', 'notes = [f for f in (run["applied"] or {}).get("findings", ()) if', ("tests.test_adapters.PushedLines.test_an_annotation_not_its_runs_own_is_left_out_and_overwrites_nothing",)),
 ]
