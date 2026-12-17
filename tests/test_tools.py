@@ -13104,6 +13104,15 @@ esac
         self.assertIn("openssl could not sign a JWT with the key given; no token was asked for with it", ran.stderr)
         self.assertFalse((bin_ / "calls").exists())
 
+    def test_any_repo_but_the_canary_is_refused_before_the_key_is_used(self):  # issue 1991
+        for repo in ("combsmith/software-factory", "combsmith/elsewhere", "COMBSMITH/" + check_trials.CANARY.upper()):
+            self.REPO = repo
+            bin_, ran = self.run_threads()
+            self.assertEqual(ran.returncode, 2, repo)
+            self.assertIn("trial_as_app: %s is not the canary; a trial runs in the canary alone" % repo, ran.stderr)
+            self.assertFalse((bin_ / "calls").exists(), repo)
+            self.assertFalse((bin_ / "curl-calls").exists(), repo)
+
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub
         # pretty-prints an empty list across a blank line, which once hid the window's token, unread and unrevoked.

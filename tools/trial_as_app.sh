@@ -8,6 +8,7 @@
 #       the App opens one and resolves it, reading it as itself after; it opens a second, replies to it, deletes the
 #       second's first comment, and reads the thread before and after. The Maintainer's own reads follow, in a session.
 #
+# REPO is the canary, owner/name; any other is refused before the key is used.
 # KEY is the path of the App's private key. Only openssl opens it, to sign; this script never
 # reads, prints or copies what it holds. FILE is a new file's path in REPO; the commit adds it.
 # The script mints one installation token, which no command line ever holds, revokes it before it
@@ -65,6 +66,17 @@ root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 [ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
 # The shell the token trials share, written once (issue 1494).
 . "$root/tools/token_trial.sh"
+# A trial runs in the canary (decision 0113): REPO must be a repo the Apps' data installs an App on, other than the
+# Factory's own. The trial-author App is not in that data, so its grant alone would let a mistyped REPO through.
+if ! (cd "$root" && python3 -I -S -c '
+import json, sys
+apps = json.load(open("config/apps.json"))["apps"].values()
+canaries = {repo for app in apps for repo in app["installed_on"]} - {"combsmith/software-factory"}
+if sys.argv[1] not in canaries:
+    sys.exit("trial_as_app: %s is not the canary; a trial runs in the canary alone" % sys.argv[1])
+' "$repo"); then
+    exit 2
+fi
 # Its own line: inside the cd, a failed mktemp would be read as the directory this stands in, which the clean-up removes.
 made=$(mktemp -d)
 out=$(cd "$made" && pwd -P)
