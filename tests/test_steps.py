@@ -1218,6 +1218,12 @@ class Apply(unittest.TestCase):
         self.assertEqual(calls["job"][0][1], json.loads(data))
         _, _, _, calls = self.go(result=data)
         self.assertIsNone(calls["job"][0][1])
+        # No more of the file is read than a Result may be (decision 1953): one of the most bytes is taken, and one a
+        # byte larger is not, though its digest is the one the Run reported.
+        for more, taken in ((0, True), (1, False)):
+            padded = data.ljust(shared.RESULT_LARGEST + more)
+            _, _, _, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(padded).hexdigest()}, result=padded)
+            self.assertEqual(calls["job"][0][1] == json.loads(data), taken, more)
         # A pull request that changed while it was read again is a change under the Run; one that cannot be read, not.
         staged = github.Unanswered("no answer")
         staged.stage, staged.part = "snapshot", "timeline"
