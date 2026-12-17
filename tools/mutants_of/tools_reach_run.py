@@ -96,6 +96,8 @@ MUTANTS = [
     # Issue 2108: a removal folded into an edit touches the line on each side of the hunk, not only after a net removal.
     ("only a hunk that removes more lines than it adds touches its sides", "tools/reach_run.py",
      "            sides = 1 if old else 0\n", "            sides = 1 if old > count else 0\n", HUNKS + FOLDED),
+    ("only a hunk that removes as many lines as it adds touches its sides", "tools/reach_run.py",
+     "            sides = 1 if old else 0\n", "            sides = 1 if old >= count else 0\n", HUNKS + FOLDED),
     ("a hunk that removes a line touches no line before it", "tools/reach_run.py",
      "range(start - sides, start + count + sides)", "range(start, start + count + sides)", HUNKS + FOLDED),
     ("a hunk that removes a line touches no line after it", "tools/reach_run.py",

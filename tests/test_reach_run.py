@@ -209,14 +209,17 @@ class Select(unittest.TestCase):
                              ["tests.test_lasts.Last"])
 
     def test_a_removal_between_two_classes_folded_into_an_edit_runs_the_module_whole(self):  # issue 2108
-        # `SHARED = 1` at line 7, between First and Mid, is removed with Mid's header changed, or a line added to First.
+        # `SHARED = 1` at line 7, between First and Mid, is removed with Mid's header changed, or lines added to First.
         base = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
                 "class Mid(unittest.TestCase):\n    def test_m(self):\n        pass\n\n\n"
                 "class Uses(unittest.TestCase):\n    def test_u(self):\n        self.assertEqual(SHARED, 1)\n")
         header = "diff --git a/tests/test_folded.py b/tests/test_folded.py\n--- a/tests/test_folded.py\n+++ b/tests/test_folded.py\n"
         for hunk, head in (("@@ -7,2 +7 @@\n-SHARED = 1\n-class Mid(unittest.TestCase):\n+class Mid(unittest.TestCase):  # m\n",
                             base.replace("class Mid(unittest.TestCase):", "class Mid(unittest.TestCase):  # m")),
-                           ("@@ -7 +7 @@\n-SHARED = 1\n+        pass\n", base.replace("class Mid", "        pass\nclass Mid"))):
+                           ("@@ -7 +7 @@\n-SHARED = 1\n+        pass\n", base.replace("class Mid", "        pass\nclass Mid")),
+                           # A removal replaced by more lines than it removed touches its sides too.
+                           ("@@ -7 +7,2 @@\n-SHARED = 1\n+        pass\n+        pass\n",
+                            base.replace("class Mid", "        pass\n        pass\nclass Mid"))):
             with self.subTest(hunk=hunk[:13]), tree({"tests/test_folded.py": head}) as at:
                 lines = reach_run.touched(header + hunk)
                 self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_folded.py",), lines), ["tests.test_folded"])

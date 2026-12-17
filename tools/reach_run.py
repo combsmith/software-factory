@@ -219,7 +219,8 @@ def _cases(parsed: dict) -> tuple:
 
 
 def touched(diff: str) -> dict:
-    """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds or stands after} for each file in it."""
+    """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds, and those on each side of one that removes a
+    line} for each file in it."""
     found, rel, header = {}, None, False
     for line in diff.split("\n"):     # a diff's lines end at a newline alone, never at a form feed in one
         if line.startswith("diff --git "):      # a file's header begins; no line of a hunk begins so
