@@ -268,19 +268,31 @@ class Select(unittest.TestCase):
         low = "class Low:\n    def test_low(self):\n        pass\n"
         # Each name is read alone, its other modules here named before the tree's, and a dotted base through its module.
         text = "".join("def f%d():\n    from aaa.m%d import Low\n    from aaa.k%d import mod\n    from aaa.h%d import Mixin\n"
-                       "\n\n" % (n, n, n, n) for n in range(reach_run.BINDINGS - 1))
-        text += ("def g():\n    from tests.test_aaa import Low\n    from aaa.k import mod\n    from aaa.h import Mixin\n\n\n"
-                 "def h():\n    from aaa.i import Mixin\n\n\nfrom tests.test_low import Low\nfrom tests import test_low as mod\n\n\n"
-                 "class First(Mixin):\n    pass\n\n\nclass Many(Low):\n    pass\n\n\nclass Dotted(mod.Low):\n    pass\n")
-        cases, _ = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_aaa.py": ast.parse(
+                       "    from aaa.p%d import pkg\n\n\n" % (n, n, n, n, n) for n in range(reach_run.BINDINGS - 1))
+        text += ("def g():\n    from tests.test_aaa import Low\n    from aaa.k import mod\n    from aaa.h import Mixin\n"
+                 "    from aaa.p import pkg\n\n\ndef h():\n    from aaa.i import Mixin\n\n\nfrom tests.test_low import Low\n"
+                 "from tests import test_low as mod\nimport tests as pkg\n\n\nclass First(Mixin):\n    pass\n\n\n"
+                 "class Many(Low):\n    pass\n\n\nclass Dotted(mod.Low):\n    pass\n\n\nclass Deep(pkg.test_low.Low):\n    pass\n")
+        # A module read first, the same name past BINDINGS in it naming no module of the tree, keeps nothing from here.
+        other = "".join("def f%d():\n    from aaa.m%d import Low\n\n\n" % (n, n) for n in range(reach_run.BINDINGS + 1))
+        cases, _ = reach_run._cases({"tests/test_a.py": ast.parse(other + "class Other(Low):\n    pass\n"),
+                                     "tests/test_low.py": ast.parse(low), "tests/test_aaa.py": ast.parse(
             "class Low:\n    pass\n"), "tests/test_many.py": ast.parse(text)})
-        self.assertEqual(cases, {("tests/test_many.py", "Many"), ("tests/test_many.py", "Dotted")})
-        # And past them in the tree too, it is unknown alone, so a crafted module costs no square of its classes.
-        text = "".join("def f%d():\n    from tests.test_low import A%d as Low\n\n\n" % (n, n)
-                       for n in range(reach_run.BINDINGS + 1))
-        _, bases = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_many.py": ast.parse(
-            text + "class Many(Low):\n    def test_it(self):\n        pass\n")})
-        self.assertEqual(bases[("tests/test_many.py", "Many")], [(None, "Low")])
+        self.assertEqual(cases, {("tests/test_many.py", name) for name in ("Many", "Dotted", "Deep")})
+        # And past them in the tree too, it is unknown and may carry any test, so a crafted module costs no square of its
+        # classes.
+        for kept in (reach_run.BINDINGS, reach_run.BINDINGS + 1):
+            text = "".join("def f%d():\n    from tests.test_low import A%d as Low\n\n\n" % (n, n) for n in range(kept))
+            with self.subTest(kept=kept):
+                _, bases = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_many.py": ast.parse(
+                    text + "def g():\n    from aaa import Low\n\n\nclass Many(Low):\n    def test_it(self):\n        pass\n")})
+                self.assertEqual(bases[("tests/test_many.py", "Many")], [(None, "Low")] + (
+                    [("tests/test_low.py", "A%d" % n) for n in sorted(range(kept), key=str)] if kept == reach_run.BINDINGS
+                    else [reach_run.ANY]))
+        # Whose tests and change a subclass still takes, as it would from any of them.
+        low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    PATH = 'config/sub.json'\n\n    def test_low(self):\n        pass\n"
+        with tree({"tests/test_low.py": low, "tests/test_sub.py": text + "class Sub(Low):\n    pass\n"}) as at:
+            self.assertIn("tests.test_sub.Sub", reach_run.select(pathlib.Path(at), ("config/sub.json",), {}))
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"

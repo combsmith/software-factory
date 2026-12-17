@@ -252,22 +252,43 @@ MUTANTS = [
     ("a name bound in as many scopes as are read is unknown", "tools/reach_run.py",
      "            if len(bound[first]) > BINDINGS:\n", "            if len(bound[first]) >= BINDINGS:\n", MANY),
     ("a name bound in more scopes than are read carries no tests of a module of the tree", "tools/reach_run.py",
-     "                each = [n for n in sorted(bound[first]) if any(p in paths for p in _prefixes(n))]\n",
+     '                each = [n for n in sorted(bound[first]) if n in under or any(p in paths for p in _prefixes(n))]\n',
      "                each = []\n", MANY),
     ("a name bound in more scopes than are read is read through its first modules alone", "tools/reach_run.py",
      "                each = [n for n in sorted(bound[first]) if", "                each = [n for n in sorted(bound[first])[:BINDINGS] if",
      MANY),
-    ("a name bound in more scopes than are read keeps no module of the tree that a dotted base reads",
-     "tools/reach_run.py", "if any(p in paths for p in _prefixes(n))]", 'if n.rpartition(".")[0] in paths]', MANY),
+    ("a name bound in more scopes than are read keeps no package of the tree that a dotted base reads",
+     "tools/reach_run.py", "if n in under or any(", "if any(", MANY),
+    ("a name bound in more scopes than are read keeps no name a module of the tree binds", "tools/reach_run.py",
+     "n in under or any(p in paths for p in _prefixes(n))]", "n in under]", MANY),
     ("the names of a module bound in more scopes than are read share what is kept", "tools/reach_run.py",
-     "else held.get((rel, first))\n            if each is None:\n                each = [n for n in sorted(bound[first]) if any(p in "
-     "paths for p in _prefixes(n))]\n                held[(rel, first)] = each =",
-     "else held.get(rel)\n            if each is None:\n                each = [n for n in sorted(bound[first]) if any(p in "
-     "paths for p in _prefixes(n))]\n                held[rel] = each =", MANY),
+     "else held.get((rel, first))\n            if each is None:\n"
+     "                each = [n for n in sorted(bound[first]) if n in under or any(p in paths for p in _prefixes(n))]\n"
+     "                held[(rel, first)] = each =",
+     "else held.get(rel)\n            if each is None:\n"
+     "                each = [n for n in sorted(bound[first]) if n in under or any(p in paths for p in _prefixes(n))]\n"
+     "                held[rel] = each =", MANY),
+    ("a name bound in more scopes than are read in one module shares what is kept in another", "tools/reach_run.py",
+     "else held.get((rel, first))\n            if each is None:\n"
+     "                each = [n for n in sorted(bound[first]) if n in under or any(p in paths for p in _prefixes(n))]\n"
+     "                held[(rel, first)] = each =",
+     "else held.get(first)\n            if each is None:\n"
+     "                each = [n for n in sorted(bound[first]) if n in under or any(p in paths for p in _prefixes(n))]\n"
+     "                held[first] = each =", MANY),
+    ("a name bound in more scopes than are read reads no module of the tree when as many as are read",
+     "tools/reach_run.py", '                held[(rel, first)] = each = each if len(each) <= BINDINGS else [ANY]\n',
+     '                held[(rel, first)] = each = each if len(each) < BINDINGS else [ANY]\n', MANY),
     ("a name bound in more scopes than are read is read through the first module of the tree it names",
-     "tools/reach_run.py", "                held[(rel, first)] = each = each if len(each) <= BINDINGS else []\n",
-     "                held[(rel, first)] = each = each[:1] if len(each) <= BINDINGS else []\n", MANY),
+     "tools/reach_run.py", '                held[(rel, first)] = each = each if len(each) <= BINDINGS else [ANY]\n',
+     '                held[(rel, first)] = each = each[:1] if len(each) <= BINDINGS else [ANY]\n', MANY),
     ("a name bound in more scopes than are read is read through every module of the tree it names", "tools/reach_run.py",
-     "                held[(rel, first)] = each = each if len(each) <= BINDINGS else []\n",
+     '                held[(rel, first)] = each = each if len(each) <= BINDINGS else [ANY]\n',
      "                held[(rel, first)] = each\n", MANY),
+    ("a name bound to more modules of the tree than are read carries no test of theirs", "tools/reach_run.py",
+     "each if len(each) <= BINDINGS else [ANY]", "each if len(each) <= BINDINGS else []", MANY),
+    ("a base past the modules read is dropped", "tools/reach_run.py",
+     "                    found[key].append(ANY)\n", "                    pass\n", MANY),
+    ("a base past the modules read carries no test", "tools/reach_run.py", "ANY in bases(key) or any(", "any(", MANY),
+    ("a base past the modules read carries no change", "tools/reach_run.py", "list(reaching) + [ANY]", "list(reaching)",
+     MANY),
 ]

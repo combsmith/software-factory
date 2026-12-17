@@ -38,6 +38,7 @@ RUN_SECONDS = 3 * 60    # one run's own limit: a run cut there is said as cut, n
 WORKERS = 4             # runs at once, a hosted runner's cores
 SECONDS = 300           # for the export
 BINDINGS = 8            # the modules a base's name is read through
+ANY = (None, None)      # a base past the modules of the tree read: any test, any change
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
 UNITTEST = "import os, sys\nsys.path.append(os.getcwd())\nimport unittest\nunittest.main(module=None)\n"
 # The only names of the environment the head's tests are given, beside AS_THE_SHARDS and a TMPDIR of their own.
@@ -172,6 +173,7 @@ def _cases(parsed: dict) -> tuple:
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
     known, read, found, held = {}, {}, {}, {}
+    under = {p for module in paths for p in _prefixes(module)}    # the tree's modules and their packages
 
     def bases(key) -> list:
         if key in found:
@@ -189,14 +191,17 @@ def _cases(parsed: dict) -> tuple:
                 found[key].append("" if chain == "object" else (None, chain))
                 continue
             # A name bound in two scopes may be either module: each is a base, so the class is a case if one is. Past
-            # BINDINGS, it is unknown but for at most BINDINGS modules of the tree.
+            # BINDINGS, it is unknown but for at most BINDINGS modules of the tree, or ANY.
             each = sorted(bound[first]) if len(bound[first]) <= BINDINGS else held.get((rel, first))
             if each is None:
-                each = [n for n in sorted(bound[first]) if any(p in paths for p in _prefixes(n))]
-                held[(rel, first)] = each = each if len(each) <= BINDINGS else []
+                each = [n for n in sorted(bound[first]) if n in under or any(p in paths for p in _prefixes(n))]
+                held[(rel, first)] = each = each if len(each) <= BINDINGS else [ANY]
             if len(bound[first]) > BINDINGS:
                 found[key].append((None, chain))
             for named in each:
+                if named == ANY:
+                    found[key].append(ANY)
+                    continue
                 module, _, name = (named + ("." + rest if rest else "")).rpartition(".")
                 if module.split(".")[0] == "unittest":
                     found[key].append("unittest" if name.endswith("TestCase") else "")
@@ -212,7 +217,7 @@ def _cases(parsed: dict) -> tuple:
     for key in classes:
         for base in bases(key):
             subclasses.setdefault(base, []).append(key)
-        known[key] = (any(base != "" and base not in classes for base in bases(key)), any(
+        known[key] = (any(base != "" and base not in classes for base in bases(key)), ANY in bases(key) or any(
             isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test")
             for item in classes[key].body))
     while waiting:
@@ -296,7 +301,7 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             grown, helpers = bool(more), helpers | more
         reaching |= {(rel, node.name) for node in parsed.body if isinstance(node, ast.ClassDef)
                      and (node.name in edits or _reaches(node, names | helpers, modules, data))}
-    subclasses, todo = {}, list(reaching)    # a base that reaches a change carries it to its subclasses, in any module
+    subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches a change carries it to its subclasses
     for key, found in bases.items():
         for base in found:
             subclasses.setdefault(base, []).append(key)
