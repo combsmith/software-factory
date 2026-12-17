@@ -115,4 +115,10 @@ MUTANTS = [
     ('a write no App holds passes the apps check', 'tools/check_apps.py',
      '        if need not in holders:\n            problems.append("%s maps to a permission and no App holds it;',
      '        if False:\n            problems.append("%s maps to a permission and no App holds it;', ('tests.test_tools.Apps.test_a_write_need_no_app_holds_is_caught',)),
+    # Issue 1955: administration at write could change the repo's settings and rulesets.
+    ("an App may hold administration at write", "tools/check_apps.py",
+     'READ_ONLY = ("administration",)', "READ_ONLY = ()", ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
+    ("administration at read is refused and at write passes", "tools/check_apps.py",
+     'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":',
+     'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "read":', ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
 ]

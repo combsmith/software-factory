@@ -2501,6 +2501,15 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 said = "controller: holds %s; no Factory App %smay" % (name, "but the release App " * (name == "workflows"))
                 self.assertTrue(caught(self.check(), said), (name, level))
 
+    def test_no_app_may_hold_administration_at_write_and_any_may_at_read(self):
+        for app in sorted(self.apps):
+            for level in ("read", "write"):
+                with self.subTest(app=app, level=level):
+                    self.setUp()
+                    self.apps[app]["permissions"]["administration"] = {"level": level, "needs": ["read:grant.settings"]}
+                    said = "%s: holds administration at write; no Factory App may" % app
+                    self.assertEqual(caught(self.check(), said), level == "write")
+
     def test_only_the_release_app_holds_workflows_and_it_holds_security_events_as_little_as_any(self):
         # Ruling 4′ of issue 197: a tag on a commit that touches .github/workflows/ needs `workflows`. The exception is
         # that App's alone, its key is kept in the release job's environment, and it opens nothing else in NEVER.

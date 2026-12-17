@@ -41,6 +41,8 @@ NEVER = ("workflows", "security_events")
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
 # (decision 0114).
 EXCEPT = {"workflows": "release"}
+# Held at read at most: at write, `administration` changes the repo's settings and rulesets (issue 1955).
+READ_ONLY = ("administration",)
 REPO = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*$")
 # What trial P-39 recorded: in trials/P-39.json or a fixture of it, as P-39.grants.json and P-39.reach.json. Each read
 # is found by its call: the org's installations, an App's registration, and the repos an installation reaches.
@@ -411,6 +413,9 @@ def run(root: pathlib.Path = ROOT) -> list:
             if name in NEVER and EXCEPT.get(name) != app:
                 problems.append("%s: holds %s; no Factory App %smay, at any level: take it out"
                                 % (app, name, "but the %s App " % EXCEPT[name] if name in EXCEPT else ""))
+            if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":
+                problems.append("%s: holds %s at write; no Factory App may, since it changes the repo's settings and "
+                                "rulesets: make it read" % (app, name))
             problems += _grant(app, name, grant, needs)
             for need in grant.get("needs", []) if isinstance(grant, dict) else []:
                 if isinstance(need, str) and need.startswith(WRITES):
