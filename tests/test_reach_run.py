@@ -226,6 +226,15 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
                              ["tests.test_adjacent"])
 
+    def test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one(self):  # issue 2107
+        low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    def test_low(self):\n        self.assertTrue(self.PATH)\n"
+        # The later binding of `Low`, in a function, is a class that is no TestCase.
+        sub = ("from tests.test_low import Low\n\n\nclass Sub(Low):\n    PATH = 'config/sub.json'\n\n\n"
+               "def later():\n    from pkg.other import Low\n    return Low\n")
+        files = {"tests/test_low.py": low, "tests/test_sub.py": sub, "pkg/other.py": "class Low:\n    pass\n"}
+        with tree(files) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("config/sub.json",), {}), ["tests.test_sub.Sub"])
+
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
                  "        self.assertEqual(doubled(1), 2)\n\n\nclass Inner(unittest.TestCase):\n    def test_inner(self):\n"

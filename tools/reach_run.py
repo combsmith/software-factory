@@ -176,7 +176,7 @@ def _cases(parsed: dict) -> tuple:
         if key in found:
             return found[key]
         rel, node = key[0], classes[key]
-        bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], rel))
+        bound = read[rel] if rel in read else read.setdefault(rel, imports(parsed[rel], rel, every=True))
         found[key] = []
         for base in node.bases:
             chain = _chain(base)
@@ -184,18 +184,18 @@ def _cases(parsed: dict) -> tuple:
                 found[key].append((rel, chain))
                 continue
             first, _, rest = chain.partition(".")
-            if first in bound:
-                dotted = bound[first] + ("." + rest if rest else "")
-            else:    # a name bound some other way, or a call, may be a TestCase; object is not
+            if first not in bound:    # a name bound some other way, or a call, may be a TestCase; object is not
                 found[key].append("" if chain == "object" else (None, chain))
                 continue
-            module, _, name = dotted.rpartition(".")
-            if module.split(".")[0] == "unittest":
-                found[key].append("unittest" if name.endswith("TestCase") else "")
-            elif module.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
-                found[key].append("")
-            else:
-                found[key].append((paths.get(module), name))
+            # A name bound in two scopes may be either module: each is a base, so the class is a case if one is.
+            for named in sorted(bound[first]):
+                module, _, name = (named + ("." + rest if rest else "")).rpartition(".")
+                if module.split(".")[0] == "unittest":
+                    found[key].append("unittest" if name.endswith("TestCase") else "")
+                elif module.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
+                    found[key].append("")
+                else:
+                    found[key].append((paths.get(module), name))
         return found[key]
 
     # (whether a class derives from a TestCase, whether it has a test method). An imported base not found may be a

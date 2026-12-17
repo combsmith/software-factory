@@ -21,6 +21,7 @@ LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
 LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_class_runs_the_module_whole",)
 BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
+BASES = ("tests.test_reach_run.Select.test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one",)
 SHAS = ("tests.test_reach_run.Main.test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options",)
 FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_line",)
 MAIN = ("tests.test_reach_run.Main.test_a_change_s_red_test_is_named_and_the_job_stays_green",)
@@ -227,4 +228,10 @@ MUTANTS = [
      'module.split(".")[0] == "unittest"', 'module == "unittest"', CLASSES),
     ("every class of unittest is a TestCase", "tools/reach_run.py",
      '"unittest" if name.endswith("TestCase") else ""', '"unittest"', CLASSES),
+    # Issue 2107: a class's base is read through every module its name is bound to in any scope.
+    ("a class's base is read through the last binding of its name alone", "tools/reach_run.py",
+     "read.setdefault(rel, imports(parsed[rel], rel, every=True))",
+     "read.setdefault(rel, {n: {m} for n, m in imports(parsed[rel], rel).items()})", BASES),
+    ("a class's base named in two scopes is read as one of its modules", "tools/reach_run.py",
+     "            for named in sorted(bound[first]):\n", "            for named in sorted(bound[first])[:1]:\n", BASES),
 ]
