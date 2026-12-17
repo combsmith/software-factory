@@ -470,13 +470,19 @@ class Reader(unittest.TestCase):
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
             self.assertIn({"id": "finding:" + all_three[2], "by": LENS, "body": "What it said on PRRT_kw15."},
                           json.loads(kept["texts.json"]))
-        # Marks that cannot be made are none, and an arriving mark is dropped all the same (issue 1971).
-        for mark in (None, True):
-            last = dropped if mark is None else dict(dropped, superseded=mark)
+        # Marks that cannot be made are none, and each arriving mark is dropped all the same (issue 1971); the facts are
+        # written as they came, and a thread the Kernel cannot read still shows none.
+        other = support.thread("PRRT_kw16", resolved=True, ruling=None, dropped=True, at="2026-10-11T11:30:00Z")
+        for mark in ({}, {"superseded": True}):
+            given = threads + [dict(dropped, **mark), dict(other, **mark)]
+            arrived = copy.deepcopy(given)
             with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
-                code, printed, files, kept, calls = self.go(threads=threads + [last], runs=[later])
-            self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
-            self.assertIs(json.loads(kept["facts.json"])["threads"][-1].get("superseded"), mark)
+                code, printed, files, kept, calls = self.go(threads=given, runs=[later])
+            self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three + [fid("PRRT_kw16")]), printed)
+            self.assertEqual(json.loads(kept["facts.json"])["threads"], arrived)
+        with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
+            code, printed, files, kept, calls = self.go(threads=[None, dict(dropped, superseded=True)], runs=[later])
+        self.assertEqual((code, json.loads(kept["findings.json"])), (0, []), printed)
         # With none to show, nothing is asked of the texts port for it.
         self.assertNotIn("findings", self.go(threads=threads[1:3])[4])
         # A thread whose words are not its Lens's own, an edited comment's among them, is the item's own state, which
