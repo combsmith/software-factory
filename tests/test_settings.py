@@ -217,6 +217,8 @@ class BranchRules(unittest.TestCase):
                              (200, [{"type": "merge_queue", "parameters": {"": 1}}]),
                              (200, [{"type": "merge_queue", "parameters": {Word("x"): 1}}]),
                              (200, [{"type": "merge_queue", "parameters": {7: 1}}]),
+                             (200, [{"type": "merge_queue", "parameters": {"x": 1, "": 2}}]),
+                             (200, [{"type": "merge_queue", "parameters": {"": 1, "x": 2}}]),
                              (200, [{"type": "code_scanning"}]), (200, [{"type": "code_scanning", "parameters": {}}]),
                              (200, [{"type": "code_scanning", "parameters": {"code_scanning_tools": {}}}]),
                              (200, scanning("CodeQL")), (200, scanning({})), (200, scanning({"tool": ""})),
