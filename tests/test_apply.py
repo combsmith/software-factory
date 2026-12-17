@@ -2431,6 +2431,12 @@ class Job(unittest.TestCase):
         with Dispatch(landed=None, why="grant_deployment_outside") as sent:
             record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
         self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["push"], "person", "grant_deployment_outside"))
+        # A push's code with no owner is the environment's own too.
+        with Dispatch(landed=None, why="push_unowned") as sent:
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                ("open_pull_request", [Opening().opening()]), work=a_work(data))
+        self.assertEqual((sent.order, ended["outcome"], ended["reason"], [e["reason"] for e in record["effects"]][:2]),
+                         (["push"], "environment", "refusal_unowned", ["push_unowned", "push_not_applied"]))
 
     def test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed(self):  # 2056
         data = a_bundle(changed("docs/a.md"))
@@ -2451,10 +2457,23 @@ class Job(unittest.TestCase):
                                                     ("open_pull_request", [Opening().opening()]), work=a_work(data))
             self.assertEqual((sent.order, ended["outcome"], ended["reason"], [k for _, k, _ in calls["written"]]),
                              (["push", "open"], fault, code or back["reason"], sent_after), back)
-        # A refused code with no owner is read with no default: it raises, never passing as an Effect that failed.
-        with Dispatch(opens={"state": "refused", "reason": "opening_unowned"}), self.assertRaises(KeyError):
-            self.opening(("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]),
-                         work=a_work(data))
+        # A refused code with no owner is the environment's own, the record kept (decision 2079); a refusal with no
+        # code is an opening not read back.
+        for back, code, state in (({"state": "refused", "reason": "opening_unowned"}, "refusal_unowned", "refused"),
+                                  ({"state": "refused", "reason": None}, "effect_failed", "failed"),
+                                  ({"state": "refused"}, "effect_failed", "failed")):
+            with Dispatch(opens=back) as sent:
+                record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                    ("open_pull_request", [Opening().opening()]), work=a_work(data))
+            self.assertEqual((sent.order, ended["outcome"], ended["reason"], record["effects"][0]["state"],
+                              record["effects"][1]["state"]), (["push", "open"], "environment", code, "applied", state),
+                             back)
+        # A token GitHub did not confirm revoked names the outcome before any refusal.
+        with Dispatch(opens={"state": "refused", "reason": "opening_base_moved"}) as sent:
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                ("open_pull_request", [Opening().opening()]), work=a_work(data),
+                                                revoked=False)
+        self.assertEqual((ended["outcome"], ended["reason"]), ("environment", "token_not_revoked"))
 
     def test_the_bundle_is_taken_again_by_its_digest_before_anything_is_minted(self):  # issues 838, 314
         data = a_bundle(changed("docs/a.md"))
@@ -2540,17 +2559,15 @@ class Job(unittest.TestCase):
             "complete": True, "reads": 2, "github_ids": {"r_01JA7P": ["4240"]}}, "pr-review", [])])
         self.assertEqual((sent.order, sent.opened[0][2], record["effects"][0]["key"]),
                          (["open"], dict(told, paths=["docs/a.md"], previous=[]), "7"))
-        # A recovery refused refuses the Result before any token: a read that failed is the Factory's, else the Role's.
+        # A recovery refused refuses the Result before any token, as its code's owner's.
         for why, fault in (("opening_pushes_unread", "environment"), ("opening_base_unread", "environment"),
                            ("opening_not_pushed", "item"), ("opening_told_wrongly", "person"),
-                           ("opening_branch_elsewhere", "person"), ("opening_branch_unread", "environment")):
+                           ("opening_branch_elsewhere", "superseded"), ("opening_branch_unread", "environment"),
+                           ("opening_unowned", "environment")):
             with Dispatch(recovers=why) as sent:
                 record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
-                             ((fault, why), [], []), why)
-        # A recovery's code with no owner is read with no default, before any mint.
-        with Dispatch(recovers="opening_unowned"), self.assertRaises(KeyError):
-            self.opening(("open_pull_request", [Opening().opening()]), work=work)
+                             ((fault, why if why != "opening_unowned" else "refusal_unowned"), [], []), why)
         # With no work branch, nothing was pushed: the Role's attempt, and no recovery is asked (decision 2079).
         with Dispatch() as sent:
             record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]),

@@ -316,8 +316,10 @@ MUTANTS = [
      'settings.SUITES_UNREADABLE: PORT,', 'settings.SUITES_UNREADABLE: PERSON,', PUSH_WHOSE),
     ("a push to a path on the list is a person's", PUSH_PY,
      'rules.PROTECTED: ROLE,', 'rules.PROTECTED: PERSON,', PUSH_WHOSE + APPLY_PUSHED),
-    ("a work branch at another commit is the Role's attempt", PUSH_PY,
-     'base.ELSEWHERE: PERSON,', 'base.ELSEWHERE: ROLE,', PUSH_WHOSE + APPLY_RECOVERED),
+    ("a work branch at another commit is a person's", PUSH_PY,
+     'base.ELSEWHERE: SUPERSEDED,', 'base.ELSEWHERE: PERSON,', PUSH_WHOSE + APPLY_RECOVERED),
+    ("a contract of no shape is the Role's attempt", PUSH_PY,
+     'judged.UNREADABLE: PERSON,', 'judged.UNREADABLE: ROLE,', PUSH_WHOSE),
     ("a refused credential is a person's", PUSH_PY,
      'TOKEN_REFUSED: PORT,', 'TOKEN_REFUSED: PERSON,', PUSH_WHOSE + APPLY_OPENED),
 ]

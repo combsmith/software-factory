@@ -95,9 +95,17 @@ WORK = ("reader", "branch", "branch_head", "login", "judged", "runs")
 MESSAGE = "%s: the work of run %s for issue #%d"
 NOT_GIVEN = "work_not_given"     # a push or an opening with no work given
 NOT_APPLIED = "push_not_applied"    # an opening after a push that did not land
+UNOWNED = "refusal_unowned"    # refused on a code `WHOSE` does not name
 # The fault of a push's code, as `adapters/push.py`'s `WHOSE` names whose it is (decisions 1222, 1224, 1269).
 FAULT = {sending.ROLE: "item", sending.PERSON: "person", sending.PORT: "environment", sending.SUPERSEDED: "superseded",
          sending.GITHUB: "github_capacity"}
+
+
+def _owned(code) -> tuple:
+    """How a Run refused on `code` ends: as its owner's by `WHOSE`, else the environment's own code (decision 2079)."""
+    if type(code) is str and code in sending.WHOSE:
+        return FAULT[sending.WHOSE[code]], code
+    return "environment", UNOWNED
 
 
 def push_refusal(paths, previous_paths, protected_list):
@@ -284,11 +292,11 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
             continue
         if work["branch_head"] is None:
             # No work branch: the Role asked to open with nothing pushed, its own attempt (decision 2079).
-            return None, (FAULT[sending.WHOSE[open_draft.NOT_PUSHED]], open_draft.NOT_PUSHED)
+            return None, _owned(open_draft.NOT_PUSHED)
         said, why = open_draft.recovered(work["reader"], dict(said, commit=work["branch_head"]),
                                          _others(work["runs"], admit["run"], github_run), role["name"])
         if why is not None:
-            return None, (FAULT[sending.WHOSE[why]], why)
+            return None, _owned(why)
         told[OPENED] = said
     return told, None
 
@@ -776,8 +784,8 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     # The first push or opening that did not land names the outcome: refused, as its code's owner's, a person's never as
     # another fault; failed, an Effect that failed (decision 0054). A later refusal follows from it.
     stop = next((back for _, k, back in written if k in (PUSHED, OPENED) and back.get("state") not in LANDED), None)
-    code = stop["reason"] if stop is not None and stop.get("state") == "refused" else None
-    return record, outcome(admit, record, (FAULT[sending.WHOSE[code]], code) if code is not None else None)
+    refused = stop is not None and stop.get("state") == "refused"
+    return record, outcome(admit, record, _owned(stop.get("reason")) if refused else None)
 
 
 def _ended(admit: dict, why: tuple) -> dict:

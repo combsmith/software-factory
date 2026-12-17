@@ -11492,14 +11492,14 @@ class Push(unittest.TestCase):
             "push_answer_refused": "person", "push_unanswered": "port", "push_rate_limited": "github_capacity",
             "settings_unreadable": "person", "settings_unlisted": "person", "settings_started": "person",
             "push_base_off_default": "person", "opening_base_elsewhere": "person", "opening_branch_not_one": "person",
-            "opening_branch_elsewhere": "person", "opening_told_wrongly": "person", "push_not_sent": "person",
-            "push_base_moved": "superseded", "opening_base_moved": "superseded",
+            "opening_told_wrongly": "person", "push_not_sent": "person", "contract_unreadable": "person",
+            "push_base_moved": "superseded", "opening_base_moved": "superseded", "opening_branch_elsewhere": "superseded",
             "token_default_unreadable": "port", "code_scanning_unreadable": "port", "branch_rules_unreadable": "port",
             "rulesets_unreadable": "port", "check_suites_unreadable": "port", "commit_statuses_unreadable": "port",
             "deployments_unreadable": "port", "push_list_unreadable": "port", "workflows_unreadable": "port",
             "consumer_manifest_unread": "port", "push_base_unread": "port", "opening_base_unread": "port",
             "opening_branch_unread": "port", "opening_pushes_unread": "port", "token_refused": "port",
-            "push_protected": "role", "contract_unreadable": "role", "opening_title_bytes": "role",
+            "push_protected": "role", "opening_title_bytes": "role",
             "opening_body_bytes": "role", "opening_unreadable": "role", "opening_not_pushed": "role"})
         # The repo's settings or reports refusing a push are a person's to change, never counted toward the pause.
         self.assertEqual({owner for code, owner in push.WHOSE.items() if code.startswith("grant_")}, {push.PERSON})
