@@ -1503,6 +1503,7 @@ class Held(unittest.TestCase):
         large = data + b" " * (advice.LARGEST - len(data))
         self.assertEqual(self.held(large)[1], None)
         self.assertEqual(self.held(large + b" ")[1], "advice_too_large")
+        self.assertEqual(self.held(large + b" ", "sha256:" + "0" * 64)[1], "advice_too_large")
         self.assertEqual(advice.held(large + b" ", None, "astra", self.ADMIT, SCHEMAS), (None, "advice_missing"))
         for bad in (b"{not json", b"\xff", b"[" * 100000, json.dumps(dict(json.loads(data), status="cut_short")).encode(),
                     json.dumps(dict(json.loads(data), schema="advice/2")).encode(),
