@@ -128,7 +128,8 @@ def decided(record, parts: dict, owner_role: str) -> dict:
 
 
 def unmarked(facts: dict) -> dict:
-    """The facts with each thread's `superseded` mark taken off, as `derive.as_read` takes it off (issue 1971)."""
+    """The facts with each thread's `superseded` mark taken off (issue 1971). An arriving `expired` mark is kept: it can
+    only show a review more."""
     threads = facts.get("threads")
     if not isinstance(threads, list):
         return facts
@@ -198,7 +199,7 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     raised = []
     with reading("finding_texts"):
         # The Kernel marks only an expired Run's thread, which shows no Finding; a later review's silence marks nothing
-        # (issue 856). Unmarked facts still lose an arriving `superseded` mark, so a review is shown more, never less.
+        # (issue 856). Where no mark can be made, an arriving `superseded` mark is still dropped.
         try:
             marked = derive.as_read(facts, listed["runs"], config["kernel"])
         except (AttributeError, KeyError, TypeError):
