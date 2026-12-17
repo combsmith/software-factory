@@ -273,7 +273,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
 
         harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
         # Each Lens's Result is held once, before the Result is checked: a review handed the reads may adopt one of
-        # their Findings by its id, and the Results it may adopt from are the ones shown (issue 1931).
+        # their Findings by its id, and the Results it may adopt from are those held, shown or not (issue 1931).
         kept, shown = {}, None
         if admit is not None and admit["intent"] == REVIEWING and len(argv) > 5:
             shown = advised(base, argv[5], admit, _lenses(harness), shared.SCHEMAS,

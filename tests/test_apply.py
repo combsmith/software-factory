@@ -744,7 +744,12 @@ class Apply(unittest.TestCase):
         for res, adoptable in ((result(findings=[adopted(key="astra:" + "c" * 32), n2]), held),
                                (result(findings=[adopted(key="kimi:" + "b" * 32), n2]), held),
                                (result(findings=[adopted(lens="kimi", key=key), n2]), held),
-                               (result(findings=[adopted(), n2]), {}), (result(findings=[adopted(), n2]), None)):
+                               (result(findings=[adopted(), n2]), {}), (result(findings=[adopted(), n2]), None),
+                               (result(findings=[adopted(key="kimi:" + "b" * 32), n2]), {"kimi": held["kimi"]}),
+                               (result(findings=[adopted(), dict(n2, adopted_from={"lens": "astra", "surface": {
+                                   "type": "annotation", "key": "astra:" + "c" * 32}})]), held),
+                               (result(findings=[dict(n1, adopted_from={"lens": "coderabbit", "surface": {
+                                   "type": "thread", "key": "PRRT_missing"}}), n2]), held)):
             self.assertEqual(given(res, adoptable), refused_, adoptable)
         # A thread is held as before, whatever the Results hold.
         self.assertIsNone(given(result(), {}))

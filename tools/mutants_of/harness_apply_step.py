@@ -246,5 +246,6 @@ MUTANTS = [
     ("a switch that is no boolean lets an annotation adoption through", 'harness/apply_step.py',
      'handed = harness.get(task.HAND_OVER) is True', 'handed = bool(harness.get(task.HAND_OVER))', ('tests.test_steps.Apply.test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held',)),
     ("an annotation adoption is taken from a Result not held", 'harness/apply_step.py',
-     '        if taken is not None and kept is not None:\n', '        if kept is not None:\n            taken = taken or {"findings": []}\n', ('tests.test_steps.Apply.test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held',)),
+     '        if taken is not None and kept is not None:\n            kept[lens] = taken\n',
+     '        if kept is not None and data is not None:\n            kept[lens] = taken or json.loads(data)\n', ('tests.test_steps.Apply.test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held',)),
 ]
