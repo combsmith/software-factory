@@ -13119,7 +13119,7 @@ esac
         self.assertNotIn("is not the canary", ran.stderr)
         self.assertTrue((bin_ / "signed").exists())
         # Each python3 the refusal runs writes down what it was given: REPO, which could be a credential, is never among it.
-        self.PYTHON3 = ('#!/bin/sh\nprintf "%%s\\0" "$@" >> "$(dirname "$0")/python-argv"\nprintf "%%s\\n" "${repo-unset}" >> "$(dirname "$0")/python-env"\n'
+        self.PYTHON3 = ('#!/bin/sh\nprintf "%%s\\0" "$@" >> "$(dirname "$0")/python-argv"\n/usr/bin/env > "$(dirname "$0")/python-env"\n'
                         'exec %s "$@"\n' % shlex.quote(sys.executable))
         program = self.SCRIPT.read_text().split("canary=$(python3 -I -S -c '", 1)[1].split("'", 1)[0]
         for repo in ("combsmith/software-factory", "combsmith/elsewhere", "someone/" + check_trials.CANARY,
@@ -13138,7 +13138,9 @@ esac
             self.assertEqual(given, ["-I", "-S", "-c", program, os.path.realpath(ROOT)], repo)
             self.assertIn('open(sys.argv[1] + "/config/apps.json")', program)
             # Nor is it in the lookup's environment, though the caller exported a repo of its own.
-            self.assertEqual((bin_ / "python-env").read_text(), "unset\n", repo)
+            env = (bin_ / "python-env").read_text().splitlines()
+            self.assertFalse([line for line in env if line.startswith("repo=")], repo)
+            self.assertFalse([line for line in env if repo in line and not line.startswith("STANDIN_REPO=")], repo)
 
     def test_a_canary_that_cannot_be_read_refuses_even_the_canary(self):  # issue 1991
         self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
@@ -13157,23 +13159,23 @@ esac
         self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
         factory, canary = "combsmith/software-factory", self.REPO
 
-        def checkout(first, rest):
-            """A copy of the script's root whose first App is installed on `first` and every other on `rest`."""
+        def checkout(others, last):
+            """A copy of the script's root whose last App is installed on `last` and every other on `others`."""
             root = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name))
             for part in ("tools/trial_as_app.sh", "tools/token_trial.sh", "tools/redact_trial.py"):
                 (root / part).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / part, root / part)
             apps = json.loads((ROOT / "config" / "apps.json").read_text())
             for at, app in enumerate(apps["apps"].values()):
-                app["installed_on"] = first if at == 0 else rest
+                app["installed_on"] = last if at == len(apps["apps"]) - 1 else others
             (root / "config").mkdir()
             (root / "config" / "apps.json").write_text(json.dumps(apps))
             return root / "tools" / "trial_as_app.sh"
 
-        # A second repo, seen through the later Apps alone, sorts after the canary: a lookup that read the first App,
-        # or took the first of several, would take the canary.
-        for count, first, rest in ((2, [factory, canary], [factory, "combsmith/zz-second"]), (0, [factory], [factory])):
-            self.SCRIPT = checkout(first, rest)
+        # A second repo, seen through the last App alone and after the canary there, sorts after it: a lookup that
+        # skipped an App, took the first of an App's installs, or took the first of several, would take the canary.
+        for count, others, last in ((2, [factory, canary], [factory, canary, "combsmith/zz-second"]), (0, [factory], [factory])):
+            self.SCRIPT = checkout(others, last)
             bin_, ran = self.run_threads()
             self.assertEqual(ran.returncode, 2, ran.stderr)
             self.assertIn("the Apps are installed on %d repos beyond the Factory, not one" % count, ran.stderr)
@@ -13181,7 +13183,7 @@ esac
             for made in ("signed", "calls", "curl-calls"):
                 self.assertFalse((bin_ / made).exists(), (count, made))
         # One other repo, alone beyond the Factory's own, is the canary: it is taken, and the old one refused.
-        self.SCRIPT = checkout([factory, "combsmith/replacement"], [factory])
+        self.SCRIPT = checkout([factory], [factory, "combsmith/replacement"])
         for repo, taken in (("combsmith/replacement", True), (canary, False)):
             self.REPO = repo
             bin_, ran = self.run_threads()
