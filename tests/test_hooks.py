@@ -1881,7 +1881,7 @@ class Identity(unittest.TestCase):
                         "bash /tmp/x.sh; gh api repos/o/r/x -X \"$M\"", "bash /tmp/x.sh; gh api repos/o/r/x --method $M",
                         "bash /tmp/x.sh; gh api repos/o/r/x -Fa=b", "bash /tmp/x.sh; gh api -fa=b repos/o/r/x", "bash /tmp/x.sh; gh api repos/o/r/x $FLAGS",
                         "bash /tmp/x.sh; gh api repos/o/r/x --input /tmp/y", "bash /tmp/x.sh; gh api repos/o/r/x --raw-field a=b", "bash /tmp/x.sh; gh api repos/o/r/x --field a=b",
-                        "bash /tmp/x.sh; gh alias set y 'pr merge'", "bash /tmp/x.sh; foo 'git push'", "bash /tmp/x.sh; git log $(git push)",
+                        "bash /tmp/x.sh; gh alias set y 'pr merge'", "bash /tmp/x.sh; gh help pr", "bash /tmp/x.sh; foo 'git push'", "bash /tmp/x.sh; git log $(git push)",
                         "bash /tmp/x.sh; git log -1; echo \"$(git push)\"", "bash /tmp/x.sh; g''it push",
                         "bash <<E\ngit push\nE", "bash /tmp/x.sh <<E\ngit -C /tmp commit\nE", "cat > /tmp/x.sh <<'E'\ngit push\nE\nbash /tmp/x.sh; gh pr view 1",
                         # A flag clustered, or a word the shell would change (Argon).

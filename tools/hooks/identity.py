@@ -677,7 +677,7 @@ def _hosts(words: list, env: dict) -> set:
             hosts.append(value)
         elif option in ("-R", "--repo"):
             parts = value.split("://", 1)[-1].split("/")     # a URL, or HOST/OWNER/REPO
-            hosts.append(parts[0] if len(parts) > 2 or "://" in value else "")
+            hosts.append(parts[0] if len(parts) > 2 else "")
         i += 1
     return {host.lower() for host in hosts if host}
 
