@@ -272,6 +272,13 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             return bundle.held(asked, base, reading, home)
 
         harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
+        # Each Lens's Result is held once, before the Result is checked: a review handed the reads may adopt one of
+        # their Findings by its id, and the Results it may adopt from are those held, shown or not (issue 1931).
+        kept, shown = {}, None
+        if admit is not None and admit["intent"] == REVIEWING and len(argv) > 5:
+            shown = advised(base, argv[5], admit, _lenses(harness), shared.SCHEMAS,
+                            digests(environ.get("ADVICE_DIGESTS")), kept)
+        handed = harness.get(task.HAND_OVER) is True
 
         def write(transport, kind, req):
             head = held["item"][1]
@@ -283,6 +290,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 "authority": steps.read_json(steps.ROOT, os.path.join("config", "authority.json")),
                 "advisory": harness["advisory"],
                 "github_run": environ.get("GITHUB_RUN_ID"), "app": config["app"], "needs": config["needs"],
+                "adoptable": {lens: {f["id"] for f in r["findings"]} for lens, r in kept.items()} if handed else {},
                 # The bound the Task's diff was cut at, so that it is built again as the Run was given it (issue 327).
                 "max_diff_characters": config["kernel"]["limits"]["max_diff_characters"]}
         if admit is not None:
@@ -293,24 +301,20 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 done = _ended(parts["run"], release, ("superseded", "head_moved"))
             except Unanswered as err:
                 done = _ended(parts["run"], release, ("environment", shared.unread(err)))
-            if admit["intent"] == REVIEWING and len(argv) > 5:
-                kept = {}
-                shown = advised(base, argv[5], admit, _lenses(harness), shared.SCHEMAS,
-                                digests(environ.get("ADVICE_DIGESTS")), kept)
-                if shown is not None:
-                    # Shown only on the content admitted, read again, of a Run not superseded (decision 0224).
-                    why = "item_not_read" if "item" not in held else "superseded" \
-                        if held["item"][0]["content_id"] != admit["content_id"] or done[1]["outcome"] == "superseded" \
-                        else None
-                    login = config["app"]["name"] + "[bot]"
-                    # The third token could write the gating check run too: it reaches GitHub only inside
-                    # advisory_write's allowlist, and goes nowhere else.
-                    shown = show(shown, why, lambda: mint(identity.permissions(config["app"], config["needs"],
-                                                                               ["create_check_run"])),
-                                 lambda transport, lens: effects.advisory_write(
-                                     transport, admit["item"], held["item"][1], admit["run"], lens, kept[lens],
-                                     login), clock, now + SHOWING)
-                    done = (dict(done[0], advisory=shown), done[1])
+            if shown is not None:
+                # Shown only on the content admitted, read again, of a Run not superseded (decision 0224).
+                why = "item_not_read" if "item" not in held else "superseded" \
+                    if held["item"][0]["content_id"] != admit["content_id"] or done[1]["outcome"] == "superseded" \
+                    else None
+                login = config["app"]["name"] + "[bot]"
+                # The third token could write the gating check run too: it reaches GitHub only inside
+                # advisory_write's allowlist, and goes nowhere else.
+                shown = show(shown, why, lambda: mint(identity.permissions(config["app"], config["needs"],
+                                                                           ["create_check_run"])),
+                             lambda transport, lens: effects.advisory_write(
+                                 transport, admit["item"], held["item"][1], admit["run"], lens, kept[lens],
+                                 login), clock, now + SHOWING)
+                done = (dict(done[0], advisory=shown), done[1])
     finally:
         revoked = revoke()
     # A read token GitHub did not confirm revoked may still read: the Run is the Factory's to look at.

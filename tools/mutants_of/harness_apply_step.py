@@ -123,7 +123,7 @@ MUTANTS = [
      ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
     # Decision 0224: the applied record says what apply took of each advisory Lens's Result, by its digest.
     ("apply records advice for a Run of any Intent", 'harness/apply_step.py',
-     'if admit["intent"] == REVIEWING and len(argv) > 5:', 'if len(argv) > 5:', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+     'if admit is not None and admit["intent"] == REVIEWING and len(argv) > 5:', 'if admit is not None and len(argv) > 5:', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     ("apply records advice with no folder of it", 'harness/apply_step.py',
      '    if not there and not handed:\n', '    if False:\n', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     # Issue 1848: advice withheld and a failed dependency are each told by a code of apply's own.
@@ -146,11 +146,11 @@ MUTANTS = [
     ("apply reads no more of an advisory Result than the most it takes", 'harness/apply_step.py',
      'advice_.LARGEST + 1)', 'advice_.LARGEST)', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     ("apply records nothing of the advice", 'harness/apply_step.py',
-     '                    done = (dict(done[0], advisory=shown), done[1])\n', '                    pass\n', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+     '                done = (dict(done[0], advisory=shown), done[1])\n', '                pass\n', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     ("apply records advice for a Lens advice/1 cannot name", 'harness/apply_step.py',
      'if lens in readers and LENS.fullmatch(lens)))', 'if lens in readers))', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     ("apply records advice for a Run whatever Intent it admitted", 'harness/apply_step.py',
-     'if admit["intent"] == REVIEWING and', 'if "review-change" == REVIEWING and', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
+     'admit["intent"] == REVIEWING and len(argv) > 5:', '"review-change" == REVIEWING and len(argv) > 5:', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     ("apply records advice in the alphabet's order", 'harness/apply_step.py',
      'lens for lens in harness["advisory"]', 'lens for lens in sorted(harness["advisory"])', ('tests.test_steps.Apply.test_apply_records_what_it_took_of_each_advisory_result',)),
     ("apply records advice for more Lenses than applied/1 holds", 'harness/apply_step.py',
@@ -240,4 +240,12 @@ MUTANTS = [
      'except (ValueError, RecursionError):\n        return {}', 'except RecursionError:\n        return {}', ('tests.test_steps.Apply.test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it',)),
     ("handed-on digests nested too deep stop apply's record", 'harness/apply_step.py',
      'except (ValueError, RecursionError):\n        return {}', 'except ValueError:\n        return {}', ('tests.test_steps.Apply.test_apply_takes_each_advisory_result_by_the_digest_handed_on_not_the_file_beside_it',)),
+    # Issue 1931: a review adopts through an annotation only with the reads handed over, from the Results held.
+    ("an annotation adoption is taken with the hand-over off", 'harness/apply_step.py',
+     'for lens, r in kept.items()} if handed else {},', 'for lens, r in kept.items()},', ('tests.test_steps.Apply.test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held',)),
+    ("a switch that is no boolean lets an annotation adoption through", 'harness/apply_step.py',
+     'handed = harness.get(task.HAND_OVER) is True', 'handed = bool(harness.get(task.HAND_OVER))', ('tests.test_steps.Apply.test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held',)),
+    ("an annotation adoption is taken from a Result not held", 'harness/apply_step.py',
+     '        if taken is not None and kept is not None:\n            kept[lens] = taken\n',
+     '        if kept is not None and data is not None:\n            kept[lens] = taken or json.loads(data)\n', ('tests.test_steps.Apply.test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held',)),
 ]

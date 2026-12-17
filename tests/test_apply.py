@@ -729,6 +729,36 @@ class Apply(unittest.TestCase):
                                    "result")
             self.assertEqual(errors == [], ok, (ok, errors))
 
+    def test_a_finding_is_adopted_through_an_annotation_only_by_an_id_of_its_lenss_result_held(self):  # issue 1931
+        n1, n2 = result()["findings"]
+        key = "astra:" + "a" * 32
+        adopted = lambda lens="astra", key=key: dict(n1, adopted_from={"lens": lens, "surface": {"type": "annotation",
+                                                                                                 "key": key}})
+        task, facts = the_task(texts=[covering(the_facts())]), the_facts()
+        given = lambda res, adoptable: apply.refusal(task, res, facts, runs(), support.context(active_runs=1),
+                                                     support.CONFIG, NOW, ROLE, RUBRIC, AUTHORITY, ADVISORY, 4242,
+                                                     adoptable=adoptable)
+        held = {"astra": {key}, "kimi": {"kimi:" + "b" * 32}}
+        self.assertIsNone(given(result(findings=[adopted(), n2]), held))
+        refused_ = ("item", "adopted_surface_not_on_item")
+        for res, adoptable in ((result(findings=[adopted(key="astra:" + "c" * 32), n2]), held),
+                               (result(findings=[adopted(key="kimi:" + "b" * 32), n2]), held),
+                               (result(findings=[adopted(lens="kimi", key=key), n2]), held),
+                               (result(findings=[adopted(), n2]), {}), (result(findings=[adopted(), n2]), None),
+                               (result(findings=[adopted(key="kimi:" + "b" * 32), n2]), {"kimi": held["kimi"]}),
+                               (result(findings=[adopted(), dict(n2, adopted_from={"lens": "astra", "surface": {
+                                   "type": "annotation", "key": "astra:" + "c" * 32}})]), held),
+                               (result(findings=[dict(n1, adopted_from={"lens": "coderabbit", "surface": {
+                                   "type": "thread", "key": "PRRT_missing"}}), n2]), held)):
+            self.assertEqual(given(res, adoptable), refused_, adoptable)
+        # A thread is held as before, whatever the Results hold.
+        self.assertIsNone(given(result(), {}))
+        # The job takes what may be adopted from its configuration, and none where it names none.
+        record, ended, _ = Job().go(result(findings=[adopted(), n2]), config=dict(Job.CONFIG, adoptable=held))
+        self.assertEqual(record["findings"][0]["adopted_from"]["surface"], {"type": "annotation", "key": key})
+        record, ended, _ = Job().go(result(findings=[adopted(), n2]))
+        self.assertEqual(ended["reason"], "adopted_surface_not_on_item")
+
     def test_a_review_is_shown_its_lenss_open_findings_that_gate(self):  # issue 856
         # What the reader lists for a review: each open thread of its Role's own that gates, of a category the Role owns
         # and no security Finding's, in the facts' order. `apply` itself never reads it: it holds a Result to its `shown`.
