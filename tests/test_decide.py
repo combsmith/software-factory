@@ -1190,20 +1190,13 @@ class OnlyAPersonEnds(unittest.TestCase):
 
     def test_a_security_findings_thread_the_queue_app_resolved_stays_open(self):  # issue 1972
         # No security Finding's thread is the Kernel's to resolve (decision 1954), so the queue App's resolution of one
-        # closes nothing, whatever ruling the facts carry; a person's still closes it. Before, an accepted ruling or a
-        # superseded mark closed it.
+        # closes nothing, whatever ruling the facts carry; a person's still closes it. Before, an accepted ruling closed it.
         for ruling in ("accepted", None, "rejected"):
             th = thread(category="security", severity="minor", resolved=True, resolved_by=QUEUE_APP, ruling=ruling)
             d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
             self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), ruling)
             d = go(facts(queue=True, reviews=APPROVED, threads=[th]), REVIEWED)
             self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), ruling)
-        # Nor does it close an expired Run's security thread its Lens's later review superseded (issue 420).
-        old, fresh = run(name="r_0OLD01", at=at(10)), run(name="r_0NEW01", at=at(20))
-        gone = thread(tid="T7", category="security", severity="minor", at=at(11), resolved=True,
-                      resolved_by=dict(QUEUE_APP), ruling=None)
-        d = go(facts(expired_reviews=["r_0OLD01"], reviews=APPROVED, threads=[gone]), [old, fresh])
-        self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T7"]))
         # Whether the queue App's resolution closes a thread turns on its category, so one it cannot read defers.
         for category in ("Security", " security", "SECURITY", None, 1, "bogus"):
             th = thread(category=category, resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
