@@ -17,11 +17,15 @@ TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
 SCAN = "/repos/%s/code-scanning/default-setup" % REPO
 RULES = "/repos/%s/rules/branches/main?per_page=100" % REPO
 LISTED = "/repos/%s/rulesets?includes_parents=true&per_page=100" % REPO
-# A next page named in the other forms a link header allows (issue 2099): among other relations, unquoted, spaced.
+# A next page named in the other forms a link header allows (issue 2099): among other relations, unquoted, spaced,
+# beside a quoted bracket, or on a later link.
 NEXTS = ('<https://api.github.com/repositories/1/x?page=2>; rel="next last"',
          '<https://api.github.com/repositories/1/x?page=2>; rel="last next"',
          '<https://api.github.com/repositories/1/x?page=2>; rel=next',
-         '<https://api.github.com/repositories/1/x?page=2>;REL = Next')
+         '<https://api.github.com/repositories/1/x?page=2>;REL = Next',
+         '<https://api.github.com/repositories/1/x?page=2>; title="<"; rel="next"; note=">"',
+         '<https://docs.github.com/en/rest>; rel="deprecation"; type="text/html", '
+         '<https://api.github.com/repositories/1/x?page=2>; rel="next"')
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
 SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
