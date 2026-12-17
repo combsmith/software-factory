@@ -19,6 +19,7 @@ import urllib.parse
 
 from adapters import artifacts, passes, pull, records
 from adapters.github import DIFF, PASSED, Answered, Unanswered, request
+from harness.apply import finding_id
 from tools.jsonschema_lite import validate
 
 PAGE, PAGES = 100, 10        # threads on one page, and the pages read; more is not whole
@@ -429,7 +430,7 @@ def _reviewed(transport, repo: str, runs: dict, run: str) -> bool:
 
 
 def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
-    """`{finding id: {reported_later, lines_changed}}` of each annotation in `recorded`'s list, against its Lens's next
+    """`{finding id: {reported_later, lines_changed}}` of each owned annotation in `recorded`'s list, against its Lens's next
     Run's report over its mapped lines (decision 0185); None where settled, `Unanswered` where a read may yet be whole
     (decision 1994). `runs` is this job's."""
     # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
@@ -439,7 +440,7 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
         raise Unanswered("the Runs' heads are not known")
     out = {}
     for at, run in enumerate(read or ()):
-        notes = [f for f in (run["applied"] or {}).get("findings", ()) if f["surface"]["type"] == "annotation"]
+        notes = [f for f in _owned(run["applied"]) if f["surface"]["type"] == "annotation"]
         # The next content its Lens read: a re-run on the same content is passed over; an unread content tells nothing.
         after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]
                       and r["content_id"] != run["content_id"]), None)
@@ -458,6 +459,7 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
                 or any(e["state"] not in ("applied", "already_applied") for e in shown["effects"]) \
                 or not _reviewed(transport, repo, runs, after["run"]):
             shown = None
+        shown = shown and {"findings": _owned(shown)}
         for f in notes:
             out[f["id"]] = _answers(f.get("location") or {}, found, shown)
     return out
@@ -475,6 +477,13 @@ def _answers(where, found, shown) -> dict:
         (g.get("location") or {}).get("path") == where["path"] and _span(g.get("location"))[0] is not None
         and _span(g["location"])[0] <= lines[1] and lines[0] <= _span(g["location"])[1] for g in shown["findings"])
     return {"reported_later": again, "lines_changed": changed}
+
+
+def _owned(applied) -> list:
+    """A Run's own Findings: each by its derived id, an annotation on a check run it posted (issue 2075)."""
+    posted = {e["key"] for e in (applied or {}).get("effects", ()) if e["type"] == "create_check_run"}
+    return [f for f in (applied or {}).get("findings", ()) if f["id"] == finding_id(f["source"]["lens"], f["surface"])
+            and (f["surface"]["type"] != "annotation" or f["surface"]["key"].rpartition(":")[0] in posted)]
 
 
 def _span(where) -> tuple:
