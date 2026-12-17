@@ -2523,7 +2523,9 @@ class Job(unittest.TestCase):
         work = a_work(data)
         for given in (None, [], {k: v for k, v in work.items() if k != "login"}, dict(work, extra=1),
                       dict(work, branch="main"), dict(work, branch="factory-work/issue-839-1"), dict(work, branch=None),
-                      dict(work, login=""), dict(work, login=None), dict(work, fetch=None)):
+                      dict(work, login=""), dict(work, login=None), dict(work, fetch=None),
+                      # Truthy values of a wrong type (issue 2122).
+                      list(work), dict(work, branch=1), dict(work, login=1), dict(work, fetch=1)):
             for asked in ((("push_commits", [push_effect(data)]),), (("open_pull_request", [Opening().opening()]),)):
                 with Dispatch() as sent:
                     record, ended, calls = self.opening(*asked, work=given)
