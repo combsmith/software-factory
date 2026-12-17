@@ -515,11 +515,12 @@ def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool
     if "dropped" in th and type(th["dropped"]) is not bool:
         return True
     # An expired Run's open thread has no category to read, and gates as if it were a security Finding (as_read, issue
-    # 420), open or resolved by the queue App ahead of the review that lets it close. One resolved by anyone else is not
-    # the queue App's to resolve, and stays unreadable.
-    return (not closed(th) and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] in lenses
-            and not (th.get("expired") is True and (not th["resolved"] or th["resolved_by"]["kind"] == "queue"))
-            and (th.get("category") not in t.CATEGORIES or th.get("severity") not in t.SEVERITIES))
+    # 420), open or resolved by the queue App ahead of the review that lets it close. Anyone else's stays unreadable.
+    # The queue App's resolution closes by category (issue 1972).
+    queued = th["resolved"] and th["resolved_by"]["kind"] == "queue"
+    return ((not closed(th) or queued) and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] in lenses
+            and not (th.get("expired") is True and (not th["resolved"] or queued))
+            and (th.get("category") not in t.CATEGORIES or (not closed(th) and th.get("severity") not in t.SEVERITIES)))
 
 
 def unreadable_threads(facts: dict, config: dict) -> list:
