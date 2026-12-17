@@ -17256,13 +17256,14 @@ class Verify(unittest.TestCase):
         # simulators' tests a second time as the shards do, in a process of its own, and its failure is the leg's.
         started, run = [], subprocess.run
         with mock.patch.object(mutants.subprocess, "Popen") as popen, mock.patch.dict(os.environ):
-            for name in ("SIM_SEEDS", "MUTATING"):      # as the mutation check itself sets them when it runs this test
+            for name in ("SIM_SEEDS", "MUTATING", "PYTHONDONTWRITEBYTECODE"):   # as the mutation check sets them
                 os.environ.pop(name, None)
             popen.return_value.__enter__.return_value.communicate.return_value = (b"", None)
             mutants._unittest(ROOT, 5, ["tests.test_simulator"])
             shards = popen.call_args.kwargs["env"]
             added = {name: said for name, said in shards.items() if os.environ.get(name) != said}
-        self.assertEqual(added, verify.AS_THE_SHARDS)
+        # The shards also write no bytecode (issue 2057), which changes no test's outcome, so the second run need not.
+        self.assertEqual(added, dict(verify.AS_THE_SHARDS, PYTHONDONTWRITEBYTECODE="1"))
         self.assertEqual(verify.AS_THE_SHARDS["SIM_SEEDS"], "40")
         # Every test module that reads the seeds runs the seeded simulation, and is run again (two readers' finding).
         seeded = {".".join(p.relative_to(ROOT).with_suffix("").parts) for p in walk.files(ROOT, "tests")
