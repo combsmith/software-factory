@@ -33,6 +33,10 @@ PARAMETERED = ("pull_request", "merge_queue", SCANNING, REQUIRED)   # GitHub giv
 PAGE = 100          # the items asked for at once; a page that holds as many may have been cut
 BRANCH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 SHA = re.compile(r"[0-9a-f]{40}")
+# A link header names a next page by the word `next` in its relation, quoted or not and among others (issue 2099),
+# never by a word of a target `<...>`, which may name a branch called `next`.
+TARGET = re.compile(r"<[^<>]*>")
+NEXT = re.compile(r"\bnext\b")
 
 
 def _field(transport, path: str, key: str, words: tuple):
@@ -111,8 +115,8 @@ def _tools(rule: dict):
 
 
 def _more(answer: dict) -> bool:
-    """Whether `answer`'s link header names a next page: its relation in any case, never a word of its targets."""
-    return 'rel="next"' in str(answer["headers"].get("link", "")).lower()
+    """Whether `answer`'s link header names a next page: the word `next` in any case outside its targets."""
+    return NEXT.search(TARGET.sub(" ", str(answer["headers"].get("link", "")).lower())) is not None
 
 
 def branch_rules(transport, repo, branch) -> tuple:
