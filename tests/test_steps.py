@@ -814,7 +814,7 @@ def files(lens, data, digest=None) -> dict:
 
 class Apply(unittest.TestCase):
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
-           advice=None):
+           advice=None, linked=False):
         calls = {"minted": [], "revoked": 0, "job": [], "granted": []}
 
         def from_key(app, repo, wanted, key, now, connect):
@@ -854,7 +854,9 @@ class Apply(unittest.TestCase):
                 unittest.mock.patch.object(apply_step.apply, "job", recorded):
             if result is not None:
                 os.mkdir(os.path.join(d, "result"))
-                pathlib.Path(d, "result", "result.json").write_bytes(result)
+                pathlib.Path(d, "elsewhere.json" if linked else "result/result.json").write_bytes(result)
+                if linked:
+                    os.symlink(os.path.join(d, "elsewhere.json"), os.path.join(d, "result", "result.json"))
             if isinstance(advice, dict):
                 os.mkdir(os.path.join(d, "advice"))
                 for name, data in advice.items():
@@ -1224,6 +1226,9 @@ class Apply(unittest.TestCase):
             padded = data.ljust(shared.RESULT_LARGEST + more)
             _, _, _, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(padded).hexdigest()}, result=padded)
             self.assertEqual(calls["job"][0][1] == json.loads(data), taken, more)
+        # Nor is a link at the Result's name followed.
+        _, _, _, calls = self.go({"RUN_DIGEST": digest}, result=data, linked=True)
+        self.assertIsNone(calls["job"][0][1])
         # A pull request that changed while it was read again is a change under the Run; one that cannot be read, not.
         staged = github.Unanswered("no answer")
         staged.stage, staged.part = "snapshot", "timeline"

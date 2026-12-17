@@ -68,6 +68,10 @@ MUTANTS = [
     ('apply takes a Result past the bound', 'harness/apply_step.py',
      'fits = data is not None and len(data) <= shared.RESULT_LARGEST', 'fits = data is not None',
      ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
+    ("apply follows a link at the Result's name", 'harness/apply_step.py',
+     '        data = steps.bounded(base, found, "result.json", shared.RESULT_LARGEST + 1)\n',
+     '        with open(steps.inside(base, os.path.join(found, "result.json")), "rb") as f:\n'
+     '            data = f.read(shared.RESULT_LARGEST + 1)\n', ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
     ('apply refuses a Result of the most bytes', 'harness/apply_step.py',
      'fits = data is not None and len(data) <= shared.RESULT_LARGEST', 'fits = data is not None and len(data) < shared.RESULT_LARGEST',
      ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
