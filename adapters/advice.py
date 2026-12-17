@@ -337,8 +337,10 @@ def read(told: dict, answer: dict, asks: int, seconds, schemas: dict, undeleted:
 def held(data, digest, lens: str, admit: dict, schemas: dict) -> tuple:
     """`(result, None)` for Lens `lens`'s Result that `apply` may take, or `(None, code)`: its bytes taken by `digest`,
     then held to `advice/1`, to `unsuited`, and to the admitted Run's run, Release, Lens and content."""
-    if not isinstance(data, bytes) or not isinstance(digest, str) or len(data) > LARGEST:
+    if not isinstance(data, bytes) or not isinstance(digest, str):
         return None, "advice_missing"
+    if len(data) > LARGEST:     # delivered with a digest, so not missing: past what `apply` reads (issue 2046)
+        return None, "advice_too_large"
     if digest != "sha256:" + hashlib.sha256(data).hexdigest():
         return None, "advice_digest_differs"
     try:

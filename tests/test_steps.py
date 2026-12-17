@@ -888,7 +888,8 @@ class Apply(unittest.TestCase):
                              (files("astra", b"{not json"), "advice_invalid"),
                              (files("astra", advice_of("astra", run="r_01JA00")), "advice_not_the_runs"),
                              (files("astra", advice_of("kimi")), "advice_not_the_lens"),
-                             (files("astra", b" " * (apply_step.advice_.LARGEST + 1)), "advice_missing"),
+                             (files("astra", astra.ljust(apply_step.advice_.LARGEST)), "item_not_read"),
+                             (files("astra", astra.ljust(apply_step.advice_.LARGEST + 1)), "advice_too_large"),
                              (dict(files("astra", astra), **{"advice.astra.json": None}), "advice_not_delivered")):
             code, printed, ended, calls = self.go(advice=dict(given, **files("kimi", advice_of("kimi"))))
             self.assertEqual(calls["applied"]["advisory"], [{"lens": "astra", "code": code_},

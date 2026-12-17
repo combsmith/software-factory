@@ -1497,11 +1497,15 @@ class Held(unittest.TestCase):
                          (None, "advice_digest_differs"))
         for data_, digest in ((None, "sha256:0"), (data, None), ("text", "sha256:0"), (data, b"sha256:0")):
             self.assertEqual(advice.held(data_, digest, "astra", self.ADMIT, SCHEMAS), (None, "advice_missing"))
-        # A file one byte past the most `apply` reads is not taken, whatever its digest; one of the most is read.
+        # A file one byte past the most `apply` reads is too large, with any digest, and missing with none; one of the
+        # most is read (issue 2046).
         self.assertEqual(advice.LARGEST, 4 * 1024 * 1024)
         large = data + b" " * (advice.LARGEST - len(data))
         self.assertEqual(self.held(large)[1], None)
-        self.assertEqual(self.held(large + b" ")[1], "advice_missing")
+        self.assertEqual(self.held(large + b" ")[1], "advice_too_large")
+        self.assertEqual(self.held(large + b" ", "sha256:" + "0" * 64)[1], "advice_too_large")
+        self.assertEqual(self.held(large + b"  ")[1], "advice_too_large")
+        self.assertEqual(advice.held(large + b" ", None, "astra", self.ADMIT, SCHEMAS), (None, "advice_missing"))
         for bad in (b"{not json", b"\xff", b"[" * 100000, json.dumps(dict(json.loads(data), status="cut_short")).encode(),
                     json.dumps(dict(json.loads(data), schema="advice/2")).encode(),
                     json.dumps(dict(json.loads(data), lens="kimi")).encode(), data[:-2] + b', "lens": "astra"}',
