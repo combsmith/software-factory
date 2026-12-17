@@ -5405,9 +5405,11 @@ class OutcomesFound(unittest.TestCase):
                               adopted_from={"lens": "coderabbit", "surface": {"type": "thread", "key": "PRRT_c"}})
         runs = [self.ran("r_01JA61", thread, adopter), self.ran("r_01JA62", note, lens="astra"), self.ran("r_01JA63", check, lens="verify")]
         later = {note["id"]: {"reported_later": False, "lines_changed": True}}
-        places = {"PRRT_a": {"outdated": False, "path": "a.py", "line": 4, "start": None, "side": "RIGHT"}}
-        findings, owner = self.found(self.read(runs, later, places, [("r_01JA61", [])]))
-        self.assertEqual(owner, [("r_01JA61", [])])
+        places = {"PRRT_a": {"outdated": False, "path": "a.py", "line": 4, "start": None, "side": "RIGHT"},
+                  "verify": {"outdated": True, "path": "a.py", "line": None, "start": None, "side": "RIGHT"}}
+        ruling = {"finding": thread["id"], "thread": "PRRT_a", "result": "rejected"}
+        findings, owner = self.found(self.read(runs, later, places, [("r_01JA61", [ruling])]))
+        self.assertEqual(owner, [("r_01JA61", [ruling])])
         self.assertEqual(findings[0], {"lens": "pr-review", "kind": "role", "surface": thread["surface"],
                                        "category": "functional", "severity": "major", "criterion": "PR-3",
                                        "content_id": self.A, "run": "r_01JA61", "location": thread["location"],
@@ -5426,19 +5428,20 @@ class OutcomesFound(unittest.TestCase):
     def test_a_finding_reported_again_takes_its_run_from_the_first_report_and_all_else_from_the_last(self):
         again = self.report(content_id=self.B, category="security", severity="minor", criterion="PR-5",
                             location={"path": "b.py", "start_line": 8})
-        findings, _ = self.found(self.read([self.ran("r_01JA61", self.report()), self.ran("r_01JA62", again, content=self.B)]))
-        self.assertEqual(len(findings), 1)
+        findings, _ = self.found(self.read([self.ran("r_01JA61", self.report()), self.ran("r_01JA62", again, content=self.B),
+                                            self.ran("r_01JA63", self.report("astra", "advisory"), lens="astra")]))
+        self.assertEqual([(f["lens"], f["run"]) for f in findings], [("pr-review", "r_01JA61"), ("astra", "r_01JA63")])
         self.assertEqual({k: findings[0][k] for k in ("run", "content_id", "category", "severity", "criterion",
                                                       "location")},
                          {"run": "r_01JA61", "content_id": self.B, "category": "security", "severity": "minor",
                           "criterion": "PR-5", "location": {"path": "b.py", "start_line": 8}})
 
     def test_an_annotation_is_given_its_answers_from_later(self):
-        note = self.report("astra", "advisory", ("annotation", "c:1"))
-        for said in ({"reported_later": True, "lines_changed": None}, {"reported_later": None, "lines_changed": None}):
-            findings, _ = self.found(self.read([self.ran("r_01JA61", note, lens="astra")], {note["id"]: said}))
-            self.assertEqual((findings[0]["reported_later"], findings[0]["lines_changed"]),
-                             (said["reported_later"], said["lines_changed"]))
+        notes = [self.report("astra", "advisory", ("annotation", "c:%d" % n)) for n in (1, 2)]
+        said = [{"reported_later": True, "lines_changed": None}, {"reported_later": False, "lines_changed": True}]
+        findings, _ = self.found(self.read([self.ran("r_01JA61", *notes, lens="astra")],
+                                           {note["id"]: answer for note, answer in zip(notes, said)}))
+        self.assertEqual([{k: f[k] for k in ("reported_later", "lines_changed")} for f in findings], said)
 
     def test_a_thread_is_given_lines_changed_by_its_place_and_keeps_its_last_reports_location(self):
         place = {"outdated": True, "path": "z.py", "line": None, "start": None, "side": "RIGHT"}
@@ -5479,7 +5482,13 @@ class OutcomesFound(unittest.TestCase):
             findings, _ = self.found(self.read([self.ran("r_01JA61", self.report(criterion=said))]))
             self.assertEqual(findings[0]["criterion"], kept, said)
 
+    def test_a_finding_of_another_lens_in_a_runs_record_is_left_out(self):
+        theirs = self.report("coderabbit", "advisory", ("thread", "PRRT_c"))
+        findings, _ = self.found(self.read([self.ran("r_01JA61", theirs, self.report())]))
+        self.assertEqual([f["lens"] for f in findings], ["pr-review"])
+
     def test_runs_not_read_whole_give_no_findings(self):
+        self.assertEqual(self.found(self.read([])), ([], []))     # read whole, and none ran
         self.assertIsNone(self.found({"runs": None, "rulings": None, "later": None, "places": {}, "overridden": None}))
 
 

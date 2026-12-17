@@ -53,7 +53,7 @@ def found(read: dict):
     first, last = {}, {}
     for run in read["runs"]:
         for f in (run["applied"] or {}).get("findings", ()):     # an unread Run gives no Finding
-            if f["source"]["kind"] == HUMAN:     # a Run is no person
+            if f["source"]["kind"] == HUMAN or f["source"]["lens"] != run["lens"]:     # a Run is no person, nor another Lens
                 continue
             # Keyed as at_close keys it, so that a record's id naming another Lens's Finding takes nothing of it.
             fid = finding_id(f["source"]["lens"], f["surface"])
