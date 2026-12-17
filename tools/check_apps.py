@@ -2,9 +2,9 @@
 
 A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `write:` is a write
 the Controller makes that is not an Effect; `read:` is something read. The table in
-`config/apps.json` maps each need to one GitHub permission and level, or says what it waits on.
+`config/apps.json` maps each need to one permission and level, or says what it waits on.
 No App holds `workflows` or `security_events` (NEVER), but the release App holds `workflows` (EXCEPT).
-A write permission serves a read of the same permission too, since GitHub's write includes read.
+No App holds `administration` at write (READ_ONLY). A write serves a read too: GitHub's write includes read.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
 org's installations as GitHub listed them, and the repos each installation reaches. Each fixture's verdict is
@@ -414,8 +414,8 @@ def run(root: pathlib.Path = ROOT) -> list:
                 problems.append("%s: holds %s; no Factory App %smay, at any level: take it out"
                                 % (app, name, "but the %s App " % EXCEPT[name] if name in EXCEPT else ""))
             if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":
-                problems.append("%s: holds %s at write; no Factory App may, since it changes the repo's settings and "
-                                "rulesets: make it read" % (app, name))
+                problems.append("%s: holds %s at write, which changes the repo's settings and rulesets; no Factory "
+                                "App may, so make it read" % (app, name))
             problems += _grant(app, name, grant, needs)
             for need in grant.get("needs", []) if isinstance(grant, dict) else []:
                 if isinstance(need, str) and need.startswith(WRITES):

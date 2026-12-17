@@ -2507,8 +2507,23 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 with self.subTest(app=app, level=level):
                     self.setUp()
                     self.apps[app]["permissions"]["administration"] = {"level": level, "needs": ["read:grant.settings"]}
-                    said = "%s: holds administration at write; no Factory App may" % app
+                    said = "%s: holds administration at write" % app
                     self.assertEqual(caught(self.check(), said), level == "write")
+        # As GitHub granted it, a read passes clean, and a write need the table maps to administration is refused.
+        name = "combsmith-sf-controller"
+        for level, need in (("read", "read:grant.settings"), ("write", "write:settings")):
+            with self.subTest(need=need):
+                self.setUp()
+                self.needs[need] = {"permission": "administration", "level": level}
+                self.apps["controller"]["permissions"]["administration"] = {"level": level, "needs": [need]}
+                self.installed[name]["permissions"]["administration"] = level
+                self.registered[name]["permissions"]["administration"] = level
+                self.assertEqual(self.check(), [] if level == "read" else [
+                    "controller: holds administration at write, which changes the repo's settings and rulesets; no "
+                    "Factory App may, so make it read"])
+        self.setUp()
+        self.apps["controller"]["permissions"]["administration"] = None
+        self.assertTrue(caught(self.check(), "controller: administration names no Effect, write or read that needs it"))
 
     def test_only_the_release_app_holds_workflows_and_it_holds_security_events_as_little_as_any(self):
         # Ruling 4′ of issue 197: a tag on a commit that touches .github/workflows/ needs `workflows`. The exception is

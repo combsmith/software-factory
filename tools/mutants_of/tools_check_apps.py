@@ -121,4 +121,10 @@ MUTANTS = [
     ("administration at read is refused and at write passes", "tools/check_apps.py",
      'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":',
      'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "read":', ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
+    ("administration is refused at read as at write", "tools/check_apps.py",
+     'NEVER = ("workflows", "security_events")', 'NEVER = ("workflows", "security_events", "administration")',
+     ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
+    ("a grant of administration that is not an object raises", "tools/check_apps.py",
+     'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":',
+     'if name in READ_ONLY and grant.get("level") == "write":', ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
 ]
