@@ -751,6 +751,10 @@ class Apply(unittest.TestCase):
                                (result(findings=[dict(n1, adopted_from={"lens": "coderabbit", "surface": {
                                    "type": "thread", "key": "PRRT_missing"}}), n2]), held)):
             self.assertEqual(given(res, adoptable), refused_, adoptable)
+        # Only an annotation is adopted by a held id: an alert, a check or a role is no surface open (decision 0224).
+        for kind in ("alert", "check", "role"):
+            other = dict(n1, adopted_from={"lens": "astra", "surface": {"type": kind, "key": key}})
+            self.assertEqual(given(result(findings=[other, n2]), held), refused_, kind)
         # A thread is held as before, whatever the Results hold.
         self.assertIsNone(given(result(), {}))
         # The job takes what may be adopted from its configuration, and none where it names none.

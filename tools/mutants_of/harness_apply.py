@@ -593,4 +593,7 @@ MUTANTS = [
      '            if surface["type"] == "annotation":\n', '            if True:\n', ('tests.test_apply.Apply.test_a_finding_is_adopted_through_an_annotation_only_by_an_id_of_its_lenss_result_held',)),
     ("the job lets no annotation adoption through", 'harness/apply.py',
      'adoptable=config.get("adoptable"))', 'adoptable=None)', ('tests.test_apply.Apply.test_a_finding_is_adopted_through_an_annotation_only_by_an_id_of_its_lenss_result_held',)),
+    # Issue 2088: only an annotation is adopted by a held id, never an alert, a check or a role.
+    ("any surface but a thread is adopted by a held id", 'harness/apply.py',
+     '            if surface["type"] == "annotation":\n', '            if surface["type"] != "thread":\n', ('tests.test_apply.Apply.test_a_finding_is_adopted_through_an_annotation_only_by_an_id_of_its_lenss_result_held',)),
 ]
