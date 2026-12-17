@@ -1394,7 +1394,7 @@ class Advise(unittest.TestCase):
             lanes[0]()      # astra's lane ends first, however slow the machine: the wait is for kimi's alone
             # Kimi's lane has sent its first ask before the wait begins, however late its thread starts.
             threading.Thread(target=last, daemon=True).start()
-            asked.wait(30)
+            self.assertTrue(asked.wait(30))
             return advise.together([lambda: over.result(timeout=30)], 0.05)
         with tempfile.TemporaryDirectory() as where:
             base, waited, clock = pathlib.Path(where), [], Clock()
