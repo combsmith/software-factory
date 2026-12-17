@@ -137,4 +137,14 @@ MUTANTS = [
      '    why = base.stands_at(reader, repo, told["branch"], commit)\n    if why is not None:\n        return None, why\n', '', UNRECOVERED),
     ("a branch read at another commit", OPEN_DRAFT_PY, 'base.stands_at(reader, repo, told["branch"], commit)', 'base.stands_at(reader, repo, told["branch"], None)', RECOVERS),
     ("only a comparison not one beyond is refused", OPEN_DRAFT_PY, '    return (None, why) if why is not None else', '    return (None, why) if why == base.NOT_ONE else', UNRECOVERED),
+    # The grant read again before the draft (decision 0239; the Solution Architect, 2026-12-14).
+    ("the grant is not read again before an opening", OPEN_DRAFT_PY,
+     '    why = push_loop.granted(reader, repo, home["branch"], told["branch"], heads)\n    if why is not None:\n        return None, why\n',
+     '', REFUSES),
+    ("the opening's grant reads the default head alone", OPEN_DRAFT_PY,
+     'home["branch"], told["branch"], heads)\n',
+     'home["branch"], told["branch"], heads[:1])\n', REFUSES),
+    ("the opening's grant reads another branch as its work", OPEN_DRAFT_PY,
+     'home["branch"], told["branch"], heads)\n',
+     'home["branch"], "work", heads)\n', OPENS),
 ]

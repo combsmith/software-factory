@@ -81,7 +81,7 @@ MUTANTS = [
      'if any(app not in own for app in deployers):', 'if any(app is None for app in deployers):', REPORTED),
     ("a deployment through no App is let through", 'guards/grant.py',
      'if any(app not in own for app in deployers):', 'if any(app is not None and app not in own for app in deployers):',
-     REPORTED),
+     REPORTED + ('tests.test_guards.Grant.test_a_releases_own_deployment_refuses_the_grant_until_main_moves',)),
     ("a suite after the first is read in any shape", 'guards/grant.py',
      'all(_suite(suite) for suite in suites)', 'all(_suite(suite) for suite in suites[:1])', REPORT_SHAPE),
     ("a deployment after the first is read in any shape", 'guards/grant.py',
@@ -169,4 +169,6 @@ MUTANTS = [
      'for named, names in RECORDED for key in keys)', 'for named, names in RECORDED for key in keys[-1:])', REFUSES),
     ("only a scanning rule's last tool is judged", 'guards/grant.py',
      'any(tool != CODEQL for tool in tools)', 'any(tool != CODEQL for tool in tools[-1:])', REFUSES),
+    ("a parameter's name is matched in any case", 'guards/grant.py',
+     'kind == named and key not in names for', 'kind == named and key.lower() not in names for', REFUSES),
 ]

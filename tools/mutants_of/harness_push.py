@@ -80,4 +80,17 @@ MUTANTS = [
     ("a default head unread before the branch's write is written", PUSH_PY,
      '    if moved != got["base"][1]:\n',
      '    if moved is not None and moved != got["base"][1]:\n', REFUSES),
+    # The grant read again before the first write (decision 0239; the Solution Architect, 2026-12-14).
+    ("the grant is not read again before a push", PUSH_PY,
+     ' ("grant", granted)))\n',
+     ' ("grant", lambda: None)))\n', REFUSES),
+    ("a later push's reports are read at the default head alone", PUSH_PY,
+     '        heads = (standing()[1],) + (() if first else (told["head"],))\n',
+     '        heads = (standing()[1],)\n', LATER),
+    ("the push's grant reads another branch as its work", PUSH_PY,
+     'home["branch"], told["branch"], tuple(dict.fromkeys(heads)))',
+     'home["branch"], "work", tuple(dict.fromkeys(heads)))', LANDS),
+    ("the push's grant reads the default branch as its work", PUSH_PY,
+     'home["branch"], told["branch"], tuple(dict.fromkeys(heads)))',
+     'home["branch"], home["branch"], tuple(dict.fromkeys(heads)))', LANDS),
 ]

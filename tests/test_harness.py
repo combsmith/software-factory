@@ -3019,7 +3019,13 @@ class PushLoop(unittest.TestCase):
                 (lambda name, at: (((settings.REQUIRED, (("ci", None),), (), ()),), None) if at == "main" else None,
                  grant.UNPINNED, 2),
                 (lambda name, at: (None, settings.RULES_UNREADABLE) if at == "work" else None, settings.RULES_UNREADABLE, 3),
+                # A required check pinned to Actions is a workflow's; one pinned to another App is an outside CI's.
+                (lambda name, at: (((settings.REQUIRED, (("ci", 15368),), (), ()),), None) if name == "branch_rules"
+                 else None, None, None),
+                (lambda name, at: (((settings.REQUIRED, (("ci", 57789),), (), ()),), None) if at == "work" else None,
+                 grant.OUTSIDE, 3),
                 (lambda name, at: (((57789, 1),), None) if (name, at) == ("check_suites", a) else None, grant.SUITE, 6),
+                (lambda name, at: (2, None) if (name, at) == ("status_count", b) else None, grant.STATUS, None),
                 (lambda name, at: (None, settings.SUITES_UNREADABLE) if at == a else None, settings.SUITES_UNREADABLE, 4),
                 (lambda name, at: (None, settings.STATUSES_UNREADABLE) if (name, at) == ("status_count", a) else None,
                  settings.STATUSES_UNREADABLE, 5),
@@ -3041,15 +3047,16 @@ class PushLoop(unittest.TestCase):
             # No commit, a commit that is text and not a tuple of them, a list, and nothing: none of them is judged.
             for heads in ((), a, [a], None):
                 self.assertEqual(push_loop.granted("t", "o/r", "main", "work", heads), grant.UNREADABLE, heads)
+            # No branch, or the default branch as the work branch: no push to judge holds a work branch of its own.
             for base, work in (("", "work"), (None, "work"), (("main",), "work"), ("main", ""), ("main", None),
-                               ("main", ("work",))):
+                               ("main", ("work",)), ("main", "main"), ("work", "work")):
                 self.assertEqual(push_loop.granted("t", "o/r", base, work, (a,)), grant.UNREADABLE, (base, work))
         self.assertEqual(asked, [])
 
     def test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped(self):
         from guards import push as guard
         from harness import push_loop
-        self.assertEqual(push_loop.ORDER, ("consumer", "listed", "base", "workflows"))
+        self.assertEqual(push_loop.ORDER, ("consumer", "listed", "base", "workflows", "grant"))
         asked = []
 
         def check(name, said=None):
@@ -3295,14 +3302,14 @@ class Push(unittest.TestCase):
                                                                     "content": base64.b64encode(self.GONE).decode() + "\n"}}}
         return [PUSH_A[4], PUSH_A[0], PUSH_A[1], gone] + [PUSH_A[i] for i in (4, 0, 1, 5, 6, 7, 8, 9, 10, 11, 13)]
 
-    def pushed(self, told=None, bases=None, lists=None, files=None, exchanges=None, home=None):
+    def pushed(self, told=None, bases=None, lists=None, files=None, exchanges=None, home=None, grant=None):
         """`push`'s answer on push A's replay, with the reads `apply` makes by its own token answered as given: where
         the admitted commit stands, `bases` in turn; the list at a sha, `lists(sha)`; the workflows, `files(sha)`; the
         Factory's own repo, `home`, P-71's canary unless told."""
         from adapters import push as port
         from harness import push
         from tests.test_apply import own_list
-        asked, bases = {"base": [], "list": [], "workflows": []}, list(bases or [("ancestor", self.DEFAULT)] * 3)
+        asked, bases = {"base": [], "list": [], "workflows": [], "grant": []}, list(bases or [("ancestor", self.DEFAULT)] * 3)
 
         def on_default(transport, repo, admitted):
             asked["base"].append((transport, repo, admitted))
@@ -3322,7 +3329,7 @@ class Push(unittest.TestCase):
         with unittest.mock.patch.object(push, "_home", lambda: home), \
                 unittest.mock.patch.object(push.base, "on_default", on_default), \
                 unittest.mock.patch.object(push.rules, "listed_at", listed_at), \
-                unittest.mock.patch.object(push.rules, "workflows_at", workflows_at):
+                unittest.mock.patch.object(push.rules, "workflows_at", workflows_at), granting(asked["grant"], grant):
             said = push.push("the read token", port.transport(live, PUSH_REPO, PUSH_BRANCH), self.told() if told is None else told)
         return said, live, asked
 
@@ -3340,6 +3347,9 @@ class Push(unittest.TestCase):
             self.assertEqual(asked["list"], [self.DEFAULT, parent])
             self.assertEqual(asked["workflows"], [self.DEFAULT, parent])
             self.assertEqual(asked["base"], [("the read token", PUSH_REPO, parent)] * 3)
+            # The grant read again: the default branch's rules, the push's own branch's as `work`, then the reports at
+            # the default head alone before the first push.
+            self.assertEqual(asked["grant"], grant_reads("the read token", PUSH_REPO, ("main", PUSH_BRANCH), (self.DEFAULT,)))
         # Where the admitted commit is the default branch's head, each is read there once.
         said, _, asked = self.pushed(bases=[("head", parent)] * 3)
         self.assertEqual((said[1], asked["list"], asked["workflows"]), (None, [parent], [parent]))
@@ -3372,6 +3382,8 @@ class Push(unittest.TestCase):
                                         exchanges=reads + [notes] + reads + PUSH_B[0:6] + PUSH_B[9:10])
         self.assertEqual(said, ((PUSH_B[4]["response"]["body"]["sha"], PUSH_BRANCH), None))
         self.assertEqual((live.replay._left, live.asked[-2:], len(asked["base"])), ([], ["PATCH", "GET"], 2))
+        # The grant's reports are read at the default head, then at the work branch's head the Decision admitted.
+        self.assertEqual(asked["grant"], grant_reads("the read token", PUSH_REPO, ("main", PUSH_BRANCH), (self.DEFAULT, at)))
         # The default branch's head moved before the branch's move: refused, the branch not written.
         said, live, _ = self.pushed(self.told(parent=at, head=at, patch=patch, message=PUSH_B[3]["request"]["body"]["message"]),
                                     bases=[("neither", self.DEFAULT), ("neither", self.MOVED)],
@@ -3454,8 +3466,8 @@ class Push(unittest.TestCase):
             self.assertEqual((live.replay._left, live.asked.count("POST")), ([], made + 3), files)
 
     def test_the_loop_refuses_on_each_check(self):
-        from adapters import rules
-        from guards import judged, patch, push as guard, workflows
+        from adapters import rules, settings
+        from guards import grant, judged, patch, push as guard, workflows
         from harness import push
         from tests.test_apply import own_list
         from tests.test_guards import CONTRACT_AT, contract
@@ -3504,6 +3516,10 @@ class Push(unittest.TestCase):
                  refused, first_reads),
                 ("a command beside a secret at the default head", dict(files=lambda sha: (started if sha == self.DEFAULT else {}, None)),
                  refused, first_reads),
+                ("default setup configured", dict(grant=lambda name, _: ("configured", None) if name == "scan_setup" else None),
+                 grant.SCAN, first_reads),
+                ("the work branch's rules unread", dict(grant=lambda name, at: (None, settings.RULES_UNREADABLE)
+                 if (name, at) == ("branch_rules", PUSH_BRANCH) else None), settings.RULES_UNREADABLE, first_reads),
                 ("the branch made by someone else first", dict(exchanges=self.exchanges()[:-2] + [PUSH_A[12], PUSH_A[13]]),
                  guard.BRANCH_MOVED, first_reads + ["GET"] * 3 + ["POST"] * 3 + ["GET", "POST", "GET", "POST", "GET"]),
                 ("the default head moved by the branch's write", dict(bases=[ancestor, ancestor, ("ancestor", self.MOVED)]),
@@ -3602,12 +3618,12 @@ class Opening(unittest.TestCase):
                 Port.READ: [{"status": 200, "body": made if read is None else read}] + (after or []),
                 ("PATCH", Port.READ[1]): [{"status": 200, "body": dict(made, state="closed")}]}
 
-    def opened(self, told=None, script=None, default=None, lists=None, files=None, home=None):
+    def opened(self, told=None, script=None, default=None, lists=None, files=None, home=None, grant=None):
         """`open_draft`'s entry, what the Role's token sent, and each read's heads."""
         from adapters import rules
         from harness import open_draft as opening
         from tests.test_apply import own_list
-        asked = {"default": [], "list": [], "workflows": []}
+        asked = {"default": [], "list": [], "workflows": [], "grant": []}
         self.reads = []
 
         def default_branch(transport, repo):
@@ -3631,20 +3647,21 @@ class Opening(unittest.TestCase):
         with unittest.mock.patch.object(opening, "_home", lambda: home or self.HOME), \
                 unittest.mock.patch.object(opening.issues, "default_branch", default_branch), \
                 unittest.mock.patch.object(rules, "listed_at", listed_at), \
-                unittest.mock.patch.object(rules, "workflows_at", workflows_at):
+                unittest.mock.patch.object(rules, "workflows_at", workflows_at), granting(asked["grant"], grant):
             entry = opening.open_draft("the read token", live, self.told() if told is None else told)
         self.bodies = live.bodies
         return entry, live.sent, asked
 
     def test_a_draft_is_opened_through_every_check_and_recorded_by_its_number(self):
-        from tests.test_adapters import LANDED, OPENED_IN, Opening as Port
+        from tests.test_adapters import LANDED, OPENED_FROM, OPENED_IN, Opening as Port
         entry, sent, asked = self.opened()
         self.assertEqual(entry, {"id": "e2", "type": "open_pull_request", "state": "applied", "key": "7", "reason": None})
         self.assertEqual(sent, [Port.LIST, Port.OPEN, Port.READ])
         # The list and the workflows at the default branch's head and at the work's commit, by the read token alone.
         # The default head is read again right before the write.
         self.assertEqual(asked, {"default": [("the read token", OPENED_IN)] * 2, "list": [(OPENED_IN, self.DEFAULT),
-                         (OPENED_IN, LANDED)], "workflows": [(OPENED_IN, self.DEFAULT), (OPENED_IN, LANDED)]})
+                         (OPENED_IN, LANDED)], "workflows": [(OPENED_IN, self.DEFAULT), (OPENED_IN, LANDED)],
+                         "grant": grant_reads("the read token", OPENED_IN, ("main", OPENED_FROM), (self.DEFAULT, LANDED))})
         # The first before any list or workflow is read, the second after both are, so none is read at a stale base.
         self.assertEqual(self.reads, [("default", 0, 0), ("default", 2, 2)])
         # The draft written is the one told: its title and body as they are.
@@ -3652,7 +3669,8 @@ class Opening(unittest.TestCase):
         self.assertEqual((made["title"], made["body"], made["draft"]), ("docs: say it (#12)", "Closes #12\n\nText.", True))
         # Where the work's commit is the default branch's head, each is read there once.
         _, _, asked = self.opened(default=LANDED)
-        self.assertEqual((asked["list"], asked["workflows"]), ([(OPENED_IN, LANDED)], [(OPENED_IN, LANDED)]))
+        self.assertEqual((asked["list"], asked["workflows"], asked["grant"]), ([(OPENED_IN, LANDED)], [(OPENED_IN, LANDED)],
+                         grant_reads("the read token", OPENED_IN, ("main", OPENED_FROM), (LANDED,))))
         # The workflows are held to the default head's list: this repo's own pass on it, whatever the commit's list
         # leaves out.
         from tests.test_apply import own_list
@@ -3662,8 +3680,8 @@ class Opening(unittest.TestCase):
         self.assertEqual(entry["state"], "applied")
 
     def test_each_check_refuses_before_anything_is_sent(self):
-        from adapters import opening as port, rules
-        from guards import judged, workflows
+        from adapters import opening as port, rules, settings
+        from guards import grant, judged, workflows
         from harness import open_draft as opening
         from tests.test_apply import own_list
         from tests.test_adapters import LANDED
@@ -3695,6 +3713,10 @@ class Opening(unittest.TestCase):
                  refused),
                 ("a command beside a secret at the default head", dict(files=lambda sha: (started if sha == self.DEFAULT
                                                                                            else {}, None)), refused),
+                ("an outside CI's run at the work's commit", dict(grant=lambda name, sha: (((347564, 2),), None)
+                 if (name, sha) == ("check_suites", LANDED) else None), grant.SUITE),
+                ("the default head's statuses unread", dict(grant=lambda name, sha: (None, settings.STATUSES_UNREADABLE)
+                 if (name, sha) == ("status_count", self.DEFAULT) else None), settings.STATUSES_UNREADABLE),
                 ("a path the contract judges", dict(told=self.told(judged=(contract(protected_paths=["docs/"]), CONTRACT_AT))),
                  "push_protected"),
                 ("a contract unread", dict(told=self.told(judged=(contract(schema="acceptance/2"), CONTRACT_AT))),
@@ -3723,7 +3745,7 @@ class Opening(unittest.TestCase):
         entry, _, _ = self.opened(told=self.told(judged=(contract(protected_paths=["spec/"]), CONTRACT_AT)))
         self.assertEqual(entry["state"], "applied")
         # A title refused is refused before any read.
-        self.assertEqual(self.opened(told=self.told(body=7))[2], {"default": [], "list": [], "workflows": []})
+        self.assertEqual(self.opened(told=self.told(body=7))[2], {"default": [], "list": [], "workflows": [], "grant": []})
         # A request told wrongly is refused by its own code, with no Effect or reads at all: its keys, no Effect's id,
         # an issue its work branch does not name, a commit that is no sha, or no paths changed.
         for told in ({k: v for k, v in self.told().items() if k != "previous"}, self.told(force=True), [self.told()],

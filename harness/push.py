@@ -1,6 +1,6 @@
 """A Role's push, whole: every check it passes before its first write, then the reads and writes of one commit on the
 Run's work branch, each asked of `guards/push.py` (issue 838; the Solution Architect's ruling 2 of 2026-11-28). It is
-a composition of tested functions and decides nothing itself; only `apply`'s dispatch calls it, which `tests/test_harness.py` pins.
+a composition of tested functions and decides nothing; only `apply`'s dispatch calls it.
 
 `push(reader, sender, told)` gives `(landed, None)`, `guards/push.py`'s `landed` of the push, the commit it made and
 the branch it was told (decisions 1207 and 1208), or `(None, code)` with nothing written past the step that refused.
@@ -12,22 +12,23 @@ at)`.
 The checks, in `harness/push_loop.py`'s `ORDER`, each only once all before it passed:
 - `consumer`: the repo is the Factory's own, `config/controller.json`'s `home`, whose default branch it names
   (decision 0004; `guards/judged.py`'s `consumer`).
-- `listed`: the list is read at the admitted commit and at the default branch's head, and the contract's paths added
-  (decisions 0188, 0242 and 0025); the admitted tree is read and the patch applied to it, by a push that writes
-  nothing; and `harness/apply.py`'s `push_refusal` is asked about every path that lands (`guards/push.py`'s `touched`).
+- `listed`: the list is read at the admitted commit and the default head, the contract's paths added (0188, 0242,
+  0025); the patch is applied to the admitted tree, writing nothing; `apply.push_refusal` judges each path that lands.
 - `base`: at the first push, the admitted commit is the default branch's head or an ancestor of it (decision 0242).
 - `workflows`: the workflows at the default branch's head and at the admitted commit, which is the work branch's head
   after the first push, hold no command beside a secret that a work branch can start, by the default head's list
   (decision 0239, as decisions 1378, 1390 and 1391 narrow it).
+- `grant`: `push_loop.granted` on the default branch and the push's own branch, at the default head
+  and, after the first push, the admitted head.
 
 Then the push of the changes: the branch, the commit and its tree read again, one blob of each written file's bytes
-(files of the same bytes share it, as the guard holds), one tree, read back, one commit, read back, and the branch made
+(files of the same bytes share it), one tree, read back, one commit, read back, and the branch made
 or moved, then read (`harness/push_loop.py`'s `land`). The default branch's head is read again right before the branch's
 write, and refuses it where it moved, `BASE_MOVED`, so no check read another base; and at the first push once more after
 it, where the admitted commit no longer stands on it, `OFF_DEFAULT`, or the head moved, `BASE_MOVED`, with nothing
 landed (decision 0242). Its limits: the branch it made then stays, and no draft is opened from it, which is the
-dispatch's; a branch moved names no old head to GitHub, which takes no such lease, so a branch rewound between the read
-and the move is seen only by the read after it.
+dispatch's; GitHub takes no lease on a branch's old head, so a branch rewound between the read and the move is seen
+only by the next read; the grant is read once, before the writes.
 The patch is taken as told: that it is the bundle's, by its digest, and the token the push is sent by, are the
 dispatch's. FR-14's rule on a test the admitted commit holds (`guards/push.py`'s `existing`) is the fix Intent's.
 """
@@ -175,8 +176,12 @@ def push(reader, sender, told) -> tuple:
             if why is not None:
                 return why
         return None
+
+    def granted():
+        heads = (standing()[1],) + (() if first else (told["head"],))
+        return push_loop.granted(reader, repo, home["branch"], told["branch"], tuple(dict.fromkeys(heads)))
     why = push_loop.first((("consumer", lambda: judged.consumer(repo, home["repo"])), ("listed", listed),
-                           ("base", on_base), ("workflows", secrets)))
+                           ("base", on_base), ("workflows", secrets), ("grant", granted)))
     if why is not None:
         return None, why
     state, why = _write(sender, told, got["changes"])

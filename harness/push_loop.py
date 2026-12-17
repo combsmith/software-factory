@@ -15,9 +15,9 @@ Solution Architect's ruling 2 of 2026-11-28). They decide nothing: what may leav
   once every one before it passed; None where all pass. `checks` is `(name, check)` pairs, read once into a tuple, each
   `check` a plain function taking nothing and giving a code or None. Pairs in another order, one missing or one more,
   or a check that is no plain function or cannot be called with nothing, give `NOT_PERMITTED` and ask none: a
-  loop that skipped a check is the Factory's own fault, a person's. A check that gives anything but None or a code,
-  lowercase words joined by `_`, gives `NOT_PERMITTED` too, so no sentence is a reason.
-- `granted(reader, repo, base, work, heads)`: decision 0239's grant of `own()`'s Apps, which nothing asks yet.
+  skipped check is the Factory's fault. A check that gives anything but None or a code, lowercase words joined by `_`,
+  gives `NOT_PERMITTED` too, so no sentence is a reason.
+- `granted(reader, repo, base, work, heads)`: decision 0239's grant of `own()`'s Apps, asked before a push or opening.
 
 Its limits: what each check reads, and which push it refuses, is the check's own, and so is a check that changes another
 while it runs; this holds only their order and that none is skipped. Which request comes next, the reads and writes of a
@@ -33,9 +33,9 @@ from adapters import push as port, settings
 from guards import grant, push as guard
 
 # The checks before a push's first write, in order: the repo is the Factory's own (decision 0004); the paths are held
-# to the base's list at both commits (0188, 0242); the commit stands on the default branch (0242); the workflows hold no
-# command beside a secret a work branch can start (0239, as 1378 narrows it).
-ORDER = ("consumer", "listed", "base", "workflows")
+# to the base's list at both commits (0188, 0242); the commit stands on the default branch (0242); the workflows start
+# no secret from a work branch (0239, as 1378 narrows it); nothing unseen reports (0239).
+ORDER = ("consumer", "listed", "base", "workflows", "grant")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # GitHub Actions' App: a required check pinned to it is a workflow's, as `config/rulesets.json` pins this repo's.
 ACTIONS = 15368
@@ -118,9 +118,11 @@ def own() -> tuple:
 
 def granted(reader, repo, base, work, heads):
     """None, or the first code, a failed read's first: default setup, `base`'s rules and `work`'s by `guards/grant.py`'s
-    `refusal`, then each of `heads`' reports by its `reported` for `own()`'s Apps. A branch unnamed, or `heads` no
-    tuple or empty, is `UNREADABLE`, unread."""
+    `refusal`, then each of `heads`' reports by its `reported` for `own()`'s Apps. A branch unnamed or named twice, or
+    `heads` no tuple or empty, is `UNREADABLE`, unread."""
     if not (type(base) is str and base and type(work) is str and work and type(heads) is tuple and heads):
+        return grant.UNREADABLE
+    if work == base:
         return grant.UNREADABLE
     scan, why = settings.scan_setup(reader, repo)
     if why is not None:

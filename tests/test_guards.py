@@ -2973,6 +2973,8 @@ class Grant(unittest.TestCase):
                                    "not-configured", "grant_scan_tool_outside"),
                                   ((("pull_request", (), ("Merge_method",), ()),), "not-configured",
                                    "grant_parameter_unknown"),
+                                  ((("merge_queue", (), ("Merge_method",), ()),), "not-configured",
+                                   "grant_parameter_unknown"),
                                   ((("merge_queue", (), QUEUE + ("x",), ()),), "not-configured", "grant_parameter_unknown"),
                                   ((("merge_queue", (), PULL[:1], ()),), "not-configured", "grant_parameter_unknown"),
                                   ((("code_scanning", (), ("code_scanning_tools", "x"), ("CodeQL",)),), "not-configured",
@@ -3064,6 +3066,10 @@ class Grant(unittest.TestCase):
                                                   ((), 0, (None,), "grant_deployment_outside"),
                                                   ((), 0, (ACTIONS, 7), "grant_deployment_outside")):
             self.assertEqual(grant.reported(suites, statuses, deployers, (ACTIONS,)), code, (suites, statuses, deployers))
+
+    def test_a_releases_own_deployment_refuses_the_grant_until_main_moves(self):
+        # The Release App's token leaves its deployment's App null (P-30): a named limit (the Solution Architect, 12-14).
+        self.assertEqual(grant.reported(((ACTIONS, 1),), 0, (None,), (ACTIONS, 5502359)), "grant_deployment_outside")
 
     def test_the_first_report_that_refuses_gives_its_code(self):
         for suites, statuses, deployers, code in ((((7, 1),), 1, (None,), "grant_suite_outside"),
