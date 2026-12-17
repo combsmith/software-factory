@@ -128,4 +128,11 @@ MUTANTS = [
     ('an expired thread gates as what it says', 'kernel/gate.py',
      ' or th["severity"] in GATING_SEVERITIES or th.get("expired") is True):',
      ' or th["severity"] in GATING_SEVERITIES):', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
+    # Issue 1972: a security Finding's thread is never the Kernel's to resolve, so only a person closes it (decision 1954).
+    ("the queue App's resolution of a security Finding's thread closes it", 'kernel/gate.py',
+     '        if by["kind"] == "queue" and th.get("category") == SECURITY:\n            return False\n', '',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_security_findings_thread_the_queue_app_resolved_stays_open',)),
+    ("a person's resolution of a security Finding's thread closes nothing", 'kernel/gate.py',
+     'if by["kind"] == "queue" and th.get("category") == SECURITY:', 'if th.get("category") == SECURITY:',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_security_findings_thread_the_queue_app_resolved_stays_open',)),
 ]

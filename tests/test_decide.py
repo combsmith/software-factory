@@ -1185,6 +1185,22 @@ class OnlyAPersonEnds(unittest.TestCase):
                        thread(severity=None, category=None, resolved=True, resolved_by=who, ruling=ruling)):
                 self.assertEqual(go(facts(threads=[th]), REVIEWED)["action"], "issue_approval", (who, ruling))
 
+    def test_a_security_findings_thread_the_queue_app_resolved_stays_open(self):  # issue 1972
+        # No security Finding's thread is the Kernel's to resolve (decision 1954), so the queue App's resolution of one
+        # closes nothing, whatever ruling the facts carry; a person's still closes it.
+        for ruling in ("accepted", None, "rejected"):
+            th = thread(category="security", severity="minor", resolved=True, resolved_by=QUEUE_APP, ruling=ruling)
+            d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), ruling)
+            d = go(facts(queue=True, reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), ruling)
+        # The other side: another category's thread the queue App resolved on its accepted ruling, or a security one a
+        # person resolved, is closed.
+        for th in (thread(category="functional", resolved=True, resolved_by=QUEUE_APP, ruling="accepted"),
+                   thread(category="security", resolved=True, resolved_by=MAINTAINER, ruling=None)):
+            d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d.get("action")), ("converged", "approved", "enqueue"), th)
+
     def test_a_thread_whose_ruling_cannot_be_read_defers(self):  # issue 389
         # A ruling decides whether the queue App's resolution closes a Lens's thread, so one missing, or a word the
         # Kernel does not know, could hide a gate: nothing converges on it. One that is null is read, and closes nothing.
