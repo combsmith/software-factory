@@ -2905,7 +2905,7 @@ class Artifacts(unittest.TestCase):
         expired = stored("o/r", 7, zipped, expired=True)[:1]
         self.assertEqual(artifacts.outcome(github.Replay(expired), "o/r", 7, self.RUN), (None, True))
 
-    def test_a_record_apply_uploaded_then_deleted_is_read_on_the_safe_side(self):  # decision 2128, issue 2071
+    def test_a_runs_record_deleted_after_its_upload_is_read_as_one_never_written(self):  # decision 2128, issue 2071
         # A finished job's token can still delete an artifact by name; the list then answers as P-104's did after it.
         gone = exchanges("P-104")[8]
 
