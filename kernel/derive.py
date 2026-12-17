@@ -514,9 +514,9 @@ def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool
     # What the port says of a later review is a yes or a no, while `facts/1` carries the word.
     if "dropped" in th and type(th["dropped"]) is not bool:
         return True
-    # An expired Run's thread has no category, and gates as a security Finding would (as_read, issue 420), open or
-    # resolved by the queue App before the review that lets it close. Resolved by anyone else who may not close it, it
-    # stays unreadable.
+    # The queue App closes by category, so it is read (issue 1972). An expired Run's thread has none and gates as a
+    # security Finding (as_read), open or resolved by the queue App; by another who may not close it, it
+    # is unreadable.
     queued = th["resolved"] and th["resolved_by"]["kind"] == "queue"
     return ((not closed(th) or queued) and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] in lenses
             and not (th.get("expired") is True and (not th["resolved"] or queued))

@@ -1757,7 +1757,7 @@ class Simulation(unittest.TestCase):
         self.assertTrue(lens and w.waits_for_its_author(last))
         self.assertFalse(w.waits_on_what_came_after_the_mend(last))
         # A thread the queue App resolved on a review's dropped word is closed only on the content that review read, so
-        # the person takes it; one on the Lens's accepted ruling stays the queue App's, but a security one. A Lens's
+        # the person takes it; one on the Lens's accepted ruling stays the queue App's, save a security Finding's. A Lens's
         # thread another person resolved stays theirs, and a person's thread is no Lens's: the mend leaves it open.
         for tid, ruling in (("taken", None), ("ruled", "accepted")):
             # The dropped one is superseded, which the gate takes as closed on the content that review read.
