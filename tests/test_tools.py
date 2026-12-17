@@ -2535,7 +2535,7 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                     said = "%s: holds actions_variables at write" % app
                     self.assertEqual(caught(self.check(), said), level == "write")
         name = "combsmith-sf-controller"
-        for level, need in (("read", "read:pass.pause"), ("write", "write:pause")):
+        for level, need in (("read", "read:pass.pause"), ("write", "write:switch")):
             with self.subTest(need=need):
                 self.setUp()
                 self.needs[need] = {"permission": "actions_variables", "level": level}
