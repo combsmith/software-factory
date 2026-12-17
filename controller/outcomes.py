@@ -3,11 +3,13 @@ Pure: it reads no clock and nothing outside what it is given. `found` assembles 
 `adapters/closed.item`'s reads; the daily job that writes the files comes later (issue 1676)."""
 from __future__ import annotations
 
-from adapters.closed import answers
+import re
+
 from harness.apply import finding_id
 
 HUMAN = "human"
 UNCATEGORISED = "uncategorised"
+CRITERION = re.compile(r"[A-Z]+-[0-9]+")     # finding-outcome/1's criterion; finding/1 allows any text
 
 
 def at_close(item: dict, date: str, ended: str, final, overridden: bool, findings: list, runs: list,
@@ -53,8 +55,10 @@ def found(read: dict):
         for f in (run["applied"] or {}).get("findings", ()):     # an unread Run gives no Finding
             if f["source"]["kind"] == HUMAN:     # a Run is no person
                 continue
-            first.setdefault(f["id"], run["run"])
-            last[f["id"]] = f
+            # Keyed as at_close keys it, so that a record's id naming another Lens's Finding takes nothing of it.
+            fid = finding_id(f["source"]["lens"], f["surface"])
+            first.setdefault(fid, run["run"])
+            last[fid] = f
     # One line a Finding: its Run is its first report's, all else its last's. A thread's location is its last report's,
     # with that report's content (design 8.7, "Raised by no other Lens"; decision 0185); its place gives lines_changed.
     findings = []
@@ -62,15 +66,17 @@ def found(read: dict):
         f = last[fid]
         surface = f["surface"]
         if surface["type"] == "annotation":
-            told = dict(read["later"][fid])     # `later` answers each annotation, its last report's last
+            # `later` answers each annotation by its record's id, its last report's last; an id not its own is unread.
+            told = dict(read["later"][fid]) if f["id"] == fid else {"reported_later": None, "lines_changed": None}
         elif surface["type"] == "thread":
-            told = {"reported_later": None, "lines_changed": answers(read["places"], surface["key"])["lines_changed"]}
+            place = (read["places"] or {}).get(surface["key"])     # as adapters/closed.answers reads it
+            told = {"reported_later": None, "lines_changed": None if place is None else place["outdated"]}
         else:
             told = {"reported_later": None, "lines_changed": None}
         findings.append(dict({"lens": f["source"]["lens"], "kind": f["source"]["kind"], "surface": surface, "run": run,
-                              "category": f["category"], "severity": f["severity"], "criterion": f["criterion"],
-                              "content_id": f["content_id"], "location": f.get("location"),
-                              "adopted_from": f.get("adopted_from")}, **told))
+                              "category": f["category"], "severity": f["severity"], "content_id": f["content_id"],
+                              "criterion": f["criterion"] if CRITERION.fullmatch(f["criterion"] or "") else None,
+                              "location": f.get("location"), "adopted_from": f.get("adopted_from")}, **told))
     return findings, list(read["rulings"])
 
 

@@ -5368,7 +5368,6 @@ class OutcomesAtClose(unittest.TestCase):
             self.assertEqual([f["raised_elsewhere"] for f in line["findings"]], said)
 
 
-
 class OutcomesFound(unittest.TestCase):
     """`controller/outcomes.found`: a closed item's Lens-Run Findings, assembled for `at_close` from
     `adapters/closed.item`'s reads (issue 2003)."""
@@ -5452,8 +5451,8 @@ class OutcomesFound(unittest.TestCase):
                              (changed, None, {"path": "a.py", "start_line": 3, "end_line": 5}), places)
 
     def test_an_unread_run_gives_no_finding(self):
-        runs = [self.ran("r_01JA61", unread=True), self.ran("r_01JA62", self.report("astra", "advisory"), lens="astra",
-                                                         unread=True), self.ran("r_01JA63", self.report(), content=self.B)]
+        runs = [self.ran("r_01JA61", unread=True), self.ran("r_01JA62", lens="astra", unread=True),
+                self.ran("r_01JA63", self.report(), content=self.B)]
         findings, owner = self.found(self.read(runs, rulings=[("r_01JA61", None), ("r_01JA63", [])]))
         self.assertEqual([f["run"] for f in findings], ["r_01JA63"])
         self.assertEqual(owner, [("r_01JA61", None), ("r_01JA63", [])])
@@ -5462,6 +5461,23 @@ class OutcomesFound(unittest.TestCase):
         person = self.report("pr-review", "human", ("thread", "PRRT_h"))
         findings, _ = self.found(self.read([self.ran("r_01JA61", person, self.report())]))
         self.assertEqual([f["kind"] for f in findings], ["role"])
+
+    def test_a_findings_id_is_derived_from_its_lens_and_surface_never_taken_from_its_record(self):
+        from harness.apply import finding_id
+        mine = self.report("astra", "advisory", ("annotation", "c:1"))
+        forged = dict(self.report("astra", "advisory", ("annotation", "c:2")), id=mine["id"])
+        later = {mine["id"]: {"reported_later": False, "lines_changed": True}}
+        findings, _ = self.found(self.read([self.ran("r_01JA61", mine, lens="astra"),
+                                            self.ran("r_01JA62", forged, lens="astra", content=self.B)], later))
+        self.assertEqual([(finding_id(f["lens"], f["surface"]), f["run"], f["reported_later"], f["lines_changed"])
+                          for f in findings],
+                         [(mine["id"], "r_01JA61", False, True), (finding_id("astra", forged["surface"]), "r_01JA62",
+                                                                  None, None)])
+
+    def test_a_criterion_outside_the_outcomes_form_is_unknown(self):
+        for said, kept in (("PR-3", "PR-3"), ("free text", None), ("PR-3 and more", None), (None, None)):
+            findings, _ = self.found(self.read([self.ran("r_01JA61", self.report(criterion=said))]))
+            self.assertEqual(findings[0]["criterion"], kept, said)
 
     def test_runs_not_read_whole_give_no_findings(self):
         self.assertIsNone(self.found({"runs": None, "rulings": None, "later": None, "places": {}, "overridden": None}))
