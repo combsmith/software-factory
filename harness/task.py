@@ -160,10 +160,13 @@ def quoted(found: dict, said: dict) -> str:
 
 def advisory_of(advised: dict, names: list, admit: dict, run: str, release: str) -> tuple:
     """`(texts, reads)`: each Finding of each Result `advice.held` takes, quoted as its Lens's text; and what became of
-    each Lens's read, in codes. `advised` is `{lens: (bytes, digest)}`."""
+    each Lens's read, in codes. `advised` is `{lens: (bytes, digest)}`, or a replay's code for a Lens it refused."""
     texts, reads = [], []
     held_to = {"run": run, "release": release, "content_id": admit["content_id"]}
     for lens in names:
+        if isinstance(advised.get(lens), str):
+            reads.append({"lens": lens, "status": "unread", "reason": advised[lens]})
+            continue
         data, digest = advised.get(lens, (None, None))
         result, why = advice.held(data, digest, lens, held_to, shared.SCHEMAS)
         if result is None:

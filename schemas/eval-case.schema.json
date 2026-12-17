@@ -112,6 +112,10 @@
       "type": "object",
       "additionalProperties": { "$ref": "advice.schema.json" }
     },
+    "advisory_content_id": {
+      "description": "The content every recording under `advisory` was read of. A case that carries `advisory` without it is unreadable, `not_this_set`; one whose content is not the facts' hands each recording as unread, `advice_not_the_content`. The eval path checks both, since this validator has no `dependentRequired` (decision 0224, issue 2081).",
+      "$ref": "facts.schema.json#/$defs/content_id"
+    },
     "issue": {
       "description": "The issue the change serves, as a live Run's Task holds it (decision 0110): optional, so a case without one is reviewed on its diff alone.",
       "type": "object",

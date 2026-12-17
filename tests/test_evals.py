@@ -2711,8 +2711,11 @@ class EvalJob(unittest.TestCase):
         def recorded_for(lens):
             said = json.loads(th.advised(lens=lens, run="r_0000000000000OLD")[0])
             return dict(said, release="factory/v0.0.9")
-        replayed = dict(case, advisory={"astra": recorded_for("astra"), "kimi": recorded_for("kimi")})
+        tie = {"advisory_content_id": case["facts"]["content_id"]}
+        replayed = dict(case, advisory={"astra": recorded_for("astra"), "kimi": recorded_for("kimi")}, **tie)
         self.assertEqual(validate(replayed, eval_result.schemas()["eval-case"], schemas=eval_result.schemas()), [])
+        self.assertNotEqual(validate(dict(replayed, advisory_content_id="5d0c"), eval_result.schemas()["eval-case"],
+                                     schemas=eval_result.schemas()), [])
         # A recording that breaks advice/1, read or not, makes the case unreadable.
         for broken in ({"astra": 17}, {"astra": {k: v for k, v in recorded_for("astra").items() if k != "run"}},
                        {"coderabbit": 17}):
@@ -2734,7 +2737,7 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(sorted(t["source"] for t in given["texts"] if t["trust"] == "advisory"), ["astra", "kimi"])
         self.assertIn(json.dumps(handed)[1:-1], args)
         # A case with none, an empty map, or only Lenses no reader is configured for, is a plain case.
-        for plain_case in (case, dict(case, advisory={}), dict(case, advisory={"coderabbit": recorded_for("astra")})):
+        for plain_case in (case, dict(case, advisory={}, **tie), dict(case, advisory={"coderabbit": recorded_for("astra")}, **tie)):
             plain, plain_args = asked_with(plain_case)
             self.assertNotIn("advisory", plain)
             self.assertNotIn(json.dumps(handed)[1:-1], plain_args)
@@ -2749,7 +2752,7 @@ class EvalJob(unittest.TestCase):
                          dict(recorded_for("astra"), run="r_00000000000000A1", release="factory/v0.1.0"))
         # A reader configured but not asked for is not read either.
         narrow = {"release": "factory/v0.1.0", "harness": {"advisory": ["astra"], "readers": {"astra": {}, "kimi": {}}}}
-        only_kimi = dict(case, advisory={"kimi": recorded_for("kimi")})
+        only_kimi = dict(case, advisory={"kimi": recorded_for("kimi")}, **tie)
         self.assertEqual(step.recorded(only_kimi, "r_00000000000000A1", narrow), (None, narrow))
         # Only the Lenses the Task reads are: one past them switches nothing on.
         many = [str(n) for n in range(task.READS)] + ["astra"]
@@ -2758,8 +2761,26 @@ class EvalJob(unittest.TestCase):
         # A recorded read that does not hold is unread, and says why; the case is still reviewed.
         other = recorded_for("astra")
         other["findings"] = [dict(f, content_id="sha256:" + "0" * 64) for f in other["findings"]]
-        bad = dict(case, advisory={"astra": other})
+        bad = dict(case, advisory={"astra": other}, **tie)
         self.assertEqual(asked_with(bad)[0]["advisory"][0], {"lens": "astra", "status": "unread", "reason": "advice_not_the_content"})
+        # A read that names no content, empty or not completed, is tied by the content the case says: of another, unread.
+        empty, cut = dict(recorded_for("astra"), findings=[], texts=[], off_change=0), \
+            dict(recorded_for("kimi"), status="incomplete", reason="cut_short", findings=[], texts=[], off_change=0)
+        reads = {"astra": empty, "kimi": cut}
+        given, args = asked_with(dict(case, advisory=reads, **tie))
+        self.assertEqual(given["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
+                                             {"lens": "kimi", "status": "incomplete", "reason": "cut_short"}])
+        given, args = asked_with(dict(case, advisory=reads, advisory_content_id="sha256:" + "0" * 64))
+        self.assertEqual(given["advisory"], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
+                                             for lens in ("astra", "kimi")])
+        self.assertIn(json.dumps(handed)[1:-1], args)
+        given, _ = asked_with(dict(replayed, advisory_content_id="sha256:" + "0" * 64))
+        self.assertEqual([t for t in given["texts"] if t["trust"] == "advisory"], [])
+        # A case that carries reads, an empty map included, and names no content they are of is not of this set.
+        for untied in (dict(case, advisory=reads), dict(case, advisory={})):
+            with self.assertRaises(job.Stop) as stopped:
+                asked_with(untied)
+            self.assertEqual(stopped.exception.code, "not_this_set")
         # A gate set's case that carries reads is not its case, and is not asked.
         asked = []
         gated = job.unhanded(lambda one: asked.append(one) or "asked")
