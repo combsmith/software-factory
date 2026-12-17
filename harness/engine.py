@@ -77,7 +77,7 @@ REASONS = dict(MODEL_REASONS, failed=HARNESS_REASONS)
 FILLED = ("release", "usage", "shown")
 PUSH = "push_commits"       # the Effect whose bundle the Harness fills, and whose Task's Run reads the commit it writes on
 COUNTS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-MODEL_ID = re.compile(r"[a-z0-9.-]+")      # a model's id as result/1 holds it; any other the CLI names is none
+MODEL_ID = re.compile(r"[a-z0-9.-]{1,128}")      # a model's id as result/1 holds it; any other the CLI names is none
 # The most bytes one argument may hold on the Linux runners (MAX_ARG_STRLEN, 131072), less room to spare: a Task
 # longer than this is refused before the CLI is started, never failed by the system (the Claude review).
 LONGEST = 120000

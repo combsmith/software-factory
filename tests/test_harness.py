@@ -1155,7 +1155,8 @@ class Engine(unittest.TestCase):
     def test_an_answer_is_kept_only_from_the_pinned_model(self):  # decision 0147
         other = "claude-" + "sonnet-5-5"
         for named, recorded in (({other: {}}, other), ({MODEL: {}, other: {}}, None), ({}, None), (None, None),
-                                ({MODEL + "[1m]": {}}, None), ([MODEL], None), ({MODEL.upper(): {}}, None)):
+                                ({MODEL + "[1m]": {}}, None), ([MODEL], None), ({MODEL.upper(): {}}, None),
+                                ({"a" * 128: {}}, "a" * 128), ({"a" * 129: {}}, None)):     # an id result/1 holds
             said = json.loads(answer())
             if named is None:
                 del said["modelUsage"]
@@ -2144,6 +2145,17 @@ class Job(unittest.TestCase):
         self.assertEqual((over["status"], over["reason"], over["effects"], over["usage"], names),
                          ("failed", "result_invalid", {}, json.loads(whole)["usage"], ["result.json", "result.sha256"]))
         self.assertEqual(shared.errors(over, "result"), [])
+        # Nor is one written past the bound by the model the CLI names alone: that name is no model's (issue 2087).
+        with tempfile.TemporaryDirectory() as d:
+            where = pathlib.Path(d)
+            said = json.loads(answer())
+            said["modelUsage"] = {"a" * (shared.RESULT_LARGEST + 1): {}}
+            run.job(self.files(where), JOB, run.configuration(), call=CLI(said=json.dumps(said)), clock=Clock(),
+                    session=SESSION, base=where)
+            data = (where / "out" / "result.json").read_bytes()
+        named = json.loads(data)
+        self.assertEqual((named["reason"], named["usage"]["answering_model"]), ("engine_model", None))
+        self.assertLessEqual(len(data), shared.RESULT_LARGEST)
 
     def test_the_log_carries_the_digest_alone(self):  # section 3.10
         import contextlib

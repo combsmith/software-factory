@@ -141,6 +141,13 @@ MUTANTS = [
      '    if not isinstance(named, dict) or len(named) != 1:\n', '    if not isinstance(named, dict) or len(named) > 1:\n', ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
     ('a model the CLI names in any form is recorded', 'harness/engine.py',
      '    return model if MODEL_ID.fullmatch(model) else None\n', '    return model if MODEL_ID.match(model) else None\n', ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
+    # Issue 2087: a model id past its length would put the Result and its replacement past what verify reads.
+    ('a model id of any length is a model that answered', 'harness/engine.py',
+     'MODEL_ID = re.compile(r"[a-z0-9.-]{1,128}")', 'MODEL_ID = re.compile(r"[a-z0-9.-]+")',
+     ('tests.test_harness.Job.test_the_job_writes_no_result_larger_than_verify_takes',)),
+    ('a model id one longer than result/1 holds is a model that answered', 'harness/engine.py',
+     'MODEL_ID = re.compile(r"[a-z0-9.-]{1,128}")', 'MODEL_ID = re.compile(r"[a-z0-9.-]{1,129}")',
+     ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
     ('usage says the pin answered', 'harness/engine.py',
      '"answering_model": answering(said),', '"answering_model": config["engine"]["model"],', ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
     ('the CLI runs at its own effort', 'harness/engine.py',

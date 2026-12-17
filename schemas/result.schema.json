@@ -128,14 +128,14 @@
         },
         "model": {
           "type": "string",
-          "pattern": "^[a-z0-9.-]+$"
+          "pattern": "^[a-z0-9.-]{1,128}$"
         },
         "answering_model": {
           "type": [
             "string",
             "null"
           ],
-          "pattern": "^[a-z0-9.-]+$"
+          "pattern": "^[a-z0-9.-]{1,128}$"
         },
         "effort": {
           "enum": [
