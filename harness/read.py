@@ -127,6 +127,16 @@ def decided(record, parts: dict, owner_role: str) -> dict:
     return admit
 
 
+def unmarked(facts: dict) -> dict:
+    """The facts with each thread's `superseded` mark taken off (issue 1971). An arriving `expired` mark is kept: it can
+    only show a review more."""
+    threads = facts.get("threads")
+    if not isinstance(threads, list):
+        return facts
+    return dict(facts, threads=[{k: v for k, v in th.items() if k != "superseded"} if isinstance(th, dict) else th
+                                for th in threads])
+
+
 def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None) -> dict:
     """Each file the step writes, by its name, read through `transport`."""
     controller = config["controller"]
@@ -188,13 +198,12 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     # the item's own (`findings_not_shown`), never as a read that failed. A read GitHub did not answer still stops here.
     raised = []
     with reading("finding_texts"):
-        # The facts as the Kernel reads them, marked by the Runs it is given: a thread its Lens's later review
-        # superseded is closed to the Kernel, and no review is shown it (issue 968). Marks that cannot be made are
-        # none: the facts are read as they came, so a review is shown more, never less.
+        # The Kernel marks only an expired Run's thread, which shows no Finding; a later review's silence marks nothing
+        # (issue 856). Where no mark can be made, an arriving `superseded` mark is still dropped.
         try:
             marked = derive.as_read(facts, listed["runs"], config["kernel"])
         except (AttributeError, KeyError, TypeError):
-            marked = facts
+            marked = unmarked(facts)
         try:
             shown = apply.shown(marked, role, config["kernel"])
         except (AttributeError, KeyError, TypeError):
