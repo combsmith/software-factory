@@ -11997,6 +11997,19 @@ def places_answer(nodes: list, total=None, after=None, cursor=None, number: int 
             "response": {"status": 200, "headers": {}, "body": body}}
 
 
+def check_run_read(key: str, node, status: int = 200, more=None) -> dict:
+    """An exchange of the outcome job's read of a check run by its node id `key`: `node` as GitHub gives it."""
+    answer = {"data": {"node": node}}
+    answer.update(more or {})
+    return {"request": {"via": "graphql", "call": "POST /graphql", "headers": {},
+                        "body": {"query": closed.CHECK_RUN, "variables": {"id": key}}},
+            "response": {"status": status, "headers": {}, "body": answer}}
+
+
+def check_run_on(key: str, head: str) -> dict:
+    return {"__typename": "CheckRun", "id": key, "checkSuite": {"commit": {"oid": head}}}
+
+
 def trial_threads(name: str, at: int) -> list:
     return body(name, at)["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
 
@@ -12695,6 +12708,85 @@ class PushedLines(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=heads):
                 self.later(heads=heads)
 
+    def test_a_later_run_that_posted_no_check_run_maps_nothing(self):
+        none = {"reported_later": None, "lines_changed": None}
+        got = self.later(later="bare", heads={self.RUN: self.FIRST, self.LATER: None})     # no compare, no outcome asked
+        self.assertEqual([got[f] for f in ("f_5", "f_7", "f_b", "f_c")], [none] * 4)
+
+    def test_an_annotated_runs_head_settled_as_none_skips_the_date(self):
+        with self.assertRaises(github.Unanswered):
+            self.later(later="bare", heads={self.RUN: None, self.LATER: None})     # raised before a later head is looked at
+
+    def landed(self, run, *effects, content="sha256:5d0c", lens="astra"):
+        """A row of `recorded`'s list, annotated, whose `applied/1` holds `effects`, each `(type, state, key)`."""
+        on = next((k for t, _, k in effects if t == "create_check_run" and k), "CR_kwDOA7")     # its own annotation
+        record = dict(lens_applied(run, self.annotation("f_" + run, "p89/a.md", 5, check=on)),
+                      effects=[{"id": "e%d" % i, "type": t, "state": state, "key": key, "reason": None}
+                               for i, (t, state, key) in enumerate(effects, 1)])
+        return {"lens": lens, "run": run, "content_id": content, "applied": record}
+
+    def pair(self, key, *later):
+        """An annotated Run whose check run is `key`, and the Run it is compared against, `later` or one that landed none."""
+        first = self.landed(self.RUN, ("create_check_run", "applied", key))
+        return [first, later[0] if later else self.landed(self.LATER, content="sha256:5d0d")]
+
+    def test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it(self):
+        posted = body("P-90", 8)["data"]["posted"]     # read after the force push, as the first head still
+        read = [self.landed(self.RUN, ("submit_review", "applied", "PRR_kwDOA7"),
+                            ("create_check_run", "applied", posted["id"])),
+                self.landed("r_01JA6Z5", ("create_check_run", "applied", "CR_kwDOA9"), lens="pr-review"),
+                self.landed(self.LATER, ("create_check_run", "already_applied", "CR_kwDOA8"), content="sha256:5d0d"),
+                self.landed("r_01JA8Z", ("create_check_run", "applied", "CR_kwDOAA"),
+                            ("create_check_run", "already_applied", "CR_kwDOAA"),
+                            ("create_check_run", "applied", "CR_kwDOAB"), content="sha256:5d0e")]
+        # One check run named twice is read once, two on one head give it, a Run compared twice is read once, and one
+        # never compared is not read.
+        found = [check_run_read(posted["id"], posted), check_run_read("CR_kwDOA8", check_run_on("CR_kwDOA8", self.SECOND)),
+                 check_run_read("CR_kwDOAA", check_run_on("CR_kwDOAA", self.THIRD)),
+                 check_run_read("CR_kwDOAB", check_run_on("CR_kwDOAB", self.THIRD))]
+        self.assertEqual(closed.posted_on(github.Replay(found), read),
+                         {self.RUN: body("P-90", 1)["head"]["sha"], self.LATER: self.SECOND, "r_01JA8Z": self.THIRD})
+        self.assertIn("checkSuite { commit { oid } }", closed.CHECK_RUN)     # the field the fixture answers is asked for
+        self.assertEqual(closed.posted_on(Silent(self), None), {})
+
+    def test_a_run_that_landed_no_check_run_has_its_head_settled_as_none(self):
+        bare = {"lens": "astra", "run": self.LATER, "content_id": "sha256:5d0d", "applied": {"findings": [], "rulings": []}}
+        for later in ({"lens": "astra", "run": self.LATER, "content_id": "sha256:5d0d", "applied": None},
+                      bare,     # a Run that uploaded none
+                      self.landed(self.LATER, ("submit_review", "applied", "PRR_kwDOA7"), content="sha256:5d0d"),
+                      self.landed(self.LATER, ("create_check_run", "failed", None), ("create_check_run", "refused", None),
+                                  content="sha256:5d0d"),
+                      self.landed(self.LATER, content="sha256:5d0d")):
+            found = github.Replay([check_run_read("CR_kwDOA7", check_run_on("CR_kwDOA7", self.FIRST))])
+            self.assertEqual(closed.posted_on(found, self.pair("CR_kwDOA7", later)),
+                             {self.RUN: self.FIRST, self.LATER: None}, later)
+
+    def test_a_check_run_github_does_not_answer_whole_skips_the_date(self):
+        on = check_run_on("CR_kwDOA7", self.FIRST)
+        cases = [check_run_read("CR_kwDOA7", on, status=status) for status in (401, 403, 404, 429, 502)]
+        cases += [check_run_read("CR_kwDOA7", None, more={"errors": [{"type": "NOT_FOUND"}]}),
+                  check_run_read("CR_kwDOA7", None), check_run_read("CR_kwDOA7", on, more={"errors": [{}]}),
+                  check_run_read("CR_kwDOA7", dict(on, __typename="CheckSuite")),
+                  check_run_read("CR_kwDOA7", dict(on, id="CR_kwDOA8")),
+                  check_run_read("CR_kwDOA7", dict(on, checkSuite={"commit": {"oid": self.FIRST[:7]}})),
+                  check_run_read("CR_kwDOA7", dict(on, checkSuite={"commit": None})),
+                  dict(check_run_read("CR_kwDOA7", on), response={"status": 200, "headers": {}, "body": "x"})]
+        for found in cases:
+            asked = github.Replay([found])
+            with self.assertRaises(github.Unanswered, msg=found["response"]):
+                closed.posted_on(asked, self.pair("CR_kwDOA7"))
+            self.assertEqual(asked._left, [], found["response"])     # GitHub's answer, not the fixture's end
+        with self.assertRaises(github.Unanswered):     # a check run landed that names no node id
+            closed.posted_on(Silent(self), [self.landed(self.RUN, ("create_check_run", "applied", None),
+                                                        ("create_check_run", "applied", "CR_kwDOA7")),
+                                            self.pair(None)[1]])
+        asked = github.Replay([check_run_read("CR_kwDOA7", on),
+                               check_run_read("CR_kwDOA8", check_run_on("CR_kwDOA8", self.SECOND))])
+        with self.assertRaises(github.Unanswered):     # two check runs of one Run on two heads
+            closed.posted_on(asked, [self.landed(self.RUN, ("create_check_run", "applied", "CR_kwDOA7"),
+                                                 ("create_check_run", "applied", "CR_kwDOA8")), self.pair(None)[1]])
+        self.assertEqual(asked._left, [])
+
 
 class ClosedItem(unittest.TestCase):
     """One pull request's reads for the outcome job, its Runs listed in the same call (issue 1676, decision 1994)."""
@@ -12719,7 +12811,8 @@ class ClosedItem(unittest.TestCase):
         found = slice_of([mine] + theirs + [failed, other], 3 + len(theirs)) + [older_than(floor, 1, row=other)]
         for row in theirs if asked else ():
             found += applied_stored(repo, row["id"], lens_applied(self.SECOND))
-        found += applied_stored(repo, mine["id"], lens_applied(self.RUN)) + [threads]
+        found += applied_stored(repo, mine["id"], lens_applied(self.RUN))
+        found += [threads]
         if window is not None:
             listed = passes_listed(window)
             listed["request"]["call"] = "GET /repos/%s/actions/workflows/%s/runs?branch=main&created=%s..%s&per_page=100" % (
@@ -12727,10 +12820,31 @@ class ClosedItem(unittest.TestCase):
             found.append(listed)
         return found
 
-    def item(self, found, merged=None, created=CREATED, heads=None, lenses=("pr-review",)):
+    def compared(self):
+        """The item's reads where the owner's Run on a later content is compared with an earlier Run's annotation, as
+        trial P-89 pushed: its outcome is never asked for, since an Effect of it did not land."""
+        repo, earlier, later = canary(), "r_0000005A", "8cb0087e401bebc78c011c45954c26ef453cb80a"
+        mine = nth_run(1, status="completed", conclusion="success",
+                       name="sf %s#36 review-change pr-review sha256:5d0d %s" % (repo, self.RUN))
+        before = nth_run(5, status="completed", conclusion="success",
+                         name="sf %s#36 review-change pr-review sha256:5d0c %s" % (repo, earlier))
+        note = finding_on("CR_kwDOA6:n1", surface="annotation")
+        shown = lens_applied(earlier, dict(note, id=apply.finding_id("pr-review", note["surface"]),
+                                           location={"path": "p89/a.md", "start_line": 7, "end_line": 7}))
+        shown["effects"][1]["key"] = "CR_kwDOA6"
+        theirs = lens_applied(self.RUN)
+        theirs["effects"][0]["state"] = "failed"
+        threads = places_answer(trial_threads("P-88", 6), number=36)
+        threads["request"]["body"]["variables"].update(owner=repo.partition("/")[0], name=repo.partition("/")[2])
+        found = slice_of([mine, before], 2)
+        found += applied_stored(repo, before["id"], shown) + applied_stored(repo, mine["id"], theirs)
+        found += [check_run_read("CR_kwDOA6", check_run_on("CR_kwDOA6", self.HEAD)),
+                  check_run_read("CR_kwDOA7", check_run_on("CR_kwDOA7", later))]
+        return found + [exchanges("P-89")[4], exchanges("P-89")[5], threads]
+
+    def item(self, found, merged=None, created=CREATED, lenses=("pr-review",)):
         return closed.item(github.Replay(found), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, merged,
-                           self.NOW, lenses, "pr-review", {self.RUN: self.HEAD} if heads is None else heads,
-                           sleep=lambda s: None)
+                           self.NOW, lenses, "pr-review", sleep=lambda s: None)
 
     def test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads(self):
         got = self.item(self.exchanges())
@@ -12791,9 +12905,15 @@ class ClosedItem(unittest.TestCase):
         for created, now in (("2026-12-01", self.NOW), (None, self.NOW), (self.CREATED, "2026-12-08")):
             with self.assertRaises(github.Unanswered, msg=(created, now)):
                 closed.item(Silent(self), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, None,
-                            now, ("pr-review",), "pr-review", {})
-        with self.assertRaises(github.Unanswered):
-            self.item(self.exchanges(), heads=[self.HEAD])
+                            now, ("pr-review",), "pr-review")
+        found = self.compared()
+        asked = github.Replay(found)
+        got = closed.item(asked, canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, self.CREATED, None, self.NOW,
+                          ("pr-review",), "pr-review")
+        self.assertEqual((list(got["later"].values()), asked._left), ([{"reported_later": None, "lines_changed": True}], []))
+        found[-5]["response"]["status"] = 502     # the check run the earlier Run landed, not answered
+        with self.assertRaises(github.Answered):
+            self.item(found)
 
 
 class ClosedList(unittest.TestCase):
