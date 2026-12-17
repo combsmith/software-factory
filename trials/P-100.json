@@ -1,0 +1,471 @@
+{
+  "schema": "trial/1",
+  "trial": "P-100",
+  "question": "In the canary, a job runs a `uses:` step with `timeout-minutes: 1` that does not end within its minute, then a step under `if: always()`. Does the `uses:` step stop at its minute and conclude `failure`, as a `run:` step did in trial P-42, and does the step after it run? (issue 1957)",
+  "pass": "Stated before the run, from issue 1957, which asks it of record 1962's minute on each artifact download. Two jobs of one workflow run, started by a push of the branch `trial/p-100` and held to five minutes each: (a) a JavaScript action on `node24`, as `actions/download-artifact` is, here `actions/github-script` pinned at v9.0.0, waiting 150 seconds; (b) a local composite action whose one `run:` step sleeps 150 seconds. Pass if, for each job, read once after the run completed: (1) the `uses:` step concludes `failure`, and its `completed_at` is less than two minutes after its `started_at`; (2) the `if: always()` step after it concludes `success`; (3) the job and its check run conclude `failure`, not `cancelled`; and (4) the run concludes `failure`. A fail of (a) is told to the Solution Architect: record 1962's minute on a download would then not hold as written. Recorded, deciding nothing: each check run's annotations. Not asked: an action that hangs in its `post` step; a step with `continue-on-error`; a hung upload. Every call is through the Maintainer's login in the canary alone, and the branch is deleted after the run. **Passed** on 2026-12-17 (issue 1957), `trials/P-100.json`: run 50150752273 at head `7a1cbdd4`, started by a push, read once after it completed. (1) Each `uses:` step concluded `failure`: the JavaScript action's after 60 seconds, the composite action's after 72. (2) Each `if: always()` step after it concluded `success`. (3) Each job and its check run concluded `failure`. (4) The run concluded `failure`. Recorded: each check run had one annotation of level `failure`, at line 11 and line 9 of `.github`: \"The action 'Wait past the step's limit' has timed out after 1 minutes.\" for the JavaScript action, and \"The action has timed out.\" for the composite one. These name the timeout as the cause, so neither failure was an early error of the action; the condition as stated would not have told the two apart. So a `uses:` step stopped at its own `timeout-minutes` fails as a `run:` step did in trial P-42. Limits: one run of each kind; the composite step ran 12 seconds past its minute; the action stopped is `actions/github-script`, not `actions/download-artifact` itself. The workflow and the composite action at the run's head are kept, read after the run. After the run the branch was deleted, 204, through the same `gh` session as every read; the run and its logs stay, and hold nothing but the waits.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-17T20:30:35Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50150752273: the run of p100-uses-timeout, started by the Maintainer's push of the branch trial/p-100 at 2026-12-17T20:30:35Z (the push is not recorded here; of the answer, the run's id, workflow, title, event, state, branch, commit, attempt, times and actor are kept), as the Maintainer, at 2026-12-17T20:32:54Z",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 20:32:54 GMT",
+          "etag": "W/\"182f9271891c1cfb1d36997286308a0911fbfb9fa385a0eefeeff40d39052a93\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "C68A:1B87A0:740DE:14A528:6B2446F6",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4546",
+          "x-ratelimit-reset": "1797540957",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "454"
+        },
+        "body": {
+          "id": 50150752273,
+          "name": "Trial P-100: a uses: step held to one minute",
+          "path": ".github/workflows/p100-uses-timeout.yml",
+          "event": "push",
+          "status": "completed",
+          "conclusion": "failure",
+          "head_branch": "trial/p-100",
+          "head_sha": "7a1cbdd4934c6fd2dc3857397c473730e9a78c25",
+          "run_attempt": 1,
+          "display_title": "Trial P-100: a uses: step held to one minute",
+          "created_at": "2026-12-17T20:30:40Z",
+          "updated_at": "2026-12-17T20:32:27Z",
+          "actor": {
+            "login": "don-petry",
+            "type": "User"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50150752273/jobs?per_page=20: its two jobs and their steps (of the answer, each job's id, name, state, conclusion, times and steps are kept), as the Maintainer, at 2026-12-17T20:32:54Z",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 20:32:55 GMT",
+          "etag": "W/\"fd238227c33bb361570e96dc402fb9801f20c0877b3b97e41f4a7186c21d3788\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "C68C:172EA2:64AAE:11F67E:6B2446F7",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4545",
+          "x-ratelimit-reset": "1797540957",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "455"
+        },
+        "body": {
+          "total_count": 2,
+          "jobs": [
+            {
+              "id": 154647485461,
+              "name": "p100 / a composite action past its minute",
+              "status": "completed",
+              "conclusion": "failure",
+              "started_at": "2026-12-17T20:31:07Z",
+              "completed_at": "2026-12-17T20:32:26Z",
+              "run_attempt": 1,
+              "steps": [
+                {
+                  "name": "Set up job",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 1,
+                  "started_at": "2026-12-17T20:31:08Z",
+                  "completed_at": "2026-12-17T20:31:10Z"
+                },
+                {
+                  "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 2,
+                  "started_at": "2026-12-17T20:31:10Z",
+                  "completed_at": "2026-12-17T20:31:11Z"
+                },
+                {
+                  "name": "Sleep past the step's limit",
+                  "status": "completed",
+                  "conclusion": "failure",
+                  "number": 3,
+                  "started_at": "2026-12-17T20:31:11Z",
+                  "completed_at": "2026-12-17T20:32:23Z"
+                },
+                {
+                  "name": "After, always",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 4,
+                  "started_at": "2026-12-17T20:32:23Z",
+                  "completed_at": "2026-12-17T20:32:23Z"
+                },
+                {
+                  "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 8,
+                  "started_at": "2026-12-17T20:32:23Z",
+                  "completed_at": "2026-12-17T20:32:23Z"
+                },
+                {
+                  "name": "Complete job",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 9,
+                  "started_at": "2026-12-17T20:32:23Z",
+                  "completed_at": "2026-12-17T20:32:23Z"
+                }
+              ]
+            },
+            {
+              "id": 154647486321,
+              "name": "p100 / a JavaScript action past its minute",
+              "status": "completed",
+              "conclusion": "failure",
+              "started_at": "2026-12-17T20:31:19Z",
+              "completed_at": "2026-12-17T20:32:25Z",
+              "run_attempt": 1,
+              "steps": [
+                {
+                  "name": "Set up job",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 1,
+                  "started_at": "2026-12-17T20:31:20Z",
+                  "completed_at": "2026-12-17T20:31:22Z"
+                },
+                {
+                  "name": "Wait past the step's limit",
+                  "status": "completed",
+                  "conclusion": "failure",
+                  "number": 2,
+                  "started_at": "2026-12-17T20:31:22Z",
+                  "completed_at": "2026-12-17T20:32:22Z"
+                },
+                {
+                  "name": "After, always",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 3,
+                  "started_at": "2026-12-17T20:32:22Z",
+                  "completed_at": "2026-12-17T20:32:23Z"
+                },
+                {
+                  "name": "Complete job",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 4,
+                  "started_at": "2026-12-17T20:32:23Z",
+                  "completed_at": "2026-12-17T20:32:23Z"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/7a1cbdd4934c6fd2dc3857397c473730e9a78c25/check-runs?filter=all&per_page=100: the head's check runs (of the answer, each check run's id, name, state, conclusion, times, App's id and count of annotations are kept), as the Maintainer, at 2026-12-17T20:32:54Z",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 20:32:55 GMT",
+          "etag": "W/\"d9e2a7f1c92ffa2d5705146bb7bfd33e4d844a688cddeb13645ca6bbe1304a44\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "C68D:385FE3:5A6B1:1016FF:6B2446F7",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4544",
+          "x-ratelimit-reset": "1797540957",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "456"
+        },
+        "body": {
+          "total_count": 2,
+          "check_runs": [
+            {
+              "id": 154647486321,
+              "name": "p100 / a JavaScript action past its minute",
+              "status": "completed",
+              "conclusion": "failure",
+              "started_at": "2026-12-17T20:31:19Z",
+              "completed_at": "2026-12-17T20:32:25Z",
+              "app": {
+                "id": 15368
+              },
+              "output": {
+                "annotations_count": 1
+              }
+            },
+            {
+              "id": 154647485461,
+              "name": "p100 / a composite action past its minute",
+              "status": "completed",
+              "conclusion": "failure",
+              "started_at": "2026-12-17T20:31:07Z",
+              "completed_at": "2026-12-17T20:32:26Z",
+              "app": {
+                "id": 15368
+              },
+              "output": {
+                "annotations_count": 1
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/check-runs/154647486321/annotations: the JavaScript action's job's annotations (the whole answer is kept), as the Maintainer, at 2026-12-17T20:33:07Z",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 20:33:07 GMT",
+          "etag": "W/\"881cdcf8c9b474c48f5976d527e0a532fc1c811c4e50ee5de016c51685ed34e5\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "C69B:F1503:3A32F5:A76D7B:6B244703",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4543",
+          "x-ratelimit-reset": "1797540957",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "457"
+        },
+        "body": [
+          {
+            "path": ".github",
+            "blob_href": "https://github.com/combsmith/software-factory-canary/blob/7a1cbdd4934c6fd2dc3857397c473730e9a78c25/.github",
+            "start_line": 11,
+            "start_column": null,
+            "end_line": 11,
+            "end_column": null,
+            "annotation_level": "failure",
+            "title": "",
+            "message": "The action 'Wait past the step's limit' has timed out after 1 minutes.",
+            "raw_details": ""
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/check-runs/154647485461/annotations: the composite action's job's annotations (the whole answer is kept), as the Maintainer, at 2026-12-17T20:33:07Z",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 20:33:07 GMT",
+          "etag": "W/\"92c7441b0c1ef4624b5f4fd9124ae40cd4947c52a5947dbf788d2aa9de5438f5\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "C69E:C1652:3BC523:AC0FC1:6B244703",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4542",
+          "x-ratelimit-reset": "1797540957",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "458"
+        },
+        "body": [
+          {
+            "path": ".github",
+            "blob_href": "https://github.com/combsmith/software-factory-canary/blob/7a1cbdd4934c6fd2dc3857397c473730e9a78c25/.github",
+            "start_line": 9,
+            "start_column": null,
+            "end_line": 9,
+            "end_column": null,
+            "annotation_level": "failure",
+            "title": "",
+            "message": "The action has timed out.",
+            "raw_details": ""
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "DELETE /repos/combsmith/software-factory-canary/git/refs/heads/trial/p-100: the trial's branch deleted after the run, through the same gh session as every other call; its answer counts against another core window than the reads' (GitHub does not say why), as the Maintainer, at 2026-12-17T20:33:15Z",
+        "headers": {
+          "accept": "application/vnd.github+json"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "date": "Thu, 17 Dec 2026 20:33:15 GMT",
+          "server": "github.com",
+          "vary": "Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; format=json",
+          "x-github-request-id": "C6A4:1FC448:44B9C9:C6F108:6B24470A",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4940",
+          "x-ratelimit-reset": "1797541585",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "60"
+        },
+        "body": null
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p100-uses-timeout.yml?ref=7a1cbdd4934c6fd2dc3857397c473730e9a78c25: the run's workflow at its head, read after the branch was deleted (the whole answer is kept), as the Maintainer, at 2026-12-17T20:47:56Z",
+        "headers": {
+          "accept": "application/vnd.github.raw"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/vnd.github.raw; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 20:47:56 GMT",
+          "etag": "\"947ca04688a1e19cff55642f4c073c771f009530\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; param=raw",
+          "x-github-request-id": "CA3B:137E73:CD885:247CA1:6B244A7C",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4242",
+          "x-ratelimit-reset": "1797540957",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "758"
+        },
+        "body": "name: p100-uses-timeout\nrun-name: \"Trial P-100: a uses: step held to one minute\"\non:\n  push:\n    branches: [trial/p-100]\npermissions:\n  contents: read\njobs:\n  node:\n    name: p100 / a JavaScript action past its minute\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Wait past the step's limit\n        timeout-minutes: 1\n        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0\n        with:\n          script: await new Promise((resolve) => setTimeout(resolve, 150000))\n      - name: After, always\n        if: always()\n        run: echo after\n  composite:\n    name: p100 / a composite action past its minute\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Sleep past the step's limit\n        timeout-minutes: 1\n        uses: ./.github/actions/p100-sleep\n      - name: After, always\n        if: always()\n        run: echo after\n"
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/contents/.github/actions/p100-sleep/action.yml?ref=7a1cbdd4934c6fd2dc3857397c473730e9a78c25: the composite action at the run's head (the whole answer is kept), as the Maintainer, at 2026-12-17T20:47:56Z",
+        "headers": {
+          "accept": "application/vnd.github.raw"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "private, max-age=60, s-maxage=60",
+          "content-type": "application/vnd.github.raw; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 20:47:56 GMT",
+          "etag": "\"6de4b6f32d5ca94759d6cd28e41946dcae958f9c\"",
+          "server": "github.com",
+          "vary": "Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With",
+          "x-accepted-oauth-scopes": "repo",
+          "x-github-media-type": "github.v3; param=raw",
+          "x-github-request-id": "CA3C:2F051D:C9A28:23DC72:6B244A7C",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4241",
+          "x-ratelimit-reset": "1797540957",
+          "x-ratelimit-resource": "core",
+          "x-ratelimit-used": "759"
+        },
+        "body": "name: p100-sleep\ndescription: Trial P-100, a composite action that sleeps past its step's minute.\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: sleep 150\n"
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization"
+  ],
+  "verdict": "pass"
+}
