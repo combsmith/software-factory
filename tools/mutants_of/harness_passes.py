@@ -100,6 +100,12 @@ MUTANTS = [
      '        usage[name] = None if usage[name] is None or usage[name] > MOST[name] else usage[name]\n', '',
      ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
     ("a joined review counts a sum one past its most", 'harness/passes.py',
-     'dict.fromkeys(SUMMED[:5], 10 ** 9), "cost_usd": 100000,', 'dict.fromkeys(SUMMED[:5], 10 ** 9 + 1), "cost_usd": 100001,',
+     'dict.fromkeys(SUMMED[:5], 10 ** 9),', 'dict.fromkeys(SUMMED[:5], 10 ** 9 + 1),',
+     ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
+    ("a joined review counts a cost one past its most", 'harness/passes.py',
+     '"cost_usd": 100000, "seconds"', '"cost_usd": 100001, "seconds"',
+     ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
+    ("a joined review's cost is summed unrounded", 'harness/passes.py',
+     '        usage[name] = round(usage[name], 6) if name == "cost_usd" and usage[name] is not None else usage[name]\n', '',
      ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
 ]

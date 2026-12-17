@@ -56,4 +56,7 @@ MUTANTS = [
     ("the pin may be a model's id of any length", 'schemas/harness.schema.json',
      '"pattern": "^(?=.{1,128}$)claude-', '"pattern": "^claude-',
      ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
+    ("the pin may be a model's id one longer", 'schemas/harness.schema.json',
+     '"pattern": "^(?=.{1,128}$)claude-', '"pattern": "^(?=.{1,129}$)claude-',
+     ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
 ]

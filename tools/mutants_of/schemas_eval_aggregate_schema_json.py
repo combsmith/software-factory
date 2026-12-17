@@ -15,4 +15,8 @@ MUTANTS = [
     # the ledger hold the retries to RETRIES and a gate set's report its total.
     ("a gate set's report need not carry its total asked again", 'schemas/eval-aggregate.schema.json',
      '    "ledger",\n    "retried"\n  ],', '    "ledger"\n  ],', ('tests.test_evals.EvalJob.test_a_gate_sets_report_counts_the_cases_asked_again_and_its_ledger_marks_each',)),
+    # Issue 2087: an aggregate names a model no longer than result/1 holds.
+    ("an aggregate's model may be of any length", 'schemas/eval-aggregate.schema.json',
+     '"pattern": "^[a-z0-9.-]{1,128}$"', '"pattern": "^[a-z0-9.-]+$"',
+     ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
 ]

@@ -111,6 +111,7 @@ def _usage(results: list) -> dict:
     for name in SUMMED:
         said = [r["usage"].get(name) for r in results]
         usage[name] = sum(said) if all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in said) else None
+        usage[name] = round(usage[name], 6) if name == "cost_usd" and usage[name] is not None else usage[name]
         usage[name] = None if usage[name] is None or usage[name] > MOST[name] else usage[name]
     return usage
 

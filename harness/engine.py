@@ -295,13 +295,13 @@ def answering(said) -> str:
 def _usage(task: dict, config: dict, session: str, seconds: float, said=None) -> dict:
     usage = said.get("usage") if isinstance(said, dict) and isinstance(said.get("usage"), dict) else {}
 
-    def count(value):
-        return value if type(value) is int and 0 <= value <= MOST["turns"] else None
+    def count(value, name):
+        return value if type(value) is int and 0 <= value <= MOST[name] else None
     cost = said.get("total_cost_usd") if isinstance(said, dict) else None
     cost = cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) and 0 <= cost <= MOST["cost_usd"] else None
     turns = said.get("num_turns") if isinstance(said, dict) else None
     return {"engine": ENGINE, "engine_version": config["engine"]["version"], "model": config["engine"]["model"],
-            "answering_model": answering(said), "effort": task["limits"]["effort"], "session": session, **{k: count(usage.get(k)) for k in COUNTS}, "turns": count(turns),
+            "answering_model": answering(said), "effort": task["limits"]["effort"], "session": session, **{k: count(usage.get(k), k) for k in COUNTS}, "turns": count(turns, "turns"),
             "cost_usd": cost,
             "seconds": round(max(seconds, 0.0), 3)}
 

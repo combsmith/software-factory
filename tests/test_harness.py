@@ -1181,6 +1181,11 @@ class Engine(unittest.TestCase):
         for k, held in ((119, True), (120, False)):
             pin = dict(HARNESS, engine=dict(HARNESS["engine"], model="claude-" + "a" * k + "-5"))
             self.assertEqual(shared.errors(pin, "harness") == [], held, k)
+        # An eval's aggregate names its model to the same length.
+        aggregate = json.loads((ROOT / "examples" / "eval-aggregate.json").read_text())
+        for k, held in ((128, True), (129, False)):
+            named = dict(aggregate, engine=dict(aggregate["engine"], model="a" * k))
+            self.assertEqual(shared.errors(named, "eval-aggregate") == [], held, k)
         # Nor does it hold a count past advice/1's most, nor a cost (issue 2087).
         for field, most, past in [(k, 10 ** 9, 10 ** 9 + 1) for k in engine.COUNTS + ("turns",)] + [("cost_usd", 100000, 100000.5)]:
             self.assertEqual(shared.errors(dict(r, usage=dict(r["usage"], **{field: most})), "result"), [], field)
@@ -1412,14 +1417,13 @@ class Engine(unittest.TestCase):
             odd.update(total_cost_usd=cost)
             self.assertIsNone(engined(CLI(said=json.dumps(odd)))["usage"]["cost_usd"], cost)
         # A count or a cost is held to advice/1's most, as result/1 is: one past it is not counted (issue 2087).
-        for most, past in ((10 ** 9, 10 ** 9 + 1), (100000, 100000.5)):
+        for name in engine.COUNTS + ("turns", "cost_usd"):
+            most, past = (100000, 100000.5) if name == "cost_usd" else (10 ** 9, 10 ** 9 + 1)
             for at, kept in ((most, most), (past, None)):
                 odd = json.loads(answer())
-                odd.update(num_turns=at, total_cost_usd=at) if type(at) is int else odd.update(total_cost_usd=at)
-                odd["usage"].update(input_tokens=at, output_tokens=at)
-                r = engined(CLI(said=json.dumps(odd)))["usage"]
-                held = [r["cost_usd"]] if most == 100000 else [r[k] for k in ("turns", "input_tokens", "output_tokens")]
-                self.assertEqual(held, [kept] * len(held), at)
+                odd.update(**{{"turns": "num_turns", "cost_usd": "total_cost_usd"}[name]: at}) if name in ("turns", "cost_usd") \
+                    else odd["usage"].update(**{name: at})
+                self.assertEqual(engined(CLI(said=json.dumps(odd)))["usage"][name], kept, (name, at))
         free = json.loads(answer())
         free.update(total_cost_usd=0.0)
         self.assertEqual(engined(CLI(said=json.dumps(free)))["usage"]["cost_usd"], 0.0)       # nothing spent is a count
@@ -1983,6 +1987,11 @@ class Passes(unittest.TestCase):
             unknown["usage"] = dict(unknown["usage"], **{name: None})
             self.assertIsNone(passes.union([said([]), unknown])["usage"][name], name)
         # A sum past result/1's most is unknown, and one at it is kept; seconds have no most (issue 2087).
+        # A cost's sum is rounded as the Engine's is, so costs that make the most in decimal make it here.
+        costs = [said([]) for _ in range(3)]
+        for one, cost in zip(costs, (99999.96, 0.02, 0.02)):
+            one["usage"] = dict(one["usage"], cost_usd=cost)
+        self.assertEqual(passes.union(costs)["usage"]["cost_usd"], 100000)
         for name in passes.SUMMED[:-1]:
             most = 100000 if name == "cost_usd" else 10 ** 9
             for over, total in ((0, most), (1, None)):

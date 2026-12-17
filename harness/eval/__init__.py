@@ -90,7 +90,7 @@ SUBTYPES = ("success", "error_during_execution", "error_max_turns", "error_max_s
 # whatever its status (a local probe at 2.1.322, issue 615), and P-13's for a structured output it could not give. Any
 # other is `other`.
 TERMINALS = ("api_error", "structured_output_retry_exhausted")
-MODEL = re.compile(r"[a-z0-9.-]{1,64}")     # a model's id in result/1's form, and no longer than a name is
+MODEL = re.compile(r"[a-z0-9.-]{1,64}")     # a model's id as result/1 holds it, and no longer than a name is
 # What a case the CLI was never asked used: no turn or cost it could report, and no time (issue 616).
 NOT_ASKED = {"turns": None, "cost_usd": None, "seconds": 0}
 
