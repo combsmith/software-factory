@@ -156,11 +156,21 @@ MUTANTS = [
     ("the App's trial runs in any repo whose name starts with the canary's", "tools/trial_as_app.sh",
      'if [ "$repo" != "$canary" ]; then', 'if [ "${repo#"$canary"}" = "$repo" ]; then', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
     ("the App's trial finds the canary by the working directory", "tools/trial_as_app.sh",
-     "sys.path.insert(0, sys.argv[1])", 'sys.path.insert(0, ".")', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
+     'open(sys.argv[1] + "/config/apps.json")', 'open("config/apps.json")', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
     ("the App's trial splits REPO into words where it compares it", "tools/trial_as_app.sh",
      'if [ "$repo" != "$canary" ]; then', 'if [ $repo != "$canary" ]; then', ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
     ("the App's trial hands REPO to the canary's lookup", "tools/trial_as_app.sh", "' \"$root\") || exit 2\n",
      "' \"$root\" \"$repo\") || exit 2\n", ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
     ("the App's trial goes on when the canary cannot be read", "tools/trial_as_app.sh", "' \"$root\") || exit 2\n",
      "' \"$root\") || :\n", ("tests.test_tools.AppThreads.test_a_canary_that_cannot_be_read_refuses_even_the_canary",)),
+    # Decision 2066: the canary is the one repo beyond the Factory's own that the Apps are installed on.
+    ("the App's trial takes the first of several repos the Apps are installed on", "tools/trial_as_app.sh",
+     'if len(repos) != 1:\n    sys.exit("trial_as_app: the Apps are installed on %d repos beyond the Factory, not one" % len(repos))\n'
+     "print(repos.pop())\n",
+     'if not repos:\n    sys.exit("trial_as_app: the Apps are installed on %d repos beyond the Factory, not one" % len(repos))\n'
+     "print(min(repos))\n",
+     ("tests.test_tools.AppThreads.test_apps_installed_on_more_than_one_repo_or_none_beyond_the_factory_refuse_even_the_canary",)),
+    ("the App's trial does not take the Factory's own repo out of the Apps' installs", "tools/trial_as_app.sh",
+     ' - {"combsmith/software-factory"}\n', "\n",
+     ("tests.test_tools.AppThreads.test_any_repo_but_the_canary_is_refused_before_the_key_is_used",)),
 ]

@@ -66,16 +66,17 @@ root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 [ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
 # The shell the token trials share, written once (issue 1494).
 . "$root/tools/token_trial.sh"
-# A trial runs in the canary (decision 0113), named once in tools/check_trials.py and taken from there by the root
-# this script found, never by the working directory. The trial-author App is not in config/apps.json, so its grant
-# alone would let a mistyped REPO through. REPO is neither echoed nor handed to another command: a wrong variable could
-# hold a credential. A canary that cannot be read refuses every REPO.
+# A trial runs in the canary (decision 0113): the one repo beyond the Factory's own that config/apps.json installs an
+# App on (decision 2066), read under the root this script found, never by the working directory. More than one, or none,
+# refuses every REPO. The trial-author App is not in config/apps.json, so its grant alone would let a mistyped REPO
+# through. REPO is neither echoed nor handed to another command: a wrong variable could hold a credential.
 canary=$(python3 -I -S -c '
-import sys
-sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1])
-from tools.check_trials import CANARY, ORG
-print(ORG + "/" + CANARY)
+import json, sys
+apps = json.load(open(sys.argv[1] + "/config/apps.json"))["apps"].values()
+repos = {repo for app in apps for repo in app["installed_on"]} - {"combsmith/software-factory"}
+if len(repos) != 1:
+    sys.exit("trial_as_app: the Apps are installed on %d repos beyond the Factory, not one" % len(repos))
+print(repos.pop())
 ' "$root") || exit 2
 if [ "$repo" != "$canary" ]; then
     echo "trial_as_app: REPO is not the canary; a trial runs in the canary alone" >&2
