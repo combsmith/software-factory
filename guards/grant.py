@@ -11,7 +11,7 @@ naming no App; a suite with no run reported nothing.
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'
-values are not read but a tool's name; classic protection waits for part 4.
+values are not read but a tool's name; classic protection waits for issue 1929.
 """
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def reported(suites, statuses, deployers, own):
         return UNREADABLE
     # A suite with no run passes, though an outside App's may mean it builds pull requests' heads, until
     # tests/test_settings.py::Waiting.test_an_installed_app_that_builds_the_branches_is_read_by_the_port holds. An
-    # Actions suite counts as the workflows', whatever made it.
+    # Actions suite counts as the workflows', until issue 1930.
     if any(runs and app not in own for app, runs in suites):
         return SUITE
     if statuses:

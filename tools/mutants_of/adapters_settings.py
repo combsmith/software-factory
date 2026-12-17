@@ -206,4 +206,6 @@ MUTANTS = [
      'names if all(type(name) is str and name for name in names)', 'names if all(name for name in names)', READ),
     ("only a scanning rule's first tool's name is judged", 'adapters/settings.py',
      'all(type(name) is str and name for name in names)', 'all(type(name) is str and name for name in names[:1])', READ),
+    ("a scanning rule's tools are read sorted", 'adapters/settings.py',
+     'rules.append((kind, checks, keys, tools))', 'rules.append((kind, checks, keys, tuple(sorted(tools))))', RULES),
 ]

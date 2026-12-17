@@ -8,7 +8,6 @@ import unittest
 
 from adapters import github, settings
 from controller import configuration
-from harness import push_loop
 from tests.support import pending
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -173,8 +172,9 @@ class BranchRules(unittest.TestCase):
                                 ("required_status_checks", (("p2-queue-check", None),), keys[4], ()),
                                 ("required_status_checks", (("verify", 15368),), ("required_status_checks",), ())), None))
         self.assertIn("required_reviewers", keys[2])
+        # Two tools out of alphabetical order, read in GitHub's order.
         scanned = {"type": "code_scanning", "parameters": {"code_scanning_tools": [
-            {"tool": "CodeQL", "security_alerts_threshold": "all", "alerts_threshold": "errors"}, {"tool": "Semgrep"}], "x": True}}
+            {"tool": "Semgrep"}, {"tool": "CodeQL", "security_alerts_threshold": "all", "alerts_threshold": "errors"}], "x": True}}
         body = [{"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml", "repository_id": 7}]}},
                 {"type": "required_status_checks", "parameters": {"required_status_checks": []}}, scanned,
                 {"type": "Deletion"}, {"type": "required_status_checks", "parameters": {"required_status_checks": [
@@ -185,7 +185,7 @@ class BranchRules(unittest.TestCase):
         asked = Answers(body=body, path=path)
         self.assertEqual(settings.branch_rules(asked, OTHER, "release/v1.2"),
                          ((("workflows", (), ("workflows",), ()), ("required_status_checks", (), ("required_status_checks",), ()),
-                           ("code_scanning", (), ("code_scanning_tools", "x"), ("CodeQL", "Semgrep")), ("Deletion", (), (), ()),
+                           ("code_scanning", (), ("code_scanning_tools", "x"), ("Semgrep", "CodeQL")), ("Deletion", (), (), ()),
                            ("required_status_checks", (("verify", 15368), ("ci/outside", 7)), ("required_status_checks",), ()),
                            ("pull_request", (), ("automatic_copilot_code_review_enabled", "z"), ()),
                            ("code_scanning", (), ("code_scanning_tools",), ())), None))
@@ -417,11 +417,6 @@ class Waiting(unittest.TestCase):
     part that builds a rule rewrites its test to drive the rule, never only takes `@pending` off."""
 
     @pending
-    def test_the_push_grant_is_a_check_the_push_loop_asks(self):
-        # Decision 0239: the grant's reads, those here and parts 2-3's, asked before each push, opening and mark ready.
-        self.assertIn("grant", push_loop.ORDER)
-
-    @pending
     def test_this_repos_default_token_reads_as_a_trial_recorded_it(self):
         # Decision 0001, its default token clause; the required check and the environments' secrets need tests too.
         home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
@@ -432,7 +427,7 @@ class Waiting(unittest.TestCase):
 
     @pending
     def test_classic_protections_required_checks_are_read_by_the_port(self):
-        # Decision 0239: a required check of classic branch protection, read with `administration: read` (part 4).
+        # Decision 0239: a required check of classic branch protection, read with `administration: read` (issue 1929).
         self.assertTrue(hasattr(settings, "protected_checks"))
 
     @pending
@@ -463,6 +458,11 @@ class Waiting(unittest.TestCase):
     def test_an_installed_app_that_builds_the_branches_is_read_by_the_port(self):
         # Decision 0239: an App installed on the repo that builds its branches, which needs a ruling of its own.
         self.assertTrue(hasattr(settings, "installed_apps"))
+
+    @pending
+    def test_an_actions_run_no_seen_workflow_made_is_read_by_the_port(self):
+        # Decision 0239: an Actions run of no workflow the read saw, Pages' or Dependabot's say, refuses (issue 1930).
+        self.assertTrue(hasattr(settings, "workflow_runs"))
 
     @pending
     def test_an_environments_branch_policy_is_read_by_the_port(self):

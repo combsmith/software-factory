@@ -5,9 +5,9 @@ nothing itself; only `apply`'s dispatch calls it, which `tests/test_harness.py` 
 which asks `guards/opening.py`, then by `adapters/opening.py`'s bounds; asked before any token is minted.
 
 `open_draft(reader, sender, told)`: `harness/apply.py`'s `opened` entry. Each check runs once all before it passed: the
-repo is the Factory's own (decision 0004); no file changed is on the list at the default head or the work's commit;
-the workflows at both hold no command beside a secret a work branch can start (decision 0239). The default head is
-read again, then the draft written by the Role's token narrowed to it; one not read back is closed.
+repo is the Factory's own (0004); no changed file is listed at the default head or the work's commit; the workflows at
+both start no secret from a work branch (0239); the grant stands at both (`push_loop.granted`). The default head is
+read again, then the draft written by the Role's narrowed token; one not read back is closed.
 
 Limits: a file renamed or removed by the base since the work's parent is not read here.
 """
@@ -19,7 +19,7 @@ import pathlib
 from adapters import applied, base, effects, issues, rules
 from adapters import opening as port
 from guards import judged, workflows
-from harness import apply, draft
+from harness import apply, draft, push_loop
 
 TOLD = ("effect", "issue", "repo", "branch", "commit", "paths", "previous", "judged", "title", "body", "login")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -94,6 +94,9 @@ def _checked(reader, told, home) -> tuple:
         why = why or workflows.refusal_at(files, lists[0], home["branch"], home["repo"])
         if why is not None:
             return None, why
+    why = push_loop.granted(reader, repo, home["branch"], told["branch"], heads)
+    if why is not None:
+        return None, why
     return default, None
 
 

@@ -169,4 +169,6 @@ MUTANTS = [
      'for named, names in RECORDED for key in keys)', 'for named, names in RECORDED for key in keys[-1:])', REFUSES),
     ("only a scanning rule's last tool is judged", 'guards/grant.py',
      'any(tool != CODEQL for tool in tools)', 'any(tool != CODEQL for tool in tools[-1:])', REFUSES),
+    ("a parameter's name is matched in any case", 'guards/grant.py',
+     'kind == named and key not in names for', 'kind == named and key.lower() not in names for', REFUSES),
 ]
