@@ -1220,12 +1220,15 @@ class Apply(unittest.TestCase):
         self.assertEqual(calls["job"][0][1], json.loads(data))
         _, _, _, calls = self.go(result=data)
         self.assertIsNone(calls["job"][0][1])
-        # No more of the file is read than a Result may be (decision 1953): one of the most bytes is taken, and one a
-        # byte larger is not, though its digest is the one the Run reported.
-        for more, taken in ((0, True), (1, False)):
-            padded = data.ljust(shared.RESULT_LARGEST + more)
-            _, _, _, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(padded).hexdigest()}, result=padded)
-            self.assertEqual(calls["job"][0][1] == json.loads(data), taken, more)
+        # No more of the file is read than a Result may be (decision 1953): one of the most bytes is taken.
+        most = data.ljust(shared.RESULT_LARGEST)
+        _, _, _, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(most).hexdigest()}, result=most)
+        self.assertEqual(calls["job"][0][1], json.loads(data))
+        # Nor is a larger file cut to the bound: a byte past it is refused, whether the digest is the whole file's or
+        # the first bytes'.
+        for said in (most + b" ", most):
+            _, _, _, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(said).hexdigest()}, result=most + b" ")
+            self.assertIsNone(calls["job"][0][1], len(said))
         # Nor is a link at the Result's name followed.
         _, _, _, calls = self.go({"RUN_DIGEST": digest}, result=data, linked=True)
         self.assertIsNone(calls["job"][0][1])
