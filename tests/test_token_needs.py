@@ -98,8 +98,8 @@ RAW = {
     "adapters.view.create": {"contents": W},
     # Decision 0239's grant, by GitHub's "Permissions required for GitHub Apps": both settings under Administration alone.
     "adapters.settings._field": {"administration": R}, "adapters.settings.branch_rules": {"metadata": R},
-    "adapters.settings._body": {"checks": R, "statuses": R, "deployments": R},
     "adapters.settings.workflow_runs": {"actions": R},               # a commit's Actions runs (issue 1930)
+    "adapters.settings.rulesets": {"metadata": R}, "adapters.settings._body": {"checks": R, "statuses": R, "deployments": R},
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -179,6 +179,7 @@ SITES = {
     "adapters.view.create": 1,
     "adapters.settings._field": 1, "adapters.settings.branch_rules": 1, "adapters.settings._body": 1,
     "adapters.settings.workflow_runs": 1,
+    "adapters.settings.rulesets": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
@@ -345,7 +346,8 @@ def effects_minted() -> dict:
 
 # Each step that mints a token: its entry; the permissions it mints, from `config/apps.json` as the step mints them; and
 # the reads and writes it makes through another token than the one it mints, each with the token.
-GRANT = ("adapters.settings._field", "adapters.settings.branch_rules", "adapters.settings._body")
+GRANT = ("adapters.settings._field", "adapters.settings.branch_rules", "adapters.settings.rulesets",
+         "adapters.settings._body")
 STEPS = {
     "the reader": (("harness.read", "step"),
                    lambda: read.wanted({"app": APPS["apps"]["reader"], "needs": APPS["needs"]}), {}),

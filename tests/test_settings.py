@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import pathlib
+import re
 import unittest
 
 from adapters import github, settings
@@ -33,6 +34,8 @@ SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
 STATUSES = "/repos/%s/commits/%s/status?per_page=100" % (REPO, SHA)
 DEPLOYMENTS = "/repos/%s/deployments?sha=%s&per_page=100" % (REPO, SHA)
 RUNS = "/repos/%s/actions/runs?head_sha=%s&per_page=100" % (REPO, SHA)
+# A permission and its level as a trial's `as` names them: `metadata: read`, say.
+PERMISSION = re.compile(r"\b([a-z_]+): (read|write)\b")
 
 
 class Word(str):
@@ -63,6 +66,28 @@ class Answers:
         if req["path"] != self.path:
             raise github.Unanswered("not this path")
         return {"status": self.status, "headers": dict(self.headers), "body": copy.deepcopy(self.body)}
+
+
+class Paths:
+    """A transport that answers each path it is given with its `(status, body)`, records what it was asked, and raises
+    for the rest."""
+
+    def __init__(self, answers: dict):
+        self.answers, self.asked = answers, []
+
+    def send(self, req):
+        self.asked.append((req["method"], req["path"]))
+        if req["path"] not in self.answers:
+            raise github.Unanswered("not this path")
+        status, body = self.answers[req["path"]]
+        return {"status": status, "headers": {}, "body": copy.deepcopy(body)}
+
+
+def holds_only(who, minted: set) -> bool:
+    """Whether a trial's `as` is an App's or a workflow's token whose name states exactly the permissions `minted`,
+    `(permission, level)` pairs, and no other."""
+    name = who.get("name") if type(who) is dict and who.get("kind") in ("app", "workflow") else None
+    return type(name) is str and set(PERMISSION.findall(name)) == minted
 
 
 def recorded_ruleset() -> dict:
@@ -492,6 +517,24 @@ class CommitReports(unittest.TestCase):
             self.assertEqual(len(asked.asked), 1, read)
 
 
+class Grant(unittest.TestCase):
+    def test_the_push_grant_asks_the_rulesets_after_default_setup_and_before_a_branchs_rules(self):
+        # Decision 0239's ruleset row, as decision 9999 amends it (issue 1967): the grant reads them and refuses first.
+        from guards import grant
+        from harness import push_loop
+        work = RULES.replace("/main?", "/work?")
+        for listed, code, asked in (
+                ((200, [ruleset(enforcement="evaluate", source="Organization")]), grant.EVALUATED, [SCAN, LISTED]),
+                ((200, [ruleset()] * 100), "rulesets_unreadable", [SCAN, LISTED]),
+                ((403, []), "rulesets_unreadable", [SCAN, LISTED]),
+                # Rulesets that pass: the branches' rules come next, the default branch's and then the work branch's.
+                ((200, [ruleset(), ruleset("tag")]), "branch_rules_unreadable", [SCAN, LISTED, RULES, work])):
+            answers = Paths({SCAN: (200, {"state": "not-configured"}), LISTED: listed, RULES: (200, [])})
+            self.assertEqual(push_loop.granted(answers, REPO, "main", "work", (SHA,)), code, listed)
+            self.assertEqual(answers.asked, [("GET", path) for path in asked], listed)
+        self.assertIn("includes_parents=true", LISTED)
+
+
 class Waiting(unittest.TestCase):
     """Rules that wait on reads not built yet, each expected to fail until its part lands. A stub can pass each, so the
     part that builds a rule rewrites its test to drive the rule, never only takes `@pending` off."""
@@ -519,18 +562,14 @@ class Waiting(unittest.TestCase):
         self.assertEqual([settings.branch_rules(github.Replay([e]), canary(), "main")[1] for e in found[:1]], [None])
 
     @pending
-    def test_the_push_grant_asks_the_rulesets(self):
-        # Decision 0239: the grant refuses on a ruleset in evaluate mode once the push loop asks for them (issue 1967).
-        from harness import push_loop as loop
-        self.assertIn("rulesets", loop.granted.__code__.co_names)
-
-    @pending
     def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
-        # Decision 0239: that the list names a ruleset in evaluate mode to a token with `metadata: read` alone is
-        # GitHub's documented word until a trial records it.
+        # Decision 9999: that the list names a ruleset in evaluate mode to a token holding only the grant's need for it
+        # is GitHub's documented word until trial P-110 records it, read with such a token.
+        need = json.loads((ROOT / "config" / "apps.json").read_text())["needs"]["read:grant.rules"]
         found = [e for path in sorted((ROOT / "trials").glob("P-*.json"))
                  for e in json.loads(path.read_text()).get("exchanges", [])
-                 if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rulesets?" % canary())]
+                 if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rulesets?" % canary())
+                 and holds_only((e.get("request") or {}).get("as"), {(need["permission"], need["level"])})]
         self.assertIn(("branch", "evaluate"), [pair for e in found[:1]
                                                for pair in settings.rulesets(github.Replay([e]), canary())[0] or ()])
 

@@ -9,6 +9,7 @@ ORDERED = ('tests.test_harness.PushLoop.test_the_checks_before_the_first_write_a
 GRANT = ('tests.test_harness.PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins',)
 JUDGED = ('tests.test_harness.PushLoop.test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing',)
 OWN = ('tests.test_harness.PushLoop.test_the_factorys_own_apps_are_actions_and_each_app_the_configuration_names',)
+RULESETS = ('tests.test_settings.Grant.test_the_push_grant_asks_the_rulesets_after_default_setup_and_before_a_branchs_rules',)
 LOOP_PY = 'harness/push_loop.py'
 
 TARGETS = (LOOP_PY,)
@@ -206,4 +207,14 @@ MUTANTS = [
     ("a commit's statuses are judged as none", LOOP_PY,
      'grant.reported(suites, statuses, deployers, apps)',
      'grant.reported(suites, 0, deployers, apps)', GRANT),
+    # The rulesets, read after default setup and before a branch's rules (decision 9999; issue 1967).
+    ("the rulesets are not read", LOOP_PY,
+     '    listed, why = settings.rulesets(reader, repo)\n',
+     '    listed, why = (), None\n', RULESETS),
+    ("the rulesets are read and not judged", LOOP_PY,
+     '    why = why or grant.evaluated(listed)\n',
+     '    why = why\n', RULESETS),
+    ("the rulesets are read after a branch's rules", LOOP_PY,
+     '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n    if why is not None:\n        return why\n    for branch in (base, work):\n        rules, why = settings.branch_rules(reader, repo, branch)\n        why = why or grant.refusal(rules, scan, ACTIONS)\n        if why is not None:\n            return why\n',
+     '    for branch in (base, work):\n        rules, why = settings.branch_rules(reader, repo, branch)\n        why = why or grant.refusal(rules, scan, ACTIONS)\n        if why is not None:\n            return why\n    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n    if why is not None:\n        return why\n', RULESETS),
 ]
