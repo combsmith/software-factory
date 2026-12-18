@@ -3035,6 +3035,34 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(job.case_fault(spaced), "issue_unreadable")
         self.assertIsNone(job.case_fault(held))
 
+    def test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is(self):  # issue 2170
+        from harness import eval as job, task
+        from harness.eval import run as step
+        case, live = self.reviewed()
+        intent = {"permitted_effects": ["push_commits", "open_pull_request"]}
+        named = ("role", "intent", "content_id")
+        # The Kernel's admit at a commit an earlier opening pushed, and at the first opening, with no branch yet.
+        for example in ("issue-decision.json", "issue-decision.the-first-opening-run.json"):
+            kernel = json.loads((ROOT / "examples" / example).read_text())["admit"]
+            facts = dict(case["facts"], branch_head=kernel["branch_head"], base_head=kernel.get("base_head", "b" * 40))
+            seen = []
+
+            def building(admit, *given):
+                seen.append(admit)
+                raise task.Refused("seen")
+            with mock.patch.object(step.tasks, "from_admission", building), self.assertRaises(job.Stop):
+                reviewed(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0))(
+                    dict(case, intent=task.OPENING, facts=facts))
+            admit, = seen
+            self.assertEqual({k: v for k, v in admit.items() if k not in named},
+                             {k: v for k, v in kernel.items() if k not in named}, example)
+            self.assertEqual(task.permitted(admit, intent), task.permitted(kernel, intent), example)
+        # Another Intent's admit is told no head.
+        seen = []
+        with mock.patch.object(step.tasks, "from_admission", building), self.assertRaises(job.Stop):
+            reviewed(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0))(case)
+        self.assertEqual(sorted(seen[0]), sorted(named))
+
     def test_a_cli_with_no_answer_is_the_engines_and_closes_the_gate(self):  # decision 0121
         from harness import eval as job
         from harness.eval import run as step

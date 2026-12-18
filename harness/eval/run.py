@@ -152,6 +152,12 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         calls.clear()
         facts = case["facts"]
         admit = {"role": case["role"], "intent": case["intent"], "content_id": facts.get("content_id")}
+        # An opening is admitted at its branch's head as the Kernel admits a live one: none, with the base's head, for
+        # the first (issue 2170).
+        if case["intent"] == tasks.OPENING:
+            admit["branch_head"] = facts.get("branch_head")
+            if admit["branch_head"] is None:
+                admit["base_head"] = facts.get("base_head")
         # The issue a change serves, as a live Run reads it (adapters/texts.py), where the case holds one (decision 0110).
         texts = [{"id": "issue:%d" % case["issue"]["number"], "by": case["issue"]["by"], "body": case["issue"]["body"]}] \
             if "issue" in case else []

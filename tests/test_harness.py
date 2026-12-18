@@ -215,7 +215,8 @@ class Task(unittest.TestCase):
             self.assertEqual(task.permitted(admit, intent), kinds, admit)
         # The push is taken out by its kind, wherever it stands, and nothing is added.
         at = {"intent": "open-pull-request", "branch_head": "a" * 40}
-        for kinds, left in ((["open_pull_request", "push_commits"], ["open_pull_request"]), (["push_commits"], [])):
+        for kinds, left in ((["open_pull_request", "push_commits"], ["open_pull_request"]), (["push_commits"], []),
+                            (["submit_review", "push_commits", "open_pull_request"], ["submit_review", "open_pull_request"])):
             self.assertEqual(task.permitted(at, {"permitted_effects": kinds}), left, kinds)
         self.assertEqual(intent["permitted_effects"], ["push_commits", "open_pull_request"])
         # The Task a pass record's Decision admits is held to it as `apply` is.
