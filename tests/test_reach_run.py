@@ -433,19 +433,23 @@ class Run(unittest.TestCase):
         broken = "    def __init__(self, *args):\n        raise TypeError(args)\n\n    def test_it(self):\n        pass\n"
         case = ("import unittest\n\n\nclass Case(unittest.TestCase):\n" + broken + "\n\nclass Suite(unittest.TestSuite):\n"
                 "    def __init__(self):\n        super().__init__([Case('test_it')])\n\n\nclass Plain:\n    @staticmethod\n"
-                "    def suite():\n        return Suite()\n")
+                "    def suite():\n        return Suite()\n\n    def bare():\n        return Suite()\n")
         inner = "".join("    " + line if line else line for line in broken.splitlines(True))
         held = "import unittest\n\n\nclass Holder:\n    import tests.test_case as group\n\n    class Case(unittest.TestCase):\n" + inner
         # A load_tests hook's name is read in its module, where os is the module's own holder, not the library's.
         rel = ("import sys\nimport unittest\n\n\nclass os:\n    class PathLike(unittest.TestCase):\n" + inner +
-               "\n\ndef load_tests(loader, tests, pattern):\n    return loader.loadTestsFromName('os.PathLike', sys.modules[__name__])\n")
+               "\n\ndef load_tests(loader, tests, pattern):\n    sys.argv[-1] = 'os.PathLike'\n"
+               "    return loader.loadTestsFromName('os.PathLike', sys.modules[__name__])\n")
         # A module whose first import fails is red, though a second import would pass.
-        flaky = ("import os\nimport unittest\n\nif not os.path.exists('flaked'):\n    open('flaked', 'w').close()\n"
-                 "    import no_such_dependency_xyz\n\n\nclass Case(unittest.TestCase):\n    def test_it(self):\n        pass\n")
+        flaky = ("import os\nimport unittest\n\nfirst = not os.path.exists('flaked')\nwith open('flaked', 'a') as seen:\n"
+                 "    seen.write('ran\\n')\nif first:\n    import no_such_dependency_xyz\n\n\n"
+                 "class Case(unittest.TestCase):\n    def test_it(self):\n        pass\n")
+        prefix = ("import unittest\n\nunittest.defaultTestLoader.testMethodPrefix = 'check_'\n\n\n"
+                  "class Case(unittest.TestCase):\n    def check_bad(self):\n        self.fail('bad')\n")
         files = {"tests/__init__.py": "class test_gone:\n    pass\n\n\nclass test_lost:\n    pass\n",
                  "tests/test_gone.py": "len(1)\n", "tests/test_lost.py": "import no_such_dependency_xyz\n",
                  "tests/test_mix.py": mixin, "tests/test_case.py": case, "tests/test_held.py": held, "tests/test_rel.py": rel,
-                 "tests/test_flaky.py": flaky, "tests/test_pkg/__init__.py": "from . import test_mix\nlen(1)\n",
+                 "tests/test_flaky.py": flaky, "tests/test_prefix.py": prefix, "tests/test_pkg/__init__.py": "from . import test_mix\nlen(1)\n",
                  "tests/test_pkg/test_mix.py": mixin, "tests/test_dep/__init__.py": "from . import test_mix\nimport no_such_dependency_xyz\n",
                  "tests/test_dep/test_mix.py": mixin,
                  "tests/test_group.py": "def load_tests(loader, tests, pattern):\n    return loader.loadTestsFromName('tests.test_mix.Mixin')\n"}
@@ -458,10 +462,11 @@ class Run(unittest.TestCase):
             for test in ("tests.test_gone", "tests.test_lost", "tests.test_flaky", "tests.test_pkg.test_mix.Mixin",
                          "tests.test_dep.test_mix.Mixin", "tests.test_held.Holder.Case", "tests.test_held.Holder.Case.test_it",
                          "tests.test_held.Holder.group", "tests.test_rel", "tests.test_case.Suite", "tests.test_case.Plain.suite",
-                         "tests.test_group"):
+                         "tests.test_case.Plain.bare", "tests.test_group", "tests.test_prefix"):
                 with self.subTest(test=test):
                     status, output = reach_run.run_one(pathlib.Path(at), test, 60)
                     self.assertNotIn(status, (0, None), output)  # red, not cut
+            self.assertEqual((pathlib.Path(at) / "flaked").read_text(), "ran\n")  # a failed import is made once
 
     def test_a_session_already_gone_still_gives_the_runs_status(self):
         with tree({}) as at, mock.patch.object(reach_run.os, "killpg", side_effect=ProcessLookupError):

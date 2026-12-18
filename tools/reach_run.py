@@ -45,6 +45,8 @@ UNITTEST = """import inspect, os, sys, types
 sys.path.append(os.getcwd())
 import unittest
 
+GIVEN = sys.argv[-1]  # the name reach gave, read before any test's code runs
+
 
 def no_case(name):
     # Read as unittest reads it, before it loads, so nothing named is called and no failed import is made twice.
@@ -62,21 +64,26 @@ def no_case(name):
             held, parent = getattr(held, part), held
     except Exception:
         return False
-    method = isinstance(parent, type) and isinstance(inspect.getattr_static(parent, parts[-1], None), types.FunctionType)
+    found = inspect.getattr_static(parent, parts[-1], None) if isinstance(parent, type) else None
+    method = isinstance(found, types.FunctionType) and found.__code__.co_argcount > 0  # one that needs an instance
     judged = held if isinstance(held, type) else parent if method else None
     return judged is not None and not issubclass(judged, (unittest.TestCase, unittest.TestSuite))
 
 
-class Loader(unittest.TestLoader):
-    def loadTestsFromName(self, name, module=None):
-        if name == sys.argv[-1] and no_case(name):  # the name reach gave, not one a hook asks, in its module or not
-            def skipped():
-                raise unittest.SkipTest("not a TestCase")
-            return self.suiteClass([unittest.FunctionTestCase(skipped, description=name)])
-        return super().loadTestsFromName(name, module)
+loader = unittest.defaultTestLoader  # the one a test's module may set, as on main
+load = loader.loadTestsFromName
 
 
-unittest.main(module=None, testLoader=Loader())
+def judged(name, module=None):
+    if name == GIVEN and no_case(name):  # the name reach gave, not one a hook asks, in its module or not
+        def skipped():
+            raise unittest.SkipTest("not a TestCase")
+        return loader.suiteClass([unittest.FunctionTestCase(skipped, description=name)])
+    return load(name, module)
+
+
+loader.loadTestsFromName = judged
+unittest.main(module=None)
 """
 # The only names of the environment the head's tests are given, beside AS_THE_SHARDS and a TMPDIR of their own.
 PASSED = ("PATH", "HOME", "LANG", "LC_ALL")
