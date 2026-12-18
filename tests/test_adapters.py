@@ -13115,7 +13115,7 @@ class ClosedList(unittest.TestCase):
             return found + [again]
         self.assertEqual([n["number"] for n in self.listed(one())], [150])
         self.assertEqual([n["number"] for n in self.listed(one(number=1))], [1])     # the least number GitHub gives
-        for change in ({"total": True}, {"total": 1.0}, {"number": 0}, {"number": -1}):
+        for change in ({"total": True}, {"total": 1.0}, {"number": 0}, {"number": -1}, {"number": True}):
             with self.subTest(change):
                 self.skips(one(**change), moved=False)
 

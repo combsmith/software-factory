@@ -534,6 +534,8 @@ MUTANTS = [
      'type(page.get("totalCount")) is not int or ', '', LIST_COUNTED),
     ("a closed pull request numbered 0 is listed", 'adapters/closed.py',
      'node["number"] < 1', 'node["number"] < 0', LIST_COUNTED),
+    ("a closed pull request numbered by a flag is listed", 'adapters/closed.py',
+     'type(node.get("number")) is not int', 'not isinstance(node.get("number"), int)', LIST_COUNTED),
     ("a closed pull request numbered 1 is refused", 'adapters/closed.py',
      'node["number"] < 1', 'node["number"] <= 1', LIST_COUNTED),
     ("a closed pull request numbered below 0 is listed", 'adapters/closed.py',
