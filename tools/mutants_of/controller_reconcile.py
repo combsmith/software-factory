@@ -219,7 +219,7 @@ MUTANTS = [
      'if 0 <= (then - c).total_seconds() <= LATE]', 'if (then - c).total_seconds() <= LATE]', ITEM_HOUR),
     # Issue 2212: the hour is no shorter than the queue act's job.
     ('the hour is shorter than the queue act\'s job', 'controller/reconcile.py',
-     'LATE = 60 * 60  ', 'LATE = 60 * 9  ', QUEUE_HOUR),
+     'LATE = 60 * 60  ', 'LATE = 59  ', QUEUE_HOUR),
     ('a write is matched by its item in the order it was seen', 'controller/reconcile.py',
      'for n in sorted(places, key=lambda n: _stamp(writes[n]["at"])):', 'for n in places:', ITEM_HOUR),
     ('a write spends the newest credit it fits', 'controller/reconcile.py',

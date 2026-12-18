@@ -6444,9 +6444,13 @@ class Workflows(unittest.TestCase):
             self.assertTrue(caught(check_workflows.shim_problems("other.yml", "name: x\non:\n  pull_request:\njobs:\n" + text),
                                    "which only queue-job.yml names"), text)
 
-    def test_the_hour_an_item_credit_is_kept_is_no_shorter_than_the_queue_acts_job(self):  # issue 2212, decision 1996
+    def test_the_hour_an_item_credit_is_kept_is_no_shorter_than_the_queue_acts_job(self):  # issue 2212, decision 2214
         # Only a queue act's Run vouches for an enqueue or a dequeue (decision 1966); its hour covers its job's limit.
-        limit = re.search(r"^  queue:\n(?:    .*\n)*?    timeout-minutes: ([0-9]+)\n", check_workflows.QUEUE_JOB_FILE, re.M)
+        # The job is read under `jobs:` alone, and waits on none, so nothing but a wait runs before it.
+        job = re.match(r"  queue:\n((?:    .*\n)*)", check_workflows.QUEUE_JOB_FILE.split("\njobs:\n", 1)[1])
+        self.assertIsNotNone(job)
+        self.assertNotRegex(job.group(1), r"(?m)^    needs:")
+        limit = re.search(r"(?m)^    timeout-minutes: ([0-9]+)$", job.group(1))
         self.assertIsNotNone(limit)
         self.assertLessEqual(60 * int(limit.group(1)), reconcile.LATE)
 

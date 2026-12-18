@@ -7,10 +7,10 @@ Status: accepted. 2026-12-18, the Solution Architect; issue 2212 (controller: LA
 | What | Decided |
 |---|---|
 | The hour | `LATE` stays an hour. It bounds only an item credit, an enqueue's or a dequeue's, which only a Run of a queue act earns (decision 1966). That Run's one writing job is `queue`, at ten minutes. |
-| The bound | The `queue` job's limit, in minutes, times sixty is no more than `LATE`. A test holds it, reading the job from the text `tools/check_workflows.py` holds `.github/workflows/queue-job.yml` to. |
+| The bound | The `queue` job waits on no other job, and its limit, in minutes, times sixty is no more than `LATE`. A test holds both, reading the job under `jobs:` in the text `tools/check_workflows.py` holds `.github/workflows/queue-job.yml` to. |
 | Not the bound | The `run`, `verify` and `apply` jobs of `.github/workflows/run-jobs.yml`, and the pass job: no write of theirs is matched by its item. |
 
-Limits: the slack past the job's limit is all that covers a wait for a runner or in the item's lane; past it a real write alarms, as decision 1996's Limits accept. The hour moves if the `queue` job's limit passes it, if the queue act gains a job before its write, or if another Run may vouch for a write matched by its item.
+Limits: the slack past the job's limit is all that covers a wait for a runner or in the item's lane, which a Role's Run on the same item can hold for as long as its own jobs' limits; past it a real write alarms, as decision 1996's Limits accept. The test reads `main`, so a raised limit binds the Release only from the next cut. The hour moves if the `queue` job's limit passes it, if the queue act gains a job before its write, or if another Run may vouch for a write matched by its item.
 
 ## Why
 
