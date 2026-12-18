@@ -13468,6 +13468,11 @@ class ClosedWalk(unittest.TestCase):
                          {"2026-12-16": 680, "2026-12-15": 1440, "2026-12-14": 1440,
                           "2026-12-13": closed.PAST_BOUND, "2026-12-12": closed.PAST_BOUND})
         self.assertEqual(len(listed.asked), 51)
+        # The bound is the last node's update, not its end: merged on 12-01, it still leaves 12-13 past the bound.
+        listed = Listed(range(5001, 0, -1), minutes("2026-12-16T11:19:00Z", 5001))
+        listed.nodes[4999].update(closedAt="2026-12-01T00:00:00Z", mergedAt="2026-12-01T00:00:00Z")
+        self.assertEqual(closed.ended(listed, FACTORY, ["2026-12-13", "2026-12-12"], sleep=self.fail),
+                         {"2026-12-13": closed.PAST_BOUND, "2026-12-12": closed.PAST_BOUND})
         # The 50th page crosses 12-14's first second: read past it, 12-14 is whole.
         crossed = closed.ended(Listed(range(5001, 0, -1), minutes("2026-12-17T11:18:00Z", 5001)), FACTORY,
                                ["2026-12-14", "2026-12-13"], sleep=self.fail)

@@ -670,6 +670,10 @@ MUTANTS = [
      '                    out[date] = unanswered\n', '                    raise\n', WALK_ITEM),
     ("the bound is told by its page's first update read", 'adapters/closed.py',
      '            last = node["updatedAt"]\n', '            last = page["nodes"][0]["updatedAt"]\n', WALK_PAST),
+    # Issue 2090: the bound is the last node's update, which may be later than its end.
+    ("the bound is told by the last node's end", 'adapters/closed.py',
+     'return _unmoved(transport, repo, count, head, found), last',
+     'return _unmoved(transport, repo, count, head, found), node.get("mergedAt") or node["closedAt"]', WALK_PAST),
     ("the closed list is walked back to the last date given", 'adapters/closed.py',
      'min(since for since, _ in spans.values())', 'list(spans.values())[-1][0]', WALK_ONCE),
     ("a date whose diff is refused reads its other items", 'adapters/closed.py',
