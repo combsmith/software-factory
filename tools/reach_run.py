@@ -40,7 +40,53 @@ SECONDS = 300           # for the export
 BINDINGS = 8            # the modules a base's name is read through
 ANY = (None, None)      # a base past the modules of the tree read: any test, any change
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
-UNITTEST = "import os, sys\nsys.path.append(os.getcwd())\nimport unittest\nunittest.main(module=None)\n"
+# A selected class that is no TestCase is skipped, not red (issue 2136).
+UNITTEST = """import inspect, os, sys, types
+sys.path.append(os.getcwd())
+import unittest
+
+GIVEN = sys.argv[-1]  # the name reach gave, read before any test's code runs
+
+
+def no_case(name):
+    # Read as unittest reads it, before it loads, so nothing named is called and no failed import is made twice.
+    parts = name.split(".")
+    for end in range(len(parts), 0, -1):
+        try:
+            held = __import__(".".join(parts[:end]))
+            break
+        except ModuleNotFoundError as missing:
+            if not (".".join(parts[:end]) + ".").startswith(str(missing.name) + ".") or end == 1:
+                raise  # a module the name holds failed, not the name itself
+    parent = None
+    try:
+        for part in parts[1:]:
+            held, parent = getattr(held, part), held
+    except Exception:
+        return False
+    found = inspect.getattr_static(parent, parts[-1], None) if isinstance(parent, type) else None
+    code = found.__code__ if isinstance(found, types.FunctionType) else None
+    # One that needs an instance: a positional argument with no default, or *args, as a decorator's wrapper takes.
+    method = code is not None and (code.co_argcount > len(found.__defaults__ or ()) or code.co_flags & inspect.CO_VARARGS)
+    judged = held if isinstance(held, type) else parent if method else None
+    return judged is not None and not issubclass(judged, (unittest.TestCase, unittest.TestSuite))
+
+
+loader = unittest.defaultTestLoader  # the one a test's module may set, as on main
+load = loader.loadTestsFromName
+
+
+def judged(name, module=None):
+    if name == GIVEN and no_case(name):  # the name reach gave, not one a hook asks, in its module or not
+        def skipped():
+            raise unittest.SkipTest("not a TestCase")
+        return loader.suiteClass([unittest.FunctionTestCase(skipped, description=name)])
+    return load(name, module)
+
+
+loader.loadTestsFromName = judged
+unittest.main(module=None)
+"""
 # The only names of the environment the head's tests are given, beside AS_THE_SHARDS and a TMPDIR of their own.
 PASSED = ("PATH", "HOME", "LANG", "LC_ALL")
 OUTPUT_BYTES = 1 << 20  # what is read of a run's output

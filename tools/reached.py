@@ -29,9 +29,10 @@ RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", "tools/walk.py", "t
 NARROW = ("docs/", ".claude/skills/")
 NARROW_NAMES = ("AGENTS.md", "CLAUDE.md", "README.md")
 # The files outside tests/ that load modules by name, each with the folders of what it may load so (tools/mutants.py its
-# files of mutants, tools/verify.py its checks, tools/untested.py any). Any other reaches every mutant until it is named
-# here.
-BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tools/",), "tools/untested.py": ("",)}
+# files of mutants, tools/verify.py its checks, tools/untested.py any, tools/reach_run.py tests). Any
+# other reaches every mutant until named here.
+BY_NAME = {"tools/mutants.py": ("tools/mutants_of/",), "tools/verify.py": ("tools/",), "tools/untested.py": ("",),
+           "tools/reach_run.py": ("tests/",)}
 LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pydoc")     # tools/check_writes.py's
 # What loads by name without an import: text run as code (tools/verify.py's RUNS_TEXT) and the builtins' own table.
 BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
