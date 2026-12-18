@@ -547,8 +547,8 @@ class FirstTests(unittest.TestCase):
                                                 "    def test_b(self):\n        pass\n\n    async def test_c(self):\n"
                                                 "        check_x.run()\n\n    def test_d(self):\n        Base.test_a(self)\n\n"
                                                 "    def test_e(self):\n        again(self)\n\n    def test_f(self):\n"
-                                                "        Helper().test_v()\n\n\nclass Apps(Base):\n    pass\n\n\n"
-                                                "def again(self):\n    Base.test_a(self)\n\n\nclass Helper(unittest.TestCase):\n"
+                                                "        via()\n\n\nclass Apps(Base):\n    pass\n\n\ndef again(self):\n    Base.test_a(self)\n\n\n"
+                                                "def via():\n    Helper().test_v()\n\n\nclass Helper(unittest.TestCase):\n"
                                                 "    def test_v(self):\n        check_x.run()\n"})
         self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),    # through its bases alone, none reaches
                          ("tests.test_other.Reads", "tests.test_tools.Base", "tests.test_tools.Mid",

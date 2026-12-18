@@ -382,4 +382,6 @@ MUTANTS = [
     ("a case at the top carries no change to a method of a slow class", "tools/untested.py",
      "and top.name not in near | own and", "and top.name not in near | own | {key[1] for key in cases if key[0] == name} and",
      SLOW_HELD),
+    ("a method of a slow class reaches the change through one helper at most", "tools/untested.py",
+     "grown, near = bool(more), near | more", "grown, near = False, near | more", SLOW_HELD),
 ]
