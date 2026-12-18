@@ -27,3 +27,5 @@ Most later Runs land no check run, so their heads are never read and their outco
 | A head longer than a commit is not kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps a head with a character past a commit" |
 | A head of capitals is not kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps a head of capitals" |
 | A head one character short is not kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps a head one character short" |
+| A head of letters past hex is not kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps a head of letters past hex" |
+| The head kept is its one read's, taken before any Effect | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps the head of a later read" |

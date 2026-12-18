@@ -2179,7 +2179,7 @@ class Job(unittest.TestCase):
 
         def read():
             facts = the_facts(state="closed") if refusing else given or the_facts()
-            return (facts, head, runs() if records is None else records,
+            return (facts, head.pop(0) if isinstance(head, list) else head, runs() if records is None else records,
                     support.context(active_runs=1) if context is None else context, diff)
 
         def diff():
@@ -2222,15 +2222,15 @@ class Job(unittest.TestCase):
 
     def test_a_record_keeps_the_head_read_only_on_the_content_admitted(self):  # issue 2064, decision 2201
         # The commit apply read is kept where its read found the content admitted, written or refused.
-        for over in ({}, {"refusing": True}, {"mint_refuses": "token_refused"}):
+        for over in ({}, {"refusing": True}, {"mint_refuses": "token_refused"}, {"head": [HEAD, "b" * 40]}):
             record, ended, calls = self.go(result(), **over)
-            self.assertEqual(record.get("head"), HEAD, over)
+            self.assertEqual(record.get("head"), HEAD, over)     # the head of its one read, never a later one
         # None on content that moved, by the facts or by the diff's bytes, or unread; none from a head no full commit.
         moved = the_facts(state="closed", content_id="sha256:bbbb")   # refused as closed, before its content is told
         for over in ({"facts": the_facts(content_id="sha256:bbbb")}, {"facts": the_facts(content_id=None)},
                      {"facts": moved},
                      {"change": b""}, {"head": HEAD.upper()}, {"head": HEAD[:39]}, {"head": HEAD + "0"},
-                     {"head": None}, {"head": 7}):
+                     {"head": "g" * 40}, {"head": None}, {"head": 7}):
             record, ended, calls = self.go(result(), **over)
             self.assertNotIn("head", record, over)
         self.assertEqual(self.go(result(), change=b"")[1]["reason"], "content_moved")

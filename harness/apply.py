@@ -706,12 +706,13 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
                   "findings": [], "rulings": []}
         return record, _ended(admit, ("environment", "result_unreadable"))
     seen = read()
-    record, ended = _job(admit, result, seen, write, mint, role, config, now, held, work)
     # The commit apply read is kept only where its read found the content the Run was admitted on (issue 2064): the
-    # record's word, not checked. A diff read as other bytes moved that content, and keeps none.
-    if seen[0].get("content_id") == admit["content_id"] and type(seen[1]) is str and HEAD.fullmatch(seen[1]) \
-            and ended.get("reason") != "content_moved":
-        record = dict(record, head=seen[1])
+    # record's word, not checked. Taken before Effects; a diff read as other bytes moved that content, and keeps none.
+    kept = seen[1] if seen[0].get("content_id") == admit["content_id"] and type(seen[1]) is str \
+        and HEAD.fullmatch(seen[1]) else None
+    record, ended = _job(admit, result, seen, write, mint, role, config, now, held, work)
+    if kept is not None and ended.get("reason") != "content_moved":
+        record = dict(record, head=kept)
     return record, ended
 
 
