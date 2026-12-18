@@ -18759,17 +18759,23 @@ class Mutants(unittest.TestCase):
                         and read(n.value) for t in getattr(n, "targets", [getattr(n, "target", None)])
                         if isinstance(t, ast.Name) or (isinstance(t, ast.Attribute) and dotted(t.value) == "self")}
 
-            def sets(function) -> set:
-                return {dotted(t) for n in ast.walk(function) if isinstance(n, ast.Assign) and not read(n.value)
-                        for t in n.targets if isinstance(t, ast.Attribute) and dotted(t.value) == "self"}
+            def reset(function, line: int) -> set:
+                """The names on self a function's own top statements last set to a constant before a line. Missed, and
+                so marked: one reset in a tuple or with an annotation."""
+                last = {}
+                for n in function.body:
+                    if isinstance(n, ast.Assign) and n.lineno < line:
+                        last.update((dotted(t), isinstance(n.value, ast.Constant)) for t in n.targets
+                                    if isinstance(t, ast.Attribute) and dotted(t.value) == "self")
+                return {name for name, constant in last.items() if constant}
 
             def measures(function, kept: set) -> bool:
                 """Whether a helper or test subtracts one clock reading from another, or judges a spend. A poll to a deadline
                 fails only on a hang (record 0027). Missed: a helper returning a reading for its caller to subtract."""
-                # `kept`: what any method of the test's class holds on self, less what this one sets to no reading.
-                held = holds(function) | (kept - sets(function))
+                # `kept`: what any method of the test's class holds on self, less what this one sets to a constant first.
                 return any((isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub)
-                            and all(read(side) or dotted(side) in held for side in (n.left, n.right)))
+                            and all(read(side) or dotted(side) in holds(function) | (kept - reset(function, n.lineno))
+                                    for side in (n.left, n.right)))
                            or (isinstance(n, ast.Call) and clocked(n)) for n in ast.walk(function))
 
             def timed_in(function, own: dict, kept: set, seen: set) -> bool:
@@ -18852,6 +18858,18 @@ class Mutants(unittest.TestCase):
                 def stop(self):
                     self.end = time.monotonic()
 
+                def mark(self):
+                    self.now = time.monotonic()
+
+                def lap(self):
+                    spent = self.now - self.begun
+                    self.begun = self.now
+                    return spent
+
+                def copied(self):
+                    self.begun = self.now
+                    return self.end - self.begun
+
                 def gap(self, start):
                     return time.monotonic() - start
 
@@ -18879,6 +18897,18 @@ class Mutants(unittest.TestCase):
 
                 def test_subtracting_two_held_by_set_up(self):
                     self.assertLess(self.ended - self.begun, 1)
+
+                def test_a_lap_that_keeps_a_reading(self):
+                    self.lap()
+
+                def test_a_reading_copied_before_it_is_subtracted(self):
+                    self.copied()
+
+                def test_a_reset_in_a_dead_branch_or_after(self):
+                    if False:
+                        self.begun = 0
+                    self.assertLess(self.ended - self.begun, 1)
+                    self.ended = None
 
                 def test_subtracting_two_set_to_no_reading(self):
                     self.begun = 2
@@ -18909,7 +18939,10 @@ class Mutants(unittest.TestCase):
                                                                   "test_helper_through_a_helper", "test_judged",
                                                                   "test_held_on_self", "test_held_by_another_method",
                                                                   "test_subtracting_two_held_on_self",
-                                                                  "test_subtracting_two_held_by_set_up")})
+                                                                  "test_subtracting_two_held_by_set_up",
+                                                                  "test_a_lap_that_keeps_a_reading",
+                                                                  "test_a_reading_copied_before_it_is_subtracted",
+                                                                  "test_a_reset_in_a_dead_branch_or_after")})
         self.assertIn(("test_harness.py", "StructureCost", "test_a_long_dotted_chain_costs_no_more_than_its_length"), reads,
                       "a test timed through a helper of its class reads the clock")
         self.assertNotIn(("test_tools.py", "AppCleanUp", "test_a_signal_during_the_mint_says_a_token_may_be_live"), reads,
