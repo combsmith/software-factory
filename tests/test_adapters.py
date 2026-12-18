@@ -4133,9 +4133,10 @@ class Acceptance(unittest.TestCase):
         # cannot be read or has not finished, of the branch's issue or any other, since it may be the one that opened
         # this pull request on another issue's branch; a list of them not read whole.
         for given in (made(), dict(made(), named={27: [("r_01JA7Q", 37)]}), dict(made(), named={}),
-                      made([("r_01JA7Q", 37)]), made([("r_01JA7Q", 36), ("r_01JA7R", 36)]), made(unreadable=[36]),
-                      made(unreadable=[7]), made([("r_01JA7Q", 36)], unreadable=[7]), made(whole=False),
-                      made([("r_01JA7Q", 36)], whole=False)):
+                      dict(made(), named={27: [("r_01JA7Q", 36)]}), made([("r_01JA7Q", 37)]),
+                      made([("r_01JA7Q", 36), ("r_01JA7R", 36)]), made(unreadable=[36]),
+                      made([("r_01JA7Q", 36)], unreadable=[36]), made(unreadable=[7]),
+                      made([("r_01JA7Q", 36)], unreadable=[7]), made(whole=False), made([("r_01JA7Q", 36)], whole=False)):
             self.assertEqual(self.opened(made=given), (None, False), given)
         # With no record handed in at all, the opener's pull request is never bound: a caller cannot leave it out.
         self.assertIs(acceptance.bound(dict(self.OPENED, head={"ref": "factory-work/issue-36-1",
@@ -4161,12 +4162,14 @@ class Acceptance(unittest.TestCase):
         # which is no number. A branch of another shape or another repo; a Run of another issue that names it, or two;
         # an opening Run not read; the opener's account not known; no record handed in.
         elsewhere = dict(self.OPENED, head={"ref": "factory-work/issue-36-1", "repo": {"full_name": "o/fork"}})
-        untold = ((dict(self.OPENED, head=dict(self.OPENED["head"], ref="fix/a-thing")), self.OPENER, made()),
-                  (elsewhere, self.OPENER, made()), (self.OPENED, self.OPENER, made([("r_01JA7Q", 37)])),
+        ours = made([("r_01JA7Q", 36)])
+        untold = ((dict(self.OPENED, head=dict(self.OPENED["head"], ref="fix/a-thing")), self.OPENER, ours),
+                  (elsewhere, self.OPENER, ours), (self.OPENED, self.OPENER, made([("r_01JA7Q", 37)])),
                   (self.OPENED, self.OPENER, made([("r_01JA7Q", 36), ("r_01JA7R", 36)])),
-                  (self.OPENED, self.OPENER, made(unreadable={7})), (self.OPENED, self.OPENER, made(whole=False)),
+                  (self.OPENED, self.OPENER, made([("r_01JA7Q", 36)], unreadable={7})),
+                  (self.OPENED, self.OPENER, made([("r_01JA7Q", 36)], whole=False)),
                   (self.OPENED, self.OPENER, made()), (self.OPENED, self.OPENER, NOT_OPENED),
-                  (self.OPENED, acceptance.UNTOLD, made()), (self.OPENED, self.OPENER, None))
+                  (self.OPENED, acceptance.UNTOLD, ours), (self.OPENED, self.OPENER, None))
         for pull_, opener, given in untold:
             self.assertIs(acceptance.bound(pull_, opener, given), False, given)
             self.assertIsNone(acceptance.opened_for(pull_, opener, given), given)
@@ -4256,7 +4259,7 @@ class Acceptance(unittest.TestCase):
         for ref in ("factory-work/issue-036-1", "factory-work/issue-36-01", "factory-work/issue-0-1",
                     "factory-work/issue-36-0", "factory-work/issue-36", "factory-work/issue-36-1-2",
                     "factory-work/issue-36-1/x", "factory-work/issue-36-1\n", " factory-work/issue-36-1",
-                    "factory/issue-36-1", "factory-work/issue-\u0663-1", "", None, 36):
+                    "factory/issue-36-1", "factory-work/issue-\u0663\u0666-1", "", None, 36):
             self.assertEqual(self.opened(ref=ref, made=OPENED_36), (None, False), ref)
         # Nor does a branch of the Factory's shape in another repo.
         self.assertEqual(self.opened(repo="o/fork"), (None, False))

@@ -13,7 +13,7 @@ MUTANTS = [
      ' or opened.get("unreadable"):',
      ':', ('tests.test_adapters',)),
     ("two Runs naming one pull request bind it", 'adapters/acceptance.py',
-     '    if len(named) != 1 or any(served != issue', '    if any(served != issue', ('tests.test_adapters',)),
+     '    if len(named) != 1 or any(served != issue', '    if not named or any(served != issue', ('tests.test_adapters',)),
     ("an opener's pull request no Run names is bound by its branch", 'adapters/acceptance.py',
      '    if len(named) != 1 or any(', '    if len(named) > 1 or any(',
      ('tests.test_adapters.Acceptance.test_a_pull_request_the_factory_opens_is_bound_by_its_opening_run_as_well',)),
