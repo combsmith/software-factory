@@ -228,7 +228,8 @@ def _given(work, item: dict) -> bool:
     shaped = WORK_BRANCH.fullmatch(work["branch"]) if isinstance(work["branch"], str) else None
     if shaped is None:
         return False
-    # Each is first used after the mint, so a wrong type is refused here (issue 2133).
+    # A wrong type is refused before the mint (issue 2133): a push first uses these after it, and an opening's recovery
+    # would raise on them. What a contract says is the Role's, which `harness/push.py` holds as `judged.UNREADABLE`.
     head, contract = work["branch_head"], work["judged"]
     if not (callable(getattr(work["reader"], "send", None)) and type(work["runs"]) is dict
             and (head is None or isinstance(head, str) and sending.SHA.fullmatch(head) is not None)
