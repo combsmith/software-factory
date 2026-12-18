@@ -650,7 +650,14 @@ def _gh_words(words: list, valued: set) -> tuple:
     said, repo, i = [], None, 0
     while i < len(words):
         option, given, value = words[i].partition("=")
-        if option in valued and not given:
+        flags = words[i][1:] if words[i][:1] == "-" and words[i][1:2].isalpha() else ""
+        # A group of short flags, such as -iX POST: its first valued flag takes the group's rest, or the next word.
+        at = next((n for n, flag in enumerate(flags) if "-" + flag in valued), len(flags))
+        if 1 < len(flags) and at < len(flags):
+            option, value = "-" + flags[at], flags[at + 1:].removeprefix("=")
+            if not value:
+                value, i = (words[i + 1] if i + 1 < len(words) else ""), i + 1
+        elif option in valued and not given:
             value, i = (words[i + 1] if i + 1 < len(words) else ""), i + 1
         if option in ("-R", "--repo"):
             repo = value

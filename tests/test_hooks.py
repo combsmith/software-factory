@@ -2296,6 +2296,11 @@ class Identity(unittest.TestCase):
                         "release.yml/dispatches" % home, "gh api --method=POST $E",
                         "gh --hostname github.com api -X POST repos/%s/actions/workflows/release.yml/dispatches" % home,
                         api % ("o/r", "../../../../repos/%s/actions/workflows/release.yml" % home),
+                        # Short flags grouped: the valued one takes the next word, or the group's rest.
+                        "gh api -iX POST repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
+                        "gh api -XPOST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -iHX:y repos/%s/actions/workflows/release.yml/dispatches -X POST" % home,
+                        "gh workflow run -R=%s release.yml" % home, "gh workflow run release.yml -rR main %s" % home,
                         # A GH_REPO the command sets is not read, so the repository is unread.
                         "GH_REPO=o/r gh workflow run release.yml -R %s" % home, "GH_REPO=%s gh workflow run release.yml" % home):
             self.assertIn("release_dispatch", self.refused(command), command)
@@ -2315,7 +2320,9 @@ class Identity(unittest.TestCase):
                         "gh api -X PUT repos/%s/actions/workflows/ci.yml/enable" % home,
                         "gh api repos/%s/actions/workflows/release.yml/dispatches" % home,
                         "gh api -X POST repos/o/r/issues/5/comments -f body=actions/workflows/release.yml/dispatches",
-                        "gh api repos/o/r/issues/5/comments -fbody=actions/workflows/release.yml/dispatches"):
+                        "gh api repos/o/r/issues/5/comments -fbody=actions/workflows/release.yml/dispatches",
+                        "gh api -iX POST repos/o/r/actions/workflows/release.yml/dispatches", "gh workflow run -R=o/r release.yml",
+                        "gh workflow run -iR o/r release.yml"):
             self.assertEqual(self.codes(command), "", command)
         self.assertEqual(self.codes("gh workflow run release.yml", GH_REPO="o/r"), "")
         # The names the hook reads are the live workflow's file and name.
