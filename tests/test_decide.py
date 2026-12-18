@@ -1317,6 +1317,13 @@ class OnlyAPersonEnds(unittest.TestCase):
         for ids, unread in (([7], [7]), ([{"a": 1}, {"a": 1}], [{"a": 1}]), ([["T3"], "T3"], [["T3"]])):
             self.assertEqual(derive.unreadable_threads(facts(threads=[dict(thread(), id=i) for i in ids]), CONFIG),
                              unread, ids)
+        # A Decision names only the ids that are strings, and an id that is missing defers as well.
+        nameless = {k: v for k, v in thread(tid="T2").items() if k != "id"}
+        for threads, named in (([dict(thread(), id=7)], []), ([dict(thread(), id=None), thread(tid="T3"), thread(tid="T3")], ["T3"]),
+                               ([nameless], []), ([thread(tid="T3"), nameless], [])):
+            for queue in (False, True):
+                d = go(facts(queue=queue, reviews=APPROVED, threads=threads), REVIEWED)
+                self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", named), threads)
         # The other side: threads of different ids are read, each its own gate.
         d = go(facts(reviews=APPROVED, threads=[thread(tid="T3"), thread(tid="T2")]), REVIEWED)
         self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T3", "T2"]))
@@ -1550,6 +1557,10 @@ class OnlyAPersonEnds(unittest.TestCase):
         for first in (gone, dict(gone, resolved=True, resolved_by=dict(QUEUE_APP))):
             d = go(dict(expired, threads=[first, dict(rejected, id="T7")]), [old, fresh])
             self.assertEqual((d["reason"], d["evidence"]), ("thread_unreadable", ["T7"]), first)
+            # Nor is an id that is no string read for a mark: beside an expired thread, it defers as it does alone.
+            for odd in (["T7"], {"a": 1}):
+                d = go(dict(expired, threads=[first, dict(rejected, id=odd)]), [old, fresh])
+                self.assertEqual((d["reason"], d["evidence"]), ("thread_unreadable", []), odd)
         # What the Kernel was given is not changed by its reading.
         before = repr(expired)
         go(expired, [old, fresh])
