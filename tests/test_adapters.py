@@ -7968,6 +7968,7 @@ class PassRecords(unittest.TestCase):
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, last, size_in_bytes=len(last) + 1)))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, outcome_zip({}, "other.json"))))
         self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, pass_zip(b"not json"))))
+        self.assertIsNone(self.read(passes_listed([a_pass(20)]), pass_stored(20, pass_zip(b"[" * 1000000))))  # issue 2182
         self.assertIsNone(self.read(passes_listed([a_pass(20)], total=0), pass_stored(20, last)))
         other = dict(a_pass(20, path=".github/workflows/run.yml"), id="20")
         self.assertIsNone(self.read(passes_listed([other, a_pass(10)]), pass_stored(10, last)))

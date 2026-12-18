@@ -743,7 +743,8 @@ class PassFound(unittest.TestCase):
             passes.find(github.Replay([]), HOME, "main", "poller.yml", "p_0000AAA")
         alone = copy.deepcopy(listed)
         alone["response"]["body"] = {"total_count": 1, "workflow_runs": [a_pass(30)]}
-        for broken in (pass_stored(30, pass_zip(other), size_in_bytes=1), pass_stored(30, pass_zip(b"not json"))):
+        for broken in (pass_stored(30, pass_zip(other), size_in_bytes=1), pass_stored(30, pass_zip(b"not json")),
+                       pass_stored(30, pass_zip(b"[" * 1000000))):  # issue 2182
             with self.assertRaises(github.Unanswered):
                 passes.find(github.Replay([alone] + broken), HOME, "main", "poller.yml", "p_0000AAA")
         for answer in ({"status": 502, "headers": {}, "body": None}, {"status": 200, "headers": {}, "body": {}}):
