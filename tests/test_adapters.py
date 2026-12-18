@@ -13096,7 +13096,8 @@ class ClosedList(unittest.TestCase):
             found = self.pages()
             self.nodes(found, 0)[0].update(state=state, mergedAt=merged)
             self.skips(found, moved=False)
-        for field, at in (("closedAt", "2026-02-31T19:00:51Z"), ("updatedAt", "2026-12-32T19:00:55Z")):
+        for field, at in (("closedAt", "2026-02-31T19:00:51Z"), ("updatedAt", "2026-12-32T19:00:55Z"),
+                          ("mergedAt", "2026-02-31T19:00:51Z")):
             found = self.pages()     # a day the calendar has not got
             for page in (0, 2):
                 self.nodes(found, page)[0][field] = at
