@@ -1636,7 +1636,7 @@ class Simulation(unittest.TestCase):
             with self.assertRaises(world.Broken):
                 resolving(threads, asked)
 
-    def test_a_thread_the_queue_app_resolved_stays_closed_past_a_push_and_i11_allows_an_accepted_security_thread(self):
+    def test_i11_allows_a_review_again_past_a_push_while_an_accepted_security_thread_stands(self):
         # Issue 950, item 6.
         lens = {"kind": "lens", "name": "pr-review", "can_write": True}
         # I-11 lets a Lens's review be asked again on unchanged content past a push while a security Finding's thread
