@@ -40,14 +40,14 @@ MATCHES = {
     "role": {"review": (APPLIED, "submit_review"), "comment": (APPLIED, "comment"),
              "check_run": (APPLIED, "create_check_run")},
     # No Role resolves a thread, enqueues or dequeues: the queue App does, each the Kernel's act, recorded by its
-    # own Run (decision 1966), and credited only where it wrote (decision NNNN).
+    # own Run (decision 1966), and credited only where it wrote (decision 2219).
     "queue": {"resolution": (APPLIED, "resolve_thread"), "enqueue": (APPLIED, "enqueue"),
               "dequeue": (APPLIED, "dequeue")},
     "controller": {"check_run": (WRITTEN, "status_on_item")},
 }
 # A write GitHub gives no key for, an event of the timeline, is matched by its item: each recorded once.
 BY_ITEM = ("enqueue", "dequeue")
-# A keyed Effect whose key names its target, not a write: found done, it names no write of its identity (decision NNNN).
+# A keyed Effect whose key names its target, not a write: found done, it names no write of its identity (decision 2219).
 BY_TARGET = ("resolve_thread",)
 DISPATCHES = ("dispatch_run", "dispatch_approval", "dispatch_queue")
 # A Decision that says the item had what a merge needs: an approval of its content standing, read by the Kernel.
