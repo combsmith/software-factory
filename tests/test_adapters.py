@@ -13321,7 +13321,7 @@ class Contents(unittest.TestCase):
                 self.contents([], None, **end)
         for left in ("head", "final", "against"):
             with self.assertRaises(github.Unanswered, msg=left):
-                closed.contents(Silent(self), canary(), self.WHOLE, {k: v for k, v in self.END.items() if k != left}, {}, [])
+                closed.contents(Silent(self), canary(), self.WHOLE, {k: v for k, v in dict(self.END, final=None).items() if k != left}, {}, [])
         with self.assertRaises(github.Unanswered):
             closed.contents(Silent(self), canary(), self.WHOLE, None, {}, [])
 
@@ -13333,8 +13333,8 @@ class Contents(unittest.TestCase):
             self.assertIsNone(self.contents([], {"t%d" % n: self.place("%040x" % n) for n in (1, 2, 3)}))
         many = {"t%d" % n: self.place("%040x" % n) for n in range(101)}
         self.assertEqual(len(self.contents([], dict(list(many.items())[:-1]), **self.BARE)), 100)
-        self.assertEqual(len(self.contents([], dict(list(many.items())[:-1], twice=self.place("%040x" % 0)),
-                                           against=None, final=None)), 100)     # 101 threads on 100 commits
+        self.assertEqual(len(self.contents([], dict(list(many.items())[:-1], twice=self.place("%040x" % 0)), **self.BARE)),
+                         100)     # 101 threads on 100 commits
         self.assertIsNone(self.contents([], many, **self.BARE))
         kept = dict(list(many.items())[:-1], unkept=self.place("%040x" % 100, by=None))
         self.assertEqual(len(self.contents([], kept, **self.BARE)), 100)
