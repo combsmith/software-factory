@@ -615,7 +615,9 @@ class Grant(unittest.TestCase):
                 (runs(run("dynamic", "dynamic/github-code-scanning/codeql")), listing, grant.RUN, [RUNS, folder, ci]),
                 (runs(), listing, grant.UNREADABLE, [RUNS, folder, ci]),
                 (None, listing, "workflow_runs_unreadable", [RUNS]),
-                (runs(run()), None, "workflows_unreadable", [RUNS, folder])):
+                (runs(run()), None, "workflows_unreadable", [RUNS, folder]),
+                # No run still reads the workflows, and fails closed where they cannot be read: no folder among them.
+                (runs(), None, "workflows_unreadable", [RUNS, folder])):
             answers = Paths({SCAN: (200, {"state": "not-configured"}), RULES: (200, []), work: (200, []),
                              PROTECTION: (404, {"message": "Branch not protected"}),
                              PROTECTION.replace("/main/", "/work/"): (404, {"message": "Branch not found"}),
