@@ -13091,6 +13091,26 @@ class ClosedItem(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             self.item([found[0], found[-1]])     # the count past the floor not answered
 
+    def test_an_item_whose_runs_list_one_under_its_workflows_name_skips_the_date(self):
+        # Listed under its workflow's name in both reads, a Run of this item may be left out (trial P-17).
+        found = self.exchanges()
+        rows = found[0]["response"]["body"]["workflow_runs"]
+        self.assertEqual(self.item(found)["runs"][0]["run"], self.RUN)
+        for many in (1, 2):     # one listed so or more
+            unnamed = [nth_run(6 + at, status="completed", conclusion="success", name="p17-p22-run-records")
+                       for at in range(many)]
+            listed = slice_of(rows[:1] + unnamed + rows[1:], len(rows) + many) + found[1:2]
+            with self.assertRaises(github.Unanswered, msg=many):
+                self.item(listed + copy.deepcopy(listed) + found[2:])
+        runs = records.runs     # a list read whole that says nothing of the Runs it could not name is not known to have none
+
+        def unsaid(*args, **kwargs):
+            got = runs(*args, **kwargs)
+            got.pop("unidentified")
+            return got
+        with mock.patch.object(records, "runs", unsaid), self.assertRaises(github.Unanswered):
+            self.item(found)
+
     def test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date(self):
         for created, now in (("2026-12-01", self.NOW), (None, self.NOW), (self.CREATED, "2026-12-08")):
             with self.assertRaises(github.Unanswered, msg=(created, now)):
