@@ -28,3 +28,4 @@ The Engine's process runs as the step's own user in a folder made before it star
 | `verify` reads no Result through a linked folder | `tests/test_steps.py::Verify.test_verify_takes_the_results_digest`, `harness/verify.py`; mutant: "verify reads the Result through a linked folder" |
 | The job writes a Result of the bound and, past it, a failed one with the Run's usage and no patch | `tests/test_harness.py::Job.test_the_job_writes_no_result_larger_than_verify_takes`, `harness/run.py`; mutant: "the job writes a Result of any size" |
 | `apply` takes a Result of the bound and none a byte larger | `tests/test_steps.py::Apply.test_apply_reads_with_reads`, `harness/apply_step.py`; mutant: "apply takes a Result past the bound" |
+| `apply` reads no Result through a linked folder | `tests/test_steps.py::Apply.test_apply_reads_with_reads`, `harness/apply_step.py`; mutant: "apply reads the Result through a linked folder" |
