@@ -303,6 +303,18 @@ def _findings(told: dict, answer: dict) -> tuple:
     return findings, texts, off
 
 
+def has_ended(told: dict, answer) -> bool:
+    """Whether an answer has ended, and so may name the model that answered: `send` in `harness/advise.py` holds the same."""
+    body = answer.get("body") if isinstance(answer, dict) else None
+    known = isinstance(body, dict) and answer.get("status") == 200
+    # What a response says of its tokens while it is still running, or once it is cancelled, is not what it cost:
+    # only one that has ended, a response as completed or incomplete and a chat completion with its one choice's
+    # reason, is priced, and any other read's cost is not known.
+    ended = known and body.get("error") is None \
+        and (body.get("status") in ("completed", "incomplete") if told["api"] == "responses" else _finished(body))
+    return ended
+
+
 def read(told: dict, answer: dict, asks: int, seconds, schemas: dict, undeleted: int = 0) -> dict:
     """The Result of what the transport returned for the last ask. `told` is the step's own: the run, the release, the
     Lens, the content id, the change's paths, the API, the deployment, the pinned model, the effort, the cap on a text
@@ -312,11 +324,7 @@ def read(told: dict, answer: dict, asks: int, seconds, schemas: dict, undeleted:
         raise ValueError("an answer read was asked")
     status, body = answer.get("status"), answer.get("body")
     known = isinstance(body, dict) and status == 200
-    # What a response says of its tokens while it is still running, or once it is cancelled, is not what it cost:
-    # only one that has ended, a response as completed or incomplete and a chat completion with its one choice's
-    # reason, is priced, and any other read's cost is not known.
-    ended = known and body.get("error") is None \
-        and (body.get("status") in ("completed", "incomplete") if told["api"] == "responses" else _finished(body))
+    ended = has_ended(told, answer)
     usage = body.get("usage") if ended and isinstance(body.get("usage"), dict) else {}
     names = ("input_tokens", "output_tokens") if told["api"] == "responses" else ("prompt_tokens", "completion_tokens")
     model = body.get("model") if ended else None      # one that has not answered names no model that did
