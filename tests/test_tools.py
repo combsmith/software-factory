@@ -31,7 +31,7 @@ import urllib.parse
 import zlib
 from unittest import mock
 
-from controller import pass_
+from controller import pass_, reconcile
 from harness import engine, shared, task
 from kernel import decide as decide_module, derive, issue, terms
 from kernel.decide import decide
@@ -6443,6 +6443,12 @@ class Workflows(unittest.TestCase):
         for text in ("  K: ${{ secrets.QUEUE_APP_KEY }}\n", "    environment: factory-queue\n"):
             self.assertTrue(caught(check_workflows.shim_problems("other.yml", "name: x\non:\n  pull_request:\njobs:\n" + text),
                                    "which only queue-job.yml names"), text)
+
+    def test_the_hour_an_item_credit_is_kept_is_no_shorter_than_the_queue_acts_job(self):  # issue 2212, decision 1996
+        # Only a queue act's Run vouches for an enqueue or a dequeue (decision 1966); its hour covers its job's limit.
+        limit = re.search(r"^  queue:\n(?:    .*\n)*?    timeout-minutes: ([0-9]+)\n", check_workflows.QUEUE_JOB_FILE, re.M)
+        self.assertIsNotNone(limit)
+        self.assertLessEqual(60 * int(limit.group(1)), reconcile.LATE)
 
     def test_the_cli_install_reads_only_signed_sources_over_https_by_its_own_list(self):  # issues 743 and 774, decision 0106
         # Bubblewrap is fetched as root, so the block is held to what it may say, not to words it may not: Ubuntu's
