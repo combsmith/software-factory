@@ -532,7 +532,7 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     """`{finding id: {reported_later, lines_changed}}` of each owned annotation in `recorded`'s list, against its Lens's next
     Run's report over its mapped lines (decision 0185); None where settled, `Unanswered` where a read may yet be whole
     (decision 1994). `runs` is this job's."""
-    # `heads`: `posted_on`'s. A Run absent is a head not known; one given None posted no check run, which is settled.
+    # `heads`: `posted_on`'s. A Run absent is a head not known; one given None kept none and posted no check run: settled.
     if read is None:
         return None
     if not isinstance(heads, dict):     # a head not known may yet be read: no Run is settled without one (decision 1994)
@@ -548,7 +548,7 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
         if heads.get(run["run"]) is None:     # its annotations are on its check run, so it has a head
             raise Unanswered("run %s has annotations and no head" % run["run"])
         try:
-            # A later Run that posted no check run has no head: nothing is mapped (decision 2068).
+            # A later Run that kept no head and posted no check run has none: nothing is mapped (decision 2068).
             found = None if heads.get(after["run"]) is None else pushed(transport, repo, heads[run["run"]],
                                                                          heads[after["run"]])
         except Answered as answered:
