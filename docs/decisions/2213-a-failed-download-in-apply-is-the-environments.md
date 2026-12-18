@@ -18,6 +18,7 @@ Limits:
 - Two such Runs in the window can raise the automatic pause, which stops no act, as for `engine_timeout` (design section 3.10).
 - A hang inside `actions/download-artifact` itself is still unshown (decision 2085).
 - Which download failed is in the job's log alone; one code serves all three.
+- With `advisory_hand_over` on, which it is not, a Finding adopted through an annotation of an advice whose download failed is refused, `adopted_surface_not_on_item`, a fault named that stands.
 
 ## Why
 

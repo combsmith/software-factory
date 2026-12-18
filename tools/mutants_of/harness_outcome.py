@@ -42,4 +42,7 @@ MUTANTS = [
      'kept = dict(kept, outcome="environment", reason="download_failed")',
      'kept = {"schema": "outcome/1", "run": kept["run"], "release": kept["release"], "outcome": "environment", '
      '"reason": "download_failed"}', DOWNLOAD),
+    ("the advice's download is not read", 'harness/outcome.py',
+     'DOWNLOADS = ("RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD")',
+     'DOWNLOADS = ("RESULT_DOWNLOAD", "READER_DOWNLOAD")', DOWNLOAD),
 ]
