@@ -96,6 +96,7 @@ MESSAGE = "%s: the work of run %s for issue #%d"
 NOT_GIVEN = "work_not_given"     # a push or an opening with no work given
 NOT_APPLIED = "push_not_applied"    # an opening after a push that did not land
 UNOWNED = "refusal_unowned"    # refused on a code `WHOSE` does not name
+NOT_READ_BACK = "not_read_back"    # a refusal whose reason is not a code
 # The fault of a push's code, as `adapters/push.py`'s `WHOSE` names whose it is (decisions 1222, 1224, 1269).
 FAULT = {sending.ROLE: "item", sending.PERSON: "person", sending.PORT: "environment", sending.SUPERSEDED: "superseded",
          sending.GITHUB: "github_capacity"}
@@ -267,7 +268,8 @@ def _others(runs, run: str, github_run):
 
 
 def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run) -> tuple:
-    """`(told, None)`, what the push and the opening are told, or `(None, (fault, code))`, before any token is minted."""
+    """`(told, None)`, what the push and the opening are told, or `(None, (fault, code))`, before any token is minted;
+    a recovery's refusal is `(None, (fault, code, the code it read))`, which `applied` records."""
     pushes, openings = result["effects"].get(PUSHED) or (), result["effects"].get(OPENED) or ()
     if not pushes and not openings:
         return {}, None
@@ -302,6 +304,8 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         said, why = open_draft.recovered(work["reader"], dict(said, commit=work["branch_head"]),
                                          _others(work["runs"], admit["run"], github_run), role["name"])
         if why is not None:
+            # A reason that is not a code was not read back (issue 2140).
+            why = why if isinstance(why, str) and CODE.fullmatch(why) else NOT_READ_BACK
             return None, _owned(why) + (why,)
         told[OPENED] = said
     return told, None
@@ -312,8 +316,9 @@ def _sent(work: dict, transport, kind: str, req: dict, written: list, write) -> 
     if kind == PUSHED:
         sender = sending.transport(transport, req["repo"], req["branch"])
         landed, why = pushing.push(work["reader"], sender, req) if sender is not None else (None, sending.NOT_SENT)
+        # A reason that is not a code was not read back (issue 2140).
         if why is not None:
-            return {"state": "refused", "reason": why}
+            return {"state": "refused", "reason": why} if isinstance(why, str) and CODE.fullmatch(why) else {}
         # Only a commit on the branch it was told has landed.
         return {"state": "applied", "key": landed[0], "branch": landed[1]} if landed and landed[1] == req["branch"] \
             and isinstance(landed[0], str) and sending.SHA.fullmatch(landed[0]) else {}
