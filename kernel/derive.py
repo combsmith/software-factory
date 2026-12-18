@@ -529,10 +529,10 @@ def unreadable_threads(facts: dict, config: dict) -> list:
     whatever it says. A model Lens's thread is read whatever the class, as it gates whatever the class (gating_threads).
     """
     lenses = config["required_lenses"]["model"]
-    # A gate finds its thread by id, so a shared id, or one no string, could hide a gate (issue 2150). Each is named once.
-    ids = [th.get("id") for th in facts["threads"]]
+    # A gate finds its thread by id, so a shared id could hide a gate (issue 2150). Each is named once.
+    ids = [th["id"] for th in facts["threads"]]
     found = [gid for gid, th in zip(ids, facts["threads"])
-             if type(gid) is not str or ids.count(gid) > 1 or unreadable_thread(th, lenses, facts, config)]
+             if ids.count(gid) > 1 or unreadable_thread(th, lenses, facts, config)]
     return [gid for place, gid in enumerate(found) if gid not in found[:place]]
 
 
@@ -1361,6 +1361,9 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     if not isinstance(characters, int) or isinstance(characters, bool) \
             or not 0 <= characters <= config["limits"]["max_diff_characters"]:
         return {"state": t.HELD, "reason": "too_large", "evidence": []}
+    # A gate finds its thread by id, so a thread with no string id could hide one: it is named by none (issue 2150).
+    if any(type(th.get("id") if isinstance(th, dict) else None) is not str for th in facts["threads"]):
+        return {"state": None, "reason": "thread_unreadable", "evidence": []}
     # A review that cannot be read could be a writer's request for changes. It is read before anything
     # admits a Run or converges: an unreadable fact never yields an action (I-13), only a stop.
     if unreadable_reviews(facts, config):
@@ -1385,7 +1388,7 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     # So could a required Lens's thread whose category or severity cannot be read: a security Finding at any severity.
     unread = unreadable_threads(facts, config)
     if unread:
-        return {"state": None, "reason": "thread_unreadable", "evidence": [gid for gid in unread if type(gid) is str]}
+        return {"state": None, "reason": "thread_unreadable", "evidence": unread}
     # So could a check that another App, or another workflow file, posted under a required Lens's check name: it is read
     # before any Lens's failure and before a conflict, as a fix Run is an action. It stays on this head, so only a push
     # clears it.
