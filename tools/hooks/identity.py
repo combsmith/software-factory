@@ -621,7 +621,7 @@ def _release_dispatch(words: list, env: dict) -> list:
     read (below)."""
     # A re-run is left to release.yml's run_attempt gate (decision 2113): which workflow a run is, only the network
     # says, and the hook reads none (decision 0024).
-    said, repo = _gh_words(words, WORKFLOW_RUN_VALUED if words[:1] != ["api"] else API_VALUED)
+    said, repo = _gh_words(words, API_VALUED if _positional(words)[:1] == ["api"] else WORKFLOW_RUN_VALUED)
     if said[:2] == ["workflow", "run"]:
         workflow = said[2] if said[2:] else None
         repo, marks = repo if repo is not None else env.get("GH_REPO") or "", ""     # a URL's : is plain

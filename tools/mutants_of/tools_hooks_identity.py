@@ -678,6 +678,8 @@ MUTANTS = [
      'r"(?i)dispatch|workflow|^[^/]*$"', 'r"(?i)dispatch|workflow"', RELEASE_TESTS),
     ('a GH_REPO the command unsets is read', 'tools/hooks/identity.py',
      '{} if "GH_REPO" in text else env or {}', 'env or {}', RELEASE_TESTS),
+    ('an option before api hides its valued options', 'tools/hooks/identity.py',
+     'API_VALUED if _positional(words)[:1] == ["api"] else', 'API_VALUED if words[:1] == ["api"] else', RELEASE_TESTS),
     ('the release is named by its file alone', 'tools/hooks/identity.py',
      'named != RELEASE_NAME and ', '', RELEASE_TESTS),
 ]

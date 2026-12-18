@@ -2294,6 +2294,7 @@ class Identity(unittest.TestCase):
                         "gh api -X POST repositories/7/actions/workflows/release.yml/dispatches",
                         "gh api -H X:/repos/o/r/actions/workflows/ci.yml/dispatches -X POST repos/%s/actions/workflows/"
                         "release.yml/dispatches" % home, "gh api --method=POST $E",
+                        "gh --hostname github.com api -X POST repos/%s/actions/workflows/release.yml/dispatches" % home,
                         # A GH_REPO the command sets is not read, so the repository is unread.
                         "GH_REPO=o/r gh workflow run release.yml -R %s" % home, "GH_REPO=%s gh workflow run release.yml" % home):
             self.assertIn("release_dispatch", self.refused(command), command)
