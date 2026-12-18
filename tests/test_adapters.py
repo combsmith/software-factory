@@ -13114,8 +13114,10 @@ class ClosedList(unittest.TestCase):
             again["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = total
             return found + [again]
         self.assertEqual([n["number"] for n in self.listed(one())], [150])
-        self.skips(one(total=True), moved=False)
-        self.skips(one(number=0), moved=False)
+        self.assertEqual([n["number"] for n in self.listed(one(number=1))], [1])     # the least number GitHub gives
+        for change in ({"total": True}, {"total": 1.0}, {"number": 0}, {"number": -1}):
+            with self.subTest(change):
+                self.skips(one(**change), moved=False)
 
     def test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date(self):
         found = self.pages()
