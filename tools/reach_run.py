@@ -168,8 +168,20 @@ def _defines(node) -> set:
 
 def _names(tree, names: tuple) -> bool:
     """Whether the module `tree` holds any of `names` anywhere, as an identifier, an attribute, an import or a
-    string: as a package may bind a name over its module's, or a module stand in for a class."""
+    string: as a package may bind a name over its module's."""
     return tree is not None and any(value in names for node in ast.walk(tree) for _, value in ast.iter_fields(node))
+
+
+def _stored(parsed: dict) -> set:
+    """The names any module of `parsed` sets as an attribute, and __mro_entries__ where one binds it at all: either
+    may make a module of the tree something else where a class takes it as a base."""
+    found = set()
+    for node in (node for tree in parsed.values() for node in ast.walk(tree)):
+        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
+            found.add(node.attr)
+        elif "__mro_entries__" in (getattr(node, "name", None), getattr(node, "id", None), getattr(node, "asname", None)):
+            found.add("__mro_entries__")
+    return found
 
 
 def _cases(parsed: dict) -> tuple:
@@ -179,7 +191,7 @@ def _cases(parsed: dict) -> tuple:
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
     known, read, found, held = {}, {}, {}, {}
-    hooked = any(_names(tree, ("__mro_entries__",)) for tree in parsed.values())    # a module may stand in for a class
+    late = {}    # what _stored() finds, read at the first base that needs it
     under = {p for module in paths for p in _prefixes(module)}    # the tree's modules and their packages
 
     def bases(key) -> list:
@@ -214,8 +226,10 @@ def _cases(parsed: dict) -> tuple:
                     found[key].append("unittest" if name.endswith("TestCase") else "")
                 elif named.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
                     found[key].append("")
-                elif not rest and named in under and not hooked and not _names(
-                        parsed.get(paths.get(module)), (name, "__getattr__", "*")):
+                elif not rest and named in under and not (
+                        _names(parsed.get(paths.get(module)), (name, "__getattr__", "*"))
+                        or _names(parsed.get(paths.get(named)), ("__getattr__",))
+                        or {name, "__mro_entries__"} & (late["set"] if "set" in late else late.setdefault("set", _stored(parsed)))):
                     found[key].append("")    # a module of the tree bound alone is no class either (issue 2139)
                 else:
                     found[key].append((paths.get(module), name))

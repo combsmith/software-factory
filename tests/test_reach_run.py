@@ -261,7 +261,8 @@ class Select(unittest.TestCase):
                 self.assertEqual(reach_run._cases({"tests/test_mixin.py": ast.parse(mixin)})[0],
                                  {("tests/test_mixin.py", "Concrete")})
         # Nor is a module or a package of the tree (issue 2139), with or without its package's __init__.py.
-        plain = {"tests/test_low.py": "class Base:\n    pass\n", "tests/helpers.py": "", "tests/pkg/Base.py": ""}
+        plain = {"tests/test_low.py": "class Base:\n    pass\n", "tests/helpers.py": "", "tests/pkg/Base.py": "",
+                 "tests/use.py": "import tests.pkg.Base\nprint(tests.pkg.Base, '__mro_entries__')\n"}
         for module, init in (("tests.helpers", ""), ("tests.helpers", None), ("tests", ""), ("tests", None),
                              ("tests.pkg.Base", "")):
             mixin = ("import unittest\nfrom tests.test_low import Base\n\n\ndef helper():\n    import %s as Base\n"
@@ -292,6 +293,15 @@ class Select(unittest.TestCase):
             files = dict(plain, **{"tests/helpers.py": helpers, "tests/test_mixin.py": "import unittest\nimport tests.helpers as Base\n"
                                    + hook + "\n\nclass Mixin(Base):\n    def test_it(self):\n        pass\n"})
             with self.subTest(helpers=helpers):
+                self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
+                                 {("tests/test_mixin.py", "Mixin")})
+        # Nor one a module sets on the package from outside, nor a module whose __getattr__ may give a hook.
+        for setter, module in (("import tests.pkg\ntests.pkg.Base = unittest.TestCase\n", ""),
+                               ("", "import unittest\n\n\ndef __getattr__(name):\n    return lambda bases: (unittest.TestCase,)\n")):
+            files = dict(plain, **{"tests/__init__.py": "", "tests/pkg/__init__.py": "", "tests/pkg/Base.py": module,
+                                   "tests/test_mixin.py": "import unittest\n" + setter + "from tests.pkg import Base\n\n\n"
+                                   "class Mixin(Base):\n    def test_it(self):\n        pass\n"})
+            with self.subTest(setter=setter, module=module):
                 self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
                                  {("tests/test_mixin.py", "Mixin")})
         # A name read through the module is not the module: it may be a TestCase, bound in a way no tree shows.
