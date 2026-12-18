@@ -127,7 +127,7 @@ def _opener(author, accounts):
 
 
 def places(transport, repo: str, number: int, accounts):
-    """`{thread id: place}` of every review thread, with its opening lines, commit and opener (decision 2159), the
+    """`{thread id: place}` of every review thread, with its opening lines, commit and opener (decision 2208), the
     opener read by `accounts`; None for more than are read."""
     if accounts.repo != repo:
         raise ValueError("an opener's write access is read on another repo")

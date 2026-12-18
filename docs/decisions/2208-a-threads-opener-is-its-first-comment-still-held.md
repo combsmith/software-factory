@@ -9,7 +9,7 @@ Status: accepted. Replaces `docs/decisions/2159-a-threads-opener-who-is-no-lens-
 | The read | The threads query also reads each thread's opening lines and, from the first comment still held, its commit, whether it replies, and its author's type and id. |
 | The opener | A person with write access is `human`; a configured Lens's App, by id and type, is that Lens. Anyone else, the machine user too, gives no line (design 3.3, 8.7). |
 | The login | The login only asks the permission read; it is never returned or compared (decision 0005). |
-| Settled | A deleted author; a type other than User or Bot; a null opening commit, whose commit is none, or line; a deleted opening comment: the reply left first is the opener (P-108). |
+| Settled | A deleted author; a type other than User or Bot; a null opening commit, which reads none, or a null opening line; a deleted opening comment: the reply left first is the opener (P-108). |
 | Transient | A first comment that replies; a field left out or malformed; a commit that is no full sha; a permission read that answers another id or type, or fails, a 404 among them. |
 
 `adapters/closed.py` `places` holds the exact form. Limits: a thread of several lines has no location. Write access is read at the run. A permission 404 that never clears, or a first comment that replies, both untrialled, skip that date always. An App with a person's token reads as them. The opener holds only while the opening comment stands: whoever opened a thread can give it to the first account that replied (P-108; decisions 0067, 0069). A thread a read Run recorded is that Run's, whatever its place says (waiting on issue 2062). P-108 read no outdated thread or deleted reply, nor a reply by a person or an App.
