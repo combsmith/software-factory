@@ -373,4 +373,6 @@ MUTANTS = [
      "                          or [whole])", "                          or [])", SLOW_HELD),
     ("an async test method of a slow class is not run", "tools/untested.py",
      "if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))", "if isinstance(method, ast.FunctionDef)", SLOW_HELD),
+    ("a method of a slow class that names its base reaches the change", "tools/untested.py",
+     "_reaches(method, direct.get(name, set()), modules)", "_reaches(method, known.get(name, set()), modules)", SLOW_HELD),
 ]

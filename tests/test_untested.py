@@ -544,7 +544,8 @@ class FirstTests(unittest.TestCase):
         tree(self.root, {"tests/test_tools.py": "import unittest\nfrom tools import check_x\n\n\nclass Base(unittest.TestCase):\n"
                                                 "    def test_a(self):\n        check_x.run()\n\n\nclass Workflows(Base):\n"
                                                 "    def test_b(self):\n        pass\n\n    async def test_c(self):\n"
-                                                "        check_x.run()\n\n\nclass Apps(Base):\n    pass\n"})
+                                                "        check_x.run()\n\n    def test_d(self):\n        Base.test_a(self)\n\n\n"
+                                                "class Apps(Base):\n    pass\n"})
         self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),
                          ("tests.test_other.Reads", "tests.test_tools.Base", "tests.test_tools.Workflows.test_c",
                           "tests.test_tools.Apps"))

@@ -419,7 +419,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             except (SyntaxError, ValueError, OSError):
                 continue
     cases, bases = _cases(parsed)
-    reaching, known = set(), {}
+    reaching, known, direct = set(), {}, {}
     for name, tree in parsed.items():
         names = {bound for bound, named in imports(tree, package_of(name)).items()
                  if not bound.startswith("from ") and any(p in modules for p in _prefixes(named))}
@@ -433,6 +433,8 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
                     and node.name not in helpers and _reaches(node, names | helpers, modules)}
             grown, helpers = bool(more), helpers | more
         known[name] = names | helpers
+        # A method of a slow class that names a case, as its base, does not reach the module by that alone (issue 1896).
+        direct[name] = names | {helper for helper in helpers if (name, helper) not in cases}
         reaching |= {(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
                      and _reaches(node, known[name], modules)}
     subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches the module carries it to its subclasses
@@ -465,7 +467,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             # A slow class that reaches the module only through a base runs whole: its own methods may not reach it.
             chosen.extend([whole + "." + method.name for method in node.body
                            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
-                           and method.name.startswith("test") and _reaches(method, known.get(name, set()), modules)]
+                           and method.name.startswith("test") and _reaches(method, direct.get(name, set()), modules)]
                           or [whole])
     return tuple(chosen)
 
