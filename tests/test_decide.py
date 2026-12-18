@@ -1557,12 +1557,14 @@ class OnlyAPersonEnds(unittest.TestCase):
         # The word the port once wrote of that silence decides nothing, in any form, open or resolved by the queue App,
         # ruled or not, beside a mark or an expired Run (issue 1970): each decision is the one without it.
         queued = dict(resolved=True, resolved_by=dict(QUEUE_APP))
+        lost = thread(tid="T0", at=at(12), category=None, severity=None, ruling=None)
         for th in (silent, dict(silent, ruling="accepted"), dict(silent, **queued),
                    dict(silent, ruling="accepted", **queued), dict(silent, superseded=True)):
-            for given in (dict(held, threads=[th]), dict(held, threads=[th], expired_reviews=["r1"])):
+            for before, expired in (([], []), ([lost], ["r1"])):
+                given = dict(held, threads=before + [th], expired_reviews=expired)
                 for word in (True, False, "yes", None):
-                    said = dict(given, threads=[dict(th, dropped=word)])
-                    self.assertEqual(go(said, [old, fresh]), go(given, [old, fresh]), (th, word))
+                    said = dict(given, threads=before + [dict(th, dropped=word)])
+                    self.assertEqual(go(said, [old, fresh]), go(given, [old, fresh]), (th, expired, word))
         # A mark the facts arrive with is no fact.
         marked = dict(silent, superseded=True)
         self.assertEqual(go(dict(held, threads=[marked]), [old, fresh])["reason"], "findings_open")

@@ -460,7 +460,8 @@ class Reader(unittest.TestCase):
         self.assertEqual(json.loads(kept["texts.json"]), [
             {"id": "finding:" + fid("PRRT_kw7"), "by": LENS, "body": "What it said on PRRT_kw7."},
             {"id": "finding:" + fid("PRRT_kw14"), "by": LENS, "body": "What it said on PRRT_kw14."}, ISSUE_TEXT])
-        # A thread its Lens's later review said nothing of is open, and shown (issue 856); an arriving mark is no fact.
+        # A thread its Lens's later review said nothing of is open, and shown (issue 856); an arriving mark is no fact,
+        # nor the word dropped (issue 1970).
         silent = support.thread("PRRT_kw15", resolved=True, ruling=None, at="2026-10-11T11:00:00Z")
         later = support.run(content=CONTENT, at="2026-10-11T12:30:00Z")
         later["item"] = dict(later["item"], number=42)
