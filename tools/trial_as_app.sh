@@ -29,8 +29,9 @@ unset GH_CONFIG_DIR XDG_CONFIG_HOME GH_FORCE_TTY GH_PAGER PAGER
 # No credential's name is taken from the environment, where one exported would reach every child, and curl is
 # told of no file to write its TLS keys to (issue 1215).
 unset SSLKEYLOGFILE token jwt signature minted minting
-# REPO could hold a credential too: a repo exported to this shell would carry it to each child (issue 1991).
-unset repo
+# REPO could hold a credential too: a repo exported to this shell would carry it to each child (issue 1991), as would
+# each of the other arguments (issue 2098).
+unset repo action key target file
 # Nor does curl go through a proxy, or trust a certificate authority or TLS library, that the shell names, nor does
 # openssl, which signs with the App's key, load a configuration or a module the shell names (issue 1288).
 unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES
@@ -306,12 +307,17 @@ fi
 as_app GET "repos/$repo/installation"
 installation=$(value "$out/$id.clean" id)
 
-# The token, minted: python keeps it apart from what is written, and hands it to this shell alone.
-record "POST /app/installations/$installation/access_tokens" "$APP, by its JWT" ""
+# The token, minted for the canary alone and the grant the trial uses, never the installation's every repo (issue 2098):
+# python keeps it apart from what is written, and hands it to this shell alone.
+GRANT='{"contents":"write","metadata":"read","pull_requests":"write"}'
+mint=$(python3 -I -S -c '
+import json, sys
+print(json.dumps({"repositories": [sys.argv[1]], "permissions": json.loads(sys.argv[2])}))' "${canary#*/}" "$GRANT")
+record "POST /app/installations/$installation/access_tokens" "$APP, by its JWT" "$mint"
 minting=1
 token=$(printf 'Authorization: Bearer %s\n' "$jwt" |
     curl -q -sS -i --suppress-connect-headers --max-time 30 --fail-with-body -X POST -H @- -H "Accept: $ACCEPT" -H "X-GitHub-Api-Version: $VERSION" \
-        "$API/app/installations/$installation/access_tokens" |
+        -H "Content-Type: application/json" --data-binary "$mint" "$API/app/installations/$installation/access_tokens" |
     python3 -I -S -c '
 import json, re, sys
 text = sys.stdin.read().replace("\r\n", "\n")
@@ -352,6 +358,9 @@ minting=""
 redact "$raw"
 jwt=""
 [ -n "$token" ] || { echo "no installation token was read: if one was minted it was not revoked, and expires within an hour" >&2; exit 1; }
+# A token of more than was asked writes nothing: the exit trap revokes it.
+sed '1,/^$/d' "$out/$id.clean" | granted_as_asked /dev/null "$GRANT" "$canary" ||
+    { echo "trial_as_app: the token minted is not for the canary alone with the grant asked; it is revoked as the script stops" >&2; exit 1; }
 
 as_installation GET installation/repositories
 
