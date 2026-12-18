@@ -1430,7 +1430,8 @@ class Apply(unittest.TestCase):
         words = ("RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD")
         with tempfile.TemporaryDirectory() as d:
             for folder, kept in (("fine", fine), ("item", item), ("unstarted", dict(fine, engine_started=False)),
-                                 ("moved", moved), ("another", dict(fine, run="r_000009Z"))):
+                                 ("moved", moved), ("another", dict(fine, run="r_000009Z")),
+                                 ("run_failed", dict(fine, outcome="environment", reason="run_failed"))):
                 os.mkdir(os.path.join(d, folder))
                 pathlib.Path(d, folder, "outcome.json").write_text(json.dumps(kept))
             outs = iter(range(1000))
@@ -1451,7 +1452,7 @@ class Apply(unittest.TestCase):
                     self.assertEqual(said("fine", dict(downloads, **{word: value})), ((0, "outcome none\n"), fine))
                 # A fault apply named stands, and so does the reader's superseded Run.
                 self.assertEqual(said("item", downloads), ((1, "uncovered\n"), item))
-                self.assertEqual(said("fine", downloads, ("moved",)), ((1, "release_moved\n"), moved))
+                self.assertEqual(said("run_failed", downloads, ("moved",)), ((1, "release_moved\n"), moved))
                 # No outcome apply recorded, or another Run's, is still this Run's apply_failed.
                 apply_failed = {"schema": "outcome/1", "run": RUN, "release": RELEASE, "outcome": "environment",
                                 "reason": "apply_failed"}
