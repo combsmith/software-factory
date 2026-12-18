@@ -5,9 +5,9 @@ Architect, 2026-12-13 and 2026-12-14).
 seen only where pinned to the Actions App. Default setup, configured, refuses whatever the rules.
 
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
-`reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits. Any status refuses,
-naming no App; a suite with no run reported nothing.
+`reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits.
 `evaluated(rulesets)`: the port's rulesets (issue 1921): unknown words refuse, else evaluate-mode branches.
+`ran(runs, seen)`: a commit's Actions runs (issue 1930).
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'
@@ -28,6 +28,7 @@ EVALUATED = "grant_ruleset_evaluated"   # a ruleset of branches in evaluate mode
 RULESET = "grant_ruleset_unknown"       # a ruleset of a target or an enforcement that no record names
 PARAMETER = "grant_parameter_unknown"   # a parameter no record names, which may bring in a reader the read cannot see
 SCAN_TOOL = "grant_scan_tool_outside"   # a scanning rule's tool other than CodeQL, whose results an outside scanner uploads
+RUN = "grant_run_outside"               # an Actions run of no workflow the read saw at the commit, a dynamic one's among them
 
 # The types `config/rulesets.json` and P-57 record that build and report nothing.
 INERT = ("creation", "update", "deletion", "non_fast_forward", "pull_request", "merge_queue")
@@ -52,6 +53,8 @@ RULE = ("type", "checks", "keys", "tools")
 CHECK = ("context", "app")
 SUITE_PAIR = ("app", "runs")
 RULESET_PAIR = ("target", "enforcement")
+RUN_PAIR = ("event", "path")
+DYNAMIC = "dynamic"     # GitHub's own run, Pages' or Dependabot's or Copilot's, of no workflow file in the repo
 TAGS = "tag"            # a ruleset of tags holds no branch
 BRANCHES = "branch"
 JUDGED = ("active", "disabled")     # an active ruleset's rules are `refusal`'s to judge; a disabled one's run nothing
@@ -125,7 +128,7 @@ def reported(suites, statuses, deployers, own):
         return UNREADABLE
     # A suite with no run passes, though an outside App's may mean it builds pull requests' heads, until
     # tests/test_settings.py::Waiting.test_an_installed_app_that_builds_the_branches_is_read_by_the_port holds. An
-    # Actions suite counts as the workflows', until issue 1930.
+    # Actions suite counts as the workflows': `ran` judges its runs.
     if any(runs and app not in own for app, runs in suites):
         return SUITE
     if statuses:
@@ -150,4 +153,18 @@ def evaluated(rulesets):
             return RULESET
         if target == BRANCHES and enforcement == EVALUATE:
             return EVALUATED
+    return None
+
+
+def ran(runs, seen):
+    """None where each `(event, path)` run is of a workflow path `seen` holds whole, else `RUN`. Limits: another repo's
+    required workflow, its run's bare path in `seen`, passes; `refusal` refuses an active `workflows` rule; evaluate
+    mode waits for issue 1967."""
+    if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)
+            and _words(seen)):
+        return UNREADABLE
+    # No runs pass, as does a run GitHub had not yet listed when the port read them.
+    for event, path in runs:
+        if event == DYNAMIC or path not in seen:
+            return RUN
     return None

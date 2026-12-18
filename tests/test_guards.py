@@ -3122,6 +3122,36 @@ class Grant(unittest.TestCase):
                          (("tag", 7),), (("branch", "active"), ("branch", True)), (("branch", "evaluate"), None)):
             self.assertEqual(grant.evaluated(rulesets), "grant_unreadable", rulesets)
 
+    def test_a_run_of_a_workflow_the_read_saw_lets_the_grant_stand(self):
+        seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
+        for runs in ((), ((("push", seen[0]),)), (("pull_request", seen[0]), ("merge_group", seen[1])),
+                     (("schedule", seen[1]), ("push", seen[1]))):
+            self.assertIsNone(grant.ran(runs, seen), runs)
+        self.assertIsNone(grant.ran((), ()))
+
+    def test_a_run_of_no_workflow_the_read_saw_refuses_the_grant(self):
+        seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
+        for runs in ((("dynamic", "dynamic/pages/pages-build-deployment"),), (("dynamic", seen[0]),),
+                     (("push", "dynamic/dependabot/dependabot-updates"),),
+                     (("push", seen[0] + "@refs/heads/main"),), (("push", ".github/workflows/verify"),),
+                     (("push", ".github/workflows/Verify.yml"),), (("push", "other/" + seen[0]),),
+                     (("push", ".github/workflows/release.yml"),), (("push", seen[0]), ("dynamic", seen[1])),
+                     (("dynamic", seen[1]), ("push", seen[0])), (("push", seen[0]), ("push", ".github/workflows/x.yml"))):
+            self.assertEqual(grant.ran(runs, seen), "grant_run_outside", runs)
+        self.assertEqual(grant.ran((("push", seen[0]),), ()), "grant_run_outside")
+
+    def test_runs_or_paths_in_no_shape_the_port_gives_are_unreadable(self):
+        good = ("push", ".github/workflows/verify.yml")
+        seen = (good[1],)
+        for runs in (None, [], [good], good, ((),), (("push",),), (good + ("x",),), (list(good),), (Pair(good),),
+                     Pair((good,)), (("", good[1]),), (("push", ""),), ((None, good[1]),), (("push", None),),
+                     ((Text("push"), good[1]),), (("push", Text(good[1])),), (("push", 1),), (good, ("push",)),
+                     (("push",), good)):
+            self.assertEqual(grant.ran(runs, seen), "grant_unreadable", runs)
+        for paths in (None, [], list(seen), good[1], ("",), (None,), (Text(good[1]),), Pair(seen), (good[1], ""),
+                      ("", good[1]), {good[1]: "on: push"}):
+            self.assertEqual(grant.ran((good,), paths), "grant_unreadable", paths)
+
 
 if __name__ == "__main__":
     unittest.main()
