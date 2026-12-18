@@ -49,6 +49,7 @@ LIST_ONCE = ("tests.test_adapters.ClosedList.test_a_closed_list_counted_apart_or
 LIST_ORDER = ("tests.test_adapters.ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date",)
 LIST_PAGES = ("tests.test_adapters.ClosedList.test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date",)
 # Issue 2011: a closed list that moved is walked again.
+LIST_COUNTED = ("tests.test_adapters.ClosedList.test_a_closed_list_of_a_count_no_integer_or_a_number_below_one_skips_the_date",)
 LIST_AGAIN = ("tests.test_adapters.ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put",)
 ENDED_AGAIN = ("tests.test_adapters.EndedOn.test_a_date_whose_list_moved_while_it_was_walked_is_walked_again",)
 ENDED_PAST = ("tests.test_adapters.EndedOn.test_a_date_past_the_lists_bound_is_told_so_and_not_walked_again",)
@@ -459,8 +460,10 @@ MUTANTS = [
      'ended = ended or last < since',
      'ended = ended or last <= since', LIST_READ),
     ('a closed list read back to no time is read', 'adapters/closed.py',
-     'if not isinstance(since, str) or not TIME.fullmatch(since):',
-     'if not isinstance(since, str):', LIST_PAGES),
+     'if not _moment(since):', 'if not isinstance(since, str):', LIST_PAGES),
+    # Issue 2093: the closed list's times are held to the calendar, its count and numbers to tests.
+    ("a closed list read back to a day the calendar has not got is read", 'adapters/closed.py',
+     'if not _moment(since):', 'if not isinstance(since, str) or not TIME.fullmatch(since):', LIST_PAGES),
     ('a closed list updated while it was walked is whole', 'adapters/closed.py',
      'if page["totalCount"] != count or again != head:',
      'if page["totalCount"] != count:', LIST_MOVED),
@@ -520,8 +523,13 @@ MUTANTS = [
     ("a closed node's missing merge time reads as none", 'adapters/closed.py',
      ' or "mergedAt" not in node:', ':', LIST_ORDER),
     ("a closed node's times are not held to their form", 'adapters/closed.py',
-     'all(isinstance(at, str) and TIME.fullmatch(at) for at in times)', 'all(isinstance(at, str) for at in times)',
-     LIST_ORDER),
+     'all(_moment(at) for at in times)', 'all(isinstance(at, str) for at in times)', LIST_ORDER),
+    ("a closed node's time on a day the calendar has not got is read", 'adapters/closed.py',
+     'all(_moment(at) for at in times)', 'all(isinstance(at, str) and TIME.fullmatch(at) for at in times)', LIST_ORDER),
+    ("a closed list counted by a flag is read", 'adapters/closed.py',
+     'type(page.get("totalCount")) is not int or ', '', LIST_COUNTED),
+    ("a closed pull request numbered 0 is listed", 'adapters/closed.py',
+     'node["number"] < 1', 'node["number"] < 0', LIST_COUNTED),
     ("the rest of a closed list's page past its time is not checked", 'adapters/closed.py',
      '        for node in page["nodes"]:\n            if not _ended(node)',
      '        for node in page["nodes"]:\n            if ended:\n                break\n            if not _ended(node)', LIST_ORDER),

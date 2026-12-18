@@ -597,7 +597,7 @@ def _ended(node) -> bool:
     merged = node.get("state") == "MERGED"
     times = (node.get("updatedAt"), node.get("closedAt")) + ((node.get("mergedAt"),) if merged else ())
     return node.get("state") in ("MERGED", "CLOSED") and (merged or node.get("mergedAt") is None) \
-        and all(isinstance(at, str) and TIME.fullmatch(at) for at in times) and times[0] >= max(times[1:])
+        and all(_moment(at) for at in times) and times[0] >= max(times[1:])
 
 
 class _Moved(Unanswered):
@@ -624,7 +624,7 @@ def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
 
 def _walked(transport, repo: str, since: str, sleep) -> tuple:
     """`_walk`'s `(found, reached)`, walked again while the list moved."""
-    if not isinstance(since, str) or not TIME.fullmatch(since):
+    if not _moment(since):
         raise Unanswered("the time the closed list is read back to is no time")
     for tried in range(LISTED_TRIES):     # a list that moved may stay put a few seconds later (decision 2018)
         if tried:

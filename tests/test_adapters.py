@@ -13096,6 +13096,25 @@ class ClosedList(unittest.TestCase):
             found = self.pages()
             self.nodes(found, 0)[0].update(state=state, mergedAt=merged)
             self.skips(found, moved=False)
+        for field, at in (("closedAt", "2026-02-31T19:00:51Z"), ("updatedAt", "2026-12-32T19:00:55Z")):
+            found = self.pages()     # a day the calendar has not got
+            for page in (0, 2):
+                self.nodes(found, page)[0][field] = at
+            self.skips(found, moved=False)
+
+    def test_a_closed_list_of_a_count_no_integer_or_a_number_below_one_skips_the_date(self):
+        def one(total=1, **change):
+            """A list of #150 alone, counted `total`, and its head read again."""
+            found = self.pages()[:1]
+            node = dict(self.nodes(found, 0)[0], **change)
+            listed = found[0]["response"]["body"]["data"]["repository"]["pullRequests"]
+            listed.update(nodes=[node], totalCount=total, pageInfo=dict(listed["pageInfo"], hasNextPage=False))
+            again = self.reread([node])
+            again["response"]["body"]["data"]["repository"]["pullRequests"]["totalCount"] = total
+            return found + [again]
+        self.assertEqual([n["number"] for n in self.listed(one())], [150])
+        self.skips(one(total=True), moved=False)
+        self.skips(one(number=0), moved=False)
 
     def test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date(self):
         found = self.pages()
@@ -13112,9 +13131,10 @@ class ClosedList(unittest.TestCase):
             last = copy.deepcopy(found)     # nor the last page read naming no next
             last[0]["response"]["body"]["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = ""
             self.skips([last[0], last[2]], moved=False)
-        with self.assertRaises(github.Unanswered) as refused:
-            self.listed(found, "2026-10-01")     # the time read back to is no time
-        self.assertNotIsInstance(refused.exception, closed.PastBound)
+        for since in ("2026-10-01", "2026-02-31T00:00:00Z"):     # the time read back to is no time, or no day's
+            with self.assertRaises(github.Unanswered) as refused:
+                self.listed(found, since)
+            self.assertNotIsInstance(refused.exception, closed.PastBound, since)
         found = self.pages()
         found[0]["response"]["body"]["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = ""
         found[1]["request"]["body"]["variables"]["after"] = ""     # so only the port's own check refuses it
