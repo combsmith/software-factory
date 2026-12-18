@@ -106,8 +106,8 @@ def _load(path: pathlib.Path):
 
 
 def _open(schema, path: str = "$", names: bool = False, narrows: bool = False) -> list:
-    """Where an object schema leaves unknown fields unchecked. `names`: a `properties` or `$defs` map. An `if` and a
-    `then` are no shape; `additionalProperties` closes only where it types a field (issue 2168)."""
+    """Where an object schema leaves unknown fields unchecked. `names`: a `properties` or `$defs` map. An `if` is no
+    shape, nor a `then` beside one; `additionalProperties` closes only where it types a field (issue 2168)."""
     out = []
     if isinstance(schema, dict):
         extra = schema.get("additionalProperties", True)
