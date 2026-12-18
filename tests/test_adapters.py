@@ -13205,7 +13205,7 @@ class Contents(unittest.TestCase):
             e["request"]["call"] = e["request"]["call"].replace(self.COMMIT, commit)
         return [listed] + shown
 
-    def test_an_opening_commit_is_its_diff_against_the_items_base_as_the_trial_recorded(self):
+    def test_a_commit_is_read_against_the_base(self):
         wholes = {}
         for commit, at, counts in ((self.COMMIT, 5, (2, 3, 2)), ("c5327dc3ce904444ed06c396f648f58722440b5a", 9, (2, 4, 3))):
             shaped = {"head": {"sha": commit}, "base": {"repo": {"full_name": canary()}}, "changed_files": counts[0],
@@ -13217,11 +13217,11 @@ class Contents(unittest.TestCase):
         self.assertEqual(self.contents(found, {"t": self.place(), "u": self.place(list(wholes)[1])}),
                          {c: w["content_id"] for c, w in wholes.items()})
 
-    def test_the_heads_commit_takes_the_items_final_and_is_not_read(self):
+    def test_the_head_takes_final_unread(self):
         for final in (self.FINAL, None):
             self.assertEqual(self.contents([], {"t": self.place(self.HEAD)}, final=final), {self.HEAD: final})
 
-    def test_a_thread_of_no_kept_opener_or_commit_or_a_runs_own_asks_nothing(self):
+    def test_no_opener_or_commit_or_own_asks_nothing(self):
         lens = lambda name: {"kind": "lens", "lens": name}
         own = [{"lens": "astra", "applied": None}, {"lens": "astra", "applied": {"findings": [
             {"source": lens("astra"), "surface": {"type": "thread", "key": "mine"}},
@@ -13235,26 +13235,26 @@ class Contents(unittest.TestCase):
         self.assertEqual(self.contents([], others, read=own, against=None, final=None),
                          {"%040x" % 1: None, "%040x" % 2: None})
 
-    def test_a_commit_two_threads_were_opened_on_is_read_once(self):
+    def test_a_commit_is_read_once(self):
         self.assertEqual(list(self.contents(self.reads(), {"t": self.place(), "u": self.place()})), [self.COMMIT])
 
-    def test_an_item_with_nothing_to_read_against_gives_each_commit_none(self):
+    def test_no_base_gives_none(self):
         got = self.contents([], {"t": self.place(), "u": self.place(self.HEAD)}, against=None, final=None)
         self.assertEqual(got, {self.COMMIT: None, self.HEAD: None})
 
-    def test_a_compare_of_three_hundred_files_has_no_content_and_no_diff_is_asked(self):
+    def test_300_files_is_none_unasked(self):
         row = exchanges("P-89")[4]["response"]["body"]["files"][0]
         many = [dict(row, filename="p89/f%03d.md" % n) for n in range(300)]
         self.assertEqual(self.contents(self.reads(files=many)[:1], {"t": self.place()}), {self.COMMIT: None})
         found = self.reads(self.COMMIT, many[1:], {}, {})     # at odds twice
         self.assertEqual(self.contents(found + found[:1], {"t": self.place()}), {self.COMMIT: None})
 
-    def test_a_commit_too_large_to_serve_is_its_shas_content(self):
+    def test_too_large_is_the_shas_content(self):
         found = self.reads(self.COMMIT, None, {"status": 406, "body": {"errors": [{"code": "too_large"}]}})
         self.assertEqual(self.contents(found, {"t": self.place()}),
                          {self.COMMIT: "sha256:" + hashlib.sha256(self.COMMIT.encode()).hexdigest()})
 
-    def test_a_commit_gone_from_both_reads_in_the_job_that_listed_the_runs_whole_has_no_content(self):
+    def test_gone_from_both_reads_is_none(self):
         found = self.reads(self.COMMIT, None, {"status": 404, "body": None})
         found[0]["response"].update(status=404, body=None)
         self.assertEqual(self.contents(found, {"t": self.place()}), {self.COMMIT: None})
@@ -13263,7 +13263,7 @@ class Contents(unittest.TestCase):
         self.assertIs(type(raised.exception), github.Unanswered)
         self.assertIsNotNone(self.contents(self.reads(), {"t": self.place()}, runs={"complete": False})[self.COMMIT])
 
-    def test_a_commit_gone_from_one_read_alone_skips_the_date(self):
+    def test_gone_from_one_read_skips(self):
         found = self.reads()
         found[0]["response"].update(status=404, body=None)
         with self.assertRaises(github.Unanswered) as raised:
@@ -13273,7 +13273,7 @@ class Contents(unittest.TestCase):
             self.contents(self.reads(self.COMMIT, None, {"status": 404, "body": None}), {"t": self.place()})
         self.assertIs(type(raised.exception), github.Unanswered)
 
-    def test_a_diff_at_odds_with_its_compare_twice_alike_or_of_a_binary_file_unnamed_has_no_content(self):
+    def test_at_odds_twice_or_binary_is_none(self):
         rows = copy.deepcopy(exchanges("P-89")[4]["response"]["body"]["files"])
         rows[0]["additions"] += 1
         found = self.reads(self.COMMIT, rows, {}, {})
@@ -13301,7 +13301,7 @@ class Contents(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             self.contents(found[:2] + found[:1] + found[:1], {"t": self.place()})
 
-    def test_a_compare_refused_or_not_read_whole_or_an_end_malformed_skips_the_date(self):
+    def test_a_bad_compare_or_end_skips(self):
         row = exchanges("P-89")[4]["response"]["body"]["files"][0]
         for files in ("p89/a.md", 5, [row, dict(row, additions=None)], [row, dict(row, deletions=-1)],
                       [dict(row, additions=True)], [dict(row, filename=None)], [dict(row, filename="")], [row, "p89/b.md"], [row, row]):
@@ -13328,7 +13328,7 @@ class Contents(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             closed.contents(Silent(self), canary(), self.WHOLE, None, {}, [])
 
-    def test_a_hundred_commits_are_read_and_past_them_or_with_no_places_none_is(self):
+    def test_a_hundred_are_read_past_them_none(self):
         with mock.patch.object(closed, "OPENED", 2):     # each read, up to the bound
             got = self.contents(self.reads("%040x" % 1) + self.reads("%040x" % 2),
                                 {"t%d" % n: self.place("%040x" % n) for n in (1, 2)})
