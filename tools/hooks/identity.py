@@ -237,9 +237,9 @@ API_VALUED = {"-f", "-F", "--field", "--raw-field", "-H", "--header", "--input",
 DISPATCHES = re.compile(r"actions/workflows/([^/?#\s]*)/dispatches")
 DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflows/")
 # A path GitHub may read as another than the hook does: a dot or an empty segment. One the hook cannot read is read
-# loosely: as a dispatch where it names one, a workflow, or no segment at all ($E).
+# loosely: as a dispatch where it names a workflow, or no segment at all ($E).
 DOTTED = re.compile(r"(?:^|/)\.{1,2}(?:/|$)|[^:/]//")
-LOOSELY = re.compile(r"(?i)dispatch|workflow|^[^/]*$")
+LOOSELY = re.compile(r"(?i)workflow|^[^/]*$")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
 # Reserved words whose own words are data: a loop's word list, a case's word and its patterns. Only what the body runs
 # is read, as a command of its own.
@@ -626,13 +626,13 @@ def _release_dispatch(words: list, env: dict) -> list:
         workflow = said[2] if said[2:] else None
         repo, marks = repo if repo is not None else env.get("GH_REPO") or "", ""     # a URL's : is plain
     elif said[:1] == ["api"] and said[1:]:
-        path = said[1]
+        path, plain = said[1], not DOTTED.search(said[1])     # a dotted path's workflow and repository are unread
         found = DISPATCHES.search(path)
-        if not found and (_plainly(path) and not DOTTED.search(path) or not LOOSELY.search(path)):
+        if not found and (_plainly(path) and plain or not LOOSELY.search(path)):
             return []
         workflow = found.group(1) if found else None
         found = DISPATCH_REPO.search(path)
-        repo, marks = (found.group(1) if found else ""), ":"     # gh api fills :owner and :repo
+        repo, marks = (found.group(1) if found and plain else ""), ":"     # gh api fills :owner and :repo
     else:
         return []
     home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]

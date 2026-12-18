@@ -2295,6 +2295,7 @@ class Identity(unittest.TestCase):
                         "gh api -H X:/repos/o/r/actions/workflows/ci.yml/dispatches -X POST repos/%s/actions/workflows/"
                         "release.yml/dispatches" % home, "gh api --method=POST $E",
                         "gh --hostname github.com api -X POST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        api % ("o/r", "../../../../repos/%s/actions/workflows/release.yml" % home),
                         # A GH_REPO the command sets is not read, so the repository is unread.
                         "GH_REPO=o/r gh workflow run release.yml -R %s" % home, "GH_REPO=%s gh workflow run release.yml" % home):
             self.assertIn("release_dispatch", self.refused(command), command)
@@ -2310,6 +2311,7 @@ class Identity(unittest.TestCase):
                         "gh workflow run release.yml -R git@github.com:o/r.git", "gh workflow run nightly/sf-release",
                         "gh workflow view release.yml", "gh run rerun 1", "gh run list -w release.yml",
                         api % ("o/r", "release.yml"), api % (home, "ci.yml"), "gh api -X POST repos/o/r/issues/$N/comments",
+                        "gh api -X POST repos/{owner}/{repo}/dispatches -f event_type=x", "gh api -X POST repos/$R/dispatches",
                         "gh api -X PUT repos/%s/actions/workflows/ci.yml/enable" % home,
                         "gh api repos/%s/actions/workflows/release.yml/dispatches" % home,
                         "gh api -X POST repos/o/r/issues/5/comments -f body=actions/workflows/release.yml/dispatches",
