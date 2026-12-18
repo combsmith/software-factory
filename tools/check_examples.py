@@ -105,20 +105,22 @@ def _load(path: pathlib.Path):
     return json.loads(path.read_text(), object_pairs_hook=_once)
 
 
-def _open(schema, path: str = "$", names: bool = False) -> list:
-    """Where an object schema leaves unknown fields unchecked. `names`: a `properties` or `$defs` map, no schema itself.
-    An `if` is a condition, not a shape; annotations alone close nothing (issue 2168)."""
+def _open(schema, path: str = "$", names: bool = False, narrows: bool = False) -> list:
+    """Where an object schema leaves unknown fields unchecked. `names`: a `properties` or `$defs` map. An `if` and a
+    `then` are no shape; `additionalProperties` closes only where it types a field (issue 2168)."""
     out = []
     if isinstance(schema, dict):
         extra = schema.get("additionalProperties", True)
         kinds = schema.get("type")
-        if not names and ("object" in (kinds if isinstance(kinds, list) else [kinds]) or "properties" in schema) and \
-                not (extra is False or (isinstance(extra, dict) and set(extra) - ANNOTATIONS)):
+        if not names and not narrows and ("object" in (kinds if isinstance(kinds, list) else [kinds]) or "properties"
+                                          in schema) and not (extra is False or (isinstance(extra, dict) and set(extra)
+                                                                                 & {"type", "enum", "const", "$ref"})):
             out.append(path)
         for key, value in schema.items():
             if key == "if" and not names:
                 continue
-            out += _open(value, "%s.%s" % (path, key), not names and key in ("properties", "$defs"))
+            out += _open(value, "%s.%s" % (path, key), not names and key in ("properties", "$defs"),
+                         not names and key == "then")
     return out
 
 
@@ -128,6 +130,8 @@ def _unread(schema, path: str = "$", active: tuple = ()) -> list:
         return []
     active += (id(schema),)
     out = ["%s: %s" % (path, sorted(set(schema) - KEYWORDS - ANNOTATIONS))] if set(schema) - KEYWORDS - ANNOTATIONS else []
+    if ("if" in schema or "then" in schema) and not all(isinstance(schema.get(key), dict) for key in ("if", "then")):
+        out.append("%s: an if without its then, or one not a schema" % path)
     for key in ("properties", "$defs"):
         if isinstance(schema.get(key), dict):
             for name, sub in schema[key].items():
@@ -290,7 +294,7 @@ def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: 
             return ["schema %s refers at %s to %s, which is neither a kind of codes nor a record RECORDS names for it, "
                     "whole; hold it to codes, or name it there by a reviewed change" % (kind, path, named.group(1))]
         return _free(target, schemas, target_root, named.group(1) if named else kind, path, seen, active + (id(target),),
-                     owner)
+                     owner, condition)
     # A schema is swept once of each kind, and once more where it stands at the top: what the top alone exempts, the
     # feed's sentences, is swept wherever a reference brings it below (issue 1179).
     if (kind, id(schema), path == "$") in seen:

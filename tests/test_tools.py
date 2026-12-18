@@ -447,12 +447,26 @@ class Examples(unittest.TestCase):
         self.assertEqual(check_examples._open(noted), ["$"])
         self.assertEqual(check_examples._open({"type": "object", "additionalProperties": False,
                                                "properties": {"if": {"type": "object"}}}), ["$.properties.if"])
+        for nothing in ({"required": []}, {"minLength": 0}, {"if": {}, "then": {}}):     # constrains no field
+            self.assertEqual(check_examples._open({"type": "object", "additionalProperties": nothing}), ["$"], nothing)
+        narrowed = dict(shut, then={"required": ["a"], "properties": {"a": {"const": "x"}, "b": {"type": "object"}}})
+        self.assertEqual(check_examples._open(narrowed), ["$.then.properties.b"])
+        self.assertEqual(check_examples._open({"type": "object", "additionalProperties": False,
+                                               "properties": {"properties": {"type": "integer"}}}), [])
+        self.assertEqual(check_examples._open({"type": "object", "additionalProperties": False,
+                                               "$defs": {"if": {"type": "object"}}}), ["$.$defs.if"])
 
     def test_a_keyword_the_validator_does_not_read_is_caught_where_no_value_reaches(self):  # issue 2168, L-29
-        deep = {"type": "object", "if": {"required": ["a"]},
-                "then": {"properties": {"b": {"patternProperties": {}}}}, "$defs": {"c": {"else": {}}}}
+        deep = {"type": "object", "if": {"properties": {"a": {"format": "x"}}},
+                "then": {"properties": {"b": {"patternProperties": {}}}}, "$defs": {"c": {"else": {}}},
+                "properties": {"d": {"type": "array", "items": {"contains": {}}}}, "additionalProperties": {"not": {}}}
         self.assertEqual(validate({}, deep), [])
-        self.assertEqual(sorted(check_examples._unread(deep)), ["$.$defs.c: ['else']", "$.then.properties.b: ['patternProperties']"])
+        self.assertEqual(sorted(check_examples._unread(deep)), [
+            "$.$defs.c: ['else']", "$.additionalProperties: ['not']", "$.if.properties.a: ['format']",
+            "$.properties.d.items: ['contains']", "$.then.properties.b: ['patternProperties']"])
+        for lone in ({"if": {}}, {"then": {}}, {"if": True, "then": {}}):
+            self.assertEqual(check_examples._unread({"properties": {"n": lone}}),
+                             ["$.properties.n: an if without its then, or one not a schema"], lone)
         root = clone({"schemas/zz.schema.json": json.dumps(dict(deep, additionalProperties=False))})
         self.assertTrue(caught(check_examples.run(root), "schema zz names a keyword the validator does not read"))
 
@@ -463,6 +477,14 @@ class Examples(unittest.TestCase):
             self.assertEqual(check_examples._free(schema, {}, schema, "task", "$", set()),
                              ["schema task admits text at $.%s.a; a string a Run carries is a code, unless it is named "
                               "body" % key], key)
+        for key in ("if", "then"):      # a reference that comes round through a condition, and one it reaches
+            schema = {"$defs": {"a": {"type": "object", "if": {"required": ["a"]}, "then": {"required": ["a"]}}, "t": {"required": ["a"]}},
+                      "$ref": "#/$defs/a"}
+            schema["$defs"]["a"][key] = {"$ref": "#/$defs/a"}
+            self.assertEqual(check_examples._free(schema, {}, schema, "task", "$", set()),
+                             ["schema task comes round to itself at $.%s" % key], key)
+            schema["$defs"]["a"][key] = {"$ref": "#/$defs/t"}
+            self.assertEqual(check_examples._free(schema, {}, schema, "task", "$", set()), [], key)
 
     def test_an_outcome_line_holds_codes_alone(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith(("finding-outcome", "invalid/finding-outcome", "schema finding-outcome "))], [])

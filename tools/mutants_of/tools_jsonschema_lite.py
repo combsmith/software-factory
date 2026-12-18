@@ -80,4 +80,7 @@ MUTANTS = [
     ('a then forgets the references followed', 'tools/jsonschema_lite.py',
      '        then = validate(value, schema["then"], root, path, schemas, chain)\n',
      '        then = validate(value, schema["then"], root, path, schemas)\n', ('tests.test_tools.Validator.test_a_reference_that_comes_round_to_itself_through_an_if_or_a_then_is_refused',)),
+    ('a then without its if is let through', 'tools/jsonschema_lite.py',
+     '    if "if" in schema or "then" in schema:\n',
+     '    if "if" in schema:\n', ('tests.test_tools.Validator.test_an_if_without_its_then_or_else_or_an_unknown_keyword_in_either_is_refused',)),
 ]
