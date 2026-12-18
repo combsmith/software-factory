@@ -191,6 +191,8 @@ MUTANTS = [
     ("an App whose id is no whole number is taken as the Factory's own", LOOP_PY,
      'if not all(type(app["app_id"]) is int and app["app_id"] >= 1 for',
      'if not all(app["app_id"] >= 1 for', OWN),
+    ("an App whose id is 0 is taken as the Factory's own", LOOP_PY,
+     'is int and app["app_id"] >= 1 for', 'is int and app["app_id"] >= 0 for', OWN),
     ("a configuration with no apps or an App with no id raises", LOOP_PY,
      '    except (OSError, ValueError, KeyError, TypeError, AttributeError):\n',
      '    except (OSError, ValueError, TypeError, AttributeError):\n', OWN),
