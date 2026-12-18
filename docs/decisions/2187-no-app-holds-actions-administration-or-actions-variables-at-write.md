@@ -1,4 +1,4 @@
-# 0000. No App holds actions, administration or actions variables at write
+# 2187. No App holds actions, administration or actions variables at write
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 2112. Extends decision 2113, which stands as it is.
 
