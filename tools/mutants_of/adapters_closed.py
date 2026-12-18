@@ -283,6 +283,9 @@ MUTANTS = [
      NAMED),
     ("an expired record of a cancelled pass is passed over", 'adapters/closed.py',
      'in passes.PASSED_OVER and not told else None', 'in passes.PASSED_OVER else None', SIDES),
+    # Issue 2156: a conclusion that is no text is not passed over, and stops no read.
+    ("a conclusion that is no text is looked for among those passed over", 'adapters/closed.py',
+     'if isinstance(said, str) and said in passes.PASSED_OVER', 'if said in passes.PASSED_OVER', SIDES),
     ("another item's Override is read as this one's", 'adapters/closed.py',
      'e["alert"] == "merged_by_override" and e["item"] == page', 'e["alert"] == "merged_by_override"', NAMED),
     ("any entry is read as an Override", 'adapters/closed.py',
