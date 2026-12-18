@@ -227,7 +227,7 @@ def _cases(parsed: dict) -> tuple:
                 elif not rest and named in under and not (
                         _names(parsed.get(paths.get(module)), (name, "__getattr__", "*"))
                         or _names(parsed.get(paths.get(named)), ("__getattr__", "__mro_entries__", "*"))
-                        or {name, "__getattr__", "__mro_entries__"} & stored()):
+                        or {name, "__class__", "__getattr__", "__mro_entries__"} & stored()):
                     found[key].append("")    # a module of the tree bound alone is no class either (issue 2139)
                 else:
                     found[key].append((paths.get(module), name))

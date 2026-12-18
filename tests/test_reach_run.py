@@ -287,15 +287,19 @@ class Select(unittest.TestCase):
             with self.subTest(init=init):
                 self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
                                  {("tests/test_mixin.py", "Mixin")} if held else set())
-        # A module whose __mro_entries__, its own or set from outside, gives a TestCase in its place may be one; so
-        # may one whose __getattr__, set from outside or taken by a star import, may give such a hook.
-        getter = "import unittest\n__all__ = ['__getattr__']\n\n\ndef __getattr__(name):\n    return lambda bases: (unittest.TestCase,)\n"
+        # A module with a hook may be a TestCase: its own, set from outside, star-imported, or its class's.
+        getter = "import types\nimport unittest\n__all__ = ['__getattr__']\n\n\ndef __getattr__(name):\n    return lambda bases: (unittest.TestCase,)\n"
         for helpers, hook in (("from unittest import TestCase\n\n\ndef __mro_entries__(bases):\n    return (TestCase,)\n", ""),
                               ("import unittest\nglobals()['__mro_entries__'] = lambda bases: (unittest.TestCase,)\n", ""),
                               ("from tests.getter import *\n", ""),
                               ("", "Base.__mro_entries__ = lambda bases: (unittest.TestCase,)\n"),
-                              ("", "Base.__getattr__ = lambda name: lambda bases: (unittest.TestCase,)\n")):
-            files = dict(plain, **{"tests/helpers.py": helpers, "tests/getter.py": getter,
+                              ("", "Base.__getattr__ = lambda name: lambda bases: (unittest.TestCase,)\n"),
+                              ("import sys\nfrom tests.getter import Hooked\n\nsys.modules[__name__].__class__ = Hooked\n", ""),
+                              ("", "import tests.setup\n")):
+            files = dict(plain, **{"tests/helpers.py": helpers, "tests/getter.py": getter + "\n\nclass Hooked(types.ModuleType):\n"
+                                   "    def __mro_entries__(self, bases):\n        return (unittest.TestCase,)\n",
+                                   "tests/setup.py": "import tests.helpers as h\nimport unittest\n\nh.__mro_entries__ = "
+                                   "lambda bases: (unittest.TestCase,)\n" if "setup" in hook else "",
                                    "tests/test_mixin.py": "import unittest\nimport tests.helpers as Base\n"
                                    + hook + "\n\nclass Mixin(Base):\n    def test_it(self):\n        pass\n"})
             with self.subTest(helpers=helpers):
