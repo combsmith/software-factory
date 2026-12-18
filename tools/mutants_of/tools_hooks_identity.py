@@ -660,4 +660,12 @@ MUTANTS = [
      '    elif said[:1] == ["api"] and any(', '    elif False and any(', RELEASE_TESTS),
     ('the workflow word is read past a field', 'tools/hooks/identity.py',
      '            if words[i] in WORKFLOW_RUN_VALUED:\n                i += 1\n', '            if False:\n                i += 1\n', RELEASE_TESTS),
+    ('a repository named in another case or with .git is read as another', 'tools/hooks/identity.py',
+     'repo.lower().removesuffix(".git") != home.lower()', 'repo != home', RELEASE_TESTS),
+    ('GH_REPO is not read', 'tools/hooks/identity.py',
+     '    named, i = env.get("GH_REPO") or "", 0\n', '    named, i = "", 0\n', RELEASE_TESTS),
+    ("a field's value is read as the dispatches path", 'tools/hooks/identity.py',
+     ' and not w.startswith("-") and words[i - 1] not in API_VALUED\n', '\n', RELEASE_TESTS),
+    ("gh api's :owner placeholder is read as a repository", 'tools/hooks/identity.py',
+     'for mark in "$`{}*?[\\\\:")', 'for mark in "$`{}*?[\\\\")', RELEASE_TESTS),
 ]

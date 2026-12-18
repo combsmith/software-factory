@@ -2281,7 +2281,13 @@ class Identity(unittest.TestCase):
                         "gh api -X POST repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
                         "gh api repos/{owner}/{repo}/actions/workflows/sf-release/dispatches -f ref=main",
                         "gh api -X POST /repos/%s/actions/workflows/42/dispatches" % home,
-                        "gh api -X POST repositories/7/actions/workflows/release.yml/dispatches"):
+                        "gh api -X POST repositories/7/actions/workflows/release.yml/dispatches",
+                        "gh api -X POST repos/:owner/:repo/actions/workflows/release.yml/dispatches",
+                        "gh api -X POST https://api.github.com/repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh workflow run release.yml -R github.com/%s" % home,
+                        "gh workflow run release.yml -R git@github.com:%s.git" % home,
+                        # A GH_REPO the command sets is not read, so the repository is unread.
+                        "GH_REPO=o/r gh workflow run release.yml -R %s" % home, "GH_REPO=%s gh workflow run release.yml" % home):
             self.assertIn("release_dispatch", self.refused(command), command)
         self.assertIn("release_dispatch", self.refused("gh workflow run release.yml", GH_REPO=home))
         # Another workflow, or another repository plainly named, passes; so do a read and a re-run, which the gate holds.
@@ -2289,7 +2295,10 @@ class Identity(unittest.TestCase):
                         "gh workflow view release.yml", "gh run rerun 1", "gh run list -w release.yml",
                         "gh api -X POST repos/o/r/actions/workflows/release.yml/dispatches",
                         "gh api -X POST repos/%s/actions/workflows/ci.yml/dispatches" % home,
-                        "gh api repos/%s/actions/workflows/release.yml/dispatches" % home):
+                        "gh api repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh workflow run release.yml --repo o/r", "gh workflow run release.yml -R github.com/o/r.git",
+                        "gh api -X POST repos/o/r/issues/5/comments -f body=actions/workflows/release.yml/dispatches",
+                        "gh api repos/o/r/issues/5/comments -fbody=actions/workflows/release.yml/dispatches"):
             self.assertEqual(self.codes(command), "", command)
         self.assertEqual(self.codes("gh workflow run release.yml", GH_REPO="o/r"), "")
         # The names the hook reads are the live workflow's file and name.

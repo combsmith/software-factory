@@ -231,6 +231,9 @@ GH_WRITES = {"pr", "release", "api"}
 RELEASE_FILE, RELEASE_NAME = "release.yml", "sf-release"
 # gh workflow run's options that take the next word: what follows is a field or a ref, never the workflow.
 WORKFLOW_RUN_VALUED = {"-f", "-F", "--field", "--raw-field", "-r", "--ref"} | GH_VALUED
+# gh api's options that take the next word: a field's value naming the dispatches path is text, not the endpoint.
+API_VALUED = {"-f", "-F", "--field", "--raw-field", "-H", "--header", "--input", "-q", "--jq", "-t", "--template", "-X",
+              "--method", "--cache", "-p", "--preview"} | GH_VALUED
 DISPATCHES = re.compile(r"actions/workflows/([^/?#\s]*)/dispatches")
 DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflows/")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
@@ -624,8 +627,10 @@ def _release_dispatch(words: list, env: dict) -> list:
                 workflow = words[i]
             i += 1
         repo = _named_repo(words, env)
-    elif said[:1] == ["api"] and any(DISPATCHES.search(word) for word in words):
-        path = next(word for word in words if DISPATCHES.search(word))
+    elif said[:1] == ["api"] and any(DISPATCHES.search(w) and not w.startswith("-") and words[i - 1] not in API_VALUED
+                                     for i, w in enumerate(words)):
+        path = next(w for i, w in enumerate(words) if DISPATCHES.search(w) and not w.startswith("-")
+                    and words[i - 1] not in API_VALUED)
         workflow = DISPATCHES.search(path).group(1)
         found = DISPATCH_REPO.search(path)
         repo = found.group(1) if found else ""
@@ -643,7 +648,7 @@ def _release_dispatch(words: list, env: dict) -> list:
 
 def _plainly(word) -> bool:
     """Whether `word` is named, and plain: no placeholder, variable, substitution or wildcard the hook cannot read."""
-    return bool(word) and not any(mark in word for mark in "$`{}*?[\\")
+    return bool(word) and not any(mark in word for mark in "$`{}*?[\\:")
 
 
 def _named_repo(words: list, env: dict) -> str:
