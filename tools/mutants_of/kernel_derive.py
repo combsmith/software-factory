@@ -10,6 +10,7 @@ LEFT_ALONE = '    if d["state"] in t.ADMITS_NOTHING or not facts["queue"] or han
 # Issue 218: the guard on a count of active Runs.
 COUNT_GUARD = "    if type(active) is not int or active < 0:\n"
 TARGETS = ('kernel/derive.py',)
+TESTS_2150_TURNS = ('tests.test_decide.HumanControl.test_a_lens_thread_whose_id_is_a_persons_login_keeps_its_own_turn',)
 TESTS_2150 = ('tests.test_decide.OnlyAPersonEnds.test_two_threads_with_one_id_defer_as_unreadable',)
 MUTANTS = [
     # A list of facts is whole only if its flag is exactly true; one read short is never trusted.
@@ -1554,12 +1555,12 @@ MUTANTS = [
      '        why = "draft"\n        return {"state": t.DRAFT, "reason": why, "evidence": []}\n',
      ("tests.test_transitions.Transitions.test_every_state_and_reason_the_kernel_gives_has_facts",)),
     ("a person's Finding is read as a Lens's", "kernel/derive.py",
-     '            if any(g["by"]["kind"] == "human" for g in open_gates if g["id"] in for_author):\n',
+     '            if any(g["by"]["kind"] == "human" for g, who in turns if who == "author"):\n',
      "            if False:\n", ("tests.test_decide.HumanControl",)),
     # Issue 1137: a set of strings iterates in the hash seed's order, so a replay in another process decides otherwise.
     ("the open gates' ids are read in a set's order", "kernel/derive.py",
-     '        for_author = [gid for gid, who in turns.items() if who == "author"]\n',
-     '        for_author = [gid for gid in set(turns) if turns[gid] == "author"]\n',
+     '        for_author = [g["id"] for g, who in turns if who == "author"]\n',
+     '        for_author = list({g["id"] for g, who in turns if who == "author"})\n',
      ("tests.test_decide.Derived.test_the_same_inputs_give_the_same_decision_under_another_hash_seed",)),
     ("an unreadable review is read before what needs no review", "kernel/derive.py",
      '    if facts["state"] == "merged":\n', '    if unreadable_reviews(facts, config):\n        return {"state": None, "reason": "review_unreadable", "evidence": []}\n    if facts["state"] == "merged":\n',
@@ -1794,7 +1795,7 @@ MUTANTS = [
      'if facts.get("closes_another_issue", False) is not False and "acceptance" not in gaps:', 'if facts.get("closes_another_issue", False) is not False and not gaps:', ('tests.test_decide.Acceptance.test_a_bound_pull_request_whose_closing_references_name_another_issue_calls_a_person',)),
     # Issue 2078: a security thread the queue App resolved is no Role's turn; it waits on a person who resolves it again.
     ("a security thread the queue App resolved is the author's turn", "kernel/derive.py",
-     '                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)}', '                 }',
+     '                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)]', '                 ]',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
     ("a security thread the queue App resolved waits as a person's answered thread", "kernel/derive.py",
      '        if stuck:\n            return', '        if False:\n            return',
@@ -1812,16 +1813,16 @@ MUTANTS = [
      'and th["resolved_by"]["kind"] == "queue" and', 'and th["resolved_by"]["kind"] != "human" and',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
     ("a security thread the queue App resolved hides a person's own wait", "kernel/derive.py",
-     '"evidence": sorted(stuck) + sorted(turns)}', '"evidence": sorted(stuck)}',
+     '"evidence": sorted(stuck) + waiting}', '"evidence": sorted(stuck)}',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
     ("a person's thread the queue App resolved waits as a Lens's", "kernel/derive.py",
      'lens_gates = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}', 'lens_gates = {g["id"] for g in open_gates}',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
     ("a person's request under a stuck thread's id is no one's turn", "kernel/derive.py",
-     'if not (g["by"]["kind"] == "lens" and g["id"] in stuck)}', 'if g["id"] not in stuck}',
+     'if not (g["by"]["kind"] == "lens" and g["id"] in stuck)]', 'if g["id"] not in stuck]',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
     ("a security thread the queue App resolved names only one other wait", "kernel/derive.py",
-     '"evidence": sorted(stuck) + sorted(turns)}', '"evidence": sorted(stuck) + sorted(turns)[:1]}',
+     '"evidence": sorted(stuck) + waiting}', '"evidence": sorted(stuck) + waiting[:1]}',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
     # Issue 2150: two threads with one id, or a thread whose id is no string, defer as unreadable, each id named once.
     ("two threads that share an id are read", "kernel/derive.py",
@@ -1830,4 +1831,10 @@ MUTANTS = [
      'if type(th["id"]) is not str or ids.count(th["id"]) > 1 or unreadable_thread(', 'if ids.count(th["id"]) > 1 or unreadable_thread(', TESTS_2150),
     ("an id two threads share is named twice", "kernel/derive.py",
      '    return [gid for place, gid in enumerate(found) if gid not in found[:place]]\n', '    return found\n', TESTS_2150),
+    ("a person's request hides the turn of a Lens's thread with its login for an id", "kernel/derive.py",
+     'turns = [(g, whose_turn(g, mine, config)) for g in open_gates\n',
+     'turns = [(g, whose_turn(g, mine, config)) for g in {g["id"]: g for g in open_gates}.values()\n', TESTS_2150_TURNS),
+    ("a Lens's thread is read as a person's when its id is that person's login", "kernel/derive.py",
+     'if any(g["by"]["kind"] == "human" for g, who in turns if who == "author"):',
+     'if any(g["by"]["kind"] == "human" for g in open_gates if g["id"] in for_author):', TESTS_2150_TURNS),
 ]

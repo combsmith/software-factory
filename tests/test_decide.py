@@ -575,6 +575,17 @@ class HumanControl(unittest.TestCase):
         d = go(f, ANSWERED)
         self.assertEqual((d["reason"], d["evidence"]), ("awaiting_human", ["T1", "don-petry"]))
 
+    def test_a_lens_thread_whose_id_is_a_persons_login_keeps_its_own_turn(self):  # issue 2150
+        # A request gates under its person's login, so a Lens's thread with that id is another gate, with its own turn.
+        asked = review(state="changes_requested", **MAINTAINER)
+        f = facts(**AGENT, reviews=[asked], threads=[thread(tid="don-petry")])
+        d = go(f, ANSWERED)
+        self.assertEqual((d["reason"], d["evidence"]), ("proposals_await_owner", ["don-petry"]))
+        # A thread opened after the answer is the author's again, and a Lens's: no person's Finding is told.
+        f = facts(**AGENT, reviews=[asked], threads=[thread(tid="don-petry", at="2026-10-11T12:25:00Z")])
+        d = go(f, ANSWERED)
+        self.assertEqual((d["reason"], d["evidence"]), ("findings_open", ["don-petry"]))
+
     def test_an_unreadable_review_never_converges(self):  # I-13
         # A fact read from outside is never given a default. A review whose author, write access, state or time
         # cannot be read defers: it is never counted as cleared, nor as a stranger's.

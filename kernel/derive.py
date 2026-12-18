@@ -1478,20 +1478,22 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
         lens_gates = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
         stuck = {th["id"] for th in facts["threads"] if th["id"] in lens_gates and th["resolved"]
                  and th["resolved_by"]["kind"] == "queue" and th.get("category") == SECURITY}
-        turns = {g["id"]: whose_turn(g, mine, config) for g in open_gates
-                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)}
-        for_author = [gid for gid, who in turns.items() if who == "author"]
-        for_owner = [gid for gid, who in turns.items() if who == "owner"]
+        # Each gate keeps its own turn: a request gates under its person's login, which a thread's id may be (2150).
+        turns = [(g, whose_turn(g, mine, config)) for g in open_gates
+                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)]
+        for_author = [g["id"] for g, who in turns if who == "author"]
+        for_owner = [g["id"] for g, who in turns if who == "owner"]
+        waiting = sorted(g["id"] for g, who in turns)
         if for_author:
-            if any(g["by"]["kind"] == "human" for g in open_gates if g["id"] in for_author):
+            if any(g["by"]["kind"] == "human" for g, who in turns if who == "author"):
                 return {"state": t.ADDRESSING, "reason": "human_finding", "evidence": for_author}
             return {"state": t.ADDRESSING, "reason": "findings_open", "evidence": for_author}
         if for_owner:
             return {"state": t.ADJUDICATING, "reason": "proposals_await_owner", "evidence": for_owner}
         if stuck:
             return {"state": t.ADDRESSING, "reason": "security_thread_needs_person",
-                    "evidence": sorted(stuck) + sorted(turns)}
-        return {"state": t.ADDRESSING, "reason": "awaiting_human", "evidence": sorted(turns)}
+                    "evidence": sorted(stuck) + waiting}
+        return {"state": t.ADDRESSING, "reason": "awaiting_human", "evidence": waiting}
 
     # Then the acceptance contract's evidence, where the item has one: every criterion has passing evidence on this
     # content (I-31). The contract itself was read above. No reading is a wait a queued item is read past: the
