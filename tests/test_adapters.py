@@ -3908,7 +3908,7 @@ class Texts(unittest.TestCase):
     PULL = {"number": 26, "base": {"ref": "main", "repo": {"full_name": "o/r", "default_branch": "main"}}}
     OPENED = dict(PULL, user={"login": "combsmith-sf-dev-lead[bot]", "id": 12, "type": "Bot"},
                   head={"ref": "factory-work/issue-36-1", "repo": {"full_name": "o/r"}})
-    MADE = {"named": {26: []}, "unreadable": set(), "whole": True}
+    MADE = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}
 
     def issue(self, number, body="What it asks.", user=None, **over):
         found = issue_answer("o/r", number, **over)
@@ -4143,7 +4143,7 @@ class Acceptance(unittest.TestCase):
         router = Router(github.Replay(list(found)), {"don-petry": "admin", "reader": "read"})
         got = (acceptance.bounded if cut or named else acceptance.read)(
             router, pull or self.PULL, timeline.Accounts(router, "o/r", MACHINE, {}), opener,
-            opened if opened is not None else NOT_OPENED)
+            opened if opened is not None else opened_by_run(pull or self.PULL))
         return got if named or not cut else got[:3]
 
     def opened(self, *found, ref="factory-work/issue-36-1", user=None, repo="o/r", opener=OPENER, made=None, cut=False,
@@ -4164,17 +4164,21 @@ class Acceptance(unittest.TestCase):
 
     def test_a_pull_request_the_factory_opens_is_bound_by_its_opening_run_as_well(self):  # issue 342
         # The opening Run's own applied/1 names the pull request it opened. Where one names it, the Run's issue and the
-        # branch's must agree; where none names it, the branch alone binds it, since the writer lands in slice 2.
+        # branch's must agree; where none names it, it is not whole (decision 0097).
         made = lambda named=(), unreadable=(), whole=True: {"named": {26: list(named)}, "unreadable": set(unreadable),
                                                            "whole": whole}
         reads = (closing_answer("o/r", 26, []), issue_answer("o/r", 36), issue_timeline("o/r", 36, []))
-        for given in (made(), made([("r_01JA7Q", 36)]), dict(made(), named={27: [("r_01JA7Q", 37)]})):
+        for given in (made([("r_01JA7Q", 36)]), dict(made([("r_01JA7Q", 36)]), named={26: [("r_01JA7Q", 36)],
+                                                                                         27: [("r_01JA7R", 37)]})):
             self.assertEqual(self.opened(*reads, made=given), (None, True), given)
         # The other side, each not read whole: a Run of another issue names it, or two Runs do; an opening Run that
         # cannot be read or has not finished, of the branch's issue or any other, since it may be the one that opened
         # this pull request on another issue's branch; a list of them not read whole.
-        for given in (made([("r_01JA7Q", 37)]), made([("r_01JA7Q", 36), ("r_01JA7R", 36)]), made(unreadable=[36]),
-                      made(unreadable=[7]), made([("r_01JA7Q", 36)], unreadable=[7]), made(whole=False)):
+        for given in (made(), dict(made(), named={27: [("r_01JA7Q", 37)]}), dict(made(), named={}),
+                      dict(made(), named={27: [("r_01JA7Q", 36)]}), made([("r_01JA7Q", 37)]),
+                      made([("r_01JA7Q", 36), ("r_01JA7R", 36)]), made(unreadable=[36]),
+                      made([("r_01JA7Q", 36)], unreadable=[36]), made(unreadable=[7]),
+                      made([("r_01JA7Q", 36)], unreadable=[7]), made(whole=False), made([("r_01JA7Q", 36)], whole=False)):
             self.assertEqual(self.opened(made=given), (None, False), given)
         # With no record handed in at all, the opener's pull request is never bound: a caller cannot leave it out.
         self.assertIs(acceptance.bound(dict(self.OPENED, head={"ref": "factory-work/issue-36-1",
@@ -4184,10 +4188,9 @@ class Acceptance(unittest.TestCase):
 
     def test_the_facts_name_the_issue_the_factory_opened_a_pull_request_for(self):  # issue 823
         # The opener's own pull request, on the Factory's branch in the repo itself: the issue its branch names, where
-        # its opening Run names it for that issue, and where none names it yet (the writer lands in slice 2).
+        # its opening Run names it for that issue.
         made = lambda named=(), **over: dict({"named": {26: list(named)}, "unreadable": set(), "whole": True}, **over)
-        for given in (made([("r_01JA7Q", 36)]), made(), NOT_OPENED):
-            self.assertEqual(acceptance.opened_for(self.OPENED, self.OPENER, given), 36, given)
+        self.assertEqual(acceptance.opened_for(self.OPENED, self.OPENER, made([("r_01JA7Q", 36)])), 36)
         # The number is the branch's own, whichever issue it names and however many were opened for it.
         other = dict(self.OPENED, head={"ref": "factory-work/issue-1207-3", "repo": {"full_name": "o/r"}})
         self.assertEqual(acceptance.opened_for(other, self.OPENER, made([("r_01JA7Q", 1207)])), 1207)
@@ -4201,11 +4204,14 @@ class Acceptance(unittest.TestCase):
         # which is no number. A branch of another shape or another repo; a Run of another issue that names it, or two;
         # an opening Run not read; the opener's account not known; no record handed in.
         elsewhere = dict(self.OPENED, head={"ref": "factory-work/issue-36-1", "repo": {"full_name": "o/fork"}})
-        untold = ((dict(self.OPENED, head=dict(self.OPENED["head"], ref="fix/a-thing")), self.OPENER, made()),
-                  (elsewhere, self.OPENER, made()), (self.OPENED, self.OPENER, made([("r_01JA7Q", 37)])),
+        ours = made([("r_01JA7Q", 36)])
+        untold = ((dict(self.OPENED, head=dict(self.OPENED["head"], ref="fix/a-thing")), self.OPENER, ours),
+                  (elsewhere, self.OPENER, ours), (self.OPENED, self.OPENER, made([("r_01JA7Q", 37)])),
                   (self.OPENED, self.OPENER, made([("r_01JA7Q", 36), ("r_01JA7R", 36)])),
-                  (self.OPENED, self.OPENER, made(unreadable={7})), (self.OPENED, self.OPENER, made(whole=False)),
-                  (self.OPENED, acceptance.UNTOLD, made()), (self.OPENED, self.OPENER, None))
+                  (self.OPENED, self.OPENER, made([("r_01JA7Q", 36)], unreadable={7})),
+                  (self.OPENED, self.OPENER, made([("r_01JA7Q", 36)], whole=False)),
+                  (self.OPENED, self.OPENER, made()), (self.OPENED, self.OPENER, NOT_OPENED),
+                  (self.OPENED, acceptance.UNTOLD, ours), (self.OPENED, self.OPENER, None))
         for pull_, opener, given in untold:
             self.assertIs(acceptance.bound(pull_, opener, given), False, given)
             self.assertIsNone(acceptance.opened_for(pull_, opener, given), given)
@@ -4295,8 +4301,8 @@ class Acceptance(unittest.TestCase):
         for ref in ("factory-work/issue-036-1", "factory-work/issue-36-01", "factory-work/issue-0-1",
                     "factory-work/issue-36-0", "factory-work/issue-36", "factory-work/issue-36-1-2",
                     "factory-work/issue-36-1/x", "factory-work/issue-36-1\n", " factory-work/issue-36-1",
-                    "factory/issue-36-1", "factory-work/issue-\u0663-1", "", None, 36):
-            self.assertEqual(self.opened(ref=ref), (None, False), ref)
+                    "factory/issue-36-1", "factory-work/issue-\u0663\u0666-1", "", None, 36):
+            self.assertEqual(self.opened(ref=ref, made=OPENED_36), (None, False), ref)
         # Nor does a branch of the Factory's shape in another repo.
         self.assertEqual(self.opened(repo="o/fork"), (None, False))
         self.assertEqual(self.read(pull=dict(self.OPENED, head={"ref": "factory-work/issue-36-1"}),
@@ -4493,6 +4499,15 @@ def thread_node(ident: str, opened=PERSON, at: str = "2026-10-21T16:18:57Z", res
 
 NOTHING = ({}, True)      # no Lens recorded a thread on the pull request (adapters/applied.recorded)
 NOT_OPENED = {"named": {}, "unreadable": set(), "whole": True}    # no opening Run recorded a pull request (issue 342)
+
+OPENED_36 = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}
+
+
+def opened_by_run(pull: dict) -> dict:
+    ref = (pull.get("head") or {}).get("ref")
+    shaped = acceptance.BRANCH.fullmatch(ref) if isinstance(ref, str) else None
+    named = {pull["number"]: [("r_01JA7Q", int(shaped.group(1)))]} if shaped else {}
+    return {"named": named, "unreadable": set(), "whole": True}
 
 
 def threads_answer(repo: str, number: int, nodes: list, total=None, after=None, cursor=None) -> dict:
@@ -5564,13 +5579,15 @@ class Snapshot(unittest.TestCase):
         seq[len(seq) - 4] = closing_answer(canary(), 26, [37])
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         got, _ = facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}), True,
-                                lambda: self.NOW, opener=(12, "Bot"), recorded=NOTHING, opened=NOT_OPENED)
+                                lambda: self.NOW, opener=(12, "Bot"), recorded=NOTHING,
+                                opened=OPENED_36)
         self.assertEqual((got["acceptance"], got["complete"]["acceptance"], got["closes_another_issue"]), (None, False, True))
         # A bound list GitHub has not caught up with is read short, and names no other issue (Astra).
         seq[len(seq) - 4] = closing_answer(canary(), 26, [], total=1)
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         got, _ = facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}), True,
-                                lambda: self.NOW, opener=(12, "Bot"), recorded=NOTHING, opened=NOT_OPENED)
+                                lambda: self.NOW, opener=(12, "Bot"), recorded=NOTHING,
+                                opened=OPENED_36)
         self.assertEqual((got["complete"]["acceptance"], got["closes_another_issue"]), (False, False))
 
     def test_a_snapshot_says_whether_its_own_timeline_was_cut(self):  # issue 1009, decision 0234
