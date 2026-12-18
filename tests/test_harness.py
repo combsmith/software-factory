@@ -827,6 +827,11 @@ class Engine(unittest.TestCase):
                           c2["args"][c2["args"].index("--max-turns") + 1]), ("completed", 420.0, "0.65", "6"))
         self.assertEqual(tuple(r["usage"][k] for k in ("seconds", "turns", "cost_usd") + engine.COUNTS),
                          (230.0, 6, 0.517688, 502, 20575, 50, 314))
+        # A sum past its most is unknown, as a count past it is; one at it is kept (issue 2087).
+        for prior, total in ((10 ** 9 - 194, 10 ** 9), (10 ** 9 - 193, None)):
+            heavy = err(result="Credit balance is too low", modelUsage={MODEL: {}}, usage={"output_tokens": prior})
+            r = engined(Scripted([heavy, ok]), job_env=both)
+            self.assertEqual((r["status"], r["usage"]["output_tokens"]), ("completed", total), prior)
         timed = Scripted([spent, ok])
         r_timed = engined(timed, job_env=both, clock=Clock(10.0, 610.0, 610.0))
         self.assertEqual((r_timed["reason"], r_timed["usage"]["cost_usd"], len(timed.asked())), ("engine_timeout", 0.35, 1))
@@ -1155,7 +1160,8 @@ class Engine(unittest.TestCase):
     def test_an_answer_is_kept_only_from_the_pinned_model(self):  # decision 0147
         other = "claude-" + "sonnet-5-5"
         for named, recorded in (({other: {}}, other), ({MODEL: {}, other: {}}, None), ({}, None), (None, None),
-                                ({MODEL + "[1m]": {}}, None), ([MODEL], None), ({MODEL.upper(): {}}, None)):
+                                ({MODEL + "[1m]": {}}, None), ([MODEL], None), ({MODEL.upper(): {}}, None),
+                                ({"a" * 128: {}}, "a" * 128), ({"a" * 129: {}}, None)):     # an id result/1 holds
             said = json.loads(answer())
             if named is None:
                 del said["modelUsage"]
@@ -1166,6 +1172,24 @@ class Engine(unittest.TestCase):
                              named)
             self.assertEqual((r["findings"], r["effects"], r["usage"]["model"]), ([], {}, MODEL), named)
             self.assertEqual(shared.errors(r, "result"), [], named)
+        # result/1 holds a model's id to the same length: one longer is refused, the pin's or the answering one's.
+        for field in ("model", "answering_model"):
+            long_ = dict(r, usage=dict(r["usage"], **{field: "a" * 128}))
+            self.assertEqual(shared.errors(long_, "result"), [], field)
+            self.assertNotEqual(shared.errors(dict(r, usage=dict(r["usage"], **{field: "a" * 129})), "result"), [], field)
+        # The pin is held to the same length in harness/1.
+        for k, held in ((119, True), (120, False)):
+            pin = dict(HARNESS, engine=dict(HARNESS["engine"], model="claude-" + "a" * k + "-5"))
+            self.assertEqual(shared.errors(pin, "harness") == [], held, k)
+        # An eval's aggregate names its model to the same length.
+        aggregate = json.loads((ROOT / "examples" / "eval-aggregate.json").read_text())
+        for k, held in ((128, True), (129, False)):
+            named = dict(aggregate, engine=dict(aggregate["engine"], model="a" * k))
+            self.assertEqual(shared.errors(named, "eval-aggregate") == [], held, k)
+        # Nor does it hold a count past advice/1's most, nor a cost (issue 2087).
+        for field, most, past in [(k, 10 ** 9, 10 ** 9 + 1) for k in engine.COUNTS + ("turns",)] + [("cost_usd", 100000, 100000.5)]:
+            self.assertEqual(shared.errors(dict(r, usage=dict(r["usage"], **{field: most})), "result"), [], field)
+            self.assertNotEqual(shared.errors(dict(r, usage=dict(r["usage"], **{field: past})), "result"), [], field)
         # A Run the CLI was never asked names no model that answered; one that erred is not held to it.
         self.assertIsNone(engined(CLI(versions=("2.1.305",)))["usage"]["answering_model"])
         erred = json.loads(answer(is_error=True, subtype="error_during_execution"))
@@ -1392,6 +1416,14 @@ class Engine(unittest.TestCase):
             odd = json.loads(answer())
             odd.update(total_cost_usd=cost)
             self.assertIsNone(engined(CLI(said=json.dumps(odd)))["usage"]["cost_usd"], cost)
+        # A count or a cost is held to advice/1's most, as result/1 is: one past it is not counted (issue 2087).
+        for name in engine.COUNTS + ("turns", "cost_usd"):
+            most, past = (100000, 100000.5) if name == "cost_usd" else (10 ** 9, 10 ** 9 + 1)
+            for at, kept in ((most, most), (past, None)):
+                odd = json.loads(answer())
+                odd.update(**{{"turns": "num_turns", "cost_usd": "total_cost_usd"}[name]: at}) if name in ("turns", "cost_usd") \
+                    else odd["usage"].update(**{name: at})
+                self.assertEqual(engined(CLI(said=json.dumps(odd)))["usage"][name], kept, (name, at))
         free = json.loads(answer())
         free.update(total_cost_usd=0.0)
         self.assertEqual(engined(CLI(said=json.dumps(free)))["usage"]["cost_usd"], 0.0)       # nothing spent is a count
@@ -1954,6 +1986,22 @@ class Passes(unittest.TestCase):
             unknown = said([])
             unknown["usage"] = dict(unknown["usage"], **{name: None})
             self.assertIsNone(passes.union([said([]), unknown])["usage"][name], name)
+        # A sum past result/1's most is unknown, and one at it is kept; seconds have no most (issue 2087).
+        # A cost's sum is rounded as the Engine's is, so costs that make the most in decimal make it here.
+        costs = [said([]) for _ in range(3)]
+        for one, cost in zip(costs, (99999.96, 0.02, 0.02)):
+            one["usage"] = dict(one["usage"], cost_usd=cost)
+        self.assertEqual(passes.union(costs)["usage"]["cost_usd"], 100000)
+        # Python 3.12's sum makes the sum above exact by itself; 0.1 and 0.2 are 0.30000000000000004 on every version.
+        for one, cost in zip(costs, (0.1, 0.2, 0)):
+            one["usage"] = dict(one["usage"], cost_usd=cost)
+        self.assertEqual(passes.union(costs)["usage"]["cost_usd"], 0.3)
+        for name in passes.SUMMED[:-1]:
+            most = 100000 if name == "cost_usd" else 10 ** 9
+            for over, total in ((0, most), (1, None)):
+                at, then = said([]), said([])
+                at["usage"], then["usage"] = dict(at["usage"], **{name: most}), dict(then["usage"], **{name: over})
+                self.assertEqual(passes.union([at, then])["usage"][name], total, name)
         stopped = said([], status="failed", reason="engine_timeout")
         # The first that did not complete is the answer: a later failure does not hide it.
         refused = said([], status="failed", reason="result_invalid")
@@ -2144,6 +2192,17 @@ class Job(unittest.TestCase):
         self.assertEqual((over["status"], over["reason"], over["effects"], over["usage"], names),
                          ("failed", "result_invalid", {}, json.loads(whole)["usage"], ["result.json", "result.sha256"]))
         self.assertEqual(shared.errors(over, "result"), [])
+        # Nor is one written past the bound by the model the CLI names alone: that name is no model's (issue 2087).
+        with tempfile.TemporaryDirectory() as d:
+            where = pathlib.Path(d)
+            said = json.loads(answer())
+            said["modelUsage"] = {"a" * (shared.RESULT_LARGEST + 1): {}}
+            run.job(self.files(where), JOB, run.configuration(), call=CLI(said=json.dumps(said)), clock=Clock(),
+                    session=SESSION, base=where)
+            data = (where / "out" / "result.json").read_bytes()
+        named = json.loads(data)
+        self.assertEqual((named["reason"], named["usage"]["answering_model"]), ("engine_model", None))
+        self.assertLessEqual(len(data), shared.RESULT_LARGEST)
 
     def test_the_log_carries_the_digest_alone(self):  # section 3.10
         import contextlib

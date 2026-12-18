@@ -31,6 +31,8 @@ POSTED = (("submit_review", "comments"), ("create_check_run", "annotations"))
 # The counts a Result's `usage` sums over its calls; every other field is the first call's.
 SUMMED = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens", "turns", "cost_usd",
           "seconds")
+# The most a sum may be, result/1's and `advice/1`'s figures: a sum past it is unknown (issue 2087). Seconds have none.
+MOST = {**dict.fromkeys(SUMMED[:5], 10 ** 9), "cost_usd": 100000, "seconds": float("inf")}
 
 
 # What each key may be, as harness/1 gives it, so that a private copy edited by hand is refused, never misread.
@@ -109,6 +111,8 @@ def _usage(results: list) -> dict:
     for name in SUMMED:
         said = [r["usage"].get(name) for r in results]
         usage[name] = sum(said) if all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in said) else None
+        usage[name] = round(usage[name], 6) if name == "cost_usd" and usage[name] is not None else usage[name]
+        usage[name] = None if usage[name] is None or usage[name] > MOST[name] else usage[name]
     return usage
 
 
