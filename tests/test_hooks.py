@@ -2254,17 +2254,19 @@ class Identity(unittest.TestCase):
                         "gh api repos/o/r/issues/7/comments -fbody=x", "gh api repos/o/r/issues/7/comments -Fbody=x",
                         "gh api repos/o/r/issues/7/comments --raw-field=body=x",
                         "gh api --method PUT repos/o/r/pulls/7/merge", "gh api --method=PUT repos/o/r/pulls/7/merge",
-                        "gh api -XPUT repos/o/r/pulls/7/merge",
+                        "gh api -XPUT repos/o/r/pulls/7/merge", "gh pr -R o/r --body view comment 7",
                         # An option the hook does not know may take the next word: the verb after it is a write.
                         "gh --body status pr comment 7", "gh pr --body view comment 7", "gh -X GET api repos/o/r"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
             self.assertIn("account_not_maintainer", self.refused(command, FAKE_GH_USER="someone-else"), command)
             self.assertEqual(self.codes(command), "", command)
-        # gh auth's login, logout and refresh write to the account too; as gh auth, they change it in the command.
+        # gh auth's login, logout and refresh change the account; token, status -t and config get oauth_token print it.
         for command in ("gh auth login", "gh auth logout", "gh auth refresh -s repo", "gh auth token",
                         # These print the credential, as gh auth token does.
                         "gh auth status -t", "gh auth status --show-token", "gh auth status --show-token=true",
-                        "gh config get oauth_token", "gh config get -h github.com oauth_token"):
+                        "gh config get oauth_token", "gh config get -h github.com oauth_token",
+                        # A method the hook cannot read is a write.
+                        "gh api repos/o/r/issues -X $M", "gh api repos/o/r/issues --method=$(printf POST)"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
 
     def test_a_gh_command_that_writes_nothing_to_github_passes_as_the_machine_user(self):
@@ -2304,6 +2306,7 @@ class Identity(unittest.TestCase):
                                ("gh auth refresh -h ghe.example", {}), ("gh auth refresh -hghe.example", {}),
                                ("gh repo edit -d desc ghe.example/o/r", {}),
                                ("gh api -XPOST https://ghe.example/api/v3/repos/o/r/issues", {}),
+                               ("gh api --method=POST https://ghe.example/api/v3/repos/o/r/issues", {}),
                                ("gh api -fbody=x https://ghe.example/api/v3/repos/o/r/issues", {}),
                                # An option that takes no value, or --, leaves the next word the command's own.
                                ("gh repo delete --yes ghe.example/o/r", {}),

@@ -641,4 +641,10 @@ MUTANTS = [
      ' and (w[:2] == "--" or len(w) == 2)', '', ("tests.test_hooks.Identity.test_a_gh_write_to_another_host_is_refused_whoever_writes",)),
     ('-d is read as taking no value', 'tools/hooks/identity.py',
      '"--admin", "--delete-branch"', '"--admin", "-d", "--delete-branch"', ("tests.test_hooks.Identity.test_a_gh_write_to_another_host_is_refused_whoever_writes",)),
+    ('a gh api method the hook cannot read is read as a read', 'tools/hooks/identity.py',
+     'return "" if method in ("GET", "HEAD") else "account"', 'return "account" if method in ("POST", "PUT", "PATCH", "DELETE") else ""', ("tests.test_hooks.Identity.test_every_gh_command_but_a_known_read_is_a_write_made_as_the_maintainer",)),
+    ('the value of a known option before the verb is read as a positional word', 'tools/hooks/identity.py',
+     '                skip = "=" not in word\n', '                skip = False\n', ("tests.test_hooks.Identity.test_every_gh_command_but_a_known_read_is_a_write_made_as_the_maintainer",)),
+    ('an option given its value with = takes the next word too', 'tools/hooks/identity.py',
+     ' and "=" not in w and w not in GH_BOOLEAN', ' and w not in GH_BOOLEAN', ("tests.test_hooks.Identity.test_a_gh_write_to_another_host_is_refused_whoever_writes",)),
 ]

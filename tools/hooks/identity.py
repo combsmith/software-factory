@@ -599,7 +599,7 @@ def _gh_kind(words: list) -> str:
             fields = True
         i += 1
     method = method or ("POST" if fields else "GET")
-    return "account" if method in ("POST", "PUT", "PATCH", "DELETE") else ""
+    return "" if method in ("GET", "HEAD") else "account"     # a method the hook cannot read, -X $M, writes
 
 
 def _approval(words: list):
