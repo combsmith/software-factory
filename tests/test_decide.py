@@ -1195,7 +1195,7 @@ class OnlyAPersonEnds(unittest.TestCase):
                                  (None, "minor"), ("rejected", "minor")):
             th = thread(category="security", severity=severity, resolved=True, resolved_by=QUEUE_APP, ruling=ruling)
             d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
-            self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), th)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "security_thread_needs_person", ["T1"]), th)
             d = go(facts(queue=True, reviews=APPROVED, threads=[th]), REVIEWED)
             self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), th)
         # Still open, its severity is read too, null or missing.
@@ -1229,6 +1229,41 @@ class OnlyAPersonEnds(unittest.TestCase):
                    thread(category="security", resolved=True, resolved_by=COLLEAGUE, ruling="rejected")):
             d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
             self.assertEqual((d["state"], d["reason"], d.get("action")), ("converged", "approved", "enqueue"), th)
+
+    def test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again(self):  # issue 2078
+        # No Role can close it, so it is no Role's turn: once no other gate is, a person is told to resolve it again.
+        table = json.loads((ROOT / "config" / "feed.json").read_text())
+        stuck = [thread(tid=tid, category="security", resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
+                 for tid in ("T3", "T2")]
+        fixed = REVIEWED + [run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2")]
+        ruled = fixed + [run(intent="adjudicate-findings", at="2026-10-11T12:25:00Z", name="r3")]
+        for runs in (REVIEWED, fixed, ruled):
+            for threads in (stuck[:1], stuck):
+                d = go(facts(**OURS, threads=threads), runs)
+                self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"]),
+                                 ("addressing", "security_thread_needs_person", sorted(th["id"] for th in threads),
+                                  "nothing", "needs_you"), (runs, threads))
+                self.assertEqual(feed.next_actor(d, table), "maintainer")
+        d = go(facts(**OURS, queue=True, reviews=APPROVED, threads=stuck), REVIEWED)
+        self.assertEqual((d["reason"], d["evidence"], d.get("action")), ("gate_open", ["T3", "T2"], "dequeue"))
+        # Beside it, a gate that is a Role's turn is worked first, and a person's answered thread waits with it.
+        lens = thread(tid="T1")
+        self.assertEqual(go(facts(**OURS, threads=stuck + [lens]), REVIEWED)["reason"], "findings_open")
+        self.assertEqual(go(facts(**OURS, threads=stuck + [lens]), fixed)["reason"], "proposals_await_owner")
+        person = thread(tid="T1", kind="human", name="don-petry", severity=None)
+        d = go(facts(**OURS, threads=stuck + [person]), fixed)
+        self.assertEqual((d["reason"], d["evidence"]), ("security_thread_needs_person", ["T2", "T3"]))
+        # A Lens that is not required gates nothing, so its thread is no person's wait either.
+        advisory = dict(stuck[0], opened_by=dict(ADVISORY))
+        d = go(facts(**OURS, threads=[advisory, person]), fixed)
+        self.assertEqual((d["reason"], d["evidence"]), ("awaiting_human", ["T1"]))
+        # The other side: unresolved, or resolved by the queue App on another category, it is the author's as before.
+        for th in (thread(category="security"), thread(category="security", resolved=True, resolved_by=REVIEWER_APP),
+                   thread(resolved=True, resolved_by=QUEUE_APP, ruling="rejected")):
+            d = go(facts(**OURS, threads=[th]), REVIEWED)
+            self.assertEqual((d["reason"], d["admit"]["intent"]), ("findings_open", "fix-findings"), th)
+        human = dict(stuck[0], opened_by=dict(MAINTAINER), category="human")
+        self.assertEqual(go(facts(**OURS, threads=[human]), REVIEWED)["reason"], "human_finding")
 
     def test_a_thread_whose_ruling_cannot_be_read_defers(self):  # issue 389
         # A ruling decides whether the queue App's resolution closes a Lens's thread, so one missing, or a word the

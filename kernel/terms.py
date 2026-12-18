@@ -57,7 +57,8 @@ CATEGORIES = ("functional", "security", "architecture", "delivery", "reliability
               "uncategorised", "human")
 SEVERITIES = ("blocking", "major", "minor", "info")
 # The reasons an open gate gives, whoever's turn it is. On a queued item each is the one reason `gate_open`.
-GATE_REASONS = ("human_finding", "findings_open", "awaiting_human", "proposals_await_owner")
+GATE_REASONS = ("human_finding", "findings_open", "awaiting_human", "proposals_await_owner",
+                "security_thread_needs_person")
 # The waits that end on their own, and that a queued item is read past: they never take it out of the merge queue.
 QUEUE_WAITS = ("mergeable_unreadable", "awaiting_checks", "awaiting_review", "resolve_due")
 # Every reason a Decision can carry, in two sets that no rule reads (decision 0248). The first holds a pull request's,
@@ -79,7 +80,7 @@ REASONS = frozenset({
     "last_pusher_unreadable", "max_rounds", "mergeable_unreadable", "merged", "model_lens_input_needs_person",
     "outside_not_admitted", "path_needs_person", "paths_unreadable", "pause_unreadable", "paused",
     "proposals_await_owner", "protected_paths_unreadable", "resolve_due", "review_unreadable", "run_ceiling",
-    "run_needs_person",
+    "run_needs_person", "security_thread_needs_person",
     "timeline_bounded",
     "run_unidentified", "run_unreadable", "runs_unnamed", "thread_unreadable", "too_large",
 })

@@ -36,4 +36,9 @@ MUTANTS = [
     ("the feed asks of a criterion with no reporter what it asks of one waiting for a person", 'config/feed.json',
      '      "question": "a_criterion_has_no_reporter",\n', '      "question": "a_criterion_needs_you",\n',
      ("tests.test_decide.Acceptance.test_a_criterion_no_lens_may_report_is_a_hold",)),
+    # Issue 2078: a security thread the queue App resolved asks a person to resolve it again.
+    ('the feed asks nothing of a security thread the queue App resolved', 'config/feed.json',
+     '    {\n      "reason": "security_thread_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "resolve_thread",\n        "close"\n      ]\n    },\n',
+     '',
+     ('tests.test_tools.Examples.test_every_reason_that_needs_a_person_says_what_is_asked',)),
 ]
