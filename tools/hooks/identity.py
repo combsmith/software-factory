@@ -124,9 +124,11 @@ GH_READS = (["pr", "view"], ["pr", "list"], ["pr", "checks"], ["pr", "diff"], ["
             ["workflow", "list"], ["label", "list"], ["auth", "status"], ["issue", "status"], ["run", "watch"],
             ["repo", "list"], ["gist", "view"], ["gist", "list"], ["secret", "list"], ["variable", "list"],
             ["variable", "get"], ["ruleset", "list"], ["ruleset", "view"], ["ruleset", "check"], ["cache", "list"],
-            ["org", "list"])
+            ["org", "list"], ["auth", "switch"], ["auth", "token"], ["auth", "setup-git"])
 # gh's commands that write nothing to GitHub. Any other is a write (issue 1949), alias and extension among them.
-GH_LOCAL = {"auth", "config", "help", "version", "completion", "search", "status", "browse"}
+GH_LOCAL = {"config", "help", "version", "completion", "search", "status", "browse"}
+# The host a repository given to gh's -R names, as gh reads it: a URL, git's user@HOST:path, or HOST/OWNER/REPO.
+GH_REPO_HOST = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?([^:/?#]+)|(?:[^@/:]+@)?([^/:]+):(?!//)|([^/:]+)/[^/]+/")
 # Where a program that only prints sends what it prints, and is still read as printing it: nowhere a script reads.
 PRINTED_TO = {"/dev/null"}
 WRITE_TEXT = re.compile(r"\bgit\b[\s\S]*\b(%s)\b|\bgh\b[\s\S]*\b(pr|release|api)\b" % "|".join(sorted(WRITES)))
@@ -676,9 +678,15 @@ def _hosts(words: list, env: dict) -> set:
         if option == "--hostname":
             hosts.append(value)
         elif option in ("-R", "--repo"):
-            parts = value.split("://", 1)[-1].split("/")     # a URL, or HOST/OWNER/REPO
-            hosts.append(parts[0] if len(parts) > 2 else "")
+            found = GH_REPO_HOST.match(value)
+            hosts.append(found and (found.group(1) or found.group(2) or found.group(3)) or "")
         i += 1
+    # gh pr comment URL and gh api URL write to the URL's host, as gh repo edit HOST/O/R does to its. A word after an option
+    # may be its value, -b URL: unread.
+    given = [w for k, w in enumerate(words) if k and not w.startswith("-") and not (
+        words[k - 1].startswith("-") and "=" not in words[k - 1])]
+    found = GH_REPO_HOST.match(" ".join(given[1 if given[:1] == ["api"] else 2:][:1]))
+    hosts.append(found and (found.group(1) or given[:1] == ["repo"] and found.group(3)) or "")
     return {host.lower() for host in hosts if host}
 
 
@@ -882,7 +890,7 @@ def _calls(commands: list, cwd, text: str, env: dict = None, spend=None) -> tupl
             elif sub in RUNNERS and WRITE_TEXT.search(" ".join(words)):
                 always.append(("command_unreadable", "git %s runs a command the hook cannot read" % sub))
         else:
-            kind = _gh_kind(rest)   # with the options before the verb: one may hide it or name a host
+            kind = _gh_kind(words if _known_before(rest, 1) else rest)     # an unknown option before the verb may hide it
             if kind and _hosts(rest, env or {}) - {"github.com"}:
                 inline.append(("account_unreadable", "gh writes to a host other than github.com, as an account the "
                                                      "hook does not read"))

@@ -1881,7 +1881,7 @@ class Identity(unittest.TestCase):
                         "bash /tmp/x.sh; gh api repos/o/r/x -X \"$M\"", "bash /tmp/x.sh; gh api repos/o/r/x --method $M",
                         "bash /tmp/x.sh; gh api repos/o/r/x -Fa=b", "bash /tmp/x.sh; gh api -fa=b repos/o/r/x", "bash /tmp/x.sh; gh api repos/o/r/x $FLAGS",
                         "bash /tmp/x.sh; gh api repos/o/r/x --input /tmp/y", "bash /tmp/x.sh; gh api repos/o/r/x --raw-field a=b", "bash /tmp/x.sh; gh api repos/o/r/x --field a=b",
-                        "bash /tmp/x.sh; gh alias set y 'pr merge'", "bash /tmp/x.sh; gh help pr", "bash /tmp/x.sh; foo 'git push'", "bash /tmp/x.sh; git log $(git push)",
+                        "bash /tmp/x.sh; gh alias set y 'pr merge'", "bash /tmp/x.sh; gh help pr", "bash /tmp/x.sh; gh issue --body status comment 7", "bash /tmp/x.sh; gh pr --body view comment 7", "bash /tmp/x.sh; foo 'git push'", "bash /tmp/x.sh; git log $(git push)",
                         "bash /tmp/x.sh; git log -1; echo \"$(git push)\"", "bash /tmp/x.sh; g''it push",
                         "bash <<E\ngit push\nE", "bash /tmp/x.sh <<E\ngit -C /tmp commit\nE", "cat > /tmp/x.sh <<'E'\ngit push\nE\nbash /tmp/x.sh; gh pr view 1",
                         # A flag clustered, or a word the shell would change (Argon).
@@ -2256,6 +2256,9 @@ class Identity(unittest.TestCase):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
             self.assertIn("account_not_maintainer", self.refused(command, FAKE_GH_USER="someone-else"), command)
             self.assertEqual(self.codes(command), "", command)
+        # gh auth's login, logout and refresh write to the account too; as gh auth, they change it in the command.
+        for command in ("gh auth login", "gh auth logout", "gh auth refresh -s repo"):
+            self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
 
     def test_a_gh_command_that_writes_nothing_to_github_passes_as_the_machine_user(self):
         for command in ("gh pr view 7", "gh pr list", "gh pr checks 7", "gh pr diff 7", "gh pr status",
@@ -2267,7 +2270,11 @@ class Identity(unittest.TestCase):
                         "gh auth switch --user %s" % WHO["login"], "gh config get user -h github.com", "gh help pr",
                         "gh version", "gh completion -s zsh", "gh search prs x", "gh status", "gh browse -n",
                         "gh", "gh --version", "gh api repos/o/r", "gh pr --repo o/r view 7", "gh -R o/r pr view 7",
-                        "gh pr -Ro/r list", "gh --repo=o/r issue view 7", "gh --hostname github.com auth status"):
+                        "gh pr -Ro/r list", "gh --repo=o/r issue view 7", "gh --hostname github.com auth status",
+                        "gh --repo=o/r pr list", "gh pr --repo=o/r list", "gh -R o/r api repos/o/r",
+                        "gh --hostname=github.com api user", "gh auth token", "gh auth setup-git",
+                        # The delegated approval's steps switch gh to the machine user and back.
+                        "gh auth switch --user %s" % MACHINE, "gh auth switch"):
             self.assertEqual(self.codes(command, FAKE_GH_USER=MACHINE), "", command)
 
     def test_a_gh_write_to_another_host_is_refused_whoever_writes(self):
@@ -2276,14 +2283,27 @@ class Identity(unittest.TestCase):
                                ("gh pr comment -R ghe.example/o/r 7 -b x", {}),
                                ("gh pr comment -Rghe.example/o/r 7 -b x", {}),
                                ("gh pr comment --repo=https://ghe.example/o/r 7 -b x", {}),
+                               ("gh pr comment -R git@ghe.example:o/r 7 -b x", {}),
+                               ("gh pr comment -R ghe.example:o/r 7 -b x", {}),
+                               ("gh issue close https://ghe.example/o/r/issues/7", {}),
+                               ("gh repo edit ghe.example/o/r --description x", {}),
+                               ("gh api -X POST https://ghe.example/api/v3/repos/o/r/issues -f title=x", {}),
+                               ("gh pr create -R ghe.example/o/r --title t --body b --head topic", {}),
                                ("gh pr comment 7 -b x", {"GH_HOST": "ghe.example"}),
                                ("gh pr comment 7 -b x", {"GH_REPO": "ghe.example/o/r"})):
             self.assertIn("account_unreadable", self.refused(command, **extra), command)
         for command, extra in (("gh pr comment -R o/r 7 -b x", {}), ("gh pr comment -R github.com/o/r 7 -b x", {}),
                                ("gh --hostname GitHub.com api -X POST repos/o/r/issues", {}),
+                               ("gh pr comment -R ssh://git@github.com/o/r 7 -b x", {}),
+                               ("gh pr comment -R git@github.com:o/r 7 -b x", {}),
+                               ("gh pr comment https://github.com/o/r/pull/7 -b x", {}),
+                               ("gh pr comment -b https://ghe.example/x 7", {}),
+                               ("gh repo edit o/r --description x", {}), ("gh pr comment ghe.example/a/b -b x", {}),
                                ("gh pr comment 7 -b x", {"GH_HOST": "github.com", "GH_REPO": "o/r"}),
                                ("gh pr view -R ghe.example/o/r 7", {}), ("gh pr view 7", {"GH_HOST": "ghe.example"})):
             self.assertEqual(self.codes(command, **extra), "", command)
+        # The hand approval is the machine user's one write: on another host it is refused as unread, not let through.
+        self.assertIn("account_unreadable", self.refused(self.APPROVAL, FAKE_GH_USER=MACHINE, GH_HOST="ghe.example"))
 
     APPROVAL = ("gh api -X POST repos/combsmith/software-factory/pulls/7/reviews -f commit_id=%s -f event=APPROVE "
                 "-f body='%s: verify green, no thread open'" % ("a" * 40, identity.APPROVAL_OPENS))
