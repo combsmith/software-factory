@@ -113,7 +113,7 @@ WHOSE = {patch.UNREADABLE: ROLE, patch.NOT_APPLIED: ROLE, patch.NOT_A_FILE: ROLE
          grant.UNREADABLE: PERSON, grant.UNKNOWN: PERSON, grant.UNPINNED: PERSON, grant.OUTSIDE: PERSON,
          grant.WORKFLOWS: PERSON, grant.SCAN: PERSON, grant.SUITE: PERSON, grant.STATUS: PERSON,
          grant.DEPLOYMENT: PERSON, grant.EVALUATED: PERSON, grant.RULESET: PERSON, grant.PARAMETER: PERSON,
-         grant.SCAN_TOOL: PERSON, workflows.UNREADABLE: PERSON, workflows.UNLISTED: PERSON,
+         grant.SCAN_TOOL: PERSON, grant.RUN: PERSON, workflows.UNREADABLE: PERSON, workflows.UNLISTED: PERSON,
          workflows.STARTED: PERSON, base.PUSH_OFF_DEFAULT: PERSON, base.OPENING_BASE_ELSEWHERE: PERSON,
          base.NOT_ONE: PERSON, base.OPENING_TOLD_WRONGLY: PERSON, NOT_SENT: PERSON, judged.UNREADABLE: PERSON,
          # The default head or the work branch moved under the checks: the next pass reads it afresh.

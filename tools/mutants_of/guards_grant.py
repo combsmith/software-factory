@@ -16,6 +16,10 @@ EVALUATED = ('tests.test_guards.Grant.test_a_branch_ruleset_neither_active_nor_d
 RULESET_SHAPE = ('tests.test_guards.Grant.test_rulesets_in_no_shape_the_port_gives_are_unreadable',)
 # Issue 1922: a rule's parameters and a scanning rule's tools (the Solution Architect's ruling of 2026-12-14).
 PINNED = ('tests.test_guards.Grant.test_the_parameters_held_are_those_this_repos_ruleset_and_p57_record',)
+# Issue 1930, part 2: a commit's Actions runs (the Solution Architect's ruling of 2026-12-18).
+RUN_PASSES = ('tests.test_guards.Grant.test_a_run_of_a_workflow_the_read_saw_lets_the_grant_stand',)
+RUN_REFUSES = ('tests.test_guards.Grant.test_a_run_of_no_workflow_the_read_saw_refuses_the_grant',)
+RUN_SHAPE = ('tests.test_guards.Grant.test_runs_or_paths_in_no_shape_the_port_gives_are_unreadable',)
 
 TARGETS = ("guards/grant.py",)
 MUTANTS = [
@@ -171,4 +175,44 @@ MUTANTS = [
      'any(tool != CODEQL for tool in tools)', 'any(tool != CODEQL for tool in tools[-1:])', REFUSES),
     ("a parameter's name is matched in any case", 'guards/grant.py',
      'kind == named and key not in names for', 'kind == named and key.lower() not in names for', REFUSES),
+    ("a dynamic run of a path the read saw is let through", 'guards/grant.py',
+     '        if event == DYNAMIC or path not in seen:\n', '        if path not in seen:\n', RUN_REFUSES),
+    ("a run of a path the read did not see is let through", 'guards/grant.py',
+     '        if event == DYNAMIC or path not in seen:\n', '        if event == DYNAMIC:\n', RUN_REFUSES),
+    ("a run is refused whatever its path", 'guards/grant.py',
+     '        if event == DYNAMIC or path not in seen:\n', '        if event == DYNAMIC or path in seen:\n', RUN_PASSES),
+    ("only the first run is judged", 'guards/grant.py',
+     '    for event, path in runs:\n', '    for event, path in runs[:1]:\n', RUN_REFUSES),
+    ("only the last run is judged", 'guards/grant.py',
+     '    for event, path in runs:\n', '    for event, path in runs[-1:]:\n', RUN_REFUSES),
+    ("a run at a ref is read as its workflow's", 'guards/grant.py',
+     'event == DYNAMIC or path not in seen:', 'event == DYNAMIC or path.split("@")[0] not in seen:', RUN_REFUSES),
+    ("a run's path is matched in any case", 'guards/grant.py',
+     'event == DYNAMIC or path not in seen:', 'event == DYNAMIC or path.lower() not in [one.lower() for one in seen]:',
+     RUN_REFUSES),
+    ("a run's path is matched by its end", 'guards/grant.py',
+     'event == DYNAMIC or path not in seen:', 'event == DYNAMIC or not any(path.endswith(one) for one in seen):',
+     RUN_REFUSES),
+    ("runs in no shape are judged", 'guards/grant.py',
+     '    if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)\n'
+     '            and _words(seen) and all(', '    if not (_words(seen) and all(', RUN_SHAPE),
+    ("a run of another length is judged", 'guards/grant.py',
+     'type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run)', 'type(run) is tuple and _words(run)', RUN_SHAPE),
+    ("runs in another kind of tuple are judged", 'guards/grant.py',
+     'if not (type(runs) is tuple and all(type(run) is tuple', 'if not (isinstance(runs, tuple) and all(isinstance(run, tuple)',
+     RUN_SHAPE),
+    ("a run that is no tuple is judged", 'guards/grant.py',
+     'all(type(run) is tuple and len(run)', 'all(len(run)', RUN_SHAPE),
+    ("a seen path outside the workflows' folder is judged", 'guards/grant.py',
+     ' and all(_workflow(path) for path in seen)):', '):', RUN_SHAPE),
+    ("a seen path in no character a workflow's name holds is judged", 'guards/grant.py',
+     ' and all(char in NAMED for char in name)', '', RUN_SHAPE),
+    ("a seen path of no workflow's ending is judged", 'guards/grant.py',
+     ' and name.casefold().endswith(ENDINGS) and', ' and', RUN_SHAPE),
+    ("a seen path's ending is read in one case alone", 'guards/grant.py',
+     'name.casefold().endswith(ENDINGS)', 'name.endswith(ENDINGS)', RUN_PASSES),
+    ("a seen path is judged wherever its name stands", 'guards/grant.py',
+     'return path.startswith(FOLDER) and name', 'return name', RUN_SHAPE),
+    ("seen paths in no shape are judged", 'guards/grant.py',
+     ' for run in runs)\n            and _words(seen) and all(', ' for run in runs)\n            and all(', RUN_SHAPE),
 ]
