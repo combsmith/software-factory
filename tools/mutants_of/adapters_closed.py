@@ -348,6 +348,18 @@ MUTANTS = [
      'isinstance(r, dict) and type(r.get("id")) is int and r.get("id") != 0', PASS_SKIPS),
     ("a window of more passes than one page lists skips the date", 'adapters/closed.py',
      'total > passes.PAGE == len(listed):', 'False:', CROWDED),
+    # Issue 2154: a full page's rows are read whole before its count settles the date.
+    ("a full page of passes is settled before its rows are read whole", 'adapters/closed.py',
+     '    listed, total = body.get("workflow_runs"), body.get("total_count")\n',
+     '    listed, total = body.get("workflow_runs"), body.get("total_count")\n'
+     '    if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):\n        return None\n',
+     CROWDED),
+    ("a pass still going on a full page skips the date", 'adapters/closed.py',
+     '    if total > passes.PAGE == len(listed):\n',
+     '    if any(r.get("status") != "completed" for r in listed):\n        raise Unanswered("")\n'
+     '    if total > passes.PAGE == len(listed):\n', CROWDED),
+    ("a list longer than its count is read", 'adapters/closed.py', '    if total != len(listed):', '    if total > len(listed):',
+     PASS_SKIPS),
     ("a pass that read in the merge's second is read as after it", 'adapters/closed.py',
      '        if record["now"] < row["created_at"] or record["now"] == merged_at:', '        if record["now"] < row["created_at"]:', SIDES),
     ("a pass read before it was made is read", 'adapters/closed.py',
@@ -362,7 +374,7 @@ MUTANTS = [
     ("no pass on one side is read as none", 'adapters/closed.py',
      '    if last is None or first is None:\n        return None\n', '    if first is None:\n        return None\n',
      SIDES),
-    ("a list short of its count is read", 'adapters/closed.py', 'or total != len(listed) or len(listed)', 'or total < len(listed) or len(listed)',
+    ("a list short of its count is read", 'adapters/closed.py', '    if total != len(listed):', '    if total < len(listed):',
      PASS_SKIPS),
     ("a run listed twice is read", 'adapters/closed.py',
      '            or len({r["id"] for r in listed}) != len(listed):', '            or False:', PASS_SKIPS),

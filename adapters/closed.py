@@ -330,13 +330,16 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
         raise Answered(answer["status"], "the passes around the merge")
     body = answer["body"] if isinstance(answer["body"], dict) else {}
     listed, total = body.get("workflow_runs"), body.get("total_count")
-    if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):
-        return None     # more passes than one page lists
-    if not isinstance(listed, list) or type(total) is not int or total != len(listed) or len(listed) > passes.PAGE \
+    # The rows a page shows are read whole before its count settles the date (issue 2154).
+    if not isinstance(listed, list) or type(total) is not int or len(listed) > passes.PAGE \
             or not all(isinstance(r, dict) and passes._id(r.get("id")) and passes._id(r.get("run_attempt"))
                        and _moment(r.get("created_at"))
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
+        raise Unanswered("the passes around the merge were not read whole")
+    if total > passes.PAGE == len(listed):
+        return None     # more passes than one page lists
+    if total != len(listed):
         raise Unanswered("the passes around the merge were not read whole")
     # A pass made in the window, still queued or running, may yet be the first after the merge.
     if any(passes._is_run_of(r, repo, branch, poller) and r.get("status") != "completed" for r in listed):
