@@ -31,7 +31,7 @@ BRANCH = re.compile(r"[^\x00-\x20~^:?*\[\\\x7f]{1,255}")     # a branch's name a
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
 SETTLED = ("diverged", "behind")     # a compare's status where the later head never will descend (decision 1994)
 FILES = 300     # a compare's files listed at most; at that many the diff cannot be checked against them (decision 1997)
-OPENED = 100     # opening commits of one item; past it none is read (decision 2189; the Maintainer's number to set)
+OPENED = 100     # opening commits of one item, its head among them; past it none is read (decision 2189; the Maintainer's number to set)
 GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 HEADER = re.compile(r"@@ -([0-9]{1,10})(?:,([0-9]{1,10}))? \+([0-9]{1,10})(?:,([0-9]{1,10}))? @@")
 NONE = {"reported_later": None, "lines_changed": None}
@@ -614,16 +614,16 @@ def _span(where) -> tuple:
 def contents(transport, repo: str, runs: dict, end: dict, found, read) -> dict:
     """`{commit: content id or None}` of each commit a thread a kept opener opened was opened on, but a Run's own, read
     against `end`'s `against`, the head's taking its `final`; None past `OPENED` or with `found` None (decision 2189)."""
-    if found is None:
-        return None
     head, final, against = (end.get(k, False) if isinstance(end, dict) else False for k in ("head", "final", "against"))
     if not (isinstance(head, str) and pull.SHA.fullmatch(head)) or not (final is None or isinstance(final, str)
                                                                          and CONTENT.fullmatch(final)) \
             or not (against is None or isinstance(against, str) and pull.SHA.fullmatch(against)) \
             or against is None and final is not None:     # no final is read with no base (decision 2013)
         raise Unanswered("the item's head, final content or base cannot be read")
+    if found is None:
+        return None
     own = {f["surface"]["key"] for r in read or () if r["applied"] for f in r["applied"].get("findings", ())
-           if f["surface"]["type"] == "thread"}
+           if f["surface"]["type"] == "thread" and f["source"]["kind"] != "human" and f["source"]["lens"] == r["lens"]}
     commits = sorted({p["opened_on"] for t, p in found.items()
                       if p["opened_by"] is not None and p["opened_on"] is not None and t not in own})
     if len(commits) > OPENED:
@@ -644,26 +644,41 @@ def _opened(transport, repo: str, runs: dict, against: str, commit: str):
         return None     # gone, as both reads say, in the job that listed the Runs whole (decision 1994)
     if answer["status"] != 200:
         raise Answered(answer["status"], "the compare of %s" % commit)
-    files = answer["body"].get("files") if isinstance(answer["body"], dict) else None
-    if not isinstance(files, list) or not all(isinstance(f, dict) and isinstance(f.get("filename"), str) and f["filename"] and all(
-            type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions")) for f in files):
-        raise Unanswered("the compare of %s was not read whole" % commit)
+    files = _rows(answer, commit)
     if len(files) >= FILES:
         return None
+
+    def settle(binary: bool):
+        """Unanswered unless the compare, read again, lists the same rows, each with its blob where a binary file
+        is unnamed: the counts a none rests on are read twice, as the diff is (decision 2147)."""
+        if _rows(transport.send(request("GET", path)), commit) != files or binary and not all(
+                isinstance(f[3], str) and pull.BLOB.fullmatch(f[3]) for f in files):
+            raise Unanswered("the compare of %s moved between reads, or names a file by no blob" % commit)
     shaped = {"head": {"sha": commit}, "base": {"repo": {"full_name": repo}}, "changed_files": len(files),
-              "additions": sum(f["additions"] for f in files), "deletions": sum(f["deletions"] for f in files)}
+              "additions": sum(f[1] for f in files), "deletions": sum(f[2] for f in files)}
     try:
-        return _content(transport, shaped, against)
+        return _content(transport, shaped, against, settle)
     except Answered as answered:
         raise Unanswered("the diff of %s answered %d, though its compare was read" % (commit, answered.status)) from None
 
 
+def _rows(answer: dict, commit: str) -> list:
+    """The compare's files, each its name, counts and blob as sent; `Unanswered` unless each is read whole and
+    named once."""
+    files = answer["body"].get("files") if answer["status"] == 200 and isinstance(answer["body"], dict) else None
+    if not isinstance(files, list) or not all(isinstance(f, dict) and isinstance(f.get("filename"), str) and f["filename"] and all(
+            type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions")) for f in files) \
+            or len({f["filename"] for f in files}) != len(files):
+        raise Unanswered("the compare of %s was not read whole" % commit)
+    return [(f["filename"], f["additions"], f["deletions"], f.get("sha")) for f in files]
+
+
 def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, poller: str, number: int,
          created: str, merged_at, now: str, lenses, owner: str, accounts, end: dict, sleep=time.sleep) -> dict:
-    """`recorded`, the owner's `rulings`, `later` on the heads `posted_on` reads, `places`, their `contents` and
+    """`recorded`, the owner's `rulings`, `later` on the heads `posted_on` reads, `places`, their `opened` and
     `override` of one pull request, at `now`; `merged_at` None if closed unmerged, `end` its `ended_on` entry.
     `Unanswered` where a read may yet be whole (decision 1994)."""
-    if not isinstance(end, dict) or end.get("number") != number:
+    if not isinstance(end, dict) or type(end.get("number")) is not int or end["number"] != number:
         raise Unanswered("the item's end is not its own")
     floor = records.floor([created], now)
     if floor is None:     # with no floor the list would be read past its slices, and never whole
@@ -896,9 +911,9 @@ def _final(transport, repo: str, node: dict, base):
         return None
 
 
-def _content(transport, shaped: dict, base: str):
-    """The content id of `shaped`'s head diffed from `base`, held to its counts; None where decision 2013 settles it;
-    the diff's 404 raised as `Answered`."""
+def _content(transport, shaped: dict, base: str, settle=None):
+    """The content id of `shaped`'s head diffed from `base`, held to its counts; None where decision 2013 settles it,
+    `settle` called first if given; the diff's 404 raised as `Answered`."""
     read = pull.diff(transport, shaped, base, strict=True)
     # Its counts first: a diff at odds is read twice before either rule settles it (decision 2147).
     if read["complete"] is not True:
@@ -908,7 +923,11 @@ def _content(transport, shaped: dict, base: str):
             raise Unanswered("a diff read once and then not found") from None
         if again["content_id"] != read["content_id"]:
             raise Unanswered("a closed pull request's diff disagrees with its counts, not alike twice")
+        if settle is not None:
+            settle(bool(read.get("uncut")))
         return None     # read twice alike, and at odds with its counts
     if read.get("uncut"):
+        if settle is not None:
+            settle(True)
         return None     # a binary file the compare's files, read whole, name no row of
     return read["content_id"]
