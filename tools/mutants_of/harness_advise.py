@@ -399,6 +399,16 @@ MUTANTS = [
     ('a step stopped after a rate limit counts one ask', 'harness/advise.py',
      'return usage or {"asks": asks_of(sent), "cost_usd": None}, reader',
      'return usage or {"asks": min(1, asks_of(sent)), "cost_usd": None}, reader', ADVISE_COST),
+    # Issue 2084: a bill's float product under its whole millionths, and another model named on any answer.
+    ("a billed cost is cut down to its whole millionths", 'harness/advise.py',
+     '    return round(cost * 1000000)\n', '    return int(cost * 1000000)\n', ADVISE_WORST),
+    ("another model named on an answer other than a 200 is not counted", 'harness/advise.py',
+     'if isinstance(body, dict) and body.get("model", named) != told["model"]:',
+     'if isinstance(body, dict) and status == 200 and body.get("model", named) != told["model"]:', ADVISE_WORST),
+    ("another model named first on a read is not counted", 'harness/advise.py',
+     'if isinstance(body, dict) and body.get("model", named) != told["model"]:',
+     'if isinstance(body, dict) and request["act"] in ("create", "chat") and body.get("model", named) != told["model"]:',
+     ADVISE_WORST),
     ('a Result planted at its name is taken away by the step', 'harness/advise.py',
      '                        begun.pop()', '                        pass', ADVISE_FAULT),
     # Security's read of the configuration, 2026-11-28: a second ask follows only a 429 that billed nothing.
