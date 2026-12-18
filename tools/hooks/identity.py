@@ -976,7 +976,8 @@ def _calls(commands: list, cwd, text: str, env: dict = None, spend=None) -> tupl
         else:
             kind = _gh_kind(words if _known_before(rest, 1) else rest)     # an unknown option before the verb may hide it
             if kind:
-                always += _release_dispatch(rest, env or {})
+                # A GH_REPO the command sets or unsets is not the hook's to read.
+                always += _release_dispatch(rest, {} if "GH_REPO" in text else env or {})
             if kind and _hosts(rest, env or {}) - {"github.com"}:
                 inline.append(("account_unreadable", "gh writes to a host other than github.com, as an account the "
                                                      "hook does not read"))

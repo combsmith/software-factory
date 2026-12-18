@@ -2299,6 +2299,10 @@ class Identity(unittest.TestCase):
             self.assertIn("release_dispatch", self.refused(command), command)
         self.assertIn("release_dispatch", self.refused("gh workflow run release.yml", GH_REPO=home))
         self.assertIn("release_dispatch", self.refused("gh workflow run release.yml --repo %s" % home, GH_REPO="o/r"))
+        self.assertIn("release_dispatch", self.refused("unset GH_REPO; gh workflow run release.yml", GH_REPO="o/r"))
+        for command in ("gh workflow --ref main run release.yml", "gh workflow -f command=cut run release.yml",
+                        "gh workflow run release.yml -f --repo=o/r"):
+            self.assertIn("release_dispatch", self.refused(command), command)
         # Another workflow, or another repository plainly named, passes; so do a read and a re-run, which the gate holds.
         for command in ("gh workflow run ci.yml", "gh workflow run release.yml -R o/r", "gh workflow run release.yml -Ro/r",
                         "gh workflow run release.yml --repo o/r", "gh workflow run release.yml -R github.com/o/r.git",

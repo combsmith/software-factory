@@ -651,7 +651,7 @@ MUTANTS = [
      ' and "=" not in w and w not in GH_BOOLEAN', ' and w not in GH_BOOLEAN', ("tests.test_hooks.Identity.test_a_gh_write_to_another_host_is_refused_whoever_writes",)),
     # Issue 2114: a session's dispatch of the release workflow is refused, whoever the account is.
     ("a session's dispatch of the release passes", 'tools/hooks/identity.py',
-     '                always += _release_dispatch(rest, env or {})\n', '                pass\n', RELEASE_TESTS),
+     '                always += _release_dispatch(rest, {} if "GH_REPO" in text else env or {})\n', '                pass\n', RELEASE_TESTS),
     ('a workflow id is read as another workflow', 'tools/hooks/identity.py',
      ' and not named.isdigit()', '', RELEASE_TESTS),
     ('a workflow or repository gh reads from git is read as another', 'tools/hooks/identity.py',
@@ -676,6 +676,8 @@ MUTANTS = [
      '(_plainly(path) and not DOTTED.search(path) or', '(_plainly(path) or', RELEASE_TESTS),
     ('an endpoint held in a variable is read as another', 'tools/hooks/identity.py',
      'r"(?i)dispatch|workflow|^[^/]*$"', 'r"(?i)dispatch|workflow"', RELEASE_TESTS),
+    ('a GH_REPO the command unsets is read', 'tools/hooks/identity.py',
+     '{} if "GH_REPO" in text else env or {}', 'env or {}', RELEASE_TESTS),
     ('the release is named by its file alone', 'tools/hooks/identity.py',
      'named != RELEASE_NAME and ', '', RELEASE_TESTS),
 ]
