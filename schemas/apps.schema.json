@@ -68,7 +68,8 @@
         "read:grant.rules",
         "read:grant.checks",
         "read:grant.statuses",
-        "read:grant.deployments"
+        "read:grant.deployments",
+        "read:grant.runs"
       ],
       "properties": {
         "effect:submit_review": {
@@ -225,6 +226,9 @@
           "$ref": "#/$defs/mapping"
         },
         "read:grant.deployments": {
+          "$ref": "#/$defs/mapping"
+        },
+        "read:grant.runs": {
           "$ref": "#/$defs/mapping"
         }
       }
@@ -462,7 +466,8 @@
               "read:grant.rules",
               "read:grant.checks",
               "read:grant.statuses",
-              "read:grant.deployments"
+              "read:grant.deployments",
+              "read:grant.runs"
             ]
           }
         }

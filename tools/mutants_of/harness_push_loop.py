@@ -9,6 +9,7 @@ ORDERED = ('tests.test_harness.PushLoop.test_the_checks_before_the_first_write_a
 GRANT = ('tests.test_harness.PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins',)
 JUDGED = ('tests.test_harness.PushLoop.test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing',)
 OWN = ('tests.test_harness.PushLoop.test_the_factorys_own_apps_are_actions_and_each_app_the_configuration_names',)
+RAN = GRANT + ('tests.test_settings.Grant.test_the_push_grant_asks_each_commits_actions_runs_and_its_workflows_after_its_reports',)
 LOOP_PY = 'harness/push_loop.py'
 
 TARGETS = (LOOP_PY,)
@@ -174,8 +175,8 @@ MUTANTS = [
      '    for sha in heads:\n',
      '    for sha in heads[:1]:\n', GRANT),
     ("a commit's reports are read and not judged", LOOP_PY,
-     '        why = why or grant.reported(suites, statuses, deployers, apps)\n',
-     '        why = why\n', GRANT),
+     '        why = why or grant.reported(suites, statuses, deployers, apps) or _ran(',
+     '        why = why or _ran(', GRANT),
     ("a commit's statuses unread are taken as none", LOOP_PY,
      'else settings.status_count(reader, repo, sha)\n',
      'else (0, None)\n', GRANT),
@@ -230,4 +231,20 @@ MUTANTS = [
     ("a work branch not made yet refuses the grant", LOOP_PY,
      '((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)', '(None, settings.PROTECTION_UNREADABLE)',
      GRANT),
+    # Each commit's Actions runs, judged against the workflows read at it and reconciled with its suites (issue 1930).
+    ("a commit's Actions runs are not judged", LOOP_PY,
+     ' or _ran(reader, repo, sha, suites)\n', '\n', RAN),
+    ("a failed read of the runs is taken as no run", LOOP_PY,
+     '    runs, why = settings.workflow_runs(reader, repo, sha)\n', '    runs, why = (), None\n', RAN),
+    ("a failed read of the runs is passed over for the workflows'", LOOP_PY,
+     '    files, why = (None, why) if why is not None else workflow_files.workflows_at(reader, repo, sha)\n',
+     '    files, why = workflow_files.workflows_at(reader, repo, sha)\n', RAN),
+    ("the runs are judged against no workflow", LOOP_PY,
+     '    return grant.ran(runs, tuple(files))\n', '    return grant.ran(runs, ())\n', RAN),
+    ("no run beside an Actions suite that ran is taken as none", LOOP_PY,
+     '    if not runs and any(app == ACTIONS and count for app, count in suites):\n', '    if False:\n', RAN),
+    ("an Actions suite with no run is taken as one that ran", LOOP_PY,
+     'any(app == ACTIONS and count for app, count in suites)', 'any(app == ACTIONS for app, count in suites)', RAN),
+    ("another App's suite beside no run is unreadable", LOOP_PY,
+     'any(app == ACTIONS and count for app, count in suites)', 'any(count for app, count in suites)', RAN),
 ]

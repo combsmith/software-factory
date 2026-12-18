@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import contextlib
 import copy
 import hashlib
 import json
@@ -3102,7 +3103,7 @@ class PushLoop(unittest.TestCase):
                 self.assertEqual(push_loop.own(), (15368, 1))
 
     def test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins(self):
-        from adapters import settings
+        from adapters import rules, settings
         from guards import grant
         from harness import push_loop
         a, b, repo, controller = "a" * 40, "b" * 40, "o/r", push_loop.own()[1]
@@ -3135,13 +3136,27 @@ class PushLoop(unittest.TestCase):
                 (lambda name, at: (((settings.REQUIRED, (("ci", 57789),), (), ()),), None) if (name, at) == ("branch_rules", "work")
                  else None, grant.OUTSIDE, 4),
                 (lambda name, at: (((57789, 1),), None) if (name, at) == ("check_suites", a) else None, grant.SUITE, 8),
-                (lambda name, at: (2, None) if (name, at) == ("status_count", b) else None, grant.STATUS, None),
+                (lambda name, at: (2, None) if (name, at) == ("status_count", b) else None, grant.STATUS, 13),
                 (lambda name, at: (None, settings.SUITES_UNREADABLE) if at == a else None, settings.SUITES_UNREADABLE, 6),
                 (lambda name, at: (None, settings.STATUSES_UNREADABLE) if (name, at) == ("status_count", a) else None,
                  settings.STATUSES_UNREADABLE, 7),
                 (lambda name, at: (None, settings.DEPLOYMENTS_UNREADABLE) if at == a and name == "deployers" else None,
                  settings.DEPLOYMENTS_UNREADABLE, 8),
-                (lambda name, at: ((None,), None) if (name, at) == ("deployers", b) else None, grant.DEPLOYMENT, None)):
+                (lambda name, at: ((None,), None) if (name, at) == ("deployers", b) else None, grant.DEPLOYMENT, 13),
+                # Each commit's Actions runs are judged against the workflows it holds, a failed read first by its code.
+                (lambda name, at: (None, settings.RUNS_UNREADABLE) if (name, at) == ("workflow_runs", a) else None,
+                 settings.RUNS_UNREADABLE, 9),
+                (lambda name, at: (None, rules.WORKFLOWS_UNREADABLE) if (name, at) == ("workflows_at", a) else None,
+                 rules.WORKFLOWS_UNREADABLE, 10),
+                (lambda name, at: ((("push", ".github/workflows/made.yml"),), None) if (name, at) == ("workflow_runs", b)
+                 else None, grant.RUN, None),
+                # No run beside an Actions suite that ran is two reads that disagree; with none that ran, or only another
+                # App's suite, no run is none.
+                (lambda name, at: ((), None) if (name, at) == ("workflow_runs", a) else None, grant.UNREADABLE, 10),
+                (lambda name, at: (((15368, 0),), None) if name == "check_suites" else ((), None) if name == "workflow_runs"
+                 else None, None, None),
+                (lambda name, at: (((controller, 2),), None) if name == "check_suites" else ((), None) if name == "workflow_runs"
+                 else None, None, None)):
             asked = []
             with granting(asked, said):
                 self.assertEqual(push_loop.granted("t", repo, "main", "work", (a, b)), code)
@@ -3655,12 +3670,17 @@ class Push(unittest.TestCase):
         self.assertEqual(importers("harness.push"), ["harness/apply.py"])
 
 
+CI_WORKFLOW = ".github/workflows/ci.yml"
+
+
 def granting(asked: list, said=None):
-    """The grant's reads in `adapters/settings.py` patched: each kept in `asked` as `(read, transport, repo, at)`, and
-    answered by `said(read, at)` where it gives an answer, else as a repo only the workflows report on."""
+    """The grant's reads patched: each kept in `asked` as `(read, transport, repo, at)`, and answered by `said(read, at)`
+    where it gives an answer, else as a repo only its one workflow reports on."""
     from adapters import settings
+    from harness import push_loop
     plain = {"scan_setup": ("not-configured", None), "branch_rules": ((), None), "protected_checks": ((), None),
-             "check_suites": (((15368, 3),), None), "status_count": (0, None), "deployers": ((), None)}
+             "check_suites": (((15368, 3),), None), "status_count": (0, None), "deployers": ((), None),
+             "workflow_runs": ((("push", CI_WORKFLOW),), None), "workflows_at": ({CI_WORKFLOW: "on: push"}, None)}
 
     def read(name):
         def answer(transport, repo, *at):
@@ -3668,15 +3688,20 @@ def granting(asked: list, said=None):
             got = said(name, at[0] if at else None) if said else None
             return plain[name] if got is None else got
         return answer
-    return unittest.mock.patch.multiple(settings, **{name: read(name) for name in plain})
+    # The grant's read of the workflows is patched in `harness/push_loop.py` alone; the push's own is each test's.
+    stack = contextlib.ExitStack()
+    stack.enter_context(unittest.mock.patch.multiple(settings, **{name: read(name) for name in plain if name != "workflows_at"}))
+    stack.enter_context(unittest.mock.patch.object(push_loop, "workflow_files", unittest.mock.NonCallableMock(workflows_at=read("workflows_at"))))
+    return stack
 
 
 def grant_reads(reader: str, repo: str, branches: tuple, heads: tuple) -> list:
     """The grant's reads in their order: default setup once, each branch's rules and classic protection, then each
-    commit's three reports."""
+    commit's three reports, its Actions runs and its workflows."""
     return [("scan_setup", reader, repo)] + [(name, reader, repo, branch) for branch in branches
                                              for name in ("branch_rules", "protected_checks")] \
-        + [(name, reader, repo, sha) for sha in heads for name in ("check_suites", "status_count", "deployers")]
+        + [(name, reader, repo, sha) for sha in heads
+           for name in ("check_suites", "status_count", "deployers", "workflow_runs", "workflows_at")]
 
 
 def importers(dotted: str) -> list:

@@ -70,7 +70,7 @@ READS = ("read:facts.item", "read:facts.state", "read:facts.is_draft", "read:fac
 ISSUE_READS = ("read:facts.item", "read:facts.acceptance", "read:facts.state", "read:facts.checks",
                "read:facts.content_id", "read:pass.pause", "read:records.runs", "read:records.artifacts",
                "read:grant.settings", "read:grant.rules", "read:grant.checks", "read:grant.statuses",
-               "read:grant.deployments")
+               "read:grant.deployments", "read:grant.runs")
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 # A character no path from the top of the repo holds: a control character, which a layer below could cut it at, and a
 # backslash, which another reading takes for `/` (issue 139).

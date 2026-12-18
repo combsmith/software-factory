@@ -29,7 +29,7 @@ import json
 import pathlib
 import re
 
-from adapters import push as port, settings
+from adapters import push as port, rules as workflow_files, settings
 from guards import grant, push as guard
 
 # The checks before a push's first write, in order: the repo is the Factory's own (decision 0004); the paths are held
@@ -120,8 +120,8 @@ def own() -> tuple:
 
 def granted(reader, repo, base, work, heads):
     """None, or the first code, a failed read's first: default setup, each branch's rules and classic checks by
-    `guards/grant.py`'s `refusal`, then `heads`' reports by `reported` for `own()`'s Apps. A branch unnamed or named
-    twice, or `heads` no tuple or empty, is `UNREADABLE`, unread."""
+    `guards/grant.py`'s `refusal`, then `heads`' reports by `reported` for `own()`'s Apps and runs by `_ran`. A branch
+    unnamed or named twice, or `heads` no tuple or empty, is `UNREADABLE`, unread."""
     if not (type(base) is str and base and type(work) is str and work and type(heads) is tuple and heads):
         return grant.UNREADABLE
     if work == base:
@@ -149,7 +149,21 @@ def granted(reader, repo, base, work, heads):
         suites, why = settings.check_suites(reader, repo, sha)
         statuses, why = (None, why) if why is not None else settings.status_count(reader, repo, sha)
         deployers, why = (None, why) if why is not None else settings.deployers(reader, repo, sha)
-        why = why or grant.reported(suites, statuses, deployers, apps)
+        why = why or grant.reported(suites, statuses, deployers, apps) or _ran(reader, repo, sha, suites)
         if why is not None:
             return why
     return None
+
+
+def _ran(reader, repo, sha, suites):
+    """None, or `grant.ran`'s code for `sha`'s Actions runs against the workflows read at `sha`. No run beside an
+    Actions suite that ran is `UNREADABLE`: the two reads disagree."""
+    runs, why = settings.workflow_runs(reader, repo, sha)
+    files, why = (None, why) if why is not None else workflow_files.workflows_at(reader, repo, sha)
+    if why is not None:
+        return why
+    if not runs and any(app == ACTIONS and count for app, count in suites):
+        return grant.UNREADABLE
+    # By path, not the text that ran: another repo's required workflow giving a path seen here passes, held by an
+    # active `workflows` rule's refusal; a merge ref runs the base's files only where its list holds `.github/workflows/`.
+    return grant.ran(runs, tuple(files))

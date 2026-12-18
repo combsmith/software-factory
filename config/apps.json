@@ -206,6 +206,10 @@
     "read:grant.deployments": {
       "permission": "deployments",
       "level": "read"
+    },
+    "read:grant.runs": {
+      "permission": "actions",
+      "level": "read"
     }
   },
   "apps": {
