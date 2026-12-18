@@ -17,6 +17,16 @@ TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
 SCAN = "/repos/%s/code-scanning/default-setup" % REPO
 RULES = "/repos/%s/rules/branches/main?per_page=100" % REPO
 LISTED = "/repos/%s/rulesets?includes_parents=true&per_page=100" % REPO
+# A next page named in the other forms a link header allows (issue 2099): among other relations, unquoted, spaced,
+# beside a quoted bracket, or on a later link.
+NEXTS = ('<https://api.github.com/repositories/1/x?page=2>; rel="next last"',
+         '<https://api.github.com/repositories/1/x?page=2>; rel="last next"',
+         '<https://api.github.com/repositories/1/x?page=2>; rel=next',
+         '<https://api.github.com/repositories/1/x?page=2>;REL = Next',
+         '<https://api.github.com/repositories/1/x?page=2>; title="<"; rel="next"; note=">"',
+         '<https://api.github.com/repositories/1/x?page=2>; title="a, <"; rel="next"; note=">"',
+         '<https://docs.github.com/en/rest>; rel="deprecation"; type="text/html", '
+         '<https://api.github.com/repositories/1/x?page=2>; rel="next"')
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
 SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
@@ -237,7 +247,7 @@ class BranchRules(unittest.TestCase):
         self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"))
         for link in ('<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="NEXT"',
                      '<https://api.github.com/repositories/1/rules/branches/main?page=2>; rel="next", '
-                     '<https://api.github.com/repositories/1/rules/branches/main?page=5>; rel="last"'):
+                     '<https://api.github.com/repositories/1/rules/branches/main?page=5>; rel="last"') + NEXTS:
             more = Answers(body=[], path=RULES)
             more.headers = {"link": link}
             self.assertEqual(settings.branch_rules(more, REPO, "main"), (None, "branch_rules_unreadable"), link)
@@ -287,9 +297,10 @@ class Rulesets(unittest.TestCase):
             self.assertEqual(got, (None, "rulesets_unreadable"), (status, body))
         self.assertEqual(settings.rulesets(Answers(body=[ruleset()] * 99, path=LISTED), REPO),
                          ((("branch", "active"),) * 99, None))
-        more = Answers(body=[ruleset()], path=LISTED)
-        more.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=2>; rel="Next"'}
-        self.assertEqual(settings.rulesets(more, REPO), (None, "rulesets_unreadable"))
+        for link in ('<https://api.github.com/repositories/1/rulesets?page=2>; rel="Next"',) + NEXTS:
+            more = Answers(body=[ruleset()], path=LISTED)
+            more.headers = {"link": link}
+            self.assertEqual(settings.rulesets(more, REPO), (None, "rulesets_unreadable"), link)
         last = Answers(body=[ruleset()], path=LISTED)
         last.headers = {"link": '<https://api.github.com/repositories/1/rulesets?page=1&next=1>; rel="prev"'}
         self.assertEqual(settings.rulesets(last, REPO), ((("branch", "active"),), None))
