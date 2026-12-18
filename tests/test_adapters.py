@@ -12086,11 +12086,12 @@ class Closed(unittest.TestCase):
             self.skips(places_answer([dict(nodes[0], **change)]), msg=change)
         for field in ("line", "startLine", "diffSide"):     # a field left out is not one GitHub said is null
             self.skips(places_answer([{k: v for k, v in nodes[1].items() if k != field}]), msg=field)
-        answer = places_answer(nodes)
-        answer["response"]["status"] = 502
-        with self.assertRaises(github.Answered) as refused:     # its status tells a lasting answer from a passing one
-            self.places(answer)
-        self.assertEqual(refused.exception.status, 502)
+        for status in (502, 403):
+            answer = places_answer(nodes)
+            answer["response"]["status"] = status
+            with self.assertRaises(github.Answered) as refused:     # its status tells a lasting answer from a passing one
+                self.places(answer)
+            self.assertEqual(refused.exception.status, status)
         answer["response"].update(status=200, body={"data": {"repository": [1]}})
         self.skips(answer)
         pages = [places_answer([dict(nodes[0], id="PRRT_%d" % at)], total=closed.PAGES + 1, cursor="c%d" % (at + 1),
@@ -12341,8 +12342,9 @@ class Closed(unittest.TestCase):
             closed.override(github.Replay([listing] + [e for f in either for e in f]), HOME, "main", POLLER, 42,
                             self.MERGED, self.CLOSED)
         self.assertEqual(refused.exception.status, 502)
-        for attempt in (None, 0, -1):     # an attempt not known, or none GitHub counts, is no re-run
+        for attempt in (None, 0, -1, True):     # an attempt not known, or none GitHub counts, is no re-run
             self.unknown([dict(rows[0], run_attempt=attempt)] + rows[1:], *either, msg=attempt)
+            self.unknown(rows[:1] + [dict(rows[1], run_attempt=attempt)] + rows[2:], *either, msg=attempt)
         # More rows than a page holds, of another branch, so none is read: the listing alone decides.
         self.unknown([a_pass(100 + at, created_at="2026-10-11T12:%02d:00Z" % (59 - at // 2), head_branch="trial")
                       for at in range(passes.PAGE + 1)])
@@ -12369,8 +12371,10 @@ class Closed(unittest.TestCase):
             self.assertIsNone(self.override([dict(rows[0], **foreign), rows[1]], either[0]), foreign)
             self.assertIsNone(self.override([rows[0], dict(rows[1], **foreign)], either[1]), foreign)
         # One still going is no pass that may yet be the first after the merge, so the date is read.
-        going = a_pass(25, created_at="2026-10-11T12:49:00Z", status="in_progress", conclusion=None, head_branch="trial")
-        self.assertIs(self.override(rows + [going], *either), False)
+        for foreign in ({"head_branch": "trial"}, {"path": ".github/workflows/other.yml"},
+                        {"head_repository": {"full_name": "fork/software-factory"}}):
+            going = dict(a_pass(25, created_at="2026-10-11T12:49:00Z", status="in_progress", conclusion=None), **foreign)
+            self.assertIs(self.override(rows + [going], *either), False, foreign)
         # Past the records one merge may read, it is unread.
         many = [a_pass(10 + at, created_at="2026-10-11T12:%02d:00Z" % (49 - at), conclusion="cancelled", run_attempt=1)
                 for at in range(closed.RECORDS - 1)] + [a_pass(9, created_at="2026-10-11T12:40:00Z"), rows[0]]
