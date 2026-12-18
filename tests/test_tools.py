@@ -13056,6 +13056,7 @@ class AppThreads(unittest.TestCase):
     CWD = None
     PYTHON3 = None     # a stand-in python3 for the canary's lookup (issue 1991), or none
     ACTION = ("threads", "trial/p-threads")     # the action, and the branch or pull request it takes
+    ARGUMENTS = ("action", "key", "repo", "target", "file")     # the names the script gives its arguments (issue 2098)
     # The stand-in gh: what the App's installation is answered, from the state it keeps beside itself.
     GH = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -13129,7 +13130,7 @@ answer(404, {"message": "the stand-in does not know " + path})
 '''
     # The stand-in curl: the App's installation and its token, by its JWT; it records what it was asked.
     CURL = r'''#!/usr/bin/env python3
-import json, pathlib, sys
+import json, os, pathlib, sys
 here = pathlib.Path(__file__).resolve().parent
 args = sys.argv[1:]
 said = sys.stdin.read()
@@ -13141,7 +13142,12 @@ if url.endswith("/installation"):
 elif url.endswith("/installation/token"):
     print("HTTP/2.0 204 No Content\r\n\r\n")
 elif url.endswith("/access_tokens"):
-    print("HTTP/2.0 201 Created\r\nContent-Type: application/json\r\n\r\n" + json.dumps({"token": "''' + "ghs_" + "S" * 36 + r'''", "expires_at": "2026-10-22T00:00:00Z", "permissions": {"contents": "write", "pull_requests": "write"}}))
+    # What GitHub grants is what was asked, unless the test says otherwise.
+    granted = {"permissions": {"contents": "write", "metadata": "read", "pull_requests": "write"},
+               "repository_selection": "selected", "repositories": [{"full_name": os.environ["STANDIN_REPO"]}]}
+    granted.update(json.loads(os.environ.get("STANDIN_GRANTED", "{}")))
+    granted = {name: value for name, value in granted.items() if value != "(left out)"}
+    print("HTTP/2.0 201 Created\r\nContent-Type: application/json\r\n\r\n" + json.dumps(dict(granted, token="''' + "ghs_" + "S" * 36 + r'''", expires_at="2026-10-22T00:00:00Z")))
 else:
     print("HTTP/2.0 404 Not Found\r\n\r\n{}")
 '''
@@ -13204,7 +13210,7 @@ esac
                     for repo in ("combsmith/software-factory", "combsmith/ghs_" + "R" * 36)]
         for self.ACTION, repo in refused:
             self.REPO = repo
-            bin_, ran = self.run_threads(repo="exported by the caller")
+            bin_, ran = self.run_threads(**{name: "exported by the caller" for name in self.ARGUMENTS})
             self.assertEqual(ran.returncode, 2, repo)
             self.assertEqual(ran.stderr, "trial_as_app: REPO is not the canary; a trial runs in the canary alone\n", repo)
             self.assertEqual(ran.stdout, "", repo)
@@ -13216,7 +13222,7 @@ esac
             self.assertIn('open(sys.argv[1] + "/config/apps.json")', program)
             # Nor is it in the lookup's environment, though the caller exported a repo of its own.
             env = (bin_ / "python-env").read_text().splitlines()
-            self.assertFalse([line for line in env if line.startswith("repo=")], repo)
+            self.assertFalse([line for line in env if line.startswith(tuple(name + "=" for name in self.ARGUMENTS))], repo)
             self.assertFalse([line for line in env if repo in line and not line.startswith("STANDIN_REPO=")], repo)
 
     def test_a_canary_that_cannot_be_read_refuses_even_the_canary(self):  # issue 1991
@@ -13239,9 +13245,11 @@ esac
         def checkout(installs):
             """A copy of the script's root whose Apps, in order, are installed on `installs`."""
             root = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name))
-            for part in ("tools/trial_as_app.sh", "tools/token_trial.sh", "tools/redact_trial.py"):
+            for part in ("tools/trial_as_app.sh", "tools/token_trial.sh"):
                 (root / part).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / part, root / part)
+            # The redaction imports the whole tree; a stand-in passes the stand-ins' answers through, so a run goes on.
+            (root / "tools" / "redact_trial.py").write_text("import sys\nsys.stdout.write(sys.stdin.read())\n")
             apps = json.loads((ROOT / "config" / "apps.json").read_text())
             for app, installed_on in zip(apps["apps"].values(), installs):
                 app["installed_on"] = installed_on
@@ -13273,6 +13281,80 @@ esac
             bin_, ran = self.run_threads()
             self.assertEqual("is not the canary" not in ran.stderr, taken, (repo, ran.stderr))
             self.assertEqual((bin_ / "signed").exists(), taken, repo)
+            # The canary taken, the token minted for it is used.
+            self.assertEqual((bin_ / "calls").exists(), taken, (repo, ran.stderr))
+            # The mint names the canary the lookup found, never one written into the script (issue 2098).
+            minted = [json.loads(c)["argv"] for c in (bin_ / "curl-calls").read_text().splitlines()
+                      if c and json.loads(c)["argv"][-1].endswith("/access_tokens")] if taken else []
+            self.assertEqual([json.loads(m[m.index("--data-binary") + 1])["repositories"] for m in minted],
+                             [["replacement"]] if taken else [], repo)
+
+    ASKED = {"repositories": [check_trials.CANARY],
+             "permissions": {"contents": "write", "metadata": "read", "pull_requests": "write"}}
+
+    def assert_minted_as_asked(self, bin_, why) -> None:
+        """The one mint the run made asked for the canary alone, with the grant the trial uses (issue 2098)."""
+        mint = [c["argv"] for c in map(json.loads, (bin_ / "curl-calls").read_text().splitlines())
+                if c["argv"][-1].endswith("/access_tokens")]
+        self.assertEqual(len(mint), 1, why)
+        self.assertEqual(mint[0].count("--data-binary"), 1, why)
+        self.assertEqual(json.loads(mint[0][mint[0].index("--data-binary") + 1]), self.ASKED, why)
+        self.assertEqual(mint[0][mint[0].index("--data-binary") - 2:mint[0].index("--data-binary")],
+                         ["-H", "Content-Type: application/json"], why)
+
+    def test_the_mint_asks_for_the_canary_alone_with_the_grant_the_trial_uses(self):  # issue 2098
+        bin_, ran = self.run_threads()
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        asked = self.ASKED
+        self.assert_minted_as_asked(bin_, "threads")
+        out = pathlib.Path(ran.stdout.strip().splitlines()[-1].strip())
+        exchanges = json.loads((out / "exchanges.json").read_text())["exchanges"]
+        recorded = [e["request"] for e in exchanges if e["request"]["call"].endswith("/access_tokens")]
+        self.assertEqual([r["body"] for r in recorded], [asked])
+
+    def test_a_token_for_more_than_was_asked_writes_nothing_and_is_revoked(self):  # issue 2098
+        canary = {"full_name": self.REPO}
+        for name, granted in [("another repo too", {"repositories": [canary, {"full_name": "combsmith/software-factory"}]}),
+                              ("every repo", {"repository_selection": "all"}),
+                              ("no repo named", {"repositories": None}),
+                              ("an empty list of repos", {"repositories": []}),
+                              ("the factory first, then the canary", {"repositories": [{"full_name": "combsmith/software-factory"}, canary]}),
+                              ("no selection said", {"repository_selection": None}),
+                              # A member left out is not one said null, nor one taken as asked.
+                              ("no repos member", {"repositories": "(left out)"}),
+                              ("no selection member", {"repository_selection": "(left out)"}),
+                              ("no permissions member", {"permissions": "(left out)"}),
+                              ("another repo alone", {"repositories": [{"full_name": "combsmith/software-factory"}]}),
+                              ("a permission more", {"permissions": {"contents": "write", "metadata": "read",
+                                                                     "pull_requests": "write", "workflows": "write"}}),
+                              ("a permission higher", {"permissions": {"contents": "write", "metadata": "write",
+                                                                       "pull_requests": "write"}}),
+                              # The redaction drops a permission whose name reads as a credential's; the check reads
+                              # the answer before it.
+                              ("a secrets permission more", {"permissions": {"contents": "write", "metadata": "read",
+                                                                             "pull_requests": "write", "secrets": "write"}}),
+                              ("a permission lower", {"permissions": {"contents": "write", "metadata": "read",
+                                                                      "pull_requests": "read"}}),
+                              ("a permission fewer", {"permissions": {"contents": "write", "metadata": "read"}}),
+                              ("no permissions said", {"permissions": None}),
+                              ("every repo, to open", {"repository_selection": "all"}),
+                              ("every repo, to push", {"repository_selection": "all"})]:
+            self.ACTION = {"every repo, to open": ("open", "trial/p-open"), "every repo, to push": ("push", "7")}.get(
+                name, AppThreads.ACTION)
+            bin_, ran = self.run_threads(STANDIN_GRANTED=json.dumps(granted))
+            self.assertEqual(ran.returncode, 1, (name, ran.stderr))
+            self.assertIn("the token minted is not for the canary alone with the grant asked", ran.stderr, name)
+            self.assertNotIn(self.TOKEN, ran.stdout + ran.stderr, name)
+            self.assertFalse((bin_ / "calls").exists(), name)
+            self.assert_minted_as_asked(bin_, name)
+            curl_calls = [json.loads(line) for line in (bin_ / "curl-calls").read_text().splitlines()]
+            revocation = curl_calls[-1]
+            self.assertEqual(revocation["argv"][-1], "https://api.github.com/installation/token", name)
+            self.assertEqual(revocation["argv"][revocation["argv"].index("-X") + 1], "DELETE", name)
+            self.assertIn(["-H", "@-"], [revocation["argv"][i:i + 2] for i in range(len(revocation["argv"]))], name)
+            self.assertEqual(revocation["said"], "Authorization: Bearer %s\n" % self.TOKEN, name)
+            # The revocation is the one call that carried the token.
+            self.assertFalse([c for c in curl_calls[:-1] if self.TOKEN in c["said"] + " ".join(c["argv"])], name)
 
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub
@@ -13302,7 +13384,12 @@ esac
                               ('{"token": "%s", "expires_at": "2026-10' % token, token),
                               # No blank line after the head, JSON that is not an object, a token that is not a string.
                               (head.replace("\r\n\r\n", "\r\n") + '{"token": "%s"}' % token, token),
-                              (head + '[{"token": "%s"}]' % token, token), (head + '{"token": null}', "")):
+                              (head + '[{"token": "%s"}]' % token, token), (head + '{"token": null}', ""),
+                              # A member named twice, at the top or within, says two things (issue 2098).
+                              (head + '{"token": "%s", "a": 1, "a": 2}' % token, token),
+                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "write"}}' % token, token),
+                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "read"}}' % token, token),
+                              (head + '{"token": "%s", "repositories": [{"full_name": "a/b", "full_name": "c/d"}]}' % token, token)):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
             ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
                                  input=answer)
@@ -13448,7 +13535,7 @@ if not (here / "first").exists():
 """, 1)
     # The stand-in curl holds the mint or answers it as it is told to. It holds the revocation until it is told to go, says
     # that it began, and repeats on standard error what it was answered, token-shaped, as a real one can.
-    CURL = AppThreads.CURL.replace("import json, pathlib, sys\n", "import json, os, pathlib, sys, time\n", 1).replace("""url = args[-1]
+    CURL = AppThreads.CURL.replace("import json, os, pathlib, sys\n", "import json, os, pathlib, sys, time\n", 1).replace("""url = args[-1]
 """, """url = args[-1]
 def wait_for(name, then):
     (here / then).write_text("")
