@@ -166,14 +166,10 @@ def _defines(node) -> set:
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
 
 
-def _binds(tree, name: str) -> bool:
-    """Whether the module `tree` may bind `name`, in any scope: as a def, a class, an assignment or an import, or
-    through a star import or a module __getattr__."""
-    return tree is not None and any(
-        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in (name, "__getattr__")
-        or isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id == name
-        or isinstance(node, (ast.Import, ast.ImportFrom)) and any(
-            (alias.asname or alias.name.split(".")[0]) in (name, "*") for alias in node.names) for node in ast.walk(tree))
+def _names(tree, names: tuple) -> bool:
+    """Whether the module `tree` holds any of `names` anywhere, as an identifier, an attribute, an import or a
+    string: as a package may bind a name over its module's, or a module stand in for a class."""
+    return tree is not None and any(value in names for node in ast.walk(tree) for _, value in ast.iter_fields(node))
 
 
 def _cases(parsed: dict) -> tuple:
@@ -183,6 +179,7 @@ def _cases(parsed: dict) -> tuple:
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
     known, read, found, held = {}, {}, {}, {}
+    hooked = any(_names(tree, ("__mro_entries__",)) for tree in parsed.values())    # a module may stand in for a class
     under = {p for module in paths for p in _prefixes(module)}    # the tree's modules and their packages
 
     def bases(key) -> list:
@@ -217,8 +214,8 @@ def _cases(parsed: dict) -> tuple:
                     found[key].append("unittest" if name.endswith("TestCase") else "")
                 elif named.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
                     found[key].append("")
-                elif not rest and named in under and not _binds(parsed.get(paths.get(module)), name) and not _binds(
-                        parsed.get(paths.get(named)), "__mro_entries__"):
+                elif not rest and named in under and not hooked and not _names(
+                        parsed.get(paths.get(module)), (name, "__getattr__", "*")):
                     found[key].append("")    # a module of the tree bound alone is no class either (issue 2139)
                 else:
                     found[key].append((paths.get(module), name))
