@@ -1992,6 +1992,10 @@ class Passes(unittest.TestCase):
         for one, cost in zip(costs, (99999.96, 0.02, 0.02)):
             one["usage"] = dict(one["usage"], cost_usd=cost)
         self.assertEqual(passes.union(costs)["usage"]["cost_usd"], 100000)
+        # Python 3.12's sum makes the sum above exact by itself; 0.1 and 0.2 are 0.30000000000000004 on every version.
+        for one, cost in zip(costs, (0.1, 0.2, 0)):
+            one["usage"] = dict(one["usage"], cost_usd=cost)
+        self.assertEqual(passes.union(costs)["usage"]["cost_usd"], 0.3)
         for name in passes.SUMMED[:-1]:
             most = 100000 if name == "cost_usd" else 10 ** 9
             for over, total in ((0, most), (1, None)):
