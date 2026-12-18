@@ -13238,7 +13238,7 @@ class Contents(unittest.TestCase):
     def test_a_commit_two_threads_were_opened_on_is_read_once(self):
         self.assertEqual(list(self.contents(self.reads(), {"t": self.place(), "u": self.place()})), [self.COMMIT])
 
-    def test_an_item_with_nothing_to_read_against_gives_each_commit_none_but_the_heads(self):
+    def test_an_item_with_nothing_to_read_against_gives_each_commit_none(self):
         got = self.contents([], {"t": self.place(), "u": self.place(self.HEAD)}, against=None, final=None)
         self.assertEqual(got, {self.COMMIT: None, self.HEAD: None})
 
