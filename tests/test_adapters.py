@@ -13358,6 +13358,9 @@ class EndedOn(unittest.TestCase):
         with self.assertRaises(github.Unanswered):     # two binary diffs of none, but not alike
             self.final({"body": self.BINARY}, {"body": {"files": []}},
                        {"body": self.BINARY.replace("p102/b.png", "p102/c.png")}, {"body": {"files": []}})
+        for files in ({"status": 502, "body": None}, {"body": {"files": "none"}}):     # its second files read not whole
+            with self.assertRaises(github.Unanswered, msg=files):
+                self.final({"body": self.BINARY}, {"body": {"files": []}}, {"body": self.BINARY}, files)
 
     def test_a_binary_files_blob_that_may_yet_be_read_skips_the_date(self):
         binary = lambda node: node.update(additions=0)
