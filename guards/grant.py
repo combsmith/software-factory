@@ -54,6 +54,7 @@ CHECK = ("context", "app")
 SUITE_PAIR = ("app", "runs")
 RULESET_PAIR = ("target", "enforcement")
 RUN_PAIR = ("event", "path")
+FOLDER = ".github/workflows/"    # the folder whose files alone the workflows' read sees
 DYNAMIC = "dynamic"     # GitHub's own run, Pages' or Dependabot's or Copilot's, of no workflow file in the repo
 TAGS = "tag"            # a ruleset of tags holds no branch
 BRANCHES = "branch"
@@ -128,7 +129,7 @@ def reported(suites, statuses, deployers, own):
         return UNREADABLE
     # A suite with no run passes, though an outside App's may mean it builds pull requests' heads, until
     # tests/test_settings.py::Waiting.test_an_installed_app_that_builds_the_branches_is_read_by_the_port holds. An
-    # Actions suite counts as the workflows': `ran` judges its runs.
+    # Actions suite counts as the workflows' until the push loop asks `ran` of its runs (issue 1930).
     if any(runs and app not in own for app, runs in suites):
         return SUITE
     if statuses:
@@ -156,14 +157,20 @@ def evaluated(rulesets):
     return None
 
 
+def _workflow(path) -> bool:
+    """Whether `path` names a file right in the workflows' folder, as the read gives it."""
+    return path.startswith(FOLDER) and bool(path[len(FOLDER):]) and "/" not in path[len(FOLDER):]
+
+
 def ran(runs, seen):
     """None where each `(event, path)` run is of a workflow path `seen` holds whole, else `RUN`. Limits: another repo's
     required workflow, its run's bare path in `seen`, passes; `refusal` refuses an active `workflows` rule; evaluate
     mode waits for issue 1967."""
     if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)
-            and _words(seen)):
+            and _words(seen) and all(_workflow(path) for path in seen)):
         return UNREADABLE
-    # No runs pass, as does a run GitHub had not yet listed when the port read them.
+    # No runs pass, as does a run GitHub had not yet listed when the port read them. A run is matched by its file's
+    # path, not the text that ran, a pull request's merge ref's among them.
     for event, path in runs:
         if event == DYNAMIC or path not in seen:
             return RUN

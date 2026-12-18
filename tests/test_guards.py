@@ -3136,7 +3136,9 @@ class Grant(unittest.TestCase):
                      (("push", seen[0] + "@refs/heads/main"),), (("push", ".github/workflows/verify"),),
                      (("push", ".github/workflows/Verify.yml"),), (("push", "other/" + seen[0]),),
                      (("push", ".github/workflows/release.yml"),), (("push", seen[0]), ("dynamic", seen[1])),
-                     (("dynamic", seen[1]), ("push", seen[0])), (("push", seen[0]), ("push", ".github/workflows/x.yml"))):
+                     (("dynamic", seen[1]), ("push", seen[0])), (("push", seen[0]), ("push", ".github/workflows/x.yml")),
+                     (("merge_group", ".github/workflows/release.yml"),), (("pull_request", ".github/workflows/verify.yaml"),),
+                     (("push", seen[0]), ("dynamic", seen[0]), ("push", seen[0]))):
             self.assertEqual(grant.ran(runs, seen), "grant_run_outside", runs)
         self.assertEqual(grant.ran((("push", seen[0]),), ()), "grant_run_outside")
 
@@ -3146,11 +3148,14 @@ class Grant(unittest.TestCase):
         for runs in (None, [], [good], good, ((),), (("push",),), (good + ("x",),), (list(good),), (Pair(good),),
                      Pair((good,)), (("", good[1]),), (("push", ""),), ((None, good[1]),), (("push", None),),
                      ((Text("push"), good[1]),), (("push", Text(good[1])),), (("push", 1),), (good, ("push",)),
-                     (("push",), good)):
+                     (("push",), good), (None,), (good, None), (7,), (("dynamic", good[1]), ("push",))):
             self.assertEqual(grant.ran(runs, seen), "grant_unreadable", runs)
         for paths in (None, [], list(seen), good[1], ("",), (None,), (Text(good[1]),), Pair(seen), (good[1], ""),
-                      ("", good[1]), {good[1]: "on: push"}):
+                      ("", good[1]), {good[1]: "on: push"}, ("dynamic/dependabot/dependabot-updates",),
+                      (".github/workflows/sub/verify.yml",), ("verify.yml",), (".github/workflows/",), (".github/verify.yml",),
+                      (good[1], "other/.github/workflows/verify.yml")):
             self.assertEqual(grant.ran((good,), paths), "grant_unreadable", paths)
+            self.assertEqual(grant.ran((), paths), "grant_unreadable", paths)
 
 
 if __name__ == "__main__":
