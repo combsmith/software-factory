@@ -13005,6 +13005,9 @@ class AppThreads(unittest.TestCase):
     SCRIPT = ROOT / "tools" / "trial_as_app.sh"
     TOKEN = "ghs_" + "S" * 36
     REPO = "combsmith/" + check_trials.CANARY
+    CWD = None
+    PYTHON3 = None     # a stand-in python3 for the canary's lookup (issue 1991), or none
+    ACTION = ("threads", "trial/p-threads")     # the action, and the branch or pull request it takes
     # The stand-in gh: what the App's installation is answered, from the state it keeps beside itself.
     GH = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -13103,15 +13106,18 @@ esac
 
     def run_threads(self, **extra) -> tuple:
         bin_ = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
-        for name, text in (("gh", self.GH), ("curl", self.CURL), ("openssl", self.OPENSSL)):
+        for name, text in (("gh", self.GH), ("curl", self.CURL), ("openssl", self.OPENSSL), ("python3", self.PYTHON3)):
+            if text is None:
+                continue
             (bin_ / name).write_text(text)
             (bin_ / name).chmod(0o755)
         key = bin_ / "key.pem"
         key.write_text("not a key: the stand-in openssl never reads it\n")
         env = {"PATH": "%s:/usr/bin:/bin" % bin_, "HOME": str(bin_), "LANG": "C", "STANDIN_REPO": self.REPO,
                "TMPDIR": str(pathlib.Path(SCRATCH.name).resolve()), **extra}
-        ran = subprocess.run(["bash", str(self.SCRIPT), "threads", str(key), self.REPO, "trial/p-threads", "trial-notes/threads.md"],
-                             capture_output=True, text=True, env=env, timeout=120, stdin=subprocess.DEVNULL)
+        ran = subprocess.run(["bash", str(self.SCRIPT), self.ACTION[0], str(key), self.REPO, self.ACTION[1], "trial-notes/threads.md"],
+                             capture_output=True, text=True, env=env, timeout=120, stdin=subprocess.DEVNULL,
+                             cwd=self.CWD)
         return bin_, ran
 
     def test_a_head_github_never_moves_is_read_five_times_and_said_so(self):
@@ -13127,6 +13133,98 @@ esac
         self.assertEqual(ran.returncode, 1, ran.stderr)
         self.assertIn("openssl could not sign a JWT with the key given; no token was asked for with it", ran.stderr)
         self.assertFalse((bin_ / "calls").exists())
+
+    def test_any_repo_but_the_canary_is_refused_before_the_key_is_used(self):  # issue 1991
+        self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
+        # The canary is found by the script's root: run from elsewhere, where a decoy names another, it is taken and the key is used.
+        self.CWD = tempfile.mkdtemp(dir=SCRATCH.name)
+        (pathlib.Path(self.CWD) / "config").mkdir()
+        (pathlib.Path(self.CWD) / "config" / "apps.json").write_text(json.dumps({"apps": {"decoy": {"installed_on": ["combsmith/decoy"]}}}))
+        bin_, ran = self.run_threads()
+        self.assertNotIn("is not the canary", ran.stderr)
+        self.assertTrue((bin_ / "signed").exists())
+        # Each python3 the refusal runs writes down what it was given: REPO, which could be a credential, is never among it.
+        self.PYTHON3 = ('#!/bin/sh\nprintf "%%s\\0" "$@" >> "$(dirname "$0")/python-argv"\n/usr/bin/env > "$(dirname "$0")/python-env"\n'
+                        'exec %s "$@"\n' % shlex.quote(sys.executable))
+        program = self.SCRIPT.read_text().split("canary=$(python3 -I -S -c '", 1)[1].split("'", 1)[0]
+        refused = [(("threads", "trial/p-threads"), repo) for repo in (
+            "combsmith/software-factory", "combsmith/elsewhere", "someone/" + check_trials.CANARY,
+            "COMBSMITH/" + check_trials.CANARY.upper(), "combsmith/" + check_trials.CANARY + "-backup",
+            "other-combsmith/" + check_trials.CANARY, "combsmith/not the canary", "combsmith/ghs_" + "R" * 36)]
+        # The other actions are refused too.
+        refused += [(action, repo) for action in (("open", "trial/p-open"), ("push", "7"))
+                    for repo in ("combsmith/software-factory", "combsmith/ghs_" + "R" * 36)]
+        for self.ACTION, repo in refused:
+            self.REPO = repo
+            bin_, ran = self.run_threads(repo="exported by the caller")
+            self.assertEqual(ran.returncode, 2, repo)
+            self.assertEqual(ran.stderr, "trial_as_app: REPO is not the canary; a trial runs in the canary alone\n", repo)
+            self.assertEqual(ran.stdout, "", repo)
+            for made in ("signed", "calls", "curl-calls"):
+                self.assertFalse((bin_ / made).exists(), (repo, made))
+            # One python3 ran, the lookup, given its program and the root alone.
+            given = (bin_ / "python-argv").read_text().split("\0")[:-1]
+            self.assertEqual(given, ["-I", "-S", "-c", program, os.path.realpath(ROOT)], repo)
+            self.assertIn('open(sys.argv[1] + "/config/apps.json")', program)
+            # Nor is it in the lookup's environment, though the caller exported a repo of its own.
+            env = (bin_ / "python-env").read_text().splitlines()
+            self.assertFalse([line for line in env if line.startswith("repo=")], repo)
+            self.assertFalse([line for line in env if repo in line and not line.startswith("STANDIN_REPO=")], repo)
+
+    def test_a_canary_that_cannot_be_read_refuses_even_the_canary(self):  # issue 1991
+        self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
+        # The lookup prints the canary and then fails: what it printed is not taken, and the key is not used.
+        real = shlex.quote(sys.executable)
+        self.PYTHON3 = ('#!/bin/sh\ncase "$*" in *config/apps.json*) touch "$(dirname "$0")/looked-up"; %s "$@"; exit 1 ;; esac\n'
+                        'exec %s "$@"\n' % (real, real))
+        bin_, ran = self.run_threads()
+        self.assertEqual(ran.returncode, 2, ran.stderr)
+        self.assertTrue((bin_ / "looked-up").exists(), "the refusal came before the lookup")
+        self.assertEqual((ran.stdout, ran.stderr), ("", ""))
+        for made in ("signed", "calls", "curl-calls"):
+            self.assertFalse((bin_ / made).exists(), made)
+
+    def test_apps_installed_on_more_than_one_repo_or_none_beyond_the_factory_refuse_even_the_canary(self):  # decision 2066
+        self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
+        factory, canary = "combsmith/software-factory", self.REPO
+
+        def checkout(installs):
+            """A copy of the script's root whose Apps, in order, are installed on `installs`."""
+            root = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name))
+            for part in ("tools/trial_as_app.sh", "tools/token_trial.sh", "tools/redact_trial.py"):
+                (root / part).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / part, root / part)
+            apps = json.loads((ROOT / "config" / "apps.json").read_text())
+            for app, installed_on in zip(apps["apps"].values(), installs):
+                app["installed_on"] = installed_on
+            (root / "config").mkdir()
+            (root / "config" / "apps.json").write_text(json.dumps(apps))
+            return root / "tools" / "trial_as_app.sh"
+
+        def refused(installs, count, why):
+            self.SCRIPT = checkout(installs)
+            bin_, ran = self.run_threads()
+            self.assertEqual(ran.returncode, 2, (why, ran.stderr))
+            self.assertIn("the Apps are installed on %d repos beyond the Factory, not one" % count, ran.stderr, why)
+            self.assertEqual(ran.stdout, "", why)
+            for made in ("signed", "calls", "curl-calls"):
+                self.assertFalse((bin_ / made).exists(), (why, made))
+
+        # A second repo, sorting after the canary, on each App, at each place, the Factory's own never first: a lookup
+        # that skipped an App, read part of one's installs or took the first of several would take the canary.
+        second = "combsmith/zz-second"
+        apps = len(json.loads((ROOT / "config" / "apps.json").read_text())["apps"])
+        for at in range(apps):
+            for own in ([second, canary, factory], [canary, second, factory], [canary, factory, second], [factory, second]):
+                refused([own if i == at else [canary, factory] for i in range(apps)], 2, (at, own))
+        refused([[factory]] * apps, 0, "none")
+        # One other repo, alone beyond the Factory's own, is the canary: it is taken, and the old one refused.
+        self.SCRIPT = checkout([[factory]] * (apps - 1) + [["combsmith/replacement", factory]])
+        for repo, taken in (("combsmith/replacement", True), (canary, False)):
+            self.REPO = repo
+            bin_, ran = self.run_threads()
+            self.assertEqual("is not the canary" not in ran.stderr, taken, (repo, ran.stderr))
+            self.assertEqual((bin_ / "signed").exists(), taken, repo)
 
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub

@@ -8,6 +8,7 @@
 #       the App opens one and resolves it, reading it as itself after; it opens a second, replies to it, deletes the
 #       second's first comment, and reads the thread before and after. The Maintainer's own reads follow, in a session.
 #
+# REPO is the canary, owner/name; any other is refused before the key is used.
 # KEY is the path of the App's private key. Only openssl opens it, to sign; this script never
 # reads, prints or copies what it holds. FILE is a new file's path in REPO; the commit adds it.
 # The script mints one installation token, which no command line ever holds, revokes it before it
@@ -28,6 +29,8 @@ unset GH_CONFIG_DIR XDG_CONFIG_HOME GH_FORCE_TTY GH_PAGER PAGER
 # No credential's name is taken from the environment, where one exported would reach every child, and curl is
 # told of no file to write its TLS keys to (issue 1215).
 unset SSLKEYLOGFILE token jwt signature minted minting
+# REPO could hold a credential too: a repo exported to this shell would carry it to each child (issue 1991).
+unset repo
 # Nor does curl go through a proxy, or trust a certificate authority or TLS library, that the shell names, nor does
 # openssl, which signs with the App's key, load a configuration or a module the shell names (issue 1288).
 unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_SSL_BACKEND OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES
@@ -65,6 +68,22 @@ root=$(CDPATH= cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 [ -f "$root/tools/redact_trial.py" ] || { echo "run the copy of this script in a checkout of software-factory" >&2; exit 2; }
 # The shell the token trials share, written once (issue 1494).
 . "$root/tools/token_trial.sh"
+# A trial runs in the canary (decision 0113): the one repo beyond the Factory's own that config/apps.json installs an
+# App on (decision 2066), read under the root this script found, never by the working directory. More than one, or none,
+# refuses every REPO. The trial-author App is not in config/apps.json, so its grant alone would let a mistyped REPO
+# through. REPO is neither echoed nor handed to another command: a wrong variable could hold a credential.
+canary=$(python3 -I -S -c '
+import json, sys
+apps = json.load(open(sys.argv[1] + "/config/apps.json"))["apps"].values()
+repos = {repo for app in apps for repo in app["installed_on"]} - {"combsmith/software-factory"}
+if len(repos) != 1:
+    sys.exit("trial_as_app: the Apps are installed on %d repos beyond the Factory, not one" % len(repos))
+print(repos.pop())
+' "$root") || exit 2
+if [ "$repo" != "$canary" ]; then
+    echo "trial_as_app: REPO is not the canary; a trial runs in the canary alone" >&2
+    exit 2
+fi
 # Its own line: inside the cd, a failed mktemp would be read as the directory this stands in, which the clean-up removes.
 made=$(mktemp -d)
 out=$(cd "$made" && pwd -P)
