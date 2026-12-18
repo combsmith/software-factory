@@ -12176,10 +12176,30 @@ class Closed(unittest.TestCase):
                        {"__typename": "Mannequin", "login": "ghost", "databaseId": 9}):
             self.assertIsNone(self.opened(author)["opened_by"], author)     # with no read of GitHub
 
-    def test_a_deleted_opener_or_a_reply_first_opens_as_none_and_the_date_is_written(self):
+    def test_a_deleted_author_opens_as_none_and_the_date_is_written(self):
         self.assertIsNone(self.opened(None)["opened_by"])
-        reply = self.opened(self.PERSON, replyTo={"id": "PRRC_kwDOVFD6786"})     # no read
-        self.assertEqual((reply["opened_by"], reply["opened_on"]), (None, None))     # its commit is the reply's
+
+    def test_a_first_comment_that_replies_skips_the_date(self):
+        for reply in ({"id": "PRRC_kwDOVFD6786"}, "PRRC_kwDOVFD6786", {}, {"id": ""}, {"id": 7}):     # with no read
+            with self.assertRaises(github.Unanswered, msg=reply):
+                self.opened(self.PERSON, replyTo=reply)
+
+    def test_a_reply_left_first_by_a_deleted_comment_reads_as_the_opener_as_the_trial_recorded(self):
+        # trials/P-108.json: the Maintainer's thread, replied to by github-actions on a later push, read before his
+        # comment was deleted (exchange 5) and after (9): the reply is read as the opener, on the thread's commit.
+        thread, first = "PRRT_kwDOVFD6787GAUAp", "d53d4863238692f7bd7cd063315aec9f5f2260af"
+        bot = (41898282, "Bot")
+
+        def read(at, accounts):
+            found = copy.deepcopy(exchanges("P-108")[at])
+            self.assertEqual(found["request"]["body"]["query"], closed.QUERY)
+            got = closed.places(github.Replay([found]), canary(), 156, accounts)
+            return list(got), got[thread]["opened_on"], got[thread]["opened_by"]
+        person = openers(github.Replay([copy.deepcopy(exchanges("P-53")[3])]))
+        self.assertEqual(read(5, person), ([thread], first, {"kind": "human"}))
+        self.assertEqual(read(9, openers(Silent(self))), ([thread], first, None))
+        lens = timeline.Accounts(Silent(self), canary(), MACHINE, {bot: "astra"})
+        self.assertEqual(read(9, lens), ([thread], first, {"kind": "lens", "name": "astra"}))
 
     def test_a_permission_read_that_fails_skips_the_date(self):
         for status in (404, 403, 502):
@@ -12213,9 +12233,6 @@ class Closed(unittest.TestCase):
                        {"comments": None}, {"comments": {"nodes": ["x"]}},
                        {"comments": {"nodes": node["comments"]["nodes"] + [None]}}):
             self.skips(places_answer([dict(node, **change)]), msg=change)
-        for reply in ("PRRC_kwDOVFD6786", {}, {"id": ""}, {"id": 7}):
-            with self.assertRaises(github.Unanswered, msg=reply):
-                self.opened(self.PERSON, replyTo=reply)
         for field in ("replyTo", "author", "originalCommit"):
             bare = copy.deepcopy(node)
             del bare["comments"]["nodes"][0][field]

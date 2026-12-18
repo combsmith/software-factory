@@ -91,8 +91,7 @@ def _place(node, accounts) -> tuple:
     first = first[0] if isinstance(first, list) and len(first) == 1 else None
     if not isinstance(first, dict) or not all(k in first for k in ("replyTo", "author", "originalCommit")):
         return None
-    reply = first["replyTo"]
-    if reply is not None and not (isinstance(reply, dict) and isinstance(reply.get("id"), str) and reply["id"]):
+    if first["replyTo"] is not None:     # a first comment replies to none GitHub still holds (P-108): not read whole
         return None
     commit = first["originalCommit"]
     oid = commit.get("oid") if isinstance(commit, dict) else None
@@ -100,8 +99,7 @@ def _place(node, accounts) -> tuple:
         return None
     return ident, {"outdated": outdated, "path": path, "line": line, "start": start, "side": node["diffSide"],
                    "original_line": node["originalLine"], "original_start": node["originalStartLine"],
-                   "opened_on": oid if commit is not None and reply is None else None,
-                   "opened_by": None if reply is not None else _opener(first["author"], accounts)}
+                   "opened_on": oid, "opened_by": _opener(first["author"], accounts)}
 
 
 def _opener(author, accounts):
