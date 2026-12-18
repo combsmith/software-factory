@@ -11,8 +11,9 @@ from tests.test_publish import Hub
 
 NOW, REPO, BRANCH = "2026-12-06T09:00:00Z", "combsmith/software-factory", "main"
 CONTROL_ROOM, HISTORY = "combsmith/software-factory-control-room", "history"
-WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES = ["pr-review.yml"], ("Bot", 1), "poller.yml", "pr-review", ["pr-review"]
-FIRST, SECOND, THIRD = "2026-12-03", "2026-12-04", "2026-12-05"
+WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES = ["pr-review.yml"], ("Bot", 1), "poller.yml", "pr-review", ["pr-review", "security"]
+FIRST, SECOND, THIRD, FOURTH = "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"
+TRANSPORT, SLEEP = object(), object()
 SECRET = "a token's text"     # a fault's text, which no code or file may hold
 
 
@@ -28,6 +29,7 @@ class Reads:
         self.dates, self.faults, self.walk, self.asked, self.walked = dates, faults or {}, walk, [], []
 
     def ended(self, transport, repo, dates, sleep):
+        assert (transport, repo, sleep) == (TRANSPORT, REPO, SLEEP)
         self.walked.append(list(dates))
         if self.walk is not None:
             raise self.walk
@@ -35,17 +37,18 @@ class Reads:
 
     def item(self, transport, repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses,
              owner, sleep):
+        assert (transport, sleep) == (TRANSPORT, SLEEP)
         self.asked.append((repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses, owner))
         if number in self.faults:
             raise self.faults[number]
         return {"runs": [], "rulings": [], "later": {}, "places": {}, "overridden": merged_at is not None}
 
-    def read(self, first=FIRST, last=THIRD, now=NOW) -> tuple:
+    def read(self, first=FIRST, last=FOURTH, now=NOW) -> tuple:
         # Patched to the real signatures, so that a call the adapter would refuse fails here too.
         with unittest.mock.patch.object(closed, "ended", autospec=True, side_effect=self.ended), \
                 unittest.mock.patch.object(closed, "item", autospec=True, side_effect=self.item):
-            return outcome_reads.read(object(), REPO, BRANCH, WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES, now, first,
-                                      last, sleep=None)
+            return outcome_reads.read(TRANSPORT, REPO, BRANCH, WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES, now,
+                                      first, last, sleep=SLEEP)
 
 
 def numbers(read: dict) -> dict:
@@ -76,10 +79,12 @@ class OutcomeReads(unittest.TestCase):
                          ("close", FIRST, {"repo": REPO, "number": 4}, "merged"))
         self.assertEqual((read[SECOND][0][0]["item"]["number"], read[SECOND][0][0]["ended"]), (5, "closed"))
         self.assertEqual(codes, {})
-        with unittest.mock.patch.object(outcome_reads.outcomes, "found", return_value=([], [], False)), \
+        findings, runs = [{"finding": "f"}], [("r", [])]
+        with unittest.mock.patch.object(outcome_reads.outcomes, "found", return_value=(findings, runs, False)), \
                 unittest.mock.patch.object(outcome_reads.outcomes, "at_close", return_value={}) as at_close:
             reads.read(last=FIRST)
-        self.assertEqual(at_close.call_args.args[-1], LENSES)
+        self.assertEqual(at_close.call_args.args[-3:], (findings, runs, LENSES))
+        self.assertEqual(at_close.call_args.args[:5], ({"repo": REPO, "number": 4}, FIRST, "merged", None, True))
         self.assertIs(at_close.call_args.kwargs["every_run_read"], False)
 
     def test_a_fault_is_told_by_its_status_alone(self):
@@ -87,6 +92,9 @@ class OutcomeReads(unittest.TestCase):
                             (github.Answered(429, SECRET), "github_unavailable"),
                             (github.Answered(500, SECRET), "github_unavailable"),
                             (github.Answered(599, SECRET), "github_unavailable"),
+                            (github.Answered(400, SECRET), "answered"), (github.Answered(402, SECRET), "answered"),
+                            (github.Answered(428, SECRET), "answered"), (github.Answered(430, SECRET), "answered"),
+                            (github.Answered(499, SECRET), "answered"),
                             (github.Answered(404, SECRET), "answered"), (github.Answered(422, SECRET), "answered"),
                             (github.Answered(600, SECRET), "answered"), (github.RedirectRefused(301), "answered"),
                             (github.Unanswered(SECRET), "unanswered"), (closed.PastBound(SECRET), "unanswered")):
@@ -104,23 +112,24 @@ class OutcomeReads(unittest.TestCase):
     def test_after_a_refused_token_or_no_answer_the_later_dates_are_held_back(self):
         for status, said in ((401, "token_refused"), (503, "github_unavailable")):
             with self.subTest(status=status):
-                reads = Reads({FIRST: [ended(4)], SECOND: [ended(6), ended(5)], THIRD: [ended(7)]},
+                reads = Reads({FIRST: [ended(4)], SECOND: [ended(5), ended(6)], THIRD: [ended(7)], FOURTH: [ended(8)]},
                               faults={6: github.Answered(status, SECRET)})
                 read, codes = reads.read()
-                self.assertEqual(numbers(read), {FIRST: ([4], True), SECOND: ([], False), THIRD: ([], False)})
-                self.assertEqual(codes, {SECOND: said, THIRD: "held_back"})
-                self.assertEqual([asked[5] for asked in reads.asked], [4, 6])
+                self.assertEqual(numbers(read), {FIRST: ([4], True), SECOND: ([], False), THIRD: ([], False),
+                                                 FOURTH: ([], False)})
+                self.assertEqual(codes, {SECOND: said, THIRD: "held_back", FOURTH: "held_back"})
+                self.assertEqual([asked[5] for asked in reads.asked], [4, 5, 6])
         for fault, said in ((github.Answered(404, SECRET), "answered"), (github.Unanswered(SECRET), "unanswered")):
             with self.subTest(code=said):
-                reads = Reads({FIRST: [ended(6), ended(5)], SECOND: [ended(7)]}, faults={6: fault})
+                reads = Reads({FIRST: [ended(5), ended(6), ended(3)], SECOND: [ended(7)]}, faults={6: fault})
                 read, codes = reads.read(last=SECOND)
                 self.assertEqual(numbers(read), {FIRST: ([], False), SECOND: ([7], True)})
                 self.assertEqual(codes, {FIRST: said})
-                self.assertEqual([asked[5] for asked in reads.asked], [6, 7])
+                self.assertEqual([asked[5] for asked in reads.asked], [5, 6, 7])
 
     def test_a_date_past_the_bound_or_left_out_by_the_walk_is_skipped(self):
         reads = Reads({FIRST: closed.PAST_BOUND, THIRD: []})
-        read, codes = reads.read()
+        read, codes = reads.read(last=THIRD)
         self.assertEqual(numbers(read), {FIRST: ([], False), SECOND: ([], False), THIRD: ([], True)})
         self.assertEqual(codes, {FIRST: "past_bound", SECOND: "unanswered"})
         self.assertEqual(reads.walked, [[FIRST, SECOND, THIRD]])
@@ -128,8 +137,12 @@ class OutcomeReads(unittest.TestCase):
     def test_a_walk_that_raises_gives_each_due_date_its_code(self):
         for fault, said in ((github.Answered(403, SECRET), "token_refused"), (github.Unanswered(SECRET), "unanswered")):
             with self.subTest(code=said):
+                read, codes = Reads({FIRST: []}, walk=fault).read(first="2026-09-07", last="2026-09-08")
+                self.assertEqual(read, {"2026-09-08": ([], False)})
+                self.assertEqual(codes, {"2026-09-07": "past_retention", "2026-09-08": said})
                 read, codes = Reads({FIRST: []}, walk=fault).read(last=SECOND)
                 self.assertEqual(read, {FIRST: ([], False), SECOND: ([], False)})
+                self.assertIsNot(read[FIRST][0], read[SECOND][0])
                 self.assertEqual(codes, {FIRST: said, SECOND: said})
 
     def test_a_date_past_the_horizon_is_told_and_never_walked(self):

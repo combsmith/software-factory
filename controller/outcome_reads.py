@@ -36,7 +36,7 @@ def read(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     try:
         ended = closed.ended(transport, repo, dates, sleep=sleep)
     except Unanswered as fault:
-        return dict.fromkeys(dates, ([], False)), dict(codes, **dict.fromkeys(dates, code(fault)))
+        return {date: ([], False) for date in dates}, dict(codes, **dict.fromkeys(dates, code(fault)))
     stopped = False
     for date in dates:     # oldest first, nearest its Runs' expiry
         items = ended.get(date)
