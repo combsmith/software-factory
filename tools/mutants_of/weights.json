@@ -30,7 +30,7 @@
 "tests.test_simulator.Simulation.test_an_approval_killed_with_no_outcome_is_bounded": 673,
 "tests.test_simulator.Simulation.test_invariants_hold_under_faults": 333,
 "tests.test_simulator.Simulation.test_the_seeds_create_a_check_under_a_lens_name": 108,
-"tests.test_simulator.Simulation.test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped": 110,
+"tests.test_simulator.Simulation.test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_ask_a_lens_again": 110,
 "tests.test_simulator.Simulation.test_the_seeds_serve_a_ruleset_that_dismisses_stale_approvals_and_one_that_does_not": 114,
 "tests.test_simulator.Simulation.test_the_seeds_start_another_run_of_a_lens_on_the_head": 112,
 "tests.test_simulator.Simulation.test_the_seeds_take_a_pull_request_out_of_the_queue_for_each_cause": 110,
