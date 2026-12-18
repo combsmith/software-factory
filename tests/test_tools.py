@@ -2504,7 +2504,7 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
     def _refused_at_any_level(self, name, refused=True):
         # What the schema allows does not matter: the check refuses each of these by name (issue 2073).
         for app in sorted(self.apps):
-            for level in ("read", "write"):
+            for level in ("read", "write", "admin"):   # whatever the level, even one GitHub has not
                 with self.subTest(name=name, app=app, level=level):
                     self.setUp()
                     self.apps[app]["permissions"][name] = {"level": level, "needs": ["read:facts.checks"]}
@@ -2520,13 +2520,31 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
     def test_no_app_may_hold_repository_hooks(self):
         self._refused_at_any_level("repository_hooks")
 
+    def test_no_app_may_hold_secret_scanning_alerts(self):
+        self._refused_at_any_level("secret_scanning_alerts")
+
+    def test_no_app_may_hold_dependabot_secrets(self):
+        self._refused_at_any_level("dependabot_secrets")
+
+    def test_no_app_may_hold_codespaces_secrets(self):
+        self._refused_at_any_level("codespaces_secrets")
+
+    def test_no_app_may_hold_codespaces(self):
+        self._refused_at_any_level("codespaces")
+
     def test_no_app_may_hold_members(self):
         # Team membership makes a code owner (decision 0108).
         self._refused_at_any_level("members")
 
+    def test_no_app_may_hold_team_discussions(self):
+        self._refused_at_any_level("team_discussions")
+
     def test_no_app_may_hold_an_organization_permission(self):
         self._refused_at_any_level("organization_administration")
+        self._refused_at_any_level("organization_hooks")
+        # The prefix's boundary: a name without its underscore, or with it inside, is not refused by it.
         self._refused_at_any_level("organizationadministration", refused=False)
+        self._refused_at_any_level("repo_organization_hooks", refused=False)
 
     def test_no_app_may_hold_administration_at_write_and_any_may_at_read(self):
         for app in sorted(self.apps):

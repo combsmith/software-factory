@@ -3,7 +3,7 @@
 A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `write:` is a write
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
-No App holds NEVER's permissions or ORG's, but the release App holds `workflows` (EXCEPT).
+No App holds what NEVER names or ORG prefixes; the release App holds `workflows` (EXCEPT).
 No App holds `administration` or `actions_variables` at write (READ_ONLY).
 A write serves a read too: GitHub's write includes read.
 
@@ -33,14 +33,19 @@ READER = "reader"
 PREFIX = "combsmith-sf-"
 WRITES = ("effect:", "write:")
 FACT = "read:facts."
-# Permissions no Factory App holds, at any level. Without `workflows` GitHub refuses an App's push under
+# Permissions no Factory App holds. Without `workflows` GitHub refuses an App's push under
 # .github/workflows/, so a Role cannot change what a required Lens runs; with `security_events` an App could upload to
 # code scanning under CodeQL's tool and category, and might stand for CodeQL's verdict (design, trial P-36).
 NEVER = ("workflows", "security_events",  # and, whatever the schema allows (issue 2073):
          "environments",        # where the Apps' keys are kept
-         "secrets",             # the Apps' keys among them
+         "secrets",             # sets the secrets a workflow reads
          "repository_hooks",    # sends events anywhere
-         "members")             # team membership makes a code owner (decision 0108)
+         "secret_scanning_alerts",  # at read, returns the secret values found
+         "dependabot_secrets",  # the secrets Dependabot's runs read
+         "codespaces_secrets",  # the secrets a codespace reads
+         "codespaces",          # at write, runs a machine with the repo's secrets
+         "members",             # team membership makes a code owner (decision 0108)
+         "team_discussions")    # an organization permission without the prefix
 ORG = "organization_"                    # reaches past the repos an App is installed on
 # The one App that holds one of them. A tag on a commit that touches .github/workflows/ needs `workflows` (ruling 4′ of
 # issue 197), and every Release is such a commit in time. Only release.yml names its key, whose every line
