@@ -62,7 +62,8 @@ def _line(transport, repo, branch, workflows, dispatcher, poller, owner, lenses,
           sleep) -> dict:
     # The same Lenses are read and kept (issue 1676).
     read = closed.item(transport, repo, branch, workflows, dispatcher, poller, item["number"], item["created"],
-                       item["merged_at"], now, lenses, owner, accounts, sleep=sleep)
+                       item["merged_at"], now, lenses, owner, accounts, item,
+                       sleep=sleep)
     got = outcomes.found(read)
     if got is None:
         raise Unanswered("the item's Runs were not read whole")

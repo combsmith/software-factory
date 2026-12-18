@@ -11,7 +11,9 @@ HORIZON = ("tests.test_outcome_reads.OutcomeReads.test_a_date_past_the_horizon_i
 F = "controller/outcome_reads.py"
 MUTANTS = [
     # The outcome job's read of each due date (issue 2004).
-    ("an item is read with no accounts", F, "now, lenses, owner, accounts, sleep=sleep)", "now, lenses, owner, None, sleep=sleep)",
+    ("an item is read with no accounts", F, "now, lenses, owner, accounts, item,", "now, lenses, owner, None, item,",
+     LENSES),
+    ("an item is read with no end", F, "now, lenses, owner, accounts, item,", "now, lenses, owner, accounts, {},",
      LENSES),
     ("a date with an item unread is read as whole", F,
      "                codes[date] = code(fault)\n                stopped = codes[date] in STOPS\n"
