@@ -2298,9 +2298,14 @@ class Identity(unittest.TestCase):
                         api % ("o/r", "../../../../repos/%s/actions/workflows/release.yml" % home),
                         # Short flags grouped: the valued one takes the next word, or the group's rest.
                         "gh api -iX POST repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
+                        "gh api -iX POST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -iX=POST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -ifref=main repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -i=t repos/%s/actions/workflows/release.yml/dispatches -X POST" % home,
                         "gh api -XPOST repos/%s/actions/workflows/release.yml/dispatches" % home,
                         "gh api -iHX:y repos/%s/actions/workflows/release.yml/dispatches -X POST" % home,
-                        "gh workflow run -R=%s release.yml" % home, "gh workflow run release.yml -rR main %s" % home,
+                        "gh workflow run -R=%s release.yml" % home,
+                        "gh workflow run -iR=%s release.yml" % home, "gh workflow run release.yml -rR main %s" % home,
                         # A GH_REPO the command sets is not read, so the repository is unread.
                         "GH_REPO=o/r gh workflow run release.yml -R %s" % home, "GH_REPO=%s gh workflow run release.yml" % home):
             self.assertIn("release_dispatch", self.refused(command), command)

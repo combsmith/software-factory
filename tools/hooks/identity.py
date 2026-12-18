@@ -600,7 +600,7 @@ def _gh_kind(words: list) -> str:
         return "approve"
     method, fields, i = None, False, 1
     while i < len(words):
-        option, given, value = words[i].partition("=")
+        option, given, value = _grouped(words[i], API_VALUED) or words[i].partition("=")
         if option in ("-X", "--method") or (option.startswith("-X") and len(option) > 2):
             if option.startswith("-X") and len(option) > 2:
                 value = option[2:]
@@ -608,7 +608,7 @@ def _gh_kind(words: list) -> str:
                 i += 1
                 value = words[i] if i < len(words) else ""
             method = value.upper()
-        elif option in ("-f", "-F", "--field", "--raw-field", "--input") or option[:2] in ("-f", "-F"):     # -fbody=x
+        elif option in ("-f", "-F", "--field", "--raw-field", "--input"):     # -fbody=x is read as a group
             fields = True
         i += 1
     method = method or ("POST" if fields else "GET")
@@ -649,15 +649,8 @@ def _gh_words(words: list, valued: set) -> tuple:
     """(gh's positional words, the last -R or --repo given, else None), each option's value taken by its arity."""
     said, repo, i = [], None, 0
     while i < len(words):
-        option, given, value = words[i].partition("=")
-        flags = words[i][1:] if words[i][:1] == "-" and words[i][1:2].isalpha() else ""
-        # A group of short flags, such as -iX POST: its first valued flag takes the group's rest, or the next word.
-        at = next((n for n, flag in enumerate(flags) if "-" + flag in valued), len(flags))
-        if 1 < len(flags) and at < len(flags):
-            option, value = "-" + flags[at], flags[at + 1:].removeprefix("=")
-            if not value:
-                value, i = (words[i + 1] if i + 1 < len(words) else ""), i + 1
-        elif option in valued and not given:
+        option, given, value = _grouped(words[i], valued) or words[i].partition("=")
+        if option in valued and not given:
             value, i = (words[i + 1] if i + 1 < len(words) else ""), i + 1
         if option in ("-R", "--repo"):
             repo = value
@@ -667,6 +660,17 @@ def _gh_words(words: list, valued: set) -> tuple:
             said.append(words[i])
         i += 1
     return said, repo
+
+
+def _grouped(word: str, valued: set):
+    """(flag, given, value) of a group of short flags, such as -iX POST, as pflag reads it: its first valued flag before
+    any = takes the group's rest, an = cut, or the next word where none is left; else None."""
+    flags = word[1:].partition("=")[0] if word[:1] == "-" and word[1:2].isalpha() else ""
+    at = next((n for n, flag in enumerate(flags) if "-" + flag in valued), None)
+    if len(flags) < 2 or at is None:
+        return None
+    rest = word[at + 2:]
+    return "-" + flags[at], "=" if rest else "", rest.removeprefix("=")
 
 
 def _plainly(word, marks: str = ":") -> bool:
