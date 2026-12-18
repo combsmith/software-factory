@@ -131,6 +131,8 @@ MUTANTS = [
      'if reply is not None and not (isinstance(reply, dict) and isinstance(reply.get("id"), str) and reply["id"]):', 'if False:', OPENED_WHOLE),
     ("an opener's login is not held to its id", 'adapters/closed.py',
      '    if accounts.typed(login, ident) != "User":\n        raise Unanswered(', '    if False:\n        raise Unanswered(', OPENED_ASKED),
+    ("an opener's login answering as another type is read", 'adapters/closed.py',
+     'if accounts.typed(login, ident) != "User":', 'if accounts.typed(login, ident) is None:', OPENED_ASKED),
     ("an opener's write access is read on any repo", 'adapters/closed.py',
      '    if accounts.repo != repo:\n        raise ValueError(', '    if False:\n        raise ValueError(', OPENED_REPO),
     ('a failed permission read is settled as none', 'adapters/closed.py',

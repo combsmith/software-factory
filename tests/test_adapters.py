@@ -12087,12 +12087,12 @@ class Closed(unittest.TestCase):
         node["comments"]["nodes"][0].update(first)
         return self.places(places_answer([node]), accounts=accounts)[self.B]
 
-    def permission(self, level="admin", status=200, ident=MAINTAINER):
+    def permission(self, level="admin", status=200, ident=MAINTAINER, kind="User"):
         """The machine's accounts reader, whose one read of a person's write access, trials/P-53.json's, answers `level`."""
         found = copy.deepcopy(exchanges("P-53")[3])
         found["response"].update(status=status)
         found["response"]["body"]["permission"] = level
-        found["response"]["body"]["user"]["id"] = ident
+        found["response"]["body"]["user"].update(id=ident, type=kind)
         found["request"]["call"] = found["request"]["call"].replace(canary(), "o/r", 1)
         return openers(github.Replay([found]), "o/r")
 
@@ -12152,6 +12152,8 @@ class Closed(unittest.TestCase):
         # A login the read answers as another account, one renamed since, say, is no writer's.
         with self.assertRaises(github.Unanswered):
             self.opened(dict(self.PERSON, databaseId=MAINTAINER + 1), self.permission())
+        with self.assertRaises(github.Unanswered):
+            self.opened(self.PERSON, self.permission(kind="Bot"))
 
     def test_an_opener_is_read_on_the_pull_requests_own_repo(self):
         with self.assertRaises(ValueError):

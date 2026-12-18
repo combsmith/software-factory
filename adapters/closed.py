@@ -121,8 +121,8 @@ def _opener(author, accounts):
     if (ident, kind) == accounts.approver:     # the machine user is no person
         return None
     seen = accounts.actor({"login": login, "id": ident, "type": kind})
-    # The permission read answers an account by the login asked; held to the thread's id, a login another account took
-    # since is no writer's.
+    # The permission read answers an account by the login asked; one that answers another id or type cannot be read,
+    # and skips the date.
     if accounts.typed(login, ident) != "User":
         raise Unanswered("a thread's opener answers as another account")
     return {"kind": "human"} if seen["can_write"] else None
