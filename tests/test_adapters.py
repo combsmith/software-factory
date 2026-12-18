@@ -12920,6 +12920,22 @@ class PushedLines(unittest.TestCase):
         self.assertEqual((closed.posted_on(Silent(self), read), closed.later(Silent(self), self.REPO, {}, read, {})),
                          ({}, {}))
 
+    def kept(self, row, head):
+        """`row` of `recorded`'s list, its `applied/1` keeping `head` as the commit apply read."""
+        return dict(row, applied=dict(row["applied"], head=head))
+
+    def test_a_head_the_record_keeps_is_the_runs_head_and_no_check_run_is_read(self):
+        # Kept over a check run on another head, with no disagreement looked for; and kept where no check run landed.
+        landed, bare = self.pair("CR_kwDOA7")
+        self.assertEqual(closed.posted_on(Silent(self), [self.kept(landed, self.THIRD), self.kept(bare, self.SECOND)]),
+                         {self.RUN: self.THIRD, self.LATER: self.SECOND})
+        # A Run whose record keeps none, or keeps no full commit, has its check run read as before (decision 2068).
+        for head in (None, self.FIRST[:7], self.FIRST.upper(), " " + self.FIRST, 7):
+            first = landed if head is None else self.kept(landed, head)
+            asked = github.Replay([check_run_read("CR_kwDOA7", check_run_on("CR_kwDOA7", self.FIRST))])
+            self.assertEqual((closed.posted_on(asked, [first, self.kept(bare, self.SECOND)]), asked._left),
+                             ({self.RUN: self.FIRST, self.LATER: self.SECOND}, []), head)
+
     def test_a_check_run_github_does_not_answer_whole_skips_the_date(self):
         on = check_run_on("CR_kwDOA7", self.FIRST)
         cases = [check_run_read("CR_kwDOA7", on, status=status) for status in (401, 403, 404, 429, 502)]

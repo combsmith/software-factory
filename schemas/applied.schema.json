@@ -22,6 +22,11 @@
       "type": "string",
       "pattern": "^factory/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
     },
+    "head": {
+      "description": "The commit apply read, on the content its Run was admitted on, kept only where its read again found that content (issue 2064). The outcome job takes it as the Run's head, in place of its check run's commit (decision 0000). A record without it is read as before",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
     "effects": {
       "type": "array",
       "items": {

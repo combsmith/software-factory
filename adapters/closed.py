@@ -5,7 +5,7 @@ section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel
   head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
   a thread whose `startLine` differs has no location, since P-88 read no thread of several lines.
 - `recorded`: each Lens Run's `applied/1`, by its start; None where it will never be read, as past retention.
-- `posted_on`: each Run's check run's commit.
+- `posted_on`: each Run's head.
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
   item, and the first's reconciliation whole.
@@ -232,13 +232,17 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
 
 
 def posted_on(transport, read) -> dict:
-    """`{run: head}` of each Run `later` compares, its landed check run's commit; None, settled, for one with no
-    `applied/1` or no check run landed (decision 2068). `Unanswered` where a check run is not read whole."""
+    """`{run: head}` of each Run `later` compares: the head its record keeps (decision 0000), else its landed check
+    run's commit; else None, settled (decision 2068). `Unanswered` where a check run is not read whole."""
     out = {}
     for at in range(len(read or ())):
         after = _compared(read, at)[1]
         for run in (read[at], after) if after is not None else ():     # a Run no compare reads needs no head
             if run["run"] in out:
+                continue
+            kept = (run["applied"] or {}).get("head")
+            if isinstance(kept, str) and pull.SHA.fullmatch(kept):
+                out[run["run"]] = kept
                 continue
             keys = dict.fromkeys(e["key"] for e in (run["applied"] or {}).get("effects", ())
                                  if e["type"] == "create_check_run" and e["state"] in LANDED)
