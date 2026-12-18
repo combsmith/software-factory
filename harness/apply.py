@@ -666,7 +666,7 @@ def admitted(record: dict, run: str, role: dict, findings: list) -> dict:
         raise task_.Refused("the manifest is not the admitted Role's, or does not declare its Intent")
     return {"run": run, "release": record["release"], "role": admit["role"], "intent": admit["intent"],
             "content_id": admit["content_id"], "item": dict(entry["decision"]["item"]),
-            "permitted_effects": list(intents[0]["permitted_effects"]), "findings": list(findings)}
+            "permitted_effects": task_.permitted(admit, intents[0]), "findings": list(findings)}
 
 
 def taken(data: bytes, digest: str):

@@ -43,10 +43,22 @@ OTHER_CONTENT = "advice_not_the_content"
 # The most reads task/1's `advisory` holds, however many Lenses the configuration names.
 READS = 8
 HAND_OVER = "advisory_hand_over"
+# An opening admitted at a commit an earlier opening Run pushed opens from it alone: it may push none (decision 0238).
+OPENING = "open-pull-request"
+PUSH = "push_commits"
 
 
 class Refused(ValueError):
     """No Task can be built: the Run has no Decision that admitted it, or what was read does not agree with it."""
+
+
+def permitted(admit: dict, intent: dict) -> list:
+    """The Effects a Run admitted for `admit` may ask: its Intent's, but a push where it opens at a commit, or at a
+    branch head not told."""
+    kinds = list(intent["permitted_effects"])
+    if admit["intent"] == OPENING and ("branch_head" not in admit or admit["branch_head"] is not None):
+        return [kind for kind in kinds if kind != PUSH]
+    return kinds
 
 
 def decision_of(record: dict, run: str):
@@ -273,7 +285,7 @@ def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, 
             "intent": admit["intent"], "item": copy.deepcopy(facts["item"]), "content_id": admit["content_id"],
             "findings": list(findings), "texts": kept,
             "limits": copy.deepcopy(config["harness"]["limits"][intent["tier"]]), "tier": intent["tier"],
-            "permitted_effects": list(intent["permitted_effects"]), "result_schema": "result/1",
+            "permitted_effects": permitted(admit, intent), "result_schema": "result/1",
             "omitted": omitted}
     if handed:
         task["advisory"] = reads

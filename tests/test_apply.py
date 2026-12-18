@@ -2353,6 +2353,27 @@ class Job(unittest.TestCase):
         record, ended, calls = self.go(res, held=holding(None))
         self.assertEqual((ended["outcome"], ended["reason"], seen), ("item", "effect_not_permitted", []))
 
+    def test_an_opening_admitted_at_a_commit_may_push_none(self):  # decision 0238
+        # It opens from the commit an earlier opening Run pushed: a push it asks is refused before a token is minted.
+        record = json.loads((ROOT / "examples" / "pass.json").read_text())
+        role = dict(ROLE, name="dev-lead", intents=[dict(ROLE["intents"][0], name="open-pull-request",
+                                                          permitted_effects=["push_commits", "open_pull_request"])])
+        data = a_bundle(changed("docs/a.md"))
+        for example, kinds, order in (("issue-decision.json", ["open_pull_request"], []),
+                                      ("issue-decision.the-first-opening-run.json",
+                                       ["push_commits", "open_pull_request"], ["push", "open"])):
+            record["issues"][0].update(run="r_01JA7W", decision=json.loads((ROOT / "examples" / example).read_text()))
+            kept = apply.admitted(record, "r_01JA7W", role, [])["permitted_effects"]
+            self.assertEqual(kept, kinds, example)
+            with Dispatch() as sent:
+                _, ended, calls = self.go(result(effects=dict(result()["effects"], push_commits=[push_effect(data)],
+                                                              open_pull_request=[Opening().opening()])),
+                                          task=the_task(item=Opening.ISSUE, permitted_effects=kept + [
+                                              "submit_review", "create_check_run"]),
+                                          config=self.granting(), held=lambda effects: None, work=a_work(data))
+            self.assertEqual((ended["reason"] == "effect_not_permitted", calls["mint"] == [], sent.order),
+                             (not order, not order, order), example)
+
     def granting(self) -> dict:
         """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
         app = copy.deepcopy(APPS["apps"]["pr-review"])
