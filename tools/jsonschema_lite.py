@@ -12,6 +12,7 @@ ANNOTATIONS = {"$schema", "$id", "title", "description", "$defs", "$comment"}
 KEYWORDS = {
     "type", "properties", "required", "additionalProperties", "items", "enum", "const",
     "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "uniqueItems", "pattern", "$ref",
+    "if", "then",
 }
 TYPES = {
     "object": dict, "array": list, "string": str, "boolean": bool,
@@ -100,6 +101,14 @@ def validate(value, schema: dict, root: dict = None, path: str = "$", schemas: d
         return validate(value, target, root, path, schemas, chain + (id(target),))
 
     errors = []
+    if "if" in schema or "then" in schema:
+        if not (isinstance(schema.get("if"), dict) and isinstance(schema.get("then"), dict)):
+            raise SchemaError("an if and its then stand together, each a schema, and at %s they do not" % path)
+        # Both are read whatever the value, so a keyword this file does not implement is refused in either (L-29). The
+        # if's own errors say only whether its then applies; they are never reported (issue 2168).
+        said = validate(value, schema["if"], root, path, schemas)
+        then = validate(value, schema["then"], root, path, schemas)
+        errors += then if not said else []
     if "type" in schema:
         names = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
         if not any(_is(value, n) for n in names):

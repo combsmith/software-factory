@@ -263,6 +263,22 @@ class Validator(unittest.TestCase):
         with self.assertRaises(SchemaError):
             validate({}, {"type": "object", "patternProperties": {}})
 
+    def test_a_then_is_read_only_where_its_if_holds_and_the_ifs_errors_are_never_reported(self):  # issue 2168
+        schema = {"type": "object", "if": {"properties": {"intent": {"const": "open"}}}, "then": {"required": ["head"]}}
+        self.assertEqual(validate({"intent": "open"}, schema), ["$: missing head"])
+        self.assertEqual(validate({"intent": "open", "head": None}, schema), [])
+        self.assertEqual(validate({"intent": "close"}, schema), [])
+        self.assertEqual(validate({}, schema), ["$: missing head"])
+
+    def test_an_if_without_its_then_or_else_or_an_unknown_keyword_in_either_is_refused(self):  # issue 2168, L-29
+        for schema in ({"if": {"required": ["a"]}}, {"then": {"required": ["a"]}},
+                       {"if": {"required": ["a"]}, "then": {}, "else": {}},
+                       {"if": {"required": ["a"]}, "then": {"patternProperties": {}}},
+                       {"if": {"required": ["a"], "patternProperties": {}}, "then": {}},
+                       {"if": True, "then": {}}):
+            with self.assertRaises(SchemaError, msg=schema):
+                validate({}, schema)
+
     def test_a_boolean_is_not_an_integer(self):
         self.assertTrue(validate(True, {"type": "integer"}))
 
@@ -404,6 +420,12 @@ class Examples(unittest.TestCase):
         fine = (ROOT / "examples" / "facts.json").read_text()
         root = clone({"examples/invalid/facts.carries-prose.json": fine})
         self.assertTrue(caught(check_examples.run(root), "was accepted, and must be rejected"))
+
+    def test_an_opening_is_admitted_only_with_its_branch_head(self):  # issue 2168
+        self.assertEqual([p for p in check_examples.run() if "issue-decision" in p], [])
+        schema = json.loads((ROOT / "schemas" / "issue-decision.schema.json").read_text())
+        without = ROOT / "examples" / "invalid" / "issue-decision.an-opening-with-no-branch-head.json"
+        self.assertEqual(validate(json.loads(without.read_text()), schema), ["$.admit: missing branch_head"])
 
     def test_an_outcome_line_holds_codes_alone(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith(("finding-outcome", "invalid/finding-outcome", "schema finding-outcome "))], [])
