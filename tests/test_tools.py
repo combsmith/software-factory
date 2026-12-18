@@ -18760,10 +18760,13 @@ class Mutants(unittest.TestCase):
                         if isinstance(t, ast.Name) or (isinstance(t, ast.Attribute) and dotted(t.value) == "self")}
 
             def reset(function, line: int) -> set:
-                """The names on self a function's own top statements last set to a constant before a line. Missed, and
-                so marked: one reset in a tuple or with an annotation."""
+                """Names on self a top statement last set to a literal before a line, no call on self since. Missed, so
+                marked: a reset nested, in a tuple, annotated, to -1 or [], or over lines."""
                 last = {}
                 for n in function.body:
+                    if n.lineno < line and any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                                               and dotted(c.func.value) == "self" for c in ast.walk(n)):
+                        last.clear()
                     if isinstance(n, ast.Assign) and n.lineno < line:
                         last.update((dotted(t), isinstance(n.value, ast.Constant)) for t in n.targets
                                     if isinstance(t, ast.Attribute) and dotted(t.value) == "self")
@@ -18866,6 +18869,15 @@ class Mutants(unittest.TestCase):
                     self.begun = self.now
                     return spent
 
+                def restarted(self):
+                    self.begun = None
+                    self.mark_begun()
+                    self.stop()
+                    return self.end - self.begun
+
+                def mark_begun(self):
+                    self.begun = time.monotonic()
+
                 def copied(self):
                     self.begun = self.now
                     return self.end - self.begun
@@ -18903,6 +18915,9 @@ class Mutants(unittest.TestCase):
 
                 def test_a_reading_copied_before_it_is_subtracted(self):
                     self.copied()
+
+                def test_a_reset_then_a_new_reading(self):
+                    self.restarted()
 
                 def test_a_reset_in_a_dead_branch_or_after(self):
                     if False:
@@ -18942,6 +18957,7 @@ class Mutants(unittest.TestCase):
                                                                   "test_subtracting_two_held_by_set_up",
                                                                   "test_a_lap_that_keeps_a_reading",
                                                                   "test_a_reading_copied_before_it_is_subtracted",
+                                                                  "test_a_reset_then_a_new_reading",
                                                                   "test_a_reset_in_a_dead_branch_or_after")})
         self.assertIn(("test_harness.py", "StructureCost", "test_a_long_dotted_chain_costs_no_more_than_its_length"), reads,
                       "a test timed through a helper of its class reads the clock")
