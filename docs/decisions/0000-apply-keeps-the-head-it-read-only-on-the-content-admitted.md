@@ -15,7 +15,7 @@ Status: accepted. 2026-12-18, the Solution Architect; issue 2064. Writes the fie
 
 ## Why
 
-Most later Runs land no check run, so their heads are never read and their outcomes never told. Apply already reads the head before it acts; keeping it costs no read. Only a head read on the content admitted says what the Run was shown.
+Most later Runs land no check run, so their heads are never read and their outcomes never told. Apply already reads the head before it acts; keeping it costs no read. Only a head read on the content admitted carries the change the Run was shown, though it may be a later commit of the same diff.
 
 ## Boundaries
 
