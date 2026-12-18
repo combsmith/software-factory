@@ -248,8 +248,10 @@ def touched(diff: str) -> dict:
             # is the line before it (issue 2108).
             sides = 1 if old else 0
             found.setdefault(rel, set()).update(range(start - sides, start + count + sides) if count else (start, start + 1))
-        elif rel in found and line[:1] == "-" and line[1:2] not in ("", " ", "\t", "#"):
-            # It may bind a name a class reads: line 0, outside every class (issue 2166).
+        elif rel in found and line[:1] == "-" and any(part.rsplit("\f", 1)[-1][:1] not in ("", " ", "\t", "#")
+                                                      for part in line[1:].split("\r")):
+            # It may bind a name a class reads: line 0, outside every class (issue 2166). Python ends a line at a
+            # lone CR too, and a form feed sets its column back to 0.
             found[rel].add(0)
     return found
 

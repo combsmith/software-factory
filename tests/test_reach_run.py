@@ -233,6 +233,14 @@ class Select(unittest.TestCase):
         with tree({"tests/test_swallow.py": head}) as at:
             for hunk, run in (("@@ -7,2 +7 @@\n-SHARED = 1\n-class Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-class Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
+                              # A pure removal, one behind a form feed, or one a lone CR ends inside another line.
+                              ("@@ -8,2 +7,0 @@\n-SHARED = 1\n-class Mid(unittest.TestCase):\n", "tests.test_swallow"),
+                              ("@@ -7,2 +7 @@\n- \fSHARED = 1\n-    \fclass Mid(unittest.TestCase):\n+        pass\n",
+                               "tests.test_swallow"),
+                              ("@@ -7 +7 @@\n-        pass\rSHARED = 1\rclass Mid(unittest.TestCase):\n+        pass\n",
+                               "tests.test_swallow"),
+                              # A CRLF line's CR ends nothing: an indented line removed with it leaves First alone.
+                              ("@@ -7 +7 @@\n-        return\r\n+        pass\r\n", "tests.test_swallow.First"),
                               # A line removed inside First, or a comment, leaves First alone to run.
                               ("@@ -7 +7 @@\n-        return\n+        pass\n", "tests.test_swallow.First"),
                               ("@@ -7 +7 @@\n-# note\n+        pass\n", "tests.test_swallow.First")):
