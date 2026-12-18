@@ -232,7 +232,7 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
 
 
 def posted_on(transport, read) -> dict:
-    """`{run: head}` of each Run `later` compares: the head its record keeps (decision 0000), else its landed check
+    """`{run: head}` of each Run `later` compares: the head its record keeps (decision 2153), else its landed check
     run's commit; else None, settled (decision 2068). `Unanswered` where a check run is not read whole."""
     out = {}
     for at in range(len(read or ())):

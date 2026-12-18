@@ -88,7 +88,7 @@ OPENED_COMMIT = ("tests.test_adapters.Closed.test_a_commit_not_known_reads_none_
 OPENED_WHOLE = ("tests.test_adapters.Closed.test_a_new_field_left_out_or_malformed_skips_the_date",)
 OPENED_NO_LOGIN = ("tests.test_adapters.Closed.test_no_place_holds_an_openers_login",)
 OPENED_REPO = ("tests.test_adapters.Closed.test_an_opener_is_read_on_the_pull_requests_own_repo",)
-# Issue 2064: the head a Run's record keeps is its head, with no check run read (decision 0000).
+# Issue 2064: the head a Run's record keeps is its head, with no check run read (decision 2153).
 KEPT = ("tests.test_adapters.PushedLines.test_a_head_the_record_keeps_is_the_runs_head_and_no_check_run_is_read",)
 MUTANTS = [
     ("a thread's opening commit is not read", 'adapters/closed.py',
