@@ -266,9 +266,16 @@ MUTANTS = [
      '    present = [lens for lens in names if isinstance(said, dict) and lens in said]\n',
      '    present = list(said) if isinstance(said, dict) else []\n', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
     ('only the first recorded read is handed', 'harness/eval/run.py',
-     '    for lens in present:\n        try:',
-     '    for lens in present[:1]:\n        try:', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+     '    for lens in present:\n        if case',
+     '    for lens in present[:1]:\n        if case', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
     ('the hand-over is switched on the configuration itself', 'harness/eval/run.py',
      '    return advised, dict(config, harness=dict(harness, **{tasks.HAND_OVER: True}))\n',
      '    harness[tasks.HAND_OVER] = True\n    return advised, config\n', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    # Issue 2081: a recording is tied to the case by the content the case says it is of, empty or not.
+    ("a replay's recorded read of another content is handed when it holds no Finding", 'harness/eval/run.py',
+     '        if case["advisory_content_id"] != case["facts"].get("content_id"):\n',
+     '        if False:\n', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    ("a replay's case may carry reads with no content they are of", 'harness/eval/run.py',
+     '    if "advisory" in case and "advisory_content_id" not in case:\n        raise Stop("not_this_set")\n',
+     '', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
 ]

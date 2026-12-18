@@ -38,6 +38,8 @@ SEPARATOR = "|"
 # The Intent the advisory reads are handed to, and the switch that hands them (decision 0224, "The switch"). The
 # committed configuration does not switch it on. `advised` is each Lens's Result and digest, as the run step read them.
 REVIEWING = "review-change"
+# What a replay hands for a Lens whose read is of another content: any string there is told by this code (issue 2081).
+OTHER_CONTENT = "advice_not_the_content"
 # The most reads task/1's `advisory` holds, however many Lenses the configuration names.
 READS = 8
 HAND_OVER = "advisory_hand_over"
@@ -160,10 +162,13 @@ def quoted(found: dict, said: dict) -> str:
 
 def advisory_of(advised: dict, names: list, admit: dict, run: str, release: str) -> tuple:
     """`(texts, reads)`: each Finding of each Result `advice.held` takes, quoted as its Lens's text; and what became of
-    each Lens's read, in codes. `advised` is `{lens: (bytes, digest)}`."""
+    each Lens's read, in codes. `advised` is `{lens: (bytes, digest)}`, or any string, `OTHER_CONTENT`."""
     texts, reads = [], []
     held_to = {"run": run, "release": release, "content_id": admit["content_id"]}
     for lens in names:
+        if isinstance(advised.get(lens), str):
+            reads.append({"lens": lens, "status": "unread", "reason": OTHER_CONTENT})
+            continue
         data, digest = advised.get(lens, (None, None))
         result, why = advice.held(data, digest, lens, held_to, shared.SCHEMAS)
         if result is None:

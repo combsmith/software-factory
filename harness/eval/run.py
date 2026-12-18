@@ -53,11 +53,18 @@ def recorded(case: dict, run: str, config: dict) -> tuple:
     said = case.get("advisory")
     harness = config["harness"]
     names = [lens for lens in harness.get("advisory", []) if lens in harness.get("readers", {})][:tasks.READS]
+    # A case that carries reads names the content they are of, or is not of this set; each read of another content is
+    # `OTHER_CONTENT`, empty or not, as the Run stamped here leaves no other tie (issue 2081).
+    if "advisory" in case and "advisory_content_id" not in case:
+        raise Stop("not_this_set")
     present = [lens for lens in names if isinstance(said, dict) and lens in said]
     if not present:
         return None, config
     advised = {}
     for lens in present:
+        if case["advisory_content_id"] != case["facts"].get("content_id"):
+            advised[lens] = tasks.OTHER_CONTENT
+            continue
         try:
             data = (json.dumps(dict(said[lens], run=run, release=config["release"]), indent=2, sort_keys=True,
                                allow_nan=False) + "\n").encode()
