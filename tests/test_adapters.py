@@ -12336,15 +12336,19 @@ class Closed(unittest.TestCase):
         self.unknown(rows + rows[1:], *either)
         self.unknown(rows, *either, total=passes.PAGE + 1)     # a page short of a count over a page
         self.unknown([dict(rows[0], created_at=None)] + rows[1:], *either)
-        listing = self.window(rows)
-        listing["response"]["status"] = 502
-        with self.assertRaises(github.Answered) as refused:
-            closed.override(github.Replay([listing] + [e for f in either for e in f]), HOME, "main", POLLER, 42,
-                            self.MERGED, self.CLOSED)
-        self.assertEqual(refused.exception.status, 502)
+        for status in (502, 403):
+            listing = self.window(rows)
+            listing["response"]["status"] = status
+            with self.assertRaises(github.Answered) as refused:
+                closed.override(github.Replay([listing] + [e for f in either for e in f]), HOME, "main", POLLER, 42,
+                                self.MERGED, self.CLOSED)
+            self.assertEqual(refused.exception.status, status)
         for attempt in (None, 0, -1, True):     # an attempt not known, or none GitHub counts, is no re-run
             self.unknown([dict(rows[0], run_attempt=attempt)] + rows[1:], *either, msg=attempt)
             self.unknown(rows[:1] + [dict(rows[1], run_attempt=attempt)] + rows[2:], *either, msg=attempt)
+            fork = dict(a_pass(25, created_at="2026-10-11T12:49:00Z", status="in_progress", conclusion=None,
+                               run_attempt=attempt), head_repository={"full_name": "fork/software-factory"})
+            self.unknown(rows + [fork], *either, msg=attempt)     # held before a run is told this repo's or not
         # More rows than a page holds, of another branch, so none is read: the listing alone decides.
         self.unknown([a_pass(100 + at, created_at="2026-10-11T12:%02d:00Z" % (59 - at // 2), head_branch="trial")
                       for at in range(passes.PAGE + 1)])
