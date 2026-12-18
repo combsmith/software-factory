@@ -12930,7 +12930,7 @@ class PushedLines(unittest.TestCase):
         self.assertEqual(closed.posted_on(Silent(self), [self.kept(landed, self.THIRD), self.kept(bare, self.SECOND)]),
                          {self.RUN: self.THIRD, self.LATER: self.SECOND})
         # A Run whose record keeps none, or keeps no full commit, has its check run read as before (decision 2068).
-        for head in (None, self.FIRST[:7], self.FIRST.upper(), " " + self.FIRST, 7):
+        for head in (None, self.FIRST[:7], self.FIRST + "0", self.FIRST + "\n", self.FIRST.upper(), " " + self.FIRST, 7):
             first = landed if head is None else self.kept(landed, head)
             asked = github.Replay([check_run_read("CR_kwDOA7", check_run_on("CR_kwDOA7", self.FIRST))])
             self.assertEqual((closed.posted_on(asked, [first, self.kept(bare, self.SECOND)]), asked._left),

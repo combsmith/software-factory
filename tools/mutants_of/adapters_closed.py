@@ -829,6 +829,8 @@ MUTANTS = [
      'kept = (run["applied"] or {}).get("head")', 'kept = None', KEPT),
     ("a head the record keeps that is no full commit is taken", 'adapters/closed.py',
      'if isinstance(kept, str) and pull.SHA.fullmatch(kept):', 'if isinstance(kept, str):', KEPT),
+    ("a head the record keeps is taken by its first 40 characters", 'adapters/closed.py',
+     'if isinstance(kept, str) and pull.SHA.fullmatch(kept):', 'if isinstance(kept, str) and pull.SHA.match(kept):', KEPT),
     ("a head the record keeps still has its check run read", 'adapters/closed.py',
      '                out[run["run"]] = kept\n                continue\n', '                out[run["run"]] = kept\n', KEPT),
     ("every Run's head is read, compared or not", 'adapters/closed.py',
