@@ -65,7 +65,9 @@ def no_case(name):
     except Exception:
         return False
     found = inspect.getattr_static(parent, parts[-1], None) if isinstance(parent, type) else None
-    method = isinstance(found, types.FunctionType) and found.__code__.co_argcount > 0  # one that needs an instance
+    code = found.__code__ if isinstance(found, types.FunctionType) else None
+    # One that needs an instance: a positional argument with no default, or *args, as a decorator's wrapper takes.
+    method = code is not None and (code.co_argcount > len(found.__defaults__ or ()) or code.co_flags & inspect.CO_VARARGS)
     judged = held if isinstance(held, type) else parent if method else None
     return judged is not None and not issubclass(judged, (unittest.TestCase, unittest.TestSuite))
 
