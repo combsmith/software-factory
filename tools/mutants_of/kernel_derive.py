@@ -174,6 +174,11 @@ MUTANTS = [
      '    if not expired and not marked:\n        return facts if not isinstance(facts.get("threads"), list) else dict(facts, threads=['
      'dict(th, superseded=True) if isinstance(th, dict) and th.get("dropped") is True else th for th in facts["threads"]])\n',
      ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
+    ("a thread that says dropped beside an expired Run's is the Kernel's to resolve", 'kernel/derive.py',
+     '               for place, th in enumerate(plain)]\n',
+     '               for place, th in enumerate(plain)]\n'
+     '    threads = [dict(th, superseded=True) if isinstance(th, dict) and th.get("dropped") is True else th for th in threads]\n',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
     ("a thread its Lens's later review said nothing of is the Kernel's to resolve", 'kernel/derive.py',
      '    if not expired and not marked:\n        return facts\n',
      '    if not expired and not marked:\n        return facts if not isinstance(facts.get("threads"), list) else dict(facts, threads=['

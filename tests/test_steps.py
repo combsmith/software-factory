@@ -465,7 +465,8 @@ class Reader(unittest.TestCase):
         later = support.run(content=CONTENT, at="2026-10-11T12:30:00Z")
         later["item"] = dict(later["item"], number=42)
         all_three = [fid("PRRT_kw7"), fid("PRRT_kw14"), fid("PRRT_kw15")]
-        for last, runs in ((silent, [later]), (silent, []), (dict(silent, superseded=True), [later])):
+        for last, runs in ((silent, [later]), (silent, []), (dict(silent, superseded=True), [later]),
+                           (dict(silent, dropped=True), [later])):
             code, printed, files, kept, calls = self.go(threads=threads + [last], runs=runs)
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
             self.assertIn({"id": "finding:" + all_three[2], "by": LENS, "body": "What it said on PRRT_kw15."},

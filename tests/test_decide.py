@@ -1554,11 +1554,15 @@ class OnlyAPersonEnds(unittest.TestCase):
         self.assertEqual(go(dict(held, threads=[dict(silent, **by_queue)]), [old, fresh])["reason"], "findings_open")
         ruled = dict(silent, ruling="accepted", **by_queue)
         self.assertEqual(go(dict(held, threads=[ruled]), [old, fresh])["action"], "issue_approval")
-        # The word the port once wrote of that silence decides nothing, in any form (issue 1970).
-        for word in (True, False, "yes", None):
-            for th, reason in ((dict(silent, dropped=word), "findings_open"),
-                               (dict(silent, dropped=word, ruling="accepted"), "resolve_due")):
-                self.assertEqual(go(dict(held, threads=[th]), [old, fresh])["reason"], reason, th)
+        # The word the port once wrote of that silence decides nothing, in any form, open or resolved by the queue App,
+        # ruled or not, beside a mark or an expired Run (issue 1970): each decision is the one without it.
+        queued = dict(resolved=True, resolved_by=dict(QUEUE_APP))
+        for th in (silent, dict(silent, ruling="accepted"), dict(silent, **queued),
+                   dict(silent, ruling="accepted", **queued), dict(silent, superseded=True)):
+            for given in (dict(held, threads=[th]), dict(held, threads=[th], expired_reviews=["r1"])):
+                for word in (True, False, "yes", None):
+                    said = dict(given, threads=[dict(th, dropped=word)])
+                    self.assertEqual(go(said, [old, fresh]), go(given, [old, fresh]), (th, word))
         # A mark the facts arrive with is no fact.
         marked = dict(silent, superseded=True)
         self.assertEqual(go(dict(held, threads=[marked]), [old, fresh])["reason"], "findings_open")
