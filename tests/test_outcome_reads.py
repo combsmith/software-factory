@@ -41,7 +41,9 @@ class Reads:
         return {"runs": [], "rulings": [], "later": {}, "places": {}, "overridden": merged_at is not None}
 
     def read(self, first=FIRST, last=THIRD, now=NOW) -> tuple:
-        with unittest.mock.patch.object(closed, "ended", self.ended), unittest.mock.patch.object(closed, "item", self.item):
+        # Patched to the real signatures, so that a call the adapter would refuse fails here too.
+        with unittest.mock.patch.object(closed, "ended", autospec=True, side_effect=self.ended), \
+                unittest.mock.patch.object(closed, "item", autospec=True, side_effect=self.item):
             return outcome_reads.read(object(), REPO, BRANCH, WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES, now, first,
                                       last, sleep=None)
 

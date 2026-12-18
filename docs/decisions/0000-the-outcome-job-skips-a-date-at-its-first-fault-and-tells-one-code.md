@@ -13,7 +13,7 @@ Status: accepted. 2026-12-17, the Solution Architect; issue 2004. Extends decisi
 | The walk | A walk that raises gives every due date its code; a date it leaves out is `unanswered`. |
 | The Lenses | `closed.item` and `at_close` are given the same Lenses. |
 
-Limits: `Answered` keeps no headers, so a rate-limited 403 prints `token_refused`; both stop. A date the walk leaves out prints `unanswered` whatever status lay behind it. The `close` stage alone is read. No caller runs this yet: the job's entry, its workflow and `past_bound_expiring` wait on issue 1686, so until then no code is printed.
+Limits: `Answered` keeps no headers, so a rate-limited 403 prints `token_refused`; both stop. A date the walk leaves out prints `unanswered` whatever status lay behind it, and stops nothing, so one more request may follow a refused token. A fault that lasts on one item skips its date until `past_retention`. The `close` stage alone is read. No caller runs this yet: the job's entry, its workflow and `past_bound_expiring` wait on issue 1686, so until then no code is printed.
 
 ## Why
 
