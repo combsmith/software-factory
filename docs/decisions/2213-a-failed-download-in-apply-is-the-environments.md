@@ -1,4 +1,4 @@
-# 2210. A failed download in `apply` is the environment's
+# 2213. A failed download in `apply` is the environment's
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 1964. Amends the third limit of `docs/decisions/1962-each-artifact-download-in-a-run-has-a-minute-of-its-own.md`: its advice half no longer holds; its reader-outcome half stands. Decision 0224 gains a row that points here.
 

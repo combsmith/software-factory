@@ -9,7 +9,7 @@ given, the folder the `run` job's reader wrote; with no argument, NAME is the en
 own `outcome/1`, `superseded`, `release_moved` (#197's ruling 8), kept when it is this Run's and this Release's. The
 outcome `apply` recorded is kept when it is this Run's and this Release's (`steps.release`); when it is missing or is
 not, the Run ends `environment`, `apply_failed`, so that no Run that died leaves nothing. One `apply` named no fault
-for, but whose download failed, as `DOWNLOADS` say, ends `environment`, `download_failed` (decision 2210). OUT holds
+for, but whose download failed, as `DOWNLOADS` say, ends `environment`, `download_failed` (decision 2213). OUT holds
 `outcome.json` alone. An outcome that names a fault fails the step, by its code, so that the run concludes as it ended
 and the pass reads it (`adapters/records.py` reads a failed Run's outcome alone)."""
 from __future__ import annotations
