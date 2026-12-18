@@ -524,9 +524,9 @@ def unreadable_threads(facts: dict, config: dict) -> list:
     """The ids of threads that cannot be read whole (unreadable_thread).
 
     Whether a required Lens's thread gates is read from its category and severity, and a security Finding gates at any
-    severity, so one that is missing, null, or a word the Kernel does not know could hide a gate: nothing may converge
-    on it (I-13). A Lens that is not required gates nothing, and may write both only as prose. A person's thread gates
-    whatever it says. A model Lens's thread is read whatever the class, as it gates whatever the class (gating_threads).
+    severity, so one missing, null or unknown could hide a gate: nothing may converge on it (I-13). A Lens that is not
+    required gates nothing, and may write both only as prose. A person's thread gates whatever it says. A model Lens's
+    thread is read whatever the class, as it gates whatever the class (gating_threads). Derive has checked each id.
     """
     lenses = config["required_lenses"]["model"]
     # A gate finds its thread by id, so a shared id could hide a gate (issue 2150). Each is named once.
