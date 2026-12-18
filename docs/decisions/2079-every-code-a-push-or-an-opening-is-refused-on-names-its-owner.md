@@ -14,14 +14,14 @@ A push or an opening that is refused ends as its code's owner's fault, never as 
 | `push_protected`, `opening_title_bytes`, `opening_body_bytes`, `opening_unreadable`, `opening_not_pushed` | The Role's, counted as its attempt |
 | Which Effect | The first push or opening that did not land. A refused one gives its owner's fault; a failed one stays `environment`, `effect_failed`, as decision 0054 has it |
 | An opening that pushes nothing | Its recovery's code is read through `WHOSE` too, before any token. Where no work branch exists, it ends as `opening_not_pushed`, the Role's, before the recovery is asked |
-| A code `WHOSE` lacks, or none | Ends as `environment`, `refusal_unowned`, the code kept in `applied/1`. No lookup raises |
+| A code `WHOSE` lacks | Ends as `environment`, `refusal_unowned`, the code kept in `applied/1`; a refusal with no code is not read back. No lookup raises |
 | Where the codes live | `adapters/base.py` holds the push's and the opening's own, `adapters/rules.py` `push_protected`, `adapters/effects.py` `token_refused` |
 
 Limits: a module that gives a new code is added to the test's table by hand; until it is, the code counts toward the automatic pause. A settings read in no shape stays the port's, as a read with no answer: one code holds both. A later refusal that follows from the first is in `applied/1` alone.
 
 ## Why
 
-A Release's own deployment on the default head refused every push as `grant_deployment_outside`. That ended as `effect_failed`, which counts toward the automatic pause until main moves. A person must change the repo's settings, so a Hold says so. `opening_not_pushed` stays the Role's: a later round may push again, and a Hold would block it.
+A Release's own deployment on the default head refused every push as `grant_deployment_outside`. It ended as `effect_failed`, counted toward the pause. A person must change the settings; a Hold says so. `opening_not_pushed` stays the Role's: a later round may push again, and a Hold would block it.
 
 ## Boundaries
 

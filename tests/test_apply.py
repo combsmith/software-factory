@@ -2466,7 +2466,8 @@ class Job(unittest.TestCase):
                 record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
                                                     ("open_pull_request", [Opening().opening()]), work=a_work(data))
             self.assertEqual((sent.order, ended["outcome"], ended["reason"], record["effects"][0]["state"],
-                              record["effects"][1]["state"]), (["push", "open"], "environment", code, "applied", state),
+                              record["effects"][1]["state"], record["effects"][1]["reason"]),
+                             (["push", "open"], "environment", code, "applied", state, back.get("reason") or "not_read_back"),
                              back)
         # A token GitHub did not confirm revoked names the outcome before any refusal.
         with Dispatch(opens={"state": "refused", "reason": "opening_base_moved"}) as sent:
