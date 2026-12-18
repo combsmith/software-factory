@@ -348,7 +348,8 @@ MUTANTS = [
      'total > passes.PAGE == len(listed):', 'False:', CROWDED),
     # Issue 2154: a full page's rows are read whole before its count settles the date.
     ("a full page of passes is settled before its rows are read whole", 'adapters/closed.py',
-     '    # The rows a page shows are read whole before its count settles the date (issue 2154).\n',
+     '    listed, total = body.get("workflow_runs"), body.get("total_count")\n',
+     '    listed, total = body.get("workflow_runs"), body.get("total_count")\n'
      '    if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):\n        return None\n',
      CROWDED),
     ("a pass that read in the merge's second is read as after it", 'adapters/closed.py',
