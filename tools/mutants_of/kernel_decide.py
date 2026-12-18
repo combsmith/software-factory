@@ -399,4 +399,8 @@ MUTANTS = [
     ("a pull request's Run is given no Role that pushes", "kernel/decide.py",
      'limits, role, config.get("pushers"))', "limits, role, [])",
      ('tests.test_decide.GitHubsLimit.test_a_pushing_roles_run_waits_in_its_installation_until_the_reset',)),
+    # Issue 2078: a security thread the queue App resolved waits on a person.
+    ("a security thread the queue App resolved is not the Maintainer's to see", "kernel/decide.py",
+     '    "security_thread_needs_person",\n', '',
+     ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
 ]

@@ -27,6 +27,7 @@ NEEDS_YOU_REASONS = frozenset({
     "acceptance_needs_person",
     "acceptance_no_reporter",
     "run_needs_person",
+    "security_thread_needs_person",
     "closes_another_issue",
     "facts_incomplete_lasting",
 })

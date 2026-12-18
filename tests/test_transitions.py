@@ -31,8 +31,8 @@ from kernel import terms as t
 from kernel.decide import decide
 from kernel.derive import standing_labels
 from tests import test_issue as issue_facts
-from tests.support import (CONFIG, GREEN, MAINTAINER, OTHER_APP, REPORTER, ROOT, context, contract, evidence, facts,
-                           labelled, review, run, thread)
+from tests.support import (CONFIG, GREEN, MAINTAINER, OTHER_APP, QUEUE_APP, REPORTER, ROOT, context, contract,
+                           evidence, facts, labelled, review, run, thread)
 from tests.support import changed as a_file
 from tools import check_lifecycle
 from tools.jsonschema_lite import validate
@@ -140,6 +140,8 @@ BASES = {
     "human_finding, requested by a colleague": base([reviewed()], reviews=[review("changes_requested", **COLLEAGUE)],
                                                     **AGENT),
     "awaiting_human": base([reviewed(), fix()], threads=[PERSONS_THREAD]),
+    "security_thread_needs_person": base([reviewed()], threads=[thread(category="security", resolved=True,
+                                                                      resolved_by=QUEUE_APP, ruling="accepted")]),
     "proposals_await_owner": base([reviewed(), fix()], threads=[thread()]),
     "resolve_due": base([reviewed(), fix(), ruling()], threads=[thread(ruling="accepted")]),
     "proposals_await_owner, with a ruling Run": base([reviewed(), fix(), dict(ruling(), status="in_progress",
