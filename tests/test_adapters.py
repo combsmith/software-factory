@@ -8829,7 +8829,7 @@ class Issues(unittest.TestCase):
         self.assertFalse([p for p in asked if p.endswith("page=11")])
         self.assertEqual((whole["complete"]["timeline"], [e["at"] for e in whole["label_events"]]), (True, [minute(10)]))
         self.assertEqual((cut["complete"]["timeline"], [e["at"] for e in cut["label_events"]]), (False, [minute(10)]))
-        # A state GitHub does not give is refused, and not read again (record 0000).
+        # A state GitHub does not give is refused, and not read again (record 2197).
         def reads(*answers, before=()):
             exchanges = list(before) + [e for first, last in answers
                                         for e in issue_read(**first)[:2] + [issue_read(**last)[-1]]]
@@ -8841,7 +8841,7 @@ class Issues(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             reads(({}, {}), before=issue_read(state="Closed")[:1])
         # Moved: its time, or in the same second its state or its labels (Astra). One that moved is read once more;
-        # one that moved twice in a row is refused, never read a third time (record 0000).
+        # one that moved twice in a row is refused, never read a third time (record 2197).
         for change in ({"updated_at": "2026-10-11T12:59:00Z"}, {"state": "closed"}, {"labels": [{"name": "factory:hold"}]}):
             self.assertEqual(reads(({}, change), ({}, {}))["complete"], {"timeline": True}, change)
             with self.assertRaises(facts.Moved, msg=change):

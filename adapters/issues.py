@@ -316,7 +316,7 @@ def stood(transport, repo: str, number: int, accounts: timeline.Accounts) -> dic
     """What `kernel/issue.py`'s `stands` reads of issue `number`, for the pull request the Factory opened for it
     (decision 0232): its state, its own label events, told by account as `read` tells them, and whether its timeline was
     read whole. Its linked pull requests, its edits and its content are not read. An issue that moved while read is
-    read once more, whole; one that moved again is refused, and the pull request defers (record 0000)."""
+    read once more, whole; one that moved again is refused, and the pull request defers (record 2197)."""
     try:
         return _stood(transport, repo, number, accounts)
     except facts.Moved:

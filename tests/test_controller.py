@@ -2483,7 +2483,7 @@ class Entry(unittest.TestCase):
             self.assertEqual(got[n][1], "issue_stands_unreadable", n)
         for n in (10, 13):
             self.assertNotIn(got[n][1], ("issue_stopped", "issue_stands_unreadable"), n)
-        # An issue that moved once while read is read once more, and its read fills the fact (record 0000).
+        # An issue that moved once while read is read once more, and its read fills the fact (record 2197).
         def once(transport, repo, number, accounts):
             if number == 45 and (self.HOME, 45, True) not in asked:
                 asked.append((repo, number, accounts is readers[-1]))
