@@ -89,6 +89,8 @@ OPENED_COMMIT = ("tests.test_adapters.Closed.test_a_commit_not_known_reads_none_
 OPENED_WHOLE = ("tests.test_adapters.Closed.test_a_new_field_left_out_or_malformed_skips_the_date",)
 OPENED_NO_LOGIN = ("tests.test_adapters.Closed.test_no_place_holds_an_openers_login",)
 OPENED_REPO = ("tests.test_adapters.Closed.test_an_opener_is_read_on_the_pull_requests_own_repo",)
+# Issue 2064: the head a Run's record keeps is its head, with no check run read (decision 2153).
+KEPT = ("tests.test_adapters.PushedLines.test_a_head_the_record_keeps_is_the_runs_head_and_no_check_run_is_read",)
 MUTANTS = [
     ("a thread's opening commit is not read", 'adapters/closed.py',
      '"opened_on": oid if commit is not None and reply is None else None,', '"opened_on": None,', OPENED_TRIAL),
@@ -849,6 +851,14 @@ MUTANTS = [
      'found = None if heads.get(after["run"]) is None else pushed(', 'found = pushed(', LATER_NONE),
     ("a later Run's head absent is read as settled", 'adapters/closed.py',
      'if run["run"] not in heads or after["run"] not in heads:', 'if run["run"] not in heads:', NO_HEAD),
+    ("a head the record keeps is passed over", 'adapters/closed.py',
+     'kept = (run["applied"] or {}).get("head")', 'kept = None', KEPT),
+    ("a head the record keeps that is no full commit is taken", 'adapters/closed.py',
+     'if isinstance(kept, str) and pull.SHA.fullmatch(kept):', 'if isinstance(kept, str):', KEPT),
+    ("a head the record keeps is taken by its first 40 characters", 'adapters/closed.py',
+     'if isinstance(kept, str) and pull.SHA.fullmatch(kept):', 'if isinstance(kept, str) and pull.SHA.match(kept):', KEPT),
+    ("a head the record keeps still has its check run read", 'adapters/closed.py',
+     '                out[run["run"]] = kept\n                continue\n', '                out[run["run"]] = kept\n', KEPT),
     ("every Run's head is read, compared or not", 'adapters/closed.py',
      'for run in (read[at], after) if after is not None else ():', 'for run in (read[at], after) if after else read[at:at + 1]:',
      POSTED_ON),
