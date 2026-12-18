@@ -17,16 +17,17 @@ TRANSPORT, SLEEP = object(), object()
 SECRET = "a token's text"     # a fault's text, which no code or file may hold
 
 
-def ended(number: int, merged: bool = True) -> dict:
+def ended(number: int, merged: bool = True, final=None) -> dict:
     return {"number": number, "created": "2026-12-01T10:00:00Z", "ended": "merged" if merged else "closed",
-            "merged_at": "2026-12-03T10:00:00Z" if merged else None, "final": None, "head": "a" * 40, "base": "main"}
+            "merged_at": "2026-12-03T10:00:00Z" if merged else None, "final": final, "head": "a" * 40, "base": "main"}
 
 
 class Reads:
     """`closed.ended` and `closed.item` as a fixture gives them: an item's number to its read, or to the fault raised."""
 
-    def __init__(self, dates: dict, faults=None, walk=None):
+    def __init__(self, dates: dict, faults=None, walk=None, overridden=None):
         self.dates, self.faults, self.walk, self.asked, self.walked = dates, faults or {}, walk, [], []
+        self.overridden = overridden or {}     # an item's number to its pass record's override, else merged
 
     def ended(self, transport, repo, dates, sleep):
         assert (transport, repo, sleep) == (TRANSPORT, REPO, SLEEP)
@@ -41,7 +42,8 @@ class Reads:
         self.asked.append((repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses, owner))
         if number in self.faults:
             raise self.faults[number]
-        return {"runs": [], "rulings": [], "later": {}, "places": {}, "overridden": merged_at is not None}
+        return {"runs": [], "rulings": [], "later": {}, "places": {},
+                "overridden": self.overridden.get(number, merged_at is not None)}
 
     def read(self, first=FIRST, last=FOURTH, now=NOW) -> tuple:
         # Patched to the real signatures, so that a call the adapter would refuse fails here too.
@@ -86,6 +88,13 @@ class OutcomeReads(unittest.TestCase):
         self.assertEqual(at_close.call_args.args[-3:], (findings, runs, LENSES))
         self.assertEqual(at_close.call_args.args[:5], ({"repo": REPO, "number": 4}, FIRST, "merged", None, True))
         self.assertIs(at_close.call_args.kwargs["every_run_read"], False)
+        # A merged item no override let in, at a content its read gives: both reach its line as read.
+        final = "sha256:" + "c" * 64
+        kept = Reads({FIRST: [ended(4, final=final)]}, overridden={4: False})
+        with unittest.mock.patch.object(outcome_reads.outcomes, "found", return_value=(findings, runs, True)), \
+                unittest.mock.patch.object(outcome_reads.outcomes, "at_close", return_value={}) as at_close:
+            kept.read(last=FIRST)
+        self.assertEqual(at_close.call_args.args[:5], ({"repo": REPO, "number": 4}, FIRST, "merged", final, False))
 
     def test_a_fault_is_told_by_its_status_alone(self):
         for fault, said in ((github.Answered(401, SECRET), "token_refused"), (github.Answered(403, SECRET), "token_refused"),
