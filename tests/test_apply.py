@@ -1778,9 +1778,19 @@ WORK = "factory-work/issue-838-1"
 PUSHED = "c" * 40
 
 
+class Reader:
+    """The transport `job` reads with: the dispatch's reads are faked, so it is never sent on."""
+
+    def send(self, request):
+        raise AssertionError(request)
+
+
+READER = Reader()
+
+
 def a_work(data: bytes) -> dict:
     """What `job` gives a push and an opening: its fetch hands `data` over."""
-    return {"reader": "the reader", "branch": WORK, "branch_head": None, "login": "factory[bot]", "judged": None,
+    return {"reader": READER, "branch": WORK, "branch_head": None, "login": "factory[bot]", "judged": None,
             "runs": {"runs": [], "unidentified": [], "complete": True, "reads": 0, "github_ids": {}},
             "fetch": lambda artifact, digest: data if (artifact, digest) == ("bundle", push_effect(data)["bundle"][
                 "digest"]) else b""}
@@ -2330,7 +2340,7 @@ class Job(unittest.TestCase):
         with Dispatch() as sent:
             record, ended, calls = self.go(res, task=task, held=holding(None), config=self.granting(), work=a_work(data))
         self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
-        self.assertEqual(sent.pushed, [("the reader", ("sender", "a transport with the token", ITEM["repo"], WORK), {
+        self.assertEqual(sent.pushed, [(READER, ("sender", "a transport with the token", ITEM["repo"], WORK), {
             "repo": ITEM["repo"], "branch": WORK, "parent": HEAD, "head": None,
             "message": "pr-review: the work of run %s for issue #838" % RUN, "patch": data, "judged": None})])
         self.assertEqual(record["effects"][0], {"id": "e9", "type": "push_commits", "state": "applied", "key": PUSHED,
@@ -2402,7 +2412,7 @@ class Job(unittest.TestCase):
         # The opening is told the commit the push landed and the paths its patch changed, the draft as `apply` made
         # it, and the work's login, never the Result's.
         title, body = draft.draft(Opening.GOOD, 838)[1]
-        self.assertEqual(sent.opened, [("the reader", "a transport with the token", {
+        self.assertEqual(sent.opened, [(READER, "a transport with the token", {
             "effect": "e8", "issue": 838, "repo": ITEM["repo"], "branch": WORK, "commit": PUSHED, "judged": None,
             "title": title, "body": body, "login": "factory[bot]", "paths": ["docs/a.md", "docs/c.md"],
             "previous": ["docs/b.md"]})])
@@ -2546,7 +2556,12 @@ class Job(unittest.TestCase):
                       dict(work, branch="main"), dict(work, branch="factory-work/issue-839-1"), dict(work, branch=None),
                       dict(work, login=""), dict(work, login=None), dict(work, fetch=None),
                       # Truthy values of a wrong type (issue 2122).
-                      list(work), dict(work, branch=1), dict(work, login=1), dict(work, fetch=1)):
+                      list(work), dict(work, branch=1), dict(work, login=1), dict(work, fetch=1),
+                      # A field first used after the mint, of a wrong type (issue 2133).
+                      dict(work, reader="the reader"), dict(work, reader=None), dict(work, runs=[]),
+                      dict(work, runs=None), dict(work, branch_head=""), dict(work, branch_head="C" * 40),
+                      dict(work, branch_head="c" * 39), dict(work, branch_head=1), dict(work, judged=("a",)),
+                      dict(work, judged=["the contract", "acceptance.json"]), dict(work, judged="the contract")):
             for asked in ((("push_commits", [push_effect(data)]),), (("open_pull_request", [Opening().opening()]),)):
                 with Dispatch() as sent:
                     record, ended, calls = self.opening(*asked, work=given)
@@ -2581,7 +2596,7 @@ class Job(unittest.TestCase):
         title, body = draft.draft(Opening.GOOD, 838)[1]
         told = {"effect": "e8", "issue": 838, "repo": ITEM["repo"], "branch": WORK, "commit": PUSHED, "judged": None,
                 "title": title, "body": body, "login": "factory[bot]"}
-        self.assertEqual(sent.recovered, [("the reader", told, {
+        self.assertEqual(sent.recovered, [(READER, told, {
             "runs": [{"run": "r_01JA7P", "status": "completed"}],
             "unidentified": [{"run": "4241", "created_at": NOW, "status": "queued"}],
             "complete": True, "reads": 2, "github_ids": {"r_01JA7P": ["4240"]}}, "pr-review", [])])

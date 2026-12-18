@@ -222,11 +222,17 @@ def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict
 
 
 def _given(work, item: dict) -> bool:
-    """Whether `work` is `WORK`, its branch, on an issue's Run, that issue's."""
+    """Whether `work` is `WORK`, each field of its type, its branch, on an issue's Run, that issue's."""
     if type(work) is not dict or not set(WORK) <= set(work) <= set(WORK) | {"fetch"}:
         return False
     shaped = WORK_BRANCH.fullmatch(work["branch"]) if isinstance(work["branch"], str) else None
     if shaped is None:
+        return False
+    # Each is first used after the mint, so a wrong type is refused here (issue 2133).
+    head, contract = work["branch_head"], work["judged"]
+    if not (callable(getattr(work["reader"], "send", None)) and type(work["runs"]) is dict
+            and (head is None or isinstance(head, str) and sending.SHA.fullmatch(head) is not None)
+            and (contract is None or type(contract) is tuple and len(contract) == 2)):
         return False
     return isinstance(work["login"], str) and bool(work["login"]) \
         and callable(work.get("fetch", bundle.fetch_bundle)) \
