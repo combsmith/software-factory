@@ -1171,7 +1171,9 @@ class OnlyAPersonEnds(unittest.TestCase):
             for category in ("functional", "security"):
                 th = thread(category=category, resolved=True, resolved_by=who, ruling=ruling)
                 d = go(facts(threads=[th]), REVIEWED)
-                self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]),
+                # A security thread the queue App resolved is a person's to resolve again (issue 2078).
+                reason = "security_thread_needs_person" if (who, category) == (QUEUE_APP, "security") else "findings_open"
+                self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", reason, ["T1"]),
                                  (who, ruling))
                 d = go(facts(queue=True, reviews=APPROVED, threads=[th]), REVIEWED)
                 self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), (who, ruling))
@@ -1623,11 +1625,13 @@ class OnlyAPersonEnds(unittest.TestCase):
         # An expired Run's thread, were it said dropped, waits as any does for its Lens's next review (decision 0125).
         past = dict(held, threads=[dict(gone, category=None, severity=None)], expired_reviews=["r1"])
         self.assertEqual([go(past, runs)["reason"] for runs in ([old], [old, fresh])], ["awaiting_review", "resolve_due"])
-        # A security Finding's thread is the author's, and never the Kernel's to resolve, whatever ruling the facts carry.
+        # A security Finding's thread is never the Kernel's to resolve, whatever ruling the facts carry: the author's,
+        # or a person's once the queue App resolved it (issue 2078).
         secure = dict(gone, category="security", severity="minor")
         d = go(dict(held, threads=[secure]), [old, fresh])
         self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]))
-        self.assertEqual(go(dict(held, threads=[dict(secure, **by_queue)]), [old, fresh])["reason"], "findings_open")
+        self.assertEqual(go(dict(held, threads=[dict(secure, **by_queue)]), [old, fresh])["reason"],
+                         "security_thread_needs_person")
         accepted = dict(plain, category="security", ruling="accepted")
         self.assertEqual(go(dict(held, threads=[accepted]), [old, fresh])["reason"], "findings_open")
         # On a person's thread the word says nothing; and a queued item with the thread open leaves the queue.
