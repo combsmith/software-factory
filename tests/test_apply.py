@@ -2557,11 +2557,14 @@ class Job(unittest.TestCase):
                       dict(work, login=""), dict(work, login=None), dict(work, fetch=None),
                       # Truthy values of a wrong type (issue 2122).
                       list(work), dict(work, branch=1), dict(work, login=1), dict(work, fetch=1),
-                      # A field first used after the mint, of a wrong type (issue 2133).
+                      # A field of a wrong type, truthy or not (issue 2133).
                       dict(work, reader="the reader"), dict(work, reader=None), dict(work, runs=[]),
                       dict(work, runs=None), dict(work, branch_head=""), dict(work, branch_head="C" * 40),
                       dict(work, branch_head="c" * 39), dict(work, branch_head=1), dict(work, judged=("a",)),
-                      dict(work, judged=["the contract", "acceptance.json"]), dict(work, judged="the contract")):
+                      dict(work, judged=["the contract", "acceptance.json"]), dict(work, judged="the contract"),
+                      dict(work, reader=type("Sends", (), {"send": 1})()), dict(work, runs=[{"run": RUN}]),
+                      dict(work, branch_head="g" * 40), dict(work, branch_head="c" * 41),
+                      dict(work, judged=("the contract", "acceptance.json", "more"))):
             for asked in ((("push_commits", [push_effect(data)]),), (("open_pull_request", [Opening().opening()]),)):
                 with Dispatch() as sent:
                     record, ended, calls = self.opening(*asked, work=given)
