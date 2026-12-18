@@ -1,4 +1,4 @@
-# 9168. An opening is admitted only with its branch head
+# 2193. An opening is admitted only with its branch head
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 2168. Extends decision 0238, which stands as it is.
 
