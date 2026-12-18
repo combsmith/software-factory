@@ -625,6 +625,11 @@ MUTANTS = [
      ENDED_BLOB),
     ("a binary file no row names skips the date", 'adapters/closed.py',
      '        return None     # a binary file', '        raise Unanswered("x")     # a binary file', ENDED_UNCUT),
+    # Issue 2097: a binary diff at odds with its counts is read twice before it settles.
+    ("a binary diff at odds with its counts is settled on one read", 'adapters/closed.py',
+     '    if read["complete"] is not True:\n        again',
+     '    if read.get("uncut"):\n        return None\n    if read["complete"] is not True:\n        again',
+     ("tests.test_adapters.EndedOn.test_a_binary_file_no_row_names_at_odds_with_its_counts_is_read_twice",)),
     # Issue 2011, part 2: a closed list past its bound is told apart, and not walked again.
     ("a closed list past its pages is told as any other", 'adapters/closed.py',
      'raise PastBound("the closed pull requests of %s go on past the pages read" % repo)',

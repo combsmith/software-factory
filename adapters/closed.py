@@ -773,11 +773,12 @@ def _final(transport, repo: str, node: dict, merged: bool):
         if gone["status"] != 404:
             raise Unanswered("a diff not found whose compare answers %d" % gone["status"]) from None
         return None
-    if read.get("uncut"):
-        return None     # a binary file the compare's files, read whole, name no row of
+    # Its counts first: a diff at odds is read twice before either rule settles it (decision 0000).
     if read["complete"] is not True:
         again = pull.diff(transport, shaped, base, strict=True)
         if again["content_id"] != read["content_id"]:
             raise Unanswered("a closed pull request's diff disagrees with its counts, not alike twice")
         return None     # read twice alike, and at odds with its counts
+    if read.get("uncut"):
+        return None     # a binary file the compare's files, read whole, name no row of
     return read["content_id"]
