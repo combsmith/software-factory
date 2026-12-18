@@ -8,20 +8,21 @@ Each artifact upload in `.github/workflows/run-jobs.yml` has one minute.
 
 | What | Decided |
 |---|---|
-| An upload | Each of the eight, four in `run`, one in `verify` and three in `apply`, has one minute. One that hangs fails its step, as a download's does (decision 2085), and the job goes on to the steps that run always. |
-| The jobs' limits | `run` has 65 minutes: its steps' 59, a minute for each of its four uploads, and two for the checkout. `apply` has 15: its 11 and a minute for each of its later uploads. `verify` keeps 10. |
+| An upload | Each of the eight, four in `run`, one in `verify` and three in `apply`, has one minute. One that hangs fails its step, as a download does (decision 2085), and the steps that run always still run. |
+| The jobs' limits | `run` has 65 minutes: 59 for its steps, four uploads and two for the checkout. `apply` has 15: 11, two later uploads and two for the checkout. `verify` keeps 10. |
 | The outcome | A hung upload of `applied` no longer runs `apply` to its job's limit, so the outcome's upload is still reached. A Run that fails so is an attempt (decision 0049); a cancelled one was none. |
 
 Limits:
-- A hang inside the upload action itself is not shown; trial P-100 stopped a script step.
-- A step may overrun its minute by seconds; the job's spare minutes hold that.
+- A hang inside the upload action is not shown: trial P-100 stopped a `node24` JavaScript action and a composite action (decision 2085).
+- A step may overrun its minute by seconds; only the two minutes kept for the checkout are left to hold that.
 - An upload cut after the service finished it may leave its artifact.
 - A folder the Engine fills past what a minute uploads now fails `run` at the upload, where its job's limit held it before.
-- `applied` that hangs after a successful apply makes an attempt, and the item's review is admitted again.
+- `applied` that hangs after a successful apply makes an attempt, and any Intent whose apply succeeded so is admitted again.
+- `LATE` in `controller/reconcile.py` is an hour, but `apply` may write 90 minutes after its Run began, where it was 87 (issue 2212).
 
 ## Why
 
-An upload that never ends runs to its job's limit, and the job cancelled there leaves no outcome and is no attempt, so the Run can repeat with no bound. A minute is far past what a four-mebibyte Result takes (decision 1953). `.github/workflows/approve-job.yml` and `.github/workflows/queue-job.yml` are left to a later issue.
+An upload that never ends runs to its job's limit, where the job, cut, leaves no outcome and reads as cancelled: no attempt, bound by the Run ceiling alone (decision 0049). Failed at its step, the Run is an attempt, bound by `max_attempts` too. A minute far outlasts a four-mebibyte Result (decision 1953). `.github/workflows/approve-job.yml` and `.github/workflows/queue-job.yml` wait on issue 2211.
 
 ## Boundaries
 

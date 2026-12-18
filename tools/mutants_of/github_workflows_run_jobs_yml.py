@@ -101,6 +101,9 @@ MUTANTS = [
     ("apply's upload of the outcome runs to its job's limit", '.github/workflows/run-jobs.yml',
      "        timeout-minutes: 1\n        with:\n          name: outcome\n", "        with:\n          name: outcome\n",
      ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+    ("apply's upload of what it applied runs to its job's limit", '.github/workflows/run-jobs.yml',
+     "        timeout-minutes: 1\n        with:\n          name: applied\n", "        with:\n          name: applied\n",
+     ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
     # Issue 1846: apply uploads the cost the advise step handed on over the run job's, first but for its checkout.
     ("the run job hands on no cost", '.github/workflows/run-jobs.yml',
      '      cost: ${{ steps.advise.outputs.cost }}\n', '', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
