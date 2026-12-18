@@ -114,6 +114,8 @@ MUTANTS = [
      '    if author is None:\n        return None\n', '    if author is None:\n        raise Unanswered("x")\n', OPENED_GONE),
     ('a first comment that replies is read', 'adapters/closed.py',
      'if first["replyTo"] is not None:', 'if False:', OPENED_REPLIES),
+    ("a deleted author's reply is read", 'adapters/closed.py',
+     'if first["replyTo"] is not None:', 'if first["replyTo"] is not None and first["author"] is not None:', OPENED_REPLIES),
     ('a first comment page of two is read', 'adapters/closed.py',
      'first = first[0] if isinstance(first, list) and len(first) == 1 else None', 'first = first[0] if isinstance(first, list) and first else None', OPENED_WHOLE),
     ("an opener's id that is a boolean is read", 'adapters/closed.py',

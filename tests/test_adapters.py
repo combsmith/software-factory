@@ -12183,6 +12183,8 @@ class Closed(unittest.TestCase):
         for reply in ({"id": "PRRC_kwDOVFD6786"}, "PRRC_kwDOVFD6786", {}, {"id": ""}, {"id": 7}):     # with no read
             with self.assertRaises(github.Unanswered, msg=reply):
                 self.opened(self.PERSON, replyTo=reply)
+        with self.assertRaises(github.Unanswered):      # a reply skips the date before a deleted author is none
+            self.opened(None, replyTo={"id": "PRRC_kwDOVFD6786"})
 
     def test_a_reply_left_first_by_a_deleted_comment_reads_as_the_opener_as_the_trial_recorded(self):
         # trials/P-108.json: the Maintainer's thread, replied to by github-actions on a later push, read before his
