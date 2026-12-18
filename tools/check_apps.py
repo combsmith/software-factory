@@ -4,7 +4,7 @@ A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `w
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
 No App holds what NEVER names or ORG prefixes; the release App holds `workflows` (EXCEPT).
-No App holds `administration` or `actions_variables` at write (READ_ONLY).
+No App holds at write what READ_ONLY names.
 A write serves a read too: GitHub's write includes read.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
@@ -52,8 +52,9 @@ ORG = "organization_"                    # reaches past the repos an App is inst
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
 # (decision 0114).
 EXCEPT = {"workflows": "release"}
-# Held at read at most; each says what it does at write (issue 2074).
+# Held at read at most; each says what it does at write (issues 2074 and 2112).
 READ_ONLY = {
+    "actions": "re-runs, cancels or dispatches workflows and changes their artifacts",
     "administration": "changes the repo's settings and rulesets",
     "actions_variables": "sets or clears the Pause and the release switch",
 }
