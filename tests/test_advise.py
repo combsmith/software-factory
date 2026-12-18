@@ -1165,6 +1165,8 @@ class Advise(unittest.TestCase):
         self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.25}, None)), (2, 0.250001))
         # Each billed cost is summed at its own whole millionths, so a float's noise in the sum is never billed.
         self.assertEqual(cost(({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)), (2, 0.3))
+        # A bill's float product may fall under its whole millionths: 0.000249 is 248.99999999999997 of them (issue 2084).
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 0.000249}, None)), (1, 0.000249))
         self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)),
                          (3, 0.300001))
         # Worst cases are summed exactly before the sum is counted up: two halves of a millionth are one.
@@ -1218,6 +1220,10 @@ class Advise(unittest.TestCase):
         # So is a reader shown another model before its answer named its own, or that has no Result after it.
         self.assertEqual(spent(advised([response("queued", "", model="another-model"), response(), completion()])[1]),
                          (2, None))
+        # Whatever the answer's status or the act it answers: a rate limit, or a polling read (issue 2084).
+        limited = dict(LIMITED, body=dict(LIMITED["body"], model="another-model"))
+        for first, asks in (([limited], 3), ([response("queued", ""), response("in_progress", "", model="another-model")], 2)):
+            self.assertEqual(spent(advised(first + [response(), completion()])[1]), (asks, None), first)
         with mock.patch.object(advise.advice, "unasked", side_effect=[mock.DEFAULT] * 2 + [ValueError("none")]):
             self.assertEqual(spent(advised([response("queued", "", model="another-model"), RuntimeError("boom"),
                                             response("cancelled", ""), completion()])[1]), (2, None))
