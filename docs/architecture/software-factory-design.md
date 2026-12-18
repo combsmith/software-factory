@@ -986,7 +986,8 @@ automatic pause and the Run ceiling bound it, or the bound apart where its Engin
 `engine_timeout`, reads `environment` too
 (`tests/test_apply.py::test_a_result_not_the_runs_or_not_completed_writes_nothing`): a timeout cannot
 tell a slow provider from a slow item, and reading `item` would count an outage as an attempt on
-every item. The cost is accepted (issue 433): a Task the model cannot finish in time has up to
+every item. So does a Run whose download in `apply` failed where `apply` named no fault, `download_failed`
+(decision 2210). The cost is accepted (issue 433): a Task the model cannot finish in time has up to
 `max_runs_per_item` Runs and not `max_attempts`, its spend unrecorded; such a Run reached its Engine step, so it is
 never counted apart with the Runs that spent no model (decision 0202), and two such items in the
 window can raise the automatic pause, which stops no act. No Run has a tool that runs; the review reads

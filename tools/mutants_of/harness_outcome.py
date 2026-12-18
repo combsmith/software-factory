@@ -1,6 +1,7 @@
 """The mutants of `harness/outcome.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/outcome.py",)
+DOWNLOAD = ('tests.test_steps.Apply.test_a_failed_download_names_the_environment_where_apply_named_no_fault',)
 MUTANTS = [
     # Muse's read of #194's PR 3.
     ("another Run's outcome is kept", 'harness/outcome.py',
@@ -30,4 +31,15 @@ MUTANTS = [
     ("the reader's outcome is not read in the workflow's form", 'harness/outcome.py',
      '    argv = steps.given(argv, environ, ("NAME",), ("applied", "outcome", "reader-outcome"))',
      '    argv = steps.given(argv, environ, ("NAME",), ("applied", "outcome"))', ('tests.test_steps.Reader.test_a_run_on_another_release_than_its_pass_builds_no_task',)),
+    # Issue 1964: a failed download, where apply named no fault, is the environment's.
+    ('a failed download leaves the outcome none', 'harness/outcome.py',
+     '        kept = dict(kept, outcome="environment", reason="download_failed")\n', '        pass\n', DOWNLOAD),
+    ('a failed download overrides the fault apply named', 'harness/outcome.py',
+     '    if kept["outcome"] is None and any(', '    if any(', DOWNLOAD),
+    ('a download skipped or cancelled is read as failed', 'harness/outcome.py',
+     'environ.get(word) == "failure"', 'environ.get(word) not in ("success", "")', DOWNLOAD),
+    ('a failed download drops whether the Engine started', 'harness/outcome.py',
+     'kept = dict(kept, outcome="environment", reason="download_failed")',
+     'kept = {"schema": "outcome/1", "run": kept["run"], "release": kept["release"], "outcome": "environment", '
+     '"reason": "download_failed"}', DOWNLOAD),
 ]

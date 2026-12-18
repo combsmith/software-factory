@@ -519,19 +519,22 @@ jobs:
           path: cost/advice-cost.json
           overwrite: true
           if-no-files-found: error
-      - if: always() && needs.run.outputs.artifact != '' && needs.verify.result == 'success'
+      - id: result
+        if: always() && needs.run.outputs.artifact != '' && needs.verify.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.artifact }}
           path: result
-      - if: always() && needs.run.outputs.reader != ''
+      - id: reader
+        if: always() && needs.run.outputs.reader != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 1
         with:
           artifact-ids: ${{ needs.run.outputs.reader }}
           path: reader-outcome
-      - if: always() && needs.run.outputs.advice != ''
+      - id: advice
+        if: always() && needs.run.outputs.advice != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 1
         with:
@@ -559,6 +562,9 @@ jobs:
         if: always()
         env:
           NAME: ${{ inputs.name }}
+          RESULT_DOWNLOAD: ${{ steps.result.outcome }}
+          READER_DOWNLOAD: ${{ steps.reader.outcome }}
+          ADVICE_DOWNLOAD: ${{ steps.advice.outcome }}
         timeout-minutes: 2
         run: python3 -m harness.outcome
       - if: always()

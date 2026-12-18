@@ -1420,6 +1420,30 @@ class Apply(unittest.TestCase):
             self.assertEqual(ran(outcome.step, ["not a name", "applied", "o3"], {"RELEASE": RELEASE}, d),
                              (1, "run_unreadable\n"))
 
+    def test_a_failed_download_names_the_environment_where_apply_named_no_fault(self):
+        fine = {"schema": "outcome/1", "run": RUN, "release": RELEASE, "outcome": None, "reason": None,
+                "engine_started": True}
+        item = dict(fine, outcome="item", reason="uncovered")
+        with tempfile.TemporaryDirectory() as d:
+            for folder, kept in (("fine", fine), ("item", item)):
+                os.mkdir(os.path.join(d, folder))
+                pathlib.Path(d, folder, "outcome.json").write_text(json.dumps(kept))
+
+            def said(folder, word, value, out):
+                code = ran(outcome.step, [NAME, folder, out], {"RELEASE": RELEASE, word: value}, d)
+                return code, json.loads(pathlib.Path(d, out, "outcome.json").read_text())
+            # Any of the three downloads failed, where apply named no fault: GitHub's, and whether the Engine started kept.
+            for word in outcome.DOWNLOADS:
+                self.assertEqual(said("fine", word, "failure", "f-" + word),
+                                 ((1, "download_failed\n"), dict(fine, outcome="environment", reason="download_failed")))
+                # A download that succeeded, was skipped or cancelled, or says nothing, says nothing.
+                for value in ("success", "skipped", "cancelled", "", "Failure"):
+                    self.assertEqual(said("fine", word, value, "n-%s-%s" % (word, value)), ((0, "outcome none\n"), fine))
+                # A fault apply named stands.
+                self.assertEqual(said("item", word, "failure", "i-" + word), ((1, "uncovered\n"), item))
+                # No outcome apply recorded is still apply_failed.
+                self.assertEqual(said("nothing", word, "failure", "a-" + word)[0], (1, "apply_failed\n"))
+
 
 class Approve(unittest.TestCase):
     def test_the_approver_holds_to_its_item(self):
