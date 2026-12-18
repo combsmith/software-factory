@@ -79,7 +79,7 @@ MUTANTS = [
      ':', ('tests.test_adapters',)),
     ('two outcomes are read as one', 'adapters/artifacts.py',
      ' or len(named) > 1:',
-     ':', ('tests.test_adapters',)),
+     ':', ('tests.test_adapters.Artifacts.test_trial_p106s_two_artifacts_of_one_name_are_not_whole',)),
     ('a list filtered loosely is read', 'adapters/artifacts.py',
      'if len(named) != len(listed) or len(named) > 1:',
      'if len(named) > 1:', ('tests.test_adapters',)),
