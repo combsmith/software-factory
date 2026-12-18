@@ -12013,8 +12013,22 @@ def check_run_on(key: str, head: str) -> dict:
     return {"__typename": "CheckRun", "id": key, "checkSuite": {"commit": {"oid": head}}}
 
 
-def trial_threads(name: str, at: int) -> list:
-    return body(name, at)["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+# A Lens's App as the facts' threads query read it (trials/P-49.json, exchange 24): the opener the trial's threads are
+# given, since P-88 read no author.
+LENS_BOT = {"__typename": "Bot", "login": "combsmith-sf-trial-author", "databaseId": 344141469}
+
+
+def trial_threads(name: str, at: int, author=LENS_BOT) -> list:
+    """The trial's threads, each first comment opened by `author`, as no reply."""
+    nodes = copy.deepcopy(body(name, at)["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"])
+    for node in nodes:
+        node["comments"]["nodes"][0].update(replyTo=None, author=copy.deepcopy(author))
+    return nodes
+
+
+def openers(transport) -> "timeline.Accounts":
+    """Who may open a thread: the trial's Lens App, as `astra`, and the machine user; a person by `transport`'s read."""
+    return timeline.Accounts(transport, canary(), MACHINE, {(LENS_BOT["databaseId"], "Bot"): "astra"})
 
 
 class Closed(unittest.TestCase):
@@ -12025,8 +12039,8 @@ class Closed(unittest.TestCase):
     CLOSED = "2026-10-11T13:50:00Z"     # the window of passes about MERGED closes
     PAGE = "https://github.com/%s/pull/42" % HOME
 
-    def places(self, *pages):
-        return closed.places(github.Replay(list(pages)), "o/r", 26)
+    def places(self, *pages, accounts=None):
+        return closed.places(github.Replay(list(pages)), "o/r", 26, accounts or openers(Silent(self)))
 
     def test_a_threads_line_changed_by_a_later_push_reads_outdated_as_the_trial_recorded(self):
         # trials/P-88.json: A's line changed by the first push, B's moved down by the third, a force push last.
@@ -12038,7 +12052,10 @@ class Closed(unittest.TestCase):
         # trials/P-88.existing.json: a file the base holds, so the line is the head's, never the diff's place.
         got = self.places(places_answer(trial_threads("P-88.existing", 8)))
         self.assertEqual((got[self.C]["outdated"], got[self.D]),
-                         (True, {"outdated": False, "path": "p389/q.sh", "line": 6, "start": 6, "side": "RIGHT"}))
+                         (True, {"outdated": False, "path": "p389/q.sh", "line": 6, "start": 6, "side": "RIGHT",
+                                 "original_line": 5, "original_start": None,
+                                 "opened_on": "ffdb64ce016e1842dd888576661e418df0446eeb",
+                                 "opened_by": {"kind": "lens", "name": "astra"}}))
         # The query asks each field the trial read, so the fixture is no echo of the query alone.
         asked = exchanges("P-88")[6]["request"]["body"]["query"]
         for field in ("isOutdated", "path", "line", "startLine", "diffSide"):
@@ -12060,6 +12077,99 @@ class Closed(unittest.TestCase):
         self.assertEqual(closed.answers({self.B: dict(placed, start=None)}, self.B)["location"]["start_line"], 9)
         for read, thread in ((got, "PRRT_other"), (None, self.A)):
             self.assertEqual(closed.answers(read, thread), {"lines_changed": None, "location": None})
+
+    PERSON = {"__typename": "User", "login": "don-petry", "databaseId": 36422719}     # as trials/P-53.json reads him
+
+    def opened(self, author=LENS_BOT, accounts=None, **first):
+        """Thread B of trials/P-88.json, exchange 6, opened by `author`, its first comment changed by `first`."""
+        node = trial_threads("P-88", 6, author)[1]
+        node["comments"]["nodes"][0].update(first)
+        return self.places(places_answer([node]), accounts=accounts)[self.B]
+
+    def permission(self, level="admin", status=200):
+        """The machine's accounts reader, whose one read of a person's write access, trials/P-53.json's, answers `level`."""
+        found = copy.deepcopy(exchanges("P-53")[3])
+        found["response"].update(status=status)
+        found["response"]["body"]["permission"] = level
+        return openers(github.Replay([found]))
+
+    def test_a_thread_as_the_trial_recorded_reads_the_lines_and_commit_it_was_opened_on(self):
+        # trials/P-88.json: A opened on line 3, B on line 8, both on the first head, and so read after every push.
+        first = "4e79181bcb648e5989121f49d8f3f98411968118"
+        for at in (4, 6, 8, 10, 12):
+            got = self.places(places_answer(trial_threads("P-88", at)))
+            self.assertEqual({t: (p["original_line"], p["original_start"], p["opened_on"]) for t, p in got.items()},
+                             {self.A: (3, None, first), self.B: (8, None, first)}, at)
+        # The query asks each field the trials read: P-88's lines and commit, and P-49's opener by the facts' read.
+        mine = " %s " % " ".join(closed.QUERY.replace("{", " ").replace("}", " ").split())
+        for name, at, fields in (("P-88", 6, ("originalLine", "originalStartLine", "originalCommit", "oid")),
+                                 ("P-49", 24, ("replyTo", "author", "__typename", "login", "databaseId"))):
+            asked = " %s " % " ".join(exchanges(name)[at]["request"]["body"]["query"].replace("{", " ").replace("}", " ").split())
+            for field in fields:
+                self.assertIn(" %s " % field, mine, field)
+                self.assertIn(" %s " % field, asked, field)
+
+    def test_a_person_with_write_access_opens_as_human_and_one_without_as_none(self):
+        self.assertEqual(self.opened(self.PERSON, self.permission("admin"))["opened_by"], {"kind": "human"})
+        self.assertEqual(self.opened(self.PERSON, self.permission("write"))["opened_by"], {"kind": "human"})
+        for level in ("read", "triage", "none"):
+            self.assertIsNone(self.opened(self.PERSON, self.permission(level))["opened_by"], level)
+
+    def test_a_configured_lens_opens_as_its_name_by_id_and_type_alone(self):
+        self.assertEqual(self.opened()["opened_by"], {"kind": "lens", "name": "astra"})
+        for author in (dict(LENS_BOT, databaseId=LENS_BOT["databaseId"] + 1), dict(LENS_BOT, login="coderabbitai")):
+            got = self.opened(author)["opened_by"]
+            self.assertEqual(got, None if author["databaseId"] != LENS_BOT["databaseId"] else
+                             {"kind": "lens", "name": "astra"}, author)
+
+    def test_an_unconfigured_app_and_the_machine_user_open_as_none(self):
+        for author in ({"__typename": "Bot", "login": "coderabbitai", "databaseId": 136622811},
+                       {"__typename": "User", "login": "combsmith-sf-machine", "databaseId": MACHINE[0]},
+                       {"__typename": "Mannequin", "login": "ghost", "databaseId": 9}):
+            self.assertIsNone(self.opened(author)["opened_by"], author)     # with no read of GitHub
+
+    def test_a_deleted_opener_or_a_reply_first_opens_as_none_and_the_date_is_written(self):
+        self.assertIsNone(self.opened(None)["opened_by"])
+        self.assertIsNone(self.opened(self.PERSON, replyTo={"id": "PRRC_kwDOVFD6786"})["opened_by"])     # no read
+
+    def test_a_permission_read_that_fails_skips_the_date(self):
+        for status in (404, 403, 502):
+            with self.assertRaises(github.Unanswered, msg=status):
+                self.opened(self.PERSON, self.permission(status=status))
+        with self.assertRaises(github.Unanswered):
+            self.opened(self.PERSON, self.permission("maintainer-ish"))
+
+    def test_a_commit_not_known_reads_none_and_one_malformed_skips_the_date(self):
+        self.assertIsNone(self.opened(originalCommit=None)["opened_on"])
+        for commit in ({"oid": "4e79181"}, {"oid": None}, {}, "4e79181bcb648e5989121f49d8f3f98411968118",
+                       {"oid": "4E79181BCB648E5989121F49D8F3F98411968118"}):
+            with self.assertRaises(github.Unanswered, msg=commit):
+                self.opened(originalCommit=commit)
+
+    def test_a_new_field_left_out_or_malformed_skips_the_date(self):
+        node = trial_threads("P-88", 6)[1]
+        for field in ("originalLine", "originalStartLine", "comments"):
+            self.skips(places_answer([{k: v for k, v in node.items() if k != field}]), msg=field)
+        for change in ({"originalLine": 0}, {"originalLine": True}, {"originalStartLine": "8"},
+                       {"comments": {"nodes": []}}, {"comments": {}}, {"comments": {"nodes": None}},
+                       {"comments": None}, {"comments": {"nodes": ["x"]}}):
+            self.skips(places_answer([dict(node, **change)]), msg=change)
+        for field in ("replyTo", "author", "originalCommit"):
+            bare = copy.deepcopy(node)
+            del bare["comments"]["nodes"][0][field]
+            self.skips(places_answer([bare]), msg=field)
+        for author in ({}, dict(LENS_BOT, __typename=None), dict(LENS_BOT, __typename=""), dict(LENS_BOT, login=None),
+                       dict(LENS_BOT, login=""), dict(LENS_BOT, databaseId=0), dict(LENS_BOT, databaseId=True),
+                       {k: v for k, v in LENS_BOT.items() if k != "databaseId"}, "combsmith-sf-trial-author"):
+            with self.assertRaises(github.Unanswered, msg=author):
+                self.opened(author)
+
+    def test_no_place_holds_an_openers_login(self):
+        got = [self.opened(self.PERSON, self.permission()), self.opened()]
+        keys = ["line", "opened_by", "opened_on", "original_line", "original_start", "outdated", "path", "side", "start"]
+        self.assertEqual([sorted(p) for p in got], [keys, keys])
+        for login in (self.PERSON["login"], LENS_BOT["login"]):
+            self.assertNotIn(login, json.dumps(got))
 
     def skips(self, *pages, msg=None):
         with self.assertRaises(github.Unanswered, msg=msg):
@@ -12863,7 +12973,7 @@ class ClosedItem(unittest.TestCase):
 
     def item(self, found, merged=None, created=CREATED, lenses=("pr-review",)):
         return closed.item(github.Replay(found), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, merged,
-                           self.NOW, lenses, "pr-review", sleep=lambda s: None)
+                           self.NOW, lenses, "pr-review", openers(Silent(self)), sleep=lambda s: None)
 
     def test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads(self):
         got = self.item(self.exchanges())
@@ -12924,11 +13034,11 @@ class ClosedItem(unittest.TestCase):
         for created, now in (("2026-12-01", self.NOW), (None, self.NOW), (self.CREATED, "2026-12-08")):
             with self.assertRaises(github.Unanswered, msg=(created, now)):
                 closed.item(Silent(self), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, None,
-                            now, ("pr-review",), "pr-review")
+                            now, ("pr-review",), "pr-review", openers(Silent(self)))
         found = self.compared()
         asked = github.Replay(found)
         got = closed.item(asked, canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, self.CREATED, None, self.NOW,
-                          ("pr-review",), "pr-review")
+                          ("pr-review",), "pr-review", openers(Silent(self)))
         self.assertEqual((list(got["later"].values()), asked._left), ([{"reported_later": None, "lines_changed": True}], []))
         found[-5]["response"]["status"] = 502     # the check run the earlier Run landed, not answered
         with self.assertRaises(github.Answered):

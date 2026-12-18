@@ -77,7 +77,49 @@ NO_CHECK_RUN = ("tests.test_adapters.PushedLines.test_a_run_that_landed_no_check
 CHECK_RUN_SKIPS = ("tests.test_adapters.PushedLines.test_a_check_run_github_does_not_answer_whole_skips_the_date",)
 ANNOTATED = ("tests.test_adapters.PushedLines.test_an_annotated_runs_head_settled_as_none_skips_the_date",)
 LATER_NONE = ("tests.test_adapters.PushedLines.test_a_later_run_that_posted_no_check_run_maps_nothing",)
+# Issue 2062: where and on which commit a thread was opened, and who opened it (decision 0000).
+OPENED_TRIAL = ("tests.test_adapters.Closed.test_a_thread_as_the_trial_recorded_reads_the_lines_and_commit_it_was_opened_on",)
+OPENED_HUMAN = ("tests.test_adapters.Closed.test_a_person_with_write_access_opens_as_human_and_one_without_as_none",)
+OPENED_LENS = ("tests.test_adapters.Closed.test_a_configured_lens_opens_as_its_name_by_id_and_type_alone",)
+OPENED_OTHER = ("tests.test_adapters.Closed.test_an_unconfigured_app_and_the_machine_user_open_as_none",)
+OPENED_GONE = ("tests.test_adapters.Closed.test_a_deleted_opener_or_a_reply_first_opens_as_none_and_the_date_is_written",)
+OPENED_ASKED = ("tests.test_adapters.Closed.test_a_permission_read_that_fails_skips_the_date",)
+OPENED_COMMIT = ("tests.test_adapters.Closed.test_a_commit_not_known_reads_none_and_one_malformed_skips_the_date",)
+OPENED_WHOLE = ("tests.test_adapters.Closed.test_a_new_field_left_out_or_malformed_skips_the_date",)
+OPENED_NO_LOGIN = ("tests.test_adapters.Closed.test_no_place_holds_an_openers_login",)
 MUTANTS = [
+    ("a thread's opening commit is not read", 'adapters/closed.py',
+     '"opened_on": oid if commit is not None else None,', '"opened_on": None,', OPENED_TRIAL),
+    ("a thread's opening line is read as its line on the head", 'adapters/closed.py',
+     '"original_line": node["originalLine"],', '"original_line": line,', OPENED_TRIAL),
+    ('a person with no write access opens as human', 'adapters/closed.py',
+     '["can_write"] else None', '["kind"] else None', OPENED_HUMAN),
+    ("a Lens's App is matched by any id", 'adapters/closed.py',
+     'if (ident, kind) in accounts.lenses else None', 'if accounts.lenses else None', OPENED_LENS),
+    ('an unconfigured App opens as an App', 'adapters/closed.py',
+     'if (ident, kind) in accounts.lenses else None', 'if (ident, kind) in accounts.lenses else {"kind": "app"}', OPENED_OTHER),
+    ('the machine user opens as a person', 'adapters/closed.py',
+     '    if (ident, kind) == accounts.approver:     # the machine user is no person\n        return None\n', '', OPENED_OTHER),
+    ('an opener of another type skips the date', 'adapters/closed.py',
+     '    if kind not in ("User", "Bot"):\n        return None\n', '    if kind not in ("User", "Bot"):\n        raise Unanswered("x")\n', OPENED_OTHER),
+    ('a deleted opener skips the date', 'adapters/closed.py',
+     '    if author is None:\n        return None\n', '    if author is None:\n        raise Unanswered("x")\n', OPENED_GONE),
+    ('a reply first is read as the opener', 'adapters/closed.py',
+     '"opened_by": None if first["replyTo"] is not None else _opener(', '"opened_by": _opener(', OPENED_GONE),
+    ('a failed permission read is settled as none', 'adapters/closed.py',
+     '    return {"kind": "human"} if accounts.actor({"login": login, "id": ident, "type": kind})["can_write"] else None\n', '    try:\n        return {"kind": "human"} if accounts.actor({"login": login, "id": ident, "type": kind})["can_write"] else None\n    except Unanswered:\n        return None\n', OPENED_ASKED),
+    ('a commit not known skips the date', 'adapters/closed.py',
+     'if commit is not None and not (isinstance(oid, str) and pull.SHA.fullmatch(oid)):', 'if not (isinstance(oid, str) and pull.SHA.fullmatch(oid)):', OPENED_COMMIT),
+    ('a commit that is no sha is read', 'adapters/closed.py',
+     'if commit is not None and not (isinstance(oid, str) and pull.SHA.fullmatch(oid)):', 'if commit is not None and not isinstance(oid, str):', OPENED_COMMIT),
+    ('an opening line left out is read as null', 'adapters/closed.py',
+     '("line", "startLine", "diffSide", "originalLine",', '("line", "startLine", "diffSide",', OPENED_WHOLE),
+    ("a first comment's field left out is read", 'adapters/closed.py',
+     'if not isinstance(first, dict) or not all(k in first for k in ("replyTo", "author", "originalCommit")):', 'if not isinstance(first, dict):', OPENED_WHOLE),
+    ("an opener's id of zero is read", 'adapters/closed.py',
+     'or type(ident) is not int or ident < 1:', 'or type(ident) is not int:', OPENED_WHOLE),
+    ("a place holds the opener's login", 'adapters/closed.py',
+     'return {"kind": "human"} if', 'return {"kind": "human", "login": login} if', OPENED_NO_LOGIN),
     ("a thread's outdated mark is read as never set", 'adapters/closed.py',
      'return ident, {"outdated": outdated,', 'return ident, {"outdated": False,', TRIAL),
     ("a thread's line on the head is read as the line it was opened on", 'adapters/closed.py',
@@ -87,11 +129,11 @@ MUTANTS = [
     ("a line of zero is read as a line", 'adapters/closed.py', 'at >= 1)', 'at >= 0)', WHOLE),
     ("a line that is a boolean is read as a line", 'adapters/closed.py',
      '(type(at) is int and at >= 1)', '(isinstance(at, int) and at >= 1)', WHOLE),
-    ("a thread's first line is not held to a line", 'adapters/closed.py', 'for at in (line, start)', 'for at in (line,)', WHOLE),
+    ("a thread's first line is not held to a line", 'adapters/closed.py', 'for at in (line, start, node["originalLine"]', 'for at in (line, node["originalLine"]', WHOLE),
     ("a thread whose path is no text is read", 'adapters/closed.py',
      'not isinstance(path, str) or not path', 'not path', WHOLE),
     ("a field GitHub left out is read as null", 'adapters/closed.py',
-     ' or not all(k in node for k in ("line", "startLine", "diffSide")):', ':', WHOLE),
+     'not all(k in node for k in ("line", "startLine", "diffSide", "originalLine",', 'not all(k in node for k in ("originalLine",', WHOLE),
     ("a page that is no object is read as none", 'adapters/closed.py',
      '            listed = listed.get(field) if isinstance(listed, dict) else None\n',
      '            listed = (listed or {}).get(field)\n', WHOLE),
