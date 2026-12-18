@@ -1472,13 +1472,13 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     if due and "resolve_due" not in past and not any(g["by"]["kind"] == "human" for g in open_gates):
         return {"state": t.ADJUDICATING, "reason": "resolve_due", "evidence": due}
     if open_gates:
-        # A security Finding's thread the queue App resolved is closed by no Role, nor by the Kernel: it waits on a person
-        # who resolves it again, read once no other gate is a Role's turn (decision 1954, issue 2078).
-        ids = {g["id"] for g in open_gates}
-        stuck = {th["id"] for th in facts["threads"] if th["id"] in ids and th["resolved"]
-                 and th["opened_by"]["kind"] == "lens" and th["resolved_by"]["kind"] == "queue"
-                 and th.get("category") == SECURITY}
-        turns = {g["id"]: whose_turn(g, mine, config) for g in open_gates if g["id"] not in stuck}
+        # A Lens's security thread the queue App resolved is no Role's to close: once no gate is a Role's turn, a person
+        # is told, with every other wait on a person (decisions 1954, 0207).
+        lens = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
+        stuck = {th["id"] for th in facts["threads"] if th["id"] in lens and th["resolved"]
+                 and th["resolved_by"]["kind"] == "queue" and th.get("category") == SECURITY}
+        turns = {g["id"]: whose_turn(g, mine, config) for g in open_gates
+                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)}
         for_author = [gid for gid, who in turns.items() if who == "author"]
         for_owner = [gid for gid, who in turns.items() if who == "owner"]
         if for_author:
@@ -1488,7 +1488,8 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
         if for_owner:
             return {"state": t.ADJUDICATING, "reason": "proposals_await_owner", "evidence": for_owner}
         if stuck:
-            return {"state": t.ADDRESSING, "reason": "security_thread_needs_person", "evidence": sorted(stuck)}
+            return {"state": t.ADDRESSING, "reason": "security_thread_needs_person",
+                    "evidence": sorted(stuck) + sorted(turns)}
         return {"state": t.ADDRESSING, "reason": "awaiting_human", "evidence": sorted(turns)}
 
     # Then the acceptance contract's evidence, where the item has one: every criterion has passing evidence on this
